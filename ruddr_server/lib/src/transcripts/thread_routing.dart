@@ -130,7 +130,9 @@ final class ThreadStep {
 /// it, to the turn's end or to your next message, whichever comes first:
 /// a run. One the agent took while it worked goes there alone, and the
 /// turn it came in stays the chat's (the coordinator on S94, A: "only a
-/// turn it starts answers in the thread"). Another agent's message, the
+/// turn it starts answers in the thread"). A line that starts a turn nothing
+/// typed ([ItemEntry.startsTurn]) ends the run before it, whether that turn's
+/// end was read by then or comes late (S873). Another agent's message, the
 /// queue's items and what the server typed never move a run, and the
 /// chat's pages keep the first two where the run leaves them ([inRunOf]);
 /// a compaction neither starts a turn nor carries one on.
@@ -155,6 +157,11 @@ final class ThreadRouting {
   /// (S531: a loop's stop its agent makes in it answers that message).
   String? _yours;
 
+  /// Where that message's line starts, and the thread it's in; null for the
+  /// chat.
+  var _yoursAt = -1;
+  int? _yoursThread;
+
   /// The newest message of yours in the turn under way ([_yours]).
   String? get yoursInTurn => _yours;
 
@@ -170,9 +177,10 @@ final class ThreadRouting {
   /// none.
   int? get turnThread => (_run ?? _cut)?.threadId;
 
-  /// Takes the line at [offset] whose first item is [item]; returns what
+  /// Takes the line at [offset] whose first item is [item], which
+  /// [startsTurn] when nothing typed it ([ItemEntry.startsTurn]); returns what
   /// it did.
-  ThreadStep take(ChatItem item, int offset) {
+  ThreadStep take(ChatItem item, int offset, {bool startsTurn = false}) {
     if (item.queued) {
       return ThreadStep(threadId: item.threadId);
     }
@@ -189,6 +197,7 @@ final class ThreadRouting {
     if (item.kind == ChatItemKind.compaction) {
       return ThreadStep(threadId: _run?.threadId);
     }
+    final over = startsTurn ? endTurn() : null;
     final starts = !_turnGoesOn;
     _turnGoesOn = true;
     final cut = _cut;
@@ -199,7 +208,9 @@ final class ThreadRouting {
     }
     if (isYours(item)) {
       _yours = item.id;
-      final ended = _run;
+      _yoursAt = offset;
+      _yoursThread = item.threadId;
+      final ended = over ?? _run;
       final threadId = item.threadId;
       if (threadId == null) {
         _run = null;
@@ -219,7 +230,7 @@ final class ThreadRouting {
     }
     final run = _run;
     return run == null
-        ? ThreadStep.chat
+        ? ThreadStep(ended: over)
         : ThreadStep(threadId: inRunOf(item, run.threadId));
   }
 
@@ -232,6 +243,21 @@ final class ThreadRouting {
     _cut = failed ? run : null;
     _yours = null;
     _turnGoesOn = false;
+    return run;
+  }
+
+  /// Takes an earlier turn's end, read late, which stands at [end]
+  /// ([lateEndAt]; S873): the turn that goes on keeps its thread's run, one
+  /// begun since, or that of your message since. Returns the run it ended, if
+  /// any: any other's.
+  ThreadRun? endedAt(int end) {
+    final run = _run;
+    if (run == null ||
+        run.start > end ||
+        (_yoursAt > end && _yoursThread == run.threadId)) {
+      return null;
+    }
+    _run = null;
     return run;
   }
 }

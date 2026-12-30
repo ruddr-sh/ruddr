@@ -648,10 +648,13 @@ final class TranscriptPager {
     if (ahead != null) {
       final read = [
         for (final line in ahead)
-          inTranscript(source.read(line, adapter), file.key),
+          (
+            entry: inTranscript(source.read(line, adapter), file.key),
+            at: line.start,
+          ),
       ];
-      for (final entry in read) {
-        calls.takeNewer(entry);
+      for (final (:entry, :at) in read.reversed) {
+        calls.takeNewer(entry, at: at);
       }
       // What it read there is newer than the page, and draws nothing.
       adapter.settle(const []);
@@ -715,7 +718,7 @@ final class TranscriptPager {
       // line that ends its turn ends the calls it draws too.
       final drawn = <List<ChatItem>>[];
       for (final (:entry, :at, drawn: draws) in entries.reversed) {
-        calls.takeNewer(entry);
+        calls.takeNewer(entry, at: at);
         if (notedAt != null) {
           noteLinesOf(entry).forEach(notedAt);
         }

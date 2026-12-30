@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -6,6 +7,7 @@ import 'package:ruddr_server/src/transcripts/chat_tail.dart'
     show TailTurnFailed;
 import 'package:test/test.dart';
 
+import '../grok/support/grok_lines.dart' show grokReply, grokTurn, grokUser;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
@@ -649,6 +651,101 @@ void main() {
             );
           });
         });
+      },
+    );
+
+    group(
+      'Given a Grok agent whose turn on your message of 17:00:03 stopped on its login at 17:00:05, the end of its turn before, at 17:00:02, not read yet,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUp(() async {
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17, 0, 5)),
+            checks: true,
+          );
+          agent = await world.idleAgent('grok-login', kind: AgentKind.grok);
+          await world.writes(agent.path, [
+            grokUser(
+              'grok-login',
+              1,
+              'Look at the parser.',
+              DateTime.utc(2026, 11, 20, 17, 0, 1),
+            ),
+            grokReply(
+              'grok-login',
+              2,
+              'It holds.',
+              DateTime.utc(2026, 11, 20, 17, 0, 2),
+            ),
+            grokUser(
+              'grok-login',
+              3,
+              'Look at the tests.',
+              DateTime.utc(2026, 11, 20, 17, 0, 3),
+            ),
+            jsonEncode({
+              'grok': 'stop',
+              'id': 'grok:grok-login:stop:1',
+              'cause': 'login',
+              'at': '2026-11-20T17:00:05.000Z',
+            }),
+          ]);
+          await until(
+            () => world.interruptionOf(agent.chatId) != null,
+            what: 'its login\'s stop',
+          );
+        });
+
+        test(
+          'when the end of the turn before comes, '
+          'then its login still stops it, with no try timed, and its check waits for you (S873).',
+          () async {
+            final other = await world.idleAgent('claude-after');
+            await world.writes(agent.path, [
+              jsonEncode({
+                ...jsonDecode(
+                      grokTurn(
+                        'grok-login',
+                        1,
+                        DateTime.utc(2026, 11, 20, 17, 0, 2),
+                      ),
+                    )
+                    as Map<String, Object?>,
+                'before': 1,
+              }),
+            ]);
+            await world.readThrough(agent.chatId, agent.path);
+            // Stops are taken in the order they're heard: once this one is,
+            // that end was.
+            await world.writes(other.path, [
+              claudeApiError(
+                'lost',
+                'API Error: Connection refused',
+                DateTime.utc(2026, 11, 20, 17, 0, 6),
+                error: 'server_error',
+                apiError: 'connection_failed',
+              ),
+            ]);
+            await until(
+              () => world.interruptionOf(other.chatId) != null,
+              what: 'the other agent\'s stop',
+            );
+
+            final stop = world.interruptionOf(agent.chatId);
+            final projectId = world.chats.agents.chat(agent.chatId)!.projectId!;
+            expect(
+              (
+                stop?.cause,
+                stop?.nextTryAt,
+                world.decisions!.decisionIn(projectId, 'login/c1')?.state,
+              ),
+              (InterruptionCause.login, null, DecisionState.waiting),
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

@@ -1,5 +1,5 @@
 import '../generated/protocol.dart';
-import 'adapter.dart' show lineForm;
+import 'adapter.dart' show lineForm, turnStartOf;
 import 'turn_failures.dart';
 
 export 'turn_failures.dart' show TurnFailure;
@@ -418,16 +418,65 @@ final class TurnFinished extends TranscriptEntry {
   final int before;
 }
 
-/// Whether [entry] ends a turn before the newest message above it, read late
-/// ([TurnFinished.before]; S674).
-bool endsEarlier(TranscriptEntry entry) => (turnEndIn(entry)?.before ?? 0) > 0;
+/// The end [entry] tells of a turn before the newest message above it, read
+/// late ([TurnFinished.before]; S674); null for every other line. The turn its
+/// line is in goes on: it's a line in it, never its end (S854, S873), so only
+/// who wants that earlier turn's end asks for it, a reader that goes back
+/// through [LateEnds].
+TurnFinished? lateEndIn(TranscriptEntry entry) => switch (entry) {
+  TurnFinished(before: > 0) => entry,
+  _ => null,
+};
 
-/// The turn's end [entry] tells, the one place every reader asks (S259): a
-/// [TurnFinished] as it is, or the end of an [ItemEntry] whose line ends
-/// its turn as it draws its item ([ItemEntry.endsTurn]), at its item's
-/// time, on its failure; null for an entry that ends none. A reader takes
-/// such an item and its end both, the item first.
+/// Where an end read late stands that comes [before] messages ([lateEndIn]),
+/// as a reader reading on has their lines start at [begun], one at least: past
+/// the line above the first of them, or of those it read, where it read fewer.
+int lateEndAt(List<int> begun, int before) =>
+    (before > begun.length ? begun.first : begun[begun.length - before]) - 1;
+
+/// The ends read late ([lateEndIn]) that a reader going back has passed, each
+/// until it reaches where that end stands: above the first of the messages it
+/// comes before.
+final class LateEnds {
+  /// Each with how many of those messages are still to come.
+  final _above = <({TurnFinished end, int messages})>[];
+
+  /// Whether the place of one is still to be reached.
+  bool get pending => _above.isNotEmpty;
+
+  /// Takes [entry], its line older than every one taken so far. Returns the
+  /// ends that stand right above that line, the newest first.
+  List<TurnFinished> take(TranscriptEntry entry) {
+    if (lateEndIn(entry) case final end?) {
+      _above.add((end: end, messages: end.before));
+      return const [];
+    }
+    if (_above.isEmpty || turnStartOf(entry) == null) return const [];
+    final left = [
+      for (final (:end, :messages) in _above)
+        (end: end, messages: messages - 1),
+    ];
+    _above
+      ..clear()
+      ..addAll(left.where((it) => it.messages > 0));
+    return [
+      for (final (:end, :messages) in left)
+        if (messages == 0) end,
+    ];
+  }
+
+  /// Lets go of those still to be reached, as their transcript starts.
+  void clear() => _above.clear();
+}
+
+/// The end of the turn [entry]'s line is in, the one place every reader asks
+/// (S259): a [TurnFinished] as it is, or the end of an [ItemEntry] whose line
+/// ends its turn as it draws its item ([ItemEntry.endsTurn]), at its item's
+/// time, on its failure; null for an entry that ends none, one that tells an
+/// earlier turn's end among them ([lateEndIn]). A reader takes such an item
+/// and its end both, the item first.
 TurnFinished? turnEndIn(TranscriptEntry entry) => switch (entry) {
+  TurnFinished(before: > 0) => null,
   TurnFinished() => entry,
   ItemEntry(endsTurn: true, :final item, :final failure) => TurnFinished(
     at: item.at,
@@ -478,6 +527,9 @@ final class RunningCalls {
   /// The calls running, reading on, by their ids, oldest first.
   final _running = <String, ChatItem>{};
 
+  /// Where the line that drew each of [_running] stands, as its reader tells.
+  final _drawnAt = <String, int>{};
+
   /// Those of [_running] that run no command of their own (S58).
   final _noCommand = <String>{};
 
@@ -485,6 +537,14 @@ final class RunningCalls {
   /// end was, or the chat moved past the transcript being read.
   final _endedNewer = <String>{};
   var _turnEndNewer = false;
+
+  /// Reading back: the ends read late whose place is still to be reached.
+  final _late = LateEnds();
+
+  /// Where the oldest line taken back stands; null before any. A page's
+  /// look-ahead reads again what the page after it took, whose messages count
+  /// once for [_late].
+  int? _backTo;
 
   /// Whether [item] is a call drawn running.
   static bool runs(ChatItem item) =>
@@ -504,18 +564,23 @@ final class RunningCalls {
       if (!_noCommand.contains(key)) value,
   ];
 
-  /// Takes [entry], the next line read on, its [items] as the reader
-  /// draws them, its item and those after it unless given: each call
+  /// Takes [entry], the next line read on, [at] its offset, its [items] as
+  /// the reader draws them, its item and those after it unless given: each call
   /// drawn running runs; then each call its line ends stops
   /// ([callEndsIn]), and with its turn's end ([turnEndIn]) every call
   /// running does, after what its line draws. Returns each call that
   /// stopped, oldest first, as its item, no longer running.
-  List<ChatItem> take(TranscriptEntry entry, [List<ChatItem>? items]) {
+  List<ChatItem> take(
+    TranscriptEntry entry, {
+    required int at,
+    List<ChatItem>? items,
+  }) {
     if (entry is ItemEntry) {
       final drawn = items ?? [entry.item, ...entry.after];
       for (final item in drawn) {
         if (!runs(item)) continue;
         _running[_idOf(item)] = item;
+        _drawnAt[_idOf(item)] = at;
         // A poll runs none of its own (S321: [ChatItem.noStep]).
         if (item.noStep == true) _noCommand.add(_idOf(item));
       }
@@ -534,9 +599,18 @@ final class RunningCalls {
       for (final call in _running.values) call.copyWith(running: false),
     ];
     _running.clear();
+    _drawnAt.clear();
     _noCommand.clear();
     return stopped;
   }
+
+  /// Every call drawn up to [end] stops, as an earlier turn's end read late
+  /// stands there ([lateEndIn]; S873): the turn that goes on after it keeps
+  /// its own. Returns them, oldest first, each no longer running.
+  List<ChatItem> turnEndedAt(int end) => [
+    for (final id in [..._running.keys])
+      if (_drawnAt[id]! <= end) ?_stop(id),
+  ];
 
   /// Every call running stops, as the chat moved past its transcript.
   /// Returns them, oldest first, each no longer running.
@@ -544,17 +618,23 @@ final class RunningCalls {
 
   ChatItem? _stop(String id) {
     _noCommand.remove(id);
+    _drawnAt.remove(id);
     return _running.remove(id)?.copyWith(running: false);
   }
 
   // Reading back.
 
-  /// Takes [entry], the next line read back, newer than every call drawn
-  /// after it: the calls its line ends ([callEndsIn]), and its turn's end
-  /// ([turnEndIn]), which every call before it, and its own, ran into.
-  void takeNewer(TranscriptEntry entry) {
+  /// Takes [entry], the next line read back, [at] its offset, newer than every
+  /// call drawn after it: the calls its line ends ([callEndsIn]), and its
+  /// turn's end ([turnEndIn]), which every call before it, and its own, ran
+  /// into; so do those before the place of an earlier turn's, read late
+  /// ([LateEnds]).
+  void takeNewer(TranscriptEntry entry, {required int at}) {
     _endedNewer.addAll(callEndsIn(entry));
     if (turnEndIn(entry) != null) _turnEndNewer = true;
+    if (_backTo case final taken? when at >= taken) return;
+    _backTo = at;
+    if (_late.take(entry).isNotEmpty) _turnEndNewer = true;
   }
 
   /// The chat moved past the transcript read back now, or a turn's end

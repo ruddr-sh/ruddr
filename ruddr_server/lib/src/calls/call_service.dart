@@ -243,7 +243,7 @@ final class CallService {
 
   /// Each chat's turn end its tail told last, and whether a failure gave
   /// it (S146).
-  final _told = <int, ({DateTime at, bool failed})>{};
+  final _told = <int, ({DateTime at, bool failed, bool earlier})>{};
 
   /// Each chat's newest turn's end its tail told as it came: what it brings
   /// you comes after all you saw and heard by then (S674;
@@ -546,15 +546,19 @@ final class CallService {
       final end = row.lastTurnEndedAt;
       if (end == null || _seenEnd[chatId] == end) continue;
       final first = !_seenEnd.containsKey(chatId);
-      final readBack = first || _unsure.remove(chatId);
       _seenEnd[chatId] = end;
       final told = _told.remove(chatId);
       final live = told?.at.isAtSameMomentAs(end) ?? false;
+      // An earlier turn's, read late (S873): your words since are the turn's
+      // that goes on, so whose it was is read back.
+      final earlier = live && told!.earlier;
+      final readBack = first || earlier || _unsure.remove(chatId);
       if (live) _heard[chatId] = end;
       final cut = live && told!.failed;
       if (cut || (first && !live)) _unsure.add(chatId);
       // A failure's end leaves your words to the turn it cut short.
-      final yours = cut ? _yours.contains(chatId) : _yours.remove(chatId);
+      final yours =
+          !earlier && (cut ? _yours.contains(chatId) : _yours.remove(chatId));
       // Read with its end, in the same change of the row (S82).
       final answered = row.answeredAt?.isAtSameMomentAs(end) ?? false;
       _queue(
@@ -580,8 +584,12 @@ final class CallService {
             items.any(isYours)) {
       _yours.add(told.chatId);
     }
-    if (told.event case TailTurnFinished(:final at, :final failed)) {
-      _told[told.chatId] = (at: at, failed: failed);
+    if (told.event case TailTurnFinished(
+      :final at,
+      :final failed,
+      :final earlier,
+    )) {
+      _told[told.chatId] = (at: at, failed: failed, earlier: earlier);
     }
   }
 

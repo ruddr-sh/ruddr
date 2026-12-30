@@ -16,6 +16,7 @@ import 'package:test/test.dart';
 import '../calls/support/call_world.dart';
 import '../chats/support/compaction_world.dart'
     show codexPrompt, codexReply, codexTurnEnd;
+import '../grok/support/grok_lines.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/agent_moves.dart';
@@ -597,6 +598,93 @@ void main() {
                   true,
                 ),
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat of Grok\'s, your message on thread t1 answered at 12:00:02, that turn\'s end not read yet,',
+        () {
+          final at = DateTime.utc(2026, 12, 28, 12);
+          DateTime second(int n) => at.add(Duration(seconds: n));
+          final answered = [
+            grokUser('g-1', 1, '[thread t1 · Parser] Does it hold?', second(1)),
+            grokReply('g-1', 2, 'It holds.', second(2)),
+          ];
+          // That turn's end, read once one more message had come.
+          final late = jsonEncode({
+            ...jsonDecode(grokTurn('g-1', 1, second(2)))
+                as Map<String, Object?>,
+            'before': 1,
+          });
+          late AgentMoves moves;
+
+          setUp(() async {
+            moves = await AgentMoves.start(
+              sessionBuilder,
+              agent: AgentKind.grok,
+              createdAt: at,
+            );
+            moves.service.threads = _Spans(const [], tagged: {1: 1});
+            await moves.writes('g-1', answered);
+            await moves.labels(
+              AgentKind.grok,
+              'g-1',
+              source: 'startup',
+              at: at,
+            );
+          });
+
+          test(
+            'when Grok\'s next turn begins on its own background command\'s end, and answers before the end of the turn before comes, and the thread\'s run is read on from your message, '
+            'then the run ends where that turn begins, its words those of 12:00:02 (S873).',
+            () async {
+              final notice = grokNotice('g-1', 3, 'Parser tests', second(3));
+              await moves.writes('g-1', [
+                notice,
+                grokReply('g-1', 4, 'They pass.', second(4)),
+                late,
+              ]);
+
+              final run = await moves.service.runOf(
+                moves.chat.id!,
+                moves.pathOf('g-1'),
+                0,
+                threadId: 1,
+              );
+
+              final above = answered.map((line) => '$line\n');
+              expect(
+                (run?.end, run?.words?.at),
+                (utf8.encode(above.join()).length, second(2)),
+              );
+            },
+          );
+
+          test(
+            'when your next message there begins Grok\'s next turn, the end of the turn before comes then, its answer at 12:00:04, and the thread\'s run is read on from your first, '
+            'then the run goes on, that answer in it, as it does live (S873).',
+            () async {
+              await moves.writes('g-1', [
+                grokUser(
+                  'g-1',
+                  3,
+                  '[thread t1 · Parser] And its tests?',
+                  second(3),
+                ),
+                late,
+                grokReply('g-1', 4, 'They pass.', second(4)),
+              ]);
+
+              final run = await moves.service.runOf(
+                moves.chat.id!,
+                moves.pathOf('g-1'),
+                0,
+                threadId: 1,
+              );
+
+              expect((run?.end, run?.words?.at), (null, second(4)));
             },
           );
         },
