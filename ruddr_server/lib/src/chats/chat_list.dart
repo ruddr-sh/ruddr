@@ -993,17 +993,41 @@ final class ChatList {
   /// With [tellsAgents], the agents come first (A621), as they're told while
   /// it stands ([_onModels]), and wait for nothing: a machine with no hc yet
   /// has them too.
+  ///
+  /// What an agent writes changes its row a few times over as it's read, by its
+  /// words, its context and its time: the row goes once a read, as the read
+  /// leaves it, however many lines it took. [changes] tells each.
   Stream<ChatListEvent> watchList({bool tellsAgents = false}) {
     StreamSubscription<ChatListEvent>? changes;
     var cancelled = false;
     late final StreamController<ChatListEvent> controller;
+    // Each row changed since the last were sent, by its chat, as it is now.
+    final changed = <int, ChatListEvent>{};
+    void send() {
+      final events = [...changed.values];
+      changed.clear();
+      if (!controller.isClosed) events.forEach(controller.add);
+    }
+
     void follow() {
       controller.add(
         ChatListEvent(kind: ChatListEventKind.snapshot, rows: rows),
       );
       changes = _changes.stream.listen(
-        controller.add,
-        onDone: controller.close,
+        (event) {
+          if (event.kind != ChatListEventKind.changed) {
+            send();
+            controller.add(event);
+            return;
+          }
+          // What one read tells comes in one turn of the event loop.
+          if (changed.isEmpty) Timer.run(send);
+          changed[event.row!.chatId] = event;
+        },
+        onDone: () {
+          send();
+          unawaited(controller.close());
+        },
       );
     }
 
