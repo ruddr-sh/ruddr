@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../support/executables.dart' show writeExecutable;
+import '../support/held_programs.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 
 /// The live run's recorder of a program's runs (S389; tool/live/
@@ -94,5 +95,5 @@ void main() {
   );
 }
 
-/// The live run's recorder, from the server's folder, where tests run.
-final _recorder = '${Directory.current.path}/tool/live/record_process.dart';
+/// The live run's recorder, compiled ahead.
+final _recorder = heldProgramNow('tool/live/record_process.dart');

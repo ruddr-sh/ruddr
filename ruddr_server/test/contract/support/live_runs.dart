@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
-import '../../support/kernel_programs.dart';
+import '../../support/held_programs.dart';
 import 'kit.dart';
 import 'player.dart';
 
@@ -51,13 +51,8 @@ Future<void> accountOf(
             (match) => '${match[1]}$used${match[2]}2100-01-01T00:00:00+00:00',
           ),
   );
-  // Compiled ahead: the night waits for its answers against a clock (L716).
-  final player = await kernelProgram(
-    Player.processScript,
-    packages: '.dart_tool/package_config.json',
-    folder: kits.parent.path,
-  );
-  final played = "exec '${Platform.resolvedExecutable}' '$player'";
+  final played =
+      "exec '${Platform.resolvedExecutable}' '${Player.processProgram}'";
   writeExecutable(
     '${kits.parent.path}/bin/claude',
     '#!/bin/sh\n'
@@ -114,6 +109,13 @@ Future<Directory> runOf(
   return Directory(run);
 }
 
+/// What `dart` is given to run the live run's program, tool/contract_live.dart,
+/// before what it's given itself (mechanics only).
+Future<List<String>> liveRun() async => [
+  '--packages=.dart_tool/package_config.json',
+  await heldProgram('tool/contract_live.dart'),
+];
+
 /// What the runner made of the live run [arguments] name, its agents and
 /// options, on [kits]: its exit code and what it said. Its PATH starts
 /// with the `bin` beside [kits], as a folder relative to the runner's own.
@@ -124,8 +126,7 @@ Future<({int code, List<String> said})> runner(
   final ran = await Process.run(
     Platform.resolvedExecutable,
     [
-      'run',
-      'tool/contract_live.dart',
+      ...await liveRun(),
       ...arguments,
       '--kits',
       kits.path,

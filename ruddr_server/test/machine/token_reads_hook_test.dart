@@ -15,7 +15,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
-import '../support/kernel_programs.dart';
+import '../support/held_programs.dart';
 
 /// Ruddr's look at a subscription with no message (S223; TokenReads), heard
 /// (S664): the line its terminal's status line draws reaches the server
@@ -33,10 +33,9 @@ void main() {
     final folder = await Directory.systemTemp.createTemp('look-cli.');
     addTearDown(() => folder.delete(recursive: true));
     final packages = '$client/.dart_tool/package_config.json';
-    final program = await kernelProgram(
+    final program = await heldProgram(
       '$client/bin/ruddr.dart',
       packages: packages,
-      folder: folder.path,
     );
     cli = '${folder.path}/ruddr';
     writeExecutable(

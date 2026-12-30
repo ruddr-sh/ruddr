@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../support/built_programs.dart';
-import '../support/kernel_programs.dart';
+import '../support/held_programs.dart';
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
 import 'support/unit_world.dart';
@@ -1322,15 +1322,11 @@ final String _fetch = [
 ].join(' && ');
 
 /// The command that runs this server's tool/test_batches.dart, compiled
-/// once for this file's lands, which run it four times (mechanics only).
+/// ahead ([heldProgram]; mechanics only).
 Future<String> _compiledBatches() async {
   final here = Directory.current.path;
   final packages = '$here/.dart_tool/package_config.json';
-  final program = await kernelProgram(
-    '$here/tool/test_batches.dart',
-    packages: packages,
-    folder: await scratchFolder('batches'),
-  );
+  final program = await heldProgram('$here/tool/test_batches.dart');
   return 'dart --packages=$packages $program';
 }
 

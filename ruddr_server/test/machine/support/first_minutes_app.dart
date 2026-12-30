@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../server_start_test.dart' show StartedServer;
+import '../../support/held_programs.dart';
 
 /// What the app read of the machine ([appReadsMachine]).
 typedef MachineRead = ({
@@ -55,14 +56,13 @@ Future<String> _run(
   List<String> arguments, {
   String? token,
 }) async {
-  final script = File('${server.folder}/first_minutes_app.dart');
-  if (!await script.exists()) await script.writeAsString(_app);
+  final program = await heldSource(_app, name: 'first_minutes_app');
   final packages = '${Directory.current.path}/.dart_tool/package_config.json';
   final run = await Process.run(
     Platform.resolvedExecutable,
     [
       '--packages=$packages',
-      script.path,
+      program,
       'http://127.0.0.1:${server.port}/',
       ...arguments,
     ],

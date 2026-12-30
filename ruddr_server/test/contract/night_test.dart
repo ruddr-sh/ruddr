@@ -16,8 +16,10 @@ void main() {
     () {
       late Directory kits;
       late Directory kept;
+      late List<String> liveRunner;
 
       setUp(() async {
+        liveRunner = await liveRun();
         kits = await kitsWith(version: '2.1.999');
         await accountOf(kits, login: 'logged_in', usage: 'logged_in');
         kept = Directory('${kits.parent.path}/kept');
@@ -25,14 +27,14 @@ void main() {
 
       /// The night's of it, whose live run is [runner].
       NightRuns nights({
-        List<String> runner = const ['run', 'tool/contract_live.dart'],
+        List<String>? runner,
         List<String> arguments = const [],
         Map<String, String> environment = const {},
         List<String>? said,
       }) => NightRuns(
         folder: kept,
         kits: kits.path,
-        runner: runner,
+        runner: runner ?? liveRunner,
         arguments: arguments,
         environment: {
           ...Platform.environment,

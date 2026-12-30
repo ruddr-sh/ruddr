@@ -109,7 +109,7 @@ ModelReads replayedClaude(String recording) {
         '/bin/sh',
         '-c',
         "exec '${Platform.resolvedExecutable}' "
-            "'${Directory.current.path}/test/contract/support/play_process.dart' "
+            "'${Player.processProgram}' "
             "'$recording' --argv \"\$@\"",
         'replaying',
       ],

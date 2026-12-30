@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/languages/languages.dart';
 
+import '../../support/held_programs.dart';
+
 /// The command that starts the tests' language server of sled
 /// (fake_language_server.dart), writing its lines to [log]; with
 /// [deafToShutdown], one that never answers `shutdown`; with [analyzes],
@@ -40,7 +42,7 @@ List<String> fakeServerCommand(
   ({String method, String name})? held,
 }) => [
   Platform.resolvedExecutable,
-  File('test/languages/support/fake_language_server.dart').absolute.path,
+  heldProgramNow('test/languages/support/fake_language_server.dart'),
   '--log',
   log,
   if (logCloses) '--log-closes',

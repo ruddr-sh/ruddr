@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../support/kernel_programs.dart';
+import '../support/held_programs.dart';
 
 /// The calls a text names, as `ruddr <noun> <verb>`.
 Set<String> callsIn(String text) => {
@@ -21,13 +21,10 @@ void main() {
   late String cliProgram;
 
   setUpAll(() async {
-    final folder = await Directory.systemTemp.createTemp('ruddr-cli.');
-    addTearDown(() => folder.delete(recursive: true));
     // The CLI, compiled once, as the other tests that run it are (S486).
-    cliProgram = await kernelProgram(
+    cliProgram = await heldProgram(
       '$client/bin/ruddr.dart',
       packages: '$client/.dart_tool/package_config.json',
-      folder: folder.path,
     );
   });
 
