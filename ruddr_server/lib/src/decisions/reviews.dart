@@ -2607,13 +2607,56 @@ final class ReviewService {
   }
 
   /// Your open of review [pageId], now, taken among its review's work: its
-  /// row keeps when, and its agent's ask no longer waits on you (S130).
+  /// row keeps when, and its agent's ask no longer waits on you (S130). What
+  /// you had seen of GitHub's comments as it opened stays what you've seen, as
+  /// the app tells that itself ([seenGitHub]).
   Future<void> _openNow(int pageId) async {
+    final row = _rows[pageId]!;
     _rows[pageId] = await _updated(
-      _rows[pageId]!.copyWith(openedAt: _decisions._now().toUtc()),
-      (t) => [t.openedAt],
+      row.copyWith(
+        openedAt: _decisions._now().toUtc(),
+        gitHubSeenAt: _gitHubSeenIn(row),
+      ),
+      (t) => [t.openedAt, t.gitHubSeenAt],
     );
     _workMoved(pageId);
+  }
+
+  /// When the newest of GitHub's comments on PR review [row]'s lines that
+  /// you've had in front of you came (A763): the epoch for none, and null for a
+  /// review of no PR. One opened before A763 kept it stands at your last open,
+  /// so that only what came since is new to you.
+  static DateTime? _gitHubSeenIn(Review row) => switch (row.source) {
+    ReviewSource.pr =>
+      row.gitHubSeenAt ??
+          row.openedAt ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    _ => null,
+  };
+
+  /// You had GitHub's comments on PR review [pageId]'s lines in front of you,
+  /// up to the one that came at [upTo], the newest drawn (A763): its row keeps
+  /// it, never moved back, and every device following it is told its state
+  /// ([ReviewState.gitHubSeenAt]). One that came as the app said so is after
+  /// it, and new to you still.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<void> seenGitHub(int pageId, DateTime upTo) async {
+    await _reviewOf(pageId);
+    await _inReview(pageId, () async {
+      final row = _rows[pageId]!;
+      if (!(_gitHubSeenIn(row)?.isBefore(upTo) ?? false)) return;
+      _rows[pageId] = await _updated(
+        row.copyWith(gitHubSeenAt: upTo.toUtc()),
+        (t) => [t.gitHubSeenAt],
+      );
+      // A review no device has read yet tells it in its first snapshot.
+      if (_read[pageId] == null) return;
+      _tell(
+        pageId,
+        ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
+      );
+    });
   }
 
   /// Your note in GitHub's thread [thread] of PR review [pageId], your
@@ -10191,6 +10234,7 @@ final class ReviewService {
       seen: stood,
       box: _rows[pageId]!.box,
       ask: _rows[pageId]!.ask,
+      gitHubSeenAt: _gitHubSeenIn(_rows[pageId]!),
       marked: [
         for (final file in read.view.files)
           for (final change in file.changes)

@@ -302,6 +302,7 @@ reviews:
   - checkFind:
   - checkFiles:
   - opened:
+  - seenGitHub:
   - mark:
   - markFile:
   - markCommit:

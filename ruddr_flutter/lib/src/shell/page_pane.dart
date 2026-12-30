@@ -208,7 +208,7 @@ import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart';
 import 'draft_in_place.dart';
 import '../widgets/shown_fade.dart';
-import 'card_lines.dart' show CardEntry;
+import 'card_lines.dart' show CardEntry, heldWholeProvider;
 import 'thread_fold.dart';
 import 'thread_says.dart';
 

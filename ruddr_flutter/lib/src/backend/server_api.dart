@@ -977,6 +977,9 @@ abstract interface class ServerApi {
   /// `reviews.opened(pageId)` (A199).
   Future<void> openedReview(int pageId);
 
+  /// `reviews.seenGitHub(pageId, upTo)` (A763).
+  Future<void> seenReviewGitHub(int pageId, DateTime upTo);
+
   /// `reviews.changes(pageId, path, bare: true)` (S224, S517): its lines
   /// at once, their commits read after ([reviewChangeCommits]).
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path);
@@ -3969,6 +3972,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> openedReview(int pageId) => client.reviews.opened(pageId);
+
+  @override
+  Future<void> seenReviewGitHub(int pageId, DateTime upTo) =>
+      client.reviews.seenGitHub(pageId, upTo);
 
   @override
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) =>

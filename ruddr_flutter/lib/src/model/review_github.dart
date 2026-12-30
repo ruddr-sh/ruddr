@@ -593,6 +593,45 @@ class ReviewGitHub {
     return null;
   }
 
+  /// When each comment in its [threads] came, by its id: as it was written,
+  /// or, for one written into a review that was submitted later, as that was,
+  /// before which GitHub showed it to nobody else (A763).
+  Map<int, DateTime> get cameAt => _cameAt[this] ??= () {
+    final submitted = {
+      for (final item in talk)
+        for (final id in item.comments ?? const <int>[]) id: item.at,
+    };
+    return {
+      for (final thread in threads)
+        for (final ReviewGitHubComment(:id, :at) in thread.comments)
+          id: switch (submitted[id]) {
+            final submitted? when submitted.isAfter(at) => submitted,
+            _ => at,
+          },
+    };
+  }();
+  static final _cameAt = Expando<Map<int, DateTime>>('cameAt');
+
+  /// When the newest of the comments in its [threads] came; null for none.
+  DateTime? get newestAt => cameAt.values.fold(
+    null,
+    (newest, at) => newest == null || at.isAfter(newest) ? at : newest,
+  );
+
+  /// The comments in its [threads] that are new to you, by their ids, where
+  /// the newest you've seen came at [seen] (A763): in each thread, those that
+  /// came since and after your own last comment there, as what's new to you in
+  /// any thread is (threads.md, *What's new to you in a thread*); none with no
+  /// [seen] told.
+  Set<int> newSince(DateTime? seen) => {
+    if (seen != null)
+      for (final ReviewGitHubThread(:comments) in threads)
+        for (final comment in comments.skip(
+          comments.lastIndexWhere((each) => isYou(each.who)) + 1,
+        ))
+          if (cameAt[comment.id]!.isAfter(seen)) comment.id,
+  };
+
   /// Its thread whose first comment is [id]; none for one it hasn't.
   ReviewGitHubThread? threadOf(int id) =>
       threads.where((thread) => thread.id == id).firstOrNull;

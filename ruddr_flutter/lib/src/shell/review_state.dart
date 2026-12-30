@@ -312,6 +312,71 @@ final reviewScopedProvider = Provider.autoDispose
       return shown.whenData((review) => review.scopedTo(scope));
     });
 
+/// GitHub's comments on PR review [PageId]'s lines that are new to you, by
+/// their ids ([ReviewGitHub.newSince]; A763; threads.md, *A long thread, at a
+/// glance*), which stand whole in their threads: as the server tells what
+/// you've seen on any device, until you have the review in front of you
+/// ([GitHubNews.looks]). From then on each that was new stays so, though it's
+/// seen by then, and each that comes is, until you leave its thread
+/// ([GitHubNews.leaves]) or the review.
+final gitHubNewsProvider = NotifierProvider.autoDispose
+    .family<GitHubNews, Set<int>, PageId>(GitHubNews.new);
+
+class GitHubNews extends Notifier<Set<int>> {
+  GitHubNews(this.page);
+
+  final PageId page;
+
+  /// Whether you have the review in front of you, and what was new in the
+  /// threads you left since.
+  var _looks = false;
+  final _left = <int>{};
+
+  @override
+  Set<int> build() {
+    ref.listen(reviewSentProvider(page), (_, _) {
+      final now = _new;
+      state = _looks ? {...state, ...now.difference(_left)} : now;
+    });
+    return _new;
+  }
+
+  /// What's new by what the server tells you've seen.
+  Set<int> get _new => switch (ref.read(reviewSentProvider(page)).value) {
+    final review? =>
+      review.github?.newSince(review.state.gitHubSeenAt) ?? const {},
+    null => const {},
+  };
+
+  /// You have the review in front of you, or [now] no longer: what you saw in
+  /// it is new to you no more, once what tells it has built, as the review
+  /// leaves.
+  void looks(bool now) {
+    if (now == _looks) return;
+    _looks = now;
+    if (now) return;
+    scheduleMicrotask(() {
+      if (!ref.mounted || _looks) return;
+      _left.clear();
+      state = _new;
+    });
+  }
+
+  /// You left GitHub's thread [thread], as it was drawn: none of the comments
+  /// it held is new to you. One that came since and waits behind it, as with a
+  /// new head (review/p5 D; [reviewHoldProvider]), is still.
+  void leaves(ReviewGitHubThread thread) {
+    if (!ref.mounted) return;
+    final its = {for (final comment in thread.comments) comment.id};
+    _left.addAll(its);
+    state = state.difference(its);
+  }
+
+  @override
+  bool updateShouldNotify(Set<int> previous, Set<int> next) =>
+      !setEquals(previous, next);
+}
+
 /// The card open in review [PageId], one or none (A213; review.md, *The
 /// thread you're in holds still*): a thread's, from your pick of it, or a
 /// new note's box, from your start of it, until your hand closes it or its

@@ -815,7 +815,8 @@ class ThreadOnSheet<K> extends StatelessWidget {
 /// A page's thread on the phone's sheet ([ThreadOnSheet]): your note [note],
 /// or [github], GitHub's on a PR's lines (A197), each its one card, with no
 /// box. Showing, its replies are read, while the pane is on show ([OnShow]).
-class SheetThread extends ConsumerWidget {
+/// You're in it for as long as it stands there ([_useLeaves]).
+class SheetThread extends HookConsumerWidget {
   const SheetThread({
     super.key,
     required this.page,
@@ -841,6 +842,7 @@ class SheetThread extends ConsumerWidget {
     final found = notes?.where((each) => each.id == note).firstOrNull;
     final thread =
         github ?? (found == null ? null : ReviewThread.ofNote(found));
+    _useLeaves(ref, page, thread);
     return ThreadOnSheet<String>(
       open: openThreadsOf(ref, page),
       thread: thread?.key,
@@ -870,6 +872,31 @@ class SheetThread extends ConsumerWidget {
       },
     );
   }
+}
+
+/// As the sheet lets [page]'s [thread] go, you leave it: what stood whole in
+/// it is held no more ([heldWholeProvider]), and none of GitHub's comments in
+/// it is new to you ([GitHubNews.leaves]; A763).
+void _useLeaves(WidgetRef ref, PageId page, ReviewThread? thread) {
+  final known = thread == null ? null : cardThreadOf(page, thread);
+  final github = thread?.github;
+  // Each thread's own, as what lets one go runs once the next has built.
+  final drawn = useMemoized(() => ObjectRef<ReviewGitHubThread?>(null), [known])
+    ..value = github;
+  useEffect(() {
+    if (known == null) return null;
+    final holds = ref.read(heldWholeProvider);
+    final news = github == null
+        ? null
+        : ref.read(gitHubNewsProvider(page).notifier);
+    return () {
+      holds.remove(known);
+      final left = drawn.value;
+      if (news == null || left == null) return;
+      // Once the frame it goes in has built, which nothing may change.
+      scheduleMicrotask(() => news.leaves(left));
+    };
+  }, [known]);
 }
 
 /// A page's question whole in the sheet, on the phone (A78; navigation.md,

@@ -30,6 +30,7 @@ abstract class ReviewState
     this.seen,
     this.box,
     this.ask,
+    this.gitHubSeenAt,
     required this.marked,
     this.parts,
     required this.since,
@@ -49,6 +50,7 @@ abstract class ReviewState
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt,
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
@@ -77,6 +79,11 @@ abstract class ReviewState
           ? null
           : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
       ask: jsonSerialization['ask'] as String?,
+      gitHubSeenAt: jsonSerialization['gitHubSeenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gitHubSeenAt'],
+            ),
       marked: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
@@ -143,6 +150,12 @@ abstract class ReviewState
   /// and from a server before S567.
   String? ask;
 
+  /// When the newest of GitHub's comments on its PR's lines that you've had in
+  /// front of you came, on any device (A763): one that came since is new to
+  /// you. The epoch for none yet; null for a review of no PR, and from a server
+  /// before A763, as none new.
+  DateTime? gitHubSeenAt;
+
   /// The ids of the changes you marked reviewed, of those at the head.
   List<String> marked;
 
@@ -200,6 +213,7 @@ abstract class ReviewState
         const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt = const _is.$UndefinedDateTime(),
     List<String>? marked,
     List<String>? parts = const _is.$UndefinedList<String>(),
     List<String>? since,
@@ -222,6 +236,7 @@ abstract class ReviewState
       if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
       if (box != null) 'box': box?.toJson(),
       if (ask != null) 'ask': ask,
+      if (gitHubSeenAt != null) 'gitHubSeenAt': gitHubSeenAt?.toJson(),
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
@@ -246,6 +261,7 @@ abstract class ReviewState
         'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (box != null) 'box': box?.toJson(),
       if (ask != null) 'ask': ask,
+      if (gitHubSeenAt != null) 'gitHubSeenAt': gitHubSeenAt?.toJson(),
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
@@ -276,6 +292,7 @@ class _ReviewStateImpl extends ReviewState {
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt,
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
@@ -293,6 +310,7 @@ class _ReviewStateImpl extends ReviewState {
          seen: seen,
          box: box,
          ask: ask,
+         gitHubSeenAt: gitHubSeenAt,
          marked: marked,
          parts: parts,
          since: since,
@@ -317,6 +335,7 @@ class _ReviewStateImpl extends ReviewState {
         const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
     Object? box = _Undefined,
     Object? ask = _Undefined,
+    DateTime? gitHubSeenAt = const _is.$UndefinedDateTime(),
     List<String>? marked,
     List<String>? parts = const _is.$UndefinedList<String>(),
     List<String>? since,
@@ -338,6 +357,9 @@ class _ReviewStateImpl extends ReviewState {
           : seen,
       box: box is _iag1cq9h.ReviewBox? ? box : this.box,
       ask: ask is String? ? ask : this.ask,
+      gitHubSeenAt: gitHubSeenAt is _is.UndefinedSentinel
+          ? this.gitHubSeenAt
+          : gitHubSeenAt,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
       parts: parts is _is.UndefinedSentinel
           ? this.parts?.map((e0) => e0).toList()

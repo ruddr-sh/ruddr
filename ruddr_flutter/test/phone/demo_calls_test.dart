@@ -172,6 +172,7 @@ const asTheFakeDoes = {
   'seeReview',
   'reopenReview',
   'openedReview',
+  'seenReviewGitHub',
   'setReviewBox',
   'saveRole',
   'moveRole',

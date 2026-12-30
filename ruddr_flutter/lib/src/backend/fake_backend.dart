@@ -9748,6 +9748,14 @@ class FakeBackend implements Backend {
   /// was (A199, S736).
   final openedReviews = <PageId>[];
 
+  /// Each tell of how far into GitHub's comments on a review you've seen, by
+  /// its page and when the newest came, in order (A763).
+  final reviewsGitHubSeen = <(PageId, DateTime)>[];
+
+  /// What the next of them fails with, once, as from a server that dropped as
+  /// it was told.
+  Object? reviewGitHubSeenFailure;
+
   /// What every tell that you opened a review waits for, while it's set,
   /// before the server takes it (A199), as from a slow server.
   Future<void>? reviewOpenedHeld;
@@ -9822,6 +9830,7 @@ class FakeBackend implements Backend {
           resolvedBases: state.resolvedBases,
           box: state.box,
           ask: ask,
+          gitHubSeenAt: state.gitHubSeenAt,
         ),
       ),
     );
@@ -10478,6 +10487,7 @@ class FakeBackend implements Backend {
         resolvedBases: state.resolvedBases,
         box: state.box,
         ask: state.ask,
+        gitHubSeenAt: state.gitHubSeenAt,
       ),
       code: review.code,
       texts: review.texts,
@@ -12526,6 +12536,43 @@ class FakeBackend implements Backend {
     ];
   }
 
+  /// Keeps [upTo] on review [page], never moved back, and tells its state, as
+  /// the server does (A763).
+  @override
+  Future<void> seenReviewGitHub(PageId page, DateTime upTo) async {
+    reviewsGitHubSeen.add((page, upTo));
+    if (reviewGitHubSeenFailure case final failure?) {
+      reviewGitHubSeenFailure = null;
+      throw failure;
+    }
+    final review = _reviews[page];
+    if (review == null) return;
+    final state = review.state;
+    if (!(state.gitHubSeenAt?.isBefore(upTo) ?? true)) return;
+    tellReview(
+      review.standing(
+        ReviewState(
+          head: state.head,
+          seenHead: state.seenHead,
+          seenAt: state.seenAt,
+          seen: state.seen,
+          marked: state.marked,
+          parts: state.parts,
+          since: state.since,
+          notOnGitHub: state.notOnGitHub,
+          files: state.files,
+          commits: state.commits,
+          changed: state.changed,
+          places: state.places,
+          resolvedBases: state.resolvedBases,
+          box: state.box,
+          ask: state.ask,
+          gitHubSeenAt: upTo,
+        ),
+      ),
+    );
+  }
+
   /// Of [folder], a unit's scope, as the server takes it (S459): its
   /// folder's line moves to its head, at now, and the commits since your
   /// review that are its own go; the other folders' lines, their commits
@@ -12579,6 +12626,7 @@ class FakeBackend implements Backend {
             resolvedBases: state.resolvedBases,
             box: state.box,
             ask: state.ask,
+            gitHubSeenAt: state.gitHubSeenAt,
           ),
         ),
       );
@@ -12598,6 +12646,7 @@ class FakeBackend implements Backend {
           places: state.places,
           box: state.box,
           ask: state.ask,
+          gitHubSeenAt: state.gitHubSeenAt,
         ),
       ),
     );
@@ -13649,6 +13698,7 @@ class FakeBackend implements Backend {
           resolvedBases: state.resolvedBases,
           box: box,
           ask: state.ask,
+          gitHubSeenAt: state.gitHubSeenAt,
         ),
       ),
     );

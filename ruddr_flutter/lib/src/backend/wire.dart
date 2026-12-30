@@ -2144,6 +2144,9 @@ ReviewState reviewStateOf(wire.ReviewState state) => ReviewState(
   box: _reviewBoxOf(state.box),
   // Ask an agent's box (S567): none from a server before it.
   ask: state.ask,
+  // What of GitHub's comments you've seen (A763): null from a server before
+  // it, which tells none as new.
+  gitHubSeenAt: state.gitHubSeenAt,
 );
 
 /// [held], where a review stands, as [move] moves it (S626): the changes and
@@ -2201,6 +2204,7 @@ ReviewState _reviewStateMoved(
   },
   box: _reviewBoxOf(move.box),
   ask: move.ask,
+  gitHubSeenAt: move.gitHubSeenAt,
 );
 
 /// [held] with [come] and without [gone], ids of changes or of parts: itself

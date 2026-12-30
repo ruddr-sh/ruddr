@@ -84,13 +84,16 @@ abstract final class PullReview {
     pending: pending,
   );
 
-  /// The PR's review, its own parts as [github] gives them.
-  static Review reviewOf({ReviewGitHub? github}) => ReviewPage.reviewOf(
-    source: ReviewSource.pr,
-    url: url,
-    title: title,
-    github: github ?? githubOf(),
-  );
+  /// The PR's review, its own parts as [github] gives them, the newest of
+  /// GitHub's comments you've seen come at [gitHubSeenAt] (A763).
+  static Review reviewOf({ReviewGitHub? github, DateTime? gitHubSeenAt}) =>
+      ReviewPage.reviewOf(
+        source: ReviewSource.pr,
+        url: url,
+        title: title,
+        github: github ?? githubOf(),
+        state: ReviewPage.stateOf(gitHubSeenAt: gitHubSeenAt),
+      );
 
   /// The PR's review once it closed (S291; review/p7 A: "A closed review
   /// keeps its threads, not its code"), as the server reads a closed one:
@@ -127,13 +130,16 @@ abstract final class PullReview {
       ReviewPage.reviewOf(source: ReviewSource.pr, url: url, title: title);
 
   /// The PR's review once an agent pushed a third commit to its branch,
-  /// its own parts as [github] gives them.
-  static Review atThird({ReviewGitHub? github}) => ReviewPage.atThird(
-    source: ReviewSource.pr,
-    url: url,
-    title: title,
-    github: github ?? githubOf(),
-  );
+  /// its own parts as [github] gives them, the newest of GitHub's comments
+  /// you've seen come at [gitHubSeenAt] (A763).
+  static Review atThird({ReviewGitHub? github, DateTime? gitHubSeenAt}) =>
+      ReviewPage.atThird(
+        source: ReviewSource.pr,
+        url: url,
+        title: title,
+        github: github ?? githubOf(),
+        gitHubSeenAt: gitHubSeenAt,
+      );
 
   /// Your review's summary's thread, begun with Draft comment, and the
   /// summary its agent drafted there.

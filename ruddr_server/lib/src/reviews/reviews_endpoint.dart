@@ -301,6 +301,16 @@ class ReviewsEndpoint extends Endpoint {
         await RuddrServices.reviews.opened(pageId);
       });
 
+  /// You had GitHub's comments on PR review [pageId]'s lines in front of you,
+  /// up to the one that came at [upTo], the newest the app had drawn (A763):
+  /// one that came since is new to you still, on every device
+  /// ([ReviewState.gitHubSeenAt]). Never moved back.
+  Future<void> seenGitHub(Session session, int pageId, DateTime upTo) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.reviews.seenGitHub(pageId, upTo),
+      );
+
   /// Marks [changes] of review [pageId] reviewed, or with [marked] false
   /// takes their marks back, by their ids. An agent's process is refused.
   Future<void> mark(

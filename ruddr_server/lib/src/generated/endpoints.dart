@@ -8357,6 +8357,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                   ),
         ),
+        'seenGitHub': _is.MethodConnector(
+          name: 'seenGitHub',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .seenGitHub(
+                    session,
+                    params['pageId'],
+                    params['upTo'],
+                  ),
+        ),
         'mark': _is.MethodConnector(
           name: 'mark',
           params: {

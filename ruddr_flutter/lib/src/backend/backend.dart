@@ -1725,6 +1725,12 @@ abstract interface class Backend {
   /// reading it ahead, leaves the ask waiting.
   Future<void> openedReview(PageId page);
 
+  /// You had GitHub's comments on PR review [page]'s lines in front of you, up
+  /// to the one that came at [upTo], the newest drawn (A763's
+  /// `reviews.seenGitHub`): one that came since is new to you still, on every
+  /// device ([ReviewState.gitHubSeenAt]). It moves on only.
+  Future<void> seenReviewGitHub(PageId page, DateTime upTo);
+
   /// The changes of review [page]'s file at [path], with their lines
   /// (S224's `reviews.changes`), as a folded file's fold opens
   /// ([ReviewFile.folded]), and as [showReviewFile] reads any other's: the

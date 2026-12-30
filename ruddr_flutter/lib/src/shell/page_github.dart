@@ -380,7 +380,7 @@ class GitHubThreadCard extends HookConsumerWidget {
             box: editing ?? threadBoxOf(page, thread),
           ),
           onHead: onHead,
-          thread: ('github', page, thread.github!.id),
+          thread: cardThreadOf(page, thread),
           inIt: focused,
           news: note == null ? const {} : _newsIn(note, draft: draft),
           before: [?quote],
@@ -738,7 +738,8 @@ List<CardEntry> _gitHubsOf(WidgetRef ref, PageId page, ReviewThread thread) {
 /// and their login, You for yours, when, and on GitHub, which opens it there;
 /// rested on, Ask about it, which quotes it into the card's box, and Copy
 /// (review.md, *A GitHub thread*). One that Post review sent from here goes
-/// by its draft, as it did before GitHub's came ([_postedKeyOf]).
+/// by its draft, as it did before GitHub's came ([_postedKeyOf]). Each that's
+/// new to you stands whole ([gitHubNewsProvider]).
 List<CardEntry> _gitHubCommentsOf(
   WidgetRef ref,
   PageId page,
@@ -769,6 +770,11 @@ List<CardEntry> _gitHubCommentsOf(
     note: note,
     // Yours there asks too, and anyone's after it answers.
     asks: yours,
+    // New to you, it never stands as a line (A763); each hears of itself
+    // alone, so that one new in another thread builds nothing here.
+    stands: ref.watch(
+      gitHubNewsProvider(page).select((news) => news.contains(id)),
+    ),
   );
   return [
     for (final comment in github.comments)
@@ -804,6 +810,15 @@ List<CardEntry> _gitHubCommentsOf(
       ),
   ];
 }
+
+/// What [thread]'s card on [page] is known by ([ThreadCardBody.thread]):
+/// GitHub's thread's, or your note's.
+Object? cardThreadOf(PageId page, ReviewThread thread) =>
+    switch ((thread.github, thread.note)) {
+      (final github?, _) => ('github', page, github.id),
+      (_, final note?) => noteThread(page, note.id),
+      _ => null,
+    };
 
 /// How far apart a thread's card's entries stand ([ThreadCardBody]), which
 /// the line of what's here only runs across.

@@ -9,8 +9,9 @@ import 'note_images_client_test.dart' show RecordingClient, backendOver;
 // open, with `readsMoves` true, so its state is told by what moved (A462),
 // with `readsViewMoves` true, so a new head is too (A475), with `readsSteps`
 // true, so it says how far its code came (A662), and `reviews.opened` once its
-// pane shows to you. The server's own tests go on
-// from there (ruddr_server/test/reviews/review_opened_test.dart).
+// pane shows to you, with `reviews.seenGitHub` for GitHub's comments in it
+// (A763). The server's own tests go on from there
+// (ruddr_server/test/reviews/review_opened_test.dart, github_seen_test.dart).
 
 void main() {
   test(
@@ -48,5 +49,18 @@ void main() {
     final [call] = client.taken;
     expect((call.endpoint, call.method), ('reviews', 'opened'));
     expect(call.args, {'pageId': 42});
+  });
+
+  test("Given the server's generated client, its calls recorded, "
+      "when you've seen review 42's comments on GitHub up to one of 11:00, "
+      'then reviews.seenGitHub is called for it with that time.', () async {
+    final client = RecordingClient(Object());
+    final upTo = DateTime.utc(2026, 12, 29, 11);
+
+    await backendOver(client).seenReviewGitHub(const PageId(42), upTo);
+
+    final [call] = client.taken;
+    expect((call.endpoint, call.method), ('reviews', 'seenGitHub'));
+    expect(call.args, {'pageId': 42, 'upTo': upTo});
   });
 }
