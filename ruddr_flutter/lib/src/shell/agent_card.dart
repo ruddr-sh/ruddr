@@ -42,7 +42,7 @@ import 'new_team.dart' show NewTeamPopover, newTeamProvider;
 import 'pair_phone.dart' show thisPcProvider;
 import 'role_menu.dart';
 import 'roles_view.dart' show rolesViewProvider;
-import 'time.dart' show clockProvider, tryLabel;
+import 'time.dart' show Hours, clockProvider, tryLabel;
 
 // The agent's card (picker.md; design page 28): what it runs on lives with
 // it, out of sight until you rest on its avatar or open its card.
@@ -237,12 +237,13 @@ String? subscriptionFoot({
   required bool paused,
   required List<Subscription> subscriptions,
   required DateTime now,
+  required Hours hours,
 }) {
   final out = [
     for (final subscription in subscriptions)
       if (subscription.weekOutUntil case final until?)
         '${subscription.name} has no ${subscription.weekOutWindow.word} '
-            'left until ${tryLabel(until, now)}.',
+            'left until ${tryLabel(until, now, hours)}.',
   ];
   final says = switch ((movesTo, pinned)) {
     (final to?, _) =>
@@ -555,6 +556,7 @@ class AgentCard extends ConsumerWidget {
             paused: row.toResume,
             subscriptions: subscriptions,
             now: ref.watch(clockProvider).now(),
+            hours: Hours.of(context),
           )
         : null;
     return RunsOnCard(
@@ -1815,6 +1817,7 @@ class SubscriptionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hours = Hours.of(context);
     final sheet = Popover.sheetSized(context);
     final byName = {
       for (final subscription in subscriptions) subscription.name: subscription,
@@ -1841,7 +1844,7 @@ class SubscriptionRow extends StatelessWidget {
                   :final weekOutWindow,
                 ) =>
                   'No ${weekOutWindow.word} left · resets '
-                      '${tryLabel(until, now)}',
+                      '${tryLabel(until, now, hours)}',
                 _ => null,
               },
               onChosen: (picked) {

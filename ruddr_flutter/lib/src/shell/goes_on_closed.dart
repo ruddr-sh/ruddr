@@ -14,6 +14,7 @@ import 'clock_icon.dart';
 import 'draft_sync.dart';
 import 'pause_all.dart';
 import 'reopen.dart';
+import 'system_hours.dart';
 import 'time.dart' show clockProvider;
 import 'window_frame.dart';
 import 'window_place.dart' show keptFileHere, writeWhole;
@@ -213,6 +214,7 @@ class _Closed {
       PauseAllStep.pausing || PauseAllStep.resuming => pauseAllWords(
         all,
         _ref.read(clockProvider).now(),
+        SystemHours.now,
       )!,
     };
   }

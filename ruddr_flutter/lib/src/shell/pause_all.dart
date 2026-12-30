@@ -531,18 +531,19 @@ String agentsInChats(int count, int chats) =>
 /// when, and what, it paused; how many are back as it resumes, once the
 /// server named whom it brings back ([PauseAll.named]); nothing while it
 /// holds no chat.
-String? pauseAllWords(PauseAll all, DateTime now) => switch (all.step) {
-  PauseAllStep.none => null,
-  PauseAllStep.pausing =>
-    'Pausing · ${all.done.length} of ${all.counted.length} stopped',
-  PauseAllStep.paused => [
-    whenLabelOf('Paused', all.pausedAt ?? now, now),
-    agentsInChats(all.held.length, all.chats),
-  ].join(' · '),
-  PauseAllStep.resuming when !all.named => 'Resuming',
-  PauseAllStep.resuming =>
-    'Resuming · ${all.done.length} of ${all.counted.length} back',
-};
+String? pauseAllWords(PauseAll all, DateTime now, Hours hours) =>
+    switch (all.step) {
+      PauseAllStep.none => null,
+      PauseAllStep.pausing =>
+        'Pausing · ${all.done.length} of ${all.counted.length} stopped',
+      PauseAllStep.paused => [
+        whenLabelOf('Paused', all.pausedAt ?? now, now, hours),
+        agentsInChats(all.held.length, all.chats),
+      ].join(' · '),
+      PauseAllStep.resuming when !all.named => 'Resuming',
+      PauseAllStep.resuming =>
+        'Resuming · ${all.done.length} of ${all.counted.length} back',
+    };
 
 /// What opens Pause all's sheets, for the control [PauseAllPopovers]
 /// builds: [pause], once its hold pulls Pause all; [ask], as a click on it
@@ -1458,6 +1459,7 @@ class PausingRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final coordinator = this.coordinator;
     final since = chat.sessionSince;
     // A usage limit's wait says when it resumes ([limitWaitChange]).
@@ -1508,7 +1510,7 @@ class PausingRow extends HookConsumerWidget {
     final Widget step = switch (chat) {
       // When a usage limit's wait resumes (A165): "resumes 11:01".
       _ when wait != null => Text(
-        limitWaitWhen(wait, now) ?? '',
+        limitWaitWhen(wait, now, hours) ?? '',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: muted,
@@ -1517,7 +1519,7 @@ class PausingRow extends HookConsumerWidget {
           when says == PausingRowSays.nextTry =>
         WholeLine(
           child: Text(
-            nextTryWords(interruption, now) ?? '',
+            nextTryWords(interruption, now, hours) ?? '',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: muted,

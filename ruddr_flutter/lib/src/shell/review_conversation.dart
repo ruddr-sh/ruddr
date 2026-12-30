@@ -408,7 +408,7 @@ class ReviewTalkItem extends HookConsumerWidget {
       (now) => DateTime(now.year + 1),
     );
     final talk = item.talk;
-    final day = stampLabel(item.at, now);
+    final day = stampLabel(item.at, now, Hours.of(context));
     final login = talk.who;
     final yours = login != null && (review.github?.isYou(login) ?? false);
     final who = login == null ? null : commentWho(login, yours: yours);
@@ -734,7 +734,7 @@ class _Answer extends StatelessWidget {
           children: [
             _WhoDid(
               who: comment.who,
-              did: stampLabel(comment.at, now),
+              did: stampLabel(comment.at, now, Hours.of(context)),
             ),
             words,
           ],
@@ -769,7 +769,7 @@ class _YourAnswer extends StatelessWidget {
           child: _WhoDid(
             who: commentWho(comment.who, yours: true),
             did: [
-              stampLabel(comment.at, now),
+              stampLabel(comment.at, now, Hours.of(context)),
               _inOneLine(comment.body),
             ].join(' · '),
           ),
@@ -913,6 +913,7 @@ class TalkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
@@ -936,7 +937,7 @@ class TalkCard extends StatelessWidget {
                     Flexible(
                       child: _WhoDid(
                         who: commentWho(who, yours: yours),
-                        did: '$did · ${stampLabel(at, now)}',
+                        did: '$did · ${stampLabel(at, now, hours)}',
                       ),
                     ),
                     if (tag case final tag?) _Tag(tag),

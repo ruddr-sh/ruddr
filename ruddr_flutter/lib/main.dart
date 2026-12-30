@@ -65,6 +65,7 @@ import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show foundAtStart, serverFoundAtStartProvider;
 import 'src/shell/system_drops.dart';
+import 'src/shell/system_hours.dart';
 import 'src/shell/system_notifications.dart';
 import 'src/shell/theme_choice.dart';
 import 'src/shell/view_keeper.dart' show startArgsProvider;
@@ -135,9 +136,12 @@ Future<void> main(List<String> given) async {
           widths: SideWidthsFile.here(),
         )
       : null;
-  // Whether Windows or a Mac asks for less motion, as it does and as that
-  // changes.
-  final motion = await SystemMotion.start();
+  // Whether Windows or a Mac asks for less motion, and how the system writes
+  // the time of day, as each does and as that changes.
+  final (motion, hours) = await (
+    SystemMotion.start(),
+    SystemHours.start(),
+  ).wait;
   // Android's or an iPhone's: the phone, with its layout and behaviour
   // (S548).
   final phone = isPhone(defaultTargetPlatform);
@@ -555,31 +559,34 @@ Future<void> main(List<String> given) async {
   if (desktop) unawaited(clearOldDrops(DateTime.now()));
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(
-    ReducedMotion(
-      system: motion,
-      child: runtimes != null
-          ? PhoneRoots(
-              runtimes: runtimes,
-              overrides: shared,
-              child: const RuddrApp(),
-            )
-          // The window's root, and the demo's, which Try a demo opens from
-          // a first start's stops (A402).
-          : DesktopRoots(
-              frame: frame,
-              overrides: [
-                backendProvider.overrideWithValue(backend!),
-                // A desktop's web views reach its own localhost links, or,
-                // for a build that names its server, that server's (SPEC §14).
-                localhostHostProvider.overrideWith(
-                  (ref) => localhostHostOf(ref, local: local, built: server),
-                ),
-                ...shared,
-                ...launched,
-                ...?desktopKept,
-              ],
-              child: const RuddrApp(),
-            ),
+    FollowsHours(
+      system: hours,
+      child: ReducedMotion(
+        system: motion,
+        child: runtimes != null
+            ? PhoneRoots(
+                runtimes: runtimes,
+                overrides: shared,
+                child: const RuddrApp(),
+              )
+            // The window's root, and the demo's, which Try a demo opens from
+            // a first start's stops (A402).
+            : DesktopRoots(
+                frame: frame,
+                overrides: [
+                  backendProvider.overrideWithValue(backend!),
+                  // A desktop's web views reach its own localhost links, or,
+                  // for a build that names its server, that server's (SPEC §14).
+                  localhostHostProvider.overrideWith(
+                    (ref) => localhostHostOf(ref, local: local, built: server),
+                  ),
+                  ...shared,
+                  ...launched,
+                  ...?desktopKept,
+                ],
+                child: const RuddrApp(),
+              ),
+      ),
     ),
   );
   // The runner leaves the window hidden for the app to show, where it

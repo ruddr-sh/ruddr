@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// What a chat's agent does by itself at a time that comes back, as the
@@ -25,6 +26,8 @@ abstract class Routine
     required this.name,
     required this.instructions,
     this.runs,
+    this.days,
+    this.times,
     this.clockOffset,
     this.nextAt,
     required this.active,
@@ -41,6 +44,8 @@ abstract class Routine
     required String name,
     required String instructions,
     String? runs,
+    String? days,
+    List<int>? times,
     int? clockOffset,
     DateTime? nextAt,
     required bool active,
@@ -58,6 +63,12 @@ abstract class Routine
       name: jsonSerialization['name'] as String,
       instructions: jsonSerialization['instructions'] as String,
       runs: jsonSerialization['runs'] as String?,
+      days: jsonSerialization['days'] as String?,
+      times: jsonSerialization['times'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<int>>(
+              jsonSerialization['times'],
+            ),
       clockOffset: jsonSerialization['clockOffset'] as int?,
       nextAt: jsonSerialization['nextAt'] == null
           ? null
@@ -102,6 +113,16 @@ abstract class Routine
   /// from its cron each time it's read; null for a cron Ruddr has no words
   /// for, whose next run alone says it.
   String? runs;
+
+  /// The days its words name, "Sundays", where they name times of day too:
+  /// the app says them with [times], written as its own device writes the
+  /// hour, in its words' place. Null where they name none, and from a server
+  /// before it, whose words stand as they come.
+  String? days;
+
+  /// Those times of day, each in minutes after midnight on the PC's clock;
+  /// null with [days].
+  List<int>? times;
 
   /// How many minutes the PC's clock, which its words' time of day is on,
   /// stands from UTC at its next run, so that a phone in another zone says
@@ -151,6 +172,8 @@ abstract class Routine
     String? name,
     String? instructions,
     String? runs,
+    String? days,
+    List<int>? times = const _is.$UndefinedList<int>(),
     int? clockOffset,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
@@ -169,6 +192,8 @@ abstract class Routine
       'name': name,
       'instructions': instructions,
       if (runs != null) 'runs': runs,
+      if (days != null) 'days': days,
+      if (times != null) 'times': times?.toJson(),
       if (clockOffset != null) 'clockOffset': clockOffset,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
@@ -189,6 +214,8 @@ abstract class Routine
       'name': name,
       'instructions': instructions,
       if (runs != null) 'runs': runs,
+      if (days != null) 'days': days,
+      if (times != null) 'times': times?.toJson(),
       if (clockOffset != null) 'clockOffset': clockOffset,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
@@ -233,6 +260,8 @@ class _RoutineImpl extends Routine {
     required String name,
     required String instructions,
     String? runs,
+    String? days,
+    List<int>? times,
     int? clockOffset,
     DateTime? nextAt,
     required bool active,
@@ -247,6 +276,8 @@ class _RoutineImpl extends Routine {
          name: name,
          instructions: instructions,
          runs: runs,
+         days: days,
+         times: times,
          clockOffset: clockOffset,
          nextAt: nextAt,
          active: active,
@@ -267,6 +298,8 @@ class _RoutineImpl extends Routine {
     String? name,
     String? instructions,
     Object? runs = _Undefined,
+    Object? days = _Undefined,
+    List<int>? times = const _is.$UndefinedList<int>(),
     Object? clockOffset = _Undefined,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
@@ -282,6 +315,10 @@ class _RoutineImpl extends Routine {
       name: name ?? this.name,
       instructions: instructions ?? this.instructions,
       runs: runs is String? ? runs : this.runs,
+      days: days is String? ? days : this.days,
+      times: times is _is.UndefinedSentinel
+          ? this.times?.map((e0) => e0).toList()
+          : times,
       clockOffset: clockOffset is int? ? clockOffset : this.clockOffset,
       nextAt: nextAt is _is.UndefinedSentinel ? this.nextAt : nextAt,
       active: active ?? this.active,

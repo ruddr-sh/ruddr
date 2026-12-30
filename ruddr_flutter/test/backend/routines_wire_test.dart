@@ -97,6 +97,31 @@ void main() {
       ]);
     });
 
+    test('when one comes with its days and its times apart, '
+        'then the app has them so, beside its words.', () async {
+      api.routineStreams[harbor]!.last.add(
+        wire.RoutinesEvent(
+          kind: wire.RoutinesEventKind.changed,
+          routine: wire.Routine(
+            id: 1,
+            chatId: 7,
+            name: 'The slow tests',
+            instructions: 'Run the slow tests, and say what fails.',
+            runs: 'Every day at 02:00 and 14:30',
+            days: 'Every day',
+            times: [120, 870],
+            nextAt: DateTime.utc(2026, 11, 7, 5),
+            active: true,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      final routine = routines.said.last.single;
+      expect(routine.runs, 'Every day at 02:00 and 14:30');
+      expect(routine.times, const RoutineTimes('Every day', [120, 870]));
+    });
+
     test('when it goes off, '
         'then it stays in its place, off, with no next run.', () async {
       api.routineStreams[harbor]!.last.add(

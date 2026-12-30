@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 // The lines of a chat's subscription (S221, A166; the limits page's `#desk`
@@ -24,7 +25,7 @@ final _now = DateTime(2026, 11, 27, 11, 12);
   subscriptionGlyph(change, FakeAgents.claude),
   subscriptionLabel(change, FakeAgents.claude.name),
   subscriptionCode(change),
-  subscriptionDetail(change, _now, coordinator: coordinator),
+  subscriptionDetail(change, _now, Hours.twentyFour, coordinator: coordinator),
 );
 
 void main() {
@@ -218,6 +219,7 @@ void main() {
           goesOnAt: DateTime(2026, 11, 27, 11, 1),
         ),
         _now,
+        Hours.twentyFour,
         wait: Interruption(
           cause: InterruptionCause.usageLimit,
           nextTryAt: DateTime(2026, 11, 27, 11, 31),

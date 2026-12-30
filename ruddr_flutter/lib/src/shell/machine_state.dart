@@ -715,13 +715,14 @@ class CombinedWindow {
   /// that it lasts past its reset, with how much faster it could go and
   /// still last, its rooms over what that pace uses of it by the reset.
   /// None where it has no mark.
-  String? paceTipAt(DateTime now) {
+  String? paceTipAt(DateTime now, Hours hours) {
     final reset = resetAfter(now);
     if (paceAt(now) == null || reset == null) return null;
     final (fill, rate) = (_fill, _rateAt(now));
     final runsOut = now.add(Duration(microseconds: (fill / rate).round()));
     return paceWords(
       now,
+      hours,
       resetsAt: reset,
       runsOut: runsOut.isBefore(reset) ? runsOut : null,
       room: fill / (rate * reset.difference(now).inMicroseconds),
@@ -734,7 +735,7 @@ class CombinedWindow {
   /// rest by their time alone, as "Main's Mon 12:31". The status bar's
   /// Claude names the week's so ([combinedTip]), and Providers' words each
   /// bar's ([resetsTipAt]).
-  List<String> resetsNamed(DateTime now, {String? what}) {
+  List<String> resetsNamed(DateTime now, Hours hours, {String? what}) {
     final coming = [
       for (final reset in resets)
         if (reset.at.isAfter(now)) reset,
@@ -743,8 +744,8 @@ class CombinedWindow {
       for (final (index, reset) in coming.indexed)
         index == 0
             ? "${reset.name}'s ${what == null ? '' : '$what '}resets "
-                  '${tryLabel(reset.at, now)}'
-            : "${reset.name}'s ${tryLabel(reset.at, now)}",
+                  '${tryLabel(reset.at, now, hours)}'
+            : "${reset.name}'s ${tryLabel(reset.at, now, hours)}",
     ];
   }
 
@@ -755,9 +756,9 @@ class CombinedWindow {
   /// that isn't reported as such ([unreported]), as "Second: not reported,
   /// its week's room" (A378); none with fewer than two resets to come and
   /// no such part, its words saying it all.
-  String? resetsTipAt(DateTime now) {
+  String? resetsTipAt(DateTime now, Hours hours) {
     final window = [?own, ?length].join(' ');
-    final named = resetsNamed(now, what: window.isEmpty ? name : window);
+    final named = resetsNamed(now, hours, what: window.isEmpty ? name : window);
     if (unreported.isEmpty && named.length < 2) return null;
     return [
       ...named,
@@ -1142,10 +1143,16 @@ String roomLabel(double room) {
 /// ([roomOf]), as "At this pace it lasts past its reset, with room for 2.4×
 /// this pace" (design page 66), in [paceWords]. None where it has no mark
 /// ([paceOf]), as while its subscription is [out].
-String? paceTip(UsageWindow window, DateTime now, {bool out = false}) {
+String? paceTip(
+  UsageWindow window,
+  DateTime now,
+  Hours hours, {
+  bool out = false,
+}) {
   if (paceOf(window, now, out: out) == null) return null;
   return paceWords(
     now,
+    hours,
     resetsAt: window.resetsAt!,
     runsOut: runOutOf(window, now),
     room: roomOf(window, now),
@@ -1159,7 +1166,8 @@ String? paceTip(UsageWindow window, DateTime now, {bool out = false}) {
 /// reset, with its [room] where it has one, as "At this pace it lasts past
 /// its reset, with room for 2.4× this pace".
 String paceWords(
-  DateTime now, {
+  DateTime now,
+  Hours hours, {
   required DateTime resetsAt,
   required DateTime? runsOut,
   required double? room,
@@ -1172,7 +1180,7 @@ String paceWords(
       null => 'At this pace it lasts past its reset',
     };
   }
-  return 'At this pace it runs out ${tryLabel(runsOut, now)}, '
+  return 'At this pace it runs out ${tryLabel(runsOut, now, hours)}, '
       '${gapLabel(resetsAt.difference(runsOut))} before it resets';
 }
 
@@ -1276,7 +1284,8 @@ String stoppedWords(String why) => '$windowsStopped · $why';
 String vendorTip(
   Machine machine,
   AgentDescriptor vendor,
-  DateTime now, {
+  DateTime now,
+  Hours hours, {
   BarReading? read,
 }) {
   final bar = read ?? barReadingOf(machine, vendor);
@@ -1287,7 +1296,7 @@ String vendorTip(
     ].join(' · ');
   }
   if (combines(machine, vendor)) {
-    return combinedTip(machine, bar, vendor, now);
+    return combinedTip(machine, bar, vendor, now, hours);
   }
   final lead = bar.lead;
   final head = switch ((lead, lead?.left.shown)) {
@@ -1328,12 +1337,13 @@ String combinedTip(
   BarReading read,
   AgentDescriptor vendor,
   DateTime now,
+  Hours hours,
 ) {
   final week = read.lead?.left.shown;
   // The combined week's, as Providers' week names them.
   final whens = [
     for (final row in combinedOf(machine, vendor))
-      if (row.kind == UsageWindowKind.week) ...row.resetsNamed(now),
+      if (row.kind == UsageWindowKind.week) ...row.resetsNamed(now, hours),
   ];
   final count = machine.subscriptionsOf(vendor.kind).length;
   return [

@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/backend/wire.dart' show usageWindowOf;
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/machine_state.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 
 import '../support/machine_fixtures.dart';
 
@@ -80,7 +81,7 @@ void main() {
           expect(combined.left.shown, 8);
           expect(combined.paceAt(at), closeTo(.02986, .00001));
           expect(
-            combined.paceTipAt(at),
+            combined.paceTipAt(at, Hours.twentyFour),
             'At this pace it lasts past its reset, with room for 2.9× this pace',
           );
         },
@@ -111,7 +112,7 @@ void main() {
           expect(combined.left.shown, 8);
           expect(combined.paceAt(at), closeTo(.06466, .00001));
           expect(
-            combined.paceTipAt(at),
+            combined.paceTipAt(at, Hours.twentyFour),
             'At this pace it lasts past its reset, with room for 1.3× this pace',
           );
         },

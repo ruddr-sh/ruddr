@@ -607,6 +607,7 @@ class WorkRowTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final chat = ref.watch(
       chatsProvider.select((chats) => _chatOf(chats, row.chat)),
     );
@@ -771,7 +772,8 @@ class WorkRowTile extends ConsumerWidget {
                           color: palette.ink3,
                         ),
                       ),
-                      if (at != null) Text(whenLabel(at, now), style: detail),
+                      if (at != null)
+                        Text(whenLabel(at, now, hours), style: detail),
                     ],
                   ),
                 ],

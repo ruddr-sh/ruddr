@@ -86,6 +86,16 @@ void main() {
           );
 
           test(
+            'when what it was told first is read, '
+            'then its days and its time of day come apart from its words, for the app to write the hour.',
+            () {
+              final first = told.single.routines!.single;
+
+              expect((first.days, first.times!.join(' ')), ('Sundays', '600'));
+            },
+          );
+
+          test(
             'when the second\'s agent turns its off, then you turn the first\'s off, '
             'then it is told that one alone, off, with no next run.',
             () async {

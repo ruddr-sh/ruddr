@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
-
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
@@ -18,7 +17,6 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
-
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
@@ -2053,6 +2051,7 @@ class _ThreadFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hours = Hours.of(context);
     final _ThreadTells(:chat, :hold, :whole, :leavingFace) = _ThreadTells.of(
       context,
       _Part.bar,
@@ -2073,7 +2072,9 @@ class _ThreadFrame extends StatelessWidget {
             label: (context, at) => switch (hold.timeAt(whole, at)) {
               final time? when FormFactor.of(context) == FormFactor.phone =>
                 ThumbLabel(day: dayNameLabel(time, hold.now)),
-              final time? => ThumbLabel(time: buildLabel(time, hold.now)),
+              final time? => ThumbLabel(
+                time: buildLabel(time, hold.now, hours),
+              ),
               null => null,
             },
             onLetGo: (at) => hold.letGo(whole, at),
@@ -2601,6 +2602,7 @@ class _EntryState extends ConsumerState<_Entry>
 
   @override
   Widget build(BuildContext context) {
+    final hours = Hours.of(context);
     final chat = _chat;
     final _PieceDraws(:entry, :writer, :now, :leaving, :live) = _draws;
     final gap = _draws.first ? 0.0 : Sizes.of(context).threadGap;
@@ -2684,14 +2686,14 @@ class _EntryState extends ConsumerState<_Entry>
             RunsOnLine(:final item) => InfoLineRow(
               glyph: Glyphs.tune,
               what: runsOnLabel(item.runsOn),
-              detail: InfoDetail.plain(stampLabel(item.at, now)),
+              detail: InfoDetail.plain(stampLabel(item.at, now, hours)),
             ),
             // What its machine's disk cost it while it took no writes
             // (A536; design page 128's `.gone`).
             DiskOutageLine(:final item) => InfoLineRow(
               glyph: Glyphs.disk,
               what: '',
-              detail: InfoDetail.plain(diskOutageLabel(item, now)),
+              detail: InfoDetail.plain(diskOutageLabel(item, now, hours)),
             ),
             // Where it moved to another agent (A458; design page 112's
             // `#chat-sent`): who wrote what's above it, who what's below, and
@@ -2758,6 +2760,7 @@ class _EntryState extends ConsumerState<_Entry>
                   detail: switch (subscriptionDetail(
                     item,
                     now,
+                    hours,
                     coordinator: coordinator,
                     wait: wait,
                   )) {
@@ -2779,7 +2782,7 @@ class _EntryState extends ConsumerState<_Entry>
             NewVersionLine(:final item) => InfoLineRow(
               glyph: item.failure == null ? Glyphs.reload : Glyphs.alert,
               what: newVersionLabel(item),
-              detail: InfoDetail.plain(newVersionDetail(item, now)),
+              detail: InfoDetail.plain(newVersionDetail(item, now, hours)),
               warn: item.failure != null,
             ),
             // A lost connection's or capacity's run of Ruddr's tries, its one
@@ -2789,7 +2792,11 @@ class _EntryState extends ConsumerState<_Entry>
             LostConnectionPiece(:final item) => Consumer(
               builder: (context, ref, _) {
                 final agent = ref.watch(agentProvider(writer));
-                final (:what, :detail) = lostConnectionWords(item, agent);
+                final (:what, :detail) = lostConnectionWords(
+                  item,
+                  agent,
+                  hours,
+                );
                 final line = InfoLineRow(
                   glyph: Glyphs.lostConnection,
                   what: what,
@@ -2799,7 +2806,7 @@ class _EntryState extends ConsumerState<_Entry>
                   },
                   strong: true,
                 );
-                return switch (lostConnectionTip(item, agent)) {
+                return switch (lostConnectionTip(item, agent, hours)) {
                   final tip? => Tip(tip: tip, onPhone: true, child: line),
                   null => line,
                 };
@@ -2808,14 +2815,14 @@ class _EntryState extends ConsumerState<_Entry>
             // Where it started fresh, across the chat: what's above it the
             // new session doesn't have (design page 17, Started fresh).
             PauseLine(:final item) when item.fresh => AcrossMarker(
-              words: freshLabel(item, now),
+              words: freshLabel(item, now, hours),
               solid: true,
             ),
             // When it paused or resumed (the shell page, pauseone), and what
             // stopped it, a restart, after it.
             PauseLine(:final item) => InfoLineRow(
               glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
-              what: pauseLabel(item, now),
+              what: pauseLabel(item, now, hours),
               detail: switch (pauseDetail(item)) {
                 final why? => InfoDetail.plain(why),
                 null => null,
@@ -3000,6 +3007,7 @@ class _BubbleViewState extends State<BubbleView> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final bubble = widget.bubble;
     final yours = bubble.yours;
     final queued = bubble.queued;
@@ -3033,7 +3041,7 @@ class _BubbleViewState extends State<BubbleView> {
         : DefaultTextStyle.merge(style: text, child: column);
     final frame = MessageFrame.of(context);
     if (note) return FramedMessage(child: _note(palette, frame, words));
-    final stamp = stampLabel(bubble.blocks.first.at, widget.now);
+    final stamp = stampLabel(bubble.blocks.first.at, widget.now, hours);
     final time = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: switch (bubble.blocks.first) {
@@ -3261,7 +3269,11 @@ class _BubbleViewState extends State<BubbleView> {
         child: Text(
           [
             ?widget.detail,
-            stampLabel(widget.bubble.blocks.last.at, widget.now),
+            stampLabel(
+              widget.bubble.blocks.last.at,
+              widget.now,
+              Hours.of(context),
+            ),
           ].join(' · '),
           style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
         ),

@@ -76,6 +76,7 @@ class MachinePanel extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
     final watched = ref.watch(diskProvider).value;
     final disk = watched?.reading;
@@ -139,7 +140,7 @@ class MachinePanel extends HookConsumerWidget {
               : says(
                   _Says(
                     what: diskTroubleWords(told),
-                    why: diskTroubleDetail(told, now),
+                    why: diskTroubleDetail(told, now, hours),
                   ),
                 ),
         ),

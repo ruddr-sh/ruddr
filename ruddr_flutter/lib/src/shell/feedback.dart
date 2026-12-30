@@ -508,6 +508,7 @@ class _AnswerHead extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final agent = (ref.watch(agentsProvider).value ?? Agents.none).of(
       answer.agent,
     );
@@ -521,7 +522,7 @@ class _AnswerHead extends HookConsumerWidget {
             [
               agent.name,
               ?answer.runsOn?.model,
-              stampLabel(answer.at, now),
+              stampLabel(answer.at, now, hours),
             ].join(' · '),
             style: TextStyle(
               fontSize: FontSizes.s,

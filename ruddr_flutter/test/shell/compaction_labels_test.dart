@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/context_donut.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 
 import '../support/wire_fixtures.dart';
 
@@ -134,7 +135,11 @@ void main() {
         after: 31200,
       );
 
-      final words = compactionWords(idle, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        idle,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(words, '15:20 · Compacted after 50 min idle · 212k → 31k');
     },
@@ -152,7 +157,11 @@ void main() {
         after: 31200,
       );
 
-      final words = compactionWords(unknown, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        unknown,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(words, 'Yesterday · Compacted · 212k → 31k');
     },
@@ -169,7 +178,11 @@ void main() {
         cause: CompactionCause.you,
       );
 
-      final words = compactionWords(yours, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        yours,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(words, '15:20 · Compacted by you');
     },
@@ -189,7 +202,11 @@ void main() {
         after: 31200,
       );
 
-      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        asked,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(
         words,
@@ -212,7 +229,11 @@ void main() {
             'Then the app half and its words.',
       );
 
-      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        asked,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(
         words,
@@ -233,7 +254,11 @@ void main() {
         cause: CompactionCause.agent,
       );
 
-      final words = compactionWords(asked, DateTime(2026, 11, 6, 16));
+      final words = compactionWords(
+        asked,
+        DateTime(2026, 11, 6, 16),
+        Hours.twentyFour,
+      );
 
       expect(words, '15:20 · Compacted by the coordinator');
     },
@@ -251,7 +276,11 @@ void main() {
         seen: false,
       );
 
-      final words = compactionWords(notSeen, DateTime(2026, 11, 6, 16, 30));
+      final words = compactionWords(
+        notSeen,
+        DateTime(2026, 11, 6, 16, 30),
+        Hours.twentyFour,
+      );
 
       expect(words, '16:20 · Compaction to change model not seen');
     },
@@ -271,7 +300,11 @@ void main() {
         before: 212000,
       );
 
-      final words = compactionWords(notSeen, DateTime(2026, 11, 6, 16, 30));
+      final words = compactionWords(
+        notSeen,
+        DateTime(2026, 11, 6, 16, 30),
+        Hours.twentyFour,
+      );
 
       expect(words, '16:20 · Compaction by the coordinator not seen');
     },

@@ -511,7 +511,9 @@ class _Decision extends HookConsumerWidget {
       readOnly: readOnly,
       agent: agent,
       answer: answer,
-      answeredWhen: answer == null ? null : answeredWhen(answer.at, now),
+      answeredWhen: answer == null
+          ? null
+          : answeredWhen(answer.at, now, Hours.of(context)),
       replied: replied,
     );
     final sides = expanded ? 28.0 : 16.0;
@@ -2019,6 +2021,7 @@ class _Band extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final decision = look.decision;
     final agent = look.agent;
     final settle = look.view.settle;
@@ -2043,19 +2046,19 @@ class _Band extends HookConsumerWidget {
         '${_goesOnMeanwhile(decision, look.chat, decision.goesOnWith!)}. '
             'Another answer redoes what it built on ${decision.goesOnWith}.',
       _BandKind.answered when check =>
-        'You ${decision.checkAnswer.youGave} ${_when(at!, now)}, so it '
+        'You ${decision.checkAnswer.youGave} ${_when(at!, now, hours)}, so it '
             'waits on $agent until it settles it or replies. You can still add '
             'notes.',
       _BandKind.answered =>
-        'You answered ${answerOf(decision)} ${_when(at!, now)}, so its '
+        'You answered ${answerOf(decision)} ${_when(at!, now, hours)}, so its '
             'options are locked until $agent settles it or replies. You can '
             'still add notes.',
       _BandKind.back =>
         '$agent replied to your answer, so it waits on you again.',
-      _BandKind.settled => _settledWords(decision, settle!, now),
+      _BandKind.settled => _settledWords(decision, settle!, now, hours),
       _BandKind.withdrawn => [
         'Withdrawn',
-        if (at != null) _when(at, now),
+        if (at != null) _when(at, now, hours),
         if (reason == null) 'with its page',
       ].join(' '),
     };
@@ -2128,8 +2131,13 @@ class _Band extends HookConsumerWidget {
   /// What a settle's band says: on what and when, as you answered when it
   /// settled on your last answer (design page 2's round 2), and once built,
   /// by how many commits.
-  String _settledWords(Decision decision, DecisionEntry settle, DateTime now) {
-    final when = _when(settle.at, now);
+  String _settledWords(
+    Decision decision,
+    DecisionEntry settle,
+    DateTime now,
+    Hours hours,
+  ) {
+    final when = _when(settle.at, now, hours);
     final answer = look.answer;
     final asYou =
         answer != null &&
@@ -2155,12 +2163,8 @@ class _Band extends HookConsumerWidget {
 
   /// When [at] was, as a settle's band says it: `at 14:44` on its day, and
   /// `on Nov 5` after it.
-  static String _when(DateTime at, DateTime now) {
-    final day = at.toLocal();
-    if (daysUntil(at, now) == 0) {
-      String two(int n) => n.toString().padLeft(2, '0');
-      return 'at ${two(day.hour)}:${two(day.minute)}';
-    }
+  static String _when(DateTime at, DateTime now, Hours hours) {
+    if (daysUntil(at, now) == 0) return 'at ${hourLabel(at, hours)}';
     return 'on ${dayLabel(at, now)}';
   }
 
@@ -2284,7 +2288,8 @@ class _PassedBand extends ConsumerWidget {
 
 /// When you answered, at [at], as a decision's band and your option say it
 /// on [now]'s day: `at 14:41`, or the day it was.
-String answeredWhen(DateTime at, DateTime now) => _Band._when(at, now);
+String answeredWhen(DateTime at, DateTime now, Hours hours) =>
+    _Band._when(at, now, hours);
 
 /// When [answeredWhen] of [at] next changes after [now].
 DateTime? answeredWhenChanges(DateTime at, DateTime now) =>

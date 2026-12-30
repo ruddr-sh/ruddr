@@ -648,7 +648,8 @@ final class Mentionable {
 List<Mentionable> mentionablesFor(
   Chat? open,
   List<Chat> chats,
-  DateTime now, {
+  DateTime now,
+  Hours hours, {
   Agents agents = Agents.none,
   bool note = false,
 }) {
@@ -687,7 +688,7 @@ List<Mentionable> mentionablesFor(
         mention: Mention(chat.id, chat.name),
         about: aboutChat(chat),
         stands: switch (chat.latestAt) {
-          final at? => whenLabel(at, now),
+          final at? => whenLabel(at, now, hours),
           null => '',
         },
         team: false,

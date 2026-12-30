@@ -658,6 +658,7 @@ class _Window extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sheet = Popover.inSheet(context);
     final hovered = useState(false);
     final window = this.window;
@@ -666,11 +667,11 @@ class _Window extends HookWidget {
     final level = levelColour(palette, figure.level);
     final muted = TextStyle(color: palette.ink3);
     final paceSays = switch ((combined, window)) {
-      (final combined?, _) => combined.paceTipAt(now),
-      (null, final window?) => paceTip(window, now, out: out),
+      (final combined?, _) => combined.paceTipAt(now, hours),
+      (null, final window?) => paceTip(window, now, hours, out: out),
       (null, null) => null,
     };
-    final resetsSay = combined?.resetsTipAt(now);
+    final resetsSay = combined?.resetsTipAt(now, hours);
     final bar = MachineBar(
       share: figure.shown,
       parts: combined?.rooms,
@@ -872,6 +873,7 @@ class _Runs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sheet = Popover.inSheet(context);
     final over = sheet ? _sheetOver : 0.0;
     // As tall as its lines with the phone's text larger, which stand one
@@ -903,7 +905,7 @@ class _Runs extends StatelessWidget {
                     TextSpan(
                       text: switch ((each.outUntil, each.chats)) {
                         (final out?, _) =>
-                          ' · none until ${tryLabel(out, now)}',
+                          ' · none until ${tryLabel(out, now, hours)}',
                         (null, 0) => ' · no chats',
                         (null, final chats) =>
                           ' · ${countLabel(chats, 'chat')}',
@@ -950,7 +952,7 @@ class _LookedTip extends StatelessWidget {
     // A tap shows it on the phone, where a long press on the head asks
     // Remove.
     final at? => Tip(
-      tip: lookedTip(vendor, at, now),
+      tip: lookedTip(vendor, at, now, Hours.of(context)),
       onPhoneTap: true,
       child: child,
     ),
@@ -961,8 +963,8 @@ class _LookedTip extends StatelessWidget {
 /// What the tip of a subscription's "nothing new" and "read N min ago"
 /// says once Ruddr's look at [at] brought none of [vendor]'s figures (S663):
 /// "Ruddr looked at 16:43, and Claude gave no figures."
-String lookedTip(String vendor, DateTime at, DateTime now) =>
-    'Checked at ${sinceTimeLabel(at, now)}. $vendor reported no usage.';
+String lookedTip(String vendor, DateTime at, DateTime now, Hours hours) =>
+    'Checked at ${sinceTimeLabel(at, now, hours)}. $vendor reported no usage.';
 
 /// One of an agent's subscriptions as its combined row opens (the providers
 /// page's `#open`), or as each of an agent's stands apart, as Grok's not
@@ -1025,6 +1027,7 @@ class _SubscriptionBlock extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sheet = Popover.inSheet(context);
     final small = sheet ? FontSizes.s : FontSizes.xs;
     final subscription = this.subscription;
@@ -1072,11 +1075,11 @@ class _SubscriptionBlock extends HookWidget {
             style: TextStyle(color: palette.levelBad),
           ),
           _ when ends.difference(now) <= tokenAnnounced => TextSpan(
-            text: 'ends ${tryLabel(ends, now)}',
+            text: 'ends ${tryLabel(ends, now, hours)}',
             style: TextStyle(color: palette.levelWarn),
           ),
           _ when ends.difference(now) <= tokenShown => TextSpan(
-            text: 'ends ${tryLabel(ends, now)}',
+            text: 'ends ${tryLabel(ends, now, hours)}',
           ),
           _ => null,
         },
@@ -1227,7 +1230,7 @@ class _SubscriptionBlock extends HookWidget {
         if (onAgain == null)
           Text(
             switch ((out, subscription.chats)) {
-              (final out?, _) => 'none until ${tryLabel(out, now)}',
+              (final out?, _) => 'none until ${tryLabel(out, now, hours)}',
               (null, 0) => 'no chats',
               (null, final chats) => countLabel(chats, 'chat'),
             },
@@ -2231,6 +2234,7 @@ class _Resets extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sheet = Popover.inSheet(context);
     final (:underWay, :failure, asked: _) = ref.watch(
       resetNowProvider(vendor.kind),
@@ -2250,14 +2254,14 @@ class _Resets extends ConsumerWidget {
         final at? when sheet => switch (resetLabel(at, now)) {
           final until? => (
             _Expiring(count: '$left available', expires: until),
-            'The first expires ${tryLabel(at, now)}',
+            'The first expires ${tryLabel(at, now, hours)}',
           ),
           null => (_Words('$left available'), null),
         },
         final at? => (
           _Expiring(
             count: '$left available',
-            expires: 'first expires ${tryLabel(at, now)}',
+            expires: 'first expires ${tryLabel(at, now, hours)}',
           ),
           null,
         ),

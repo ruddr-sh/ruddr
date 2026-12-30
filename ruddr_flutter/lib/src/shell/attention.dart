@@ -167,6 +167,7 @@ class AttentionPiece extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final chat = useDrawn(
       ref,
       drawnOf(this.chat, (chat) => _askDrawsOf(chat, item)),
@@ -193,7 +194,7 @@ class AttentionPiece extends HookConsumerWidget {
                   glyph: Glyphs.alert,
                   warn: true,
                   what: '${agent.name} showed its own dialog',
-                  when: stampLabel(approval.requestedAt, now),
+                  when: stampLabel(approval.requestedAt, now, hours),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -227,7 +228,7 @@ class AttentionPiece extends HookConsumerWidget {
         warn: end != ApprovalEnd.allowed,
         what: end.label,
         detail: InfoDetail.code(approval.summary),
-        when: stampLabel(approval.requestedAt, now),
+        when: stampLabel(approval.requestedAt, now, hours),
       ),
       Stopped(
         :final id,
@@ -285,7 +286,7 @@ class AttentionPiece extends HookConsumerWidget {
                     interruption: interruption,
                     startLimit: startLimit,
                   ),
-                  when: stampLabel(at, now),
+                  when: stampLabel(at, now, hours),
                 )
               : null,
         ),
@@ -644,6 +645,7 @@ class _CardFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final approval = this.approval;
     final actions = ref.read(chatActionsProvider);
     // An answer goes once: from the frame you press it, the Allow? leaves
@@ -663,7 +665,7 @@ class _CardFoot extends ConsumerWidget {
     final waits = chat.reachesYou ? 'in Needs you' : 'with its coordinator';
     final larger = TextSize.larger(context);
     final stamp = Text(
-      '${stampLabel(at, now)} · $waits',
+      '${stampLabel(at, now, hours)} · $waits',
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

@@ -14,6 +14,11 @@ fields:
   ### When it runs, in words, as it was then; null for a cron with no
   ### words, and for a run's line.
   runs: String?
+  ### The days those words name, and each time of day, in minutes after
+  ### midnight on the PC's clock, as a routine has them ([Routine.days]);
+  ### null where they name none.
+  days: String?
+  times: List<int>?
   ### A run's: when it was due, in UTC, for one that ran at another moment,
   ### as after your PC was off or your pause; null for one on its time.
   dueAt: DateTime?

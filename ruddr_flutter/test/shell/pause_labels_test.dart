@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 
 import '../support/fixtures.dart';
 
@@ -12,7 +13,10 @@ void main() {
       'then it says Paused at 15:10.', () {
     final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 6, 15, 10));
 
-    expect(pauseLabel(pause, DateTime(2026, 11, 6, 15, 12)), 'Paused at 15:10');
+    expect(
+      pauseLabel(pause, DateTime(2026, 11, 6, 15, 12), Hours.twentyFour),
+      'Paused at 15:10',
+    );
   });
 
   test("Given its agent's resume at 15:40, and the clock at 15:42 that day, "
@@ -25,7 +29,7 @@ void main() {
     );
 
     expect(
-      pauseLabel(resume, DateTime(2026, 11, 6, 15, 42)),
+      pauseLabel(resume, DateTime(2026, 11, 6, 15, 42), Hours.twentyFour),
       'Resumed at 15:40',
     );
   });
@@ -35,7 +39,10 @@ void main() {
       'then it says Paused yesterday.', () {
     final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 5, 15, 10));
 
-    expect(pauseLabel(pause, DateTime(2026, 11, 6, 9)), 'Paused yesterday');
+    expect(
+      pauseLabel(pause, DateTime(2026, 11, 6, 9), Hours.twentyFour),
+      'Paused yesterday',
+    );
   });
 
   test("Given its agent's pause on Nov 3, "
@@ -43,7 +50,10 @@ void main() {
       'then it says Paused on Nov 3.', () {
     final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 3, 15, 10));
 
-    expect(pauseLabel(pause, DateTime(2026, 11, 6, 9)), 'Paused on Nov 3');
+    expect(
+      pauseLabel(pause, DateTime(2026, 11, 6, 9), Hours.twentyFour),
+      'Paused on Nov 3',
+    );
   });
 
   test("Given its agent's pause, in its own chat's thread, "
@@ -66,7 +76,10 @@ void main() {
       );
 
       expect(
-        (pauseLabel(pause, DateTime(2026, 11, 28, 14, 35)), pauseDetail(pause)),
+        (
+          pauseLabel(pause, DateTime(2026, 11, 28, 14, 35), Hours.twentyFour),
+          pauseDetail(pause),
+        ),
         ('Paused at 14:33', '· WSL restarted'),
       );
     },
@@ -76,7 +89,11 @@ void main() {
       'when its step says since when, '
       'then it says Since 15:10.', () {
     expect(
-      sinceLabel(DateTime(2026, 11, 6, 15, 10), DateTime(2026, 11, 6, 15, 12)),
+      sinceLabel(
+        DateTime(2026, 11, 6, 15, 10),
+        DateTime(2026, 11, 6, 15, 12),
+        Hours.twentyFour,
+      ),
       'Since 15:10',
     );
   });
@@ -85,7 +102,11 @@ void main() {
       'when its step says since when, '
       'then it says Since yesterday.', () {
     expect(
-      sinceLabel(DateTime(2026, 11, 5, 15, 10), DateTime(2026, 11, 6, 9)),
+      sinceLabel(
+        DateTime(2026, 11, 5, 15, 10),
+        DateTime(2026, 11, 6, 9),
+        Hours.twentyFour,
+      ),
       'Since yesterday',
     );
   });
@@ -94,7 +115,11 @@ void main() {
       'when its step says since when, '
       'then it says Since Nov 3.', () {
     expect(
-      sinceLabel(DateTime(2026, 11, 3, 15, 10), DateTime(2026, 11, 6, 9)),
+      sinceLabel(
+        DateTime(2026, 11, 3, 15, 10),
+        DateTime(2026, 11, 6, 9),
+        Hours.twentyFour,
+      ),
       'Since Nov 3',
     );
   });
@@ -449,7 +474,7 @@ void main() {
       );
 
       expect(
-        freshLabel(fresh, DateTime(2026, 11, 6, 14, 31)),
+        freshLabel(fresh, DateTime(2026, 11, 6, 14, 31), Hours.twentyFour),
         'Started fresh at 14:21 · a new session',
       );
     },
@@ -466,7 +491,7 @@ void main() {
     );
 
     expect(
-      freshLabel(fresh, DateTime(2026, 11, 6, 9)),
+      freshLabel(fresh, DateTime(2026, 11, 6, 9), Hours.twentyFour),
       'Started fresh yesterday · a new session',
     );
   });

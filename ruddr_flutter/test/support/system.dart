@@ -2,6 +2,8 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/system_hours.dart' show SystemHours;
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 import 'package:ruddr_flutter/src/theme/reduced_motion.dart' show SystemMotion;
 
 /// The modes the app sets the phone's own bars to from now until the test
@@ -83,6 +85,61 @@ Future<void> tellSystemMotion(WidgetTester tester, {required bool reduced}) =>
       SystemMotion.channel.name,
       SystemMotion.channel.codec.encodeMethodCall(
         MethodCall('reduced', reduced),
+      ),
+      (_) {},
+    );
+
+/// Has the system write the time of day by [hours] from now until the test
+/// ends, as Flutter's own flag says it: what a test draws after it does, so
+/// that a group's own set-up can, before its tester comes. One
+/// with the app open tells it as Linux does ([tellHoursAsLinux]).
+void setHours(Hours hours) {
+  final dispatcher = TestWidgetsFlutterBinding.instance.platformDispatcher;
+  dispatcher.alwaysUse24HourFormatTestValue = hours == Hours.twentyFour;
+  addTearDown(() => dispatcher.alwaysUse24HourFormatTestValue = true);
+}
+
+/// Has Linux tell the app that its hours are [hours] from now on, by Flutter's
+/// own flag, which its engine sends as you change it.
+void tellHoursAsLinux(WidgetTester tester, Hours hours) {
+  setHours(hours);
+  tester.platformDispatcher.onPlatformConfigurationChanged?.call();
+}
+
+/// Answers the app as the runner of any other system does, whose hours are
+/// [hours], until it tells of others ([tellSystemHours]) or the test ends.
+void answerSystemHours(WidgetTester tester, Hours hours) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    SystemHours.channel,
+    (call) async =>
+        call.method == 'twentyFour' ? hours == Hours.twentyFour : null,
+  );
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemHours.channel, null),
+  );
+}
+
+/// Answers the app as a runner from before the channel does, which has none,
+/// until the test ends.
+void answerNoSystemHours(WidgetTester tester) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    SystemHours.channel,
+    (_) => throw MissingPluginException(),
+  );
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemHours.channel, null),
+  );
+}
+
+/// Has that runner tell the app that its system's hours are [hours] from now
+/// on.
+Future<void> tellSystemHours(WidgetTester tester, Hours hours) =>
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemHours.channel.name,
+      SystemHours.channel.codec.encodeMethodCall(
+        MethodCall('twentyFour', hours == Hours.twentyFour),
       ),
       (_) {},
     );

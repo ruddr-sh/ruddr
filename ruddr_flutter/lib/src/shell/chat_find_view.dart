@@ -36,6 +36,7 @@ import 'rail_find.dart' show railFindProvider;
 import 'side_panel.dart' show WindowBody, sideWidthsProvider;
 import 'time.dart'
     show
+        Hours,
         dayNameLabel,
         daysUntil,
         hourLabel,
@@ -374,6 +375,7 @@ class _FoundRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final hovered = useState(false);
     final chat = this.chat;
     final name = item.name;
@@ -425,7 +427,7 @@ class _FoundRow extends HookConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      [?who, hourLabel(item.at)].join(' · '),
+                      [?who, hourLabel(item.at, hours)].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

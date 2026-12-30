@@ -1150,6 +1150,7 @@ class _Dropped extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => stampLabelChanges(at, now),
@@ -1177,7 +1178,7 @@ class _Dropped extends HookConsumerWidget {
                 'withdrew '
                 '${withdrew.map((code) => code.toUpperCase()).join(', ')}',
               ),
-        when: stampLabel(at, now),
+        when: stampLabel(at, now, hours),
       ),
     );
   }

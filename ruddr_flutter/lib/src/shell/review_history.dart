@@ -627,10 +627,8 @@ String _whoOf(ReviewCommit commit) =>
 
 /// When your last review was, as its flag says it: its day and time, as
 /// `Nov 24, 16:42`.
-String flagLabel(DateTime at, DateTime now) {
-  final local = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${dayLabel(at, now)}, ${two(local.hour)}:${two(local.minute)}';
+String flagLabel(DateTime at, DateTime now, Hours hours) {
+  return '${dayLabel(at, now)}, ${hourLabel(at, hours)}';
 }
 
 /// What isn't committed yet, as its row and its facts name it.
@@ -1111,6 +1109,7 @@ class _FlagWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final at = this.at;
     return Row(
       spacing: 6,
@@ -1121,7 +1120,7 @@ class _FlagWords extends StatelessWidget {
               const TextSpan(text: 'Your review'),
               if (at != null)
                 TextSpan(
-                  text: '  ${flagLabel(at, now)}',
+                  text: '  ${flagLabel(at, now, hours)}',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: palette.ink,
@@ -1345,6 +1344,7 @@ class _PageCommit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final (:mark, :left) = standing;
     final kind = commit.kind;
     final words = commit.uncommitted ? _notCommittedWords : kind.words;
@@ -1409,7 +1409,7 @@ class _PageCommit extends StatelessWidget {
                   child: Text(
                     [
                       _whoOf(commit),
-                      lineTimeLabel(commit.at, now),
+                      lineTimeLabel(commit.at, now, hours),
                       ?switch (changes) {
                         null => null,
                         0 => HistoryMarkKind.gone.words,
@@ -1452,6 +1452,7 @@ class _CommitFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final member = commit.landed.firstOrNull?.member;
     final files = this.files;
@@ -1469,7 +1470,7 @@ class _CommitFacts extends StatelessWidget {
     // edited.
     final parts = <InlineSpan>[
       if (commit.uncommitted)
-        TextSpan(text: flagLabel(commit.at, now))
+        TextSpan(text: flagLabel(commit.at, now, hours))
       else ...[
         TextSpan(
           text: _whoOf(commit),
@@ -1477,7 +1478,7 @@ class _CommitFacts extends StatelessWidget {
         ),
         for (final landed in commit.landed)
           TextSpan(text: '${landed.unit}, round ${landed.round}'),
-        TextSpan(text: flagLabel(commit.at, now)),
+        TextSpan(text: flagLabel(commit.at, now, hours)),
         TextSpan(
           text: commit.short,
           style: TextStyle(

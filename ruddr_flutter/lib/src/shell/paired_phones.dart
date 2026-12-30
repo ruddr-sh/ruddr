@@ -100,6 +100,7 @@ class _Phone extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final resting = useState(false);
     final asking = useState(false);
     final lit = resting.value || asking.value;
@@ -135,7 +136,7 @@ class _Phone extends HookConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   spacing: 8,
                   children: [
-                    if (hereWords(phone, now) case final words?)
+                    if (hereWords(phone, now, hours) case final words?)
                       Text(
                         words,
                         style: TextStyle(
@@ -190,8 +191,10 @@ class _Phone extends HookConsumerWidget {
 /// Whether [phone] is here now, or when it was last here, at [now]: its
 /// time that day, and its date before that; none for one that hasn't been
 /// here since the server keeps it.
-String? hereWords(PairedPhone phone, DateTime now) => switch (phone) {
-  PairedPhone(here: true) => 'here now',
-  PairedPhone(:final lastHere?) => 'last here ${lineTimeLabel(lastHere, now)}',
-  _ => null,
-};
+String? hereWords(PairedPhone phone, DateTime now, Hours hours) =>
+    switch (phone) {
+      PairedPhone(here: true) => 'here now',
+      PairedPhone(:final lastHere?) =>
+        'last here ${lineTimeLabel(lastHere, now, hours)}',
+      _ => null,
+    };

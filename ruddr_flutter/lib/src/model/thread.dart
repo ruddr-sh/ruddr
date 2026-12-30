@@ -10,7 +10,7 @@ import 'goals.dart' show GoalLine, GoalStep;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 import 'picture.dart';
-import 'routine.dart' show RoutineStep;
+import 'routine.dart' show RoutineStep, RoutineTimes;
 import 'shortcuts.dart' show MessageChip;
 
 export 'web_address.dart' show webAddressOf;
@@ -1441,7 +1441,8 @@ final class HouseChange extends ThreadItem {
 
 /// A chat's routine set, changed, turned off or on, or deleted (S682;
 /// routines.md, *Setting one*), from the server's records: its [name] and
-/// when it runs, [runs], in Ruddr's words, and whether you did it, [yours],
+/// when it runs, [runs], in Ruddr's words, their days and [times] apart as a
+/// routine has them ([Routine.times]), and whether you did it, [yours],
 /// by its switch or Delete, rather than the chat's agent. It stands alone,
 /// behind the clock, and a click on it opens the routine.
 final class RoutineLine extends ThreadItem {
@@ -1453,12 +1454,14 @@ final class RoutineLine extends ThreadItem {
     required this.step,
     required this.name,
     this.runs = '',
+    this.times,
     this.yours = false,
   });
 
   final RoutineStep step;
   final String name;
   final String runs;
+  final RoutineTimes? times;
   final bool yours;
 }
 

@@ -122,8 +122,8 @@ String? compactionFigures(Compaction compaction) =>
 /// 212k → 31k`. One not seen within its limit says so, with no focus and
 /// no figures (compaction-path/p2 A): `16:20 · Compaction for a pick not
 /// seen`.
-String compactionWords(Compaction compaction, DateTime now) {
-  final at = stampLabel(compaction.at, now);
+String compactionWords(Compaction compaction, DateTime now, Hours hours) {
+  final at = stampLabel(compaction.at, now, hours);
   if (!compaction.seen) {
     final words = _causeWords(compaction.cause, unit: compaction.unit);
     return '$at · ${words == null ? 'Compaction' : 'Compaction $words'} '
@@ -152,13 +152,13 @@ DateTime _nextMinute(DateTime at, DateTime now) =>
 /// [chat]'s cache, as its popover says it after Cache: warm, with the
 /// minutes left, rounded up; then cold since it went, or cold alone before
 /// Claude's first turn has ended.
-String cacheLabel(Chat chat, DateTime now) {
+String cacheLabel(Chat chat, DateTime now, Hours hours) {
   final until = chat.cacheWarmUntil;
   if (until == null) return 'cold';
   if (now.isBefore(until)) {
     return 'warm, ${_minutesIn(until.difference(now))} min left';
   }
-  return _coldSince(until, now);
+  return _coldSince(until, now, hours);
 }
 
 /// When [cacheLabel] of [chat] next changes after [now]: at each minute
@@ -204,8 +204,8 @@ DateTime? ruleTipChanges(Chat chat, DateTime now) =>
 
 /// When a cache warm [until] went cold, as of [now]: at its time that day,
 /// then yesterday, then its date.
-String _coldSince(DateTime until, DateTime now) {
-  final when = stampLabel(until, now);
+String _coldSince(DateTime until, DateTime now, Hours hours) {
+  final when = stampLabel(until, now, hours);
   return 'cold since ${when == 'Yesterday' ? 'yesterday' : when}';
 }
 
@@ -488,6 +488,7 @@ class ContextPanel extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final row = ref.watch(
       chatsProvider.select(
         (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
@@ -587,7 +588,7 @@ class ContextPanel extends HookConsumerWidget {
                     child: const Text('Cache'),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: Text(cacheLabel(shown, now))),
+                  Expanded(child: Text(cacheLabel(shown, now, hours))),
                 ],
               ),
             ),

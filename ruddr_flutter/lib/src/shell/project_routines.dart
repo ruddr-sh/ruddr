@@ -76,6 +76,7 @@ class RoutineTreeRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final now = useTime(ref.watch(clockProvider), nextMidnight);
     final muted = TextStyle(color: palette.ink3);
@@ -98,10 +99,14 @@ class RoutineTreeRow extends HookConsumerWidget {
             phone
                 ? switch (routine) {
                     Routine(active: false) => 'off',
-                    Routine(:final nextAt?) => nextRunShortLabel(nextAt, now),
+                    Routine(:final nextAt?) => nextRunShortLabel(
+                      nextAt,
+                      now,
+                      hours,
+                    ),
                     _ => '',
                   }
-                : routineWhen(routine, now),
+                : routineWhen(routine, now, hours),
             style: muted,
           ),
         );

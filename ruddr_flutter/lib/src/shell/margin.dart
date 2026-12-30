@@ -1392,9 +1392,14 @@ class AgentNote extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final agent = useDrawn(ref, drawnOf(chat, (chat) => chat.agentName));
     final head = Text(
-      [name ?? agent ?? 'its agent', ?detail, stampLabel(at, now)].join(' · '),
+      [
+        name ?? agent ?? 'its agent',
+        ?detail,
+        stampLabel(at, now, hours),
+      ].join(' · '),
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
     final mark = this.mark;

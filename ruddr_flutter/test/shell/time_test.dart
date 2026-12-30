@@ -10,7 +10,10 @@ void main() {
 
     final changes = whenLabelChanges(at, now);
 
-    expect(whenLabel(at, changes!), isNot(whenLabel(at, now)));
+    expect(
+      whenLabel(at, changes!, Hours.twentyFour),
+      isNot(whenLabel(at, now, Hours.twentyFour)),
+    );
   });
 
   test('Given a message that came 30 seconds ago, '
@@ -18,7 +21,11 @@ void main() {
       'then it says now.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = whenLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+    final label = whenLabel(
+      DateTime(2026, 11, 6, 14, 31, 10),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, 'now');
   });
@@ -28,7 +35,7 @@ void main() {
       'then it gives the time on a 24-hour clock.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = whenLabel(DateTime(2026, 11, 6, 9, 5), now);
+    final label = whenLabel(DateTime(2026, 11, 6, 9, 5), now, Hours.twentyFour);
 
     expect(label, '09:05');
   });
@@ -38,7 +45,11 @@ void main() {
       'then it says Yesterday.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = whenLabel(DateTime(2026, 11, 5, 23, 59), now);
+    final label = whenLabel(
+      DateTime(2026, 11, 5, 23, 59),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, 'Yesterday');
   });
@@ -48,7 +59,11 @@ void main() {
       'then it gives the month and day.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = whenLabel(DateTime(2026, 11, 4, 18, 40), now);
+    final label = whenLabel(
+      DateTime(2026, 11, 4, 18, 40),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, 'Nov 4');
   });
@@ -58,7 +73,7 @@ void main() {
       'then it gives the year too.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = whenLabel(DateTime(2025, 12, 30, 8), now);
+    final label = whenLabel(DateTime(2025, 12, 30, 8), now, Hours.twentyFour);
 
     expect(label, 'Dec 30, 2025');
   });
@@ -88,7 +103,11 @@ void main() {
       'then it gives the time on a 24-hour clock.', () {
     final now = DateTime(2026, 11, 6, 14, 31, 40);
 
-    final label = stampLabel(DateTime(2026, 11, 6, 14, 31, 10), now);
+    final label = stampLabel(
+      DateTime(2026, 11, 6, 14, 31, 10),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, '14:31');
   });
@@ -209,10 +228,12 @@ void main() {
       ];
 
       const second = Duration(seconds: 1);
+      String says(DateTime at, DateTime now) =>
+          stampLabel(at, now, Hours.twentyFour);
       final wrong = [
         for (final (:at, :now, :next) in asked)
-          if (stampLabel(at, next.subtract(second)) != stampLabel(at, now) ||
-              stampLabel(at, next) == stampLabel(at, now))
+          if (says(at, next.subtract(second)) != says(at, now) ||
+              says(at, next) == says(at, now))
             (at: at, now: now, next: next),
       ];
       expect(wrong, isEmpty);
@@ -627,7 +648,11 @@ void main() {
       'then it gives the time.', () {
     final now = DateTime(2026, 11, 6, 14, 31);
 
-    final label = nextRunLabel(DateTime(2026, 11, 6, 18), now);
+    final label = nextRunLabel(
+      DateTime(2026, 11, 6, 18),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, 'today at 18:00');
   });
@@ -637,7 +662,7 @@ void main() {
       'then it says tomorrow.', () {
     final now = DateTime(2026, 11, 6, 14, 31);
 
-    final label = nextRunLabel(DateTime(2026, 11, 7, 8), now);
+    final label = nextRunLabel(DateTime(2026, 11, 7, 8), now, Hours.twentyFour);
 
     expect(label, 'tomorrow');
   });
@@ -647,7 +672,7 @@ void main() {
       'then it gives the date alone (schedules/p2 A).', () {
     final now = DateTime(2026, 12, 27, 10, 16);
 
-    final label = nextRunLabel(DateTime(2027, 1, 3, 10), now);
+    final label = nextRunLabel(DateTime(2027, 1, 3, 10), now, Hours.twentyFour);
 
     expect(label, 'on 3 January');
   });
@@ -657,7 +682,11 @@ void main() {
       'then its date has the year.', () {
     final now = DateTime(2026, 11, 6, 14, 31);
 
-    final label = nextRunTimeLabel(DateTime(2027, 11, 8, 9), now);
+    final label = nextRunTimeLabel(
+      DateTime(2027, 11, 8, 9),
+      now,
+      Hours.twentyFour,
+    );
 
     expect(label, '8 November 2027, 09:00');
   });
@@ -667,9 +696,60 @@ void main() {
       'then it gives its date.', () {
     final now = DateTime(2026, 11, 6, 14, 31);
 
-    final label = ranAtLabel(DateTime(2026, 10, 18, 10), now);
+    final label = ranAtLabel(DateTime(2026, 10, 18, 10), now, Hours.twentyFour);
 
     expect(label, '18 October 10:00');
+  });
+
+  group('Given a system set to 12 hours,', () {
+    test('when midnight, five past it, noon and 14:05 are said, '
+        'then they are 12:00 AM, 12:05 AM, 12:00 PM and 2:05 PM.', () {
+      expect(
+        [
+          hourOfDayLabel(0, 0, Hours.twelve),
+          hourOfDayLabel(0, 5, Hours.twelve),
+          hourOfDayLabel(12, 0, Hours.twelve),
+          hourOfDayLabel(14, 5, Hours.twelve),
+        ],
+        ['12:00\u00A0AM', '12:05\u00A0AM', '12:00\u00A0PM', '2:05\u00A0PM'],
+      );
+    });
+
+    test('when a message of 14:31 says when it came, that day at 15:00, '
+        'then it says 2:31 PM.', () {
+      final label = stampLabel(
+        DateTime(2026, 11, 6, 14, 31),
+        DateTime(2026, 11, 6, 15),
+        Hours.twelve,
+      );
+
+      expect(label, '2:31\u00A0PM');
+    });
+
+    test("when a routine's next run, today at 18:00, is said, "
+        'then it is today at 6:00 PM.', () {
+      final label = nextRunLabel(
+        DateTime(2026, 11, 6, 18),
+        DateTime(2026, 11, 6, 14, 31),
+        Hours.twelve,
+      );
+
+      expect(label, 'today at 6:00\u00A0PM');
+    });
+
+    test(
+      'when a build of the evening before, at 20:26, says when it first ran, '
+      'then it says Yesterday 8:26 PM.',
+      () {
+        final label = buildLabel(
+          DateTime(2026, 11, 5, 20, 26),
+          DateTime(2026, 11, 6, 14, 31),
+          Hours.twelve,
+        );
+
+        expect(label, 'Yesterday 8:26\u00A0PM');
+      },
+    );
   });
 
   test('Given a pull request opened at 9:20, '

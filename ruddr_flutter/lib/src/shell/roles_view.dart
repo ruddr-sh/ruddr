@@ -2535,12 +2535,12 @@ class UnsavedLine extends ConsumerWidget {
   final Unsaved? unsaved;
   final EdgeInsets padding;
 
-  static String _changed(DateTime at, DateTime now) {
-    final hour = hourLabel(at);
+  static String _changed(DateTime at, DateTime now, Hours hours) {
+    final hour = hourLabel(at, hours);
     // Its time today, else its day too.
-    return stampLabel(at, now) == hour
+    return stampLabel(at, now, hours) == hour
         ? 'Its file changed at $hour.'
-        : 'Its file changed ${sinceTimeLabel(at, now)}.';
+        : 'Its file changed ${sinceTimeLabel(at, now, hours)}.';
   }
 
   @override
@@ -2570,7 +2570,11 @@ class UnsavedLine extends ConsumerWidget {
     final why = [
       switch (unsaved) {
         Unsaved(gone: true) => "The role's file is missing.",
-        Unsaved(:final at?) => _changed(at, ref.read(clockProvider).now()),
+        Unsaved(:final at?) => _changed(
+          at,
+          ref.read(clockProvider).now(),
+          Hours.of(context),
+        ),
         _ => 'Its file changed.',
       },
       "Your changes aren't saved.",

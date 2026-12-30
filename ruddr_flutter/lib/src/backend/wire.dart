@@ -50,6 +50,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
+import '../shell/system_hours.dart';
 import '../shell/time.dart' show inYourDay, tryLabel;
 
 import 'backend.dart' show Refused;
@@ -3994,6 +3995,7 @@ Routine? routineOf(wire.Routine routine) => switch (routine.id) {
     name: routine.name,
     instructions: routine.instructions,
     runs: routine.runs ?? '',
+    times: _routineTimesOf(routine.days, routine.times),
     clockOffset: switch (routine.clockOffset) {
       final minutes? => Duration(minutes: minutes),
       null => null,
@@ -4004,6 +4006,16 @@ Routine? routineOf(wire.Routine routine) => switch (routine.id) {
     startsFresh: routine.startsFresh ?? false,
   ),
   null => null,
+};
+
+/// The [days] and the [times] of day a routine's words name; null from a
+/// server that tells its words alone, or for words that name none.
+RoutineTimes? _routineTimesOf(String? days, List<int>? times) => switch ((
+  days,
+  times,
+)) {
+  (final days?, final times?) => RoutineTimes(days, List.unmodifiable(times)),
+  _ => null,
 };
 
 /// [item], a step of a chat's routine (S682), as its line draws it; null for
@@ -4027,6 +4039,7 @@ RoutineLine? routineLineOf(wire.ChatItem item) {
     step: step,
     name: line.name,
     runs: line.runs ?? '',
+    times: _routineTimesOf(line.days, line.times),
     yours: line.by == wire.GoalActor.you,
   );
 }
@@ -4768,7 +4781,9 @@ Refused refusedOf(wire.AgentException error) => Refused(
 /// server from before has.
 String saidOf(wire.AgentException error) => switch (error) {
   wire.AgentException(:final says?, :final at) =>
-    at == null ? says : says.replaceAll('{at}', tryLabel(at, clock.now())),
+    at == null
+        ? says
+        : says.replaceAll('{at}', tryLabel(at, clock.now(), SystemHours.now)),
   _ => sentenceOf(error.message),
 };
 

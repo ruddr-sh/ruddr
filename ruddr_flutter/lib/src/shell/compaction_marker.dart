@@ -10,6 +10,7 @@ import '../widgets/glyph.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'context_donut.dart';
+import 'time.dart' show Hours;
 
 /// A compaction, as a marker across the chat (the chat page's `.cmark`;
 /// chat.md, *Build notes*, Compaction): the compaction's icon and its
@@ -28,7 +29,7 @@ class CompactionMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AcrossMarker(
     glyph: Glyphs.compact,
-    words: compactionWords(compaction, now),
+    words: compactionWords(compaction, now, Hours.of(context)),
   );
 }
 

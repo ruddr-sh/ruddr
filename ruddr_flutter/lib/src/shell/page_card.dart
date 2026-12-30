@@ -84,6 +84,7 @@ class PageCardView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final held = ref.watch(chatPageProvider((chat, card.page)));
     if (held == null) {
       return CardComes(
@@ -249,7 +250,7 @@ class PageCardView extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(stampLabel(card.at, now), style: meta),
+                        Text(stampLabel(card.at, now, hours), style: meta),
                       ],
                     ),
                   ),

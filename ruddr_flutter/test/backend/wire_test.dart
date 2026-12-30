@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/interrupted.dart' show nextTryWords;
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fixtures.dart';
@@ -568,7 +569,11 @@ void main() {
       );
 
       expect(
-        nextTryWords(chat.interruption!, DateTime(2026, 11, 6, 14)),
+        nextTryWords(
+          chat.interruption!,
+          DateTime(2026, 11, 6, 14),
+          Hours.twentyFour,
+        ),
         'no success in 6 hours',
       );
     },

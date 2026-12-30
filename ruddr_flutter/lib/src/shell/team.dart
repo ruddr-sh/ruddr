@@ -163,13 +163,13 @@ bool interruptedMarks(Chat chat) => chat.interrupted?.waitsForYou == false;
 
 /// A paused member's step in its team's strip (the shell page, pauseone,
 /// note 2): since when, as [sinceWhen] says it.
-String sinceLabel(DateTime pausedAt, DateTime now) =>
-    'Since ${sinceWhen(pausedAt, now)}';
+String sinceLabel(DateTime pausedAt, DateTime now, Hours hours) =>
+    'Since ${sinceWhen(pausedAt, now, hours)}';
 
 /// When [at] was, as a since says it: at its time today, then yesterday,
 /// then its date.
-String sinceWhen(DateTime at, DateTime now) {
-  final when = stampLabel(at, now);
+String sinceWhen(DateTime at, DateTime now, Hours hours) {
+  final when = stampLabel(at, now, hours);
   return when == 'Yesterday' ? 'yesterday' : when;
 }
 
@@ -1329,6 +1329,7 @@ class StripRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final hovered = useState(false);
     final sheet = Popover.inSheet(context);
     final draws = useDrawn(
@@ -1360,7 +1361,7 @@ class StripRow extends HookConsumerWidget {
       (reads: _StepIs.plain, :final words, since: _) => Text(words),
       (reads: _StepIs.message, :final words, since: _) => MessageLine(words),
       (reads: _StepIs.paused, words: _, :final since) => Text(
-        sinceLabel(since!, now),
+        sinceLabel(since!, now, hours),
       ),
       // In the phone's sheet, where no tip says it, how long it has run stays
       // whole, the command cut short before it, as on its row in Chats
@@ -1971,30 +1972,32 @@ class StatusWord extends StatelessWidget {
   /// moves for them ([Chat.works]); at rest, its machine's word for what it
   /// does, compacting or switching, else hc's for which rest, never hc's
   /// working. A start that shows reads working too, whatever hc says of it
-  /// yet ([Chat.starting]; A487). A usage limit's wait reads "waits", and when it goes on as of
-  /// [now] when given, "waits · 11:00", never hc's word (A165; the limits
-  /// page's `#wait`, pin 1).
+  /// yet ([Chat.starting]; A487). A usage limit's wait reads "waits", never
+  /// hc's word (A165; the limits page's `#wait`, pin 1).
   static (String, WordLook) of(
     Chat member, {
     required bool ended,
     bool waits = false,
-    DateTime? now,
   }) {
     return _at(
       read(member, ended: ended),
       waits: waits && waitsShow(member, ended: ended),
-      now: now,
     );
   }
 
-  /// The word [draws] has and its look, as [of] says them.
+  /// The word [draws] has and its look, as [of] says them; with [now] and
+  /// [hours], a usage limit's wait says when it goes on too, "waits · 11:00".
   static (String, WordLook) _at(
     WordDraws draws, {
     required bool waits,
-    required DateTime? now,
-  }) => switch (draws.wait) {
+    DateTime? now,
+    Hours? hours,
+  }) => switch ((draws.wait, now, hours)) {
     _ when waits => ('waits on you', WordLook.asking),
-    final wait? when now != null => (limitWaitWord(wait, now), draws.look),
+    (final wait?, final now?, final hours?) => (
+      limitWaitWord(wait, now, hours),
+      draws.look,
+    ),
     _ => (draws.word, draws.look),
   };
 
@@ -2101,7 +2104,12 @@ class StatusWord extends StatelessWidget {
     bool waits = false,
     DateTime? now,
   }) {
-    final (word, look) = _at(draws, waits: waits, now: now);
+    final (word, look) = _at(
+      draws,
+      waits: waits,
+      now: now,
+      hours: Hours.of(context),
+    );
     final painter = TextPainter(
       text: TextSpan(
         text: word,
@@ -2125,7 +2133,12 @@ class StatusWord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (word, look) = _at(draws, waits: waits, now: now);
+    final (word, look) = _at(
+      draws,
+      waits: waits,
+      now: now,
+      hours: Hours.of(context),
+    );
     final (ground, ink, dot) = switch (look) {
       WordLook.working => (palette.hoverRaised, palette.ink2, null),
       WordLook.running => (null, palette.ink2, null),
