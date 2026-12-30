@@ -238,9 +238,9 @@ class FakePageSurface implements PageSurface {
 
   Widget _drawn() => LayoutBuilder(
     builder: (context, room) {
-      final resized = sizes.isNotEmpty && sizes.last != room.biggest;
+      final resized = sizes.lastOrNull != room.biggest;
       sizes.add(room.biggest);
-      if (resized) scheduleMicrotask(tellPlaces);
+      if (resized && !holdsPlaces) scheduleMicrotask(tellPlaces);
       // Woken while it paints late, nothing until it paints (L195).
       return ValueListenableBuilder(
         valueListenable: _blank,
@@ -296,7 +296,7 @@ class FakePageSurface implements PageSurface {
   @override
   Future<LayerFound> layer(PageLayer layer) async {
     layers.add(layer);
-    tellPlaces();
+    if (!holdsPlaces) tellPlaces();
     return LayerFound(
       notes: {
         for (final (index, note) in layer.notes.indexed)
@@ -315,12 +315,26 @@ class FakePageSurface implements PageSurface {
     );
   }
 
-  /// Has the page tell where each of the last layer's notes and questions
-  /// is, in a window as big as it was last laid out, and how far down it
-  /// is, as its script does.
+  /// Whether it's still to answer a layer with where its elements are, until a
+  /// test has it tell them ([tellPlaces]).
+  bool holdsPlaces = false;
+
+  /// How far down it last told the app it is.
+  double? _depthTold;
+
+  /// Has the page, at rest, tell where each of the last layer's notes and
+  /// questions is, in a window as big as it was last laid out, and how far down
+  /// it is; or how far down alone, once it's news, while nothing in the app
+  /// follows them ([PageLayer.follows]), as its script does.
   void tellPlaces() {
     if (layers.isEmpty) return;
     final layer = layers.last;
+    final depthTold = _depthTold;
+    _depthTold = y;
+    if (!layer.follows) {
+      if (y != depthTold) tell(PageDepth(y));
+      return;
+    }
     tell(
       PagePlaces(
         notes: {
@@ -347,16 +361,17 @@ class FakePageSurface implements PageSurface {
   Rect? anchoredAt;
 
   /// Scrolls the page [dy] down: each element moves up as far, and the
-  /// page tells where each is now, and where the element the window follows
-  /// is ([anchoredAt]) while it follows one.
-  void scrollBy(double dy) {
+  /// page tells where each is now, while something in the app follows them, or,
+  /// where it [rests] after, how far down it is; and where the element the
+  /// window follows is ([anchoredAt]) while it follows one.
+  void scrollBy(double dy, {bool rests = true}) {
     y += dy;
     drawnAt += dy;
     for (final places in [notePlaces, questionPlaces]) {
       places.updateAll((_, rect) => rect.translate(0, -dy));
     }
     linePlaces.updateAll((_, rect) => rect.translate(0, -dy));
-    tellPlaces();
+    if (rests || (layers.lastOrNull?.follows ?? false)) tellPlaces();
     if ((anchors.lastOrNull, anchoredAt) case (_?, final at?)) {
       final now = anchoredAt = at.translate(0, -dy);
       tell(

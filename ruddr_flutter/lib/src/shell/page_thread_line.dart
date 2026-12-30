@@ -30,6 +30,7 @@ class PageThreadLine extends StatefulWidget {
     this.sheetFirst = 0,
     this.moving,
     this.moment = 0,
+    this.onGone,
   });
 
   final String? card;
@@ -51,6 +52,10 @@ class PageThreadLine extends StatefulWidget {
   /// The moment it stands for: each new one brings it in anew.
   final int moment;
 
+  /// Told once it has faded out, with no [card] to go from, and as it goes with
+  /// what it's in: it follows [places] no more.
+  final VoidCallback? onGone;
+
   @override
   State<PageThreadLine> createState() => _PageThreadLineState();
 }
@@ -61,10 +66,11 @@ typedef _Ends = ({Offset from, Offset to, bool rising, bool beside});
 
 class _PageThreadLineState extends State<PageThreadLine>
     with TickerProviderStateMixin {
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    value: widget.card == null ? 0 : 1,
-  );
+  late final AnimationController _fade =
+      AnimationController(vsync: this, value: widget.card == null ? 0 : 1)
+        ..addStatusListener((status) {
+          if (status.isDismissed && widget.card == null) widget.onGone?.call();
+        });
   late final AnimationController _glide = AnimationController(
     vsync: this,
     value: 1,
@@ -110,6 +116,7 @@ class _PageThreadLineState extends State<PageThreadLine>
 
   @override
   void dispose() {
+    widget.onGone?.call();
     _gliding.dispose();
     _glide.dispose();
     _fade.dispose();

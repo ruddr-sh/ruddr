@@ -10,7 +10,7 @@ import '../theme/palette.dart';
 import '../widgets/reported.dart';
 import 'page_life.dart' show AgentPageLife;
 import 'page_pane.dart' show PageMarginScroll, PageScroll, pageLayerColors;
-import 'page_web.dart' show PageEvent, PagePlaces;
+import 'page_web.dart' show PageDepth, PageEvent, PagePlaces;
 
 /// The one host of a drawn page's life, which a page's pane, Files' and the
 /// phone's file screen each hold (A672): it gives the page the app's colours,
@@ -21,7 +21,8 @@ import 'page_web.dart' show PageEvent, PagePlaces;
 final class PageHost {
   /// Hears [life]'s page while [here], as one whose view is lent away doesn't:
   /// each event goes to [hears], and where its notes stand to [onPlaces] once
-  /// it moved. The page is told Ctrl while its pane [shows].
+  /// it moved, or once what follows them has [waited] for it. The page is told
+  /// Ctrl while its pane [shows].
   PageHost(
     this.life, {
     required this.hears,
@@ -37,7 +38,7 @@ final class PageHost {
 
   final AgentPageLife life;
   final ValueChanged<PageEvent> hears;
-  final ValueChanged<PagePlaces>? onPlaces;
+  final void Function(PagePlaces places, {required bool waited})? onPlaces;
   final bool Function() here;
   final bool Function() shows;
 
@@ -52,24 +53,57 @@ final class PageHost {
   /// it to follow, moves nothing.
   final places = ValueNotifier<PagePlaces?>(null);
 
+  /// Whether something beside it follows [places], as its pane has it, which
+  /// asks the page for them by its layer: it tells them only meanwhile
+  /// (`PageLayer.follows`; A742).
+  bool get follows => _follows;
+  var _follows = false;
+
+  /// Whether what came to follow them waits for the page to tell them, which
+  /// it was asked for as that came, or as it opens: it shows first where they
+  /// are. Where none [comes] to tell them, it stands as beside one that shows
+  /// none of them.
+  bool get waits => _waits && comes;
+  var _waits = false;
+
+  /// Whether its page shows, or is on its way in, as its pane has it: not one
+  /// that couldn't open, nor one that went to your browser.
+  bool comes = true;
+
+  /// What stands beside the page follows its [places] from now on, or, with
+  /// [on] off, nothing does. It waits for nothing where the page tells them
+  /// already, as to the pane before.
+  void follow({required bool on}) {
+    if (on == _follows) return;
+    _follows = on;
+    _waits = on && !(life.put?.follows ?? false);
+  }
+
   void _hear(PageEvent event) {
     if (!here()) return;
     hears(event);
+    if (event case PageDepth(:final y)) {
+      final PageScroll(:height, :viewport) = scroll.value;
+      scroll.value = PageScroll(y: y, height: height, viewport: viewport);
+    }
     if (event is! PagePlaces) return;
     scroll.value = PageScroll(
       y: event.y,
       height: event.height,
       viewport: event.viewport,
     );
+    final waited = _waits;
+    _waits = false;
     final last = places.value;
-    if (last != null &&
+    if (!waited &&
+        last != null &&
         mapEquals(last.notes, event.notes) &&
         mapEquals(last.questions, event.questions) &&
         last.viewport == event.viewport) {
       return;
     }
     places.value = event;
-    onPlaces?.call(event);
+    onPlaces?.call(event, waited: waited);
   }
 
   /// How many of the app's points a pixel of the page takes, the page [width]

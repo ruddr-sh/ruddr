@@ -24,8 +24,8 @@ import 'page_hover_test.dart'
 
 /// The ring on what you have open, as the page has it now: how many the
 /// layer holds, whether it is the one [markRing] marked, where it is in CSS
-/// pixels, its line's colour and width, when each of its moves under way
-/// ends, in milliseconds from its start, and the page's device pixels a CSS
+/// pixels, its line's colour and width, when each of its moves under way, or
+/// held, ends, in milliseconds from its start, and the page's device pixels a CSS
 /// pixel.
 typedef Ring = ({
   int count,
@@ -50,7 +50,7 @@ Future<Ring> ringOf(ChromiumPage page) async {
           rect: [r.left, r.top, r.right, r.bottom],
           colour: s.borderTopColor,
           lineWidth: parseFloat(s.borderTopWidth),
-          ends: ring.getAnimations().filter((a) => a.playState === 'running')
+          ends: ring.getAnimations().filter((a) => a.playState !== 'finished')
             .map((a) => a.effect.getComputedTiming().endTime),
           pixelRatio: devicePixelRatio,
         };
@@ -90,12 +90,21 @@ Future<Color> layerAccent(ChromiumPage page) async => cssColour(
 
 /// Puts the app's layer on the page with the ring on the element at
 /// [selector], or none, a ring of the app's [moment] when given, and waits
-/// for the frames that draw it.
-Future<void> ringOn(ChromiumPage page, String? selector, {int? moment}) async {
+/// for the frames that draw it. With [heldAt], its moves are held at that
+/// fraction of their time as they begin, before any of it goes by: a move read
+/// a call later can have ended on a busy PC.
+Future<void> ringOn(
+  ChromiumPage page,
+  String? selector, {
+  int? moment,
+  double? heldAt,
+}) async {
   final ring = selector == null
       ? null
       : {'path': selector, 'text': '', 'moment': moment};
-  await page.evaluate('__ruddr.layer(${jsonEncode({'ring': ring})}), true');
+  await page.evaluate(
+    '__ruddr.layer(${jsonEncode({'ring': ring})}), ${heldAt == null ? true : _holdsRingAt(heldAt)}',
+  );
   await page.nextFrame();
 }
 
@@ -136,14 +145,17 @@ Future<void> markRing(ChromiumPage page) => page.evaluate(
 
 /// Holds each of the ring's moves at [fraction] of its time.
 Future<void> holdRingAt(ChromiumPage page, double fraction) =>
-    page.evaluate('''(() => {
+    page.evaluate(_holdsRingAt(fraction));
+
+String _holdsRingAt(double fraction) =>
+    '''(() => {
       const ring = document.querySelector('ruddr-layer').shadowRoot.querySelector('.ring');
       for (const move of ring.getAnimations()) {
         move.pause();
         move.currentTime = move.effect.getComputedTiming().activeDuration * $fraction;
       }
       return true;
-    })()''');
+    })()''';
 
 /// Waits for each of the ring's moves to end.
 Future<void> ringSettles(ChromiumPage page) => page.evaluate('''(() => {
@@ -179,7 +191,7 @@ void main() {
       late Ring after;
 
       setUp(() async {
-        await ringOn(page, '#next');
+        await ringOn(page, '#next', heldAt: 0);
         after = await ringOf(page);
       });
 
@@ -203,8 +215,7 @@ void main() {
         late Ring end;
 
         setUp(() async {
-          await ringOn(page, '#next');
-          await holdRingAt(page, 0.5);
+          await ringOn(page, '#next', heldAt: 0.5);
           halfway = await ringOf(page);
           await holdRingAt(page, 1);
           end = await ringOf(page);
@@ -293,7 +304,7 @@ void main() {
       "when the app's moment 1 rings the first rule, as a pick takes the page to an option's state, "
       "then the ring fades in anew, from nothing, over motion's short time.",
       () async {
-        await ringOn(page, '#first', moment: 1);
+        await ringOn(page, '#first', moment: 1, heldAt: 0);
         final ring = await ringOf(page);
         final opacity = await ringOpacity(page);
 
@@ -312,7 +323,7 @@ void main() {
 
     test("when the app's moment 1 rings its first rule, "
         "then the ring fades in over motion's short time.", () async {
-      await ringOn(page, '#first', moment: 1);
+      await ringOn(page, '#first', moment: 1, heldAt: 0);
       final ring = await ringOf(page);
 
       expect(ring.ends, [Motion.full.short.inMilliseconds.toDouble()]);
@@ -336,7 +347,7 @@ void main() {
         "when the app's moment 2 rings the first rule, "
         "then the ring fades in anew, from nothing, over motion's short time.",
         () async {
-          await ringOn(page, '#first', moment: 2);
+          await ringOn(page, '#first', moment: 2, heldAt: 0);
           final ring = await ringOf(page);
           final opacity = await ringOpacity(page);
 
@@ -410,7 +421,7 @@ void main() {
 
       tearDown(() => page.close());
 
-      group('when the layer is put on the page,', () {
+      group('when the layer is put on the page, their cards beside it,', () {
         late Map<String, Object?> found;
         late int boxes;
         late Map<String, Object?> places;
@@ -426,6 +437,7 @@ void main() {
                       'questions': [
                         {'id': '9', 'on': '#next'},
                       ],
+                      'follows': true,
                     })})',
                   )
                   as Map<String, Object?>;
@@ -519,7 +531,7 @@ void main() {
 
         final stands = (await page.evaluate('scrollY') as num).toDouble();
         final told = await page.evaluate('''(() => {
-          const told = window.told.filter(([name]) => name === 'ruddrPlaces');
+          const told = window.told.filter(([name]) => name === 'ruddrDepth');
           return told.length ? told[told.length - 1][1].y : null;
         })()''');
         expect(stands, greaterThan(0));
@@ -528,10 +540,11 @@ void main() {
     );
 
     test(
-      'when it scrolls 300 px down, telling the app what it tells, '
+      'when it scrolls 300 px down beside the margin, telling the app what it tells, '
       "then it tells the app how tall it is, for the scrollbar beside the app's margin (L95).",
       () async {
         await page.evaluate('''(() => {
+          __ruddr.layer({ follows: true });
           window.told = [];
           window.flutter_inappwebview = {
             callHandler: (name, data) => window.told.push([name, data]),

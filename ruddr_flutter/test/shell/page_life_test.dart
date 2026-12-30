@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/page_life.dart' show AgentPageLife;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/widgets/window_shots.dart';
@@ -598,6 +599,127 @@ void main() {
       );
 
       expect(runsOf(frames), ['v2 under v1', 'v2']);
+    },
+  );
+
+  group(
+    "Given a file's page whose views load in 300 ms, something beside it that follows where your note is, on its line 3,",
+    () {
+      const layer = PageLayer(
+        notes: [LayerNote.onLines('n1', (first: 3, last: 3))],
+        follows: true,
+      );
+      late FakePageWeb web;
+
+      setUp(
+        () => web = FakePageWeb()
+          ..loadTakes = const Duration(milliseconds: 300)
+          ..linePlaces[(first: 3, last: 3)] = const Rect.fromLTWH(
+            0,
+            96,
+            700,
+            23,
+          ),
+      );
+
+      /// The page's life, a paragraph more over the note in v2, on lines 3 and
+      /// 4: made in the test, whose clock its streams go by.
+      AgentPageLife lifeOf(FakePageWeb web) {
+        final life = AgentPageLife.at(
+          web,
+          (version, file, _) async =>
+              Uri.parse('http://page.test/f0/v$version/$file'),
+          onLines: true,
+          stands: (lines, _) => (first: lines.first + 2, last: lines.last + 2),
+        );
+        addTearDown(life.dispose);
+        return life;
+      }
+
+      /// What [life] tells from now on, in turn: each version as it shows, and
+      /// where the note is.
+      List<String> heardOf(AgentPageLife life) {
+        final heard = <String>[];
+        final hears = life.events.listen((event) {
+          if (event case PagePlaces(:final notes)) {
+            heard.add('n1 at ${notes['n1']?.top}');
+          }
+        });
+        addTearDown(hears.cancel);
+        var shown = life.shown;
+        life.addListener(() {
+          if (life.shown == shown) return;
+          shown = life.shown;
+          heard.add('v$shown shows');
+        });
+        return heard;
+      }
+
+      testWidgets('when it loads, '
+          'then it tells where the note is before it shows (A742).', (
+        tester,
+      ) async {
+        final life = lifeOf(web);
+        final heard = heardOf(life);
+
+        life
+          ..opensWith(layer)
+          ..show((version: 1, file: 'threads.md.html'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+
+        expect(heard, ['n1 at 96.0', 'v1 shows']);
+      });
+
+      testWidgets('when v2 comes with a paragraph over the note, '
+          'then the app hears where the note is in v2 as v2 shows (A742).', (
+        tester,
+      ) async {
+        final life = lifeOf(web)..show((version: 1, file: 'threads.md.html'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+        await life.layer(layer);
+        web.linePlaces
+          ..clear()
+          ..[(first: 5, last: 5)] = const Rect.fromLTWH(0, 154, 700, 23);
+        await tester.pump();
+        final heard = heardOf(life);
+
+        life.show((version: 2, file: 'threads.md.html'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
+
+        expect(heard, ['v2 shows', 'n1 at 154.0']);
+      });
+
+      testWidgets(
+        "when v2 shows and its pane, away as it came, puts the layer v2 took already, "
+        'then the pane hears where the note is, and v2 is asked no more than once (A742).',
+        (tester) async {
+          final life = lifeOf(web)..show((version: 1, file: 'threads.md.html'));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          await life.layer(layer);
+          web.linePlaces
+            ..clear()
+            ..[(first: 5, last: 5)] = const Rect.fromLTWH(0, 154, 700, 23);
+          life.show((version: 2, file: 'threads.md.html'));
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump();
+          final heard = heardOf(life);
+
+          await life.layer(
+            const PageLayer(
+              notes: [LayerNote.onLines('n1', (first: 5, last: 5))],
+              follows: true,
+            ),
+          );
+          await tester.pump();
+
+          expect(heard, ['n1 at 154.0']);
+          expect(web.shown.layers, hasLength(1));
+        },
+      );
     },
   );
 

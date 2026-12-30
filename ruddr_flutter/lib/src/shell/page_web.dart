@@ -332,9 +332,19 @@ final class PageFound extends PageEvent {
   final LayerFound found;
 }
 
+/// How far down the page is, [y], for the panel the chat area leaves to keep
+/// (A60): told alone as the page comes to rest, while nothing in the app
+/// follows where its notes stand ([PageLayer.follows]; A742).
+final class PageDepth extends PageEvent {
+  const PageDepth(this.y);
+
+  final double y;
+}
+
 /// Where each note's element and each question's is now, in the page's
 /// window, which is [viewport] big, as the page scrolls, resizes and
-/// changes: null for one that doesn't show at the state the page is at.
+/// changes, while something in the app follows them ([PageLayer.follows]):
+/// null for one that doesn't show at the state the page is at.
 /// The app sets each one's card level with it (L47). And how far down the
 /// page is, [y], for the panel the chat area leaves to keep (A60), and how
 /// tall it is, [height], for the scrollbar beside its margin (L95).
@@ -596,6 +606,7 @@ class PageLayer {
     this.ringWords,
     this.ringLines,
     this.under = 0,
+    this.follows = false,
   });
 
   final List<LayerNote> notes;
@@ -625,6 +636,11 @@ class PageLayer {
   /// takes a block there (A340).
   final double under;
 
+  /// Whether something in the app follows where [notes] and [questions] are,
+  /// as the margin's cards and the line to one do: the page tells that only
+  /// meanwhile, all of them at once to begin with ([PagePlaces]; A742).
+  final bool follows;
+
   Map<String, Object?> toJson() => {
     'notes': [for (final note in notes) note.toJson()],
     'questions': [for (final question in questions) question.toJson()],
@@ -640,7 +656,31 @@ class PageLayer {
       null => null,
     },
     if (under > 0) 'under': under,
+    if (follows) 'follows': true,
   };
+
+  /// It as another version of a file has it, its notes and its ring on the
+  /// lines where [stands] says that theirs are there.
+  PageLayer movedAs(BlockLines Function(BlockLines lines) stands) => PageLayer(
+    notes: [
+      for (final note in notes)
+        switch (note.lines) {
+          final lines? => LayerNote.onLines(note.id, stands(lines)),
+          null => note,
+        },
+    ],
+    questions: questions,
+    changes: changes,
+    ring: ring,
+    ringMoment: ringMoment,
+    ringWords: ringWords,
+    ringLines: switch (ringLines) {
+      final lines? => stands(lines),
+      null => null,
+    },
+    under: under,
+    follows: follows,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -652,7 +692,8 @@ class PageLayer {
       other.ringMoment == ringMoment &&
       other.ringWords == ringWords &&
       other.ringLines == ringLines &&
-      other.under == under;
+      other.under == under &&
+      other.follows == follows;
 
   @override
   int get hashCode => Object.hash(
@@ -664,6 +705,7 @@ class PageLayer {
     ringWords,
     ringLines,
     under,
+    follows,
   );
 }
 
@@ -1892,8 +1934,9 @@ class PlacesOnFrames {
     if (held != null) _tell(held);
   }
 
-  /// Drops what it holds.
-  void dispose() {
+  /// Drops what it holds, as what tells later than it goes on at once, or as
+  /// the page goes.
+  void drop() {
     _waiting?.cancel();
     _waiting = null;
     _held = null;
@@ -2432,6 +2475,11 @@ class _WebSurface implements PageSurface {
       _placing.place(places);
       return null;
     });
+    on('ruddrDepth', (json) {
+      // Nothing follows its places any more.
+      _placing.drop();
+      return PageDepth((json['y'] as num?)?.toDouble() ?? 0);
+    });
   }
 
   static Rect? _rectOf(Object? json) => switch (json) {
@@ -2703,7 +2751,7 @@ class _WebSurface implements PageSurface {
         () async => await sendKeyHost?.take(view.getViewId(), false),
       );
     }
-    _placing.dispose();
+    _placing.drop();
     unawaited(_events.close());
     unawaited(_gone.close());
     if (_built == 0) _letGo();

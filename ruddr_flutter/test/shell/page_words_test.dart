@@ -658,6 +658,7 @@ void main() {
             'words': {'text': 'Keep these words', 'start': 24},
           },
         ],
+        'follows': true,
       });
       await page.nextFrame();
 
@@ -691,6 +692,7 @@ void main() {
             'words': {'text': 'Keep these words', 'start': 16},
           },
         ],
+        'follows': true,
       });
       await page.nextFrame();
 

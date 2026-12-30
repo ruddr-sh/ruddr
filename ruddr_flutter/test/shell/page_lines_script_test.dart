@@ -110,7 +110,7 @@ Rect tenths(Rect rect) => Rect.fromLTWH(
 );
 
 /// Puts a layer on [page] holding a note on each of [notes]' lines, by
-/// its id, as Files puts its threads.
+/// its id, as Files puts its threads, their cards beside it.
 Future<void> putNotesOnLines(
   ChromiumPage page,
   Map<String, List<int>> notes,
@@ -120,6 +120,7 @@ Future<void> putNotesOnLines(
       for (final MapEntry(:key, :value) in notes.entries)
         {'id': key, 'path': '', 'text': '', 'lines': value},
     ],
+    'follows': true,
   };
   await page.evaluate('__ruddr.layer(${jsonEncode(spec)})');
   await page.nextFrame();
