@@ -30,7 +30,8 @@ typedef HeldLand = ({Future<void> Function() reached, void Function() goOn});
 /// (S451), and their clock its `now`, the wall clock's unless given. Its
 /// worktrees are made by its `reviewGit`, git unless given, as a script
 /// that holds one of its steps (S456), and its lands' runners take its
-/// `landTemp` as their TMPDIR, when given (S456).
+/// `landTemp` as their TMPDIR, when given (S456), and wait between two looks
+/// for an index's lock by its `landLook`, when given (S883). Its migrations
 /// are made again in its `remakes`' folder, when given (S496).
 final class LandPool {
   LandPool._(
@@ -68,6 +69,7 @@ final class LandPool {
     String reviewGit = 'git',
     String? landTemp,
     MigrationRemakes? remakes,
+    Future<void> Function()? landLook,
   }) async {
     final world = await UnitWorld.start(
       sessionBuilder,
@@ -80,6 +82,7 @@ final class LandPool {
       reviewGit: reviewGit,
       landTemp: landTemp,
       remakes: remakes,
+      landLook: landLook,
     );
     final coordinator = await world.coordinator();
     final scripts = await scratchFolder('gates');
@@ -100,6 +103,8 @@ final class LandPool {
         'user.email=test@example.com',
         'commit',
         '-q',
+        // What's given may stand there already, as notes.txt does.
+        '--allow-empty',
         '-m',
         'Committed',
       ]);

@@ -808,18 +808,19 @@ projects:
             });
 
             test(
-              'then you are woken: S80 landed, but your index didn\'t take its files, with git\'s words.',
+              'then you are woken: S80 landed, but your index didn\'t take its files, with git\'s words and the files, and how to bring them (S883).',
               () {
                 expect(
                   wake.first,
                   'unit S80 landed as ${tip.substring(0, 7)}, but '
-                  '$repository\'s index didn\'t take its files: git reset '
-                  'them there',
+                  '$repository\'s index didn\'t take its files: bring each '
+                  'there, git restore -SW --source ${tip.substring(0, 7)} -- '
+                  '<file>',
                 );
-                expect(
-                  wake.skip(1).join('\n'),
+                expect(wake.skip(1), [
                   contains('index.lock\': File exists.'),
-                );
+                  'notes.txt',
+                ]);
               },
             );
 
