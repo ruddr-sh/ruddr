@@ -38,6 +38,8 @@ abstract class IssueGlance
     this.chatId,
     this.draft,
     this.draftNote,
+    this.readAt,
+    this.reached,
   });
 
   factory IssueGlance({
@@ -55,6 +57,8 @@ abstract class IssueGlance
     int? chatId,
     _io2m7w68.ChatDraft? draft,
     bool? draftNote,
+    DateTime? readAt,
+    bool? reached,
   }) = _IssueGlanceImpl;
 
   factory IssueGlance.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -91,6 +95,12 @@ abstract class IssueGlance
       draftNote: jsonSerialization['draftNote'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['draftNote']),
+      readAt: jsonSerialization['readAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      reached: jsonSerialization['reached'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['reached']),
     );
   }
 
@@ -143,6 +153,16 @@ abstract class IssueGlance
   /// kept. Null from a server before S591.
   bool? draftNote;
 
+  /// When what it shows last matched GitHub (S986). Null from a server before
+  /// S986.
+  DateTime? readAt;
+
+  /// Whether GitHub was reached the last time it was read (S986); null before a
+  /// read since the server started, and from a server before S986. While it
+  /// isn't, it stands as it was at `readAt`, and says since when, as the
+  /// issues' list does ([IssuesEvent]).
+  bool? reached;
+
   /// Returns a shallow copy of this [IssueGlance]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -161,6 +181,8 @@ abstract class IssueGlance
     int? chatId,
     _io2m7w68.ChatDraft? draft = const _UndefinedIssueGlance$draft(),
     bool? draftNote,
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    bool? reached,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -180,6 +202,8 @@ abstract class IssueGlance
       if (chatId != null) 'chatId': chatId,
       if (draft != null) 'draft': draft?.toJson(),
       if (draftNote != null) 'draftNote': draftNote,
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (reached != null) 'reached': reached,
     };
   }
 
@@ -201,6 +225,8 @@ abstract class IssueGlance
       if (chatId != null) 'chatId': chatId,
       if (draft != null) 'draft': draft?.toJsonForProtocol(),
       if (draftNote != null) 'draftNote': draftNote,
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (reached != null) 'reached': reached,
     };
   }
 
@@ -238,6 +264,8 @@ class _IssueGlanceImpl extends IssueGlance {
     int? chatId,
     _io2m7w68.ChatDraft? draft,
     bool? draftNote,
+    DateTime? readAt,
+    bool? reached,
   }) : super._(
          number: number,
          title: title,
@@ -253,6 +281,8 @@ class _IssueGlanceImpl extends IssueGlance {
          chatId: chatId,
          draft: draft,
          draftNote: draftNote,
+         readAt: readAt,
+         reached: reached,
        );
 
   /// Returns a shallow copy of this [IssueGlance]
@@ -274,6 +304,8 @@ class _IssueGlanceImpl extends IssueGlance {
     Object? chatId = _Undefined,
     _io2m7w68.ChatDraft? draft = const _UndefinedIssueGlance$draft(),
     Object? draftNote = _Undefined,
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    Object? reached = _Undefined,
   }) {
     return IssueGlance(
       number: number ?? this.number,
@@ -290,6 +322,8 @@ class _IssueGlanceImpl extends IssueGlance {
       chatId: chatId is int? ? chatId : this.chatId,
       draft: draft is _is.UndefinedSentinel ? this.draft?.copyWith() : draft,
       draftNote: draftNote is bool? ? draftNote : this.draftNote,
+      readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      reached: reached is bool? ? reached : this.reached,
     );
   }
 }

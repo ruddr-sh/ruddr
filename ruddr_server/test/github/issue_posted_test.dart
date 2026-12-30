@@ -67,6 +67,7 @@ void main() {
       required DateTime at,
       required DateTime updated,
       List<Map<String, Object?>> comments = const [],
+      String state = 'open',
     }) {
       final issue = issueShape(
         repository: repository,
@@ -74,6 +75,7 @@ void main() {
         title: title,
         author: author,
         association: 'MEMBER',
+        state: state,
         at: at,
         updated: updated,
         comments: comments.length,
@@ -84,10 +86,11 @@ void main() {
     }
 
     /// Puts #5 as the Givens have it, with [comments], last updated at
-    /// [updated] (mechanics only).
+    /// [updated], open unless [state] says else (mechanics only).
     void putsFive(
       List<Map<String, Object?>> comments, {
       required DateTime updated,
+      String state = 'open',
     }) => puts(
       5,
       title: 'Dredge the channel',
@@ -95,6 +98,7 @@ void main() {
       at: december(1),
       updated: updated,
       comments: comments,
+      state: state,
     );
 
     /// Puts #6 as the first Given has it, with [comments], last updated at
@@ -529,6 +533,29 @@ void main() {
                 '\n'
                 '[n1 · the owner · ${timeNamed(now, now)}]\n'
                 'Since when?',
+              );
+            },
+          );
+
+          test(
+            'when you post "On it." on #5, note "Since when?" on it to the coordinator, delete it and close #5 on GitHub, GitHub is read again, and its agent shows the note, '
+            'then it reads that your reply was deleted there since.',
+            () async {
+              final posted = await posts('On it.');
+              await notes('Since when?', posted);
+              putsFive(
+                [toveOnFive],
+                updated: posted.at.add(const Duration(minutes: 1)),
+                state: 'closed',
+              );
+              await harbor.readIssuesAgain(events);
+
+              expect(
+                await shown(),
+                contains(
+                  'issues/5#issuecomment-${posted.id} · deleted there since]\n'
+                  'On it.\n',
+                ),
               );
             },
           );

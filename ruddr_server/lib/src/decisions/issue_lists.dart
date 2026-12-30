@@ -18,7 +18,8 @@ part of 'decision_service.dart';
 /// and so has one whose count no longer matches the comments held, as
 /// for a comment deleted; no other issue's comments are read again. The
 /// copy is read as the first watch opens and every
-/// [DecisionService.pullEvery] while one is open, as the PRs are. What you
+/// [DecisionService.pullEvery] while one is open, as the PRs are, and behind
+/// an issue of it that's open ([readBehind]; S986). What you
 /// post from Ruddr is in it from the moment GitHub took it ([posted]; S985).
 ///
 /// **The rows** ([IssueRow]): who spoke last, its group by the PRs' own
@@ -223,6 +224,17 @@ final class _IssueLists {
       if (_repositories[projectId] != copy.repository) return;
       if (shown.repository != copy.repository) {
         _feed.tell(projectId, _snapshotOf(projectId, copy));
+      }
+      // Read behind an issue of it now, or within the interval, it isn't read
+      // again: that read is what this one would give (S986).
+      final behind = copy.behindNow;
+      if (behind != null || !_decisions._isDue(copy.behind)) {
+        await behind;
+        // The project may have moved to another meanwhile, its rows with it.
+        if (_shown[projectId]?.repository == copy.repository) {
+          _feed.tell(projectId, _reachOf(copy));
+        }
+        return;
       }
       await _readNow(copy);
     } on Object catch (error) {
@@ -731,6 +743,32 @@ final class _IssueLists {
     );
   }
 
+  /// The copy that holds issue [key], once it was read from the database
+  /// (S986); null where none does.
+  _RepoCopy? copyWith(_IssueKey key) => switch (_copies[key.repository]) {
+    final copy? when copy.issues.containsKey(key.number) => copy,
+    _ => null,
+  };
+
+  /// Reads [copy] again behind an issue of it that a device opens, or has open
+  /// (S986), as its list's opening does, and your login with it. Those who ask
+  /// at once share the one read, a list's own under way too; once it came back,
+  /// none is due for [DecisionService.pullEvery], and one that failed counts for
+  /// none. GitHub's failure leaves it as it was, its reach told. Never throws.
+  Future<void> readBehind(_RepoCopy copy) =>
+      copy.behindNow ??= _readBehind(copy).whenComplete(() {
+        copy.behindNow = null;
+      });
+
+  Future<void> _readBehind(_RepoCopy copy) async {
+    if (!_turns.isIdleOf(copy.repository)) {
+      return _turns.idleOf(copy.repository);
+    }
+    if (copy.reached != false && !_decisions._isDue(copy.read.readAt)) return;
+    await Future.wait<void>([_youOf(), _readNow(copy)]);
+    if (copy.reached ?? false) copy.behind = copy.read.readAt;
+  }
+
   /// GitHub took [comment], yours, on issue [number] of [repository], as it
   /// answered it (S985): it's among the issue's in the copy from here on, once,
   /// by GitHub's id, by which the next read finds it, and each watch is told
@@ -829,6 +867,7 @@ final class _IssueLists {
   Future<void> _read(_RepoCopy copy) async {
     if (_closed) return;
     final github = _decisions.github!;
+    final asked = _reviews._glances.asks();
     copy.posted = {};
     try {
       final _ReadOut out;
@@ -840,7 +879,7 @@ final class _IssueLists {
         _reached(copy, false);
         rethrow;
       }
-      await _keep(copy, out);
+      await _keep(copy, out, asked);
     } finally {
       copy.posted = null;
     }
@@ -999,7 +1038,11 @@ final class _IssueLists {
       later(item['updated_at'] as String?);
       final held = copy.issues[number]?.row;
       final row = _copyRowOf(repository, item, held: held);
-      if (held != null && _sameIssue(held, row)) continue;
+      // Older never takes the place of newer (S986).
+      if (held != null &&
+          (_sameIssue(held, row) || row.updatedAt.isBefore(held.updatedAt))) {
+        continue;
+      }
       issues.add(row);
       moved.add(number);
     }
@@ -1028,7 +1071,10 @@ final class _IssueLists {
       if (id is! int) return;
       final held = copy.issues[number]?.comments[id];
       final row = _commentRowOf(repository, number, item, held: held);
-      if (held != null && _sameComment(held, row)) return;
+      if (held != null &&
+          (_sameComment(held, row) || row.updatedAt.isBefore(held.updatedAt))) {
+        return;
+      }
       comments.add(row);
       moved.add(number);
     }
@@ -1050,14 +1096,16 @@ final class _IssueLists {
     return (gone: gone, moved: moved);
   }
 
-  /// Keeps [out], a read of [copy], in the database and in [copy], then
-  /// tells each watch the rows that changed, came or went.
-  Future<void> _keep(_RepoCopy copy, _ReadOut out) async {
+  /// Keeps [out], a read of [copy] [asked] for then ([_IssueGlances.asks]), in
+  /// the database and in [copy], then tells each watch the rows that changed,
+  /// came or went, and the glances what moved.
+  Future<void> _keep(_RepoCopy copy, _ReadOut out, int asked) async {
     final repository = copy.repository;
     final (:gone, :moved) = await _writes.run(
       repository,
       () => _kept(copy, out),
     );
+    copy.asked = asked;
     // What's yours in each keeps its title and its state (S709).
     _reviews._issueBoxes.issuesRead(
       repository,
@@ -1073,8 +1121,6 @@ final class _IssueLists {
         copy,
         (_) => IssuesEvent(kind: IssuesEventKind.removed, number: number),
       );
-      // Closed, as a glance of it says (S591).
-      _reviews._glances.copyMoved(repository, number);
     }
     for (final number in moved) {
       final issue = copy.issues[number];
@@ -1082,8 +1128,9 @@ final class _IssueLists {
       for (final projectId in _watchedOn(copy)) {
         _tellRow(projectId, _rowOf(projectId, issue));
       }
-      _reviews._glances.copyMoved(repository, number);
     }
+    // One that left it closed, as a glance of it says (S591).
+    _reviews._glances.copyMoved(repository, {...gone, ...moved});
   }
 
   /// Writes a read of [copy], in its writes' turn ([_writes]): the issues
@@ -1355,8 +1402,10 @@ final class _IssueLists {
   /// A read of [copy] ended, [reached] GitHub or not: each watch of each
   /// project on its repository is told.
   void _reached(_RepoCopy copy, bool reached) {
+    final moved = (copy.reached ?? true) != reached;
     copy.reached = reached;
     _tellAll(copy, (_) => _reachOf(copy));
+    if (moved) _reviews._glances.reachMoved(copy.repository);
   }
 
   /// [copy]'s reach as it stands: when it last matched GitHub, and whether
@@ -2009,6 +2058,15 @@ final class _RepoCopy {
   IssueCopyRead read;
   final issues = <int, _CopiedIssue>{};
   bool? reached;
+
+  /// Where its last read that came was asked for among the reads of issues
+  /// ([_IssueGlances.asks]; S986); 0 for one from before the server started.
+  int asked = 0;
+
+  /// Its read behind an issue of it that's open, while it's under way (S986;
+  /// [_IssueLists.readBehind]), and when the last one came back.
+  Future<void>? behindNow;
+  DateTime? behind;
 
   /// Your comments posted since its read of GitHub under way began, by GitHub's
   /// ids ([_IssueLists.posted]); null while none is.
