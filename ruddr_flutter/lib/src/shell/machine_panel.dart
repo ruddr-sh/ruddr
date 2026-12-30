@@ -29,8 +29,9 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_line.dart';
-import 'chat_area.dart' show viewRise;
+import 'awake_line.dart';
 import 'bar_panel.dart';
+import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'disk_trouble.dart';
 import 'machine_state.dart';
@@ -205,11 +206,26 @@ class MachinePanel extends HookConsumerWidget {
       width: width,
       trailing: trailing,
       onClose: onClose,
+      // What keeps the computer awake stands under it all: over nothing else
+      // on the desktop, and on the phone over Pause all (A668; design page
+      // 139).
+      foot: const AwakeFold(),
       // Its head, the tiles, and the detail's head and bar stand still;
       // only the picked tile's rows scroll under them, once they're taller
       // than the room left (the owner, machine-r2 n25; L211). The phone's
       // sheet scrolls whole.
-      children: sheet ? [top, detail, ?foot] : [top, Flexible(child: detail)],
+      children: sheet
+          ? [
+              top,
+              detail,
+              if (foot case final foot?)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [const AwakeFold(), foot],
+                ),
+            ]
+          : [top, Flexible(child: detail)],
     );
   }
 }

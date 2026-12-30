@@ -6,16 +6,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/awake.dart';
 import '../model/chat.dart';
 import '../model/count_label.dart';
 import '../model/machine.dart';
 import 'out_of_reach.dart' show serverHereProvider;
 import 'pairing_state.dart' show pairedPcProvider;
+import 'pc_press.dart' show pcPressProvider;
 import 'time.dart';
 
 /// The machine's subscriptions your acts change on their way, by their ids
 /// (A426): a plan you pick on a token's row.
 const subscriptionActs = ActsOn<Subscription>('subscriptions');
+
+/// What keeps the machine awake, which your pick changes on its way: the
+/// machine's own, known by [_awakeKey].
+const awakeActs = ActsOn<MachineAwake>('what keeps the machine awake');
+
+/// What [awakeActs] know the one thing they are of by.
+const _awakeKey = 'awake';
 
 /// The machine's last reading as the phone kept it (A619), for Home's foot
 /// alone, dim, until the server's first one: never [machineProvider]'s, which
@@ -49,10 +58,13 @@ final machineProvider = StreamProvider<Machine>((ref) {
   return heldWithActs(
     ref,
     subscriptionActs,
-    ref
-        .watch(backendProvider)
-        .watchMachine()
-        .map((reading) => standing(last = reading.over(last))),
+    ref.watch(backendProvider).watchMachine().map((reading) {
+      final machine = standing(last = reading.over(last));
+      ref
+          .read(actsProvider.notifier)
+          .heard(awakeActs, [?machine.awake], (_) => _awakeKey, whole: true);
+      return machine;
+    }),
     (machine) => machine.subscriptions,
     (subscription) => subscription.id,
     withList: (machine, made, {required heard}) =>
@@ -61,6 +73,94 @@ final machineProvider = StreamProvider<Machine>((ref) {
     whole: true,
   );
 });
+
+/// What keeps the machine awake, and your pick (A668; machine.md, *Awake
+/// while your agents work*), as a pick of yours on its way makes it; null
+/// before the first reading, and from a server that says nothing of it.
+/// [Machine.awake] itself is the server's word, no pick over it.
+final machineAwakeProvider = Provider<MachineAwake?>((ref) {
+  final told = ref.watch(
+    machineProvider.select((machine) => machine.value?.awake),
+  );
+  return told == null ? null : actedOn(ref, awakeActs, _awakeKey, told);
+});
+
+/// Sets what you pick of the machine, each an act of yours (A426), read from
+/// the frame you pick it, until the server answered it and its next reading
+/// tells it, or tells another since, as another device's: a token's plan on
+/// its row (subscriptions.md, *Providers*), which its chip and all that
+/// weighs the subscription by its plan read, and what keeps the computer
+/// awake (A668). Picks of one thing go to the server in turn, so that the
+/// last one is what it keeps, however its answers come; one it refuses goes
+/// back, the toast saying why (A685).
+final machinePicksProvider = Provider<MachinePicks>(MachinePicks.new);
+
+class MachinePicks {
+  MachinePicks(this._ref);
+
+  final Ref _ref;
+
+  /// The last pick of each thing sent in turn, which the next one waits for,
+  /// by its kind and its key.
+  final _turns = <(ActsOn<Object>, Object), Future<void>>{};
+
+  /// Sets the plan of subscription [id], [name], to [plan]
+  /// ([Backend.setSubscriptionPlan]).
+  void plan(int id, SubscriptionPlan plan, {required String name}) => _pick(
+    Touch<Subscription>(
+      subscriptionActs,
+      id,
+      makes: (held) => held.withPlan(plan),
+      shows: (held) => held.plan == plan,
+      reads: (held) => held.plan,
+    ),
+    id,
+    (backend) => backend.setSubscriptionPlan(id, plan),
+    "while setting a subscription's plan",
+    on: name,
+  );
+
+  /// Sets what keeps the computer awake to [pick] ([Backend.setAwakePick]).
+  void awake(AwakePick pick) => _pick(
+    Touch<MachineAwake>(
+      awakeActs,
+      _awakeKey,
+      makes: (held) => held.copyWith(pick: pick),
+      shows: (held) => held.pick == pick,
+      reads: (held) => held.pick,
+    ),
+    _awakeKey,
+    (backend) => backend.setAwakePick(pick),
+    'while setting what keeps your computer awake',
+  );
+
+  void _pick(
+    Touch<Object> touch,
+    Object key,
+    Future<void> Function(Backend backend) send,
+    String doing, {
+    String? on,
+  }) {
+    final of = (touch.on, key);
+    final before = _turns[of] ?? Future<void>.value();
+    late final Future<void> turn;
+    turn = _turns[of] = _ref
+        .read(actsProvider.notifier)
+        .act([
+          touch,
+        ], () => before.then((_) => send(_ref.read(backendProvider))))
+        .then(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            if (!_ref.mounted) return;
+            _ref.read(pcPressProvider).failed(error, stack, doing, of: on);
+          },
+        )
+        .whenComplete(() {
+          if (identical(_turns[of], turn)) _turns.remove(of);
+        });
+  }
+}
 
 /// [machine] with the windows that stand (S286; other-agents.md, *Usage,
 /// read alike*): an agent whose account's last read failed keeps those read
@@ -1641,6 +1741,16 @@ String? machineSystem(Machine machine) =>
       '' => null,
       final system => system,
     };
+
+/// The machine's system by the name its own settings go by, as the awake
+/// line says who sets its sleep: Windows around a VM, as only WSL's is one,
+/// macOS, or Linux, whichever Linux it is.
+String systemKindOf(Machine machine) => switch (machine) {
+  Machine(vm: _?) => 'Windows',
+  Machine(:final os?) when os.startsWith('Windows') => 'Windows',
+  Machine(:final os?) when os.startsWith('macOS') => 'macOS',
+  _ => 'Linux',
+};
 
 /// Where something runs, as a row's fact says it: in the VM, by its name,
 /// or on the machine itself, by its system's own name without its version,

@@ -1164,6 +1164,13 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-plug`: a battery, as the computer runs on its own (design page 139).
+  static const battery = GlyphData([
+    RectMark(2, 5, 10.5, 6, radius: 1.4, stroke: 1.3),
+    PathMark('M14.3 7v2', stroke: 1.4, cap: StrokeCap.round),
+    RectMark(3.7, 6.7, 3, 2.6, radius: .5),
+  ]);
+
   /// `#i-code`: a reference to a file's lines.
   static const code = GlyphData([
     PathMark(

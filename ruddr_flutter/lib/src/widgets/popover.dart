@@ -2828,6 +2828,7 @@ class MenuItem extends StatefulWidget {
     this.negative = false,
     this.place = false,
     this.gold = false,
+    this.whole = false,
   }) : _line = false;
 
   /// A line among the items that says what the menu can't offer yet, as
@@ -2844,6 +2845,7 @@ class MenuItem extends StatefulWidget {
       negative = false,
       place = false,
       gold = false,
+      whole = false,
       _line = true;
 
   final String label;
@@ -2903,6 +2905,12 @@ class MenuItem extends StatefulWidget {
 
   final Widget? trailing;
 
+  /// Whether its words stand whole in the phone's sheet, on as many lines as
+  /// they need, rather than end in …, as one of a few choices each said in a
+  /// sentence does: Machine's *Keep it awake* on a narrow phone, or with its
+  /// text larger (A668).
+  final bool whole;
+
   /// The key that does what it does, beside its words on the desktop,
   /// written as its control's tip writes it ([keyName]; navigation.md,
   /// *Doors, menus and keys*, rule 5). The phone's sheet names none.
@@ -2927,28 +2935,30 @@ class _MenuItemState extends State<MenuItem> {
     final tappable = widget.onTap != null;
     final off = !tappable && widget.glyph != null;
     final detail = widget.detail;
-    final label = WholeLine(
-      child: Text(
-        widget.label,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontWeight: widget.chosen ? FontWeight.w500 : null,
-          color: off
-              ? palette.ink4
-              : widget.gold
-              ? palette.onAccent
-              : widget.negative
-              ? palette.negative
-              : widget._line
-              ? palette.ink3
-              : null,
-        ),
-      ),
-    );
     // In the phone's sheet, at the phone's sizes (L128).
     final sheet = Popover.inSheet(context);
+    final whole = widget.whole && sheet;
+    final words = Text(
+      widget.label,
+      maxLines: whole ? null : 1,
+      softWrap: whole,
+      overflow: whole ? null : TextOverflow.ellipsis,
+      style: TextStyle(
+        fontWeight: widget.chosen ? FontWeight.w500 : null,
+        color: off
+            ? palette.ink4
+            : widget.gold
+            ? palette.onAccent
+            : widget.negative
+            ? palette.negative
+            : widget._line
+            ? palette.ink3
+            : null,
+      ),
+    );
+    final label = whole ? words : WholeLine(child: words);
+    // Room over and under its words, where it stands as tall as they need.
+    final grows = detail != null || whole;
     final glyphSize = MenuItem._glyphOf(sheet: sheet);
     return TouchTarget(
       active: tappable,
@@ -2969,15 +2979,15 @@ class _MenuItemState extends State<MenuItem> {
             child: StateFade(
               on: tappable && MenuEntry.litOf(context, hovered: _hovered),
               builder: (context, t, row) => Container(
-                height: detail == null ? MenuItem.heightOf(context) : null,
-                // With a detail, in the phone's sheet, a sheet's row at the
-                // least.
-                constraints: detail != null && sheet
+                height: grows ? null : MenuItem.heightOf(context),
+                // With a detail, or its words whole, in the phone's sheet, a
+                // sheet's row at the least.
+                constraints: grows && sheet
                     ? const BoxConstraints(minHeight: SheetSizes.row)
                     : null,
                 padding: EdgeInsets.symmetric(
                   horizontal: MenuPanel.wordsInset(context),
-                  vertical: detail == null ? 0 : 7,
+                  vertical: grows ? 7 : 0,
                 ),
                 decoration: BoxDecoration(
                   color: widget.gold

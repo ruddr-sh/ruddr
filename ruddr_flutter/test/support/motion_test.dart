@@ -97,6 +97,36 @@ void main() {
     },
   );
 
+  testWidgets('Given a line in a LayoutBuilder, '
+      'when it is built anew as a frame ends, '
+      "then the callback that waits to build it doesn't count as moving.", (
+    tester,
+  ) async {
+    final line = ValueNotifier('Read');
+    addTearDown(line.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LayoutBuilder(
+          builder: (_, _) => ValueListenableBuilder(
+            valueListenable: line,
+            builder: (_, words, _) => Text(words),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester.binding
+      ..addPostFrameCallback((_) => line.value = 'Read again')
+      ..scheduleFrame();
+    await tester.pump();
+
+    expect(
+      (waiting: tester.binding.transientCallbackCount, moves: moving(tester)),
+      (waiting: 1, moves: false),
+    );
+  });
+
   testWidgets('Given a hook fading text in over two seconds, '
       'when settle runs from its first frame, '
       "then it reports at least the fade's two seconds.", (tester) async {
