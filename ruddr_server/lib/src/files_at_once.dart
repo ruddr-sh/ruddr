@@ -6,7 +6,7 @@ import 'package:pool/pool.dart';
 /// reads (S352): each a state block's view, a page's or a decision's, its
 /// own files one after another. One bound for the whole server, which its
 /// state and its decisions share ([filesBound]), as 38 models build at
-/// once after a start: under its soft limit of 1024 open files, which its
+/// once after a start: far under the files it may have open (S981), which its
 /// tails, hc and its database share too.
 const filesAtOnce = 64;
 
