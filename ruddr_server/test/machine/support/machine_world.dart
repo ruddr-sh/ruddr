@@ -18,6 +18,7 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:ruddr_server/src/machine/token_reads.dart';
 import 'package:ruddr_server/src/machine/wsl_distro.dart';
+import 'package:ruddr_server/src/starts/limits.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -48,7 +49,8 @@ final class MachineWorld {
   /// prints them, or why it can't run. With [restartsDriven],
   /// the loop starts again only when [restartLoop] says (S270). [meminfo]
   /// is WSL's /proc/meminfo, and [df] what df prints of WSL's disk's use
-  /// ([dfOf]); with no [df], there is none to run. Before it starts, an
+  /// ([dfOf]); with no [df], there is none to run, but [dfProgram] when it's
+  /// given, which has [diskWithin] to answer. Before it starts, an
   /// agent of each kind in [labelled] runs, in order, its terminal labelled
   /// `ruddr.limits` with its limits. The server's clock reads [now]. What
   /// the server's start couldn't find on the machine is [missing]. Each
@@ -97,6 +99,8 @@ final class MachineWorld {
     bool restartsDriven = false,
     String? meminfo,
     String? df,
+    String? dfProgram,
+    Duration? diskWithin,
     DateTime Function()? now,
     List<MachineGap> missing = const [],
     SystemReader? system,
@@ -210,9 +214,12 @@ final class MachineWorld {
                       : 'cat "\$0"; exec tail -n +1 -f "\$0.more"',
                   lines,
                 ])),
-      df: df == null
+      df: dfProgram != null
+          ? [dfProgram]
+          : df == null
           ? ['${folder.path}/no-df']
           : ['/bin/sh', '-c', 'cat "\$0"', world._dfOutput],
+      diskWithin: diskWithin ?? answersWithin,
       homes: {AgentKind.codex: world.codexHome},
       accounts: accounts,
       accountsEvery: accountsEvery,

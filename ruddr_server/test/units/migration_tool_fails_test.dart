@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/starts/limits.dart';
 import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:test/test.dart';
 
@@ -21,6 +22,50 @@ void main() {
   withServerpod(
     'A migration\'s tool that fails',
     (sessionBuilder, _) {
+      group(
+        'Given S81, whose migration must be made again over main\'s, '
+        'and a dart pub get that never answers, which has a second,',
+        () {
+          late LandPool pool;
+          late String patch;
+
+          setUp(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              remakes: await _remakesWith(
+                pubGet: 'exec sleep 600',
+                within: const Duration(seconds: 1),
+              ),
+              projects: (_) => 'projects:\n  app:\n    branch: main\n',
+              committed: _first,
+              passed: const {},
+            );
+            patch = await pool.world.patchWriting(pool.coordinator, _ownThird);
+            await _commit(pool, _second);
+            await _startsS81(pool);
+          });
+
+          test(
+            'when S81 is handed in, '
+            'then it\'s refused, saying why.',
+            () async {
+              final refused = await _refusal(
+                pool.world.units.done(pool.implementer.token, 'S81', patch, ''),
+              );
+
+              expect(
+                refused,
+                endsWith(
+                  'and its migration can\'t be made again here: dart pub get: '
+                  'it took more than 1 s, and was ended · its log '
+                  '${_logOfS81(pool)}',
+                ),
+              );
+            },
+          );
+        },
+      );
+
       group(
         'Given S81, whose migration must be made again over main\'s, '
         'and a dart pub get that prints "Resolving dependencies..." on its output and "Because tide_server depends on ferry ^0.2.0 which doesn\'t match any versions, version solving failed." in its errors, and fails,',
@@ -419,8 +464,12 @@ const _ownThird = {
 
 /// Where migrations are made again, by a stand-in `dart` whose `pub get`
 /// runs [pubGet], a shell's lines, whose judge finds every migration the
-/// generator's, and whose generator makes [_madeAgain] (mechanics only).
-Future<MigrationRemakes> _remakesWith({required String pubGet}) async {
+/// generator's, and whose generator makes [_madeAgain], each given [within]
+/// for it (mechanics only).
+Future<MigrationRemakes> _remakesWith({
+  required String pubGet,
+  Duration within = makesWithin,
+}) async {
   final folder = await scratchFolder('dart');
   final dart = writeExecutable('$folder/dart', '''
 #!/bin/sh
@@ -441,6 +490,7 @@ esac
   return MigrationRemakes(
     root: await scratchFolder('remakes'),
     dart: dart.path,
+    within: within,
   );
 }
 

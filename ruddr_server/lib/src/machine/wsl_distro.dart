@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../process_tree.dart' show TookTooLong;
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 
 /// The WSL distro the server runs in, found once at its start and given to
@@ -35,7 +37,21 @@ abstract final class WslDistro {
   /// gives it, its trailing slash left out. Null where it can't tell, as
   /// outside WSL.
   static Future<String?> drive() async {
-    final path = await pathOf(r'C:\');
+    try {
+      return await driveInTime();
+    } on TookTooLong {
+      return null;
+    }
+  }
+
+  /// [drive], asked of [wslpath], and throwing [TookTooLong] where it took
+  /// more than [within]: for who'd do something else for good with no drive,
+  /// as this machine's id for the cloud (S902).
+  static Future<String?> driveInTime({
+    String wslpath = 'wslpath',
+    Duration within = answersWithin,
+  }) async {
+    final path = await _turned(r'C:\', wslpath: wslpath, within: within);
     if (path == null) return null;
     return path.length > 1 && path.endsWith('/')
         ? path.substring(0, path.length - 1)
@@ -50,9 +66,28 @@ abstract final class WslDistro {
   /// image holds.
   static Future<String?> pathOf(String windows) async {
     try {
-      final turned = await Starts.here.run('wslpath', ['-u', windows]);
+      return await _turned(windows);
+    } on TookTooLong {
+      return null;
+    }
+  }
+
+  /// [pathOf], throwing [TookTooLong] where [wslpath] took more than
+  /// [within].
+  static Future<String?> _turned(
+    String windows, {
+    String wslpath = 'wslpath',
+    Duration within = answersWithin,
+  }) async {
+    try {
+      final turned = await Starts.here.run(wslpath, [
+        '-u',
+        windows,
+      ], within: within);
       final path = '${turned.stdout}'.trim();
       return turned.exitCode == 0 && path.startsWith('/') ? path : null;
+    } on TookTooLong {
+      rethrow;
     } on ProcessException {
       return null;
     }
@@ -68,7 +103,12 @@ abstract final class WslDistro {
   /// test's server (S547).
   static Future<String?> localAppData({
     Future<String?> Function() windowsDrive = drive,
-  }) async => switch (await _windowsNames(r'$env:LOCALAPPDATA', windowsDrive)) {
+    Duration within = windowsAnswersWithin,
+  }) async => switch (await _windowsNames(
+    r'$env:LOCALAPPDATA',
+    windowsDrive,
+    within: within,
+  )) {
     final windows? => pathOf(windows),
     null => null,
   };
@@ -88,8 +128,13 @@ abstract final class WslDistro {
   /// can't be asked, or says none.
   static Future<String?> _windowsNames(
     String variable,
-    Future<String?> Function() windowsDrive,
-  ) async => switch (await _asked(variable, windowsDrive: windowsDrive)) {
+    Future<String?> Function() windowsDrive, {
+    Duration within = windowsAnswersWithin,
+  }) async => switch (await _asked(
+    variable,
+    windowsDrive: windowsDrive,
+    within: within,
+  )) {
     final windows? when windows.isNotEmpty => windows,
     _ => null,
   };
@@ -113,10 +158,11 @@ abstract final class WslDistro {
   };
 
   /// What Windows' PowerShell writes, run with [command]; null where it can't
-  /// run, or fails.
+  /// run, fails, or says nothing [within] its time.
   static Future<String?> _asked(
     String command, {
     required Future<String?> Function() windowsDrive,
+    Duration within = windowsAnswersWithin,
   }) async {
     final folder = await windowsDrive();
     if (folder == null) return null;
@@ -134,6 +180,7 @@ abstract final class WslDistro {
         // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
         workingDirectory: folder,
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
+        within: within,
       );
       return asked.exitCode == 0 ? '${asked.stdout}'.trim() : null;
     } on ProcessException {
@@ -151,7 +198,7 @@ abstract final class WslDistro {
   }) {
     final named = environment['WSL_DISTRO_NAME'];
     if (named != null && named.isNotEmpty) return named;
-    final root = (windowsRoot ?? _windowsRoot)();
+    final root = windowsRoot?.call();
     if (root == null) return null;
     return _distroRoot.firstMatch(root.trim())?.group(1);
   }
@@ -163,10 +210,18 @@ abstract final class WslDistro {
     caseSensitive: false,
   );
 
+  /// The distro the server runs in, as [find] reads it, WSL asked for its
+  /// root only where [environment] doesn't name it.
+  static Future<String?> here(Map<String, String> environment) async {
+    if (find(environment) case final named?) return named;
+    final root = await _windowsRoot();
+    return find(environment, windowsRoot: () => root);
+  }
+
   /// `wslpath -w /`: WSL's root as Windows names it; null without it.
-  static String? _windowsRoot() {
+  static Future<String?> _windowsRoot() async {
     try {
-      final result = Process.runSync('wslpath', ['-w', '/']);
+      final result = await Starts.here.run('wslpath', ['-w', '/']);
       return result.exitCode == 0 ? '${result.stdout}' : null;
     } on ProcessException {
       return null;

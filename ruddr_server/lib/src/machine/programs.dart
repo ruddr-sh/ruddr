@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../process_tree.dart';
 import '../starts/starts.dart';
 
 /// What a program run by [runWithin] gave: its exit code and what it
@@ -10,7 +11,8 @@ typedef ProgramRun = ({int code, String out, String err});
 
 /// [executable] run with [arguments], its exit code and what it printed;
 /// null when it didn't end and close its output within [timeout], and was
-/// killed: an interactive shell ignores a plain stop. Its output counts in
+/// killed with all it started ([endedWithin]), outright, as an interactive
+/// shell ignores a plain stop. Its output counts in
 /// the time: a child it leaves running, as a login shell's profile may
 /// start, can hold the output open past its exit, and what it printed is
 /// left unread then. Its input is closed at once, so a profile that reads
@@ -41,14 +43,20 @@ Future<ProgramRun?> runWithin(
   final outRead = process.stdout.transform(text).listen(out.write);
   final errRead = process.stderr.transform(text).listen(err.write);
   try {
-    final (code, _, _) = await (
-      process.exitCode,
-      outRead.asFuture<void>(),
-      errRead.asFuture<void>(),
-    ).wait.timeout(timeout);
+    final (code, _, _) = await endedWithin(
+      process,
+      timeout,
+      () => (
+        process.exitCode,
+        outRead.asFuture<void>(),
+        errRead.asFuture<void>(),
+      ).wait,
+      executable: executable,
+      arguments: arguments,
+      outright: true,
+    );
     return (code: code, out: '$out', err: '$err');
-  } on TimeoutException {
-    process.kill(ProcessSignal.sigkill);
+  } on TookTooLong {
     await (outRead.cancel(), errRead.cancel()).wait;
     return null;
   }

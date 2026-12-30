@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../process_tree.dart';
+import '../starts/limits.dart';
+
 /// The certificate the Wi-Fi listener serves https with (S448; phone.md,
 /// On your own Wi-Fi; phone-net/p1 A), which a phone pins by its [key],
 /// the SHA-256 its pairing QR carries, so nobody else on the Wi-Fi reads
@@ -40,11 +43,12 @@ final class WifiCertificate {
   /// logged to [log].
   ///
   /// Null, logged, when it can't be read or made: without [openssl], or
-  /// when it fails.
+  /// when it fails, or takes more than [within].
   static Future<WifiCertificate?> inFolder(
     String dataFolder, {
     required String? openssl,
     void Function(String message)? log,
+    Duration within = answersWithin,
   }) async {
     final folder = Directory('$dataFolder/$folderName');
     try {
@@ -57,7 +61,7 @@ final class WifiCertificate {
           );
           return null;
         }
-        if (!await _make(folder, openssl, log)) return null;
+        if (!await _make(folder, openssl, log, within)) return null;
       }
       return await _read(folder);
     } on Object catch (error) {
@@ -70,11 +74,12 @@ final class WifiCertificate {
     Directory folder,
     String openssl,
     void Function(String message)? log,
+    Duration within,
   ) async {
     final part = Directory('${folder.path}.part');
     if (await part.exists()) await part.delete(recursive: true);
     await part.create(recursive: true);
-    final made = await Process.run(openssl, [
+    final arguments = [
       'req',
       '-x509',
       '-newkey',
@@ -88,11 +93,22 @@ final class WifiCertificate {
       '$_days',
       '-subj',
       '/CN=Ruddr',
-    ]);
-    if (made.exitCode != 0) {
+    ];
+    String? why;
+    try {
+      final made = await ranWithin(
+        await Process.start(openssl, arguments),
+        within,
+        executable: openssl,
+        arguments: arguments,
+      );
+      if (made.exitCode != 0) why = '${made.stderr}'.trim();
+    } on ProcessException catch (error) {
+      why = error.message;
+    }
+    if (why != null) {
       log?.call(
-        'openssl couldn\'t make the Wi-Fi listener\'s certificate: '
-        '${'${made.stderr}'.trim()}',
+        'openssl couldn\'t make the Wi-Fi listener\'s certificate: $why',
       );
       await part.delete(recursive: true);
       return false;

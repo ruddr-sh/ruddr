@@ -195,6 +195,8 @@ final class WorktreeTurns {
       ['0' * head.length, head, '1'],
       workingDirectory: path,
       environment: git.environment,
+      // Yours, it takes what it takes.
+      within: null,
     );
     return ran.exitCode == 0 ? null : ran;
   }

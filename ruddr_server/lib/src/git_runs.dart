@@ -33,7 +33,7 @@ final class GitRuns {
     this.environment,
     Starts? starts,
     UnansweredRemotes? unanswered,
-    this.staysWithin = const Duration(minutes: 5),
+    this.staysWithin = staysHere,
     this.quietWithin = const Duration(minutes: 2),
     this.pushesWithin = const Duration(minutes: 30),
   }) : starts = starts ?? Starts.here,
@@ -54,6 +54,9 @@ final class GitRuns {
 
   /// How long a run that stays on this computer may take.
   final Duration staysWithin;
+
+  /// [staysWithin], unless it's told another.
+  static const staysHere = Duration(minutes: 5);
 
   /// How long a run that goes out may say nothing: git tells its progress as it
   /// fetches, so a slow one goes on.
@@ -97,38 +100,6 @@ final class GitRuns {
         ? (git, own)
         : ('sh', ['-c', r'exec "$@" >"$0"', into, git, ...own]);
     final ended = Completer<ProcessResult>();
-    Timer? limit;
-    // Ended by its limit: its exit is none of its own from then on.
-    var late = false;
-    void began(Process process) {
-      if (!runsYourPrograms) {
-        limit = Timer(staysWithin, () async {
-          late = true;
-          await endWhole(
-            process,
-            await startedBy(process.pid, starts: starts),
-            starts: starts,
-          );
-          if (ended.isCompleted) return;
-          ended.completeError(
-            ProcessException(
-              git,
-              own,
-              'it took more than ${limitWords(staysWithin)}, and was ended',
-            ),
-          );
-        });
-      }
-      unawaited(
-        stop?.then((_) {
-          limit?.cancel();
-          if (ended.isCompleted) return;
-          ended.completeError(GitStopped('git ${verbOf(args)}: stopped'));
-          unawaited(endProcess(process));
-        }),
-      );
-    }
-
     unawaited(
       starts
           .run(
@@ -142,17 +113,21 @@ final class GitRuns {
             stdoutEncoding: stdoutEncoding,
             stderrEncoding: text,
             input: input,
-            began: began,
+            within: runsYourPrograms ? null : staysWithin,
+            began: (process) => unawaited(
+              stop?.then((_) {
+                if (ended.isCompleted) return;
+                ended.completeError(GitStopped('git ${verbOf(args)}: stopped'));
+                unawaited(endProcess(process));
+              }),
+            ),
           )
           .then(
             (result) {
-              limit?.cancel();
-              if (!late && !ended.isCompleted) ended.complete(result);
+              if (!ended.isCompleted) ended.complete(result);
             },
             onError: (Object error, StackTrace stack) {
-              limit?.cancel();
-              if (late || ended.isCompleted) return;
-              ended.completeError(error, stack);
+              if (!ended.isCompleted) ended.completeError(error, stack);
             },
           ),
     );
@@ -194,6 +169,7 @@ final class GitRuns {
       _argumentsOf(folder, args),
       environment: _settings(null, runsYourPrograms: runsYourPrograms),
     );
+    final itself = processNow(process.pid);
     unawaited(process.stdin.close());
     final ended = Completer<ProcessResult>();
     final took = Stopwatch()..start();
@@ -217,9 +193,14 @@ final class GitRuns {
         return looks();
       }
       late = true;
-      final host = UnansweredRemotes.hostOf(await _addressOf(folder, remote));
-      if (asks) unanswered.add(host);
-      await endWhole(process, under, starts: starts);
+      // Its end waits for no other git: the one that tells its remote's address
+      // may not answer either, and a push that took too long names no remote.
+      final (host, _) = await (
+        asks || !runsYourPrograms
+            ? _unreached(folder, remote, asks: asks)
+            : Future.value(''),
+        endWhole([?itself, ...under], starts: starts),
+      ).wait;
       ended.complete(
         _failed(switch ((asks, runsYourPrograms)) {
           (true, _) =>
@@ -324,6 +305,18 @@ final class GitRuns {
   /// A run that failed for a reason of its remote's, [words], as git tells one.
   static ProcessResult _failed(String words) =>
       ProcessResult(0, 128, '', words);
+
+  /// The host of [remote], which a run in [folder] didn't reach, asked no more
+  /// from then on if it [asks] for a password.
+  Future<String> _unreached(
+    String folder,
+    String remote, {
+    required bool asks,
+  }) async {
+    final host = UnansweredRemotes.hostOf(await _addressOf(folder, remote));
+    if (asks) unanswered.add(host);
+    return host;
+  }
 
   /// The address of [remote], a remote of [folder]'s repository or an address
   /// itself, as git asks it.

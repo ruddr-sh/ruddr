@@ -10,6 +10,7 @@ import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 
 import '../refusals.dart';
 import '../server_clock.dart';
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 import 'github_words.dart';
 
@@ -206,6 +207,7 @@ final class GitHubClient {
     http.Client? client,
     DateTime Function()? now,
     int keptReads = 512,
+    Duration ghWithin = answersWithin,
     void Function(String message)? log,
   }) : this._(
          client ?? http.Client(),
@@ -214,6 +216,7 @@ final class GitHubClient {
          gh: gh,
          now: now,
          keptReads: keptReads,
+         ghWithin: ghWithin,
          log: log,
        );
 
@@ -224,6 +227,7 @@ final class GitHubClient {
     required this.gh,
     required DateTime Function()? now,
     required this.keptReads,
+    this.ghWithin = answersWithin,
     required void Function(String message)? log,
   }) : api = api ?? Uri.https('api.github.com'),
        _now = now ?? serverNow,
@@ -284,6 +288,10 @@ final class GitHubClient {
   /// The gh to ask for the token, by its full path as the server found it
   /// (S137); null for none, and GitHub is off.
   final String? gh;
+
+  /// How long gh may take to say who you are: every call to GitHub waits for
+  /// it.
+  final Duration ghWithin;
 
   /// How many URLs' last answers are kept for conditional reads, the latest
   /// answered; another URL's next read is a full one, still unchanged when
@@ -380,7 +388,7 @@ final class GitHubClient {
         'user',
         '--host',
         'github.com',
-      ]);
+      ], within: ghWithin);
       final login = (result.stdout as String).trim();
       return result.exitCode != 0 || login.isEmpty ? null : login;
     } on ProcessException {
@@ -1043,7 +1051,7 @@ final class GitHubClient {
         'token',
         '--hostname',
         'github.com',
-      ]);
+      ], within: ghWithin);
     } on ProcessException catch (error) {
       final message = 'could not run gh: ${error.message}';
       _say('noLogin', message);

@@ -5,6 +5,9 @@ import 'dart:io';
 import 'libc.dart';
 import 'wsl_distro.dart';
 
+import '../process_tree.dart';
+import '../starts/limits.dart';
+
 /// Whether the app a server goes with is gone: the Mac app it came in (A539;
 /// platform.md, *macOS*), whose bundle isn't where the server started from,
 /// and is in the Trash or nowhere; or the app on Windows or Linux that put
@@ -283,10 +286,13 @@ Future<bool> leaveWithApp({
 /// Has launchd let go of the server's job, [job], of [userId]'s own, which
 /// ends the process it runs, this one.
 Future<void> bootOut(String job, {required int userId}) async {
-  final ran = await Process.run('/bin/launchctl', [
-    'bootout',
-    'gui/$userId/$job',
-  ]);
+  final arguments = ['bootout', 'gui/$userId/$job'];
+  final ran = await ranWithin(
+    await Process.start('/bin/launchctl', arguments),
+    answersWithin,
+    executable: '/bin/launchctl',
+    arguments: arguments,
+  );
   if (ran.exitCode != 0) throw StateError('${ran.stderr}'.trim());
 }
 
@@ -298,11 +304,14 @@ Future<void> bootOut(String job, {required int userId}) async {
 ///
 /// The folder and that variable reach systemd beside the command, never in
 /// it, where it would read a `$` or a `%` as its own.
+///
+/// systemd has [within] to answer.
 Future<void> uninstallService(
   String dataFolder, {
   required Map<String, String> environment,
+  Duration within = answersWithin,
 }) async {
-  final ran = await Process.run('systemd-run', [
+  final arguments = [
     '--user',
     '--collect',
     '--quiet',
@@ -311,7 +320,13 @@ Future<void> uninstallService(
       '--setenv=XDG_DATA_HOME=$home',
     '/bin/sh',
     'uninstall.sh',
-  ], environment: environment);
+  ];
+  final ran = await ranWithin(
+    await Process.start('systemd-run', arguments, environment: environment),
+    within,
+    executable: 'systemd-run',
+    arguments: arguments,
+  );
   if (ran.exitCode != 0) throw StateError('${ran.stderr}'.trim());
 }
 

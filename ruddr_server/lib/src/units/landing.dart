@@ -9,8 +9,11 @@ import '../machine/login_shell.dart';
 import '../machine/system_reader.dart';
 import '../git_folder.dart';
 import '../git_runs.dart';
+import '../process_tree.dart';
+import '../said_duration.dart' show limitWords;
 import '../server_clock.dart';
 import '../shell_word.dart';
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 import '../worktree_turns.dart';
 import 'job_flakes.dart';
@@ -150,6 +153,8 @@ final class Landing {
     this.gh,
     this.ghWait = const Duration(minutes: 2),
     this.stopWait = const Duration(seconds: 30),
+    this.asksWithin = answersWithin,
+    this.startsWithin = landStartsWithin,
     this.environment,
     this.lowered = const [],
     this.shell = LoginShell.bash,
@@ -257,9 +262,11 @@ final class Landing {
   /// starts, [inScopeAsWritten] where the user's systemd takes its switch,
   /// else [inScope] (S583); else [niced], else none. Whether it takes the
   /// switch is asked with `--version`, which starts nothing, so a trial
-  /// scope that fails for a while never picks the form that expands.
+  /// scope that fails for a while never picks the form that expands. Each may
+  /// take [within]: one that doesn't answer isn't what they run under.
   static Future<List<String>> lowFound({
     Map<String, String>? environment,
+    Duration within = answersWithin,
   }) async {
     Future<bool> runs(List<String> command) async {
       try {
@@ -267,6 +274,7 @@ final class Landing {
           command.first,
           command.skip(1).toList(),
           environment: environment,
+          within: within,
         );
         return ran.exitCode == 0;
       } on ProcessException {
@@ -3016,27 +3024,30 @@ final class Landing {
     }
     started?.call(process);
     unawaited(process.stdin.close());
-    final output = process.stdout
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .join();
-    final errors = process.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .join();
-    var late = false;
-    final waited = _timer(most, () {
-      late = true;
-      process.kill(ProcessSignal.sigkill);
-    });
-    final exit = await process.exitCode;
-    waited.cancel();
-    final (out, err) = await (output, errors).wait;
-    if (late) {
+    Future<String> textOf(Stream<List<int>> printed) =>
+        printed.transform(const Utf8Decoder(allowMalformed: true)).join();
+    try {
+      final (exit, out, err) = await endedWithin(
+        process,
+        most,
+        () => (
+          process.exitCode,
+          textOf(process.stdout),
+          textOf(process.stderr),
+        ).wait,
+        executable: gh,
+        arguments: args,
+        starts: _starts,
+        outright: true,
+        timer: _timer,
+      );
+      return ProcessResult(process.pid, exit, out, err);
+    } on TookTooLong {
       final words =
           'gh ${args.take(2).join(' ')} didn\'t answer within '
           '${most.inSeconds} s';
       throw wait == null ? LandException(words) : LateDownload(words, most);
     }
-    return ProcessResult(process.pid, exit, out, err);
   }
 
   /// Starts the shell [script] in [cwd] with [args] after it, as `$1` on,
@@ -3050,7 +3061,8 @@ final class Landing {
   /// is given the file its script notes its process groups in
   /// ([landStepsScript]), for [stop] to end them.
   ///
-  /// Throws [LandException] for a runner that ended before it held it.
+  /// Throws [LandException] for a runner that ended before it held it, or
+  /// didn't hold it within [startsWithin], and was ended.
   Future<void> start(
     String cwd,
     String script,
@@ -3098,6 +3110,7 @@ final class Landing {
     } on ProcessException catch (error) {
       throw LandException('its runner didn\'t start: ${error.message}');
     }
+    final itself = processNow(process.pid);
     // Its runner's pid, for its stop (S456; [stop]).
     await pidFile.writeAsString('${process.pid}\n');
     unawaited(process.stdin.close());
@@ -3109,7 +3122,24 @@ final class Landing {
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
         .take(1)
-        .toList();
+        .toList()
+        .then<List<String>?>((lines) => lines)
+        .timeout(startsWithin, onTimeout: () => null);
+    if (said == null) {
+      // At once, so that it runs nothing after what this says.
+      await endWhole(
+        [
+          ?itself,
+          ...await startedBy(process.pid, starts: _starts),
+        ],
+        starts: _starts,
+        outright: true,
+      );
+      throw LandException(
+        'its runner didn\'t start within ${limitWords(startsWithin)}, and '
+        'was ended',
+      );
+    }
     if (said.firstOrNull == landRunLocked) return;
     await ended;
     throw LandException(
@@ -3142,6 +3172,12 @@ final class Landing {
   /// they're killed (S456; [stop]): its script ends its tests' run, a guard
   /// its own and its cleanup, in seconds.
   final Duration stopWait;
+
+  /// How long `ps` and `kill` may take to answer as a check stops ([stop]).
+  final Duration asksWithin;
+
+  /// How long a runner may take to hold its lock ([start]).
+  final Duration startsWithin;
 
   /// What tells when the leader of a group a check noted started ([stop]).
   late final _system = SystemReader.here();
@@ -3191,10 +3227,14 @@ final class Landing {
   /// where its spawner ended first, as either is no harm twice, so a check
   /// that's stopped never runs on for a look that was lost (S825).
   Future<ProcessResult> _asked(String program, List<String> arguments) async {
+    Future<ProcessResult> ran() =>
+        _starts.run(program, arguments, within: asksWithin);
     try {
-      return await _starts.run(program, arguments);
+      return await ran();
+    } on TookTooLong {
+      rethrow;
     } on ProcessException {
-      return await _starts.run(program, arguments);
+      return await ran();
     }
   }
 

@@ -13,6 +13,7 @@ import '../process_end.dart';
 import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 import '../tells_in_order.dart';
 import '../transcripts/adapter.dart' show jsonObject;
@@ -175,6 +176,7 @@ final class MachineService implements SubscriptionRooms {
     this.stopAfter = 3,
     Duration? every,
     Duration? diskEvery,
+    this.diskWithin = answersWithin,
     Duration? hcEvery,
     Duration? accountsEvery,
     MachineKnown Function()? known,
@@ -289,6 +291,10 @@ final class MachineService implements SubscriptionRooms {
   /// How long a reading of [df], or of [mainDisk], stands: a disk fills
   /// slowly.
   final Duration diskEvery;
+
+  /// How long each program that reads the disk may take: the machine's other
+  /// readings wait for it.
+  final Duration diskWithin;
 
   /// The machine's own main disk's name, off a VM, as this machine's start
   /// found it (S271; ThisMachine.diskName); null for none known.
@@ -2634,7 +2640,7 @@ $out.Flush()
     }
   }
 
-  static final _du = Du();
+  late final _du = Du(within: diskWithin);
 
   /// Reads [mainDisk] again once [diskEvery] passed since its last
   /// reading.
@@ -2653,7 +2659,11 @@ $out.Flush()
     if (last != null && now.difference(last) < diskEvery) return;
     _diskReadAt = now;
     try {
-      final result = await Starts.here.run(df.first, df.sublist(1));
+      final result = await Starts.here.run(
+        df.first,
+        df.sublist(1),
+        within: diskWithin,
+      );
       final lines = '${result.stdout}'.trim().split('\n');
       _diskUsed = result.exitCode == 0 ? int.tryParse(lines.last.trim()) : null;
     } on ProcessException {
