@@ -4,9 +4,10 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PanelKind, sidePanelProvider;
 
-import '../support/app.dart' show showChat;
+import '../support/app.dart' show showChat, showProject;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_fixtures.dart' show DecisionsPage;
+import '../support/fixtures.dart' show Projects;
 import '../support/focus.dart' show chatRowOf;
 import '../support/motion.dart' show motionLimit, settle;
 import '../support/pages.dart';
@@ -15,6 +16,8 @@ import '../support/review_quay.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/threads.dart' show iconNamed;
+import '../support/way_back.dart' show escapeToTheEnd;
+import 'projects_rail_test.dart' show showView;
 import 'review_card_test.dart' show boxInCode;
 import 'review_notes_test.dart' show ctrlClick;
 
@@ -33,6 +36,17 @@ Future<void> _comeBack(WidgetTester tester) async {
   await tester.tap(chatRowOf(DecisionsPage.designPages.name));
   await settle(tester);
 }
+
+/// Clicks the panel's [button], and waits out what that moves.
+Future<void> _click(WidgetTester tester, String button) async {
+  await tester.tap(iconNamed(button));
+  await letPageSettle(tester);
+}
+
+/// How far down the code's view quay.dart's line reading [text] stands,
+/// docked or given the window.
+double _downTheCode(WidgetTester tester, String text) =>
+    topOfCode(tester, text) - tester.getTopLeft(reviewCodeView).dy;
 
 /// Whether the new note's box stands whole in the code's view.
 bool _boxWhole(WidgetTester tester) {
@@ -184,6 +198,50 @@ void main() {
       });
 
       testWidgets(
+        "when its project's Overview is opened over its chat, and the review opened there given the window, "
+        'then its line 120 stands as far down its code.',
+        (tester) async {
+          await readTo120(tester);
+          final stood = _downTheCode(tester, 'berth120');
+
+          await showProject(tester, Projects.kestrel.id);
+          await letPageSettle(tester);
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        "when its project's Overview is opened over its chat, and Chats is clicked, "
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await showProject(tester, Projects.kestrel.id);
+          await letPageSettle(tester);
+          await showView(tester, 'Chats');
+
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        'when Escape is pressed until its chat stands alone, and the review opened anew, '
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await escapeToTheEnd(tester);
+          await openReviewDocked(tester);
+          await settle(tester);
+
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
         "when its list is shown in the code's place, and folded again, "
         'then its line 120 stands where it stood.',
         (tester) async {
@@ -239,6 +297,122 @@ void main() {
           await letPageSettle(tester);
 
           expect(codeLineAt(quayPath, 1), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review docked beside Design pages and then given the window by Expand, quay.dart's line 120 under the bar,",
+    () {
+      /// Opens quay.dart in the docked review, gives it the window, and
+      /// scrolls it to its line 120: how far down its code that line stands.
+      Future<double> readTo120(WidgetTester tester) async {
+        await startWithReview(tester, ReviewPage.backend(review: quayAtSecond));
+        await openReviewDockedOnFile(tester, 'quay.dart');
+        await _click(tester, 'Expand');
+        await putUnderTheBar(tester, 'berth120');
+        return _downTheCode(tester, 'berth120');
+      }
+
+      testWidgets(
+        'when its ✕ is clicked, and the review opened again given the window, '
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await _click(tester, 'Close the panel');
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        "when its ✕ is clicked, and the review opened docked beside its project's Code, "
+        'then its line 120 stands as far down its code.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await _click(tester, 'Close the panel');
+          await openReviewDocked(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        'when its ✕ and then Chats are clicked, '
+        'then its line 120 stands as far down its code docked beside Design pages.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await _click(tester, 'Close the panel');
+          await showView(tester, 'Chats');
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        "when its ✕ is clicked, the review opened docked beside its project's Code and read to its line 40, and Chats clicked, "
+        'then its line 40 stands as far down its code docked beside Design pages.',
+        (tester) async {
+          await readTo120(tester);
+
+          await _click(tester, 'Close the panel');
+          await openReviewDocked(tester);
+          await putUnderTheBar(tester, 'berth40');
+          final stood = _downTheCode(tester, 'berth40');
+          await showView(tester, 'Chats');
+
+          expect(_downTheCode(tester, 'berth40'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        'when Escape is pressed until its chat stands alone, and the review opened again given the window, '
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await escapeToTheEnd(tester);
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        'when another chat is opened, and the review opened there given the window, '
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await showChat(tester, DecisionsPage.brief.id);
+          await letPageSettle(tester);
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        "when its project's Overview is opened, and the review opened there given the window, "
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await showProject(tester, Projects.kestrel.id);
+          await letPageSettle(tester);
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          expect(_downTheCode(tester, 'berth120'), moreOrLessEquals(stood));
         },
       );
     },
@@ -408,6 +582,30 @@ void main() {
       await settle(tester);
       await showChat(tester, ReviewPage.chat.id);
       await settle(tester);
+
+      expect(
+        tester.getTopLeft(phoneLine('berth120')).dy,
+        moreOrLessEquals(stood),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review on the phone on quay.dart, its line 120 at the top, '
+    'when a decision is opened over it, and Back pressed, '
+    'then its line 120 stands where it stood.',
+    (tester) async {
+      await openReviewOnPhone(tester, ReviewPage.backend(review: quayAtSecond));
+      await openOnPhone(tester, 'quay.dart');
+      await putAtTopOf(tester, phoneCode, 'berth120');
+      final stood = tester.getTopLeft(phoneLine('berth120')).dy;
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).open(DecisionsPage.p8.id);
+      await letPageOpen(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
 
       expect(
         tester.getTopLeft(phoneLine('berth120')).dy,

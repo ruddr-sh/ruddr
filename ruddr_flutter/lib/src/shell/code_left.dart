@@ -42,23 +42,22 @@ final codeMovesProvider = Provider<CodeMoves>((ref) {
 });
 
 /// Code that says as it comes on screen, before it's laid out, and as it
-/// goes, its view still laid out.
+/// goes, its view still laid out: the one door where it stands is kept by,
+/// whatever takes it off screen. It goes with its view, and as its view is
+/// kept out of sight ([OnShow]): under another screen of the phone's, and in
+/// a panel that closes, turns to another of its kinds, or stays built under
+/// a project's view, where it may never go (A210). What changed in it
+/// meanwhile then moves no line under you as it comes back (A521).
 class CodeStands extends StatefulWidget {
   const CodeStands({
     super.key,
     required this.onComes,
     this.onLeaves,
-    this.rests = false,
     required this.child,
   });
 
   final VoidCallback onComes;
   final VoidCallback? onLeaves;
-
-  /// Whether it goes as another screen stands over it, and comes as it's on
-  /// show again ([OnShow]): the phone's, which is laid out no more there, so
-  /// that what changed in it meanwhile moves no line under you (A521).
-  final bool rests;
   final Widget child;
 
   @override
@@ -78,7 +77,6 @@ class _CodeStandsState extends State<CodeStands> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!widget.rests) return;
     final shown = OnShow.of(context);
     if (shown == _here) return;
     _here = shown;

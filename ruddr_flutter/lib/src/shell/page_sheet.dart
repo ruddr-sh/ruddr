@@ -1009,6 +1009,7 @@ class _StepButton extends HookWidget {
     return Tip(
       tip: label,
       onPhone: true,
+      excludeFromSemantics: true,
       child: TouchTarget(
         child: Semantics(
           button: true,

@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 
 import '../shell/call_toast_test.dart' show callIn, toastOpen;
 import '../shell/page_margin_test.dart'
@@ -788,6 +789,33 @@ void main() {
           );
         },
       );
+
+      testWidgets("when n4's row is picked, "
+          'then a screen reader hears its ‹ and › once each, by their names.', (
+        tester,
+      ) async {
+        await openFromCard(tester, web);
+
+        await tester.tap(n4Row);
+        await letPageSettle(tester);
+
+        expect(
+          [
+            for (final step in ['The thread before', 'The thread after'])
+              heardOf(
+                tester,
+                find.descendant(
+                  of: inPage(findTip(step)),
+                  matching: find.byType(Glyph),
+                ),
+              ),
+          ],
+          [
+            (name: 'The thread before', tip: '', off: false),
+            (name: 'The thread after', tip: '', off: false),
+          ],
+        );
+      });
 
       testWidgets("when Android's Back is pressed, "
           'then the sheet goes, the page still there.', (tester) async {
