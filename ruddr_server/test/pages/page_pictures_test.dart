@@ -12,6 +12,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
+import 'support/app_letters.dart';
 import 'support/picture_colours.dart';
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
@@ -31,7 +32,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -135,7 +136,7 @@ void main() {
           logged = [];
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: () => chromiumPictures(log: logged.add),
+            pictures: () => letteredPictures(log: logged.add),
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -241,7 +242,7 @@ void main() {
             late String folder;
 
             setUpAll(() async {
-              await world.restart(pictures: chromiumPictures);
+              await world.restart(pictures: letteredPictures);
               light = bytesOf(
                 (await world.pages.picture(pageId, 1, dark: false))!,
               );
@@ -284,6 +285,7 @@ void main() {
             pictures: () => PagePictures(
               chromium: null,
               home: Platform.environment['HOME']!,
+              letters: appLetters,
               log: logged.add,
             ),
           );
@@ -336,6 +338,7 @@ void main() {
         pictures = PagePictures(
           chromium: null,
           home: folder,
+          letters: appLetters,
           readAside: <R>(read) {
             reads++;
             return aside.run(read);

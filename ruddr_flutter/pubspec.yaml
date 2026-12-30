@@ -193,6 +193,8 @@ flutter:
     - assets/fonts/literata/OFL.txt
     - assets/fonts/ruddr_signs/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
+    # A page's alone (A633): the app sets code at 400 (assets/fonts/README.md).
+    - assets/fonts/jetbrains_mono/JetBrainsMono-Medium.ttf
     - assets/fonts/seti/ThirdPartyNotices.txt
     - assets/marks/serverpod/
     - assets/demo/

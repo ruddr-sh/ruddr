@@ -4183,6 +4183,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'hasLetters': _is.ParameterDescription(
+              name: 'hasLetters',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4193,6 +4198,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['projectId'],
                 params['worktree'],
                 params['path'],
+                hasLetters: params['hasLetters'],
               ),
         ),
         'pageFile': _is.MethodConnector(
@@ -5849,13 +5855,21 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'kit': _is.MethodConnector(
           name: 'kit',
-          params: {},
+          params: {
+            'hasLetters': _is.ParameterDescription(
+              name: 'hasLetters',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).kit(session),
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).kit(
+                session,
+                hasLetters: params['hasLetters'],
+              ),
         ),
         'publish': _is.MethodConnector(
           name: 'publish',
@@ -6174,6 +6188,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'hasLetters': _is.ParameterDescription(
+              name: 'hasLetters',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6184,6 +6203,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['pageId'],
                 params['version'],
                 params['path'],
+                hasLetters: params['hasLetters'],
               ),
         ),
         'filePart': _is.MethodConnector(

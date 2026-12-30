@@ -14,6 +14,8 @@ library;
 
 import 'dart:convert';
 
+import 'page_loads.dart';
+
 /// Where a page links the kit, from the root of whatever serves it: the
 /// app's page view, on the desktop and the phone, and the server's page
 /// pictures answer it with [kitStyle]. A version never copies it, as it
@@ -31,11 +33,141 @@ const kitBaseId = 'ruddr-kit-base';
 bool isMarkdownFile(String path) =>
     RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(path);
 
-/// The app's families: Geist for its text, JetBrains Mono for code
-/// (chat.md, JetBrains Mono for code).
-const kitFonts =
+/// Where a page finds the app's letters (A633), beside the kit, from the
+/// root of whatever serves it: Geist for its text, JetBrains Mono for code
+/// (chat.md, JetBrains Mono for code). The app's page view, on the desktop
+/// and the phone, and the server's page pictures answer it with [kitFaces],
+/// from the app's own files, so nothing Ruddr draws asks anybody outside
+/// for them. Opened from disk, it reaches nothing, and the page has the
+/// system's letters.
+const kitFonts = '/ruddr/fonts.css';
+
+/// The app's files [kitFaces] draws with, under its `assets/fonts/`, each by
+/// the address a page loads it at.
+const kitLetters = {
+  '/ruddr/fonts/Geist-Regular.ttf': 'geist/Geist-Regular.ttf',
+  '/ruddr/fonts/Geist-Medium.ttf': 'geist/Geist-Medium.ttf',
+  '/ruddr/fonts/Geist-SemiBold.ttf': 'geist/Geist-SemiBold.ttf',
+  '/ruddr/fonts/GeistMono-Regular.ttf': 'geist_mono/GeistMono-Regular.ttf',
+  '/ruddr/fonts/GeistMono-Medium.ttf': 'geist_mono/GeistMono-Medium.ttf',
+  '/ruddr/fonts/GeistMono-SemiBold.ttf': 'geist_mono/GeistMono-SemiBold.ttf',
+  '/ruddr/fonts/JetBrainsMono-Regular.ttf':
+      'jetbrains_mono/JetBrainsMono-Regular.ttf',
+  '/ruddr/fonts/JetBrainsMono-Medium.ttf':
+      'jetbrains_mono/JetBrainsMono-Medium.ttf',
+  '/ruddr/fonts/Literata-Italic.ttf': 'literata/Literata-Italic.ttf',
+};
+
+/// The stylesheet at [kitFonts]: the app's families, a page's own too where
+/// it asks Google for one of them ([withOwnLetters]). A page loads the files
+/// of those it draws in alone.
+const kitFaces = '''
+@font-face { font-family: "Geist"; font-weight: 400; src: url("fonts/Geist-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 500; src: url("fonts/Geist-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Geist"; font-weight: 600; src: url("fonts/Geist-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 400; src: url("fonts/GeistMono-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 500; src: url("fonts/GeistMono-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Geist Mono"; font-weight: 600; src: url("fonts/GeistMono-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("fonts/JetBrainsMono-Medium.ttf") format("truetype"); }
+@font-face { font-family: "Literata"; font-style: italic; font-weight: 400; src: url("fonts/Literata-Italic.ttf") format("truetype"); }
+''';
+
+/// The families of [kitFaces], each with the one slant it's in, as Google's
+/// `ital` names it: 0 upright, 1 italic.
+const _slants = {
+  'Geist': '0',
+  'Geist Mono': '0',
+  'JetBrains Mono': '0',
+  'Literata': '1',
+};
+
+/// [text], a page's or a stylesheet's as [isPage] says, with the app's
+/// letters, at [kitFonts], wherever it loads them from Google ([loadsIn]), as
+/// the kit and every page from before A633 do, and any page an agent draws may:
+/// by the families an address asks for, whatever weights and sizes it names.
+/// One that asks for a family Ruddr lacks goes to Google whole. With nothing of
+/// its own left to ask Google for, a page doesn't greet it either, ahead of
+/// what a stylesheet beside it loads: that has its letters here too, or meets
+/// Google by itself. It's as it's served: its file stays as its agent has it,
+/// and so do its words.
+String withOwnLetters(String text, {required bool isPage}) {
+  if (!_googles.any(text.contains)) return text;
+  final loads = loadsIn(text, isPage: isPage);
+  final asks = loads.any(
+    (load) => _asksGoogle(load) && !_greets(load) && !_isOurs(load),
+  );
+  return edited(text, [
+    for (final load in loads)
+      if (_greets(load)) ...[
+        if (load.tag case (:final start, :final end)? when !asks)
+          (start: start, end: end, text: ''),
+      ] else if (_isOurs(load))
+        (start: load.start, end: load.end, text: kitFonts),
+  ]);
+}
+
+/// Google's hosts of letters: of the stylesheets that name them, and of their
+/// files.
+const _googles = ['fonts.googleapis.com', 'fonts.gstatic.com'];
+
+bool _asksGoogle(PageLoad load) =>
+    _googles.contains(Uri.tryParse(load.address)?.host);
+
+/// Whether [load] only has the page meet Google ahead of what it loads there.
+bool _greets(PageLoad load) =>
+    load.rel.isNotEmpty &&
+    load.rel.every(const {'preconnect', 'dns-prefetch'}.contains) &&
+    _asksGoogle(load);
+
+/// Whether Ruddr has every family [load] asks Google for.
+bool _isOurs(PageLoad load) {
+  final asked = Uri.tryParse(load.address);
+  if (asked?.host != _googles.first || asked!.path != '/css2') return false;
+  final families = asked.queryParametersAll['family'] ?? const [];
+  return families.isNotEmpty && families.every(_has);
+}
+
+/// Whether Ruddr has [family] as Google's address names it, as
+/// `Literata:ital,opsz,wght@1,7..72,400`: in the slant it's asked for.
+bool _has(String family) {
+  final [name, ...rest] = family.split(':');
+  final [axes, ...values] = rest.join(':').split('@');
+  final at = axes.split(',').indexOf('ital');
+  final slants = at == -1
+      ? {'0'}
+      : {
+          for (final value in values.join().split(';'))
+            value.split(',').elementAtOrNull(at),
+        };
+  return slants.length == 1 && slants.single == _slants[name];
+}
+
+/// The kit's and a Markdown page's loads of their letters, each as an app
+/// from before A633 has it, at Google.
+const _fontsAtGoogle =
     'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600'
     '&family=JetBrains+Mono:wght@400;500&display=swap';
+
+/// [text], a page's or a stylesheet's as [isPage] says, as a server gives it to
+/// an app from before A633, which has no letters at [kitFonts]: it loads them
+/// from Google ([loadsIn]), as that app's pages always did.
+/// It goes, with the endpoints' `hasLetters`, once no app older than 1.1.0
+/// is left, nor one of 1.1.0's own installs from before it.
+String withGooglesLetters(String text, {required bool isPage}) =>
+    !text.contains(kitFonts)
+    ? text
+    : edited(text, [
+        for (final load in loadsIn(text, isPage: isPage))
+          if (load.address == kitFonts)
+            (
+              start: load.start,
+              end: load.end,
+              text: load.tag == null
+                  ? _fontsAtGoogle
+                  : _fontsAtGoogle.replaceAll('&', '&amp;'),
+            ),
+      ]);
 
 // palette.dart's colours, written by ruddr_flutter/tool/kit_tokens.dart: never typed.
 /// The light theme's colours, from the app's palette.
@@ -125,7 +257,7 @@ $_darkTokens  }
 $_darkTokens}
 ''';
 
-/// The kit's base, which a page from [kitTemplate] bakes in: its fonts,
+/// The kit's base, which a page from [kitTemplate] bakes in: its letters,
 /// its tokens and its frame, as design pages have it: the eyebrow, title,
 /// lede and sections, the stage with its state tabs, and the rules under
 /// each drawing with their pins.

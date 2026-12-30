@@ -1,20 +1,20 @@
-/// Writes the two bundled fonts that hold signs of an emoji's own without
-/// them, so that your system draws those, in colour (chat.md, *JetBrains
-/// Mono for code*; assets/fonts/README.md):
+/// Writes the bundled fonts that hold signs of an emoji's own without them,
+/// so that your system draws those, in colour (chat.md, *JetBrains Mono for
+/// code*; assets/fonts/README.md):
 ///
 /// - Ruddr Signs, every style's fallback, from JuliaMono as released, under a
 ///   name of its own, since JuliaMono's license reserves its name;
-/// - JetBrains Mono, the chat's code, from itself as released, under its
-///   name, which its license doesn't reserve.
+/// - JetBrains Mono, the chat's code, and the pages' at 500 too (A633), from
+///   itself as released, under its name, which its license doesn't reserve.
 ///
 /// What goes is each character Unicode shows as an emoji by itself
 /// (`Emoji_Presentation`), out of the font's character map alone: no glyph
 /// changes, and neither does any other character's. One with U+FE0E after it,
 /// which asks for it as text, keeps the font's glyph.
 ///
-/// Run it from ruddr_flutter with Unicode's emoji-data.txt and the two fonts
-/// as released:
-/// `dart run tool/signs.dart <emoji-data.txt> <JuliaMono-Regular.ttf> <JetBrainsMono-Regular.ttf>`.
+/// Run it from ruddr_flutter with Unicode's emoji-data.txt and the fonts as
+/// released:
+/// `dart run tool/signs.dart <emoji-data.txt> <JuliaMono-Regular.ttf> <JetBrainsMono-Regular.ttf> <JetBrainsMono-Medium.ttf>`.
 library;
 
 import 'dart:convert';
@@ -28,14 +28,15 @@ const _asText = 0xFE0E;
 typedef _Tables = Map<String, Uint8List>;
 
 void main(List<String> args) {
-  if (args.length != 3) {
+  if (args.length != 4) {
     stderr.writeln(
       'usage: dart run tool/signs.dart <emoji-data.txt> '
-      '<JuliaMono-Regular.ttf> <JetBrainsMono-Regular.ttf>',
+      '<JuliaMono-Regular.ttf> <JetBrainsMono-Regular.ttf> '
+      '<JetBrainsMono-Medium.ttf>',
     );
     exit(64);
   }
-  final [data, julia, jetBrains] = args;
+  final [data, julia, jetBrains, jetBrainsMedium] = args;
   final emoji = _emojiOf(File(data).readAsLinesSync());
   _write(
     'assets/fonts/ruddr_signs/RuddrSigns-Regular.ttf',
@@ -44,6 +45,10 @@ void main(List<String> args) {
   _write(
     'assets/fonts/jetbrains_mono/JetBrainsMono-Regular.ttf',
     _without(emoji, _tablesOf(File(jetBrains).readAsBytesSync())),
+  );
+  _write(
+    'assets/fonts/jetbrains_mono/JetBrainsMono-Medium.ttf',
+    _without(emoji, _tablesOf(File(jetBrainsMedium).readAsBytesSync())),
   );
 }
 

@@ -151,6 +151,24 @@ void main() {
         );
 
         test(
+          'then the letters it draws a page\'s pictures in have theirs: Geist, Geist Mono, JetBrains Mono and Literata (A633).',
+          () {
+            expect(
+              [
+                for (final family in [
+                  'Geist',
+                  'Geist Mono',
+                  'JetBrains Mono',
+                  'Literata',
+                ])
+                  of(family),
+              ],
+              everyElement([contains('SIL OPEN FONT LICENSE Version 1.1')]),
+            );
+          },
+        );
+
+        test(
           'then SQLite\'s names the version that the library the server carries says it is.',
           () {
             expect(

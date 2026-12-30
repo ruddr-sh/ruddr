@@ -988,16 +988,20 @@ final class DecisionWorld {
 /// The pages' pictures as `run` takes them (S93): by this machine's
 /// Chromium, as the server finds it, each browser's profile under the home
 /// folder, logging to [log]; a page's live link loads [kit] (S208), the
-/// server's own unless given. Throws [StateError] on a machine with none.
+/// server's own unless given, and its letters are those in the folder
+/// [letters], the system's unless given (A633). Throws [StateError] on a
+/// machine with none.
 PagePictures chromiumPictures({
   void Function(String message)? log,
   String kit = kitStyle,
+  String letters = '/no/letters',
 }) => PagePictures(
   chromium:
       toolHere(Tool.chromium) ??
       (throw StateError('the pictures\' tests need Chromium')),
   home: Platform.environment['HOME']!,
   kit: kit,
+  letters: letters,
   log: log,
 );
 

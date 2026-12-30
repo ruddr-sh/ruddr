@@ -1,14 +1,19 @@
 /// How a page's file is answered (L557): the one way the app serves a page
 /// with and the server pictures it with, whole or the part a request asks,
-/// so a video in a page plays on from where you click on its bar. Apart
-/// from the client's main library, as it reads `dart:io`'s [HttpRequest].
+/// so a video in a page plays on from where you click on its bar; and what
+/// every page finds beside it, Ruddr's kit and the app's letters
+/// ([answerKit]). Apart from the client's main library, as it reads
+/// `dart:io`'s [HttpRequest].
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'content_types.dart';
+import 'page_kit.dart';
 
 /// The bytes a request asks of a file, as its Range header says: from
 /// [first] to [last], both in it, to its end with no [last]; or with no
@@ -66,12 +71,43 @@ Future<PagePart> partOfFile(File file, ByteRange range) async {
   }
 }
 
+/// Answers [request] where it asks for what every page finds in Ruddr, from
+/// the root of what serves it, and says whether it did: [kit] at
+/// [kitAddress] (S208), when given, and the app's letters (A633), [kitFaces] at
+/// [kitFonts] and each of its files, [kitLetters], which [letters] reads by
+/// its path under the app's `assets/fonts/`.
+Future<bool> answerKit(
+  HttpRequest request, {
+  required FutureOr<String> Function()? kit,
+  required Future<List<int>> Function(String file) letters,
+}) async {
+  if (request.method != 'GET') return false;
+  final path = request.uri.path;
+  final List<int> bytes;
+  switch (path) {
+    case kitAddress when kit != null:
+      bytes = utf8.encode(withOwnLetters(await kit(), isPage: false));
+    case kitFonts:
+      bytes = utf8.encode(kitFaces);
+    default:
+      final file = kitLetters[path];
+      if (file == null) return false;
+      bytes = await letters(file);
+  }
+  request.response
+    ..headers.contentType = contentTypeOf(path)
+    ..add(bytes);
+  return true;
+}
+
 /// Answers [request], a GET, with the file at [path], typed by it: the
 /// range it asks, read by [part], as 206; 416 for one past the file's end;
 /// else all of it, from [whole]. It's all of it too for a range this
 /// doesn't read ([byteRangeOf]), for one asked of the file as it was before
 /// it changed (If-Range), and where [part] gives null, for a file that has
-/// no parts to give.
+/// no parts to give. A page or a stylesheet finds the app's letters where it
+/// asks Google for them ([withOwnLetters]), so it has none: it comes whole
+/// whatever is asked.
 ///
 /// What [whole] or [part] throws comes before anything is answered. A file
 /// that changes, or can't be read, midway through a range ends the
@@ -84,17 +120,18 @@ Future<void> answerPageFile(
 }) async {
   final response = request.response;
   final headers = response.headers;
-  final range = byteRangeOf(
-    request.headers[HttpHeaders.rangeHeader]?.join(', '),
-  );
+  final loadsLetters = _loadsLetters(path);
+  final range = loadsLetters
+      ? null
+      : byteRangeOf(request.headers[HttpHeaders.rangeHeader]?.join(', '));
   final from = range == null ? null : await part(range);
   final marked = request.headers[HttpHeaders.ifRangeHeader]?.join(', ');
   if (range == null || from == null || (marked ?? from.mark) != from.mark) {
     final all = await whole();
     headers
       ..contentType = contentTypeOf(path)
-      ..set(HttpHeaders.acceptRangesHeader, 'bytes');
-    await response.addStream(all);
+      ..set(HttpHeaders.acceptRangesHeader, loadsLetters ? 'none' : 'bytes');
+    await response.addStream(loadsLetters ? _withOwnLetters(path, all) : all);
     return;
   }
   final (:start, :end) = boundsOf(range, from.size);
@@ -121,6 +158,35 @@ Future<void> answerPageFile(
     // Its answer has begun, so it can't say so: [HttpResponse.addStream]
     // closed the connection short of the length it gave.
   }
+}
+
+/// Whether the file at [path] may load letters: a page or a stylesheet.
+bool _loadsLetters(String path) =>
+    _isPage(path) || contentTypeOf(path).mimeType == 'text/css';
+
+bool _isPage(String path) => contentTypeOf(path).mimeType == 'text/html';
+
+/// [file]'s bytes, those of the file at [path], with its letters where
+/// [found] has its text load them, told whether it's a page: read a byte a
+/// character, so nothing else of it changes, whatever it's written in. Any
+/// other file than a page or a stylesheet is as it was.
+Uint8List lettersFound(
+  String path,
+  Uint8List file,
+  String Function(String text, {required bool isPage}) found,
+) => _loadsLetters(path)
+    ? latin1.encode(found(latin1.decode(file), isPage: _isPage(path)))
+    : file;
+
+Stream<List<int>> _withOwnLetters(
+  String path,
+  Stream<List<int>> file,
+) async* {
+  final all = await file.fold(
+    BytesBuilder(copy: false),
+    (all, bytes) => all..add(bytes),
+  );
+  yield lettersFound(path, all.takeBytes(), withOwnLetters);
 }
 
 /// The bytes from [start] to [end], [from] the first of them, the rest read

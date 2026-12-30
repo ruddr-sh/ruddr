@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/page_files.dart';
+import 'package:ruddr_client/page_kit.dart';
 import 'package:test/test.dart';
 
 /// What a request got: its status, its body as text, and what its headers
@@ -253,6 +254,276 @@ void main() {
       expect((answer.status, answer.body), (200, '<p>Drawn</p>'));
     },
   );
+
+  test(
+    "Given a page an agent made with Ruddr's kit before A633, whose base loads its letters at Google, "
+    'when it is served, '
+    'then it loads them from Ruddr, and nothing else of it changed (A633).',
+    () async {
+      final page = File('${folder.path}/lands.html');
+      await page.writeAsString(
+        '<style>\n@import url("$_atGoogle");\n</style>\n<p>✓ Landed</p>\n',
+      );
+
+      final answer = await _ask(await _served(page));
+
+      expect(
+        answer.body,
+        '<style>\n@import url("/ruddr/fonts.css");\n</style>\n<p>✓ Landed</p>\n',
+      );
+    },
+  );
+
+  test(
+    'Given a Markdown page drawn before A633, whose link loads its letters at Google, '
+    'when it is served, '
+    'then its link loads them from Ruddr (A633).',
+    () async {
+      final page = File('${folder.path}/notes.md.html');
+      final link = _atGoogle.replaceAll('&', '&amp;');
+      await page.writeAsString('<link rel="stylesheet" href="$link">\n');
+
+      final answer = await _ask(await _served(page));
+
+      expect(
+        answer.body,
+        '<link rel="stylesheet" href="/ruddr/fonts.css">\n',
+      );
+    },
+  );
+
+  test(
+    'Given a page that greets Google, then loads Geist Mono at four weights and Literata in italics from there, '
+    'when it is served, '
+    "then it loads both from Ruddr, at the weights it has, and greets Google no more (A633).",
+    () async {
+      final page = File('${folder.path}/board.html');
+      await page.writeAsString(
+        '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+        '<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Literata:ital,opsz,wght@1,7..72,400&display=swap" rel="stylesheet">\n'
+        '<p>Board</p>\n',
+      );
+
+      final answer = await _ask(await _served(page));
+
+      expect(
+        answer.body,
+        '<link href="/ruddr/fonts.css" rel="stylesheet">\n<p>Board</p>\n',
+      );
+    },
+  );
+
+  test(
+    'Given a page that loads Geist and Inter from Google by one address, '
+    'when it is served, '
+    'then it is as its agent wrote it, as Ruddr has no Inter (A633).',
+    () async {
+      const written =
+          '<link rel="preconnect" href="https://fonts.googleapis.com">\n'
+          '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400&family=Inter:wght@400;700">\n';
+      final page = File('${folder.path}/fonts.html');
+      await page.writeAsString(written);
+
+      final answer = await _ask(await _served(page));
+
+      expect(answer.body, written);
+    },
+  );
+
+  test(
+    'Given a page that loads its letters at Google, and shows the same link in a text box, a script, a comment and a tip, '
+    'when it is served, '
+    'then its own link alone loads them from Ruddr (A633).',
+    () async {
+      const link = '<link rel="stylesheet" href="$_atGoogle">';
+      const shown =
+          '<textarea>$link</textarea>\n'
+          "<script>const old = '$link';</script>\n"
+          '<!-- $link -->\n'
+          "<p title='$link'>Before</p>\n";
+      final page = File('${folder.path}/example.html');
+      await page.writeAsString('$link\n$shown');
+
+      final answer = await _ask(await _served(page));
+
+      expect(
+        answer.body,
+        '<link rel="stylesheet" href="/ruddr/fonts.css">\n$shown',
+      );
+    },
+  );
+
+  test(
+    'Given a page that loads its letters from Ruddr, and shows the same link in a text box, '
+    'when it is given to an app from before A633, '
+    'then its own link alone loads them from Google (A633).',
+    () {
+      const link = '<link rel="stylesheet" href="/ruddr/fonts.css">';
+      const shown = '<textarea>$link</textarea>\n';
+
+      final given = lettersFound(
+        'example.html',
+        utf8.encode('$link\n$shown'),
+        withGooglesLetters,
+      );
+
+      expect(
+        utf8.decode(given),
+        '<link rel="stylesheet" href="${_atGoogle.replaceAll('&', '&amp;')}">\n$shown',
+      );
+    },
+  );
+
+  test(
+    "Given a page that greets Google's host of letters, its letters loaded by a stylesheet beside it, "
+    'when it is served, '
+    'then it greets Google no more (A633).',
+    () async {
+      final page = File('${folder.path}/beside.html');
+      await page.writeAsString(
+        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+        '<link rel="stylesheet" href="app.css">\n',
+      );
+
+      final answer = await _ask(await _served(page));
+
+      expect(answer.body, '<link rel="stylesheet" href="app.css">\n');
+    },
+  );
+
+  test(
+    'Given a page that loads Literata upright from Google, which Ruddr has in italics alone, '
+    'when it is served, '
+    'then it loads it from Google still (A633).',
+    () async {
+      const written =
+          '<style>@import "https://fonts.googleapis.com/css2?family=Literata";</style>\n';
+      final page = File('${folder.path}/read.html');
+      await page.writeAsString(written);
+
+      final answer = await _ask(await _served(page));
+
+      expect(answer.body, written);
+    },
+  );
+
+  test(
+    "Given a page's stylesheet that imports JetBrains Mono from Google, at 400, 500 and 700, "
+    'when it is served, '
+    'then it imports it from Ruddr (A633).',
+    () async {
+      final sheet = File('${folder.path}/app.css');
+      await sheet.writeAsString(
+        "@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');\n"
+        'body { color: teal; }\n',
+      );
+
+      final answer = await _ask(await _served(sheet));
+
+      expect(
+        answer.body,
+        "@import url('/ruddr/fonts.css');\nbody { color: teal; }\n",
+      );
+    },
+  );
+
+  test(
+    "Given a page's stylesheet that imports Geist from Google by an address in no quotes, two weights in it, "
+    'when it is served, '
+    'then it imports it from Ruddr (A633).',
+    () async {
+      final sheet = File('${folder.path}/bare.css');
+      await sheet.writeAsString(
+        '@import url(https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap);\n'
+        'body { color: teal; }\n',
+      );
+
+      final answer = await _ask(await _served(sheet));
+
+      expect(
+        answer.body,
+        '@import url(/ruddr/fonts.css);\nbody { color: teal; }\n',
+      );
+    },
+  );
+
+  test(
+    "Given a page's stylesheet that imports its letters from Google, "
+    'when its bytes from 0 are asked, as a part, '
+    'then it comes whole, its letters from Ruddr, and says it has no parts (A633).',
+    () async {
+      final sheet = File('${folder.path}/app.css');
+      await sheet.writeAsString('@import url("$_atGoogle");\n');
+
+      final answer = await _ask(await _served(sheet), range: 'bytes=0-');
+
+      expect(
+        (answer.status, answer.body, answer.contentRange, answer.acceptRanges),
+        (200, '@import url("/ruddr/fonts.css");\n', null, 'none'),
+      );
+    },
+  );
+
+  group("Given what serves Ruddr's pages,", () {
+    late Uri at;
+    late List<String> read;
+
+    setUp(() async {
+      read = [];
+      at = await _serving((request) async {
+        final answered = await answerKit(
+          request,
+          kit: () => 'html { color: teal; }',
+          letters: (file) async {
+            read.add(file);
+            return utf8.encode('the letters of $file');
+          },
+        );
+        if (!answered) request.response.statusCode = HttpStatus.notFound;
+      });
+    });
+
+    test(
+      'when a page asks for each file its letters\' stylesheet names, '
+      'then it gets each of the files the app has for Geist, Geist Mono, JetBrains Mono and Literata (A633).',
+      () async {
+        final sheet = at.resolve(kitFonts);
+        final named = RegExp(
+          r'url\("([^"]+)"\)',
+        ).allMatches((await _ask(sheet)).body);
+        final answers = [
+          for (final each in named) await _ask(sheet.resolve(each[1]!)),
+        ];
+
+        expect(read, [
+          'geist/Geist-Regular.ttf',
+          'geist/Geist-Medium.ttf',
+          'geist/Geist-SemiBold.ttf',
+          'geist_mono/GeistMono-Regular.ttf',
+          'geist_mono/GeistMono-Medium.ttf',
+          'geist_mono/GeistMono-SemiBold.ttf',
+          'jetbrains_mono/JetBrainsMono-Regular.ttf',
+          'jetbrains_mono/JetBrainsMono-Medium.ttf',
+          'literata/Literata-Italic.ttf',
+        ]);
+        expect(
+          [for (final answer in answers) (answer.type, answer.body)],
+          [for (final file in read) ('font/ttf', 'the letters of $file')],
+        );
+      },
+    );
+
+    test(
+      "when a page asks for another file beside them, as the app's own mark of a file, "
+      'then it gets none (A633).',
+      () async {
+        final answer = await _ask(at.resolve('/ruddr/fonts/seti.ttf'));
+
+        expect((answer.status, read.length), (404, 0));
+      },
+    );
+  });
 }
 
 /// The address [file] is answered at, [onRead] told each read of a part's
@@ -269,6 +540,12 @@ Future<Uri> _served(File file, {void Function(int length)? onRead}) => _serving(
     },
   ),
 );
+
+/// Where the kit and a Markdown page loaded their letters before A633, at
+/// Google.
+const _atGoogle =
+    'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600'
+    '&family=JetBrains+Mono:wght@400;500&display=swap';
 
 /// The address of a server that answers each request with [answer], until
 /// the test ends.

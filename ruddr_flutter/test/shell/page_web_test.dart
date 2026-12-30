@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show consolidateHttpClientResponseBytes;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -48,7 +50,29 @@ Future<(int, String?, String?, String)> _fetchRange(
   }
 }
 
+/// The bytes [url] answers.
+Future<Uint8List> _bytesAt(Uri url) async {
+  final client = HttpClient();
+  try {
+    final response = await (await client.getUrl(url)).close();
+    return await consolidateHttpClientResponseBytes(response);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// Where the kit loaded its letters before A633, at Google, and how a
+/// Markdown page linked them.
+const _atGoogle =
+    'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600'
+    '&family=JetBrains+Mono:wght@400;500&display=swap';
+final _linkBefore =
+    '<link rel="stylesheet" href="${_atGoogle.replaceAll('&', '&amp;')}">';
+
 void main() {
+  // The app's own files, which its letters are.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   // The test binding answers every request a test makes with 400; these
   // ask the app's own server.
   setUpAll(() => HttpOverrides.global = null);
@@ -269,6 +293,64 @@ void main() {
 
           expect(fetched, (200, 'text/css', '.dp { color: teal; }'));
         },
+      );
+
+      test(
+        "when each file its letters' stylesheet names is fetched from the address the window shows the page at, "
+        "then it is the app's own, as its fonts are (A633).",
+        () async {
+          final page = await web.urlOf(PagesPage.id, 1, PagesPage.file);
+
+          final sheet = page.resolve(kitFonts);
+          final (_, type, faces) = await fetch(sheet);
+          final served = [
+            for (final face in RegExp(r'url\("([^"]+)"\)').allMatches(faces))
+              await _bytesAt(sheet.resolve(face[1]!)),
+          ];
+
+          expect((type, served.length), ('text/css', kitLetters.length));
+          expect(served, [
+            for (final file in kitLetters.values)
+              File('assets/fonts/$file').readAsBytesSync(),
+          ]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a page made before A633, and its server from before it too, both with their letters at Google, '
+    'when the app serves the page, its kit, and a Markdown file for Files, '
+    "then each finds the app's own (A633).",
+    () async {
+      final web = WebPageWeb(
+        FakeBackend(kit: '@import url("$_atGoogle");')..setPageFile(
+          PagesPage.id,
+          1,
+          'before.html',
+          utf8.encode('<style>@import url("$_atGoogle");</style>'),
+        ),
+      );
+      addTearDown(web.dispose);
+      final notes = web.fileRoot(
+        const ProjectId(3),
+        '/home/you/code/kestrel',
+        'notes.md',
+        drawn: (_) => _linkBefore,
+      );
+      final page = await web.urlOf(PagesPage.id, 1, 'before.html');
+
+      final (_, _, drawn) = await fetch(page);
+      final (_, _, kit) = await fetch(page.resolve(kitAddress));
+      final (_, _, file) = await fetch(await notes.urlOf(1, 'notes.md.html'));
+
+      expect(
+        [drawn, kit, file],
+        [
+          '<style>@import url("/ruddr/fonts.css");</style>',
+          '@import url("/ruddr/fonts.css");',
+          '<link rel="stylesheet" href="/ruddr/fonts.css">',
+        ],
       );
     },
   );

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ruddr_client/page_kit.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
@@ -316,14 +317,21 @@ class FilesEndpoint extends Endpoint {
 
   /// The page the server draws of the Markdown file at [path] of
   /// [worktree] as it stands (S433; docs.md, A Markdown file in Files), as
-  /// a page's version draws its file: its HTML. A file that isn't
-  /// Markdown is refused, as [save] refuses it.
+  /// a page's version draws its file: its HTML, its letters as `pages.kit`
+  /// has them, by whether the app [hasLetters] of its own (A633). A file
+  /// that isn't Markdown is refused, as [save] refuses it.
   Future<String> page(
     Session session,
     int projectId,
     String worktree,
-    String path,
-  ) => RuddrServices.files.page(projectId, worktree, path);
+    String path, {
+    bool? hasLetters,
+  }) async {
+    final drawn = await RuddrServices.files.page(projectId, worktree, path);
+    return hasLetters ?? false
+        ? drawn
+        : withGooglesLetters(drawn, isPage: true);
+  }
 
   /// The bytes of the file at [path] of [worktree], which a page [page]
   /// draws loads by a relative address, as an image beside it (S433), as

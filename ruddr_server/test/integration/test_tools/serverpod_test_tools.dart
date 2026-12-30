@@ -5670,8 +5670,9 @@ class _FilesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     String worktree,
-    String path,
-  ) async {
+    String path, {
+    bool? hasLetters,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5687,6 +5688,7 @@ class _FilesEndpoint {
             'projectId': projectId,
             'worktree': worktree,
             'path': path,
+            'hasLetters': hasLetters,
           }),
           serializationManager: _serializationManager,
         );
@@ -7705,7 +7707,10 @@ class _PagesEndpoint {
     });
   }
 
-  _ida.Future<String> kit(_ist.TestSessionBuilder sessionBuilder) async {
+  _ida.Future<String> kit(
+    _ist.TestSessionBuilder sessionBuilder, {
+    bool? hasLetters,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -7717,7 +7722,7 @@ class _PagesEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'pages',
           methodName: 'kit',
-          parameters: _ist.testObjectToJson({}),
+          parameters: _ist.testObjectToJson({'hasLetters': hasLetters}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -8151,8 +8156,9 @@ class _PagesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     int version,
-    String path,
-  ) async {
+    String path, {
+    bool? hasLetters,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8168,6 +8174,7 @@ class _PagesEndpoint {
             'pageId': pageId,
             'version': version,
             'path': path,
+            'hasLetters': hasLetters,
           }),
           serializationManager: _serializationManager,
         );

@@ -44,8 +44,17 @@ const irohNotices = 'ruddr_flutter/assets/licenses/iroh.txt';
 /// Dart's own runtime, and what the server's code copies.
 const serverHolds = 'ruddr_server/tool/notices.txt';
 
+/// The letters the bundle's pictures of a page are drawn in (A633), by their
+/// folder under the app's `assets/fonts/`.
+const serverLetters = {
+  'geist': 'Geist',
+  'geist_mono': 'Geist Mono',
+  'jetbrains_mono': 'JetBrains Mono',
+  'literata': 'Literata',
+};
+
 /// Everything the server's bundle holds, each text once: its packages',
-/// iroh's crates' and the other libraries'.
+/// iroh's crates', the other libraries' and its letters'.
 List<Notice> serverNotices() => merged([
   for (final package in {
     for (final app in ['ruddr_server', 'ruddr_client'])
@@ -57,6 +66,10 @@ List<Notice> serverNotices() => merged([
   ],
   ...read(File(irohNotices).readAsStringSync()),
   ...read(File(serverHolds).readAsStringSync()),
+  for (final MapEntry(key: folder, value: family) in serverLetters.entries)
+    Notice([
+      family,
+    ], File('ruddr_flutter/assets/fonts/$folder/OFL.txt').readAsStringSync()),
 ]);
 
 /// A package, where a lock puts it.

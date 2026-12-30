@@ -283,6 +283,13 @@ Future<String> _checkout(
     runnable: {'tool/build_bundle.sh'},
   );
   await Directory('$root/ruddr_client').create();
+  // The letters of a page's pictures (A633), stand-ins.
+  await writeFiles('$root/ruddr_flutter/assets/fonts', {
+    'geist/Geist-Regular.ttf': '',
+    'geist_mono/GeistMono-Regular.ttf': '',
+    'jetbrains_mono/JetBrainsMono-Regular.ttf': '',
+    'literata/Literata-Italic.ttf': '',
+  });
   await writeFiles(
     '$root/ruddr_flutter/macos',
     {

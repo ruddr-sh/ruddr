@@ -9,6 +9,7 @@ import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/tools_here.dart';
 import '../team/support/team_support.dart';
+import 'support/app_letters.dart';
 import 'support/picture_colours.dart';
 
 /// A page from the kit in the app's look (S208; pages.md, The kit), light
@@ -28,7 +29,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           final repository = await gitRepository(name: 'app');
           final coordinator = await world.coordinatorInRepository(repository);
@@ -72,7 +73,7 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             pictures: () =>
-                chromiumPictures(kit: 'html { background: yellow; }'),
+                letteredPictures(kit: 'html { background: yellow; }'),
           );
           final repository = await gitRepository(name: 'app');
           final coordinator = await world.coordinatorInRepository(repository);
@@ -108,7 +109,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           final repository = await gitRepository(name: 'app');
           final coordinator = await world.coordinatorInRepository(repository);
@@ -150,7 +151,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           final repository = await gitRepository(name: 'app');
           final coordinator = await world.coordinatorInRepository(repository);

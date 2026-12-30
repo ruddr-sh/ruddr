@@ -88,6 +88,7 @@ void main() {
               projectId,
               app,
               'README.md',
+              hasLetters: true,
             );
           });
 

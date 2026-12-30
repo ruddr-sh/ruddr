@@ -12,6 +12,7 @@ import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/tools_here.dart';
 import '../team/support/team_support.dart';
+import 'support/app_letters.dart';
 import 'support/picture_colours.dart';
 
 /// A state of a page's drawing shot at a capture's size and theme (L305;
@@ -32,7 +33,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -139,7 +140,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
@@ -188,7 +189,7 @@ void main() {
         setUpAll(() async {
           world = await DecisionWorld.start(
             sessionBuilder,
-            pictures: chromiumPictures,
+            pictures: letteredPictures,
           );
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
