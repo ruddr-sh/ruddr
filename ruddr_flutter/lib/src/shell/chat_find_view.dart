@@ -542,26 +542,37 @@ bool useFoundInChat(WidgetRef ref, ChatId chat) {
 }
 
 /// [child], chat [chat]'s thread, with what its Find looks for lit in it
-/// while it's open, in its panel or in the head of the phone's chat.
+/// while it's open, in its panel or in the head of the phone's chat; or its
+/// subagent's [run], while that one's is.
 class FoundInThread extends HookConsumerWidget {
-  const FoundInThread({super.key, required this.chat, required this.child});
+  const FoundInThread({
+    super.key,
+    required this.chat,
+    this.run,
+    required this.child,
+  });
 
   final ChatId chat;
+  final String? run;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final find = viewedFind(chat, run);
     final inChat = useFoundInChat(ref, chat);
     final beside = ref.watch(
       sidePanelProvider.select((panel) => panel.findShown == chat),
     );
-    final open = ref.read(phoneFrameProvider).stands ? inChat : beside;
+    final ofRun = ref.watch(find.select((finding) => finding.open));
+    final open = run != null
+        ? ofRun
+        : ref.read(phoneFrameProvider).stands
+        ? inChat
+        : beside;
     final typed = ref.watch(
-      chatFindProvider(chat).select((finding) => open ? finding.typed : ''),
+      find.select((finding) => open ? finding.typed : ''),
     );
-    final on = ref.watch(
-      chatFindProvider(chat).select((finding) => finding.onItem),
-    );
+    final on = ref.watch(find.select((finding) => finding.onItem));
     final words = useMemoized(() => FindWords.of(typed), [typed]);
     return FoundScope(
       words: words.isEmpty ? null : words,

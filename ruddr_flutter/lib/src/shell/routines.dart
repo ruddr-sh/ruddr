@@ -12,6 +12,7 @@ import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/panel_box.dart';
 import '../widgets/popover.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
@@ -476,7 +477,7 @@ class _RoutineRow extends ConsumerWidget {
                     constraints: const BoxConstraints(minHeight: _tall),
                     child: row,
                   )
-                : _RoutineBox(
+                : PanelBox(
                     padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
                     child: row,
                   ),
@@ -502,32 +503,6 @@ class _RoutineSwitch extends ConsumerWidget {
     onChanged: (active) =>
         ref.read(chatActionsProvider).turnRoutine(routine, active: active),
   );
-}
-
-/// What holds a part of a routine, or one of their list in the side panel:
-/// [child] on the page's ground, a line around it, or on the phone's sheet
-/// none (design page 117's `.gr` and `.rtk`).
-class _RoutineBox extends StatelessWidget {
-  const _RoutineBox({this.padding = EdgeInsets.zero, required this.child});
-
-  final EdgeInsets padding;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.card),
-        border: Popover.inSheet(context)
-            ? null
-            : Border.all(color: palette.line2),
-      ),
-      child: child,
-    );
-  }
 }
 
 /// [routine] opened (design page 117's `.rto`), in the side panel or the
@@ -605,7 +580,7 @@ class RoutineOpened extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _RoutineBox(
+        PanelBox(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -619,18 +594,8 @@ class RoutineOpened extends HookConsumerWidget {
             ],
           ),
         ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(side, 17, side, 7),
-          child: Text(
-            'Instructions',
-            style: TextStyle(
-              fontSize: phone ? 13 : 12,
-              fontWeight: FontWeight.w500,
-              color: palette.ink3,
-            ),
-          ),
-        ),
-        _RoutineBox(
+        const PanelBoxName('Instructions'),
+        PanelBox(
           padding: EdgeInsets.fromLTRB(side, side - 2, side, side - 1),
           child: DefaultTextStyle.merge(
             style: TextStyle(fontSize: words, color: palette.ink),

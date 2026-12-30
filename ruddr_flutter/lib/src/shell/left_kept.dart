@@ -7,8 +7,9 @@ import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/page_changes.dart' show PageChanges, RenderedElement;
 import '../model/thread.dart';
 
-/// A chat, or a thread in it.
-typedef LeftPlace = ({ChatId chat, ChatThreadId? thread});
+/// A chat, a thread in it, or the run of a subagent of its agent's, by its id
+/// (A766).
+typedef LeftPlace = ({ChatId chat, ChatThreadId? thread, String? run});
 
 /// What the window keeps of the places you left, as chats and their threads, so
 /// that each opens again as it was with nothing read: no heavier in all than

@@ -118,7 +118,7 @@ void main() {
         ..pages['4'] = ThreadPage(
           items: [yours(4)],
           before: '3',
-          answers: {'c': (refusal: null, path: null)},
+          answers: {'c': (refusal: null, path: null, ran: null)},
         );
       final container = await openSearch(backend);
       final thread = container.read(threadProvider(search).notifier);
@@ -161,7 +161,9 @@ void main() {
         ..pages['4'] = ThreadPage(
           items: [yours(4)],
           before: '3',
-          answers: {'c': (refusal: 'refused: no role reviewer', path: null)},
+          answers: {
+            'c': (refusal: 'refused: no role reviewer', path: null, ran: null),
+          },
         );
       final container = await openSearch(backend);
       final thread = container.read(threadProvider(search).notifier);

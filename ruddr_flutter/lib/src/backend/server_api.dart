@@ -373,6 +373,25 @@ abstract interface class ServerApi {
   /// server reads it back (S758).
   Stream<wire.ChatFound> findInChat(int chatId, String words);
 
+  /// `chat.watchSubagents(chatId)`: where each of its subagents is, whole each
+  /// time that moves (S976).
+  Stream<wire.SubagentsNow> watchSubagents(int chatId);
+
+  /// `chat.watchSubagent(chatId, id)`: a subagent's run while it's open: what it
+  /// says of itself, its newest page, then what comes in it (S976).
+  Stream<wire.SubagentEvent> watchSubagent(int chatId, String id);
+
+  /// `chat.subagentPage(chatId, id, before)`: a page of that run.
+  Future<wire.ChatPage> subagentPage(int chatId, String id, {String? before});
+
+  /// `chat.findSubagent(chatId, id, words)`: what was said in that run that holds
+  /// them, as [findInChat] tells a chat's.
+  Stream<wire.ChatFound> findSubagent(int chatId, String id, String words);
+
+  /// `chat.watchCommand(chatId, id)`: a command its agent left running, with the
+  /// end of what it printed, until it ended (S976).
+  Stream<wire.CommandPrinted> watchCommand(int chatId, String id);
+
   /// `chats.findSaid(words)`: every chat where they were said, as the server
   /// finds them (S836).
   Stream<wire.ChatsFound> findInMessages(String words);
@@ -3158,6 +3177,26 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.ChatFound> findInChat(int chatId, String words) =>
       client.chat.find(chatId, words);
+
+  @override
+  Stream<wire.SubagentsNow> watchSubagents(int chatId) =>
+      _watched(() => streams.chat.watchSubagents(chatId));
+
+  @override
+  Stream<wire.SubagentEvent> watchSubagent(int chatId, String id) =>
+      _watched(() => streams.chat.watchSubagent(chatId, id));
+
+  @override
+  Future<wire.ChatPage> subagentPage(int chatId, String id, {String? before}) =>
+      client.chat.subagentPage(chatId, id, before: before);
+
+  @override
+  Stream<wire.ChatFound> findSubagent(int chatId, String id, String words) =>
+      client.chat.findSubagent(chatId, id, words);
+
+  @override
+  Stream<wire.CommandPrinted> watchCommand(int chatId, String id) =>
+      _watched(() => streams.chat.watchCommand(chatId, id));
 
   @override
   Stream<wire.ChatsFound> findInMessages(String words) =>

@@ -202,16 +202,46 @@ abstract class FindThrough extends Notifier<Finding> {
 /// one before and the one after, Enter leaves you there, the keys in what it looks
 /// in, and Escape goes back to where you were reading.
 class FindThroughField extends StatelessWidget {
-  const FindThroughField({
+  FindThroughField({
     super.key,
     required this.hint,
-    required this.finding,
-    required this.finds,
-  });
+    required Finding finding,
+    required FindThrough finds,
+  }) : typed = finding.typed,
+       says = finding.says,
+       asks = finding.asks,
+       look = finds.look,
+       step = finds.step,
+       close = finds.close,
+       enter = (({required shift}) => finds.close(stays: true));
+
+  /// That of another Find that goes through what it finds, as a subagent's run's
+  /// (A766), given what its field holds and what its keys do: Enter goes to the
+  /// one after, and Shift+Enter to the one before, the keys staying in it.
+  const FindThroughField.of({
+    super.key,
+    required this.hint,
+    required this.typed,
+    required this.says,
+    required this.asks,
+    required this.look,
+    required this.step,
+    required this.close,
+  }) : enter = null;
 
   final String hint;
-  final Finding finding;
-  final FindThrough finds;
+
+  /// Your words, what it says at its end, and how many times you asked for it.
+  final String typed;
+  final String? says;
+  final int asks;
+
+  final ValueChanged<String> look;
+  final void Function(int by) step;
+  final VoidCallback close;
+
+  /// What Enter does, with [shift] or not; steps, for null.
+  final void Function({required bool shift})? enter;
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -221,11 +251,12 @@ class FindThroughField extends StatelessWidget {
       if (event is KeyUpEvent) return KeyEventResult.ignored;
       switch (event.logicalKey) {
         case LogicalKeyboardKey.arrowDown:
-          finds.step(1);
+          step(1);
         case LogicalKeyboardKey.arrowUp:
-          finds.step(-1);
+          step(-1);
         case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-          finds.close(stays: true);
+          final shift = HardwareKeyboard.instance.isShiftPressed;
+          enter == null ? step(shift ? -1 : 1) : enter!(shift: shift);
         default:
           return KeyEventResult.ignored;
       }
@@ -233,13 +264,13 @@ class FindThroughField extends StatelessWidget {
     },
     child: FindField(
       hint: hint,
-      text: finding.typed,
-      onChanged: finds.look,
-      says: finding.says,
+      text: typed,
+      onChanged: look,
+      says: says,
       maxWidth: double.infinity,
-      asks: finding.asks,
-      onClose: finds.close,
-      onEscape: finds.close,
+      asks: asks,
+      onClose: close,
+      onEscape: close,
     ),
   );
 }

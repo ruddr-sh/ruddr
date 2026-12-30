@@ -1592,7 +1592,11 @@ void main() {
       );
 
       final told = answeredBy(cut, {
-        'call-send': (refusal: 'not sent: reviewer is blocked', path: null),
+        'call-send': (
+          refusal: 'not sent: reviewer is blocked',
+          path: null,
+          ran: null,
+        ),
       });
 
       expect(told.wholeAt, 'search-send-whole');
@@ -1614,7 +1618,9 @@ void main() {
         wholeAt: 'search-run-whole',
       );
 
-      final ended = answeredBy(cut, {'call-run': (refusal: null, path: null)});
+      final ended = answeredBy(cut, {
+        'call-run': (refusal: null, path: null, ran: null),
+      });
 
       expect(ended.wholeAt, 'search-run-whole');
     },

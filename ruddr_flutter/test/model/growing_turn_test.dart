@@ -95,18 +95,20 @@ void main() {
     const turn = ThreadPage(
       items: [],
       before: 'above',
-      answers: {'c': (refusal: 'refused', path: null)},
+      answers: {'c': (refusal: 'refused', path: null, ran: null)},
     );
 
     final now = GrowingTurn.after(
       turn,
-      const ThreadChange(answers: {'d': (refusal: null, path: 'notes.md')}),
+      const ThreadChange(
+        answers: {'d': (refusal: null, path: 'notes.md', ran: null)},
+      ),
     );
 
     expect(now.before, 'above');
     expect(now.answers, {
-      'c': (refusal: 'refused', path: null),
-      'd': (refusal: null, path: 'notes.md'),
+      'c': (refusal: 'refused', path: null, ran: null),
+      'd': (refusal: null, path: 'notes.md', ran: null),
     });
   });
 }

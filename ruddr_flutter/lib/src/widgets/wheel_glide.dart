@@ -677,8 +677,13 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
       minScrollExtent,
       maxScrollExtent,
     );
-    // Its first layout, at its end: laid out again there, in the same frame.
-    if (opensAtEnd && first && applied && pixels != maxScrollExtent) {
+    // Its first layout, at its end, but where its spot has it open elsewhere:
+    // laid out again there, in the same frame.
+    if (opensAtEnd &&
+        first &&
+        applied &&
+        !_opening &&
+        pixels != maxScrollExtent) {
       correctPixels(maxScrollExtent);
       return false;
     }

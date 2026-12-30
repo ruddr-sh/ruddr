@@ -26,6 +26,7 @@ import '../support/semantics.dart';
 import '../support/reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/selection.dart' show dragAcross, rightClick;
+import '../support/steps_heard.dart';
 import '../support/templates.dart' show iconButtonSaying;
 import 'agent_card_test.dart' show agentAvatar;
 import 'new_project_test.dart' show nameField;
@@ -72,6 +73,82 @@ void main() {
     expect(panelReaderViews.keys, unorderedEquals(PanelKind.values));
     expect(issues, isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets(
+    "Given six steps at the foot of Search's chat, folded into the last one, "
+    'when a screen reader opens them, '
+    'then it hears an open button that says 6 steps, one for the first two, and one for each step that opens something.',
+    (tester) async {
+      await showDesktop(
+        tester,
+        searchAfter([
+          readsFile('results.dart', minute: 11),
+          readsFile('field.dart', minute: 12),
+          readsFile('empty.dart', minute: 13),
+          startsAgent(ChatState.retryFix.id, minute: 14),
+          readsFile('history.dart', minute: 15),
+          readsFile('rows.dart', minute: 16),
+        ]),
+      );
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      await pressHeard(tester, 'rows.dart\nlib/src/search');
+
+      expect(
+        heardAs([
+          '6 steps',
+          '2 more',
+          'empty.dart',
+          'Started Retry fix',
+          'history.dart',
+          'rows.dart',
+        ]),
+        [
+          ('6 steps', button: true, open: true),
+          ('2 more', button: true, open: null),
+          ('empty.dart', button: true, open: null),
+          ('Started Retry fix', button: true, open: null),
+          ('history.dart', button: true, open: null),
+          ('rows.dart', button: true, open: null),
+        ],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given its agent's words on the reviewer's mail open among the steps of Search's chat, "
+    'when a screen reader folds them, '
+    'then it hears a folded button by their first line, and none of the rest.',
+    (tester) async {
+      await showDesktop(
+        tester,
+        searchAfter([
+          saysThere('reply', 'B, at both widths.', minute: 11),
+          reviewerSays('approved: B.', minute: 12),
+          saysThere(
+            'words',
+            'Both widths hold B.\n\nThe three suggestions stay.',
+            minute: 13,
+          ),
+        ]),
+      );
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+      await pressHeard(tester, 'Both widths hold B.');
+      await pressHeard(tester, 'Both widths hold B.');
+
+      await pressHeard(tester, 'Both widths hold B.');
+
+      expect(heardAs(['Both widths hold B.']), [
+        ('Both widths hold B.', button: true, open: false),
+      ]);
+      expect(
+        screenReaderLabels(),
+        isNot(contains('The three suggestions stay.')),
+      );
+    },
+  );
 
   testWidgets('Given Search is in the desktop rail, '
       'when a screen reader opens the chat by its row, '

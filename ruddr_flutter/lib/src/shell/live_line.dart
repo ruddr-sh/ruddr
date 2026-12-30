@@ -493,12 +493,15 @@ class _Now extends HookConsumerWidget {
     final tap = leaving ? null : onTap;
     if (tap == null) return line;
     return TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: tap,
-          child: line,
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: tap,
+            child: line,
+          ),
         ),
       ),
     );

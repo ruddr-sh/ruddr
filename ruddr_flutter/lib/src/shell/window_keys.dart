@@ -608,9 +608,23 @@ void openDoor(WidgetRef ref, PanelKind kind) {
   }
 }
 
+/// Where Ctrl+F looks: in the side that has the window, else in the one you last
+/// acted in.
+ActedIn findsWithin(WidgetRef ref) {
+  final panel = ref.read(sidePanelProvider);
+  if (panel.whole) return ActedIn.panel;
+  if (panel.fillsWindow) return ActedIn.lane;
+  return switch (ref.read(actedInProvider)) {
+    // Threads, which shares the panel now.
+    ActedIn.lane when !panel.laneOpen => ActedIn.panel,
+    final acted => acted,
+  };
+}
+
 /// Does what Ctrl+F does in the window ([Keys.find]; A550; design page 129):
 /// opens the rail's Find once you clicked in the rail ([findInRail]), or that of
-/// a page you last clicked in ([FindKeys.opened]; A756), else the Find of the chat
+/// a page or a subagent's run you last clicked in ([FindKeys.opened]; A756,
+/// A766), else the Find of the chat
 /// it shows, over what its panel held; but where you last
 /// acted in the panel or in Threads' lane, or it has the window, and it shows a
 /// list with a Find of its own, puts the cursor in that one, as in any other
@@ -619,15 +633,7 @@ void findHere(WidgetRef ref) {
   ref.read(keysAsksProvider).close();
   if (findInRail(ref) || FindKeys.opened()) return;
   final panel = ref.read(sidePanelProvider);
-  final within = panel.whole
-      ? ActedIn.panel
-      : panel.fillsWindow
-      ? ActedIn.lane
-      : switch (ref.read(actedInProvider)) {
-          // Threads, which shares the panel now.
-          ActedIn.lane when !panel.laneOpen => ActedIn.panel,
-          final acted => acted,
-        };
+  final within = findsWithin(ref);
   if (ref.read(panelOwnerProvider) case final ChatId chat
       when ref.read(openScreenProvider) != chat &&
           (within == ActedIn.chat ||

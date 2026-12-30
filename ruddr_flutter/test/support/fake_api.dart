@@ -1489,6 +1489,59 @@ class FakeApi implements ServerApi {
     return _streamOf('chat.find', finds.stream);
   }
 
+  /// What each of chat's subagents, its opened runs and its commands' views are
+  /// told, in the order they were asked for, by the chat and, but for the first,
+  /// the run's id: the test tells it, or fails it, on its stream (S976).
+  final subagentsWatched = <int, List<StreamController<wire.SubagentsNow>>>{};
+  final subagentWatched =
+      <(int, String), List<StreamController<wire.SubagentEvent>>>{};
+  final commandWatched =
+      <(int, String), List<StreamController<wire.CommandPrinted>>>{};
+
+  /// The pages of its subagents' runs, by the run's id and where each ends, and
+  /// each search asked for in one.
+  final subagentPages = <(String, String?), wire.ChatPage>{};
+  final subagentFinds = <String, List<StreamController<wire.ChatFound>>>{};
+
+  @override
+  Stream<wire.SubagentsNow> watchSubagents(int chatId) {
+    final told = StreamController<wire.SubagentsNow>();
+    (subagentsWatched[chatId] ??= []).add(told);
+    return _streamOf('chat.watchSubagents', told.stream);
+  }
+
+  @override
+  Stream<wire.SubagentEvent> watchSubagent(int chatId, String id) {
+    final told = StreamController<wire.SubagentEvent>();
+    (subagentWatched[(chatId, id)] ??= []).add(told);
+    return _streamOf('chat.watchSubagent', told.stream);
+  }
+
+  @override
+  Future<wire.ChatPage> subagentPage(
+    int chatId,
+    String id, {
+    String? before,
+  }) async {
+    calls.add(['subagentPage', chatId, id, before]);
+    return subagentPages[(id, before)]!;
+  }
+
+  @override
+  Stream<wire.ChatFound> findSubagent(int chatId, String id, String words) {
+    calls.add(['findSubagent', chatId, id, words]);
+    final finds = StreamController<wire.ChatFound>();
+    (subagentFinds[id] ??= []).add(finds);
+    return _streamOf('chat.findSubagent', finds.stream);
+  }
+
+  @override
+  Stream<wire.CommandPrinted> watchCommand(int chatId, String id) {
+    final told = StreamController<wire.CommandPrinted>();
+    (commandWatched[(chatId, id)] ??= []).add(told);
+    return _streamOf('chat.watchCommand', told.stream);
+  }
+
   /// Each search of every chat's messages asked for, in order: the test tells
   /// it, or fails it, on its stream (S836).
   final messagesFinds = <StreamController<wire.ChatsFound>>[];

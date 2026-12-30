@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/background_opened.dart' show RunOf;
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -11,6 +12,7 @@ import 'decisions_state.dart'
 import 'files_state.dart' show FilesOf, filesFrontProvider, filesPlaceProvider;
 import 'pages_state.dart' show agentPageProvider;
 import 'rail_state.dart' show ProjectPage;
+import 'thread_state.dart' show runsKeptProvider;
 
 // The trail (navigation.md, *One history holds where you came from*;
 // patches/c2; A520, A522): each thing that's open keeps the place it was
@@ -76,6 +78,11 @@ enum PlaceKind {
 
   /// A chat's routine, by its name.
   routine,
+
+  /// A subagent's run, and a command a chat's agent left running, by the chat and
+  /// its id ([RunOf]; A766).
+  subagent,
+  command,
 }
 
 /// A place a thing is opened from, or a thing that's open, by its name alone,
@@ -292,6 +299,21 @@ final wayBackProvider = Provider.autoDispose
           if (!same) break;
         }
       }
+      // The list of what a chat's agent runs goes with the last of it (A765).
+      if (back.from case (PlaceKind.background, final ChatId chat)) {
+        final lists = ref.watch(
+          chatsProvider.select(
+            (chats) =>
+                chats.value
+                    ?.where((each) => each.id == chat)
+                    .firstOrNull
+                    ?.background
+                    ?.isNotEmpty ??
+                false,
+          ),
+        );
+        if (!lists) return Opened(areaOf(open.holder));
+      }
       return back;
     });
 
@@ -319,6 +341,9 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
     (PlaceKind.routines, _) => PanelKind.routines.label,
     (PlaceKind.background, _) => PanelKind.background.label,
     (PlaceKind.find, _) => PanelKind.find.label,
+    // What the subagent that started the one you go back from was asked.
+    (PlaceKind.subagent, final RunOf run) =>
+      ref.read(runsKeptProvider)[run]?.thread.run?.subagent.words,
     (PlaceKind.decision, final DecisionId id) => ref.watch(
       decisionsProvider.select(
         (decisions) => decisions.value

@@ -3,6 +3,7 @@ import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 import 'package:ruddr_client/pictures.dart'
     show pictureKey, pictureKeyOf, pictureNameOf;
 
+import 'background_opened.dart' show CallRun;
 import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
@@ -583,6 +584,7 @@ final class ToolCall extends ThreadItem {
     this.noStep = false,
     this.waitsOn,
     this.waitsOnCode,
+    this.starts,
   });
 
   /// Its tool's name, as its line says it: `command` for any agent's
@@ -638,30 +640,42 @@ final class ToolCall extends ThreadItem {
   /// marks its words ([summaryCode]; S426); null from a server before it.
   final bool? waitsOnCode;
 
+  /// The subagent it started, or wrote to, whose run its line opens (A766);
+  /// null for any other call, and from a server that doesn't tell it.
+  final CallRun? starts;
+
   /// Whether it polls a command its agent left running ([noStep]): a poll
   /// is drawn only while it runs, as a record is never.
   bool get polls => noStep && running;
 
   /// It once its result has come.
-  ToolCall get ended => running
-      ? ToolCall(
-          id: id,
-          at: at,
-          wholeAt: wholeAt,
-          runId: runId,
-          runAt: runAt,
-          name: name,
-          kind: kind,
-          asCalled: asCalled,
-          summary: summary,
-          summaryCode: summaryCode,
-          files: files,
-          callId: callId,
-          noStep: noStep,
-          waitsOn: waitsOn,
-          waitsOnCode: waitsOnCode,
-        )
-      : this;
+  ToolCall get ended => answered();
+
+  /// It ended, and opens the run of the subagent it [ran], where its result says
+  /// so, with all that either says of that ([CallRun.and]): itself, when it says
+  /// it already.
+  ToolCall answered({CallRun? ran}) {
+    final now = ran == null ? starts : starts?.and(ran) ?? ran;
+    if (!running && now == starts) return this;
+    return ToolCall(
+      id: id,
+      at: at,
+      wholeAt: wholeAt,
+      runId: runId,
+      runAt: runAt,
+      name: name,
+      kind: kind,
+      asCalled: asCalled,
+      summary: summary,
+      summaryCode: summaryCode,
+      files: files,
+      callId: callId,
+      noStep: noStep,
+      waitsOn: waitsOn,
+      waitsOnCode: waitsOnCode,
+      starts: now,
+    );
+  }
 }
 
 /// Where the agent's context was compacted. The chat keeps all that came
@@ -1123,12 +1137,17 @@ final class FromAgent extends ThreadItem {
     this.name,
     this.chat,
     this.held = false,
+    this.encrypted = false,
   });
 
   /// Whether the server keeps it until its chat's agent is up, as yours is
   /// ([YourMessage.held]): it goes, and its line comes where that agent took
   /// it.
   final bool held;
+
+  /// Whether its agent's program keeps what it says encrypted, as Codex does
+  /// what it asks a subagent (A766): its [text] is empty, and its line says so.
+  final bool encrypted;
 
   /// The whole message.
   final String text;
@@ -1214,20 +1233,20 @@ final class TeamCall extends ThreadItem {
   };
 }
 
-/// What a call's result answered it with: that it ended, by coming at all,
-/// and, for a call of the agents' CLI, what refused it and where the
-/// worktree is that it made, as the result printed them.
-typedef CliAnswer = ({String? refusal, String? path});
+/// What a call's result answered it with: that it ended, by coming at all;
+/// for a call of the agents' CLI, what refused it and where the worktree is
+/// that it made, as the result printed them; and the subagent it started, or
+/// wrote to, where the result alone names it (A766).
+typedef CliAnswer = ({String? refusal, String? path, CallRun? ran});
 
 /// [item] with what its call's result answered it, if [answers] has that
-/// call, by its id: a call that ran has ended, and a team line takes what
-/// the agents' CLI said. Else [item] itself, as when it has that answer
-/// already.
+/// call, by its id: a call that ran has ended, and opens the subagent's run its
+/// answer names, and a team line takes what the agents' CLI said. Else [item]
+/// itself, as when it has that answer already.
 ThreadItem answeredBy(ThreadItem item, Map<String, CliAnswer> answers) {
   switch (item) {
-    case ToolCall(running: true, :final callId?)
-        when answers.containsKey(callId):
-      return item.ended;
+    case ToolCall(:final callId?) when answers.containsKey(callId):
+      return item.answered(ran: answers[callId]!.ran);
     case TeamCall(:final callId):
       final answer = answers[callId];
       if (answer == null) return item;
@@ -2430,6 +2449,10 @@ const _sameMoment = Duration(milliseconds: 250);
 /// comes up to there is read as K2 reads items with no lead: what was drawn
 /// from the page that says on stays as it was, whatever the stream takes
 /// from it or brings after it.
+///
+/// A subagent's run [answersMail] (A766): what it was asked is its agent's mail,
+/// which stands by itself, and no turn of it is anyone else's, so all its words
+/// are bubbles.
 List<ThreadEntry> entriesOf(
   List<ThreadItem> items, {
   bool working = false,
@@ -2441,6 +2464,7 @@ List<ThreadEntry> entriesOf(
   PageLead? lead,
   Set<String> untold = const {},
   DateTime? createdAt,
+  bool answersMail = false,
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
@@ -2454,7 +2478,7 @@ List<ThreadEntry> entriesOf(
   // they begin at the chat's start, where no turn came before.
   final before = fromStart || leadAt > 0 ? null : lead;
   // Whether the turn is yours.
-  var yours = before?.yours ?? true;
+  var yours = answersMail || (before?.yours ?? true);
   // The ids of the calls made in turns of yours, whose jobs answer you.
   final yourCalls = <String>{...?lead?.yourCalls};
   // Whether a user line now starts a turn: the agent's latest step is its
@@ -2475,7 +2499,7 @@ List<ThreadEntry> entriesOf(
   for (final (index, item) in items.indexed) {
     // From the item the lead holds from, the turns stand as it says.
     if (index == leadAt && leadAt > 0 && lead != null) {
-      yours = lead.yours;
+      yours = answersMail || lead.yours;
       turnEnded = lead.turnEnded;
     }
     final last = entries.lastOrNull;
@@ -2576,12 +2600,19 @@ List<ThreadEntry> entriesOf(
       case Notice(live: false, resume: true):
         turnEnded = false;
         entries.add(Run([item]));
+      // What a subagent was asked stands by itself: the steps it took fold under
+      // it, never over it.
+      case FromAgent() when answersMail:
+        turnEnded = false;
+        entries.add(Run([item]));
+        askedAt = entries.length;
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||
           PageLine(yours: true):
         if (turnEnded) {
           yours =
+              answersMail ||
               (createdAt != null && item.at.isBefore(createdAt)) ||
               (item is Notice && yourCalls.contains(item.callId));
         }
@@ -2600,7 +2631,7 @@ List<ThreadEntry> entriesOf(
       case RunRest(:final lead):
         addLine(item);
         if (lead != null) {
-          yours = lead.yours;
+          yours = answersMail || lead.yours;
           turnEnded = lead.turnEnded;
           yourCalls.addAll(lead.yourCalls);
         }

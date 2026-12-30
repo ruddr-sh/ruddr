@@ -766,7 +766,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// A thread draws [chat] from now on: it's none of those you left.
   void opens(ChatId chat) {
     _drawn[chat] = (_drawn[chat] ?? 0) + 1;
-    ref.read(leftKeptProvider).opened((chat: chat, thread: null));
+    ref.read(leftKeptProvider).opened((chat: chat, thread: null, run: null));
   }
 
   /// A thread that drew [chat] goes: with none left, what's kept of it is of
@@ -787,7 +787,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       ref
           .read(leftKeptProvider)
           .left(
-            (chat: chat, thread: null),
+            (chat: chat, thread: null, run: null),
             bytes: bytes,
             go: () => _forget(chat),
           );
@@ -1184,7 +1184,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _fills.removeWhere((chat, _) => !models.containsKey(chat));
     final left = ref.read(leftKeptProvider);
     for (final chat in state.keys) {
-      if (!models.containsKey(chat)) left.opened((chat: chat, thread: null));
+      if (!models.containsKey(chat)) {
+        left.opened((chat: chat, thread: null, run: null));
+      }
     }
     state = models;
     ref.read(historyHeldProvider.notifier).keepOnly(models);

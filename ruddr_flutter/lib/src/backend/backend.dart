@@ -13,7 +13,7 @@ import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
-import '../model/background_run.dart';
+import '../model/background_opened.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -258,12 +258,29 @@ abstract interface class Backend {
   Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat);
 
   /// Where chat [chat]'s subagents are now, by their ids among what it runs in
-  /// the background ([Chat.background]; A765): now, then all of them again as
-  /// one moves on, at most once a second, and again from the server's after a
-  /// drop of its connection. They're read only while this is watched, as by a
-  /// view of the chat or the list it opens. One whose agent tells none of it
-  /// isn't among them, and from a server that reads none, nothing is told.
-  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat);
+  /// the background ([Chat.background]; A765), and how the newest that ended did
+  /// ([SubagentsNow]): now, then all of them again as one starts, moves on, at
+  /// most once a second, or ends, and again from the server's after a drop of its
+  /// connection. They're read only while this is watched, as by a view of the
+  /// chat or the list it opens. From a server that reads none, nothing is told.
+  Stream<SubagentsNow> watchSubagents(ChatId chat);
+
+  /// The run of chat [chat]'s subagent [id] while it's open, as a chat's thread
+  /// (A766): what it says of itself ([SubagentRunTold]) and its newest page
+  /// ([SubagentRunPage]), then each as it moves, and both again after a dropped
+  /// connection. It opens once it ended too, for as long as its agent's program
+  /// keeps it: one that it let go, and one whose record can't be read, say so
+  /// ([SubagentRun.unreadable]), with what it was asked alone for a page, or none.
+  Stream<SubagentRunChange> watchSubagentRun(ChatId chat, String id);
+
+  /// The page of that run that ends where [before] says, as [threadPage] reads a
+  /// chat's thread's.
+  Future<ThreadPage> subagentRunPage(ChatId chat, String id, String before);
+
+  /// The command [id] that chat [chat]'s agent left running, with the end of
+  /// what it printed (A766): now, then again as that moves, and again after a
+  /// dropped connection. It opens once it ended too, as a subagent's run does.
+  Stream<CommandRun> watchCommandRun(ChatId chat, String id);
 
   /// Project [project]'s terminals of yours, every chat's of it, each
   /// listed under its team's chat (S378; terminal.md, *A chat's own
@@ -685,6 +702,10 @@ abstract interface class Backend {
   /// transcripts back. It ends as nobody listens, and as a device asks for
   /// other words.
   Stream<ChatFound> findInChat(ChatId chat, String words);
+
+  /// What the run of [chat]'s subagent [id] says of [words], told as
+  /// [findInChat] tells it of the chat (A766).
+  Stream<ChatFound> findInSubagentRun(ChatId chat, String id, String words);
 
   /// The chats where [words], as you typed them, were said, archived ones
   /// too, a thread's messages as its line's in its chat (S836;
