@@ -189,7 +189,11 @@ sealed class MarkdownHolder {
 }
 
 final class MarkdownQuote extends MarkdownHolder {
-  const MarkdownQuote(super.lines);
+  const MarkdownQuote(super.lines, {this.alert});
+
+  /// The one of GitHub's alerts it is, whose marker stands on its first line,
+  /// which no block holds (A714); null for a plain quote.
+  final AlertKind? alert;
 }
 
 /// An item of a list.
@@ -326,7 +330,7 @@ final class _Blocks {
       case 'hr':
         _all.add(MarkdownBreak(lines, within));
       case 'blockquote':
-        _held(node, MarkdownQuote(lines), within);
+        _held(node, MarkdownQuote(lines, alert: alertOf(node)), within);
       case 'ul' || 'ol':
         _list(node, lines, within);
       case _undrawnTag:

@@ -1,4 +1,5 @@
 import 'package:markdown/markdown.dart' as md;
+import 'package:ruddr_client/github_alerts.dart';
 import 'package:ruddr_client/markdown_file.dart'
     show FileLines, markdownNodesOf;
 import 'package:ruddr_client/page_kit.dart';
@@ -89,17 +90,59 @@ String? markdownBlock(
 const markdownLines = 'data-lines';
 
 /// [markdown]'s nodes as a page draws them ([markdownNodesOf]), each code
-/// block's lines apart ([_codeLines]) and each block naming its lines
-/// ([_named]), and the [lines] each block drawn stands on, at any depth, named
-/// or not, as the words of a paragraph a tight list drew bare do.
+/// block's lines apart ([_codeLines]), each alert's name over its words
+/// ([_alertNames]) and each block naming its lines ([_named]), and the [lines]
+/// each block drawn stands on, at any depth, named or not, as the words of a
+/// paragraph a tight list drew bare do.
 ({List<md.Node> nodes, Map<md.Node, FileLines> lines}) _drawn(
   String markdown,
 ) {
   final read = markdownNodesOf(markdown);
   _named(read.nodes, read.lines);
   _codeLines(read.nodes);
+  _alertNames(read.nodes);
   return read;
 }
+
+/// Each of [nodes] that is one of GitHub's alerts with a line over its words,
+/// its kind's icon and its name (A714).
+void _alertNames(List<md.Node> nodes) {
+  for (final node in nodes) {
+    if (alertOf(node) case final kind?) {
+      (node as md.Element).children!.insert(
+        0,
+        md.Element('p', [
+          md.Text(
+            '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+            'stroke-linecap="round" stroke-linejoin="round" '
+            'aria-hidden="true">${_alertIcon(kind)}</svg>${kind.label}',
+          ),
+        ])..attributes['class'] = 'alert-name',
+      );
+    }
+  }
+}
+
+/// [kind]'s icon as the app draws it (its `Glyphs`), on a square of 16.
+String _alertIcon(AlertKind kind) => switch (kind) {
+  AlertKind.note =>
+    '<circle cx="8" cy="8" r="6" stroke-width="1.2"/>'
+        '<path d="M8 7.4v3.4M8 5.1v.2" stroke-width="1.3"/>',
+  AlertKind.tip =>
+    '<path d="M5.6 10.4A4.3 4.3 0 1 1 10.4 10.4c-.6.5-.9 1.1-.9 1.8H6.5'
+        'c0-.7-.3-1.3-.9-1.8zM6.6 14h2.8" stroke-width="1.35"/>',
+  AlertKind.important =>
+    '<path d="M3 3.2h10a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H8.2L5 13.6v-2.2H3'
+        'a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1zM8 5.2v2.4M8 9.4v.1" '
+        'stroke-width="1.35"/>',
+  AlertKind.warning =>
+    '<path d="M8 2.6l5.8 10.2H2.2z" stroke-width="1.4"/>'
+        '<path d="M8 6.6v3M8 11.3v.1" stroke-width="1.5"/>',
+  AlertKind.caution =>
+    '<path d="M5.6 2.2h4.8l3.4 3.4v4.8l-3.4 3.4H5.6l-3.4-3.4V5.6z" '
+        'stroke-width="1.35"/>'
+        '<path d="M8 5v3.4M8 10.9v.1" stroke-width="1.45"/>',
+};
 
 /// Names on each of [nodes], the page's top-level blocks, its [lines] in the
 /// file ([markdownLines]), and on each list item at any depth, its own. One
@@ -198,6 +241,13 @@ ${kitTokens}html, body { margin: 0; background: var(--page); }
 .md tr:last-child > td { border-bottom: 0; }
 .md th { font-weight: 600; color: var(--ink-2); }
 .md blockquote { padding-left: 10px; box-shadow: inset 2px 0 0 var(--line-2); color: var(--ink-2); }
+.md blockquote[$alertAttribute] { --tone: var(--ink); box-shadow: inset 2px 0 0 var(--tone); }
+.md blockquote[$alertAttribute=tip] { --tone: var(--positive); }
+.md blockquote[$alertAttribute=caution] { --tone: var(--negative); }
+/* Its element is the alert's, as what a block holds. */
+.md .alert-name { display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
+                  font-weight: 600; color: var(--tone); pointer-events: none; }
+.md .alert-name svg { flex: none; width: 14px; height: 14px; }
 .md hr { margin: 20px 0; border: 0; border-top: 1px solid var(--line); }
 .md img { max-width: 100%; }
 /* A note's element is the line or block it's on: what a block holds lets a

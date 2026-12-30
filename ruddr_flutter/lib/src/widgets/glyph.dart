@@ -677,6 +677,47 @@ abstract final class Glyphs {
     PathMark('M8 6.6v3M8 11.3v.1', stroke: 1.5, cap: StrokeCap.round),
   ]);
 
+  /// `#i-info`: an i in a circle, as one of GitHub's alerts that is a note
+  /// (A714).
+  static const info = GlyphData([
+    CircleMark(8, 8, 6, stroke: 1.2),
+    PathMark('M8 7.4v3.4M8 5.1v.2', stroke: 1.3, cap: StrokeCap.round),
+  ]);
+
+  /// `#i-idea`: a bulb, as an alert that is a tip.
+  static const idea = GlyphData([
+    PathMark(
+      'M5.6 10.4A4.3 4.3 0 1 1 10.4 10.4c-.6.5-.9 1.1-.9 1.8H6.5'
+      'c0-.7-.3-1.3-.9-1.8z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M6.6 14h2.8', stroke: 1.35, cap: StrokeCap.round),
+  ]);
+
+  /// [feedback]'s bubble with [alert]'s mark in it, as an alert that is
+  /// important.
+  static const important = GlyphData([
+    PathMark(
+      'M3 3.2h10a1 1 0 0 1 1 1v6.2a1 1 0 0 1-1 1H8.2L5 13.6v-2.2H3a1 1 0 0 '
+      '1-1-1V4.2a1 1 0 0 1 1-1z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M8 5.2v2.4M8 9.4v.1', stroke: 1.35, cap: StrokeCap.round),
+  ]);
+
+  /// [alert]'s mark in a stop sign's eight sides, as an alert that is a
+  /// caution.
+  static const caution = GlyphData([
+    PathMark(
+      'M5.6 2.2h4.8l3.4 3.4v4.8l-3.4 3.4H5.6l-3.4-3.4V5.6z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M8 5v3.4M8 10.9v.1', stroke: 1.45, cap: StrokeCap.round),
+  ]);
+
   /// `#i-scan` (design page 84): a square's four corners, as Scan the code
   /// on the phone's Pair with your PC (A315).
   static const scan = GlyphData([

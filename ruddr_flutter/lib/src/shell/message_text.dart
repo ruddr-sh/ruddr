@@ -11,6 +11,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:mermaid_core/mermaid_core.dart' as mermaid;
 import 'package:mermaid_flutter/mermaid_flutter.dart'
     show FlutterTextMeasurer, ScenePainter;
+import 'package:ruddr_client/github_alerts.dart';
 import 'package:ruddr_client/message_words.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -32,6 +33,7 @@ import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'alert_head.dart';
 import 'box_lists.dart';
 import 'copy_button.dart';
 import 'found_words.dart' show foundMarked;
@@ -216,8 +218,11 @@ List<TextSpan> messageLineSpans(
 /// reads with says which lines those are. One inside a list's item or a
 /// quote, and a tag among a paragraph's words, is drawn as written, and
 /// stays.
+///
+/// The marker of each of GitHub's alerts in it is that alert's name, as it's
+/// drawn over its words (A714), its `[!NOTE]` as long as before.
 String withoutHtmlBlocks(String markdown) {
-  if (!markdown.contains('<')) return markdown;
+  if (!markdown.contains('<') && !markdown.contains('[!')) return markdown;
   final starts = <int>[];
   final lines = <md.Line>[];
   var from = 0;
@@ -229,18 +234,23 @@ String withoutHtmlBlocks(String markdown) {
   starts.add(from);
   lines.add(md.Line(markdown.substring(from)));
   final html = _HtmlBlocks();
+  final alerts = _Alerts();
   md.BlockParser(
     lines,
     md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      blockSyntaxes: [html],
+      blockSyntaxes: [html, alerts],
       encodeHtml: false,
     ),
   ).parseLines();
   final units = [...markdown.codeUnits];
   for (final (at, line) in lines.indexed) {
-    if (!html.taken.contains(line)) continue;
     final start = starts[at];
+    if (alerts.taken[line] case final kind?) {
+      final marker = start + line.content.indexOf('[');
+      units.setAll(marker, '  ${kind.label} '.codeUnits);
+    }
+    if (!html.taken.contains(line)) continue;
     units.fillRange(start, start + line.content.length, _space);
   }
   return String.fromCharCodes(units);
@@ -259,6 +269,20 @@ class _HtmlBlocks extends md.HtmlBlockSyntax {
     final lines = super.parseChildLines(parser);
     if (parser.parentSyntax == null) taken.addAll(lines);
     return lines;
+  }
+}
+
+/// GitHub's alerts as a bubble's parser reads them, noting the line of each
+/// one's marker.
+class _Alerts extends AlertSyntax {
+  final taken = Map<md.Line, AlertKind>.identity();
+
+  @override
+  md.Node parse(md.BlockParser parser) {
+    final marker = parser.current;
+    final quote = super.parse(parser);
+    if (alertOf(quote) case final kind?) taken[marker] = kind;
+    return quote;
   }
 }
 
@@ -633,7 +657,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     final sheet = _sheet(text, palette, ratio);
     // A builder builds one run of blocks at a time: a diagram's code, drawn
     // only once it can't be read, takes one of its own.
-    late final MarkdownBuilder Function() markdown;
+    late final MarkdownBuilder Function([MarkdownStyleSheet? own]) markdown;
     // A mermaid block, wherever it is, as its diagram, or as the code block
     // it is where it can't be read: with its Copy as a block of the
     // message's own, as any code block there ([_codeBlock]).
@@ -647,10 +671,10 @@ class _MessageTextState extends ConsumerState<MessageText>
             : code;
       },
     );
-    markdown = () => MarkdownBuilder(
+    markdown = ([own]) => MarkdownBuilder(
       delegate: this,
       selectable: false,
-      styleSheet: sheet,
+      styleSheet: own ?? sheet,
       // On the page, a block inside a list or a quote is as wide as what it
       // holds too.
       fitContent: onPage,
@@ -695,7 +719,13 @@ class _MessageTextState extends ConsumerState<MessageText>
     final blocks = <Widget>[];
     for (final node in _shown(_parsed, top: true)) {
       final tag = node is md.Element ? node.tag : null;
-      for (final block in builder.build([node])) {
+      final drawn = switch (alertTone(alertOf(node), palette)) {
+        final tone? => markdown(
+          sheet.copyWith(blockquoteDecoration: _quoteBar(tone)),
+        ),
+        null => builder,
+      };
+      for (final block in drawn.build([node])) {
         if (blocks.isNotEmpty) {
           blocks.add(const SizedBox(height: MessageText.blockGap));
         }
@@ -857,12 +887,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       tableCellsPadding: cell,
       tableHeadCellsPadding: cell,
       blockquotePadding: const EdgeInsets.only(left: 10),
-      blockquoteDecoration: BoxDecoration(
-        border: PixelBorder.of(
-          context,
-          left: BorderSide(color: palette.line2, width: 2),
-        ),
-      ),
+      blockquoteDecoration: _quoteBar(palette.line2),
       // Its room inside, past the line around it, with room on its right for
       // its Copy.
       codeblockPadding: const EdgeInsets.fromLTRB(9, 7, 35, 7),
@@ -880,6 +905,11 @@ class _MessageTextState extends ConsumerState<MessageText>
       ),
     );
   }
+
+  /// The bar down a quote's side.
+  BoxDecoration _quoteBar(Color color) => BoxDecoration(
+    border: PixelBorder.of(context, left: BorderSide(color: color, width: 2)),
+  );
 
   /// A list item's room before its words (`.bubble ul`'s padding).
   static const _listIndent = 18.0;
@@ -915,9 +945,10 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   /// [nodes] as the bubble shows them: a link that opens nothing as its
   /// words, an image as its words, a code span as its own element, what
-  /// names a file as its chip's (A529), and a mermaid block, at the [top] of
+  /// names a file as its chip's (A529), a mermaid block, at the [top] of
   /// the message or in a list or a quote, as its diagram's (decisions.md,
-  /// *Embeds*; A346).
+  /// *Embeds*; A346), and one of GitHub's alerts with its name over its words
+  /// (A714).
   List<md.Node> _shown(
     List<md.Node> nodes, {
     String? link,
@@ -944,6 +975,12 @@ class _MessageTextState extends ConsumerState<MessageText>
           _DiagramBlock(node, top: top),
         ],
         md.Element(tag: 'pre') => [node],
+        md.Element(:final children?) when alertOf(node) != null => [
+          _copy(node, [
+            _AlertName(alertOf(node)!),
+            ..._shown(children, link: link),
+          ]),
+        ],
         md.Element(tag: 'code') => [
           md.Element(_CodeSpan.tag, node.children)
             ..attributes.addAll({'href': ?link}),
@@ -1449,13 +1486,21 @@ class _DiagramBlock extends md.Element {
   final bool top;
 }
 
-/// A mermaid block, wherever Markdown puts it, drawn by [draw] ([_Diagram]);
-/// any other element of its tag, as a footnotes' section, as the package
-/// draws it.
+/// The line over an alert's words, its [kind]'s name (A714).
+class _AlertName extends md.Element {
+  _AlertName(this.kind) : super.empty(_DiagramMark.tag);
+
+  final AlertKind kind;
+}
+
+/// A mermaid block, wherever Markdown puts it, drawn by [draw] ([_Diagram]),
+/// and an alert's name ([AlertHead]); any other element of its tag, as a
+/// footnotes' section, as the package draws it.
 class _DiagramMark extends MarkdownElementBuilder {
   _DiagramMark(this.draw);
 
-  /// The tag of a mermaid block ([_DiagramBlock]): one the package draws as
+  /// The tag of a mermaid block ([_DiagramBlock]) and of an alert's name
+  /// ([_AlertName]): one the package draws as
   /// a block of its own already, with nothing around it, so that no builder
   /// of the app's says it draws a block. The package adds the tag of each
   /// builder that does to its one list of block tags each time it builds
@@ -1473,6 +1518,7 @@ class _DiagramMark extends MarkdownElementBuilder {
     TextStyle? parentStyle,
   ) => switch (element) {
     final _DiagramBlock block => draw(block),
+    _AlertName(:final kind) => AlertHead(kind),
     _ => null,
   };
 }
