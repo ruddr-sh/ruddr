@@ -159,7 +159,7 @@ void main() {
       expect(backend.sent, [
         (
           ChatState.search.id,
-          ' [image 1] Same screen in dark theme, for comparison.',
+          '[image 1] Same screen in dark theme, for comparison.',
         ),
       ]);
       expect(backend.sentImages, [
@@ -264,7 +264,7 @@ void main() {
 
       expect(
         [for (final (_, _, task, _, _) in backend.launched) task],
-        [' [image 1] Make the empty state match B.'],
+        ['[image 1] Make the empty state match B.'],
       );
       expect(
         [for (final (_, image) in backend.sentImages) image],
@@ -327,7 +327,7 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), 'And the same in dark theme. <1> ');
+        expect(drawnInComposer(tester), 'And the same in dark theme. <1>');
       });
 
       testWidgets(
@@ -342,10 +342,7 @@ void main() {
           await tester.pump();
 
           expect(backend.sent, [
-            (
-              ChatState.designPages.id,
-              'And the same in dark theme. [image 1] ',
-            ),
+            (ChatState.designPages.id, 'And the same in dark theme. [image 1]'),
           ]);
           expect(backend.sentImages, [
             (
@@ -423,13 +420,13 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), ' <1> <2> ');
+        expect(drawnInComposer(tester), '<1> <2>');
       });
     },
   );
 
   group(
-    "Given Search open at 14:32 with 'Compare this with B.' written in its composer, the caret after 'Compare this', and an image on the clipboard,",
+    "Given Search open at 14:32 with 'Compare this with B.' written in its composer, the caret after 'Compare this ', and an image on the clipboard,",
     () {
       testWidgets(
         'when you press Ctrl+V, '
@@ -483,7 +480,7 @@ void main() {
   );
 
   group(
-    "Given Search open at 14:32 with 'Compare this with B.' written in its composer, an image pasted after 'Compare this', and the draft saved,",
+    "Given Search open at 14:32 with 'Compare this with B.' written in its composer, an image pasted after 'Compare this ', and the draft saved,",
     () {
       /// Opens Search with its composer as the group's Given has it.
       Future<FakeBackend> openPastedAndSaved(WidgetTester tester) async {
@@ -498,14 +495,14 @@ void main() {
       }
 
       testWidgets(
-        "when another device writes Search's draft, 'Compare this with A.', "
+        "when another device writes Search's draft, 'Compare this  with A.', "
         "then the image's chip stays, numbered 1.",
         (tester) async {
           final backend = await openPastedAndSaved(tester);
 
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Compare this  with A.',
           );
           await deliver(tester);
 
@@ -514,14 +511,14 @@ void main() {
       );
 
       testWidgets(
-        "when another device writes Search's draft, 'Compare this with A.', "
+        "when another device writes Search's draft, 'Compare this  with A.', "
         "then the field draws its words, the image's marker where it stood (S748).",
         (tester) async {
           final backend = await openPastedAndSaved(tester);
 
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Compare this  with A.',
           );
           await deliver(tester);
 
@@ -568,13 +565,13 @@ void main() {
       );
 
       testWidgets(
-        "when another device writes Search's draft, 'Compare this with A.', and you click the image's ×, "
+        "when another device writes Search's draft, 'Compare this  with A.', and you click the image's ×, "
         'then no image waits there.',
         (tester) async {
           final backend = await openPastedAndSaved(tester);
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Compare this  with A.',
           );
           await deliver(tester);
 
@@ -591,20 +588,20 @@ void main() {
       );
 
       testWidgets(
-        "when another device writes Search's draft, 'Compare this with A.', you press Ctrl+Z to bring the marker back and Backspace after it, "
+        "when another device writes Search's draft, 'Compare this  with A.', you press Ctrl+Z to bring the marker back and Backspace after it, "
         'then no image waits there.',
         (tester) async {
           final backend = await openPastedAndSaved(tester);
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Compare this  with A.',
           );
           await deliver(tester);
           // Past the field's undo history's pause, which joins edits.
           await tester.pump(const Duration(seconds: 1));
 
           await pressCtrl(tester, LogicalKeyboardKey.keyZ);
-          caretAt(tester, 'Compare this '.length + 2);
+          caretAt(tester, 'Compare this '.length + 1);
           await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
           await tester.pump();
 
@@ -615,7 +612,7 @@ void main() {
   );
 
   group(
-    "Given Search open at 14:32 with 'Compare this with B.' written in its composer and an image pasted after 'Compare this',",
+    "Given Search open at 14:32 with 'Compare this with B.' written in its composer and an image pasted after 'Compare this ',",
     () {
       /// Opens Search with its composer as the group's Given has it, on a
       /// clipboard of its own, which answers the clipboard's own text once
@@ -653,7 +650,7 @@ void main() {
           caretAt(tester, 'Compare this  with B.'.length);
           await pasteWithCtrlV(tester);
 
-          expect(drawnInComposer(tester), 'Compare this  with B. <1> ');
+          expect(drawnInComposer(tester), 'Compare this  with B.<1> ');
         },
       );
 
@@ -769,9 +766,9 @@ void main() {
         at: DateTime(2026, 11, 6, 14, 32),
       );
       await writeInComposer(tester, 'Before Middle After');
-      caretAt(tester, 'Before'.length);
+      caretAt(tester, 'Before '.length);
       await pasteWithCtrlV(tester);
-      caretAt(tester, 'Before  Middle'.length + 1);
+      caretAt(tester, 'Before  Middle '.length + 1);
       await pasteWithCtrlV(tester);
       images.clipboard = null;
       selectIn(tester, 0, 'Before  Middle  After'.length + 2);
@@ -858,7 +855,7 @@ void main() {
           await tester.pump();
 
           expect(backend.sent, [
-            (ChatState.search.id, ' [image 1] Compare this with B. [image 2] '),
+            (ChatState.search.id, '[image 1]Compare this with B.[image 2]'),
           ]);
         },
       );
@@ -935,7 +932,7 @@ void main() {
 
         await pressUp(tester);
 
-        expect(drawnInComposer(tester), 'Compare <1> with <2> .');
+        expect(drawnInComposer(tester), 'Compare <1> with <2>.');
       });
 
       testWidgets('when you press Up in the empty composer, '
@@ -961,7 +958,7 @@ void main() {
 
 /// Opens Search at 14:32 with [images] as the clipboard's and the
 /// picker's, 'Compare this with B.' written in its composer, and the caret
-/// after 'Compare this'; answers its backend.
+/// after 'Compare this '; answers its backend.
 Future<FakeBackend> openWithCaret(
   WidgetTester tester,
   GivenImages images,
@@ -969,15 +966,20 @@ Future<FakeBackend> openWithCaret(
   final backend = FakeBackend(chats: ChatState.atRest);
   await openSearch(tester, backend, images, at: DateTime(2026, 11, 6, 14, 32));
   await writeInComposer(tester, 'Compare this with B.');
-  caretAt(tester, 'Compare this'.length);
+  caretAt(tester, 'Compare this '.length);
   await tester.pump();
   return backend;
 }
 
-/// Selects the open composer's characters from [start] to [end].
-void selectIn(WidgetTester tester, int start, int end) =>
-    tester.widget<EditableText>(composerField).controller.selection =
-        TextSelection(baseOffset: start, extentOffset: end);
+/// Selects the open composer's characters from [start] to [end], each chip
+/// one of them ([offsetAfter]).
+void selectIn(WidgetTester tester, int start, int end) {
+  final field = tester.widget<EditableText>(composerField).controller;
+  field.selection = TextSelection(
+    baseOffset: offsetAfter(field.text, start),
+    extentOffset: offsetAfter(field.text, end),
+  );
+}
 
 /// Presses [key] with Ctrl held in the composer that has the keys.
 Future<void> pressCtrl(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -988,7 +990,11 @@ Future<void> pressCtrl(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pump();
 }
 
-/// Puts the open composer's caret after its first [offset] characters.
-void caretAt(WidgetTester tester, int offset) =>
-    tester.widget<EditableText>(composerField).controller.selection =
-        TextSelection.collapsed(offset: offset);
+/// Puts the open composer's caret after its first [drawn] characters, each
+/// chip one of them ([offsetAfter]).
+void caretAt(WidgetTester tester, int drawn) {
+  final field = tester.widget<EditableText>(composerField).controller;
+  field.selection = TextSelection.collapsed(
+    offset: offsetAfter(field.text, drawn),
+  );
+}

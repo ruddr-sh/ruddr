@@ -645,13 +645,10 @@ class WaitingToSend extends HookConsumerWidget {
       empty(edit);
       // The chips its place keeps with its words come back as the chips
       // they are (A175, round 1).
+      ref.read(mentionMarksProvider).picked(edit.chips);
       ref
           .read(composerDraftsProvider.notifier)
-          .restore(
-            edit.draft,
-            ref.read(mentionMarksProvider).markedWith(edit.words, edit.chips),
-            images: images,
-          );
+          .restore(edit.draft, edit.words, images: images);
       again.value = false;
       editing.value = true;
     }

@@ -138,48 +138,17 @@ List<MarkedImage> placedIn(String text, List<MarkedImage> images) {
 
 /// [text], a composer's words with its images' marks, as the agent gets
 /// them, with the images that go with them in their numbers' order
-/// ([waitingIn]): each mark of [images] that [text] holds its token, a
-/// space apart from the words around it, and no mark else; a loose image
-/// goes after the words with no token. Words of spaces alone go as none,
-/// and so does an image's token without words.
+/// ([waitingIn]): each mark of [images] that [text] holds its token, where
+/// it stands and with nothing added round it (A698), and no mark else; a
+/// loose image goes after the words with no token. Words of spaces alone go
+/// as none, and so does an image's token without words.
 ({String text, List<YourImage> images}) sentForm(
   String text,
   List<MarkedImage> images,
 ) {
   final waiting = [for (final image in waitingIn(text, images)) image.image];
-  final numbers = {
-    for (final (index, image) in placedIn(text, images).indexed)
-      image.mark: index + 1,
-  };
-  final words = withoutImageMarks(text);
-  if (words.trim().isEmpty) return (text: '', images: waiting);
-  final sent = StringBuffer();
-  final told = <String>{};
-  bool spaced(String char) => char.trim().isEmpty;
-  for (var index = 0; index < text.length; index++) {
-    final unit = text.codeUnitAt(index);
-    if (!isImageMark(unit)) {
-      sent.writeCharCode(unit);
-      continue;
-    }
-    final mark = String.fromCharCode(unit);
-    final number = numbers[mark];
-    if (number == null || !told.add(mark)) continue;
-    final before = sent.toString();
-    if (before.isNotEmpty && !spaced(before[before.length - 1])) {
-      sent.write(' ');
-    }
-    sent.write(imageToken(number));
-    // A space after it, before the words that follow it on its line.
-    final after = index + 1 < text.length ? text[index + 1] : null;
-    if (after != null &&
-        !spaced(after) &&
-        !isImageMark(after.codeUnitAt(0)) &&
-        !_closing.contains(after)) {
-      sent.write(' ');
-    }
-  }
-  return (text: sent.toString(), images: waiting);
+  final blank = withoutImageMarks(text).trim().isEmpty;
+  return (text: blank ? '' : keptForm(text, images).text, images: waiting);
 }
 
 /// [text], a box's words with its images' marks, as a note keeps them
@@ -210,20 +179,17 @@ List<MarkedImage> placedIn(String text, List<MarkedImage> images) {
   return (text: kept.toString(), images: placed);
 }
 
-/// What follows a word with no space before it.
-const _closing = {'.', ',', ';', ':', '!', '?', ')', ']', '}'};
-
 /// [text], a message of yours as it went, with its images' tokens, as a
 /// composer holds it again, with [marks], one for each of its [images]: each
 /// token, in order, the mark of the image it names by its place, and the
-/// mark of each image no token names after the words.
+/// mark of each image no token names after the words, a space before each.
 String fieldForm(String text, List<String> marks) {
   var next = 0;
   final field = text.replaceAllMapped(imageTokens, (token) {
     if (next >= marks.length) return token[0]!;
     return marks[next++];
   });
-  final rest = marks.skip(next).join();
+  final rest = marks.skip(next).join(' ');
   if (rest.isEmpty) return field;
   if (field.isEmpty || field.endsWith(' ') || field.endsWith('\n')) {
     return '$field$rest';

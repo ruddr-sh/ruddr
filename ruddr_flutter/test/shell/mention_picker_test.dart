@@ -383,13 +383,14 @@ void main() {
       );
 
       testWidgets(
-        'when app-reviewer is picked after Ask and Backspace pressed once, '
-        'then its chip goes whole with the space after it, and Ask stays (A343).',
+        'when app-reviewer is picked after Ask and Backspace pressed twice, '
+        'then its chip goes whole, and Ask stays (A698).',
         (tester) async {
           await showDesignPages(tester, backend);
           await writeAndSettle(tester, 'Ask @app-r');
           await press(tester, LogicalKeyboardKey.enter);
 
+          await press(tester, LogicalKeyboardKey.backspace);
           await press(tester, LogicalKeyboardKey.backspace);
 
           expect(fieldHolds(tester), 'Ask ');

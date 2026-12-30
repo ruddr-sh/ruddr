@@ -73,7 +73,7 @@ void main() {
             (
               PhoneDecisionPage.p13.id,
               DecisionEntryKind.note,
-              'Which tab first? [image 1] ',
+              'Which tab first?[image 1] ',
             ),
           );
           expect(backend.sentImages, [(DecisionsPage.designPages.id, picked)]);
@@ -136,7 +136,7 @@ void main() {
           final (_, answer) = backend.decided.single;
           expect(
             (answer.kind, answer.options.single, answer.text),
-            (DecisionEntryKind.answer, 'A', 'As drawn. [image 1] '),
+            (DecisionEntryKind.answer, 'A', 'As drawn.[image 1] '),
           );
           expect(backend.sentImages, [(DecisionsPage.designPages.id, picked)]);
         },

@@ -21,25 +21,23 @@ import 'mentions.dart';
 /// sends. An image's mark is drawn as its numbered marker (A66), and a
 /// chip's, of [mentions], as its chip: a mention's (A85), and a skill's, a
 /// command's or a file's you picked (A175), muted where the box's agent
-/// doesn't list it ([listed]). Each chip stands as a word of its own in
-/// whatever it holds ([chipsApart]).
+/// doesn't list it ([listed]). A chip and its edges, drawn with no width,
+/// are one piece in whatever it holds ([chipsApart]).
 class ComposerText extends TextEditingController {
   ComposerText({String? text, this.mentions})
     : super.fromValue(
-        text == null
-            ? null
-            : chipsApart(TextEditingValue.empty, TextEditingValue(text: text)),
+        text == null ? null : TextEditingValue(text: chipsApartIn(text)),
       );
 
   /// The mentions whose marks it draws as their chips.
   final MentionMarks? mentions;
 
-  /// What it holds, as [next] has it, each chip a word of its own
+  /// What it holds, as [next] has it, each chip one piece with its edges
   /// ([chipsApart]): the keyboard's writes, a paste, a pick and a draft
   /// brought back alike.
   @override
   set value(TextEditingValue next) =>
-      super.value = chipsApart(value, next, pressed: pressed);
+      super.value = chipsApart(value, next, marks: mentions, pressed: pressed);
 
   /// Whether you're pressing on its field: where the caret goes meanwhile is
   /// where you put it, and no key's step.
@@ -113,7 +111,7 @@ class ComposerText extends TextEditingController {
     }
     // One span for each run of characters drawn alike, an image's marker for
     // each of its marks, numbered in their order (A66), and a mention's chip
-    // for each of its (A85).
+    // for each of its (A85), each between its edges (A698).
     final spans = <InlineSpan>[];
     var start = 0;
     var images = 0;
@@ -154,6 +152,10 @@ class ComposerText extends TextEditingController {
           ),
         );
         start = i + 1;
+      } else if (_isEdgeAt(i)) {
+        runTo(i);
+        spans.add(_edge);
+        start = i + 1;
       } else if (i > start && styles[i] != styles[start]) {
         runTo(i);
         start = i;
@@ -162,6 +164,18 @@ class ComposerText extends TextEditingController {
     runTo(text.length);
     return TextSpan(style: style, children: spans);
   }
+
+  /// A chip's edge ([chipEdge]) as it's drawn: too narrow to see.
+  static final _edge = TextSpan(
+    text: String.fromCharCode(chipEdge),
+    style: const TextStyle(fontSize: .01, letterSpacing: 0),
+  );
+
+  /// Whether what stands at [at] is a chip's edge.
+  bool _isEdgeAt(int at) =>
+      text.codeUnitAt(at) == chipEdge &&
+      (at > 0 && isChipMark(text.codeUnitAt(at - 1)) ||
+          at + 1 < text.length && isChipMark(text.codeUnitAt(at + 1)));
 
   /// The style of each character: textf's, its marks muted, and the field's
   /// own, null, where textf adds none and on a fenced code block's lines.
@@ -259,7 +273,9 @@ class ComposerText extends TextEditingController {
       } else if (char == _tilde && next == _tilde) {
         // Strikethrough, which is Markdown's.
         i += 2;
-      } else if (char == _tilde || char == _caret) {
+      } else if (char == _tilde || char == _caret || char == chipEdge) {
+        // A chip's edge is no space of yours, which would keep the marks
+        // around the chip from styling it.
         chars[i++] = _plain;
       } else if ((char == _plus || char == _equals) && next == char) {
         chars[i++] = _plain;
@@ -347,133 +363,252 @@ List<TextStyle?> composerStylesOf(
   }
 }
 
-/// Whether [unit], a UTF-16 code unit of a box's words, is a chip's mark:
-/// an image's (A66), or a mention's or a pick's (A85, A175).
-bool isChipMark(int unit) => isImageMark(unit) || isMentionMark(unit);
-
-/// [next], what a box's field is to hold after [had], each chip in it a
-/// word of its own (A343). A phone's keyboard takes what stands between
-/// the whitespace on each side of the caret for the word you type, a chip's
-/// mark with it, and offers it back, the mark drawn as a letter of its own
-/// font (L173). So, whatever makes the change:
-/// - a space stands on each side of every chip's mark, at the start and the
-///   end of the words and of a line too, put back where an edit took it;
-/// - a backspace or a delete that takes the space beside a chip, leaving
-///   it against what follows or comes before it, takes the chip with it
-///   ([chipTaken]): a chip and its spaces are one piece;
-/// - the caret never rests beside a mark: where a key or a tap puts it
-///   there, it goes on past the mark's space, to the side nearer, or, by a
-///   key, past the chip where that side is where it came from. One [pressed]
-///   there stays on that side, as a press on the end of a file's chip just
-///   dropped, the caret after it, means to write on (A541).
+/// [next], what a box's field is to hold after [had], with an edge on each
+/// side of every chip's mark ([chipEdge]), whatever makes the change: the
+/// keyboard, a pick, a paste, a drop or a draft (A698). A chip and its edges
+/// are one piece, and every space beside it is one of yours, or one its pick
+/// put there ([putIn]):
+/// - a backspace or a delete that takes an edge, or the mark, takes the chip
+///   whole, and nothing else of the words;
+/// - the caret never stands inside it, nor does a selection end there: put
+///   there, each goes to the side nearer, or, as a key steps in from one
+///   side, out on the other. One [pressed] there stays on the side it's put;
+/// - a chip never stands right against what would keep it from coming back as
+///   itself, by [marks] ([chipsSpaced]).
 TextEditingValue chipsApart(
   TextEditingValue had,
   TextEditingValue next, {
+  MentionMarks? marks,
   bool pressed = false,
 }) {
-  final spaced = _spaced(_spaceTaken(had, next));
-  return _caretAside(
-    spaced,
-    from: !pressed && next.text == had.text && had.selection.isValid
-        ? had.selection.extentOffset
-        : null,
+  if (next.text == had.text) {
+    return _besideChips(next, from: pressed ? null : had.selection);
+  }
+  final edged = _isEdged(next.text) ? next : _edged(_withoutCut(had, next));
+  return _besideChips(
+    marks == null ? edged : chipsSpaced(edged, marks, had: had),
   );
 }
 
-/// [text], a box's words, each chip in them a word of its own
-/// ([chipsApart]).
-String chipsApartIn(String text) =>
-    chipsApart(TextEditingValue.empty, TextEditingValue(text: text)).text;
+/// [value], a field's, with a space beside each chip that the words right
+/// against it would keep from coming back as itself, on that side
+/// ([MentionMarks.spacesFor]; A698). A backspace or a delete on such a space
+/// passes over it so: the space is back, and the caret, which [had] tells the
+/// one from the other by, stands on its other side.
+TextEditingValue chipsSpaced(
+  TextEditingValue value,
+  MentionMarks marks, {
+  TextEditingValue? had,
+}) {
+  final text = value.text;
+  if (!text.codeUnits.any(isMentionMark)) return value;
+  // The words with no chip's edges, and where each of their units, or its
+  // edge, starts in the field.
+  final words = StringBuffer();
+  final starts = <int>[];
+  for (var at = 0; at < text.length; at++) {
+    starts.add(at);
+    if (at + 2 < text.length &&
+        text.codeUnitAt(at) == chipEdge &&
+        isChipMark(text.codeUnitAt(at + 1))) {
+      words.write(text[at + 1]);
+      at += 2;
+    } else {
+      words.write(text[at]);
+    }
+  }
+  final spaces = {
+    for (final at in marks.spacesFor(words.toString()))
+      at < starts.length ? starts[at] : text.length,
+  };
+  if (spaces.isEmpty) return value;
+  final spaced = StringBuffer();
+  for (var at = 0; at <= text.length; at++) {
+    if (spaces.contains(at)) spaced.write(' ');
+    if (at < text.length) spaced.write(text[at]);
+  }
+  // One right where a space goes in stays before it, or goes [past] it.
+  int moved(int offset, {bool past = false}) =>
+      offset + spaces.where((at) => past ? at <= offset : at < offset).length;
+  final selection = value.selection, composing = value.composing;
+  final deletes =
+      had != null &&
+      text.length < had.text.length &&
+      selection.isCollapsed &&
+      had.selection == selection;
+  return TextEditingValue(
+    text: spaced.toString(),
+    selection: selection.isValid
+        ? selection.copyWith(
+            baseOffset: moved(selection.baseOffset, past: deletes),
+            extentOffset: moved(selection.extentOffset, past: deletes),
+          )
+        : selection,
+    composing: composing.isValid && !composing.isCollapsed
+        ? TextRange(
+            start: moved(composing.start, past: true),
+            end: moved(composing.end),
+          )
+        : TextRange.empty,
+  );
+}
+
+/// [text], words with their chips' marks and no edge of theirs, as a field
+/// holds them ([chipsApart]): each mark with edges of its own, a hair space
+/// of yours beside it staying yours.
+String chipsApartIn(String text) {
+  if (!text.codeUnits.any(isChipMark)) return text;
+  return String.fromCharCodes([
+    for (final unit in text.codeUnits)
+      if (isChipMark(unit)) ...[chipEdge, unit, chipEdge] else unit,
+  ]);
+}
+
+/// Where what comes into a box goes in [value]: in place of what you
+/// selected, or where you write, or after the words where you're not in it.
+TextRange whereYouWrite(TextEditingValue value) => value.selection.isValid
+    ? value.selection
+    : TextRange.collapsed(value.text.length);
+
+/// [value] with [came], a pick, a paste or a drop, in place of what's [at],
+/// the caret after it (A698): one space before a chip it begins with, where a
+/// letter or a digit stands right there, as an agent reads a file's name only
+/// apart from a word; and one after a chip it ends with, or yours where one
+/// follows, the caret past it. Each is a space like any of yours.
+TextEditingValue putIn(TextEditingValue value, TextRange at, String came) {
+  final before = at.textBefore(value.text);
+  final after = at.textAfter(value.text);
+  final lead =
+      came.isNotEmpty &&
+          isChipMark(came.codeUnitAt(0)) &&
+          _endsInLetterOrDigit.hasMatch(
+            before.substring(math.max(0, before.length - 2)),
+          )
+      ? ' '
+      : '';
+  final chip = came.isNotEmpty && isChipMark(came.codeUnitAt(came.length - 1));
+  final space = chip && !after.startsWith(' ') ? ' ' : '';
+  final put = '$lead${chipsApartIn(came)}';
+  return TextEditingValue(
+    text: '$before$put$space$after',
+    selection: TextSelection.collapsed(
+      offset: at.start + put.length + (chip ? 1 : 0),
+    ),
+  );
+}
 
 /// [parts], each a chip's mark or some words, as they go in a box after
-/// [before]: a space on each side of the words, as [chipsApart] puts one
-/// beside each mark, so that a link never runs into what's by it (A541).
+/// [before]: a space between each and the next, and on each side of the
+/// words, so that a link never runs into what's by it (A541).
 String wordsApart(String before, List<String> parts) {
   final out = StringBuffer();
-  var last = before;
+  var last = withoutChipEdges(before);
   for (final part in parts) {
     final words = part.length > 1 || !isChipMark(part.codeUnitAt(0));
-    if (words && last.isNotEmpty && last.trimRight() == last) out.write(' ');
+    if ((words || out.isNotEmpty) &&
+        last.isNotEmpty &&
+        last.trimRight() == last) {
+      out.write(' ');
+    }
     out.write(last = words ? '$part ' : part);
   }
   return out.toString();
 }
 
-/// [next] without the chip whose own space the edit from [had] took, the
-/// one right beside its mark, as a backspace or a delete takes one, with
-/// the space on its other side where that would be left doubled
-/// ([chipTaken]); else [next] as it is.
-TextEditingValue _spaceTaken(TextEditingValue had, TextEditingValue next) {
-  final was = had.text, now = next.text;
-  final gone = was.length - now.length;
-  if (gone <= 0) return next;
-  bool takenAt(int at) =>
-      at >= 0 &&
-      at <= now.length &&
-      was.startsWith(now.substring(0, at)) &&
-      was.endsWith(now.substring(at));
-  // Where it took them: at the caret it leaves, as a backspace and a delete
-  // leave it, or else after all the two share at their start.
-  final caret = next.selection;
-  var at = caret.isValid && caret.isCollapsed ? caret.baseOffset : -1;
-  if (!takenAt(at)) {
-    at = 0;
-    while (at < now.length && was.codeUnitAt(at) == now.codeUnitAt(at)) {
-      at++;
+/// Whether each chip's mark in [text] has its edges, and no edge stands
+/// without one: as a field's words stand, which nothing cut into.
+bool _isEdged(String text) {
+  final units = text.codeUnits;
+  for (var at = 0; at < units.length; at++) {
+    if (isChipMark(units[at])) return false;
+    if (units[at] != chipEdge) continue;
+    if (at + 2 >= units.length ||
+        !isChipMark(units[at + 1]) ||
+        units[at + 2] != chipEdge) {
+      return false;
     }
-    if (!takenAt(at)) return next;
+    at += 2;
   }
-  if (!was.substring(at, at + gone).codeUnits.every(_spacing)) return next;
-  // The space right after a chip's mark, as a backspace takes it, or right
-  // before it, as a delete does, whatever spaces stand past it.
-  if (at > 0 && isChipMark(now.codeUnitAt(at - 1))) {
-    return chipTaken(next, at - 1);
-  }
-  if (at < now.length && isChipMark(now.codeUnitAt(at))) {
-    return chipTaken(next, at);
-  }
-  return next;
+  return true;
 }
 
-/// [value] without the chip whose mark stands at [at], and without the
-/// space beside it that would be left doubled, or alone at its line's
-/// start; its caret where it was among what stays.
-TextEditingValue chipTaken(TextEditingValue value, int at) {
-  final text = value.text;
-  bool startsLine(int index) =>
-      index == 0 || text.codeUnitAt(index - 1) == _newline;
-  final spaceBefore = at > 0 && _spacing(text.codeUnitAt(at - 1));
-  final spaceAfter = at + 1 < text.length && _spacing(text.codeUnitAt(at + 1));
-  return withoutUnits(value, {
-    at,
-    if (spaceAfter && (spaceBefore || startsLine(at))) at + 1,
-    if (spaceBefore && startsLine(at - 1)) at - 1,
-  });
+/// [next] without what the edit from [had] left of each chip it cut into: a
+/// backspace or a delete that took an edge of one takes the whole of it, and
+/// where one's mark went, its edges go. Words written in an edge's place, as
+/// a keyboard's full stop, leave the chip whole.
+TextEditingValue _withoutCut(TextEditingValue had, TextEditingValue next) {
+  final was = had.text.codeUnits;
+  if (!was.contains(chipEdge)) return next;
+  final (:start, :end, :to) = _editOf(had.text, next);
+  final gone = <int>{};
+  for (final (mark, unit) in was.indexed) {
+    // Whether the edit reached the chip, its edges with it.
+    if (!isChipMark(unit) || start >= mark + 2 || end <= mark - 1) continue;
+    final goes = to == start || (mark >= start && mark < end);
+    for (final at in [mark - 1, if (goes) mark, mark + 1]) {
+      if (at < start) gone.add(at);
+      if (at >= end) gone.add(at - end + to);
+    }
+  }
+  return gone.isEmpty ? next : withoutUnits(next, gone);
 }
 
-/// [value] with a space on each side of every chip's mark where none is,
-/// its caret and its composing region where they were among its words, a
-/// caret right after a mark past the space put there.
-TextEditingValue _spaced(TextEditingValue value) {
-  final text = value.text;
-  if (!text.codeUnits.any(isChipMark)) return value;
-  final spaced = StringBuffer();
+/// The edit that makes [next] of [was]: what stood from [start] to [end]
+/// gave way to what stands from [start] to [to]. What follows the caret
+/// followed it before, as a key, a pick and a paste leave it; else it's all
+/// the two share at their ends.
+({int start, int end, int to}) _editOf(String was, TextEditingValue next) {
+  final now = next.text;
+  final caret = next.selection;
+  var after = caret.isValid && caret.isCollapsed
+      ? now.length - caret.baseOffset
+      : -1;
+  if (after < 0 || !was.endsWith(now.substring(now.length - after))) {
+    after = 0;
+    while (after < math.min(was.length, now.length) &&
+        was.codeUnitAt(was.length - after - 1) ==
+            now.codeUnitAt(now.length - after - 1)) {
+      after++;
+    }
+  }
+  final most = math.min(was.length, now.length) - after;
+  var start = 0;
+  while (start < most && was.codeUnitAt(start) == now.codeUnitAt(start)) {
+    start++;
+  }
+  return (start: start, end: was.length - after, to: now.length - after);
+}
+
+/// [value], what an edit left of a field's words, with an edge on each side of
+/// every chip's mark where it took one, its selection and its composing region
+/// where they were among its words, an end right after a mark past the edge put
+/// there.
+TextEditingValue _edged(TextEditingValue value) {
+  final units = value.text.codeUnits;
+  final edged = StringBuffer();
   final before = <int>[], after = <int>[];
-  int? last;
-  for (var i = 0; i < text.length; i++) {
-    final unit = text.codeUnitAt(i);
-    final mark = isChipMark(unit);
-    if (mark && (last == null || !_spacing(last))) {
-      spaced.write(' ');
+  // Whether the unit before is an edge that no mark before it has.
+  var free = false;
+  for (var i = 0; i < units.length; i++) {
+    final unit = units[i];
+    if (!isChipMark(unit)) {
+      edged.writeCharCode(unit);
+      free = unit == chipEdge;
+      continue;
+    }
+    if (!free) {
+      edged.writeCharCode(chipEdge);
       before.add(i);
     }
-    spaced.writeCharCode(unit);
-    last = unit;
-    if (mark && (i + 1 == text.length || !_spacing(text.codeUnitAt(i + 1)))) {
-      spaced.write(' ');
+    edged
+      ..writeCharCode(unit)
+      ..writeCharCode(chipEdge);
+    if (i + 1 < units.length && units[i + 1] == chipEdge) {
+      i++;
+    } else {
       after.add(i + 1);
-      last = _space;
     }
+    free = false;
   }
   if (before.isEmpty && after.isEmpty) return value;
   int moved(int offset) =>
@@ -482,7 +617,7 @@ TextEditingValue _spaced(TextEditingValue value) {
       after.where((at) => at <= offset).length;
   final selection = value.selection, composing = value.composing;
   return TextEditingValue(
-    text: spaced.toString(),
+    text: edged.toString(),
     selection: selection.isValid
         ? selection.copyWith(
             baseOffset: moved(selection.baseOffset),
@@ -495,39 +630,59 @@ TextEditingValue _spaced(TextEditingValue value) {
   );
 }
 
-/// [value] with its caret, where it rests beside a chip's mark, past the
-/// mark's space: on the side nearer, or past the chip where that side is
-/// where it came [from], as a key moving it a step goes on.
-TextEditingValue _caretAside(TextEditingValue value, {int? from}) {
+/// [value] with each end of its selection that stands inside a chip, between
+/// its mark and an edge, beside it: on the side nearer, or, one step in
+/// [from] a side, as a key moves it, on the other.
+TextEditingValue _besideChips(TextEditingValue value, {TextSelection? from}) {
   final selection = value.selection;
-  if (!selection.isValid || !selection.isCollapsed) return value;
+  if (!selection.isValid) return value;
   final text = value.text;
-  bool markAt(int index) =>
-      index >= 0 && index < text.length && isChipMark(text.codeUnitAt(index));
-  var at = selection.baseOffset;
-  int? way;
-  while (markAt(at - 1) || markAt(at)) {
-    final behind = markAt(at - 1);
-    final nearer = behind ? 1 : -1;
-    final going = way ??= at + nearer == from ? -nearer : nearer;
-    final to = switch ((going > 0, behind)) {
-      (true, true) => at + 1,
-      (true, false) => at + 2,
-      (false, true) => at - 2,
-      (false, false) => at - 1,
-    };
-    if (to < 0 || to > text.length) break;
-    at = to;
+  bool markAt(int at) =>
+      at >= 0 && at < text.length && isChipMark(text.codeUnitAt(at));
+  int beside(int at, int? from) {
+    final ahead = markAt(at);
+    if (!ahead && !markAt(at - 1)) return at;
+    final start = ahead ? at - 1 : at - 2;
+    if (from == at - 1) return start + 3;
+    if (from == at + 1) return start;
+    return ahead ? start : start + 3;
   }
-  return at == selection.baseOffset
-      ? value
-      : value.copyWith(
-          selection: TextSelection.collapsed(
-            offset: at,
-            affinity: selection.affinity,
-          ),
-        );
+
+  final base = beside(selection.baseOffset, from?.baseOffset);
+  final extent = beside(selection.extentOffset, from?.extentOffset);
+  if (base == selection.baseOffset && extent == selection.extentOffset) {
+    return value;
+  }
+  return value.copyWith(
+    selection: selection.copyWith(baseOffset: base, extentOffset: extent),
+  );
 }
+
+/// [value] without the chip whose mark stands at [at], as its × takes it, and
+/// without the space beside it that would be left doubled, or alone at its
+/// line's start; its caret where it was among what stays.
+TextEditingValue chipTaken(TextEditingValue value, int at) {
+  final text = value.text;
+  bool startsLine(int index) =>
+      index == 0 || text.codeUnitAt(index - 1) == _newline;
+  final start = at - 1, end = at + 2;
+  final spaceBefore = start > 0 && _spacing(text.codeUnitAt(start - 1));
+  final spaceAfter = end < text.length && _spacing(text.codeUnitAt(end));
+  return withoutUnits(value, {
+    start,
+    at,
+    at + 1,
+    if (spaceAfter && (spaceBefore || startsLine(start))) end,
+    if (spaceBefore && startsLine(start - 1)) start - 1,
+  });
+}
+
+/// [value], a field's, without the chips whose marks stand at [marks], their
+/// edges with them.
+TextEditingValue withoutChips(TextEditingValue value, Set<int> marks) =>
+    withoutUnits(value, {
+      for (final mark in marks) ...[mark - 1, mark, mark + 1],
+    });
 
 /// [value] without the characters at [indexes], its selection and its
 /// composing region where they were among those that stay.
@@ -553,8 +708,7 @@ TextEditingValue withoutUnits(TextEditingValue value, Set<int> indexes) {
   );
 }
 
-/// Whether [unit] is a space or a tab: what stands between a chip's mark
-/// and the words beside it on its line.
+/// Whether [unit] is a space or a tab.
 bool _spacing(int unit) => unit == _space || unit == _tab;
 
 const _space = 0x20, _tab = 0x09, _newline = 0x0A;

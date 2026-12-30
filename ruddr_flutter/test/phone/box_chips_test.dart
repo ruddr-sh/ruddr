@@ -22,8 +22,8 @@ import 'page_notes_test.dart' show inSheet;
 import '../shell/note_images_test.dart' show openAtEnd;
 import '../support/semantics.dart';
 
-// Every message box on the phone keeps each chip a word of its own, so that
-// its keyboard never reads one as a letter of the word you type, and a
+// Every message box on the phone keeps its keyboard from reading a chip as a
+// letter of the word you type, right against the chip too (A698), and a
 // picture's chip opens its picture while you write, the box keeping the
 // keys (A343). The keyboard reads the word around the caret, to the
 // whitespace on each side of it.
@@ -92,7 +92,7 @@ void main() {
         final value = fieldValueOf(tester, composerField);
         expect(
           (wordAtCaret(value), withCaret(value)),
-          ('.', 'that is terrible <1> .|'),
+          ('.', 'that is terrible <1>.|'),
         );
       },
     );
@@ -109,7 +109,7 @@ void main() {
         final value = fieldValueOf(tester, composerField);
         expect(
           (wordAtCaret(value), withCaret(value)),
-          ('this', 'Compare this|\n <1> '),
+          ('this', 'Compare this|\n<1> '),
         );
       },
     );
@@ -127,7 +127,7 @@ void main() {
         final value = fieldValueOf(tester, composerField);
         expect(
           (wordAtCaret(value), withCaret(value)),
-          ('this', 'Compare this| <1> '),
+          ('this', 'Compare this|<1> '),
         );
       },
     );
@@ -151,7 +151,7 @@ void main() {
 
         expect(
           withCaret(fieldValueOf(tester, composerField)),
-          'Compare this <1> |',
+          'Compare this <1>| ',
         );
       },
     );
@@ -237,7 +237,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('.', 'that is terrible <1> .|'),
+            ('.', 'that is terrible <1>.|'),
           );
         },
       );
@@ -254,7 +254,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this|\n <1> '),
+            ('this', 'Compare this|\n<1> '),
           );
         },
       );
@@ -272,7 +272,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this| <1> '),
+            ('this', 'Compare this|<1> '),
           );
         },
       );
@@ -341,7 +341,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('.', 'that is terrible <1> .|'),
+            ('.', 'that is terrible <1>.|'),
           );
         },
       );
@@ -358,7 +358,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this|\n <1> '),
+            ('this', 'Compare this|\n<1> '),
           );
         },
       );
@@ -376,7 +376,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this| <1> '),
+            ('this', 'Compare this|<1> '),
           );
         },
       );
@@ -445,7 +445,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('.', 'that is terrible <1> .|'),
+            ('.', 'that is terrible <1>.|'),
           );
         },
       );
@@ -462,7 +462,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this|\n <1> '),
+            ('this', 'Compare this|\n<1> '),
           );
         },
       );
@@ -480,7 +480,7 @@ void main() {
           final value = fieldValueOf(tester, field());
           expect(
             (wordAtCaret(value), withCaret(value)),
-            ('this', 'Compare this| <1> '),
+            ('this', 'Compare this|<1> '),
           );
         },
       );

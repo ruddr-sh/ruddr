@@ -941,6 +941,9 @@ class DraftSync {
           },
         );
     _ref.read(composerDraftsProvider.notifier).take(key, field);
+    if (field == before && draft.chips.isNotEmpty) {
+      _ref.read(boxPicksComeProvider.notifier).came(key);
+    }
     return field;
   }
 
