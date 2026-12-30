@@ -4674,10 +4674,13 @@ final class AgentService {
         ),
       );
     }
-    for (final subscription in _beforeWhole) {
+    // Taken out before any is waited for, as what lets them go on takes them
+    // out too ([_whole]; S930).
+    final beforeWhole = [..._beforeWhole];
+    _beforeWhole.clear();
+    for (final subscription in beforeWhole) {
       await subscription.cancel();
     }
-    _beforeWhole.clear();
     for (final retry in _askRetries.values) {
       retry.cancel();
     }

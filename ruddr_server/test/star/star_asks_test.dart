@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -5,6 +6,7 @@ import 'package:ruddr_server/src/star/star_asks.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/scratch_files.dart' show newScratch;
 import 'support/star_world.dart';
 
 /// When Ruddr may ask you for a star on GitHub, the star itself, and its
@@ -562,6 +564,26 @@ void main() {
             expect(world.starRequests, hasLength(read + 1));
           },
         );
+      },
+    );
+
+    test(
+      'Given a server starting its ask for a star, what it kept not read yet, '
+      'when the server stops, '
+      'then it follows nothing of yours (S930).',
+      () async {
+        final yours = StreamController<int>.broadcast();
+        addTearDown(yours.close);
+        final star = StarAsks(
+          github: null,
+          path: '${await newScratch('star-stops')}/${StarAsks.fileName}',
+          withSession: <T>(action) => action(sessionBuilder.build()),
+        );
+        final starting = star.start(yours: [yours.stream]);
+        await star.stop();
+        await starting;
+
+        expect(yours.hasListener, isFalse);
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

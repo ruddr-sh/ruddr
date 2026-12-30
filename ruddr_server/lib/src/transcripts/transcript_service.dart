@@ -468,8 +468,10 @@ final class TranscriptService {
     unawaited(_railMoves.close());
   }
 
-  /// Stops following hc and ends the live tails.
+  /// Stops following hc and ends the live tails: none is made from then on
+  /// ([follow]).
   Future<void> close() async {
+    _closed = true;
     stopReading();
     // Asked first: whatever the rest waits for, it's written.
     final kept = _keepReadings();
@@ -3307,6 +3309,7 @@ final class TranscriptService {
   var _recutting = false;
 
   var _closing = false;
+  var _closed = false;
 
   /// Whether nothing more is read, as the server stops ([stopReading]).
   bool get isStopping => _closing;
@@ -5166,11 +5169,12 @@ final class TranscriptService {
 
   /// The live tail of [chatId]'s current transcript, which moves with each
   /// new one and closes when the agent's terminal goes. Null when the chat
-  /// has no live agent. Close it when done.
+  /// has no live agent, and once this [close]d (S930). Close it when done.
   ///
   /// With [feedsNewest], the rail's (S140), its lines keep the chat's
   /// newest page while it's kept ([page]), until it closes.
   Future<ChatTail?> follow(int chatId, {bool feedsNewest = false}) async {
+    if (_closed) return null;
     final chat = chatOf(chatId);
     final terminal = _terminalOf(chatId, gateway.terminals);
     if (chat == null || terminal == null || !terminal.live) return null;

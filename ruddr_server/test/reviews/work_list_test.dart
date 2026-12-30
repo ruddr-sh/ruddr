@@ -769,5 +769,116 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a coordinator in "app" on the branch "picker", with no review, whose agent wrote there and in the worktree scratch/sled on the branch "sled", '
+      'and the app following its project\'s work, both folders watched, '
+      'and its row read again as its turn ended, scratch ignored since and lib/rail.dart written in the worktree app-rail, the end of sled\'s first watch holding,',
+      () {
+        late DecisionWorld world;
+        late HeldWatches watches;
+
+        setUp(() async {
+          watches = HeldWatches();
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            typesNotes: true,
+            watch: watches.watch,
+          );
+          final repository = await gitRepository(name: 'app');
+          await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          final sled = '$repository/scratch/sled';
+          final rail = '${Directory(repository).parent.path}/app-rail';
+          await gitIn(repository, [
+            'worktree',
+            'add',
+            '-q',
+            '-b',
+            'sled',
+            sled,
+            'main',
+          ]);
+          await gitIn(repository, [
+            'worktree',
+            'add',
+            '-q',
+            '-b',
+            'rail',
+            rail,
+            'main',
+          ]);
+          final coordinator = await world.coordinatorInRepository(repository);
+          await until(
+            () =>
+                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
+            what: 'the coordinator\'s terminal',
+          );
+          final record = await world.recordFor(coordinator, [
+            claudeWrite(
+              '$repository/lib/picker.dart',
+              cwd: repository,
+              at: DateTime.utc(2026, 11, 15, 8, 50),
+            ),
+            claudeWrite(
+              '$sled/lib/sled.dart',
+              cwd: repository,
+              at: DateTime.utc(2026, 11, 15, 8, 55),
+            ),
+          ], session: 'work-moving-as-it-stops');
+          world.chats.terminals.status(coordinator.agent.id, 'working');
+          await following(world, world.projectOf(coordinator));
+          // app's index, picker's ref and main's; sled's index, its ref and
+          // main's.
+          await until(
+            () => watches.started == 6,
+            what: 'app and sled followed',
+          );
+          watches.holdNextEnd();
+          await writeFiles(repository, {'.gitignore': 'scratch/\n'});
+          await writeFiles(rail, {'lib/rail.dart': numberedLines(2)});
+          await appendLines(record, [
+            claudeWrite(
+              '$rail/lib/rail.dart',
+              cwd: repository,
+              at: DateTime.utc(2026, 11, 15, 9, 20),
+            ),
+          ]);
+          world.chats.terminals.status(coordinator.agent.id, 'idle');
+          await until(
+            () => watches.held,
+            within: const Duration(seconds: 30),
+            what: 'the end of sled\'s first watch held',
+          );
+        });
+
+        test(
+          'when the server stops, that end let go once it stopped following app, '
+          'then it follows neither app-rail nor app once it stopped (S930).',
+          () async {
+            final stopping = world.decisions.close();
+            await until(
+              () => watches.ended == 3,
+              what: 'app followed no more',
+            );
+            watches.release();
+            await stopping;
+
+            expect(
+              (started: watches.started, ended: watches.ended),
+              (
+                started: 6,
+                ended: 6,
+              ),
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

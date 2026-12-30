@@ -87,7 +87,8 @@ final class HistoryExpiry {
 
   void _watch(_Kept kept) {
     final path = kept.path;
-    if (path == null) return;
+    // One closed as its settings were read watches nothing (S930).
+    if (path == null || _closed) return;
     final folder = Directory(File(path).parent.path);
     if (!folder.existsSync()) return;
     kept.watch = watched(folder.watch).listen(

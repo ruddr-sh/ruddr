@@ -312,14 +312,18 @@ final class ChatModels {
     for (final client in [..._clients]) {
       client._close();
     }
-    for (final subscription in _subscriptions) {
+    // Taken out before any is waited for: a history that comes to be followed
+    // meanwhile ends itself ([_expiryOf]; S930).
+    final subscriptions = [..._subscriptions];
+    _subscriptions.clear();
+    for (final subscription in subscriptions) {
       await subscription.cancel();
     }
-    _subscriptions.clear();
-    for (final follow in _expiries.values) {
+    final expiries = [..._expiries.values];
+    _expiries.clear();
+    for (final follow in expiries) {
       await (await follow.catchError((Object _) => null))?.close();
     }
-    _expiries.clear();
     await _facts.close();
   }
 
@@ -1044,6 +1048,10 @@ final class ChatModels {
     final follow = await (_expiries[chatId] ??= () async {
       try {
         final follow = await history.follow(chatId);
+        if (_closed) {
+          await follow.close();
+          return follow;
+        }
         _subscriptions.add(
           follow.moves.listen((at) => _part(chatId, _Kind.history, ++_seq, at)),
         );

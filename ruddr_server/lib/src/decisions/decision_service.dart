@@ -431,7 +431,8 @@ final class DecisionService {
   /// as a test's that notes what they're given (S172).
   final LanguageServers servers;
 
-  /// What the reviews' follows watch a folder with, an index's or a ref's
+  /// What the reviews' follows, and the mains' ([_followMains]), watch a
+  /// folder with, an index's or a ref's
   /// (S130; [RefFollow]): [Directory.watch] unless given, as by a test
   /// that holds a watch's end.
   final FolderWatch? folderWatch;
@@ -785,6 +786,7 @@ final class DecisionService {
     await _buildOnMain(_rows.values.toList());
     if (_closed) return;
     await _followMains();
+    if (_closed) return;
     unawaited(_mainReads.run(_lookAgain));
     unawaited(_readLinked());
     reviews._followAll();
@@ -795,10 +797,13 @@ final class DecisionService {
   /// data directory (S681), then ends the decisions' streams.
   Future<void> close() async {
     _closed = true;
-    for (final follow in _mains.values) {
+    // Taken out before any is waited for: a look under way ([_followMains])
+    // finds its own gone, and ends what it began (S930).
+    final mains = [..._mains.values];
+    _mains.clear();
+    for (final follow in mains) {
       await follow.stop();
     }
-    _mains.clear();
     await _ready?.cancel();
     await _handedBack?.cancel();
     for (final subscription in _linesOwed) {
@@ -813,6 +818,7 @@ final class DecisionService {
       onTimeout: () => const [],
     );
     await _mainReads.idle;
+    await _following.idle;
     await _making.idle;
     await _writes.idle;
     await _linesGiven.idle;
@@ -5132,6 +5138,7 @@ final class DecisionService {
           every: mainEvery,
           moved: () => unawaited(_mainMoved(gitDir)),
           failed: (error) => _log('could not watch $gitDir\'s main: $error'),
+          watch: folderWatch,
         );
         if (_mains[gitDir] == follow) {
           follow.ref = ref;

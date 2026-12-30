@@ -116,6 +116,7 @@ final class PlaceDrafts {
   final _going = <_Place>[];
 
   Timer? _cleaning;
+  var _closed = false;
 
   /// Reads the drafts, then looks for the pictures nothing holds, now and
   /// every [cleanEvery]. A new chat whose chat started as the server stopped
@@ -132,6 +133,8 @@ final class PlaceDrafts {
       if (row.leaving case final leaving?) await _left(at, leaving);
     }
     _read.complete();
+    // The server stopped as it read them: it cleans nothing (S930).
+    if (_closed) return;
     for (final at in [..._rows.keys]) {
       if (at.kind == DraftPlaceKind.newChat && _holds(at)) {
         _inTurn(() => _started(at, null));
@@ -143,6 +146,7 @@ final class PlaceDrafts {
   }
 
   Future<void> close() async {
+    _closed = true;
     _cleaning?.cancel();
     await _drafts.idle;
     await _changes.close();
