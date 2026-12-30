@@ -119,7 +119,8 @@ class ChatScreen extends HookConsumerWidget {
     // At one its Find found, its head is Find's alone, with no doors nor
     // state under it (A550; design page 129's `#phone-at`).
     final found = useFoundInChat(ref, chat);
-    // Its doors come after its rows, as the chat opens (A687).
+    // Its doors come after its rows and what they count ([DoorsTold]), as the
+    // chat opens (A687).
     final doorsCome = useTurn(Part.head);
     final doors = draft == null && doorsCome
         ? chatDoorsOf(ref, chat, phone: true)
@@ -358,6 +359,9 @@ class ChatScreen extends HookConsumerWidget {
           else
             const ScreenHeadRule(),
         ],
+        // What its doors count, before they come. Last, so that what's over it
+        // stays as its draft starts.
+        if (draft == null) DoorsTold(chat: chat),
       ],
     );
     // Over a keyboard that leaves little, as on a phone turned sideways, its

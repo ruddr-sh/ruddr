@@ -792,10 +792,11 @@ List<Widget> _byTopic(
   }
   return [
     for (final MapEntry(key: topic, value: rows) in topics.entries) ...[
-      GroupRow(
+      _TopicRow(
         key: ValueKey('topic $topic'),
-        label: topicLabelOf(topic),
-        info: _groupInfo(rows, now),
+        topic: topic,
+        settled: rows,
+        now: now,
         open: shown.opened.contains(topic),
         onTap: () => views.flip(topic),
       ),
@@ -812,6 +813,35 @@ List<Widget> _byTopic(
       ],
     ],
   ];
+}
+
+/// A topic's row of Settled, which holds [settled], newest first. It words when
+/// they settled as it's drawn, so that a list of hundreds of topics asks the
+/// system for the time zone for those in sight alone, not for each as it opens
+/// (A692).
+class _TopicRow extends StatelessWidget {
+  const _TopicRow({
+    super.key,
+    required this.topic,
+    required this.settled,
+    required this.now,
+    required this.open,
+    required this.onTap,
+  });
+
+  final String topic;
+  final List<Decision> settled;
+  final DateTime now;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GroupRow(
+    label: topicLabelOf(topic),
+    info: _groupInfo(settled, now),
+    open: open,
+    onTap: onTap,
+  );
 }
 
 /// How a topic's row of Settled counts [rows], newest first, and says

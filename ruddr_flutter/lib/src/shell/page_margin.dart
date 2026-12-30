@@ -1620,16 +1620,10 @@ List<Widget> _usePageEntries(
   final panel = PageShowingScope.of(context, ref);
   final row = ref.watch(agentPageProvider(page));
   final entries = note.thread;
-  final now = useTime(ref.watch(clockProvider), (now) {
-    DateTime? soonest;
-    for (final entry in entries) {
-      final next = stampLabelChanges(entry.at, now);
-      if (next != null && (soonest == null || next.isBefore(soonest))) {
-        soonest = next;
-      }
-    }
-    return soonest;
-  });
+  final now = useTime(
+    ref.watch(clockProvider),
+    (now) => stampLabelsChange([for (final entry in entries) entry.at], now),
+  );
   final chat = row?.chat;
   final agent = _agentOf(ref, chat);
   final away = ref.watch(drawnOf(chat, awayNameOf));

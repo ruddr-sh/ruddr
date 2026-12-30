@@ -254,29 +254,27 @@ DateTime? whenLabelChanges(DateTime at, DateTime now) {
 
 /// When the first of [stampLabel] of each of [ats] next changes after
 /// [now], as a thread's stamps change ([stampLabelChanges]); none once none
-/// changes again.
+/// changes again. The later a time, the sooner its label changes, so the
+/// latest of them says it for all, however many they are.
 DateTime? stampLabelsChange(Iterable<DateTime> ats, DateTime now) {
-  DateTime? soonest;
+  DateTime? latest;
   for (final at in ats) {
-    final next = stampLabelChanges(at, now);
-    if (next != null && (soonest == null || next.isBefore(soonest))) {
-      soonest = next;
-    }
+    if (latest == null || at.isAfter(latest)) latest = at;
   }
-  return soonest;
+  return latest == null ? null : stampLabelChanges(latest, now);
 }
 
 /// When [stampLabel] of [at] next changes after [now]: at midnight while it
 /// gives the time or says Yesterday, on New Year's Day when its date takes the
-/// year, and never after that.
+/// year, and never after that. The days are [now]'s own, and [at] is compared
+/// with them as an instant: its own local date is one more question to the
+/// system for the time zone, which Windows takes long to answer (A692).
 DateTime? stampLabelChanges(DateTime at, DateTime now) {
-  final day = at.toLocal();
   final today = now.toLocal();
-  final yesterday = DateTime(today.year, today.month, today.day - 1);
-  if (!DateTime(day.year, day.month, day.day).isBefore(yesterday)) {
+  if (!at.isBefore(DateTime(today.year, today.month, today.day - 1))) {
     return DateTime(today.year, today.month, today.day + 1);
   }
-  return day.year == today.year ? DateTime(today.year + 1) : null;
+  return at.isBefore(DateTime(today.year)) ? null : DateTime(today.year + 1);
 }
 
 /// When [at], a chat's archiving, was, as its row at the list's foot says

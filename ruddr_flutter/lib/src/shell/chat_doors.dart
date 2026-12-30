@@ -223,8 +223,8 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
 ];
 
 /// Has what chat [chat]'s doors count worked out as it opens, and kept while
-/// its view stands: the two that count the most, each in a turn of its own,
-/// before its head, which draws them (A687).
+/// its view stands: the two that count the most, each in its turn, before its
+/// head, which draws them (A687).
 class DoorsTold extends StatelessWidget {
   const DoorsTold({super.key, required this.chat});
 
@@ -234,9 +234,12 @@ class DoorsTold extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      for (final kind in const [PanelKind.pages, PanelKind.decisions])
+      for (final (kind, part) in const [
+        (PanelKind.pages, Part.pagesCount),
+        (PanelKind.decisions, Part.decisionsCount),
+      ])
         InTurn(
-          part: Part.doors,
+          part: part,
           height: 0,
           child: Consumer(
             builder: (context, ref, _) {

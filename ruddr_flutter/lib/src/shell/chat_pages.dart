@@ -1150,21 +1150,15 @@ class ChatPagesList extends HookConsumerWidget {
         : const <_ChatPart>[];
     // The groups opened past their first five, by their keys.
     final unfolded = useKept(folds?.pagesGroups, const <Object>{});
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final at in [
-        for (final each in listed) each.at,
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelsChange([
+        for (final each in listed) ?each.at,
         for (final each in all.artifacts) each.at,
         for (final each in all.projectArtifacts) each.at,
         for (final each in all.links) each.at,
-      ]) {
-        final next = at == null ? null : stampLabelChanges(at, now);
-        if (next != null && (soonest == null || next.isBefore(soonest))) {
-          soonest = next;
-        }
-      }
-      return soonest;
-    });
+      ], now),
+    );
     final panel = ref.read(sidePanelProvider.notifier);
     void show(LivePage site) =>
         showSite(ref, site, place: PlaceHere.of(context, ref));

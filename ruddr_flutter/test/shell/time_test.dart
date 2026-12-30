@@ -123,6 +123,102 @@ void main() {
     expect(changes, isNull);
   });
 
+  test(
+    'Given a thread a quarter hour after midnight, with messages of another year, of yesterday and of earlier this year in that order, '
+    'when it asks when its labels change, '
+    'then it is the next midnight, as the one of yesterday says alone (A692).',
+    () {
+      final now = DateTime(2026, 11, 7, 0, 15);
+      final yesterdays = DateTime(2026, 11, 6, 23, 50);
+      final sent = [
+        DateTime(2025, 12, 30, 8),
+        yesterdays,
+        DateTime(2026, 3, 2),
+      ];
+
+      final changes = stampLabelsChange(sent, now);
+
+      expect([
+        changes,
+        stampLabelChanges(yesterdays, now),
+      ], everyElement(DateTime(2026, 11, 8)));
+    },
+  );
+
+  test(
+    'Given a thread with messages of earlier this year and of another year, none since yesterday, '
+    'when it asks when its labels change, '
+    "then it is New Year's Day, as the one of this year says alone (A692).",
+    () {
+      final now = DateTime(2026, 11, 7, 0, 15);
+      final thisYears = DateTime(2026, 1, 1);
+      final sent = [thisYears, DateTime(2025, 12, 31, 23, 59)];
+
+      final changes = stampLabelsChange(sent, now);
+
+      expect([
+        changes,
+        stampLabelChanges(thisYears, now),
+      ], everyElement(DateTime(2027)));
+    },
+  );
+
+  test(
+    "Given a thread's messages of the last year's last days, on the second of January, "
+    'when it asks when its labels change, '
+    'then none does again, as none says alone (A692).',
+    () {
+      final now = DateTime(2027, 1, 2, 0, 15);
+      final sent = [DateTime(2026, 12, 29, 9), DateTime(2026, 12, 31, 23, 50)];
+
+      final changes = stampLabelsChange(sent, now);
+
+      expect([
+        changes,
+        for (final at in sent) stampLabelChanges(at, now),
+      ], everyElement(isNull));
+    },
+  );
+
+  test(
+    'Given a message from each half hour of the days around the clocks changing in São Paulo, New York and Berlin, '
+    'when each is asked for the next change of its label, a day after the clocks changed, '
+    'then its label stands until that instant and is another at it (A692).',
+    () {
+      final changed = [
+        DateTime(2018, 2, 18),
+        DateTime(2018, 11, 4),
+        DateTime(2026, 3, 8),
+        DateTime(2026, 3, 29),
+        DateTime(2026, 10, 25),
+        DateTime(2026, 11, 1),
+      ];
+
+      final sent = [
+        for (final day in changed)
+          for (var half = -96; half < 48; half++)
+            (
+              at: day.add(Duration(minutes: 30 * half)),
+              now: DateTime(day.year, day.month, day.day + 1, 0, 15),
+            ),
+      ];
+
+      final asked = [
+        for (final (:at, :now) in sent)
+          (at: at, now: now, next: stampLabelChanges(at, now)!),
+      ];
+
+      const second = Duration(seconds: 1);
+      final wrong = [
+        for (final (:at, :now, :next) in asked)
+          if (stampLabel(at, next.subtract(second)) != stampLabel(at, now) ||
+              stampLabel(at, next) == stampLabel(at, now))
+            (at: at, now: now, next: next),
+      ];
+      expect(wrong, isEmpty);
+    },
+  );
+
   test('Given an Allow? asked 30 seconds ago, '
       'when Needs you says how long it has waited, '
       'then it says now.', () {

@@ -103,16 +103,11 @@ class DecisionThread extends HookConsumerWidget {
         if (entry.kind != DecisionEntryKind.link && !identical(entry, copied))
           (index, entry),
     ];
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final (_, entry) in entries) {
-        final next = stampLabelChanges(entry.at, now);
-        if (next != null && (soonest == null || next.isBefore(soonest))) {
-          soonest = next;
-        }
-      }
-      return soonest;
-    });
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) =>
+          stampLabelsChange([for (final (_, entry) in entries) entry.at], now),
+    );
     final away = ref.watch(drawnOf(decision.chat, awayNameOf));
     // The note it came from counts once, copied or not.
     final talk = view.talk + (from != null && copied == null ? 1 : 0);
