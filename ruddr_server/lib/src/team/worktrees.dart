@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../projects/repositories.dart';
 import '../reviews/review_git.dart' show ListedWorktree, ReviewGit;
 import '../serial.dart';
 import '../starts/starts.dart';
@@ -11,8 +12,12 @@ import 'branches.dart';
 /// The worktrees members run in (SPEC §20, `ruddr worktree add`): one per
 /// branch, beside the repository the caller works in, made with git.
 final class Worktrees {
-  Worktrees({this.git = 'git', this.environment, Starts? starts})
-    : _starts = starts ?? Starts.here;
+  Worktrees({
+    this.git = 'git',
+    this.environment,
+    this.repositoryIn,
+    Starts? starts,
+  }) : _starts = starts ?? Starts.here;
 
   /// The git to run.
   final String git;
@@ -24,6 +29,16 @@ final class Worktrees {
   /// What git's environment adds to the server's, such as a test's
   /// scratch configuration.
   final Map<String, String>? environment;
+
+  /// Which repository a chat's folder is in (S845); what [git] says without
+  /// it.
+  final RepositoryIn? repositoryIn;
+
+  late final _repositories = Repositories(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
 
   /// The adds of each branch, by its repository and its name, run one at a
   /// time, so two asks for one branch make one worktree, and the second is
@@ -90,21 +105,16 @@ final class Worktrees {
         message: 'not a branch name: $branch',
       );
     }
-    final common = await _git(cwd, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-common-dir',
-    ]);
-    if (common.exitCode != 0) {
+    final asked = _repositories.saidOf;
+    final found = await (repositoryIn?.call(cwd, read: asked) ?? asked(cwd));
+    if (found == null) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: '$cwd is in no git repository',
       );
     }
     // The main repository's folder: its .git's parent.
-    final repository = Directory(
-      (common.stdout as String).trim(),
-    ).parent.path;
+    final repository = Directory(found.gitDir).parent.path;
     final listed = await _worktreeOf(repository, branch);
     if (listed != null && !listed.gone) {
       return (

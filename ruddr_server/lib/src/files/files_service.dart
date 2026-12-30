@@ -1754,7 +1754,9 @@ final class FilesService {
     final held = <String>{};
     for (final MapEntry(key: team, value: shas) in byTeam.entries) {
       final folder = await teamUnits?.folderOf(team);
-      final top = folder == null ? null : await _git.topOf(folder);
+      final top = folder == null
+          ? null
+          : (await projects.repositoryIn(folder))?.worktree;
       if (top == null) continue;
       try {
         final landed = await _git.landedOn(top);

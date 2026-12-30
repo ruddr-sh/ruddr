@@ -13,7 +13,7 @@ import '../grok/support/grok_records.dart';
 import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import '../team/support/team_support.dart' show teamRoles;
+import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import '../units/support/half_made_git.dart';
 import 'support/rename_world.dart';
 
@@ -2548,6 +2548,48 @@ void main() {
 
             expect(world.chats.agents.chat(chatId)?.cwd, journal.folder);
           },
+        );
+      },
+    );
+
+    test(
+      'Given project herdlet with a Claude chat in it, idle, and the page on "plan" that chat opened of its plan.md, '
+      'when you rename it to ruddlet, another folder with its own plan.md takes herdlet\'s place, and the chat publishes the page, '
+      'then its v2 holds ruddlet\'s file (S845).',
+      () async {
+        final world = await RenameWorld.start(
+          builder,
+          name: 'herdlet',
+          decisions: true,
+        );
+        final claude = await world.claude(
+          session: 's845-plan',
+          model: 'claude-haiku-5-5',
+          effort: 'low',
+        );
+        final plan = File('${world.folder}/plan.md');
+        await plan.writeAsString('# Ruddlet\'s\n');
+        final decisions = world.chats.decisions!;
+        await decisions.pages.open(
+          tokenOf(world.chats.core, claude.chatId),
+          file: plan.path,
+          topic: 'plan',
+        );
+
+        await world.renames.rename(world.projectId, 'ruddlet');
+        await Link(world.folder).delete();
+        await Directory(world.folder).create();
+        await File('${world.folder}/plan.md').writeAsString('# Another\n');
+        await decisions.pages.publish(
+          tokenOf(world.chats.core, claude.chatId),
+          topic: 'plan',
+        );
+
+        expect(
+          await File(
+            '${decisions.directory}/pages/${world.projectId}/plan/v2/files/plan.md',
+          ).readAsString(),
+          '# Ruddlet\'s\n',
         );
       },
     );

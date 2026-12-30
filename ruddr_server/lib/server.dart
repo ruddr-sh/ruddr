@@ -821,7 +821,7 @@ Future<Serverpod> _start(
   }
   final team = RuddrServices.team = TeamService(
     agents: agents,
-    worktrees: Worktrees(git: git),
+    worktrees: Worktrees(git: git, repositoryIn: projects.repositoryIn),
     log: (message) => stderr.writeln('team: $message'),
   );
   // Your sessions by repository, for the app's Bring in (S100): read from
@@ -859,6 +859,7 @@ Future<Serverpod> _start(
     // with git's own merge alone, whatever driver yours has (S325).
     worktrees: ReviewWorktrees(
       git: git,
+      repositoryIn: projects.repositoryIn,
       environment: thisMachine.toolEnvironment,
     ),
     // A land's commands at a low CPU weight (S155).
@@ -1869,6 +1870,8 @@ Future<Serverpod> _start(
     teamSettings: units.settings.path,
     // Files' notes on lines move with their folder (S132).
     threads: threads,
+    // So do the folders the pages' files are in (S845).
+    pages: decisions.pages,
     git: git,
     // Files' reads of the project's folder are dropped as it moves, and
     // read again there (S185).

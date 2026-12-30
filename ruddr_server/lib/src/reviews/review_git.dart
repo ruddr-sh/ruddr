@@ -1277,7 +1277,7 @@ final class ReviewGit {
     List<String> paths,
   ) async {
     if (paths.isEmpty) return const {};
-    final top = await topOf(folder);
+    final top = await _topOf(folder);
     if (top == null) return const {};
     final result = await _run(
       top,
@@ -1682,14 +1682,15 @@ final class ReviewGit {
   Future<bool> inIgnored(String top) async {
     final cut = top.lastIndexOf('/');
     if (cut <= 0) return false;
-    final around = await topOf(top.substring(0, cut));
+    final around = await _topOf(top.substring(0, cut));
     if (around == null || !top.startsWith('$around/')) return false;
     return ignores(around, top.substring(around.length + 1));
   }
 
-  /// The top of [folder]'s working tree; null for a folder in no
-  /// repository.
-  Future<String?> topOf(String folder) async {
+  /// The top of the working tree git finds around [folder], for git's own
+  /// questions of one; null for a folder in no repository. Which one a chat
+  /// works in is the projects' to say (ProjectService.repositoryIn; S845).
+  Future<String?> _topOf(String folder) async {
     final result = await _run(folder, ['rev-parse', '--show-toplevel']);
     final top = '${result.stdout}'.trim();
     return result.exitCode == 0 && top.isNotEmpty ? top : null;

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../agents/agent_service.dart';
 import '../chats/pauses.dart';
+import '../decisions/decision_service.dart' show PageService;
 import '../generated/protocol.dart';
 import '../refusals.dart';
 import '../starts/starts.dart';
@@ -65,6 +66,7 @@ final class ProjectRenames {
     FolderWork? work,
     this.teamSettings,
     this.threads,
+    this.pages,
     this.places,
     this.git = 'git',
     this.environment,
@@ -93,6 +95,9 @@ final class ProjectRenames {
   /// The chats' threads: Files' notes on lines in the folder move with it
   /// (S132); none, and none move.
   final ThreadService? threads;
+
+  /// The pages, whose files' folder moves with their project's (S845).
+  final PageService? pages;
 
   /// Where a project whose folder is gone could point; none, and none is
   /// pointed anywhere.
@@ -589,6 +594,10 @@ final class ProjectRenames {
     final notes = await threads?.moveFolder(from, to) ?? const <int>[];
     undos.add('the notes\' folders', () async {
       await threads?.moveFolder(to, from, only: notes.toSet());
+    });
+    final opened = await pages?.moveFolder(from, to) ?? const <int>[];
+    undos.add('the pages\' folders', () async {
+      await pages?.moveFolder(to, from, only: opened.toSet());
     });
     await _carryLand(project.name, name, undos);
     if (gitDir != null && movedGit != null) {

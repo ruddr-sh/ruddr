@@ -1261,6 +1261,28 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         : repository;
   }
 
+  /// The repository a chat in [folder] works in (S845), the one place that
+  /// says it: its review's, its page's root, the one its worktrees and its
+  /// team's units are made in. It's [repositoryFor]'s; and your home's still
+  /// for a folder in it with no project of its own, while your home's
+  /// project stands on it, as [projectHolding] has its chats there. None in
+  /// a folder of the chats in no project. [read] is what git says, by
+  /// [Repositories.of] unless given.
+  Future<Repository?> repositoryIn(
+    String folder, {
+    Future<Repository?> Function(String folder)? read,
+  }) async {
+    final said = await (read ?? repositories.of)(folder);
+    if (said == null) return null;
+    final own = await repositoryFor(folder, read: (_) async => said);
+    if (own != null) return own;
+    await _read.future;
+    final real = await Repositories.realPath(folder);
+    if (_inNoProject(real)) return null;
+    final holder = await _holderOf(real) ?? await _holderOf(real, homes: true);
+    return holder?.folder == said.top ? said : null;
+  }
+
   /// Whether [folder] is your home, or holds it: none without a [home].
   Future<bool> _holdsHome(String folder) async => switch (home) {
     final home? => _holds(folder, await Repositories.realPath(home)),

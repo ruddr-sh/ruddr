@@ -690,13 +690,17 @@ final class Tries {
     List<String> paths,
   ) => _saying(() async {
     final (:project, folder: home, :branch, :tries) = place;
-    final top = await _landing.topOf(folder);
-    if (top == null) throw _invalid('$folder is in no git repository');
     final worktrees = units.worktrees;
-    if (await worktrees.repositoryOf(top.top) !=
+    final top =
+        (await worktrees.treeOf(folder))?.worktree ??
+        (throw _invalid('$folder is in no git repository'));
+    // The folder from its top, ending in `/`, empty for the top itself.
+    final real = await Repositories.realPath(folder);
+    final prefix = real == top ? '' : '${real.substring(top.length + 1)}/';
+    if (await worktrees.repositoryOf(top) !=
         await worktrees.repositoryOf(home)) {
       throw _invalid(
-        '${top.top} isn\'t a folder of $project\'s repository: run its '
+        '$top isn\'t a folder of $project\'s repository: run its '
         'tests here, under its guard',
       );
     }
@@ -711,15 +715,15 @@ final class Tries {
       );
     }
     final asked = {
-      for (final path in paths) _fromTop(path, top.top, top.prefix),
+      for (final path in paths) _fromTop(path, top, prefix),
     }.toList();
     final (:tree, :untracked) = await _landing.trackedIn(
-      top.top,
-      added: await units.laidOutIn(caller, home, top.top),
+      top,
+      added: await units.laidOutIn(caller, home, top),
     );
     final files = <String>{};
     for (final path in asked) {
-      final held = await _landing.filesAt(top.top, tree, [path]);
+      final held = await _landing.filesAt(top, tree, [path]);
       if (held.isEmpty) {
         final untold = untracked.any(
           (each) => each == path || each.startsWith('$path/'),
@@ -727,29 +731,29 @@ final class Tries {
         throw _invalid(
           untold
               ? 'git doesn\'t track $path: git add -N $path takes it in'
-              : 'no $path in ${top.top}',
+              : 'no $path in $top',
         );
       }
       files.addAll(held);
     }
     final file = '.github/workflows/${tries.workflow}';
-    final workflow = await _landing.textAt(top.top, tree, file);
+    final workflow = await _landing.textAt(top, tree, file);
     if (workflow == null) {
       throw _invalid(
         'your folder has no $file, so GitHub would run nothing: '
         'bring it to $branch\'s tip',
       );
     }
-    final deal = await _dealtIn(top.top, tree, workflow, (
+    final deal = await _dealtIn(top, tree, workflow, (
       machines: tries.machines,
       paths: asked,
     ));
     return (
-      folder: top.top,
-      base: await _landing.headOf(top.top),
+      folder: top,
+      base: await _landing.headOf(top),
       tree: tree,
       untracked: untracked,
-      units: await units.testedIn(caller, home, top.top),
+      units: await units.testedIn(caller, home, top),
       paths: asked,
       machines:
           deal?.jobs.length ??

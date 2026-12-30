@@ -438,6 +438,7 @@ final class UnitWorld {
       worktrees: ReviewWorktrees(
         git: _reviewGit.git,
         environment: {...scratchGit, ..._tools, ..._reviewGit.environment},
+        repositoryIn: chats.projects?.repositoryIn,
         remakes: _remakes,
       ),
       landing: Landing(

@@ -286,7 +286,10 @@ final class PauseWorld {
     if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();
     final team = TeamService(
       agents: agents,
-      worktrees: Worktrees(environment: scratchGit),
+      worktrees: Worktrees(
+        environment: scratchGit,
+        repositoryIn: projects?.repositoryIn,
+      ),
     );
     final itsRoutines = routines?.call(team, withSession);
     final log = CompactionLog(withSession: withSession);

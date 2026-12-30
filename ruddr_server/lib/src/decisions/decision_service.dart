@@ -24,6 +24,7 @@ import '../agents/send_once.dart' show SendAttempt;
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
+import '../files/named_files.dart' show NamedFiles;
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
@@ -5191,6 +5192,17 @@ final class DecisionService {
     );
     return project?.gitDir;
   }
+
+  /// The repository a chat in [folder] works in, as the projects have it
+  /// ([ProjectService.repositoryIn]; S845), [read] what git says of it; with
+  /// no projects, what git says alone.
+  Future<Repository?> _repositoryIn(
+    String folder,
+    Future<Repository?> Function(String folder) read,
+  ) => switch (projects) {
+    final projects? => projects.repositoryIn(folder, read: read),
+    null => read(folder),
+  };
 
   /// The git directory of the repository [folder] is in, by the nearest
   /// folder above it that's there, as a chat's work finds its folders'

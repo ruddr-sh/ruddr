@@ -29,6 +29,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.chatId,
     _intqx8ga.PageKind? kind,
     required this.file,
+    this.fileRoot,
     required this.folder,
     required this.latestVersion,
     required this.openedAt,
@@ -59,6 +60,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required int chatId,
     _intqx8ga.PageKind? kind,
     required String file,
+    String? fileRoot,
     required String folder,
     required int latestVersion,
     required DateTime openedAt,
@@ -87,6 +89,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _intqx8ga.PageKind.fromJson((jsonSerialization['kind'] as String)),
       file: jsonSerialization['file'] as String,
+      fileRoot: jsonSerialization['fileRoot'] as String?,
       folder: jsonSerialization['folder'] as String,
       latestVersion: jsonSerialization['latestVersion'] as int,
       openedAt: _is.DateTimeJsonExtension.fromJson(
@@ -161,6 +164,14 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// `docs/features/threads.md`, which the server draws as a page (S93).
   /// Empty for a review (S115).
   String file;
+
+  /// The folder [file]'s path is from, as it was when its agent opened it
+  /// (S845): the top of its worktree, or its chat's folder in no repository of
+  /// its project's. It stays, whatever that folder, or a chat that takes the
+  /// page, stands in since, and moves with its project's folder alone. Null for
+  /// one from before whose chat's folder was gone as the server first read it,
+  /// and for a page with no file.
+  String? fileRoot;
 
   /// Its folder, from the data directory: `pages/<place>/<topic>`, its
   /// place as [projectId].
@@ -253,6 +264,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? chatId,
     _intqx8ga.PageKind? kind,
     String? file,
+    String? fileRoot,
     String? folder,
     int? latestVersion,
     DateTime? openedAt,
@@ -280,6 +292,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'chatId': chatId,
       'kind': kind.toJson(),
       'file': file,
+      if (fileRoot != null) 'fileRoot': fileRoot,
       'folder': folder,
       'latestVersion': latestVersion,
       'openedAt': openedAt.toJson(),
@@ -365,6 +378,7 @@ class _PageImpl extends Page {
     required int chatId,
     _intqx8ga.PageKind? kind,
     required String file,
+    String? fileRoot,
     required String folder,
     required int latestVersion,
     required DateTime openedAt,
@@ -388,6 +402,7 @@ class _PageImpl extends Page {
          chatId: chatId,
          kind: kind,
          file: file,
+         fileRoot: fileRoot,
          folder: folder,
          latestVersion: latestVersion,
          openedAt: openedAt,
@@ -417,6 +432,7 @@ class _PageImpl extends Page {
     int? chatId,
     _intqx8ga.PageKind? kind,
     String? file,
+    Object? fileRoot = _Undefined,
     String? folder,
     int? latestVersion,
     DateTime? openedAt,
@@ -441,6 +457,7 @@ class _PageImpl extends Page {
       chatId: chatId ?? this.chatId,
       kind: kind ?? this.kind,
       file: file ?? this.file,
+      fileRoot: fileRoot is String? ? fileRoot : this.fileRoot,
       folder: folder ?? this.folder,
       latestVersion: latestVersion ?? this.latestVersion,
       openedAt: openedAt ?? this.openedAt,
@@ -492,6 +509,11 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
 
   _is.ColumnValue<String, String> file(String value) => _is.ColumnValue(
     table.file,
+    value,
+  );
+
+  _is.ColumnValue<String, String> fileRoot(String? value) => _is.ColumnValue(
+    table.fileRoot,
     value,
   );
 
@@ -591,6 +613,10 @@ class PageTable extends _is.Table<int?> {
       'file',
       this,
     );
+    fileRoot = _is.ColumnString(
+      'fileRoot',
+      this,
+    );
     folder = _is.ColumnString(
       'folder',
       this,
@@ -684,6 +710,14 @@ class PageTable extends _is.Table<int?> {
   /// Empty for a review (S115).
   late final _is.ColumnString file;
 
+  /// The folder [file]'s path is from, as it was when its agent opened it
+  /// (S845): the top of its worktree, or its chat's folder in no repository of
+  /// its project's. It stays, whatever that folder, or a chat that takes the
+  /// page, stands in since, and moves with its project's folder alone. Null for
+  /// one from before whose chat's folder was gone as the server first read it,
+  /// and for a page with no file.
+  late final _is.ColumnString fileRoot;
+
   /// Its folder, from the data directory: `pages/<place>/<topic>`, its
   /// place as [projectId].
   late final _is.ColumnString folder;
@@ -755,6 +789,7 @@ class PageTable extends _is.Table<int?> {
     chatId,
     kind,
     file,
+    fileRoot,
     folder,
     latestVersion,
     openedAt,
