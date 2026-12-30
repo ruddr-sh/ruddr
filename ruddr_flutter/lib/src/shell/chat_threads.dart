@@ -2511,9 +2511,10 @@ class _CardBody extends HookConsumerWidget {
     final find = ref.watch(threadsFindProvider(chat)).trim();
     final view = _CardsView.maybeOf(context);
     final last = notes.whereType<ThreadNote>().lastOrNull;
+    final headAt = useMemoized(GlobalKey.new);
     return ThreadCardBody(
       padding: padding,
-      head: head,
+      head: KeyedSubtree(key: headAt, child: head),
       above: face.top,
       over: face.leaving,
       entries: [
@@ -2541,6 +2542,7 @@ class _CardBody extends HookConsumerWidget {
                           share,
                           message: message,
                           at: context,
+                          head: headAt.currentContext,
                           news: waits,
                         ),
                   child: drawn,

@@ -27,9 +27,13 @@ class LatestBelow extends ChangeNotifier {
   BuildContext? _at;
   BuildContext? _message;
 
-  /// Whether that message ends under the list's view with the card in sight;
-  /// whether it ended in sight since you came into the card; whether it has an
-  /// answer you haven't seen; and whether a press is taking the list there.
+  /// How far up from the list's foot what shows it reaches ([LatestOver]).
+  var _reach = 0.0;
+
+  /// Whether that message ends under the list's view with the card's head clear
+  /// of what shows this; whether it ended in sight since you came into the card;
+  /// whether it has an answer you haven't seen; and whether a press is taking
+  /// the list there.
   var _under = false;
   var _footSeen = false;
   var _news = false;
@@ -38,7 +42,8 @@ class LatestBelow extends ChangeNotifier {
   var _gone = false;
 
   /// Whether it shows: with that message under the view, once you've scrolled
-  /// up from it, or an answer you haven't seen in it.
+  /// up from it, or an answer you haven't seen in it, and never over the card's
+  /// head, whose Resolve and Open in the panel stand where it does.
   bool get shown => _under && (_footSeen || _news) && !_heading;
 
   /// Whether it wears its dot.
@@ -54,30 +59,46 @@ class LatestBelow extends ChangeNotifier {
     _under = _footSeen = _news = _heading = false;
   }
 
-  /// Card [card], which [at] draws, has its newest [message] at [share] now, as
-  /// it was last laid out, with an answer in it you haven't seen or none, [news].
+  /// Card [card], which [at] draws under its [head], has its newest [message] at
+  /// [share] now, as it was last laid out, with an answer in it you haven't seen
+  /// or none, [news].
   void stands(
     Object? card,
     ViewShare share, {
     required BuildContext at,
+    required BuildContext? head,
     required BuildContext message,
     required bool news,
   }) {
+    if (card == null || card != _card) return;
     final view = share.view;
-    if (card == null || card != _card || view == null || view.isEmpty) return;
     final was = (shown, _news);
     _at = at;
     _message = message;
     _news = news;
-    _footSeen |= share.foot;
+    _footSeen |= view != null && share.foot;
+    // An empty view shows none of its messages: the card is out of sight, or its
+    // head alone stands at the list's foot.
     _under =
+        view != null &&
+        !view.isEmpty &&
         share.child.bottom > view.bottom + footNear &&
-        switch (at.findRenderObject()) {
-          final RenderBox box when box.attached =>
-            box.localToGlobal(Offset.zero).dy < view.bottom,
-          _ => false,
-        };
+        _clearOf(head);
     if ((shown, _news) != was) notifyListeners();
+  }
+
+  /// Whether what shows this, at the list's foot, would leave the card's [head]
+  /// uncovered: with the head's foot no lower than where that reaches up to, in
+  /// sight or not.
+  bool _clearOf(BuildContext? head) {
+    if (head == null || !head.mounted) return false;
+    final view = Scrollable.maybeOf(
+      head,
+      axis: Axis.vertical,
+    )?.context.findRenderObject();
+    if (view is! RenderBox) return false;
+    final place = _placeIn(view, head);
+    return place != null && place.foot <= view.size.height - _reach;
   }
 
   /// Takes the list to the end of that card's newest message, and to the box
@@ -144,7 +165,8 @@ class LatestBelow extends ChangeNotifier {
 /// [child], a list of cards, under the chat's To the latest ([JumpButton];
 /// chat.md, *Scrolled up*), still at its foot's right as it scrolls, over its
 /// column, [column] wide at the most with [padding] around it, as that stands
-/// in the list ([SliverCentredColumn]). It shows as [latest] says.
+/// in the list ([SliverCentredColumn]). It shows as [latest] says, which it tells
+/// how far up it reaches.
 class LatestOver extends HookWidget {
   const LatestOver({
     super.key,
@@ -167,6 +189,7 @@ class LatestOver extends HookWidget {
   Widget build(BuildContext context) {
     // Built once it first shows, fading as it comes and goes from then on.
     final built = useRef(false);
+    latest._reach = JumpButton.reachOf(context, above: FollowsFoot.jumpInset);
     final column = this.column;
     final right = column == null
         ? padding.right

@@ -608,6 +608,39 @@ void main() {
   );
 
   testWidgets(
+    'Given you in Pause beside the name in the Threads panel, a 40-line answer in it read to its end, the list back at its head, '
+    "when the list is scrolled up until its head stands at the view's foot, and Open in the panel there is clicked, "
+    'then the thread shows whole in the panel (L748).',
+    (tester) async {
+      final backend = await showContextLong(tester);
+      final scroll = threadsScroll(tester);
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await settle(tester);
+      await tapThenSettle(tester, cardOf(Threaded.pause));
+      await replyIn(tester, backend, Threaded.pause, longReply.text);
+      await settle(tester);
+      await scrollToFootOf(tester, Threaded.pause);
+      await tester.ensureVisible(headOfCard(Threaded.pause));
+      await settle(tester);
+
+      scroll.jumpTo(
+        scroll.pixels +
+            tester.getRect(headRowOf(Threaded.pause)).bottom -
+            tester.getRect(threadsList).bottom,
+      );
+      await settle(tester);
+      await tapThenSettle(tester, iconNamed('Open in the panel'));
+
+      expect(
+        tester
+            .widgetList<ThreadWhole>(find.byType(ThreadWhole))
+            .map((whole) => whole.thread.id),
+        [Threaded.pause.id],
+      );
+    },
+  );
+
+  testWidgets(
     'Given you in Done until Clear all, a 40-line reply of yours and a 40-line answer in it, the list scrolled to its foot, '
     'when it is folded with Escape and each frame takes a tenth of a second, '
     "then its line stands in the list's view (L748).",

@@ -412,10 +412,6 @@ void main() {
       openChat(tester, Threaded.chat.id);
       await settle(tester);
       await goThrough(tester, PanelKind.threads);
-      // Its card is taller than the list there: its head at the list's top,
-      // clear of what stands over the list's foot.
-      await tester.ensureVisible(headOfCard(Threaded.context));
-      await settle(tester);
       await tapThenSettle(tester, headOfCard(Threaded.context));
       await tapThenSettle(tester, iconNamed('Open in the panel'));
       final screen = find.byType(ThreadWhole);
