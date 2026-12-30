@@ -604,14 +604,15 @@ class DemoBackend extends FakeBackend with DemoTerminals, DemoFinds {
   /// Takes your answer as the fake does, then its agent goes on: to the
   /// call you allowed and its reply, or to its reply saying it won't.
   @override
-  Future<void> answer(
+  Future<ApprovalEnd?> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,
   }) async {
-    await super.answer(chat, approval, allow: allow);
+    final before = await super.answer(chat, approval, allow: allow);
     final turn = (allow ? DemoScript.allowed : DemoScript.denied)[approval.id];
     if (turn != null) _take(chat, () => _stepsOf(chat, turn));
+    return before;
   }
 
   /// Ends the turn its agent is at, as the fake's Esc does: what it ran

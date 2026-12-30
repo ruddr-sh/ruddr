@@ -229,8 +229,14 @@ abstract interface class Backend {
 
   /// Answers [approval], an Allow? of [chat]'s agent: Allow or Deny. The
   /// first answer counts, from any device; the Allow? leaves the chat once the
-  /// agent took it or it expired (SPEC §10).
-  Future<void> answer(ChatId chat, Approval approval, {required bool allow});
+  /// agent took it or it expired (SPEC §10). Answers what it had come to
+  /// before this answer, which then counts for nothing; null where this one
+  /// counts.
+  Future<ApprovalEnd?> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  });
 
   /// [chat]'s agent's live terminal, watched, for the screen view (S142,
   /// S228; terminal.md): its size, then its output from hc's history and

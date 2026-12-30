@@ -63,11 +63,13 @@ Future<({Object error, StackTrace stack})?> _lostIn(
 
 /// Whether a send whose answer was lost goes again under its id (A338):
 /// only to a server that takes each id once (S491), one as new as the app
-/// ([serverAsNewProvider]), as S491 landed before the app's sender. To
+/// ([serverKeepsUpProvider]), as S491 landed before the app's sender. To
 /// another, a lost answer reads as one the server didn't take, so that nothing
-/// goes to it twice.
+/// goes to it twice. Until the server says what it runs, as on a phone that
+/// opened on the chats it kept (A619), one lost waits for that word
+/// ([_sendOnce]).
 final sendsAgainProvider = Provider<bool>(
-  (ref) => ref.watch(serverAsNewProvider),
+  (ref) => ref.watch(serverKeepsUpProvider) ?? true,
 );
 
 /// Whether the server's build, as it said last (S282), is the app's own or
@@ -128,9 +130,11 @@ Duration _pauseAfter(int pauses) => switch (pauses) {
 /// what it made: then it stops at once, a call still on its way included,
 /// whose answer no one waits for, and answers nothing. With [again], an
 /// answer lost goes again only while it says so, and else throws what lost
-/// it. A call that a dropped connection took with it ends as the gap does, and
-/// one on its way as the server is found nearer ends then ([CallCut]; A568,
-/// A638): either goes again at once. A server's
+/// it; while [told] gives what completes once the server says whether [again]
+/// holds, one lost waits for that first (A785). A call that a dropped
+/// connection took with it ends as the gap does, and one on its way as the
+/// server is found nearer ends then ([CallCut]; A568, A638): either goes again
+/// at once. A server's
 /// [Unconfirmed] goes again at once while [again] says so, as its answer says
 /// whether anything went; one again, or one that can't go again, is the
 /// refusal it carries. With a [turn], it goes each time only once those before
@@ -142,6 +146,7 @@ Future<({T made})?> _sendOnce<T>(
   Future<T> Function() call,
   Future<void> ended, {
   bool Function()? again,
+  Future<void>? Function()? told,
   SendTurn? turn,
   void Function()? waits,
 }) async {
@@ -192,6 +197,14 @@ Future<({T made})?> _sendOnce<T>(
         ),
         ended.then((_) => #ended),
       ]);
+      if (heard is ({Object error, StackTrace stack}) &&
+          (again?.call() ?? false)) {
+        if (told?.call() case final said?) {
+          waits?.call();
+          await Future.any([said, ended]);
+          if (ends) return null;
+        }
+      }
       var atOnce = false;
       switch (heard) {
         case #ended:
@@ -252,6 +265,49 @@ Future<void> askUntilAnswered(
   ended,
   again: again,
 );
+
+/// Gives [press], which the server counts once however often it goes, as an
+/// Allow, to it until it answers ([_sendOnce]), or until [ended] comes, as the
+/// window closes. One the connection lost goes again once the server is back,
+/// and so does one it can't take yet ([Refused.passes]), as while it starts and
+/// hc hasn't told it its agents: "not yet" is no answer. Any other failure
+/// throws, as going again would bring it again.
+Future<void> pressUntilAnswered(
+  Reach reach,
+  Future<void> Function() press, {
+  required Future<void> ended,
+  required void Function() waits,
+}) async {
+  final sent = await _sendOnce<({Object error, StackTrace stack})?>(
+    reach,
+    () async {
+      try {
+        await press();
+        return null;
+      } catch (error, stack) {
+        if (error is Refused && error.passes) throw _NotYet(error);
+        if (error is Refused || isUnreached(error)) rethrow;
+        return (error: error, stack: stack);
+      }
+    },
+    ended,
+    waits: waits,
+  );
+  if (sent case (made: (:final error, :final stack))) {
+    Error.throwWithStackTrace(error, stack);
+  }
+}
+
+/// The server's answer that it can't take a press yet, which goes again as
+/// one whose answer was lost does ([pressUntilAnswered]).
+final class _NotYet implements Exception {
+  const _NotYet(this.refused);
+
+  final Refused refused;
+
+  @override
+  String toString() => 'Not yet: ${refused.reason}';
+}
 
 /// Why what GitHub gets at once is back in its box as [pc]'s answer to it was
 /// lost.
@@ -460,6 +516,7 @@ Future<({T made})?> sendInTurn<T>(
   required SendTurn? turn,
   required Future<void> ended,
   required bool Function() again,
+  Future<void>? Function()? told,
   required void Function() waits,
 }) async {
   try {
@@ -468,6 +525,7 @@ Future<({T made})?> sendInTurn<T>(
       call,
       ended,
       again: again,
+      told: told,
       turn: turn,
       waits: waits,
     );

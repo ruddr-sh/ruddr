@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
-import 'package:ruddr_client/call_connections.dart' show CallConnections;
+import 'package:ruddr_client/call_connections.dart'
+    show CallConnections, CallCut;
 import 'package:ruddr_client/note_words.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
@@ -112,7 +114,7 @@ class FakeApi implements ServerApi {
     final opened = _listOpened;
     _listOpened = null;
     opened?.complete();
-    if (!tellsAgents) return _heard(stream.stream);
+    if (!tellsAgents || !isThere) return _heard(stream.stream);
     return Stream.multi((listener) {
       listener.add(
         wire.ChatListEvent(
@@ -598,6 +600,7 @@ class FakeApi implements ServerApi {
     String? sendId,
     bool stopsLoop = false,
   }) async {
+    _reaches();
     sendIds.add(sendId);
     calls.add([
       'sendToChat',
@@ -983,13 +986,46 @@ class FakeApi implements ServerApi {
   /// refusal; none while null.
   wire.AgentException? answerRefusal;
 
+  /// What each Allow?, by its id, came to before its answer from here, as you
+  /// answered it on the PC meanwhile; any other takes the answer it's given.
+  final approvalsWent = <String, wire.ApprovalAnswer>{};
+
+  /// What its word on an answer to an Allow? waits for, as for the agent's hook
+  /// to take it; nothing while null.
+  Completer<void>? holdsAnswers;
+
+  /// The answers to an Allow? that its agent got, in order, each by its id.
+  final allows = <(String, bool)>[];
+
+  /// Whether its word on the next answer to an Allow? is lost on its way, once
+  /// the agent got it, as the connection breaks.
+  var losesNextAllow = false;
+
+  /// No call gets to a server that [isThere] no more, as on a phone with no
+  /// signal.
+  void _reaches() {
+    if (!isThere) throw const SocketException('Network is unreachable');
+  }
+
   @override
   Future<wire.ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
   }) async {
+    _reaches();
     calls.add(['answer', approvalId, allow]);
     if (answerRefusal case final refusal?) throw asRefused(refusal);
+    if (holdsAnswers case final held?) await held.future;
+    if (approvalsWent[approvalId] case final went?) return went;
+    allows.add((approvalId, allow));
+    if (losesNextAllow) {
+      losesNextAllow = false;
+      approvalsWent[approvalId] = wire.ApprovalAnswer(
+        outcome: wire.ApprovalOutcome.alreadyAnswered,
+        allow: allow,
+      );
+      throw const CallCut();
+    }
     return wire.ApprovalAnswer(
       outcome: wire.ApprovalOutcome.done,
       allow: allow,
@@ -2225,6 +2261,7 @@ class FakeApi implements ServerApi {
     String? sendId,
     wire.DraftPlace? box,
   }) async {
+    _reaches();
     calls.add([
       'answer',
       decisionId,
@@ -5018,9 +5055,16 @@ class FakeApi implements ServerApi {
   /// their mark, which an app that holds them names.
   var serverChanges = wire.ServerChanges(build: '', changes: []);
 
+  /// How many of the next asks for them are lost on their way.
+  var losesChanges = 0;
+
   @override
   Future<wire.ServerChanges> changes({String? held}) async {
     calls.add(['changes', ?held]);
+    if (losesChanges > 0) {
+      losesChanges--;
+      throw const SocketException('Connection reset by peer');
+    }
     return held != null && held == serverChanges.mark
         ? serverChanges.copyWith(changes: [], asHeld: true)
         : serverChanges;
@@ -5112,7 +5156,8 @@ class FakeApi implements ServerApi {
     for (final watch in callWatches) watch.stream,
   ];
 
-  /// Whether the server answers what asks whether it's there ([answers]).
+  /// Whether the server answers what asks whether it's there ([answers]), and
+  /// a message, or an answer to a decision or an Allow?, gets to it.
   var isThere = true;
 
   /// How many times it was asked whether it's there.

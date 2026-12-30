@@ -25,9 +25,13 @@ class HeldAnswers extends FakeBackend {
   HeldAnswers({super.chats, super.threads});
 
   @override
-  Future<void> answer(ChatId chat, Approval approval, {required bool allow}) {
+  Future<ApprovalEnd?> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) {
     answered.add((approval.id, allow));
-    return Completer<void>().future;
+    return Completer<ApprovalEnd?>().future;
   }
 }
 
@@ -41,7 +45,7 @@ class RefusingAnswers extends FakeBackend {
   var tries = 0;
 
   @override
-  Future<void> answer(
+  Future<ApprovalEnd?> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,
@@ -58,7 +62,7 @@ class FailingAnswers extends FakeBackend {
   var tries = 0;
 
   @override
-  Future<void> answer(
+  Future<ApprovalEnd?> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,

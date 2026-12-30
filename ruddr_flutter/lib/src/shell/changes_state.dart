@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/baked_changes.dart' show newestVersion;
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/change.dart';
 import '../model/review.dart' show shortSha;
 import 'reopen.dart';
+import 'sent_once.dart' show askUntilAnswered;
 import 'window_place.dart';
 
 /// What the app keeps of the changes on this device: the builds it ran,
@@ -712,6 +714,7 @@ class ChangesKnown extends Notifier<KnownChanges> {
       _reached = true;
       unawaited(_ask());
     }, fireImmediately: true);
+    ref.onDispose(_endAsk);
     // Each change goes to what the launch holds, which the next root
     // starts from.
     final held = ref.read(changesHeldProvider);
@@ -724,22 +727,41 @@ class ChangesKnown extends Notifier<KnownChanges> {
   /// the server runs since.
   final _asks = KeyedReads<Symbol>();
 
-  /// Asks what the server runs, and takes it in.
+  /// What ends the ask on its way: the next one, or the window's end.
+  Completer<void>? _asking;
+
+  void _endAsk() {
+    _asking?.complete();
+    _asking = null;
+  }
+
+  /// Asks what the server runs, and takes it in. Only a server that says that
+  /// it lacks changes.list is older than it: the app's own stand alone then,
+  /// and what a later one says, as once it's installed anew, waits for the
+  /// next start. An ask lost on its way says nothing of the server, and goes
+  /// again once it's reached (A785).
   Future<void> _ask() async {
+    _endAsk();
+    final ended = _asking = Completer<void>();
     final ask = _asks.begin(#runs);
-    final ServerChanges said;
-    try {
-      final runs = await ref.read(backendProvider).serverChanges();
-      said = runs.on(defaultTargetPlatform);
-    } catch (_) {
-      // A server older than changes.list: the app's own stand alone, and
-      // what a later one says, as once it's installed anew, waits for the
-      // next start.
-      if (ref.mounted && ask.lands) await _take(state.unsaid());
-      return;
-    }
-    if (!ref.mounted || !ask.lands) return;
-    await _take(state.heard(said));
+    final backend = ref.read(backendProvider);
+    await askUntilAnswered(
+      backend.reach,
+      () async {
+        KnownChanges now;
+        try {
+          final said = await backend.serverChanges();
+          if (!ref.mounted || !ask.lands) return;
+          now = state.heard(said.on(defaultTargetPlatform));
+        } on ServerLacks {
+          if (!ref.mounted || !ask.lands) return;
+          now = state.unsaid();
+        }
+        await _take(now);
+      },
+      ended: ended.future,
+      again: () => true,
+    );
   }
 
   /// Takes [now], what the server's answer makes of these, and keeps it where

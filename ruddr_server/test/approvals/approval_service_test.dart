@@ -400,6 +400,50 @@ void main() {
       },
     );
 
+    group(
+      "Given a Claude agent whose hook's ask for git push was denied in its terminal, and whose hook asks for rm -rf build now,",
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+        late String push;
+        late String remove;
+
+        setUpAll(() async {
+          world = await ApprovalWorld.start(sessionBuilder);
+          agent = await world.launch();
+          world.block(agent.id, turn: 1, what: 'git push');
+          push = await world.ask(agent.id, what: 'git push');
+          world.terminals.status(agent.id, 'working');
+          await until(
+            () => world.pendingIds(agent.id).isEmpty,
+            what: "git push's card gone",
+          );
+          world.block(agent.id, turn: 2, what: 'rm -rf build');
+          remove = await world.ask(agent.id, what: 'rm -rf build');
+        });
+
+        group('when an Allow meant for git push comes,', () {
+          late ApprovalAnswer late;
+
+          setUpAll(() async {
+            late = await world.approvals.answer(push, allow: true);
+          });
+
+          test('then it is expired.', () {
+            expect(told(late), (ApprovalOutcome.expired, null));
+          });
+
+          test('then no hook is given a reply.', () {
+            expect(world.repliesWritten, isEmpty);
+          });
+
+          test('then rm -rf build is asked still.', () {
+            expect(world.pendingIds(agent.id), [remove]);
+          });
+        });
+      },
+    );
+
     group('Given a Claude agent hc reports blocked on its own dialog,', () {
       late ApprovalWorld world;
       late AgentView agent;

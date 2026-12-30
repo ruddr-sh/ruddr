@@ -14,10 +14,14 @@ import '../support/semantics.dart';
 class PendingAnswers extends FakeBackend {
   PendingAnswers({super.chats});
 
-  final reply = Completer<void>();
+  final reply = Completer<ApprovalEnd?>();
 
   @override
-  Future<void> answer(ChatId chat, Approval approval, {required bool allow}) {
+  Future<ApprovalEnd?> answer(
+    ChatId chat,
+    Approval approval, {
+    required bool allow,
+  }) {
     answered.add((approval.id, allow));
     return reply.future;
   }

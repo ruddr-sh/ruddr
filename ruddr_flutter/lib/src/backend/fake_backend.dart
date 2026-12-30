@@ -3834,7 +3834,7 @@ class FakeBackend implements Backend {
   /// its line saying Allowed or Denied, and an agent stopped at Claude's own
   /// dialog works again.
   @override
-  Future<void> answer(
+  Future<ApprovalEnd?> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,
@@ -3861,6 +3861,7 @@ class FakeBackend implements Backend {
             final left => left,
           },
     ];
+    return null;
   }
 
   /// Watches [chat]'s terminal as the server's backend does, once [view]
@@ -16970,7 +16971,7 @@ class FakeBackend implements Backend {
   @override
   Future<ServerChanges> serverChanges() async {
     serverAsked++;
-    final runs = serverRuns ?? (throw UnsupportedError('no changes.list'));
+    final runs = serverRuns ?? (throw const ServerLacks('changes.list'));
     if (serverChangesWait.isNotEmpty) await serverChangesWait.removeAt(0);
     return runs;
   }

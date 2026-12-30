@@ -384,8 +384,9 @@ class KeepsSends {
 
   /// Gives [send], by [call], told whether it waited before, to the server
   /// until it answers, and answers what it made (A515, A517): an answer
-  /// lost goes again by itself under its id once the server is back, after
-  /// those you sent to the same place before it ([sendInTurn]). While it
+  /// lost goes again by itself under its id once the server is back, and has
+  /// said that it takes one once ([_serverSaid]), after those you sent to the
+  /// same place before it ([sendInTurn]). While it
   /// waits, which [waits] is told, this device keeps it, as it does one a
   /// second on its way, so that an app closed on it sends it at its next
   /// start; one that [waited] so goes on. Kept, it holds the words of the
@@ -502,6 +503,7 @@ class KeepsSends {
         turn: turn,
         ended: ended,
         again: again,
+        told: _serverSaid,
         waits: waitsNow,
       );
       letGo(send.sendId);
@@ -517,6 +519,17 @@ class KeepsSends {
       soon.cancel();
       _soon.remove(soon);
     }
+  }
+
+  /// Completes once the server says what it runs, by which it takes each
+  /// send's id once or doesn't ([sendsAgainProvider]); null where it has.
+  Future<void>? _serverSaid() {
+    if (!_ref.mounted || _ref.read(serverKeepsUpProvider) != null) return null;
+    final said = Completer<void>();
+    final hears = _ref.listen(serverKeepsUpProvider, (_, keepsUp) {
+      if (keepsUp != null && !said.isCompleted) said.complete();
+    });
+    return said.future.whenComplete(hears.close);
   }
 
   /// Sends what [made] makes of them to [to] ([go]).
