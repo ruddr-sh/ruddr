@@ -42,6 +42,7 @@ import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -1253,6 +1254,16 @@ abstract interface class Backend {
   /// file's lines and code come, once it's shown ([showReviewFile]), and as
   /// each commit's lens comes, once it's asked ([showReviewCommits]).
   Stream<Review> watchReview(PageId page);
+
+  /// How review [page] comes, while [watchReview] reads it (S875): how far
+  /// its code is, and, before its files, what GitHub says of a PR, each as it
+  /// comes. What it told last comes first; one read again after it failed
+  /// keeps what came before.
+  Stream<ReviewArrival> watchReviewArrival(PageId page);
+
+  /// Whether the server tells how a review comes ([watchReviewArrival]), as
+  /// one before S875 doesn't; null until a review it sent says so.
+  bool? get tellsReviewSteps;
 
   /// Review [page]'s file at [path] is shown: its changes' lines and their
   /// commits (S224), its texts (S172) and its code (S161), which the server

@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show titleRunsOf;
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -14,6 +16,7 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/pull_request.dart' show PullRequest;
 import '../model/review_tests.dart' show ReviewTests;
 import '../model/shortcuts.dart';
 import '../model/thread.dart' show YourImage;
@@ -35,6 +38,7 @@ import '../widgets/view_swap.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
+import '../widgets/wheel_glide.dart' show GlideScrollView;
 import 'count_label.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
@@ -72,6 +76,8 @@ import 'review_threads.dart';
 import 'send_to.dart';
 import 'sent_once.dart';
 import '../phone/app_bar.dart';
+import '../phone/phone_page.dart' show PhoneRoute;
+import 'find_field.dart' show FindKeys;
 import 'kept_boxes.dart';
 import 'review_checks.dart';
 import 'review_conversation.dart';
@@ -81,10 +87,12 @@ import 'review_history.dart';
 import 'review_left.dart';
 import 'review_list.dart';
 import 'side_panel.dart' show PanelWidths, SideLine, sideWidthsProvider;
+import 'project_prs.dart' show pullRequestsKeptProvider;
 import 'side_widths.dart';
 import 'window_frame.dart' show windowFrameProvider;
 import 'review_post.dart';
 import 'review_state.dart';
+import 'review_steps.dart';
 import 'review_tests.dart';
 import 'vs_code.dart';
 import 'out_of_reach.dart' show serverReachProvider;
@@ -511,7 +519,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (_phone && !(_composing && _newOnItself)) {
       return _threadUp || _composing;
     }
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    final review = _standing;
     if (review == null) return false;
     final conversation = _shown is ReviewConversationShows;
     switch (_card) {
@@ -971,6 +979,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   var _goToOpenings = 0;
 
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
+  late final VoidCallback _leaveFinds = FindKeys.brings(_bringFind);
 
   /// Whether the first look said Seen.
   bool _sawFirst = false;
@@ -1074,6 +1083,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void initState() {
     super.initState();
     _leaveEscapes;
+    _leaveFinds;
     _leaveHold = _hold.shownIn(_cardOnScreen);
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
@@ -1756,7 +1766,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// which hold its file, keep one under lines; and one alone in the code's
   /// place leaves with any of them, what you picked taking its place.
   bool _leavesCard(ReviewShows? shows) {
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    // A pull request's before its files are in too, whose Conversation holds
+    // its threads by then.
+    final review = _standing;
     // A closed review's stands in the code's place, which shows nothing
     // else (S291).
     if (review == null || review.closed != null) return false;
@@ -2123,8 +2135,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Whether the review is a PR's, whose threads on the review itself, and
   /// Note's box, stand at Conversation's top (S258; review.md, *Note*).
-  bool get _ofPull =>
-      ref.read(reviewScopedProvider(widget.page)).value?.ofPull ?? false;
+  bool get _ofPull => _standing?.ofPull ?? false;
+
+  /// The review, or what came of it while its files are on their way.
+  Review? get _standing =>
+      ref.read(reviewScopedProvider(widget.page)).value ??
+      ref.read(reviewEarlyProvider(widget.page));
 
   /// Shows where the threads on the review itself stand: Conversation, a
   /// PR's, else the list on Threads.
@@ -2696,6 +2712,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _find(String words) =>
       ref.read(reviewFindProvider(widget.page).notifier).look(words);
 
+  /// Ctrl+F on the phone, from what the code shows, with the list and its Find
+  /// out of sight under it (A658, A660): the list comes over the code, as
+  /// Threads brings it, and Back goes back to the code where you left it. The
+  /// sheet over the code is put away, a note being written keeping its words.
+  /// Whether it brought it.
+  bool _bringFind() {
+    if (!mounted ||
+        !_phone ||
+        !OnShow.now(context) ||
+        !PhoneRoute.showsIn(context) ||
+        _standing == null ||
+        _listInPlace) {
+      return false;
+    }
+    _putSheetAway();
+    setState(
+      () => _listOverAt = ref.read(reviewPlaceProvider(widget.page)).goes,
+    );
+    return true;
+  }
+
   /// Back from the thread the phone's Find opened: to the list, as you left
   /// it, your words in it.
   void _backToFound() {
@@ -2716,6 +2753,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return setState(() => _listOverAt = place.goes);
     }
     ref.read(reviewPlaceProvider(widget.page).notifier).back();
+  }
+
+  /// The list over the code goes, the code back in front as you left it.
+  void _uncoverCode() {
+    _foundOver = null;
+    _foldOverCode();
   }
 
   /// Threads, on the phone, and ‹ Threads on a thread in the sheet: the
@@ -2885,10 +2928,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ref.read(reviewFindProvider(widget.page)).isNotEmpty) {
       return _find('');
     }
-    if (over) {
-      _foundOver = null;
-      return setState(() => _listOverAt = null);
-    }
+    if (over) return _uncoverCode();
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     if (place.shows == null &&
         ref.read(reviewScopedProvider(widget.page)).value?.scope != null) {
@@ -2901,6 +2941,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void dispose() {
     _testsReading.dispose();
     _leaveEscapes();
+    _leaveFinds();
     _leaveHold();
     _listWidth.dispose();
     _scroll.dispose();
@@ -3328,7 +3369,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _noteOnItself() {
     if (_composing && _newOnItself) return _closeComposer();
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
-    if (!ref.read(reviewScopedProvider(widget.page)).hasValue) return;
+    // A pull request's conversation takes one before its files are in.
+    if (!ref.read(reviewScopedProvider(widget.page)).hasValue && !_ofPull) {
+      return;
+    }
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
     // Its box is the review's card in place of the one open (A213).
@@ -3355,8 +3399,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   bool _canSend() =>
       _composing &&
-      (_new != null || _newOnItself) &&
-      ref.read(reviewScopedProvider(widget.page)).hasValue;
+      (_newOnItself && _ofPull ||
+          (_new != null || _newOnItself) &&
+              ref.read(reviewScopedProvider(widget.page)).hasValue);
 
   /// What a new note's card's buttons say (review.md, *Round 6*'s *A
   /// note's card*).
@@ -4916,6 +4961,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       pageViewProvider(widget.page).select(readingOf),
     );
     final review = notesRead.hasValue ? reviewRead.value : null;
+    // How it comes while its files are on their way, and what came of it so
+    // far, which stands for it meanwhile (design page 138).
+    final steps = review == null
+        ? ref.watch(reviewStepsProvider(widget.page))
+        : null;
+    final early = review == null
+        ? ref.watch(reviewEarlyProvider(widget.page))
+        : null;
+    final stands = review ?? early;
+    final pull = review == null
+        ? ref.watch(reviewPullKeptProvider(widget.page))?.pull
+        : null;
     // The review whole, whatever unit it's narrowed to (A297): the version
     // its hold compares, and the Units key's every unit.
     final team = ref.watch(reviewShownProvider(widget.page)).value;
@@ -4924,7 +4981,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.watch(pageViewProvider(widget.page));
     final placed = ref.watch(reviewScopedThreadsProvider(widget.page));
     final threads = placed.all;
-    _listLeast = _listLeastOf(review, threads);
+    _listLeast = _listLeastOf(stands, threads);
     // On the desktop, the code shows whole, docked too, its list folded
     // into its button (A156); the phone's list comes first.
     final whole = !_phone;
@@ -4949,7 +5006,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // width kept ([_besideIn]).
     ref.watch(sideWidthsProvider.select((widths) => widths.reviewList));
     final onWindow = ref.watch(windowFrameProvider) != null;
-    _shown = place.shows;
+    // What the code's place shows before its files are in: a pull request's
+    // conversation, or its checks.
+    final showsNow = early == null
+        ? place.shows
+        : ref.watch(
+            reviewPlaceProvider(
+              widget.page,
+            ).select((place) => _earlyShowsOf(early, place, whole: whole)),
+          );
+    _shown = showsNow;
     _placeNew(review);
     _showItsThread(threads, moves: place.goes != _wentFor);
     _threadsCame(review, threads);
@@ -5039,7 +5105,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final lensWait = review == null ? null : _lensWaitOf(review, shows);
     // History stays as its commits open in it, and a lens on its way picked
     // while the last was keeps its place ([_lensPlaceOf]).
-    final lensPlace = _lensPlaceOf(shows, lensWait);
+    final lensPlace = _lensPlaceOf(showsNow, lensWait);
     final codeKey = ValueKey<Object>(
       shows is ReviewHistoryShows ? ReviewHistoryShows : lensPlace,
     );
@@ -5255,6 +5321,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final toSend = ref.watch(pageNotesToSendProvider(widget.page));
     // How it closed, docked, where its head isn't said (S291).
     final closedDocked = expanded ? null : review?.closed;
+    // Reads it again, once its reading failed.
+    final readAgain = ref
+        .read(reviewStepsProvider(widget.page).notifier)
+        .readAgain;
+    // Try again under the step that failed; none for a refusal that trying
+    // again can't change.
+    final stepAgain = switch (steps?.error) {
+      final error? => againAfter(error, readAgain),
+      null => null,
+    };
     // The bar as the room has the list, which it's built in. A commit held
     // while a card is open (review/p5 D; A213), in any of its folders, the
     // head says it waits, docked before its lenses: the bar hears it
@@ -5292,7 +5368,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onBack: widget.onBack,
           backTip: widget.backTip,
           listShown: _listShown,
-          onShownList: review == null ? null : _toggleShownList,
+          onShownList: stands == null ? null : _toggleShownList,
           onTitle: null,
           toSend: toSend,
           title: review == null ? null : reviewTitleRunsOf(review),
@@ -5385,10 +5461,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ),
           _ => null,
         },
-        review: review,
+        review: stands,
+        author: pull?.author,
         now: ref.read(clockProvider).now(),
         onSince: places.showSince,
-        shows: shows,
+        shows: showsNow,
         sections: counted,
         marked: marked,
         language: _language,
@@ -5621,7 +5698,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                             child: KeyedSubtree(
                               key: codeKey,
                               // History lists the commits in the code's place.
-                              child: switch ((shows, review)) {
+                              child: switch ((showsNow, stands)) {
                                 // A closed review's thread, its lines as
                                 // kept, in place of the code it keeps no
                                 // more (S291).
@@ -5639,11 +5716,43 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                   ),
                                 // A PR's Conversation in the code's place
                                 // (S258).
-                                (ReviewConversationShows(), final review?) =>
-                                  _conversationOf(review, threads, agent),
+                                (ReviewConversationShows(), final stands?) =>
+                                  _conversationOf(
+                                    stands,
+                                    threads,
+                                    agent,
+                                    comes: review == null,
+                                    noted: notesRead.hasValue,
+                                    stopped: steps?.broke ?? false,
+                                    // The list in one line, where it's folded
+                                    // away (design page 138's `#narrow`).
+                                    over: _listShown
+                                        ? null
+                                        : ReviewOverTalk(
+                                            steps: steps,
+                                            review: stands,
+                                            onAgain: stepAgain,
+                                            onOpen: _toggleShownList,
+                                          ),
+                                  ),
                                 // A PR's checks in the code's place (A488).
                                 (ReviewChecksShows(), final review?) =>
                                   ReviewChecksView(review: review),
+                                // Left on a file or a lens, its files not in:
+                                // its steps where its code will stand, with
+                                // no list beside it for them.
+                                (null, _)
+                                    when steps != null &&
+                                        steps.shows &&
+                                        !_listShown =>
+                                  GlideScrollView(
+                                    padding: const EdgeInsets.all(28),
+                                    child: ReviewSteps(
+                                      steps: steps,
+                                      where: ReviewStepsIn.card,
+                                      onAgain: stepAgain,
+                                    ),
+                                  ),
                                 // The review's Tests in the code's place
                                 // (A364).
                                 (ReviewTestsShows(), final review?) => _testsOf(
@@ -5694,14 +5803,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _ => (builtCode = (width, codeOf(width))).$2,
     };
 
-    final list = review == null
+    final list = stands == null
         ? const SizedBox.shrink()
         : ReviewList(
-            review: review,
+            review: stands,
+            steps: steps == null
+                ? null
+                : ReviewSteps(
+                    steps: steps,
+                    where: _phone ? ReviewStepsIn.phone : ReviewStepsIn.list,
+                    onAgain: stepAgain,
+                  ),
+            checksKept: pull,
             // Its every unit, while it's narrowed to one (A297).
             team: team,
             onUnscope: places.unscope,
-            shows: shows,
+            shows: showsNow,
             onKey: places.pick,
             // What a row opens shows, its list folding beside a chat.
             onFile: (path) {
@@ -5741,7 +5858,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // review's first thread stands chosen, in the code's place,
             // until you choose another (S291).
             openNote:
-                _threadOpen ?? (review.closed == null ? null : placed.first),
+                _threadOpen ?? (stands.closed == null ? null : placed.first),
             onThread: (note) {
               // On the phone, in the sheet, the code going to its lines,
               // where it has any (A103).
@@ -5769,33 +5886,33 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // review.md, *Note*).
             // The phone's bar has no room for them, as the desktop's has.
             notesHead: _phone && page != null
-                ? ReviewNotesHead(page: page, ofPull: review.ofPull)
+                ? ReviewNotesHead(page: page, ofPull: stands.ofPull)
                 : null,
             noThreads: _phone
                 ? 'Long-press a line of its code to pin a note to it.'
                 : null,
             newNoteFocus: _focus,
-            newNote: !review.ofPull && _composing && _newOnItself
+            newNote: !stands.ofPull && _composing && _newOnItself
                 ? _newOnItselfInList(agent)
                 : null,
             yourMarks: _yourMarks,
             // A closed PR's Conversation stays on GitHub, a click away
             // (review/p7 A).
-            onConversation: review.closed != null
-                ? () => _openOnGitHub(review)
+            onConversation: stands.closed != null
+                ? () => _openOnGitHub(stands)
                 : () {
                     places.showConversation();
                     _foldBesideChat();
                   },
             // A PR's checks under it, in the code's place (A488).
-            onChecks: !review.ofPull || review.closed != null
+            onChecks: !stands.ofPull || stands.closed != null
                 ? null
                 : () {
                     places.showChecks();
                     _foldBesideChat();
                   },
             // Tests, above the keys, in the code's place (A364).
-            onTests: review.closed != null
+            onTests: review == null || review.closed != null
                 ? null
                 : () {
                     places.showTests();
@@ -5803,12 +5920,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   },
             // Post review, or a closed review's Reopen, stands over the
             // phone's list's foot.
-            footRoom: _phone && (review.ofPull || review.closed != null)
+            footRoom: _phone && (stands.ofPull || stands.closed != null)
                 ? _phoneFootRoom
                 : 0,
           );
     _picked =
-        shows != null ||
+        showsNow != null ||
         threadAlone != null ||
         (review?.closed != null && _threadOpen != null);
     // Laid out once the room is known ([_besideIn]), so that the list
@@ -5897,25 +6014,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // chat's agent's face once it has been on its way a while, or why it
     // couldn't be read, either read; it fades in as the face goes
     // (loading.md).
-    final wait = review == null
+    final wait = stands == null
         ? waitOf(
             reviewRead.hasValue ? notesRead : reviewRead,
             reading: 'Reading the review',
             failed: "Couldn't read the review",
-            again: reviewRead.hasValue
-                ? () => readPageViewAgain(ref, widget.page)
-                : () => ref.invalidate(reviewProvider(widget.page)),
+            again: readAgain,
           )
         : null;
+    // Its steps stood, until its server told none: the one line at once.
+    final waitsAtOnce = steps?.gaveWay ?? false;
     if (_phone) {
       return _phoneView(
         wait: wait,
+        waitsAtOnce: waitsAtOnce,
         lensWait: lensWait,
         ofChat: ofChat,
         page: page,
         review: review,
+        stands: stands,
+        noted: notesRead.hasValue,
+        stopped: steps?.broke ?? false,
         reviewThreads: threads,
-        shows: shows,
+        shows: showsNow,
         sections: counted,
         codeKey: codeKey,
         front: standing.at?.id,
@@ -5968,6 +6089,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                               child: WaitsFor(
                                 placed: true,
                                 wait: wait,
+                                atOnce: waitsAtOnce,
                                 chat: ofChat,
                                 builder: (_) => body,
                               ),
@@ -5977,6 +6099,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       ],
                     );
                   },
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: ReviewStepsSaid(page: widget.page),
                 ),
                 // Go to, over the window (A155's answer 1).
                 if (review != null)
@@ -6018,10 +6145,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// new note on lines.
   Widget _phoneView({
     required ViewWait? wait,
+    required bool waitsAtOnce,
     required ViewWait? lensWait,
     required ChatId? ofChat,
     required AgentPage? page,
     required Review? review,
+    required Review? stands,
+    required bool noted,
+    required bool stopped,
     required List<ReviewThread> reviewThreads,
     required ReviewShows? shows,
     required List<ReviewSection> sections,
@@ -6069,15 +6200,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         noting: _composing && _newOnItself,
         onNoting: page?.dropped ?? false ? null : _noteOnItself,
         // What stands over its list, a file or a lens, is a step of its own
-        // over it, as a file is over its tree: ← goes back to the list, the
-        // sheet over it put away, as the system's Back does once it has
-        // (A521).
+        // over it, as a file is over its tree: ← goes back to the list, or
+        // from the list over it back to it, the sheet over it put away, as the
+        // system's Back does once it has (A521).
         stays: shows != null,
         onBack: shows == null
             ? null
             : () {
                 _putSheetAway();
-                _upFromCode();
+                over ? _uncoverCode() : _upFromCode();
               },
         onTitle: null,
         title: review == null ? null : reviewTitleRunsOf(review),
@@ -6095,19 +6226,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // `#ph-checks`): their name over how they stand and the commit they're
     // of, ← back to the review's list, the bar crossing into it as the list
     // does into them.
-    final onChecks = shows is ReviewChecksShows && review != null;
+    final onChecks = shows is ReviewChecksShows && stands != null;
     final bar = AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
-      child: onChecks
+      child: onChecks && !over
           ? PhoneAppBar(
               key: const ValueKey('checks'),
               onBack: ref.read(reviewPlaceProvider(widget.page).notifier).back,
               stays: true,
               title: PhoneBarTitle(
                 title: 'Checks',
-                detail: switch (review.checks) {
+                detail: switch (stands.checks) {
                   final checks? => checksUnderOf(checks),
                   null => null,
                 },
@@ -6152,13 +6283,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
 
     // Your open threads' lines, ringed, a tap opening their thread.
-    final noted = _standingLines();
+    final lined = _standingLines();
     final code = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _CodeHead(
           tests: _testsHeadOf(shows),
-          review: review,
+          review: stands,
           now: ref.read(clockProvider).now(),
           onSince: ref
               .read(reviewPlaceProvider(widget.page).notifier)
@@ -6183,7 +6314,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               crossFading(
                 KeyedSubtree(
                   key: codeKey,
-                  child: switch ((shows, review)) {
+                  child: switch ((shows, stands)) {
                     // History lists the commits in the code's place.
                     (ReviewHistoryShows(:final commit), final review?) =>
                       _historyOf(
@@ -6193,8 +6324,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         agent: agent,
                       ),
                     // A PR's Conversation in the code's place (S258).
-                    (ReviewConversationShows(), final review?) =>
-                      _conversationOf(review, reviewThreads, agent),
+                    (ReviewConversationShows(), final stands?) =>
+                      _conversationOf(
+                        stands,
+                        reviewThreads,
+                        agent,
+                        comes: review == null,
+                        noted: noted,
+                        stopped: stopped,
+                      ),
                     // The review's Tests in the code's place (A364).
                     (ReviewTestsShows(), final review?) => _testsOf(review),
                     // Its lens on its way (S224), as on the desktop.
@@ -6231,7 +6369,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                               ? null
                               : brightOf(review, shows),
                           written: _writtenOf(review),
-                          notes: noted,
+                          notes: lined,
                           taken: _composing && _newPlaced ? _new : null,
                           sheetTop: _sheetTop,
                           replyOn: switch (widget.shows) {
@@ -6315,13 +6453,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       PageList() || PageQuestionShows() => null,
     };
     // Find first (A658), over what the list holds.
-    final found = review == null
+    final found = stands == null
         ? list
         : ReviewListFind(
             page: widget.page,
             list: list,
             onPick: _goTo,
-            footRoom: review.ofPull || review.closed != null
+            footRoom: stands.ofPull || stands.closed != null
                 ? _phoneFootRoom
                 : 0,
           );
@@ -6330,7 +6468,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // A PR's Post review over its foot (round 2's `pfoot`), Ask an agent
       // beside it while none holds it (A472), or a closed review's Reopen in
       // its place (S334).
-      child: review != null && (review.ofPull || review.closed != null)
+      child: stands != null && (stands.ofPull || stands.closed != null)
           ? Stack(
               fit: StackFit.expand,
               children: [
@@ -6339,7 +6477,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   left: 12,
                   right: 12,
                   bottom: 12,
-                  child: PhoneReviewFoot(page: widget.page),
+                  child: PhoneReviewFoot(
+                    page: widget.page,
+                    comes: review == null,
+                  ),
                 ),
               ],
             )
@@ -6359,7 +6500,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 : onChecks
                 ? ReviewChecksView(
                     key: const ValueKey('checks'),
-                    review: review,
+                    review: stands,
                   )
                 : KeyedSubtree(key: const ValueKey('code'), child: code),
           ),
@@ -6426,10 +6567,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       // *Phone*).
                       WaitsFor(
                         wait: wait,
+                        atOnce: waitsAtOnce,
                         chat: ofChat,
-                        builder: (_) => review == null
+                        builder: (_) => stands == null
                             ? phoneBody
-                            : ReviewFinds(review: review, child: phoneBody),
+                            : ReviewFinds(
+                                review: stands,
+                                comes: review == null,
+                                child: phoneBody,
+                              ),
+                      ),
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        child: ReviewStepsSaid(page: widget.page),
                       ),
                       Positioned.fill(
                         child: PageSheet(
@@ -6862,11 +7013,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Widget _conversationOf(
     Review review,
     List<ReviewThread> threads,
-    String? agent,
-  ) {
+    String? agent, {
+    required bool comes,
+    required bool noted,
+    required bool stopped,
+    Widget? over,
+  }) {
     final panel = ref.read(sidePanelProvider.notifier);
     return ReviewConversation(
       review: review,
+      // It comes with its notes, which stand at its top, so that nothing
+      // moves under them.
+      comes: comes && (review.github == null || !noted),
+      stopped: stopped,
+      over: over,
       // On the phone, one opens in the page's sheet, from the list.
       newNoteFocus: _focus,
       noting: _composing && _newOnItself,
@@ -6909,8 +7069,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               ),
             ),
       ],
-      onThread: _openGitHubThread,
+      // A thread stands on lines, which come with its files.
+      onThread: comes ? null : _openGitHubThread,
     );
+  }
+
+  /// What the code's place shows of [early], what came of the review before
+  /// its files: a pull request's checks where you picked them, else its
+  /// conversation, where it opens [whole], as on the desktop, or you picked
+  /// it. Nothing where you had left a file's code: that comes with its files.
+  static ReviewShows? _earlyShowsOf(
+    Review early,
+    ReviewPlace place, {
+    required bool whole,
+  }) {
+    if (!early.ofPull) return null;
+    return switch (place.shows) {
+      final ReviewConversationShows conversation => conversation,
+      final ReviewChecksShows checks => checks,
+      null when whole => const ReviewConversationShows(),
+      _ => null,
+    };
   }
 
   /// Opens [thread], one of GitHub's a review in Conversation links to, as
@@ -7249,6 +7428,200 @@ class _BarLens extends StatelessWidget {
   }
 }
 
+/// The pull request whose review [asked] waits for, as its project's list
+/// last told it, for what its row knows to stand from the click (design page
+/// 138, *At the click*). Null for a chat's review, for a row that list
+/// doesn't hold, and with a server that tells no steps, whose one line stands.
+PullRequest? pullAskedOf(WidgetRef ref, ReviewAsked? asked) => switch (asked) {
+  ReviewAsked(pull: final number?, project: final project?)
+      when ref.read(backendProvider).tellsReviewSteps ?? true =>
+    ref
+        .read(pullRequestsKeptProvider)[project]
+        ?.rows
+        .where((pull) => pull.number == number)
+        .firstOrNull,
+  _ => null,
+};
+
+/// The review of [pull] at the click, its server yet to say which page it's
+/// on ([ReviewAsked]; design page 138, *At the click*): what its row knows,
+/// its title, its number, its author and its checks, and its steps, drawn as
+/// [ReviewPane] draws them until its files are in, so that nothing moves as
+/// the review takes its place. On the phone its list alone, under its
+/// screen's bar.
+class PullOpening extends HookConsumerWidget {
+  const PullOpening({
+    super.key,
+    required this.asked,
+    required this.pull,
+    this.expanded = false,
+    this.onBack,
+    this.backTip = 'Back',
+  });
+
+  final ReviewAsked asked;
+  final PullRequest pull;
+  final bool expanded;
+  final VoidCallback? onBack;
+  final String backTip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+    final still = useMemoized(
+      () => lost ? ref.read(clockProvider).now() : null,
+      [lost],
+    );
+    final steps = ReviewStepsNow.asked(asked.at, still: still);
+    final kept = ref.watch(sideWidthsProvider.select((all) => all.reviewList));
+    final width = useMemoized(() => ValueNotifier(kept), [kept]);
+    useEffect(() => width.dispose, [width]);
+    final beside = useMemoized(ListBeside.new);
+    final turns = useState(0);
+    final list = ReviewListOpening(
+      checks: pull,
+      steps: ReviewSteps(
+        steps: steps,
+        where: phone ? ReviewStepsIn.phone : ReviewStepsIn.list,
+      ),
+    );
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IgnorePointer(
+            child: ReviewFindBox(words: '', onChanged: (_) {}),
+          ),
+          Expanded(child: list),
+        ],
+      );
+    }
+    final repository = ref
+        .read(pullRequestsKeptProvider)[asked.project]
+        ?.repository;
+    // Of no page yet, its number alone read of it.
+    final stands = Review(
+      page: const PageId(0),
+      source: ReviewSource.pr,
+      url: 'https://github.com/$repository/pull/${pull.number}',
+      title: pull.title,
+      branch: '',
+      baseBranch: '',
+      base: '',
+      head: '',
+      state: ReviewState(head: ''),
+    );
+    final least = reviewListLeastIn(context, stands, waiting: null);
+    void turnList(bool shown) {
+      beside.chosen = !shown;
+      turns.value++;
+    }
+
+    return ColoredBox(
+      color: palette.page,
+      child: Semantics(
+        container: true,
+        label: 'The review',
+        child: WidthBuilder(
+          restsAt: (width) =>
+              PanelWidths.restOf(context, expanded: expanded, width: width),
+          builder: (context, room) {
+            beside.layIn(
+              room,
+              list: math.max(kept, least),
+              scaler: MediaQuery.textScalerOf(context),
+              expanded: expanded,
+            );
+            final holds = beside.beside ?? expanded;
+            final shown = beside.chosen ?? holds;
+            final code = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CodeHead(
+                  review: stands,
+                  author: pull.author,
+                  now: ref.read(clockProvider).now(),
+                  shows: const ReviewConversationShows(),
+                  sections: const [],
+                  marked: const {},
+                  onBack: null,
+                  onMarkFile: (_, _) {},
+                  onMarkCommit: (_, _) {},
+                  onMarkChanges: (_, _) {},
+                ),
+                Expanded(
+                  child: ReviewConversation(
+                    review: stands,
+                    comes: true,
+                    over: shown
+                        ? null
+                        : ReviewOverTalk(
+                            steps: steps,
+                            review: stands,
+                            onAgain: null,
+                            onOpen: () => turnList(shown),
+                          ),
+                  ),
+                ),
+              ],
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageBar(
+                  page: null,
+                  chatName: null,
+                  shown: null,
+                  expanded: expanded,
+                  changes: 0,
+                  canSee: false,
+                  noting: false,
+                  threads: 0,
+                  listOpen: false,
+                  onSeen: null,
+                  onNoting: null,
+                  onList: null,
+                  onBack: onBack,
+                  backTip: backTip,
+                  listShown: shown,
+                  onShownList: () => turnList(shown),
+                  onTitle: null,
+                  toSend: 0,
+                  title: titleRunsOf(pull.title),
+                  comes: true,
+                ),
+                Expanded(
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.topLeft,
+                      minWidth: room,
+                      maxWidth: room,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListColumn(
+                            width: width,
+                            least: least,
+                            glides: beside.glides,
+                            list: holds && shown ? list : null,
+                          ),
+                          Expanded(child: !holds && shown ? list : code),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// The room at a thread alone's sides, and over and under it, in the
 /// code's place (round 5's `.tplace`).
 const _aloneSide = 26.0;
@@ -7349,9 +7722,14 @@ class _CodeHead extends StatelessWidget {
     this.onSince,
     this.alone,
     this.tests,
+    this.author,
   });
 
   final Review? review;
+
+  /// Who opened its pull request, whom Conversation's head names until
+  /// GitHub says who spoke there.
+  final String? author;
 
   /// The review's tests, as the Tests view's head says them (A364; page
   /// 94's `.tvh`): what they add and change and their files, then the file
@@ -7569,8 +7947,11 @@ class _CodeHead extends StatelessWidget {
           rest: [
             if (pullNumberOf(review?.url) case final number?)
               '#$number on GitHub',
-            if (talkersOf(review?.github) case final people
-                when people.isNotEmpty)
+            if (switch (talkersOf(review?.github)) {
+                  [] => [?author],
+                  final people => people,
+                }
+                case final people when people.isNotEmpty)
               namesLabel(people),
           ].join(' · '),
         );

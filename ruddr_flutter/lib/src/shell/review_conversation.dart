@@ -27,6 +27,7 @@ import 'chat_draws.dart' show drawnOf;
 import 'count_label.dart';
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'draft_in_place.dart' show draftEditsProvider;
 import 'page_pane.dart'
     show PageDraftInPlace, pageDraftBox, replyDraft, useNoteDraftEdit;
@@ -113,10 +114,23 @@ class ReviewConversation extends HookConsumerWidget {
     this.newNoteFocus,
     this.onThread,
     this.controller,
+    this.over,
+    this.comes = false,
+    this.stopped = false,
   });
 
   final Review review;
   final List<Widget> top;
+
+  /// What stands over all of it, as the review's list in one line where it's
+  /// folded away, or its steps while it's read (design page 138's
+  /// `#narrow`): what you read stays where it is as that changes.
+  final Widget? over;
+
+  /// Whether what GitHub says of the PR is still on its way: Ruddr's face
+  /// stands where it will, unless its reading [stopped], as a step failed.
+  final bool comes;
+  final bool stopped;
 
   /// Whether a new note's box stands first in [top], and what takes the
   /// focus in it, once its list is at its top ([useNoteBoxAtTop]).
@@ -155,40 +169,77 @@ class ReviewConversation extends HookConsumerWidget {
         ),
       ),
     );
+    // What it reads fades in as it comes, whole, under what stands over it.
+    final long = Motion.of(context).long;
+    final shows = useAnimationController(
+      duration: long,
+      initialValue: comes ? 0 : 1,
+    );
+    shows.duration = long;
+    final fades = useMemoized(() => Motion.curved(shows), [shows]);
+    useEffect(() => fades.dispose, [fades]);
+    final came = useRef(!comes);
+    final comesNow = !comes && !came.value;
+    useEffect(() {
+      came.value = !comes;
+      if (!comes) shows.forward();
+      return null;
+    }, [comes]);
+    Widget fading(Key key, Widget child) =>
+        part(key, FadeTransition(opacity: fades, child: child));
+    final over = this.over;
+    final talked = [
+      if (!comes) ...[
+        for (final (at, item) in talk.indexed)
+          fading(
+            ValueKey(keys[at]),
+            ReviewTalkItem(
+              item: item,
+              github: review.github!,
+              onThread: onThread,
+              // Its part of the one line its items stand on.
+              line: OnTalkLine.lineAt(at, talk.length),
+            ),
+          ),
+        fading(const ValueKey('yours'), YourReviewCard(review: review)),
+      ],
+    ];
     return Semantics(
       container: true,
       label: 'Conversation',
       child: ColoredBox(
         color: palette.page,
-        child: GlideScrollView.slivers(
-          controller: scroll,
-          scrollbar: true,
-          padding: phone
-              ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
-              : const EdgeInsets.fromLTRB(28, 2, 28, 28),
-          slivers: [
-            GlideList(
-              gap: gap,
-              // Note's box, a thread's and your review's stay built as they
-              // scroll away while they hold the focus.
-              keepsAlive: true,
-              children: [
-                for (final each in top) part(each.key ?? ValueKey(each), each),
-                for (final (at, item) in talk.indexed)
-                  part(
-                    ValueKey(keys[at]),
-                    ReviewTalkItem(
-                      item: item,
-                      github: review.github!,
-                      onThread: onThread,
-                      // Its part of the one line its items stand on.
-                      line: OnTalkLine.lineAt(at, talk.length),
-                    ),
-                  ),
-                part(const ValueKey('yours'), YourReviewCard(review: review)),
-              ],
-            ),
-          ],
+        child: WaitsFor(
+          wait: comes && !stopped
+              ? const ViewReading('Reading the conversation')
+              : null,
+          rises: true,
+          builder: (_) => GlideScrollView.slivers(
+            controller: scroll,
+            scrollbar: true,
+            padding: phone
+                ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
+                : const EdgeInsets.fromLTRB(28, 2, 28, 28),
+            slivers: [
+              GlideList(
+                gap: gap,
+                // Note's box, a thread's and your review's stay built as they
+                // scroll away while they hold the focus.
+                keepsAlive: true,
+                holdsSight: over != null,
+                holdsUnder: const ValueKey('over'),
+                whole: comesNow
+                    ? {for (final each in talked) each.key!}
+                    : const {},
+                children: [
+                  if (over != null) part(const ValueKey('over'), over),
+                  for (final each in top)
+                    part(each.key ?? ValueKey(each), each),
+                  ...talked,
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

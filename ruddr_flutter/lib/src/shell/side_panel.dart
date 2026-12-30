@@ -2105,6 +2105,11 @@ class _HeldShows extends HookConsumerWidget {
 class _CodeShows extends ConsumerWidget {
   const _CodeShows();
 
+  /// The place a review stands in, PR [pull]'s its own from the click, so
+  /// that its review takes it with no motion.
+  static Key _reviewKey(int? pull) =>
+      ValueKey<Object>(pull == null ? ReviewPane : (ReviewPane, pull));
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
@@ -2114,6 +2119,7 @@ class _CodeShows extends ConsumerWidget {
     // A file a name opened shows over all else Code holds (A529).
     final named = code.named.lastOrNull;
     final review = named == null ? code.review : null;
+    final pullAsked = pullAskedOf(ref, reviewing);
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
@@ -2121,6 +2127,23 @@ class _CodeShows extends ConsumerWidget {
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
       child: switch ((reviewing, review, named?.chat ?? code.of)) {
+        // A PR's at the click, by what its row knows, where its review takes
+        // its place with nothing moving (design page 138; A662).
+        (final asked?, _, _) when pullAsked != null => KeyedSubtree(
+          key: _reviewKey(asked.pull),
+          child: PlaceHere(
+            place: const (PlaceKind.reviewAsked, null),
+            child: FacePlace(
+              child: PullOpening(
+                asked: asked,
+                pull: pullAsked,
+                expanded: shown.whole,
+                onBack: ref.read(sidePanelProvider.notifier).goBack,
+                backTip: ref.backTipOf(owner, (PlaceKind.reviewAsked, null)),
+              ),
+            ),
+          ),
+        ),
         // A PR's review, which no chat holds, waits with no agent's face
         // (S567).
         (ReviewAsked(:final chat), _, _) => KeyedSubtree(
@@ -2134,7 +2157,7 @@ class _CodeShows extends ConsumerWidget {
         // Each review's own, its face kept as the next takes its place
         // (loading/p4 A).
         (null, final review?, _) => KeyedSubtree(
-          key: const ValueKey(ReviewPane),
+          key: _reviewKey(code.pull),
           child: PlaceHere(
             place: (PlaceKind.page, review),
             child: FacePlace(
@@ -2462,6 +2485,8 @@ class _PanelHead extends ConsumerWidget {
     final motion = Motion.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final kind = shown.shows;
+    // A PR's review from the click, before its page is known (A662).
+    final asked = kind == PanelKind.code ? shown.code.reviewing : null;
     final from = switch ((
       shown.pageShown,
       shown.pagesShown,
@@ -2474,6 +2499,9 @@ class _PanelHead extends ConsumerWidget {
       (_, _, final decision?, _, _) => ref.watch(_fromProvider(decision)),
       (_, _, _, final chat?, _) => ref.watch(_chatFromProvider(chat)),
       (_, _, _, _, final chat?) => ref.watch(_chatFromProvider(chat)),
+      _ when pullAskedOf(ref, asked) != null => ref.watch(
+        _pullsFromProvider(asked!.project!),
+      ),
       _ => switch ((
         shown.reviewPageShown,
         shown.codeShown ?? shown.reviewShown,
@@ -2772,6 +2800,20 @@ final _chatFromProvider = Provider.autoDispose.family<String, ChatId>((
   ].join(' · ');
 });
 
+/// Project [project]'s PRs, as the panel's head says where a review opened
+/// from its row comes from.
+final _pullsFromProvider = Provider.autoDispose.family<String, ProjectId>((
+  ref,
+  project,
+) {
+  final name = ref.watch(
+    projectsProvider.select(
+      (all) => all.value?.where((each) => each.id == project).firstOrNull?.name,
+    ),
+  );
+  return name == null ? 'PRs' : '$name · PRs';
+});
+
 /// Where page [id] comes from, as the panel's head says it: its project
 /// and the chat that lists its agent's.
 final _pageFromProvider = Provider.autoDispose.family<String, PageId>((
@@ -2783,13 +2825,7 @@ final _pageFromProvider = Provider.autoDispose.family<String, PageId>((
   // project's PRs where its chat's name stands once an agent holds it
   // (github.md, *A click anywhere on a row opens its review*; A392).
   if (page case AgentPage(chat: null, :final project)) {
-    final name = ref.watch(
-      projectsProvider.select(
-        (all) =>
-            all.value?.where((each) => each.id == project).firstOrNull?.name,
-      ),
-    );
-    return name == null ? 'PRs' : '$name · PRs';
+    return ref.watch(_pullsFromProvider(project));
   }
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final chat = chats.where((chat) => chat.id == page?.chat).firstOrNull;

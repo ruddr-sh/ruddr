@@ -7,15 +7,16 @@ import 'note_images_client_test.dart' show RecordingClient, backendOver;
 // them: through the backend, the app's API and the server's generated
 // client, `reviews.get` with `tellsOpened` true, so following it isn't your
 // open, with `readsMoves` true, so its state is told by what moved (A462),
-// with `readsViewMoves` true, so a new head is too (A475), and
-// `reviews.opened` once its pane shows to you. The server's own tests go on
+// with `readsViewMoves` true, so a new head is too (A475), with `readsSteps`
+// true, so it says how far its code came (A662), and `reviews.opened` once its
+// pane shows to you. The server's own tests go on
 // from there (ruddr_server/test/reviews/review_opened_test.dart).
 
 void main() {
   test(
     "Given the server's generated client, its calls recorded, "
     'when the app follows review 42, '
-    'then reviews.get is called for it with tellsOpened, readsMoves and readsViewMoves true.',
+    'then reviews.get is called for it with tellsOpened, readsMoves, readsViewMoves and readsSteps true.',
     () async {
       final client = RecordingClient(Object());
 
@@ -32,6 +33,7 @@ void main() {
         'tellsOpened': true,
         'readsMoves': true,
         'readsViewMoves': true,
+        'readsSteps': true,
       });
     },
   );

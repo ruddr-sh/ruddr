@@ -39,6 +39,7 @@ import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/routine.dart';
 import '../model/role.dart';
@@ -1415,6 +1416,31 @@ List<ReviewPush> _reviewPushesOf(List<wire.ReviewPushView> pushes) =>
           ]),
         ),
     ]);
+
+/// How far a review's code came (S875): the folder its languages read, and
+/// its packages, one step; null for one the app doesn't know yet.
+ReviewComing? reviewComingOf(wire.ReviewComing coming) => switch (coming.step) {
+  wire.ReviewComingStep.fetch => ReviewComing(
+    ReviewComingStep.fetch,
+    received: coming.received,
+    objects: coming.objects,
+  ),
+  wire.ReviewComingStep.files => const ReviewComing(ReviewComingStep.files),
+  wire.ReviewComingStep.folder ||
+  wire.ReviewComingStep.packages => ReviewComing(
+    ReviewComingStep.packages,
+    prepared: coming.prepared,
+    packages: coming.packages,
+    failed: List.unmodifiable(coming.failed ?? const <String>[]),
+  ),
+  wire.ReviewComingStep.ready => ReviewComing(
+    ReviewComingStep.ready,
+    prepared: coming.prepared,
+    packages: coming.packages,
+    failed: List.unmodifiable(coming.failed ?? const <String>[]),
+  ),
+  wire.ReviewComingStep.unknown => null,
+};
 
 /// A PR's own parts of its review as the app draws them (S258): an item of
 /// its Conversation of a kind the app doesn't know yet left out, as one

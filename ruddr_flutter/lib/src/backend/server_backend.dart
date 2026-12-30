@@ -44,6 +44,7 @@ import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
+import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -3376,6 +3377,10 @@ final class ServerBackend implements Backend {
   @override
   Stream<Review> watchReview(PageId page) {
     Review? review;
+    // What came of it before its files, and how far its code is (S875).
+    late final _ReviewArrivals arrivals;
+    // Whether the stream just opened has told nothing yet.
+    var opens = true;
     // The review as the server told it at its last head, its files and its
     // commits with nothing the app read since: what the next head's move
     // goes onto (S665).
@@ -3478,7 +3483,35 @@ final class ServerBackend implements Backend {
 
     void told(wire.ReviewEvent event) {
       final shown = review;
+      // A server that tells steps tells one first, but of a review it brings
+      // nothing in for: a chat's work, or a closed one, which holds no file.
+      if (event.kind == wire.ReviewEventKind.coming) {
+        _tellsReviewSteps = true;
+      } else if (opens) {
+        if (event.view case wire.ReviewView(
+          source: wire.ReviewSource.pr,
+          :final files,
+        ) when files.isNotEmpty) {
+          _tellsReviewSteps ??= false;
+        }
+      }
+      opens = false;
       switch (event) {
+        case wire.ReviewEvent(
+          kind: wire.ReviewEventKind.coming,
+          :final coming?,
+        ):
+          if (reviewComingOf(coming) case final coming?) {
+            arrivals.comes(coming: coming);
+          }
+          return;
+        // What GitHub says of a PR before its files are in (S875).
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.github, :final github?)
+            when shown == null:
+          return arrivals.comes(github: reviewGitHubOf(github));
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.checks, :final checks?)
+            when shown == null:
+          return arrivals.comes(checks: reviewChecksOf(checks));
         case wire.ReviewEvent(
           kind: wire.ReviewEventKind.snapshot || wire.ReviewEventKind.head,
           :final view?,
@@ -3745,9 +3778,11 @@ final class ServerBackend implements Backend {
       onListen: () {
         (_reviewShows[page] ??= {}).add(show);
         (_reviewCommitShows[page] ??= {}).add(showCommits);
-        events = _watched(
-          () => _api.watchReview(page.value),
-        ).listen(told, onError: out.addError, onDone: out.close);
+        arrivals = _arrivalsOf(page)..begins();
+        events = _watched(() {
+          opens = true;
+          return _api.watchReview(page.value);
+        }).listen(told, onError: out.addError, onDone: out.close);
       },
       onCancel: () {
         _reviewShows[page]?.remove(show);
@@ -3756,12 +3791,43 @@ final class ServerBackend implements Backend {
         if (_reviewCommitShows[page]?.isEmpty ?? false) {
           _reviewCommitShows.remove(page);
         }
+        _letGo(page, arrivals);
 
         return events?.cancel();
       },
     );
     return out.stream;
   }
+
+  @override
+  bool? get tellsReviewSteps => _tellsReviewSteps;
+  bool? _tellsReviewSteps;
+
+  /// What came of each review that something reads, or hears the coming of,
+  /// by its page.
+  final _reviewArrivals = <PageId, _ReviewArrivals>{};
+
+  /// Review [page]'s, held until it's let go ([_letGo]).
+  _ReviewArrivals _arrivalsOf(PageId page) =>
+      (_reviewArrivals[page] ??= _ReviewArrivals())..holds += 1;
+
+  void _letGo(PageId page, _ReviewArrivals arrivals) {
+    if (--arrivals.holds > 0) return;
+    _reviewArrivals.remove(page);
+    unawaited(arrivals.told.close());
+  }
+
+  @override
+  Stream<ReviewArrival> watchReviewArrival(PageId page) =>
+      Stream.multi((listener) {
+        final arrivals = _arrivalsOf(page);
+        listener.add(arrivals.last);
+        final heard = arrivals.told.stream.listen(listener.add);
+        listener.onCancel = () {
+          _letGo(page, arrivals);
+          return heard.cancel();
+        };
+      });
 
   /// Each review's streams' shows of a file ([showReviewFile]), by its
   /// page.
@@ -6946,4 +7012,39 @@ final class _RowsBeside<K, R> extends _RowsMove<K, R> {
 /// The server can't tell them, as one from before their stream (S745).
 final class _RowsUntold<K, R> extends _RowsMove<K, R> {
   const _RowsUntold();
+}
+
+/// What came of a review so far ([ServerBackend.watchReviewArrival]), told
+/// as its stream tells it.
+final class _ReviewArrivals {
+  var last = const ReviewArrival();
+  final told = StreamController<ReviewArrival>.broadcast();
+
+  /// How many read it, or hear it.
+  var holds = 0;
+
+  /// Its review is read, or read again: how far its code is comes anew, what
+  /// GitHub said of it kept.
+  void begins() {
+    if (last.coming == null) return;
+    _tells(ReviewArrival(github: last.github, checks: last.checks));
+  }
+
+  void comes({
+    ReviewComing? coming,
+    ReviewGitHub? github,
+    ReviewChecks? checks,
+  }) => _tells(
+    ReviewArrival(
+      coming: coming ?? last.coming,
+      github: github ?? last.github,
+      checks: checks ?? last.checks,
+    ),
+  );
+
+  void _tells(ReviewArrival arrival) {
+    if (arrival == last) return;
+    last = arrival;
+    told.add(arrival);
+  }
 }

@@ -1110,6 +1110,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       (PlaceKind.review, final PageId review) => ReviewScreen(review: review),
       (PlaceKind.reviewAsked, _) => ReviewOnItsWayScreen(
         chat: step().panel.reviewShown,
+        asked: step().panel.reviewAsked,
       ),
       _ => const SizedBox.shrink(),
     };

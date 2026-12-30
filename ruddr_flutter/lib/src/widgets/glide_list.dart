@@ -47,7 +47,9 @@ import 'selection_lines.dart';
 /// With [holdsSight], the first child in sight stays so as others come, open,
 /// grow or go above it, out of sight, so that what you read stays where it is
 /// (A475); at the list's top, where nothing is above it, they come in. One in
-/// sight that grows by itself, as a note does as you type, grows down.
+/// sight that grows by itself, as a note does as you type, grows down. The
+/// child [holdsUnder] names is never the one that stays: with it in sight too,
+/// the first under it does, as far as the list has scrolled.
 class GlideList extends StatefulWidget {
   const GlideList({
     super.key,
@@ -64,6 +66,7 @@ class GlideList extends StatefulWidget {
     this.held,
     this.opensAt,
     this.holdsSight = false,
+    this.holdsUnder,
     this.fillsAtOnce = false,
   });
 
@@ -103,6 +106,10 @@ class GlideList extends StatefulWidget {
   /// Whether, with none [held], the first child in sight stays where it
   /// stands on screen as what's above it changes.
   final bool holdsSight;
+
+  /// With [holdsSight], the key of a child that stands over what you read and
+  /// is none of it, as a card that folds into one line; none for none.
+  final Key? holdsUnder;
 
   /// The room over each child, which opens and folds with it.
   final double gap;
@@ -405,6 +412,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       selection: selection,
       held: widget.held,
       holdsSight: widget.holdsSight,
+      holdsUnder: widget.holdsUnder,
       fillsAtOnce: widget.fillsAtOnce,
       standsAt: standsAt,
       // positioned_sliver_list's list, as the thread's (thread_view.dart),
@@ -663,6 +671,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     required this.selection,
     required this.held,
     required this.holdsSight,
+    required this.holdsUnder,
     required this.fillsAtOnce,
     required this.standsAt,
     required Widget sliver,
@@ -681,6 +690,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   final Decoration? selection;
   final Key? held;
   final bool holdsSight;
+  final Key? holdsUnder;
   final bool fillsAtOnce;
   final double? Function(Key key) standsAt;
 
@@ -699,6 +709,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     selection: selection,
     held: held,
     holdsSight: holdsSight,
+    holdsUnder: holdsUnder,
     fillsAtOnce: fillsAtOnce,
     standsAt: standsAt,
     textDirection: Directionality.maybeOf(context),
@@ -717,6 +728,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
       ..selection = selection
       ..held = held
       ..holdsSight = holdsSight
+      ..holdsUnder = holdsUnder
       ..fillsAtOnce = fillsAtOnce
       ..standsAt = standsAt
       ..textDirection = Directionality.maybeOf(context);
@@ -759,6 +771,7 @@ class _RenderGlideList extends RenderProxySliver
     required this._selection,
     required this._held,
     required this.holdsSight,
+    required this.holdsUnder,
     required this.fillsAtOnce,
     required this.standsAt,
     required this._textDirection,
@@ -837,6 +850,10 @@ class _RenderGlideList extends RenderProxySliver
 
   /// Whether, with none [held], the first child in sight does.
   bool holdsSight;
+
+  /// The child that never does, for what's under it to
+  /// ([GlideList.holdsUnder]).
+  Key? holdsUnder;
 
   /// Whether what it builds past what shows comes with it
   /// ([GlideList.fillsAtOnce]).
@@ -939,7 +956,10 @@ class _RenderGlideList extends RenderProxySliver
         math.max(rows?.over ?? 0, constraints.overlap);
     _RenderGlideRow? first;
     for (final row in _rows) {
-      if (row.leaving || row.goingOff != null || (changed && row.moved)) {
+      if (row.leaving ||
+          row.goingOff != null ||
+          row.id == holdsUnder ||
+          (changed && row.moved)) {
         continue;
       }
       final at = row.stoodAt;

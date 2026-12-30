@@ -1,737 +1,1260 @@
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Size;
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/review_arrival.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
+import 'package:ruddr_flutter/src/shell/review_checks.dart'
+    show ReviewChecksView;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart';
+import 'package:ruddr_flutter/src/shell/review_pane.dart' show PullOpening;
+import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
+import 'package:ruddr_flutter/src/shell/review_steps.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
-import 'package:ruddr_flutter/src/theme/motion.dart';
-import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+import 'package:ruddr_flutter/src/widgets/share_bar.dart';
+import 'package:ruddr_flutter/src/widgets/tip.dart';
 
-import '../support/app.dart' show FakeFrame;
-import '../support/buttons.dart';
-import '../support/code_cursor.dart' show caretIn;
-import '../support/keys.dart' show pressKey;
-import '../support/motion.dart' show eachFrame, midMotion, motionLimit;
-import '../support/pages.dart';
-import '../support/review_details.dart';
-import '../support/review_fixtures.dart';
-import '../support/reviews.dart';
-import '../support/semantics.dart';
+import '../support/app.dart' show FakeFrame, closeSidePanel, deliver, mouseIn;
+import '../support/motion.dart' show midMotion, motionLimit, moving;
+import '../support/pages.dart' show openPageIn;
+import '../support/project_terminals.dart' show waitOutMotion;
+import '../support/pull_asks.dart';
+import '../support/pull_requests.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
+import '../support/review_steps.dart';
+import '../support/reviews.dart' show openWhole, reviewCode, startWithReview;
+import '../support/system.dart' show setReducedMotion;
 
-// Between changes (A360; review.md, *Round 6*'s *Between changes*; page
-// 93, rules 11, 12 and 24): ↑ and ↓ in the path bar step through every
-// change of the file, reviewed ones too, each landing under the bar, the
-// ring on its box saying that you're on it, or the cursor for a reviewed one
-// (L723), the pill keeping to the changes left; Whole file is an icon
-// toggle beside Wrap, pressed while the file shows whole, and
-// keeps the line under the bar where it was, both ways.
+// A PR shows what it has at once, and says how far the rest is (the owner,
+// 2026-12-28: "we need a better status when reading the review", "as lazy as
+// possible so we can see something when available"; github.md, *It shows each
+// part as it comes*, *Its steps stand in its list*; design page 138; A662):
+// beside its list in a wide window, and over its conversation in a narrow one.
 
-/// The line of the stops' file numbered [n].
-String stopsLine(int n) => StopsReview.line(n);
+/// A window that holds a review's list beside its conversation, in a panel
+/// as wide as [_beside]'s.
+const _wide = Size(1920, 1000);
+
+/// The panel as design page 138 draws it in that window.
+FakeFrame _beside() =>
+    FakeFrame(sideWidths: const SideWidths(panel: besidePanel));
+
+/// The desktop drawing's width, whose panel folds the list away, too low for
+/// the whole of its conversation.
+const _low = Size(1280, 600);
+
+/// Note, in the review's bar: by its word, or its tip where it has no room.
+Finder get _note => inOpened(
+  find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      Text(data: 'Note') || Tip(tip: 'Note') => true,
+      _ => false,
+    },
+  ),
+).first;
+
+/// How much of the whole its bar says is done.
+double _whole(WidgetTester tester) => tester
+    .widget<ShareBar>(
+      find.descendant(of: reviewSteps, matching: find.byType(ShareBar)).first,
+    )
+    .share!;
+
+/// Turns the wheel over the conversation, [by] down.
+Future<void> _wheel(WidgetTester tester, {required double by}) async {
+  tester.binding.handlePointerEvent(
+    PointerScrollEvent(
+      position: tester.getCenter(find.byType(ReviewConversation)),
+      scrollDelta: Offset(0, by),
+    ),
+  );
+  await waitOutMotion(tester);
+}
 
 void main() {
-  readsSemantics();
+  group(
+    "Given harbor's PRs in a window that holds a review's list beside its conversation,",
+    () {
+      testWidgets(
+        "when PR #5602's row is clicked, its server yet to say which page it's on, "
+        'then the review stands already, with its title, its checks as the row has them, and its steps (A662).',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
 
-  group('Given the review given a full-HD window, lib/stops.dart shown, its 33 changes each adding a line every 30 lines from line 12, '
-      'and its third, adding line 72, reviewed,', () {
-    late FakeBackend backend;
+          await openComing(tester);
 
-    setUp(() => backend = StopsReview.backend(marked: {'s3'}));
+          expect(
+            (
+              title: inOpened(
+                find.text(HarborAsk.pull.title),
+              ).evaluate().length,
+              checks: inOpened(find.text('Passed')).evaluate().length,
+            ),
+            (title: 1, checks: 1),
+          );
+          expect(stepsSay(tester), [
+            'Conversation and checks, going',
+            'Code, going',
+            'Files, to come',
+            'Packages, to come',
+          ]);
+        },
+      );
 
-    testWidgets('when ↓ is clicked, '
-        "then line 41, the second change's first, stands under the bar.", (
+      testWidgets(
+        "when PR #5602's row is clicked, its server yet to say which page it's on, "
+        "then the panel's head says it comes from harbor's PRs already (A662).",
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+
+          await openComing(tester);
+
+          expect(find.text('harbor · PRs').hitTestable(), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and its server then says which page it's on, "
+        'then its title is as wide as it was, Ask an agent and Note in their places from the click (A662).',
+        (tester) async {
+          final review = ComingReview();
+          final page = Completer<void>();
+          review.backend.pullOpensAfter = page.future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          double titled() => tester
+              .getSize(
+                find.descendant(
+                  of: find.byType(PageBar),
+                  matching: find.text(HarborAsk.pull.title),
+                ),
+              )
+              .width;
+          final atClick = (
+            title: titled(),
+            note: tester.getRect(_note),
+            opening: find.byType(PullOpening).evaluate().length,
+          );
+
+          page.complete();
+          await letCome(tester);
+
+          expect(atClick.opening, 1, reason: 'its page was not known');
+          expect(find.byType(PullOpening), findsNothing);
+          expect(
+            (title: titled(), note: tester.getRect(_note)),
+            (title: atClick.title, note: atClick.note),
+          );
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Note is clicked before its server says which page it's on, "
+        'then no box opens (A662).',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          await tester.tap(_note);
+          await waitOutMotion(tester);
+
+          expect(find.text('Add note'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when its conversation comes while its code is fetched, '
+        'then your review stands at its foot, Post review taking no click yet (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          final post = tester.widget<Button>(
+            find.descendant(
+              of: find.byType(YourReviewCard),
+              matching: find.widgetWithText(Button, PostReviewSheet.title),
+            ),
+          );
+          expect(post.onPressed, isNull);
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and GitHub gives its conversation and its checks while git fetches its code, "
+        'then its conversation is read already, and its steps say so (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          review
+            ..tells(coming: const ReviewComing(ReviewComingStep.fetch))
+            ..talks();
+          await waitOutMotion(tester);
+
+          expect(
+            find.byType(ReviewTalkItem).hitTestable().evaluate(),
+            isNotEmpty,
+          );
+          expect(stepsSay(tester), [
+            'Conversation and checks, done',
+            'Code, going',
+            'Files, to come',
+            'Packages, to come',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when git has counted 200 of 2,918 objects of its code, and 1,240 three seconds on, '
+        "then Code says its count, and about how long is left at that pace (A662).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          review.tells(coming: fetched(200));
+          await deliver(tester);
+          await tester.pump(const Duration(seconds: 3));
+          review.tells(coming: fetched(1240));
+          await deliver(tester);
+
+          expect(
+            stepsSay(tester)[1],
+            'Code, going, 1,240 of 2,918 objects, about 5 s left',
+          );
+        },
+      );
+
+      testWidgets(
+        'when git has counted 200 of 2,918 objects of its code, and 280 three seconds on, '
+        'then Code says its count alone, its pace not known yet (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          review.tells(coming: fetched(200));
+          await deliver(tester);
+          await tester.pump(const Duration(seconds: 3));
+          review.tells(coming: fetched(280));
+          await deliver(tester);
+
+          expect(stepsSay(tester)[1], 'Code, going, 280 of 2,918 objects');
+        },
+      );
+
+      testWidgets(
+        'when Note is clicked while its code comes, and words are typed and added, '
+        "then they're your note on the review (A662).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          await tester.tap(_note);
+          await waitOutMotion(tester);
+          await tester.enterText(
+            find.descendant(
+              of: find.byType(ReviewConversation),
+              matching: find.byType(EditableText),
+            ),
+            'Which reader still skips the header?',
+          );
+          await tester.pump();
+          await tester.tap(find.text('Add note'));
+          await waitOutMotion(tester);
+
+          expect(review.backend.pageNotes.map((each) => each.$2.words), [
+            'Which reader still skips the header?',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when a push while its code comes has git fetch it anew, '
+        "then the whole's bar stays where it was, and its conversation stands (A662).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: const ReviewComing(ReviewComingStep.files))
+            ..talks();
+          await waitOutMotion(tester);
+          final before = _whole(tester);
+
+          review.tells(coming: fetched(200));
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              code: stepsSay(tester)[1],
+              back: _whole(tester) < before,
+              talk: find
+                  .byType(ReviewTalkItem)
+                  .hitTestable()
+                  .evaluate()
+                  .isEmpty,
+            ),
+            (
+              code: 'Code, going, 200 of 2,918 objects',
+              back: false,
+              talk: false,
+            ),
+          );
+        },
+      );
+
+      testWidgets('and the system asking for less motion, '
+          'when its code comes, '
+          'then nothing moves (A662).', (tester) async {
+        setReducedMotion(tester);
+        final review = ComingReview();
+        await startOnHarbor(
+          tester,
+          review.backend,
+          window: _wide,
+          frame: _beside(),
+        );
+        await openComing(tester);
+
+        review.tells(coming: fetched(1240));
+        await waitOutMotion(tester);
+
+        expect(
+          (steps: stepsStand(tester), moves: moving(tester)),
+          (steps: true, moves: false),
+        );
+      });
+
+      testWidgets(
+        'when its files come with three of its seven packages prepared, and then the rest are, '
+        "then the line at its list's foot that said so has gone (A662).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: packagesAt(3))
+            ..comes();
+          await letCome(tester);
+          final said = packagesSay(tester);
+
+          review.tells(
+            coming: const ReviewComing(
+              ReviewComingStep.ready,
+              prepared: 7,
+              packages: 7,
+            ),
+          );
+          await waitOutMotion(tester);
+
+          expect(
+            (while3: said, after7: packagesSay(tester)),
+            (while3: 'Packages, 3 of 7', after7: null),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its files are in, and one of its packages couldn't be prepared, "
+        "then the line at its list's foot names it (A662).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review.comes();
+          await letCome(tester);
+
+          review.tells(
+            coming: const ReviewComing(
+              ReviewComingStep.ready,
+              prepared: 7,
+              packages: 7,
+              failed: ['packages/harbor_cli'],
+            ),
+          );
+          await waitOutMotion(tester);
+
+          expect(packagesSay(tester), "harbor_cli couldn't be prepared");
+        },
+      );
+
+      testWidgets(
+        'when its files are in, and a push has its server prepare its packages again, '
+        'then its files stay, with that line alone (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: const ReviewComing(ReviewComingStep.ready))
+            ..comes();
+          await letCome(tester);
+
+          review.tells(coming: packagesAt(0));
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              files: find
+                  .byType(ReviewFileRow)
+                  .hitTestable()
+                  .evaluate()
+                  .isNotEmpty,
+              steps: reviewSteps.evaluate().length,
+              line: packagesSay(tester),
+            ),
+            (files: true, steps: 0, line: 'Packages, 0 of 7'),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its server can't bring its code in after its conversation came, "
+        'then Code says why, with Try again, and the conversation stays (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          review.fails(
+            const Refused("GitHub didn't send its code.", passes: true),
+          );
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              code: stepsSay(tester)[1],
+              why: find.text("GitHub didn't send its code.").evaluate().length,
+              again: find.text('Try again').hitTestable().evaluate().length,
+              talk: find
+                  .byType(ReviewTalkItem)
+                  .hitTestable()
+                  .evaluate()
+                  .isEmpty,
+            ),
+            (code: 'Code, failed', why: 1, again: 1, talk: false),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its server can't bring its code in, and Try again is clicked, "
+        'then Code goes again, and the conversation stays done (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+          review.fails(
+            const Refused("GitHub didn't send its code.", passes: true),
+          );
+          await waitOutMotion(tester);
+
+          await tester.tap(find.text('Try again'));
+          await waitOutMotion(tester);
+
+          expect(stepsSay(tester).take(2), [
+            'Conversation and checks, done',
+            startsWith('Code, going'),
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when its server can't bring its code in, Try again is clicked, and its files come, "
+        'then they stand in the list (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+          review.fails(
+            const Refused("GitHub didn't send its code.", passes: true),
+          );
+          await waitOutMotion(tester);
+
+          await tester.tap(find.text('Try again'));
+          await waitOutMotion(tester);
+          review.comes();
+          await letCome(tester);
+
+          expect(
+            find.byType(ReviewFileRow).hitTestable().evaluate(),
+            isNotEmpty,
+          );
+        },
+      );
+
+      testWidgets(
+        "when its server can't bring its code in, and Try again is clicked, "
+        'then its steps stay in sight all along (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+          review.fails(
+            const Refused("GitHub didn't send its code.", passes: true),
+          );
+          await waitOutMotion(tester);
+
+          await tester.tap(find.text('Try again'));
+          final seen = <double>[];
+          for (
+            var passed = Duration.zero;
+            passed < reviewStepsAfter + motionLimit;
+            passed += midMotion
+          ) {
+            await tester.pump(midMotion);
+            seen.add(stepsSeen(tester));
+          }
+
+          expect(seen, everyElement(1));
+        },
+      );
+
+      testWidgets(
+        'when your note on it is opened in its conversation while its code comes, Checks is clicked, and its files come, '
+        'then its checks stay on show (A662).',
+        (tester) async {
+          final review = ComingReview(
+            backend: HarborAsk.backend(thread: [ReviewPage.itselfNote]),
+          );
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          await openWhole(
+            tester,
+            find.descendant(
+              of: find.byType(ReviewConversation),
+              matching: find.byType(NoteCard),
+            ),
+          );
+          await tester.tap(find.byType(ReviewChecksLine));
+          await waitOutMotion(tester);
+          review.comes();
+          await letCome(tester);
+
+          expect(
+            (
+              checks: find.byType(ReviewChecksView).evaluate().length,
+              conversation: find.byType(ReviewConversation).evaluate().length,
+            ),
+            (checks: 1, conversation: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its server goes out of reach while its code comes, and three seconds pass, '
+        'then its steps stand still, Code waiting for the server, with nothing to try again (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          await loseReach(tester, review);
+          final lost = stepsRead(tester);
+          await after(tester, const Duration(seconds: 3));
+
+          expect(stepsRead(tester), lost);
+          expect(
+            (
+              code: stepsSay(tester)[1],
+              turns: stepsTurn(tester),
+              again: find.text('Try again').evaluate().length,
+            ),
+            (
+              code: 'Code, going, Waiting for the server',
+              turns: false,
+              again: 0,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its server goes out of reach while its code comes, and answers again a minute later, '
+        'then Code goes on, its time without that minute (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          await loseReach(tester, review);
+          await after(tester, const Duration(minutes: 1));
+          await regainReach(tester, review);
+
+          expect(
+            (
+              code: stepsSay(tester)[1],
+              turns: stepsTurn(tester),
+              minutes: stepsRead(tester).any((each) => each.contains('min')),
+            ),
+            (
+              code: 'Code, going, 1,240 of 2,918 objects',
+              turns: true,
+              minutes: false,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its server can't bring its code in while it's out of reach, answers again, and its files come, "
+        'then they stand in the list, with no press of yours (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..tells(coming: fetched(1240))
+            ..talks();
+          await waitOutMotion(tester);
+
+          await loseReach(tester, review);
+          review.fails(
+            const Refused("GitHub didn't send its code.", passes: true),
+          );
+          await waitOutMotion(tester);
+          await regainReach(tester, review);
+          review.comes();
+          await letCome(tester);
+
+          expect(
+            find.byType(ReviewFileRow).hitTestable().evaluate(),
+            isNotEmpty,
+          );
+        },
+      );
+
+      testWidgets('when its files come sooner than its steps show, '
+          'then none of its steps was ever in sight (A662).', (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(
+          tester,
+          review.backend,
+          window: _wide,
+          frame: _beside(),
+        );
+        await tester.tap(faceIn(prRow(5602)));
+        await tester.pump();
+        await tester.pump(reviewStepsAfter ~/ 2);
+        final stood = stepsStand(tester);
+
+        review.comes();
+        await letCome(tester);
+
+        expect(
+          (stood: stood, steps: reviewSteps.evaluate().length),
+          (stood: false, steps: 0),
+        );
+      });
+
+      testWidgets(
+        "when its conversation comes after a second, and then its files, "
+        'then a screen reader was told each step as it ended (A662).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review.tells(coming: fetched(200));
+          await after(tester, const Duration(seconds: 1));
+
+          review.talks();
+          await deliver(tester);
+          final talked = stepsSaid(tester);
+          review.tells(coming: const ReviewComing(ReviewComingStep.files));
+          await after(tester, const Duration(seconds: 1));
+          final coded = stepsSaid(tester);
+          review.comes();
+          await letCome(tester);
+
+          expect(
+            (talked, coded, stepsSaid(tester)),
+            ('Conversation and checks done', 'Code done', 'Files done'),
+          );
+        },
+      );
+    },
+  );
+
+  group("Given harbor's PRs in a window whose panel folds a review's list away,", () {
+    testWidgets("when PR #5602's row is clicked, and its conversation comes, "
+        'then its steps stand over the conversation, on its card (A662).', (
       tester,
     ) async {
-      await startWithReview(tester, backend, size: wideWindow);
-      await openReviewExpanded(tester);
+      final review = ComingReview();
+      await startOnHarbor(tester, review.backend);
+      await openComing(tester);
 
-      await tester.tap(nextChange);
-      await letPageSettle(tester);
+      review
+        ..tells(coming: fetched(1240))
+        ..talks();
+      await waitOutMotion(tester);
 
       expect(
-        tester.getTopLeft(codeLine(stopsLine(41))).dy,
-        moreOrLessEquals(underTheBar(tester)),
+        (
+          over:
+              tester.getBottomLeft(reviewSteps).dy <=
+              tester.getTopLeft(find.byType(ReviewTalkItem).first).dy,
+          list: find.byType(ReviewList).hitTestable().evaluate().length,
+        ),
+        (over: true, list: 0),
       );
     });
 
     testWidgets(
-      'when ↓ is clicked twice, '
-      "then line 71, the reviewed third change's first, stands under the bar.",
+      "when its conversation is in, and git first counts its code's objects, "
+      'then its card shows whole as the count opens in it (A662).',
       (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review.talks();
+        await waitOutMotion(tester);
+        final before = tester.getSize(reviewSteps).height;
 
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
+        review.tells(coming: fetched(200));
+        final cut = <double>[];
+        for (
+          var passed = Duration.zero;
+          passed < motionLimit;
+          passed += midMotion
+        ) {
+          await tester.pump(midMotion);
+          cut.add(
+            tester.getBottomLeft(reviewSteps).dy -
+                tester.getBottomLeft(find.byType(ReviewOverTalk)).dy,
+          );
+        }
 
         expect(
-          tester.getTopLeft(codeLine(stopsLine(71))).dy,
-          moreOrLessEquals(underTheBar(tester)),
+          tester.getSize(reviewSteps).height,
+          greaterThan(before),
+          reason: 'the count opened',
+        );
+        expect(cut, everyElement(lessThanOrEqualTo(0)));
+      },
+    );
+
+    testWidgets(
+      'when its conversation is scrolled a little while its code comes, its card in sight still, and its files come, '
+      'then what you read stays where it stood on screen (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend, window: _low);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
+        await _wheel(tester, by: tester.getSize(reviewSteps).height * .9);
+        final card = tester.getBottomLeft(reviewSteps).dy;
+        final head = tester.getTopLeft(find.byType(ReviewConversation)).dy;
+        final read = find.byType(ReviewTalkItem).first;
+        final before = tester.getTopLeft(read).dy;
+
+        review.comes();
+        await letCome(tester);
+
+        expect(card, greaterThan(head), reason: 'the card was in sight');
+        expect(tester.getTopLeft(read).dy, moreOrLessEquals(before));
+      },
+    );
+
+    testWidgets(
+      'when its files come while the pointer rests on its card, '
+      'then its steps stand until the pointer leaves, and fold then (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review.talks();
+        await waitOutMotion(tester);
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(tester.getCenter(reviewSteps));
+        await waitOutMotion(tester);
+
+        review.comes();
+        await letCome(tester);
+        final resting = stepsSay(tester);
+        await mouse.moveTo(Offset.zero);
+        await waitOutMotion(tester);
+
+        expect(resting[2], 'Files, done');
+        expect(
+          (
+            steps: reviewSteps.evaluate().length,
+            line: find.byType(ReviewListDoor).hitTestable().evaluate().length,
+          ),
+          (steps: 0, line: 1),
         );
       },
     );
 
     testWidgets(
-      'when ↓ is clicked twice, then ↑, '
-      "then line 41, the second change's first, stands under the bar again.",
+      "when its server can't bring its code in after its conversation came, "
+      'then its card says why, with Try again, over the conversation (A662).',
       (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
 
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
-        await tester.tap(previousChange);
-        await letPageSettle(tester);
-
-        expect(
-          tester.getTopLeft(codeLine(stopsLine(41))).dy,
-          moreOrLessEquals(underTheBar(tester)),
+        review.fails(
+          const Refused("GitHub didn't send its code.", passes: true),
         );
-      },
-    );
-
-    testWidgets(
-      'when ↓ is clicked, '
-      "then line 42, the line the second change adds, is in front of you, on the one ground at every frame (L723).",
-      (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
-
-        await tester.tap(nextChange);
-        final drawn = await groundsAsFramesPass(
-          tester,
-          [stopsLine(42)],
-          frames: 24,
-          step: Motion.full.short ~/ 4,
-        );
-
-        expect(
-          (front: lineRowOf(tester, stopsLine(42)).front, drawn: drawn.single),
-          (front: true, drawn: (grounds: 1, flash: 0.0)),
-        );
-      },
-    );
-
-    testWidgets(
-      'when ↓ is clicked twice, '
-      "then the cursor stands on line 71, the reviewed third change's first, which isn't in front of you (L723).",
-      (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
-
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
+        await waitOutMotion(tester);
 
         expect(
           (
-            cursor: caretIn(tester, reviewCode),
-            front: lineRowOf(tester, stopsLine(71)).front,
+            code: stepsSay(tester)[1],
+            why: find.text("GitHub didn't send its code.").evaluate().length,
+            again: find.text('Try again').hitTestable().evaluate().length,
+            talk: find.byType(ReviewTalkItem).evaluate().isEmpty,
           ),
-          (cursor: (line: stopsLine(71), offset: 0), front: false),
+          (code: 'Code, failed', why: 1, again: 1, talk: false),
         );
       },
     );
 
     testWidgets(
-      'when ↓ is clicked, then the pill\'s ›, '
-      'then the pill stands on the third of the 32 changes left, the reviewed one passed by.',
+      "when its server can't bring its code in, Try again is clicked, and its files come, "
+      'then the line that opens its list stands over the conversation (A662).',
       (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
+        review.fails(
+          const Refused("GitHub didn't send its code.", passes: true),
+        );
+        await waitOutMotion(tester);
 
-        await tester.tap(nextChange);
-        await letPageSettle(tester);
-        await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
-        await letPageSettle(tester);
+        await tester.tap(find.text('Try again'));
+        await waitOutMotion(tester);
+        review.comes();
+        await letCome(tester);
 
-        expect(pillOf(tester), '3 of 32');
+        expect(
+          find.byType(ReviewListDoor).hitTestable().evaluate(),
+          hasLength(1),
+        );
       },
     );
 
-    testWidgets(
-      'when the review opens, '
-      'then ↑ has nothing to do, its first change in front of you, and ↓ has.',
-      (tester) async {
-        await startWithReview(tester, backend, size: wideWindow);
+    testWidgets('when a push while its code comes has git fetch it anew, '
+        'then its card counts it anew, the conversation under it (A662).', (
+      tester,
+    ) async {
+      final review = ComingReview();
+      await startOnHarbor(tester, review.backend);
+      await openComing(tester);
+      review
+        ..tells(coming: const ReviewComing(ReviewComingStep.files))
+        ..talks();
+      await waitOutMotion(tester);
 
-        await openReviewExpanded(tester);
+      review.tells(coming: fetched(200));
+      await waitOutMotion(tester);
+
+      expect(
+        (
+          code: stepsSay(tester)[1],
+          talk: find.byType(ReviewTalkItem).evaluate().isEmpty,
+        ),
+        (code: 'Code, going, 200 of 2,918 objects', talk: false),
+      );
+    });
+
+    testWidgets(
+      'when it was left on a file, and it opens again while its code comes, '
+      "then its steps stand in the code's place (A662).",
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review.comes();
+        await letCome(tester);
+        await tester.tap(find.byType(ReviewListDoor));
+        await waitOutMotion(tester);
+        await tester.tap(find.byType(ReviewFileRow).first);
+        await waitOutMotion(tester);
+        await closeSidePanel(tester);
+
+        review
+          ..comesAgain()
+          ..tells(coming: fetched(1240));
+        await openComing(tester);
 
         expect(
           (
-            up:
-                tester.widget<IconButtonGhost>(previousChange).onPressed !=
-                null,
-            down: tester.widget<IconButtonGhost>(nextChange).onPressed != null,
+            steps: reviewSteps.hitTestable().evaluate().length,
+            conversation: find.byType(ReviewConversation).evaluate().length,
+            code: stepsSay(tester)[1],
           ),
-          (up: false, down: true),
+          (
+            steps: 1,
+            conversation: 0,
+            code: 'Code, going, 1,240 of 2,918 objects',
+          ),
         );
+      },
+    );
+
+    testWidgets(
+      'when its files come, '
+      'then its steps fold into one line, the changes left to review, over the conversation (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review.talks();
+        await waitOutMotion(tester);
+
+        review.comes();
+        await letCome(tester);
+
+        expect(
+          (
+            steps: reviewSteps.evaluate().length,
+            line: find
+                .descendant(
+                  of: find.byType(ReviewListDoor),
+                  matching: find.textContaining('to review'),
+                )
+                .hitTestable()
+                .evaluate()
+                .length,
+          ),
+          (steps: 0, line: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its files are in, and the line over the conversation is clicked, '
+      'then its list stands in the panel (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..talks()
+          ..comes();
+        await letCome(tester);
+
+        await tester.tap(find.byType(ReviewListDoor));
+        await waitOutMotion(tester);
+
+        expect(find.byType(ReviewFileRow).hitTestable().evaluate(), isNotEmpty);
       },
     );
   });
 
-  group(
-    'Given the review given a full-HD window, lib/stops.dart shown, its 33 changes each adding a line every 30 lines from line 12, '
-    "and line 401, its 14th change's first, scrolled under the bar,",
-    () {
-      late FakeBackend backend;
+  testWidgets("Given harbor's PRs on a server from before it told steps, "
+      "when PR #5602's row is clicked, its files on their way, "
+      "then the one line says it's read, with no steps (A662).", (
+    tester,
+  ) async {
+    final review = ComingReview()..backend.tellsReviewSteps = false;
+    await startOnHarbor(tester, review.backend, window: _wide);
 
-      setUp(() => backend = StopsReview.backend());
+    await openComing(tester);
+    await after(tester, const Duration(seconds: 1));
 
-      testWidgets('when Whole file is clicked, '
-          'then line 401 stands where it stood, under the bar.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
-        await putUnderTheBar(tester, stopsLine(401));
-        final stood = tester.getTopLeft(codeLine(stopsLine(401))).dy;
+    expect(
+      (
+        line: find.text('Reading the review…').evaluate().length,
+        steps: reviewSteps.evaluate().length,
+      ),
+      (line: 1, steps: 0),
+    );
+  });
 
-        await tester.tap(wholeFileButton);
-        await letPageSettle(tester);
+  testWidgets(
+    "Given harbor's PRs on a server that hasn't said whether it tells steps, "
+    "when PR #5602's row is clicked, and its review's stream tells none, "
+    "then the one line takes the steps' place (A662).",
+    (tester) async {
+      final review = ComingReview()..backend.tellsReviewSteps = null;
+      await startOnHarbor(tester, review.backend, window: _wide);
+
+      await openComing(tester);
+      await tester.pump(reviewStepsAfter ~/ 2);
+      final first = stepsStand(tester);
+      await after(tester, const Duration(seconds: 1));
+      await waitOutMotion(tester);
+
+      expect(
+        (
+          first: first,
+          line: find.text('Reading the review…').evaluate().length,
+          steps: reviewSteps.evaluate().length,
+        ),
+        (first: true, line: 1, steps: 0),
+      );
+    },
+  );
+
+  group("Given a chat's own review, on a server that tells steps,", () {
+    testWidgets(
+      'when it opens, its server at its files, '
+      'then its steps stand in its list, its files and its packages alone (A662).',
+      (tester) async {
+        final review = ComingReview(
+          backend: ReviewPage.backend(),
+          page: ReviewPage.id,
+        );
+        await startWithReview(tester, review.backend);
+
+        await openPageIn(tester, id: ReviewPage.id);
+        review.tells(coming: const ReviewComing(ReviewComingStep.files));
+        await waitOutMotion(tester);
 
         expect(
-          tester.getTopLeft(codeLine(stopsLine(401))).dy,
-          moreOrLessEquals(stood),
+          find.descendant(of: find.byType(ReviewList), matching: reviewSteps),
+          findsOneWidget,
         );
-      });
+        expect(stepsSay(tester), ['Files, going', 'Packages, to come']);
+      },
+    );
 
-      testWidgets('when Whole file is clicked, '
-          'then midway as its folds open, line 401 stands where it stood.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
-        await putUnderTheBar(tester, stopsLine(401));
-        final stood = tester.getTopLeft(codeLine(stopsLine(401))).dy;
-
-        await tester.tap(wholeFileButton);
-        await tester.pump();
-        await tester.pump(midMotion);
-
-        expect(
-          tester.getTopLeft(codeLine(stopsLine(401))).dy,
-          moreOrLessEquals(stood),
-        );
-      });
-
-      testWidgets(
-        'when Whole file is clicked twice, '
-        'then line 401 stands where it stood, under the bar, its changes alone again.',
-        (tester) async {
-          await startWithReview(tester, backend, size: wideWindow);
-          await openReviewExpanded(tester);
-          await putUnderTheBar(tester, stopsLine(401));
-          final stood = tester.getTopLeft(codeLine(stopsLine(401))).dy;
-          await tester.tap(wholeFileButton);
-          await letPageSettle(tester);
-
-          await tester.tap(wholeFileButton);
-          await letPageSettle(tester);
-
-          expect(
-            (
-              still:
-                  (tester.getTopLeft(codeLine(stopsLine(401))).dy - stood)
-                      .abs() <
-                  .01,
-              folded: foldHolding(tester, 420).evaluate().length,
-            ),
-            (still: true, folded: 1),
-          );
-        },
+    testWidgets('when it opens, its server at its files, and its files come, '
+        "then they take the steps' place (A662).", (tester) async {
+      final review = ComingReview(
+        backend: ReviewPage.backend(),
+        page: ReviewPage.id,
       );
-    },
-  );
+      await startWithReview(tester, review.backend);
+      await openPageIn(tester, id: ReviewPage.id);
+      review.tells(coming: const ReviewComing(ReviewComingStep.files));
+      await waitOutMotion(tester);
+      final stood = stepsStand(tester);
 
-  group(
-    'Given the review given a full-HD window, lib/stops.dart shown whole, '
-    'and its line 420, between its 14th and 15th changes, scrolled under the bar,',
-    () {
-      late FakeBackend backend;
-
-      setUp(() => backend = StopsReview.backend());
-
-      testWidgets('when Whole file is clicked again, '
-          'then the fold that holds line 420 stands where line 420 stood.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend, size: wideWindow);
-        await openReviewExpanded(tester);
-        await tester.tap(wholeFileButton);
-        await letPageSettle(tester);
-        await putUnderTheBar(tester, stopsLine(420));
-        final stood = tester.getTopLeft(codeLine(stopsLine(420))).dy;
-
-        await tester.tap(wholeFileButton);
-        await letPageSettle(tester);
-
-        expect(
-          tester.getTopLeft(foldHolding(tester, 420)).dy,
-          moreOrLessEquals(stood),
-        );
-      });
-    },
-  );
-  // At the file's top too, the room above its first row counted (A367):
-  // what stands at the code's top stays where it stood as Whole file opens
-  // and folds back, as it does further down.
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown at its top, the fold holding its first lines first, '
-    'when Whole file is clicked, '
-    'then line 1 stands where that fold stood.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      final stood = tester.getTopLeft(foldHolding(tester, 1)).dy;
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(1))).dy,
-        moreOrLessEquals(stood),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, line 1 first, '
-    'when Whole file is clicked again, '
-    'then the fold holding line 1 stands where line 1 stood.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-      final stood = tester.getTopLeft(codeLine(stopsLine(1))).dy;
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(foldHolding(tester, 1)).dy,
-        moreOrLessEquals(stood),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown, scrolled 3 px down, into the room above the fold holding its first lines, '
-    'when Whole file is clicked, '
-    'then line 1 stands where that fold stood.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      codeScrollOf(tester).jumpTo(3);
-      await letPageSettle(tester);
-      final stood = tester.getTopLeft(foldHolding(tester, 1)).dy;
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(1))).dy,
-        moreOrLessEquals(stood),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole, scrolled 3 px down, into the room above line 1, '
-    'when Whole file is clicked again, '
-    'then the fold holding line 1 stands where line 1 stood.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-      codeScrollOf(tester).jumpTo(3);
-      await letPageSettle(tester);
-      final stood = tester.getTopLeft(codeLine(stopsLine(1))).dy;
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(foldHolding(tester, 1)).dy,
-        moreOrLessEquals(stood),
-      );
-    },
-  );
-
-  // A landing at the file's top puts its row where one further down does
-  // (A367): ↓ under the bar, j a third down the code's view.
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, '
-    'when ↓ is clicked, '
-    "then line 41, its second change's first, stands under the bar.",
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      await tester.tap(nextChange);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(41))).dy,
-        moreOrLessEquals(underTheBar(tester)),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole at its top, '
-    'when j is pressed, '
-    "then line 41, its second change's first, stands a third down the code's view.",
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      await pressKey(tester, LogicalKeyboardKey.keyJ);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(41))).dy -
-            tester.getTopLeft(reviewCodeView).dy,
-        moreOrLessEquals(codeScrollOf(tester).viewportDimension / 3),
-      );
-    },
-  );
-
-  testWidgets(
-    "Given the review given a full-HD window, and lib/stops.dart shown whole, line 401, its 14th change's first, clicked under the bar, "
-    'when j is pressed, '
-    "then line 431, its 15th change's first, stands a third down the code's view.",
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-      await putUnderTheBar(tester, stopsLine(401));
-      await tester.tap(codeLine(stopsLine(401)));
-      await letPageSettle(tester);
-
-      await pressKey(tester, LogicalKeyboardKey.keyJ);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(431))).dy -
-            tester.getTopLeft(reviewCodeView).dy,
-        moreOrLessEquals(codeScrollOf(tester).viewportDimension / 3),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, lib/stops.dart shown, its 33 changes each adding a line every 30 lines from line 12, '
-    'and its first 31 changes reviewed, which leaves its 32nd, adding line 942, in front of you, '
-    'when ↓ is clicked, '
-    "then line 971, its last change's first, stands under the bar, though the file ends 29 lines under it.",
-    (tester) async {
-      await startWithReview(
-        tester,
-        StopsReview.backend(marked: {for (var at = 1; at <= 31; at++) 's$at'}),
-        size: wideWindow,
-      );
-      await openReviewExpanded(tester);
-
-      await tester.tap(nextChange);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(stopsLine(971))).dy,
-        moreOrLessEquals(underTheBar(tester)),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, lib/stops.dart shown, its second change one that removes a line, '
-    'and that change reviewed, standing as one row, '
-    'when ↓ is clicked, '
-    'then that row stands under the bar.',
-    (tester) async {
-      const gone = ReviewChange(
-        id: 'gone',
-        oldStart: 41,
-        oldCount: 1,
-        newStart: 40,
-        commits: [ReviewPage.second],
-        lines: [
-          ReviewLine(
-            kind: ReviewLineKind.removed,
-            oldLine: 41,
-            text: '  // A stop gone.',
-          ),
-        ],
-      );
-      await startWithReview(
-        tester,
-        ReviewPage.backend(
-          review: StopsReview.review(
-            changes: [
-              StopsReview.stop(1),
-              gone,
-              for (var at = 3; at <= StopsReview.added.length; at++)
-                StopsReview.stop(at),
-            ],
-            marked: {'gone'},
-          ),
-        ),
-        size: wideWindow,
-      );
-      await openReviewExpanded(tester);
-
-      await tester.tap(nextChange);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(reviewedRemovedRow).dy,
-        moreOrLessEquals(underTheBar(tester)),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, lib/stops.dart shown whole, '
-    "and its line 940, between its 31st and 32nd changes 60 lines from the file's end, scrolled under the bar, "
-    'when Whole file is clicked again, '
-    'then the fold that holds line 940 stands where line 940 stood, though too little code stands under it to fill the view.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-      await putUnderTheBar(tester, stopsLine(940));
-      final stood = tester.getTopLeft(codeLine(stopsLine(940))).dy;
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(foldHolding(tester, 940)).dy,
-        moreOrLessEquals(stood),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown, its changes alone, '
-    'when Whole file is clicked, '
-    'then its toggle stands pressed, on the raised ground, its icon in ink, its tip saying it shows only the changes, where it said it shows the whole file.',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      final unpressed = (
-        face: toggleFaceOf(tester, wholeFileButton),
-        tip: tester.widget<IconButtonGhost>(wholeFileButton).tip,
-      );
-
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      final pressed = pressedFace(Palette.of(tester.element(reviewCode)));
-      expect(
-        (
-          pressedBefore: unpressed.face == pressed,
-          tipBefore: unpressed.tip,
-          face: toggleFaceOf(tester, wholeFileButton),
-          tip: tester.widget<IconButtonGhost>(wholeFileButton).tip,
-        ),
-        (
-          pressedBefore: false,
-          tipBefore: 'Show the whole file',
-          face: pressed,
-          tip: 'Show only the changes',
-        ),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole, '
-    'when Whole file is clicked again, '
-    "then its toggle's ground fades from the raised one as it lets go, never taking the accent's.",
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-      final raised = Palette.of(tester.element(reviewCode)).hoverRaised;
-
-      await tester.tap(wholeFileButton);
-      final grounds = await eachFrame(
-        tester,
-        motionLimit,
-        () => toggleFaceOf(tester, wholeFileButton).ground,
-      );
+      review.comes();
+      await letCome(tester);
+      await waitOutMotion(tester);
 
       expect(
         (
-          frames: grounds.isNotEmpty,
-          others: grounds
-              .where(
-                // To the screen's 8 bits, as the lerp between two of the
-                // same colour rounds.
-                (ground) =>
-                    ground.a > 0 &&
-                    ground.withValues(alpha: 1).toARGB32() !=
-                        raised.withValues(alpha: 1).toARGB32(),
-              )
-              .length,
+          stood: stood,
+          steps: reviewSteps.evaluate().length,
+          line: find.text('Reading the review…').evaluate().length,
+          files: reviewCode.evaluate().length,
         ),
-        (frames: true, others: 0),
+        (stood: true, steps: 0, line: 0, files: 1),
       );
-    },
-  );
+    });
 
-  testWidgets(
-    'Given the review given a full-HD window, its lines wrapping, '
-    'when lib/stops.dart shows, '
-    'then Wrap stands pressed, on the raised ground, its icon in ink, never in the accent (page 93, rule 24).',
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
+    testWidgets("when it opens, and its server can't read its files, "
+        'then Files says why, with Try again (A662).', (tester) async {
+      final review = ComingReview(
+        backend: ReviewPage.backend(),
+        page: ReviewPage.id,
+      );
+      await startWithReview(tester, review.backend);
+      await openPageIn(tester, id: ReviewPage.id);
+      review.tells(coming: const ReviewComing(ReviewComingStep.files));
+      await waitOutMotion(tester);
 
-      await openReviewExpanded(tester);
+      review.fails(
+        const Refused("Its branch isn't in this repository.", passes: true),
+      );
+      await waitOutMotion(tester);
 
       expect(
-        toggleFaceOf(tester, reviewWrap),
-        pressedFace(Palette.of(tester.element(reviewCode))),
+        stepsRead(tester),
+        contains("Its branch isn't in this repository."),
       );
-    },
-  );
+      expect(inOpened(find.text('Try again')), findsOneWidget);
+    });
 
-  // Every landing lands where it says, a file's last change too, in the
-  // room past the code's end, as tall as its view less a line, as VS
-  // Code's scroll past the last line (A360's question).
-  group(
-    'Given the review given a window 1920 by 1400, lib/stops.dart shown, its 33 changes each adding a line every 30 lines from line 12, '
-    'and all but its first and its last reviewed,',
-    () {
-      const tallWindow = Size(1920, 1400);
-      late FakeBackend backend;
-
-      setUp(
-        () => backend = StopsReview.backend(
-          marked: {for (var at = 2; at <= 32; at++) 's$at'},
-        ),
+    testWidgets('when it opens, its server telling no step of it, '
+        "then the one line says it's read, with no steps (A662).", (
+      tester,
+    ) async {
+      final review = ComingReview(
+        backend: ReviewPage.backend(),
+        page: ReviewPage.id,
       );
+      await startWithReview(tester, review.backend);
 
-      testWidgets(
-        "when the pill's › is clicked, "
-        "then line 971, its last change's first, stands a third down the code's view, over blank space past the file's end.",
-        (tester) async {
-          await startWithReview(tester, backend, size: tallWindow);
-          await openReviewExpanded(tester);
-
-          await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
-          await letPageSettle(tester);
-
-          final position = codeScrollOf(tester);
-          final down =
-              tester.getTopLeft(codeLine(stopsLine(971))).dy -
-              tester.getTopLeft(reviewCodeView).dy;
-          final extent = codeLayoutIn(tester, reviewCode).extent;
-          expect(
-            (
-              third: (down - position.viewportDimension / 3).abs() < .01,
-              blank: extent - position.pixels < position.viewportDimension,
-            ),
-            (third: true, blank: true),
-          );
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the review given a full-HD window, and lib/stops.dart shown whole, '
-    'when the code is scrolled as far down as it goes, '
-    "then its last line, line 1,000, stands at its view's top, the room past it blank, as VS Code's scroll past the last line.",
-    (tester) async {
-      await startWithReview(tester, StopsReview.backend(), size: wideWindow);
-      await openReviewExpanded(tester);
-      await tester.tap(wholeFileButton);
-      await letPageSettle(tester);
-
-      final position = codeScrollOf(tester);
-      do {
-        position.jumpTo(position.maxScrollExtent);
-        await tester.pump();
-      } while (position.pixels < position.maxScrollExtent);
-      await letPageSettle(tester);
-
-      expect(
-        tester.getTopLeft(codeLine(StopsReview.line(1000))).dy -
-            tester.getTopLeft(reviewCodeView).dy,
-        moreOrLessEquals(0),
-      );
-    },
-  );
-
-  // Where the code's head is narrow, ↑ and ↓ go first, Whole file, Wrap,
-  // the pill and j, k staying: they stand where the head keeps the
-  // action's words, 400 wide or more (A360's question). The panel's width
-  // is the window's, under the desktop's zoom: 428 leaves the head 399 and
-  // a fraction, 429 400 and a fraction, read to the whole pixel.
-  testWidgets(
-    "Given lib/stops.dart under review, and its chat's panel 428 wide, which leaves its code's head 399 wide, "
-    'when the review opens docked in it, '
-    'then its head holds no ↑ or ↓, and nothing in it overflows.',
-    (tester) async {
-      await startWithReview(
-        tester,
-        StopsReview.backend(),
-        frame: FakeFrame(sideWidths: const SideWidths(panel: 428)),
-      );
-
-      await openReviewDocked(tester);
+      await openPageIn(tester, id: ReviewPage.id);
+      await after(tester, const Duration(seconds: 1));
 
       expect(
         (
-          head: tester.getSize(codeHeadRow).width.floor(),
-          steps:
-              previousChange.evaluate().length + nextChange.evaluate().length,
-          overflow: tester.takeException(),
+          line: find.text('Reading the review…').evaluate().length,
+          steps: reviewSteps.evaluate().length,
         ),
-        (head: 399, steps: 0, overflow: null),
+        (line: 1, steps: 0),
       );
-    },
-  );
-
-  testWidgets(
-    "Given lib/stops.dart under review, and its chat's panel 429 wide, which leaves its code's head 400 wide, "
-    'when the review opens docked in it, '
-    'then its head holds ↑ and ↓, and nothing in it overflows.',
-    (tester) async {
-      await startWithReview(
-        tester,
-        StopsReview.backend(),
-        frame: FakeFrame(sideWidths: const SideWidths(panel: 429)),
-      );
-
-      await openReviewDocked(tester);
-
-      expect(
-        (
-          head: tester.getSize(codeHeadRow).width.floor(),
-          steps:
-              previousChange.evaluate().length + nextChange.evaluate().length,
-          overflow: tester.takeException(),
-        ),
-        (head: 400, steps: 2, overflow: null),
-      );
-    },
-  );
+    });
+  });
 }

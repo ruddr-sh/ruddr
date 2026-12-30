@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'turning.dart';
 import 'whole_pixels.dart';
 
 /// What moved a bar's reading to where it stands (A135's ruling): your own
@@ -59,6 +60,7 @@ class ShareBar extends StatefulWidget {
     this.fill,
     this.height = 6,
     this.splits = const [],
+    this.sweeps = false,
   });
 
   /// How much of it is filled, from 0 to 1; null for none.
@@ -68,6 +70,11 @@ class ShareBar extends StatefulWidget {
   /// Where one part of its fill ends and the next begins, from 0 to 1 of
   /// its length; none for a fill of one part.
   final List<double> splits;
+
+  /// Whether a light goes over what it filled, again and again, as while what
+  /// it measures is under way (design page 138's `.mtr`): none under reduced
+  /// motion ([Motion.sweep]).
+  final bool sweeps;
 
   /// How wide the line between two parts is (the page's `.seg + .seg`).
   static const _split = 2.0;
@@ -146,6 +153,7 @@ class _ShareBarState extends State<ShareBar>
                   color: widget.fill ?? palette.ink3,
                   borderRadius: shape,
                 ),
+                child: widget.sweeps ? const _Sweep() : null,
               ),
             ),
           ),
@@ -172,4 +180,31 @@ class _ShareBarState extends State<ShareBar>
       ),
     );
   }
+}
+
+/// The light that goes over a bar's fill ([ShareBar.sweeps]), from past its
+/// start to past its end.
+class _Sweep extends StatelessWidget {
+  const _Sweep();
+
+  static const _light = LinearGradient(
+    colors: [Color(0x00FFFFFF), Color(0x8CFFFFFF), Color(0x00FFFFFF)],
+  );
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(Radii.round),
+    child: LoopRounds(
+      going: true,
+      every: (motion) => motion.sweep,
+      builder: (context, round, child) => FractionalTranslation(
+        translation: Offset(2 * Motion.curve.transform(round) - 1, 0),
+        child: child,
+      ),
+      child: const DecoratedBox(
+        decoration: BoxDecoration(gradient: _light),
+        child: SizedBox.expand(),
+      ),
+    ),
+  );
 }

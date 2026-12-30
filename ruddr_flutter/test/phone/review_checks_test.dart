@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -10,7 +11,9 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/fixtures.dart' show MadeUp;
+import '../support/keys.dart' show pressKey;
 import '../support/links.dart';
+import '../support/list_find.dart' show findHasKeys;
 import '../support/motion.dart' show midMotion;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_asks.dart'
@@ -20,6 +23,7 @@ import '../support/pull_requests.dart'
     show rowMenu, startOnHarborPhone, tapInRowMenu;
 import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/pull_reviews.dart' show conversationRow;
+import '../support/review_find.dart' show reviewFind;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 
@@ -91,6 +95,22 @@ void main() {
             ),
             (bar: 'Checks | 1 failed, 1 running · c2c2c2c', list: 0),
           );
+        },
+      );
+
+      testWidgets(
+        'when Checks is tapped, and Ctrl+F is pressed on a keyboard attached, '
+        "then the review's list stands over them, the cursor in its Find, its own title in the bar (A658, A660).",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+          final own = _barRead(tester);
+          await openChecks(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(findHasKeys(tester, reviewFind), isTrue);
+          expect(_barRead(tester), own);
         },
       );
 

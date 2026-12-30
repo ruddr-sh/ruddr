@@ -1,0 +1,95 @@
+import 'package:flutter/foundation.dart';
+
+import 'review_checks.dart';
+import 'review_github.dart';
+
+// How a review comes, part by part (S875; github.md, *It shows each part as
+// it comes*): what its server says of it before its files are in, and of the
+// packages it prepares behind them.
+
+/// What of a review's code its server brings in now.
+enum ReviewComingStep {
+  /// Git fetches a PR's head and its base branch.
+  fetch,
+
+  /// Git reads its files, its commits and its changes.
+  files,
+
+  /// The folder its languages read its head in is made, and the packages of
+  /// its files prepared there: what its code's cards and definitions read.
+  packages,
+
+  /// All of it is there.
+  ready,
+}
+
+/// How far a review's code came, as its server last told it.
+@immutable
+class ReviewComing {
+  const ReviewComing(
+    this.step, {
+    this.received,
+    this.objects,
+    this.prepared,
+    this.packages,
+    this.failed = const [],
+  });
+
+  final ReviewComingStep step;
+
+  /// A fetch's: how many objects git received, of how many; null before git
+  /// counts them.
+  final int? received;
+  final int? objects;
+
+  /// How many of its packages were prepared, those that couldn't be too, of
+  /// how many; null before they're known.
+  final int? prepared;
+  final int? packages;
+
+  /// The packages that couldn't be prepared, by their folders' paths from the
+  /// repository's top, empty for one at the top itself.
+  final List<String> failed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewComing &&
+      other.step == step &&
+      other.received == received &&
+      other.objects == objects &&
+      other.prepared == prepared &&
+      other.packages == packages &&
+      listEquals(other.failed, failed);
+
+  @override
+  int get hashCode => Object.hash(
+    step,
+    received,
+    objects,
+    prepared,
+    packages,
+    Object.hashAll(failed),
+  );
+}
+
+/// What came of a review so far, its files or not: how far its code is,
+/// [coming], null before its server says, or for a review it brings nothing
+/// in for; and, before its files, what GitHub says of a PR, as it comes.
+@immutable
+class ReviewArrival {
+  const ReviewArrival({this.coming, this.github, this.checks});
+
+  final ReviewComing? coming;
+  final ReviewGitHub? github;
+  final ReviewChecks? checks;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewArrival &&
+      other.coming == coming &&
+      other.github == github &&
+      other.checks == checks;
+
+  @override
+  int get hashCode => Object.hash(coming, github, checks);
+}

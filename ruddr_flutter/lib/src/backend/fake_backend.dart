@@ -89,6 +89,7 @@ import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart';
+import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
@@ -10025,8 +10026,17 @@ class FakeBackend implements Backend {
     }
     StreamSubscription<Review>? changes;
     var cancelled = false;
+    final fails = _reviewFails.stream.where((each) => each.$1 == page).listen((
+      each,
+    ) {
+      cancelled = true;
+      listener
+        ..addError(each.$2)
+        ..closeSync();
+    });
     listener.onCancel = () {
       cancelled = true;
+      unawaited(fails.cancel());
       return changes?.cancel();
     };
     void start() {
@@ -10050,9 +10060,43 @@ class FakeBackend implements Backend {
     unawaited(held.then((_) => start()));
   });
 
+  final _reviewFails = StreamController<(PageId, Object)>.broadcast();
+
+  /// Ends each watch of review [page] with [error], as a server that can't
+  /// bring its code in: the next one reads it again.
+  void failReview(PageId page, Object error) => _reviewFails.add((page, error));
+
   /// What every watch of a review waits for, while it's set, before the
   /// server's snapshot of it comes.
   Future<void>? reviewsHeld;
+
+  /// Whether it tells how a review comes; false, as a server before S875,
+  /// until a test or a demo says so.
+  @override
+  bool? tellsReviewSteps = false;
+
+  final _reviewArrivals = <PageId, ReviewArrival>{};
+  final _reviewArrivalChanges = StreamController<PageId>.broadcast();
+
+  /// Tells those that hear how review [page] comes that it's as [arrival]
+  /// says, as the server tells a step of it, or what GitHub said.
+  void tellReviewArrival(PageId page, ReviewArrival arrival) {
+    tellsReviewSteps = true;
+    _reviewArrivals[page] = arrival;
+    _reviewArrivalChanges.add(page);
+  }
+
+  @override
+  Stream<ReviewArrival> watchReviewArrival(PageId page) =>
+      Stream.multi((listener) {
+        void tell() =>
+            listener.add(_reviewArrivals[page] ?? const ReviewArrival());
+        tell();
+        final heard = _reviewArrivalChanges.stream
+            .where((each) => each == page)
+            .listen((_) => tell());
+        listener.onCancel = heard.cancel;
+      });
 
   /// Each review's lists of files sent naming their blobs, by the list each
   /// was sent for: a review told again with the same files, as one whose

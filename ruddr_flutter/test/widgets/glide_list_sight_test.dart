@@ -12,13 +12,14 @@ import 'glide_list_large_test.dart' show inSight, row, rowsUpTo;
 /// A GlideList of [rows] that holds what's in sight, scrolled by [scroll],
 /// told that each stands 50 tall unless [told] is false, its rows staying
 /// built as they ask to; or one that holds nothing where [holds] is false, or
-/// the row [held] names.
+/// the row [held] names, or what's under the one [holdsUnder] does.
 Widget listOf(
   List<Widget> rows,
   ScrollController scroll, {
   bool told = true,
   bool holds = true,
   Key? held,
+  Key? holdsUnder,
 }) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
@@ -29,6 +30,7 @@ Widget listOf(
         GlideList(
           holdsSight: holds,
           held: held,
+          holdsUnder: holdsUnder,
           keepsAlive: true,
           extentOf: told ? (_) => 50 : null,
           children: rows,
@@ -94,6 +96,70 @@ Future<List<List<String>>> framesTo(
 }
 
 void main() {
+  group(
+    'Given a list whose first row, 200 tall, is the one it holds what is under, scrolled by 150,',
+    () {
+      late ScrollController scroll;
+      late ValueNotifier<double> height;
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        height = ValueNotifier(200);
+        addTearDown(height.dispose);
+      });
+
+      /// Where Row 1, the first under it, stands in the view.
+      double under(WidgetTester tester) =>
+          tester.getTopLeft(find.text('Row 1')).dy;
+
+      Future<void> open(WidgetTester tester) async {
+        await tester.pumpWidget(
+          listOf(
+            [box(height), for (var n = 1; n <= 40; n++) row(n)],
+            scroll,
+            told: false,
+            holdsUnder: const ValueKey('box'),
+          ),
+        );
+        scroll.jumpTo(150);
+        await tester.pump();
+      }
+
+      testWidgets('when that row folds to 80, '
+          'then the one under it stands where it stood (A662).', (
+        tester,
+      ) async {
+        await open(tester);
+        final stood = under(tester);
+
+        height.value = 80;
+        await settle(tester);
+
+        expect(
+          (stood: stood, stands: under(tester)),
+          (stood: 50.0, stands: 50.0),
+        );
+      });
+
+      testWidgets(
+        'when that row folds to 20, further than the list has scrolled, '
+        'then the one under it rises by the rest alone (A662).',
+        (tester) async {
+          await open(tester);
+
+          height.value = 20;
+          await settle(tester);
+
+          expect(
+            (scrolled: scroll.offset, stands: under(tester)),
+            (scrolled: 0.0, stands: 20.0),
+          );
+        },
+      );
+    },
+  );
+
   group(
     'Given a list of 200 rows that holds what is in sight, scrolled so that row 40 is the first in sight,',
     () {
