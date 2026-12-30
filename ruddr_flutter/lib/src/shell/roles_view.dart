@@ -3039,12 +3039,8 @@ class TemplateRows extends ConsumerWidget {
       inside: team.label,
       ofFile: true,
       onRename: (key, name) {
-        final made = memberNameOf(name);
-        if (made == null ||
-            rows.any((row) => row.key != key && row.agent.name == made)) {
-          return;
-        }
-        change(key, (agent) => agent.copyWith(name: made));
+        if (whyNoMemberName(rows, key, name) != null) return;
+        change(key, (agent) => agent.copyWith(name: memberNameOf(name)));
       },
       onRole: (key, role) => change(
         key,

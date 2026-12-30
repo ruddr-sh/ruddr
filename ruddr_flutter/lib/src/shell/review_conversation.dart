@@ -25,6 +25,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/unselected.dart';
 import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/still_list.dart' show StillRow;
@@ -51,6 +52,7 @@ import 'review_state.dart';
 import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
 import 'thread_says.dart' show resolvedLabel;
 import 'kept_sends.dart' show keptSendsProvider;
+import 'margin.dart' show OwnClick;
 import 'send_to.dart' show ToReviewSummary;
 import 'thread_landing.dart' show CardRing;
 import 'time.dart';
@@ -1189,8 +1191,11 @@ class YourReviewCard extends HookConsumerWidget {
 /// [drafted], its [title], and whose words it holds, [whose]; [onEdit],
 /// its head's pencil, which edits them; its words, [body], or, [editing], the
 /// box that edits them in their place, its pencil and its trash gone from the
-/// head meanwhile; then what stands at its [foot], Post among them. Your review on a PR ([YourReviewCard]), and your reply to
-/// an issue (A432).
+/// head meanwhile; then what stands at its [foot], Post among them. Your
+/// review on a PR ([YourReviewCard]), and your reply to an issue (A432). In a
+/// thread ([WaitsCard.inThread]; round 4's `.th-draft`), it's smaller, in the
+/// thread's own width, with no title and no foot: the draft standing there,
+/// and whose it is ([ThreadDraft]).
 class WaitsCard extends StatelessWidget {
   const WaitsCard({
     super.key,
@@ -1203,12 +1208,31 @@ class WaitsCard extends StatelessWidget {
     this.editing = false,
     this.body,
     this.foot = const [],
-  });
+  }) : held = true;
 
-  final String title;
+  /// The draft in a thread, neither to edit nor to delete until it's [held],
+  /// as while the server has no note it's in (A517).
+  const WaitsCard.inThread({
+    super.key,
+    required Widget this.whose,
+    required this.held,
+    required this.onEdit,
+    required this.onDelete,
+    required this.editing,
+    required this.body,
+  }) : title = null,
+       drafted = true,
+       deleteLabel = 'Delete',
+       foot = const [];
+
+  /// None in a thread.
+  final String? title;
   final bool drafted;
   final Widget? whose;
   final VoidCallback? onEdit;
+
+  /// Whether its pencil and its trash take a press yet, faded until then.
+  final bool held;
 
   /// Puts what waits away, its trash after the pencil; none for no trash.
   final VoidCallback? onDelete;
@@ -1224,7 +1248,12 @@ class WaitsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final small = TextStyle(fontSize: 12.5, color: palette.ink3);
+    final title = this.title;
+    final inThread = title == null;
+    final small = TextStyle(
+      fontSize: inThread ? 11 : 12.5,
+      color: palette.ink3,
+    );
     final whose = switch (this.whose) {
       final whose? => DefaultTextStyle.merge(
         style: small,
@@ -1235,16 +1264,70 @@ class WaitsCard extends StatelessWidget {
       ),
       null => null,
     };
-    final under = TextSize.larger(context);
+    final under = !inThread && TextSize.larger(context);
     final onEdit = this.onEdit;
     final onDelete = this.onDelete;
     final body = this.body;
+    final head = Row(
+      spacing: 8,
+      children: [
+        if (drafted) const DraftChip(),
+        if (title != null)
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: palette.ink,
+            ),
+          ),
+        // Whose it is takes the room up to the pencil, at the end;
+        // under the title where the phone's text is larger, which
+        // leaves it none beside.
+        if (whose != null && !under)
+          Expanded(child: whose)
+        else if (onEdit != null || onDelete != null)
+          const Spacer(),
+        // A click on either is its own, in a thread's card too.
+        if (onEdit != null || onDelete != null)
+          ShownFade(
+            shown: !editing,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                if (onEdit != null)
+                  OwnClick(
+                    child: IconButtonGhost(
+                      glyph: Glyphs.edit,
+                      label: editLabel,
+                      small: true,
+                      onPressed: held ? onEdit : null,
+                    ),
+                  ),
+                if (onDelete != null)
+                  OwnClick(
+                    child: IconButtonGhost(
+                      glyph: Glyphs.trash,
+                      label: deleteLabel,
+                      firstClickOnly: true,
+                      small: true,
+                      onPressed: held ? onDelete : null,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
     return Semantics(
       container: true,
-      label: title,
+      label: title ?? 'Draft',
       child: Container(
-        margin: EdgeInsetsDirectional.only(start: phone ? 0 : 36),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        margin: EdgeInsetsDirectional.only(start: phone || inThread ? 0 : 36),
+        padding: inThread
+            ? const EdgeInsets.fromLTRB(10, 8, 10, 10)
+            : const EdgeInsets.fromLTRB(14, 12, 14, 12),
         decoration: BoxDecoration(
           color: Color.alphaBlend(
             palette.accent.withValues(alpha: .08),
@@ -1255,60 +1338,16 @@ class WaitsCard extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
+          spacing: inThread ? 6 : 8,
           children: [
-            Row(
-              spacing: 8,
-              children: [
-                if (drafted) const DraftChip(),
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
-                  ),
-                ),
-                // Whose it is takes the room up to the pencil, at the end;
-                // under the title where the phone's text is larger, which
-                // leaves it none beside.
-                if (whose != null && !under)
-                  Expanded(child: whose)
-                else if (onEdit != null || onDelete != null)
-                  const Spacer(),
-                if (onEdit != null || onDelete != null)
-                  ShownFade(
-                    shown: !editing,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 8,
-                      children: [
-                        if (onEdit != null)
-                          IconButtonGhost(
-                            glyph: Glyphs.edit,
-                            label: editLabel,
-                            small: true,
-                            onPressed: onEdit,
-                          ),
-                        if (onDelete != null)
-                          IconButtonGhost(
-                            glyph: Glyphs.trash,
-                            label: deleteLabel,
-                            firstClickOnly: true,
-                            small: true,
-                            onPressed: onDelete,
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            // A thread's words are selected without its head's.
+            if (inThread) Unselected(child: head) else head,
             if (whose != null && under) whose,
             if (body != null)
               DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: FontSizes.m,
-                  height: 1.5,
+                  height: inThread ? 1.45 : 1.5,
                   color: palette.ink,
                 ),
                 child: body,

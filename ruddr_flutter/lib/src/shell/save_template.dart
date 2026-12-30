@@ -10,7 +10,7 @@ import '../model/chat.dart';
 import '../model/role.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/buttons.dart';
+import '../widgets/asking_sheet.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -161,11 +161,17 @@ class SaveTemplateSheet extends HookConsumerWidget {
       close();
     }
 
+    // The name stays, with why under it, the cursor back in it from Save.
+    void refuse(String why) {
+      refusal.value = why;
+      focus.requestFocus();
+    }
+
     Future<void> save() async {
       final made = memberNameOf(field.text);
       if (made == null) {
         asked.value = null;
-        refusal.value = namesTakeWords;
+        refuse(namesTakeWords);
         return;
       }
       final request = (name: made, place: place.value);
@@ -190,11 +196,11 @@ class SaveTemplateSheet extends HookConsumerWidget {
       if (teams.any(
         (team) => team.name == request.name && team.placed == request.place,
       )) {
-        refusal.value = switch (request.place) {
+        refuse(switch (request.place) {
           TemplatePlace.project =>
             '${chat.project} has a team template by that name',
           TemplatePlace.yours => 'You have a team template by that name',
-        };
+        });
         return;
       }
       close();
@@ -203,92 +209,73 @@ class SaveTemplateSheet extends HookConsumerWidget {
           .saveAsTemplate(chat.id, request.name, request.place);
     }
 
-    return SheetPanel(
+    return AskingSheet(
       width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(glyph: Glyphs.role, title: 'Save $name as a template'),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                spacing: 10,
-                children: [
-                  PlaceChip(
-                    place: place.value,
-                    project: chat.projectId == null ? null : chat.project,
-                    onChosen: (chosen) {
-                      if (chosen != place.value) asked.value = null;
-                      place.value = chosen;
-                      refusal.value = null;
-                    },
-                  ),
-                  Flexible(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: NameField(
-                        field: field,
-                        focus: focus,
-                        look: NameFieldLook.ringed,
-                        style: TextStyle(
-                          fontSize: phone ? FontSizes.m : FontSizes.s,
-                          color: palette.ink,
-                        ),
-                        onKeep: () => unawaited(save()),
-                        onLeave: leave,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              // Why the name stays, under it, opening in and folding away.
-              Fold(
-                fades: true,
-                child: switch ((refusal.value, checking)) {
-                  (final refused?, _) => Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      refused,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.negative,
-                      ),
-                    ),
-                  ),
-                  (null, _?) => const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: OnItsWayLine(what: 'Reading the roles'),
-                  ),
-                  _ => null,
-                },
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FootButtons(
+      glyph: Glyphs.role,
+      title: 'Save $name as a template',
+      lines: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              spacing: 10,
               children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: leave,
+                PlaceChip(
+                  place: place.value,
+                  project: chat.projectId == null ? null : chat.project,
+                  onChosen: (chosen) {
+                    if (chosen != place.value) asked.value = null;
+                    place.value = chosen;
+                    refusal.value = null;
+                  },
                 ),
-                Button(
-                  label: 'Save',
-                  look: ButtonLook.ink,
-                  tall: phone,
-                  onPressed: () => unawaited(save()),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: NameField(
+                      field: field,
+                      focus: focus,
+                      look: NameFieldLook.ringed,
+                      style: TextStyle(
+                        fontSize: phone ? FontSizes.m : FontSizes.s,
+                        color: palette.ink,
+                      ),
+                      onKeep: () => unawaited(save()),
+                      onLeave: leave,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
+            // Why the name stays, under it, opening in and folding away.
+            Fold(
+              fades: true,
+              child: switch ((refusal.value, checking)) {
+                (final refused?, _) => Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    refused,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.negative,
+                    ),
+                  ),
+                ),
+                (null, _?) => const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: OnItsWayLine(what: 'Reading the roles'),
+                ),
+                _ => null,
+              },
+            ),
+          ],
+        ),
+      ],
+      act: 'Save',
+      // It may be refused, its place's templates read first.
+      closesAtOnce: false,
+      onAct: () => unawaited(save()),
+      close: leave,
     );
   }
 }

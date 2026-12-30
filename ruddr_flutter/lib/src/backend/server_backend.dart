@@ -1730,8 +1730,7 @@ final class ServerBackend implements Backend {
         ),
       ),
     );
-    if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
-    return ChatId(agent.chatId);
+    return _started(agent);
   }
 
   /// Each list the server sends, after a drop its kept one first; a kind
@@ -2137,7 +2136,7 @@ final class ServerBackend implements Backend {
     required bool dark,
   }) async {
     final bytes = await _api.artifactPicture(chat.value, '$url', dark);
-    return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    return bytes == null ? null : _listOf(bytes);
   }
 
   /// A snapshot gives it all anew. A change gives one chat's artifacts,
@@ -2506,6 +2505,13 @@ final class ServerBackend implements Backend {
     await _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
   );
 
+  /// The chat of [agent], just started, which it's noted by until the rows
+  /// list it ([_launched]).
+  ChatId _started(wire.AgentView agent) {
+    if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
+    return ChatId(agent.chatId);
+  }
+
   @override
   Future<ChatId> startTeam(String folder, TeamTemplate team) async {
     // Its coordinator's chat named as the sheet named it (S108).
@@ -2514,11 +2520,7 @@ final class ServerBackend implements Backend {
       wireTeamOf(team),
       name: team.coordinator.name,
     );
-    // As a launch's, until the rows list it.
-    if (!_rows.containsKey(coordinator.chatId)) {
-      _launched[coordinator.chatId] = coordinator.id;
-    }
-    return ChatId(coordinator.chatId);
+    return _started(coordinator);
   }
 
   /// By their row's id, in the order they were opened, as [_keyedRows] holds
@@ -2678,7 +2680,7 @@ final class ServerBackend implements Backend {
   @override
   Future<Uint8List> capture(DecisionId id, String name) async {
     final bytes = await _api.capture(id.value, name);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    return _listOf(bytes);
   }
 
   /// The server's refusal comes as [Refused], in its words.
@@ -2911,7 +2913,7 @@ final class ServerBackend implements Backend {
   @override
   Future<Uint8List> agentPageFile(PageId id, int version, String path) async {
     final bytes = await _api.pageFile(id.value, version, path);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    return _listOf(bytes);
   }
 
   @override
@@ -2938,11 +2940,7 @@ final class ServerBackend implements Backend {
     }
     if (part == null) return null;
     final wire.PageFilePart(:bytes, :size, :mark) = part;
-    return (
-      bytes: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-      size: size,
-      mark: mark,
-    );
+    return (bytes: _listOf(bytes), size: size, mark: mark);
   }
 
   @override
@@ -2994,7 +2992,7 @@ final class ServerBackend implements Backend {
     required bool dark,
   }) async {
     final bytes = await _api.pagePicture(id.value, version, dark);
-    return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    return bytes == null ? null : _listOf(bytes);
   }
 
   @override
@@ -3791,8 +3789,7 @@ final class ServerBackend implements Backend {
       sendId: sendId,
       box: _boxOf(box),
     );
-    if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
-    return ChatId(agent.chatId);
+    return _started(agent);
   }
 
   @override
@@ -4801,8 +4798,7 @@ final class ServerBackend implements Backend {
         box: _boxOf(box),
       ),
     );
-    return stateEntryOf(entry) ??
-        (throw StateError('the server made an entry the app has no kind for'));
+    return _known(stateEntryOf(entry));
   }
 
   @override
@@ -5165,7 +5161,7 @@ final class ServerBackend implements Backend {
     String path,
   ) async {
     final bytes = await _api.filesPageFile(project.value, worktree, path);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    return _listOf(bytes);
   }
 
   @override
@@ -6515,14 +6511,21 @@ final class ServerBackend implements Backend {
 
   /// [entry], one of yours the server made, as the decision's thread keeps it.
   static DecisionEntry _madeInDecision(wire.DecisionEntry entry) =>
-      decisionEntryOf(entry) ?? (throw _noKind);
+      _known(decisionEntryOf(entry));
 
   /// [entry], one of yours the server made, as the page's threads keep it.
   static PageEntry _madeOnPage(wire.PageEntry entry) =>
-      pageEntryOf(entry) ?? (throw _noKind);
+      _known(pageEntryOf(entry));
 
-  static Error get _noKind =>
-      StateError('the server made an entry the app has no kind for');
+  /// [entry], one the server made, as the app has it: one of a kind it doesn't
+  /// know, as a later server's, fails the call.
+  static T _known<T extends Object>(T? entry) =>
+      entry ??
+      (throw StateError('the server made an entry the app has no kind for'));
+
+  /// [bytes] as a list, over the same memory.
+  static Uint8List _listOf(ByteData bytes) =>
+      bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
 
   /// What [open] opens, opened again as it drops ([reconnecting]), with
   /// this backend's waits and reach, and none while [rests] is true. The

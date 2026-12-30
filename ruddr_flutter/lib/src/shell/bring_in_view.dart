@@ -793,9 +793,6 @@ class FoundRow extends HookConsumerWidget {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
     final hovered = useState(false);
-    final editing = useState(false);
-    final field = useTextEditingController();
-    final focus = useFocusNode(debugLabel: 'Found name');
     final bringIn = ref.read(bringInProvider.notifier);
     final session = agent.session;
     // Its agent as its descriptor names it (A147).
@@ -814,21 +811,16 @@ class FoundRow extends HookConsumerWidget {
         member && shown?.brought[coordinator!.session] == null;
     final settled = start != null || asked;
 
-    void keep() {
-      if (!editing.value) return;
-      editing.value = false;
-      bringIn.rename(session, field.text);
-    }
-
-    final keeping = useRef(keep)..value = keep;
-    useEffect(() {
-      void moved() {
-        if (!focus.hasFocus) keeping.value();
-      }
-
-      focus.addListener(moved);
-      return () => focus.removeListener(moved);
-    }, [focus]);
+    // One opened and left as it was takes no name of yours, so that its chat
+    // still follows its title.
+    final edit = useNameEdit(
+      debugLabel: 'Found name',
+      onKeep: (typed) {
+        if (foldedName(typed) != foldedName(name)) {
+          bringIn.rename(session, typed);
+        }
+      },
+    );
 
     const faceSize = 32.0;
     final gap = phone ? 10.0 : 12.0;
@@ -854,56 +846,49 @@ class FoundRow extends HookConsumerWidget {
                   glyph: Glyphs.bringIn,
                 ) <
             across / 2;
-    Widget named({required bool under}) => editing.value
-        ? Transform.translate(
-            // Its words stay where they stood (`.nm.ed > span`'s margin).
-            offset: const Offset(-7, 0),
-            child: NameField(
-              field: field,
-              focus: focus,
-              style: nameStyle,
-              look: NameFieldLook.ringed,
-              onKeep: keep,
-              onLeave: () => editing.value = false,
-            ),
-          )
-        : Row(
-            spacing: 6,
-            children: [
-              Flexible(
-                child: MouseRegion(
-                  cursor: renames ? SystemMouseCursors.text : MouseCursor.defer,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: renames
-                        ? () {
-                            // The caret at the name's end, as drawn.
-                            field.value = TextEditingValue(
-                              text: name,
-                              selection: TextSelection.collapsed(
-                                offset: name.length,
-                              ),
-                            );
-                            editing.value = true;
-                          }
-                        : null,
-                    child: Text(
-                      name,
-                      maxLines: under ? 2 : 1,
-                      softWrap: under,
-                      overflow: TextOverflow.ellipsis,
-                      style: nameStyle,
-                    ),
-                  ),
+    Widget named({required bool under}) => edit.draw(
+      style: nameStyle,
+      look: NameFieldLook.ringed,
+      // Its words stay where they stood (`.nm.ed > span`'s margin).
+      placed: (field) =>
+          Transform.translate(offset: const Offset(-7, 0), child: field),
+      shown: Row(
+        spacing: 6,
+        children: [
+          Flexible(
+            child: MouseRegion(
+              cursor: renames ? SystemMouseCursors.text : MouseCursor.defer,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: renames
+                    // The caret at the name's end, as drawn.
+                    ? () => edit.open(
+                        TextEditingValue(
+                          text: name,
+                          selection: TextSelection.collapsed(
+                            offset: name.length,
+                          ),
+                        ),
+                      )
+                    : null,
+                child: Text(
+                  name,
+                  maxLines: under ? 2 : 1,
+                  softWrap: under,
+                  overflow: TextOverflow.ellipsis,
+                  style: nameStyle,
                 ),
               ),
-              if (renames)
-                Opacity(
-                  opacity: hovered.value ? 1 : 0,
-                  child: Glyph(Glyphs.rename, size: 13, color: palette.ink3),
-                ),
-            ],
-          );
+            ),
+          ),
+          if (renames)
+            Opacity(
+              opacity: hovered.value ? 1 : 0,
+              child: Glyph(Glyphs.rename, size: 13, color: palette.ink3),
+            ),
+        ],
+      ),
+    );
 
     final meta = _metaOf(
       agent,
