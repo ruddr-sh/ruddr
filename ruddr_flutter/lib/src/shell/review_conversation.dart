@@ -9,6 +9,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
+import '../model/count_label.dart';
+import '../model/file_names.dart';
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
@@ -22,6 +24,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/still_list.dart' show StillRow;
 import '../widgets/touch_target.dart';
@@ -30,7 +33,6 @@ import '../widgets/whole_line.dart';
 import 'card_in_code.dart' show BoxesCarried;
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
-import 'count_label.dart';
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
@@ -972,8 +974,7 @@ class ThreadLink extends StatelessWidget {
     final at = switch ((thread.line, thread.startLine)) {
       _ when thread.outdated => 'Outdated',
       (null, _) => 'The file',
-      (final line?, final start?) when start != line => 'Lines $start–$line',
-      (final line?, _) => 'Line $line',
+      (final line?, final start) => linesNamed(start ?? line, line),
     };
     final file = thread.path.split('/').last;
     final words = switch (thread.comments.firstOrNull) {
@@ -1353,14 +1354,7 @@ Future<void> _askSummary(WidgetRef ref, PageId page) async {
         .read(actsProvider.notifier)
         .act(const [], () => keeps.send(ToReviewSummary(page)), what: what);
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while asking for a review's summary"),
-      ),
-    );
+    reportError(error, stack, "while asking for a review's summary");
   }
 }
 

@@ -16,6 +16,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -112,7 +113,7 @@ class OpenState extends Notifier<ChatId?> {
     listenSelf((was, open) {
       if (was == null || was == open) return;
       unawaited(
-        toldOfState(
+        quietly(
           ref
               .read(backendProvider)
               .closeState(was, ref.read(clockProvider).now()),
@@ -278,7 +279,7 @@ class StateReads extends Notifier<Map<String, int>> {
                 if (marks[id] != version) id: version,
             };
           }
-          _report(error, stack, doing);
+          reportError(error, stack, doing);
         },
       ),
     );
@@ -296,27 +297,6 @@ List<StateBlock> unreadOf(StateView view, Map<String, int> reads) => [
   for (final block in view.unread)
     if (isUnread(block, reads)) block,
 ]..sort((a, b) => a.changedAt.compareTo(b.changedAt));
-
-/// Waits for [call], one to the server about a chat's state, and reports
-/// what fails it, while [doing].
-Future<void> toldOfState(Future<void> call, String doing) async {
-  try {
-    await call;
-  } catch (error, stack) {
-    _report(error, stack, doing);
-  }
-}
-
-/// Reports [error], a call about a chat's state failed while [doing].
-void _report(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
 
 /// Whether chat [ChatId] shows its state's strip under its header, unless
 /// what opens there takes its place: while it has words to say, its

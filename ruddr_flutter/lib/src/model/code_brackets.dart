@@ -54,9 +54,6 @@ typedef CodeBracketPair = ({
 /// column its opening line starts its words at, and its brackets' depth.
 typedef CodeGuide = ({int column, int depth, int pair});
 
-/// How many colours brackets cycle through by their depth, as VS Code's.
-const bracketColours = 3;
-
 /// A text's brackets, by its lines' numbers from 1, and their pairs.
 class CodeBrackets {
   CodeBrackets._(this._lines, this.pairs, this._indents);

@@ -13,6 +13,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
+import '../model/count_label.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
@@ -29,6 +30,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
@@ -39,7 +41,6 @@ import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/wheel_glide.dart' show GlideScrollView;
-import 'count_label.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'file_stands.dart';
@@ -1030,7 +1031,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     } else if (seen && open != _toldOpened) {
       _toldOpened = open;
       unawaited(
-        _quietly(
+        quietly(
           ref.read(backendProvider).openedReview(widget.page).onError<Object>((
             error,
             stack,
@@ -1050,7 +1051,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         !_sawFirst) {
       _sawFirst = true;
       unawaited(
-        _quietly(
+        quietly(
           ref.read(backendProvider).seeReview(widget.page, heads: review.heads),
           'while saying a review was seen',
         ),
@@ -3889,14 +3890,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _rowsVersion++;
       } catch (error, stack) {
         if (mounted && read.lands) _onceShown = null;
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription("while opening a review's folded file"),
-          ),
-        );
+        reportError(error, stack, "while opening a review's folded file");
         return;
       } finally {
         if (mounted && held == null) {
@@ -4300,9 +4294,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             side,
             fold.from,
             fold.to,
-            failedAs:
-                "Couldn't read ${fold.lines} "
-                "${fold.lines == 1 ? 'line' : 'lines'}",
+            failedAs: "Couldn't read ${countLabel(fold.lines, 'line')}",
             again: again,
           ),
         );
@@ -4919,21 +4911,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   int _linesInView() =>
       (MediaQuery.sizeOf(context).height / _layout.metrics.line).ceil() + 2;
 
-  Future<void> _quietly(Future<void> future, String doing) async {
-    try {
-      await future;
-    } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
-    }
-  }
-
   // A PR's one Post sheet in the pane, whichever Post review asks for it,
   // so that a close, which takes them away, leaves it open (S291).
   @override
@@ -5359,7 +5336,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           // A unit's scope sees its own alone (S459): the others' commits
           // since stay the team's.
           onSeen: () => unawaited(
-            _quietly(
+            quietly(
               ref
                   .read(backendProvider)
                   .seeReview(

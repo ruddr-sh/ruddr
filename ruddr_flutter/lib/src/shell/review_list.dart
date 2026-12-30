@@ -9,6 +9,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
+import '../model/count_label.dart';
+import '../model/file_names.dart';
 import '../model/files.dart' show FilesEntry;
 import '../model/page.dart' show PageEntryKind, PageId;
 import '../model/review.dart';
@@ -34,7 +36,6 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'code_path.dart' show FileMark;
-import 'count_label.dart';
 import 'info_run.dart' show FileName;
 import 'list_groups.dart';
 import '../widgets/share_bar.dart';
@@ -1991,8 +1992,7 @@ class _ThreadRow extends ConsumerWidget {
       // Your review's summary's, in a closed review's Threads (S291).
       null when note != null && onReviewSummary(note.path) => 'Your review',
       null => 'The review',
-      (final first, final last, _) when first == last => 'Line $first',
-      (final first, final last, _) => 'Lines $first–$last',
+      (final first, final last, _) => linesNamed(first, last),
     };
     final path = named?.$3 ?? github?.path;
     final file = path?.split('/').last;
@@ -2714,7 +2714,7 @@ List<TextSpan> leftToReviewSpans({
 }) => left > 0 || all == 0
     ? [
         TextSpan(text: '$left', style: strong),
-        TextSpan(text: ' ${left == 1 ? 'change' : 'changes'} to review'),
+        TextSpan(text: ' ${nounOf(left, 'change')} to review'),
       ]
     : [
         const TextSpan(text: 'All '),

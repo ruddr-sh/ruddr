@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../widgets/reported.dart';
 import 'chat_acts.dart';
 import 'menu_toast.dart' show menuToastProvider;
 import 'time.dart' show clockProvider;
@@ -123,14 +123,7 @@ class ProjectActions {
                     ? toast.show(error.reason)
                     : toast.show(name, line: error.reason);
               }
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription(doing),
-                ),
-              );
+              reportError(error, stack, doing);
             },
           ),
     );

@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/goals.dart';
 import '../model/review.dart' show linesLabel;
 import '../theme/palette.dart';
@@ -12,8 +13,8 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/whole_line.dart';
-import 'count_label.dart';
 import 'draft_sync.dart' show newSendId;
 import 'time.dart';
 
@@ -327,13 +328,6 @@ Future<void> _typeIn(
           stopsLoop: stopsLoop,
         );
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while typing a goal's or a loop's action"),
-      ),
-    );
+    reportError(error, stack, "while typing a goal's or a loop's action");
   }
 }

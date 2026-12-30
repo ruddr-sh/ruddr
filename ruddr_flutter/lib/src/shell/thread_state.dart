@@ -18,6 +18,7 @@ import '../model/page.dart';
 import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
+import '../widgets/reported.dart';
 import 'chat_map_state.dart';
 import 'composer.dart';
 import 'draft_sync.dart';
@@ -1425,14 +1426,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// Reports what ended the chat's stream, such as a chat the server doesn't
   /// have, and a page that couldn't be read.
   static void _failed(Object error, StackTrace stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while following a chat's thread"),
-      ),
-    );
+    reportError(error, stack, "while following a chat's thread");
   }
 
   /// What you queued here that waits in the agent's own queue, which Up

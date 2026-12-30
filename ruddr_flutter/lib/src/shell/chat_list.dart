@@ -15,6 +15,7 @@ import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
 import '../model/thread.dart' show LostConnection, Pause, SubscriptionChange;
+import '../model/time_order.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -729,12 +730,9 @@ List<Chat> _sortedBy(
     ..sort((a, b) {
       final ranked = rank == null ? 0 : rank(a.$2).compareTo(rank(b.$2));
       if (ranked != 0) return ranked;
-      final ordered = switch ((at(a.$2), at(b.$2))) {
-        (final x?, final y?) => newestFirst ? y.compareTo(x) : x.compareTo(y),
-        (null, null) => 0,
-        (null, _) => 1,
-        (_, null) => -1,
-      };
+      final ordered = newestFirst
+          ? laterFirst(at(a.$2), at(b.$2))
+          : soonerFirst(at(a.$2), at(b.$2));
       return ordered != 0 ? ordered : a.$1.compareTo(b.$1);
     });
   return [for (final (_, chat) in indexed) chat];

@@ -11,6 +11,7 @@ import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
 import 'shortcuts.dart' show MessageChip;
 import 'thread.dart' show LiveStep, Pause, ThreadItem, entriesOf;
+import 'time_order.dart';
 
 // A chat's id, and its name as the list shows it, which a message's words
 // read too (A386).
@@ -2058,12 +2059,7 @@ List<Chat> byActivity(List<Chat> chats) {
     ..sort((a, b) {
       final (aIndex, aChat) = a;
       final (bIndex, bChat) = b;
-      final byTime = switch ((news[aChat.id], news[bChat.id])) {
-        (final aAt?, final bAt?) => bAt.compareTo(aAt),
-        (null, _?) => 1,
-        (_?, null) => -1,
-        (null, null) => 0,
-      };
+      final byTime = laterFirst(news[aChat.id], news[bChat.id]);
       return byTime != 0 ? byTime : aIndex.compareTo(bIndex);
     });
   return [for (final (_, chat) in ordered) chat];

@@ -354,10 +354,6 @@ Touch<Chat> answeringAllow(ChatId chat, Approval approval) => Touch(
   shows: (row) => !row.approvals.any((asked) => asked.id == approval.id),
 );
 
-/// What an act on an Allow? is for ([Act.what]), which its card's buttons
-/// read: one answer, however often they're pressed.
-typedef AllowAnswer = ({ChatId chat, String approval});
-
 /// Whether an act of yours on chat [id] has been on its way past
 /// [Acts.wait], its answer not come: its row says "On its way" in its
 /// time's place, in the list, in Projects and in a team's rows (A426's

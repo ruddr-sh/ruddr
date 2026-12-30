@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../theme/form_factor.dart';
@@ -22,12 +23,12 @@ import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
 import 'chat_name.dart';
-import 'count_label.dart';
 import 'new_chat.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
@@ -377,14 +378,8 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
             // One that couldn't be read waits for your click.
             if (ref.mounted && state?.roles != null) await _read(project);
           }),
-          onError: (Object error, StackTrace stack) => FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription("while following the roles' files"),
-            ),
-          ),
+          onError: (Object error, StackTrace stack) =>
+              reportError(error, stack, "while following the roles' files"),
         );
   }
 
@@ -633,7 +628,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     try {
       chat = await _launch(team, folder);
     } catch (error, stack) {
-      press.report(error, stack, 'while starting a team');
+      reportError(error, stack, 'while starting a team');
       if (!ref.mounted) return false;
       final why =
           press.whyFailed(error) ??

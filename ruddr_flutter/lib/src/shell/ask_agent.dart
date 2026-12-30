@@ -27,6 +27,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/zoom.dart' show inShortWindow;
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
@@ -655,14 +656,7 @@ class AskSheet extends HookConsumerWidget {
         if (context.mounted) asking.value = false;
         notSent.say(draftKey, whyNotSent(error));
         if (error is! Refused) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while asking an agent'),
-            ),
-          );
+          reportError(error, stack, 'while asking an agent');
         }
         return;
       }

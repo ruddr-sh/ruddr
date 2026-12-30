@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat_model.dart';
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart' show Project;
 import '../model/pull_request.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
+import '../widgets/reported.dart';
 import 'chat_models.dart';
 import 'decisions_state.dart' show decisionViewProvider;
 import 'menu_toast.dart';
@@ -410,10 +411,7 @@ class PageActions {
     page,
     [markingChanges(page, changes, marked: marked)],
     (backend) => backend.markReview(page, changes, marked),
-    pressed: _markPressed(
-      changes.length == 1 ? 'change' : 'changes',
-      marked: marked,
-    ),
+    pressed: _markPressed(nounOf(changes.length, 'change'), marked: marked),
     doing: "while marking a review's changes",
   );
 
@@ -453,7 +451,7 @@ class PageActions {
     page,
     [markingTests(page, file, calls, marked: marked)],
     (backend) => backend.markReviewTests(page, file.path, calls, marked),
-    pressed: _markPressed(calls.length == 1 ? 'test' : 'tests', marked: marked),
+    pressed: _markPressed(nounOf(calls.length, 'test'), marked: marked),
     doing: "while marking a review's tests",
   );
 
@@ -775,14 +773,7 @@ class PageActions {
                     .read(menuToastProvider.notifier)
                     .show(pressed, line: error.reason);
               }
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription(doing),
-                ),
-              );
+              reportError(error, stack, doing);
             },
           ),
     );

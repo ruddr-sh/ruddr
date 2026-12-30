@@ -10,6 +10,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/held_here.dart';
 import '../widgets/primary_key.dart';
+import '../widgets/reported.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
@@ -640,7 +641,7 @@ class AgentPageLife extends PageLife<PageSurface> {
           // It shows why, in its view's place (L256).
           _fail(error);
         } else {
-          _report(error, stack, 'while loading a page');
+          reportError(error, stack, 'while loading a page');
         }
         // What it shows of it shows, where it stands.
         if (_well) {
@@ -909,16 +910,6 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_well)
       ColoredBox(key: const ValueKey('well'), color: Palette.of(context).well),
   ];
-
-  void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 
   @override
   void dispose() {

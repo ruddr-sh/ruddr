@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/pause_all.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
@@ -22,11 +23,11 @@ import '../widgets/cross_fade.dart';
 import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
-import 'count_label.dart';
 import 'interrupted.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
@@ -310,7 +311,7 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
     } on Refused {
       return (pulled: PauseAllPulled.refused, why: null);
     } catch (error, stack) {
-      press.report(error, stack, 'while pulling Pause all');
+      reportError(error, stack, 'while pulling Pause all');
       return (
         pulled: PauseAllPulled.lost,
         why: ref.mounted ? press.whyFailed(error) : null,

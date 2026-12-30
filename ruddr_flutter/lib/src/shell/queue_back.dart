@@ -10,6 +10,7 @@ import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/goals.dart' show GoalLine;
 import '../model/picture.dart';
 import '../model/thread.dart';
+import '../widgets/reported.dart';
 import 'chat_threads.dart' show chatThreadsProvider;
 import 'composer.dart' show ComposerDrafts, composerDraftsProvider;
 import 'composer_images.dart' show keptImagesOf;
@@ -114,7 +115,7 @@ Future<void> editNotSent(
       images = read is List<YourImage> ? read : await read;
     } catch (error, stack) {
       // It stays Not sent, its images with it.
-      return _failed(error, stack, "while reading a message's images");
+      return reportError(error, stack, "while reading a message's images");
     }
     // It may have gone meanwhile, by another device.
     if (messages.notSentOf(message.id) == null) return;
@@ -154,16 +155,6 @@ BoxAim? _aimOf(GoalLine? goal) => switch (goal) {
   GoalLine() => const GoalAim(),
   null => null,
 };
-
-void _failed(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
 
 /// A message you queued, or one Not sent that you edit, the thread that
 /// shows it, and the images it carries, as the window holds them.
@@ -327,7 +318,7 @@ class _QueueBack {
       _goesBack(_put);
       refused?.call(refusal);
     } catch (error, stack) {
-      _failed(error, stack, 'while taking back what you sent');
+      reportError(error, stack, 'while taking back what you sent');
     }
   }
 

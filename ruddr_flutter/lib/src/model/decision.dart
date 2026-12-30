@@ -6,6 +6,7 @@ import 'package:ruddr_client/standing.dart';
 
 import 'chat.dart';
 import 'project.dart';
+import 'review.dart' show shortSha;
 import 'shortcuts.dart' show MessageChip;
 
 // How a decision is answered, which a call's words read too (A386).
@@ -817,7 +818,7 @@ class DecisionCommit {
   final DateTime? at;
 
   /// Its first 7 hex digits, as git shortens it.
-  String get short => sha.length > 7 ? sha.substring(0, 7) : sha;
+  String get short => shortSha(sha);
 
   @override
   bool operator ==(Object other) =>

@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/machine.dart';
 import '../model/project.dart';
 import '../theme/motion.dart';
@@ -31,7 +32,6 @@ import '../widgets/whole_line.dart';
 import 'chat_area.dart' show viewRise;
 import 'bar_panel.dart';
 import 'chat_avatar.dart';
-import 'count_label.dart';
 import 'disk_trouble.dart';
 import 'machine_state.dart';
 import 'notifications_off.dart';
@@ -1172,7 +1172,7 @@ String _partFact(MachinePart part, {Chat? chat, Agents agents = Agents.none}) =>
       ].join(' · '),
       MachinePartKind.languageServers when part.reviews.isNotEmpty =>
         '${_listed([for (final review in part.reviews) "$review's"])} '
-            '${part.reviews.length == 1 ? 'review' : 'reviews'}',
+            '${nounOf(part.reviews.length, 'review')}',
       MachinePartKind.languageServers when part.folders.isNotEmpty => _listed([
         for (final folder in part.folders) folder.split('/').last,
       ]),

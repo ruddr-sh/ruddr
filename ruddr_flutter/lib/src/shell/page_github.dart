@@ -70,16 +70,7 @@ class ReviewBoxChoice extends Notifier<ReviewBox> {
       await ref.read(backendProvider).setReviewBox(page, box);
     } catch (error, stack) {
       if (click == _chosen) _toldMeanwhile = true;
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(
-            "while choosing where a review's box writes",
-          ),
-        ),
-      );
+      reportError(error, stack, "while choosing where a review's box writes");
     } finally {
       if (--_pending == 0 && _toldMeanwhile) {
         _toldMeanwhile = false;
@@ -186,8 +177,7 @@ String gitHubLinesLabel(ReviewThread thread) {
   };
   final named = switch (lines) {
     null => 'The file',
-    (:final first, :final last) when first == last => 'Line $first',
-    (:final first, :final last) => 'Lines $first–$last',
+    (:final first, :final last) => linesNamed(first, last),
   };
   return github?.outdated ?? false ? '$named · outdated' : named;
 }
@@ -1742,7 +1732,7 @@ Future<void> _resolveHereIn(
       (thread.note != null && shown == PageNoteShows(thread.note!.id))) {
     container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
   }
-  return _reported(going, 'while resolving a thread');
+  return quietly(going, 'while resolving a thread');
 }
 
 /// [page]'s view as your Resolve here of GitHub's thread [github], on the

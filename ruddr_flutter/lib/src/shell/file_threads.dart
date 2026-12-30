@@ -12,6 +12,7 @@ import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart' show grammarOf;
+import '../model/file_names.dart';
 import '../model/files.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
@@ -165,8 +166,8 @@ List<FileNote> notesOnFile(
 /// those it was written on, said so.
 String fileElementOf(String path, FileNote note) => switch (note) {
   (:final were?, :final thread, lines: _) =>
-    '${filesLinesLabel(path, were.first, thread.lines!.last)} · outdated',
-  (were: null, :final lines, thread: _) => filesLinesLabel(
+    '${fileLinesLabel(path, were.first, thread.lines!.last)} · outdated',
+  (were: null, :final lines, thread: _) => fileLinesLabel(
     path,
     lines.first,
     lines.last,
@@ -546,13 +547,13 @@ class NewFileNote extends HookConsumerWidget {
         going: going,
         agent: answers == null ? null : ref.watch(agentNameProvider(answers)),
         element: switch (on.standsInFile(shown)) {
-          (:final lines, outdated: false) => filesLinesLabel(
+          (:final lines, outdated: false) => fileLinesLabel(
             path,
             lines.first,
             lines.last,
           ),
           (lines: _, outdated: true) =>
-            '${filesLinesLabel(path, on.lines.first, on.lines.last)} '
+            '${fileLinesLabel(path, on.lines.first, on.lines.last)} '
                 '· outdated',
         },
         name: null,

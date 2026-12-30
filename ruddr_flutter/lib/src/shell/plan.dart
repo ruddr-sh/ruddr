@@ -12,6 +12,7 @@ import '../model/account.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../widgets/reported.dart';
 import '../widgets/toast.dart';
 import 'account.dart' show accountProvider;
 import 'call_toast.dart' show CallToastLayer;
@@ -111,14 +112,7 @@ Future<void> openPlanPage(WidgetRef ref) async {
     // the R then says itself.
   } catch (error, stack) {
     // The server out of reach, which the bar's foot says.
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while opening your plan's page"),
-      ),
-    );
+    reportError(error, stack, "while opening your plan's page");
   }
 }
 

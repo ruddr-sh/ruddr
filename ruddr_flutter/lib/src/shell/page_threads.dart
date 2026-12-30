@@ -819,7 +819,7 @@ Future<void> _resolveIn(
   if (showing.shows == PageNoteShows(note)) {
     showing.focusOnPage(const PageList());
   }
-  return _reported(going, 'while resolving a note');
+  return quietly(going, 'while resolving a note');
 }
 
 /// Ctrl+Enter's ask for Ask an agent on a review no chat holds, by its
@@ -840,22 +840,6 @@ class AskAgentKey extends Notifier<int> {
 
   /// Ctrl+Enter asked for Ask an agent's sheet.
   void ask() => state++;
-}
-
-/// Waits for [future], reporting what it throws, as [doing].
-Future<void> _reported(Future<void> future, String doing) async {
-  try {
-    await future;
-  } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
-  }
 }
 
 /// The notes' switch in a page's bar, docked and given the window, and at
@@ -1005,14 +989,7 @@ Future<void> _readIn(
   try {
     await ref.read(backendProvider).readPageNote(page, note, upTo: upTo);
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while marking a note's replies read"),
-      ),
-    );
+    reportError(error, stack, "while marking a note's replies read");
   }
 }
 

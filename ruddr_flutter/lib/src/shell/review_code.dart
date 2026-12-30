@@ -14,6 +14,7 @@ import 'package:ruddr_client/counts.dart';
 import '../shell.dart' show Shell;
 import '../model/code_brackets.dart';
 import '../model/code_grammar.dart';
+import '../model/count_label.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
@@ -31,6 +32,7 @@ import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/middle_cut.dart' show StartCut;
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
@@ -47,7 +49,6 @@ import 'code_marks.dart';
 import 'code_peek.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
-import 'count_label.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
@@ -5397,14 +5398,15 @@ class ReviewFoldRow extends StatelessWidget {
       CodeFoldedFile(:final file, :final added, :final removed)
           when !file.generated =>
         [
-          if (added > 0) '${withThousands(added)} ${_linesWord(added)} added',
+          if (added > 0)
+            '${withThousands(added)} ${nounOf(added, 'line')} added',
           if (removed > 0)
             added > 0
                 ? '${withThousands(removed)} removed'
-                : '${withThousands(removed)} ${_linesWord(removed)} removed',
+                : '${withThousands(removed)} ${nounOf(removed, 'line')} removed',
           'too many to show at once',
         ].join(', '),
-      _ => '$count ${_linesWord(count)}, generated',
+      _ => '${countLabel(count, 'line')}, generated',
     };
     final box = this.box;
     final folded = Semantics(
@@ -5477,7 +5479,7 @@ class ReviewFoldRow extends StatelessWidget {
   Widget _foldOf(BuildContext context, CodeFold fold, Palette palette) {
     if (fold.coming) return const SizedBox.expand();
     final count = fold.lines;
-    final lines = '${withThousands(count)} ${_linesWord(count)}';
+    final lines = '${withThousands(count)} ${nounOf(count, 'line')}';
     final few = count <= codeFoldStep;
     // A step's words: how many lines it opens, where a pointer reaches the
     // fold (page 93's #code-e), else how many more.
@@ -5956,7 +5958,7 @@ class ReviewRemovedRow extends StatelessWidget {
     final palette = Palette.of(context);
     final lines = reviewed.lines;
     final said =
-        '${withThousands(lines)} removed ${_linesWord(lines)}, reviewed';
+        '${withThousands(lines)} removed ${nounOf(lines, 'line')}, reviewed';
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return ColoredBox(
       color: acceptedBand(palette),
@@ -6042,9 +6044,6 @@ class _DividerOver extends StatelessWidget {
     ),
   );
 }
-
-/// How many [count] lines is, as a fold says them: `line` or `lines`.
-String _linesWord(int count) => count == 1 ? 'line' : 'lines';
 
 /// How far in a fold's chevron stands, in a line's own pixels.
 const _foldIndent = 30.0;
@@ -8119,8 +8118,7 @@ String usesLabel(CodeUses kind, int? count) {
   return switch (count) {
     null => '${many[0].toUpperCase()}${many.substring(1)}',
     0 => 'No $many',
-    1 => '1 $one',
-    _ => '$count $many',
+    _ => countLabel(count, one, many),
   };
 }
 
@@ -8282,14 +8280,7 @@ class _PeekLinesState extends State<_PeekLines> {
       });
     } catch (error, stack) {
       // Its bars stay, and it reads them again as they come into sight.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while reading a peek's lines"),
-        ),
-      );
+      reportError(error, stack, "while reading a peek's lines");
     } finally {
       if (mounted) {
         setState(() => up ? _readingUp = false : _readingDown = false);
@@ -9026,7 +9017,7 @@ Color? wordsGroundOf(ReviewLine line, Palette palette) => switch (line.kind) {
   ReviewLineKind.context => null,
 };
 
-/// The words [row]'s line changes ([changedWordsOf]); none for a line no
+/// The words [row]'s line changes ([changedWordsOn]); none for a line no
 /// change holds, one around its change, or one of an accepted change,
 /// whose diff folded away (A150).
 List<WordRange> wordsChangedOn(CodeLine row) => switch (row.change) {

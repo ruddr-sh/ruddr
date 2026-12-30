@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/count_label.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
 import '../theme/palette.dart';
@@ -10,7 +11,6 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/still_bars.dart';
-import 'count_label.dart';
 import 'new_team.dart' show templatesToStart;
 import 'roles_view.dart';
 

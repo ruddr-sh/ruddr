@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../shell/count_label.dart';
+import '../model/count_label.dart';
 import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
 import '../shell/roles_view.dart';

@@ -10,10 +10,12 @@ import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart';
+import '../model/count_label.dart';
 import '../model/links.dart';
 import '../model/page.dart';
 import '../model/project.dart';
 import '../model/thread.dart' show webAddressOf;
+import '../model/time_order.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -26,6 +28,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/reported.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
@@ -456,12 +459,7 @@ Map<Standing, List<ListedPage>> _byStanding(List<ListedPage> pages) {
 List<ListedPage> _latestFirst(List<ListedPage> pages) {
   final indexed = pages.indexed.toList()
     ..sort((a, b) {
-      final byTime = switch ((a.$2.at, b.$2.at)) {
-        (final x?, final y?) => y.compareTo(x),
-        (_?, null) => -1,
-        (null, _?) => 1,
-        _ => 0,
-      };
+      final byTime = laterFirst(a.$2.at, b.$2.at);
       return byTime != 0 ? byTime : b.$1.compareTo(a.$1);
     });
   return [for (final (_, page) in indexed) page];
@@ -474,21 +472,20 @@ List<ListedPage> _latestFirst(List<ListedPage> pages) {
 /// agent; settled, nothing.
 List<String> standsLabel(ListedPage listed) {
   final ListedPage(:standing, :agent) = listed;
-  String count(int n, String one) => '$n ${n == 1 ? one : '${one}s'}';
   switch (standing.standing) {
     case Standing.waiting:
       return [
-        if (standing.questions > 0) count(standing.questions, 'question'),
+        if (standing.questions > 0) countLabel(standing.questions, 'question'),
         if (standing.toSend > 0) notesToSendLabel(standing.toSend),
-        if (standing.threads > 0) count(standing.threads, 'thread'),
+        if (standing.threads > 0) countLabel(standing.threads, 'thread'),
       ];
     case Standing.answered:
       final waiting = standing.questionsOnAgent + standing.threadsOnAgent;
       final kinds = [
         if (standing.questionsOnAgent > 0)
-          count(standing.questionsOnAgent, 'question'),
+          countLabel(standing.questionsOnAgent, 'question'),
         if (standing.threadsOnAgent > 0)
-          count(standing.threadsOnAgent, 'thread'),
+          countLabel(standing.threadsOnAgent, 'thread'),
       ];
       return [
         '${kinds.join(' and ')} ${waiting == 1 ? 'waits' : 'wait'} on $agent',
@@ -544,14 +541,8 @@ class PagesStyleNotifier extends Notifier<PagesStyle?> {
       (_) => backend
           .keepPagesStyle(style, phone: phone)
           .catchError(
-            (Object error, StackTrace stack) => FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription("while keeping the pages' style"),
-              ),
-            ),
+            (Object error, StackTrace stack) =>
+                reportError(error, stack, "while keeping the pages' style"),
           ),
     );
   }
@@ -2237,12 +2228,7 @@ List<_ChatPart> _byChat(List<ListedPage> pages, List<ArtifactLink> artifacts) {
   }
   final chats = order.indexed.toList()
     ..sort((a, b) {
-      final byTime = switch ((newest[a.$2], newest[b.$2])) {
-        (final x?, final y?) => y.compareTo(x),
-        (_?, null) => -1,
-        (null, _?) => 1,
-        _ => 0,
-      };
+      final byTime = laterFirst(newest[a.$2], newest[b.$2]);
       return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
     });
   return [

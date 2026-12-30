@@ -10,6 +10,7 @@ import 'package:ruddr_client/baked_changes.dart' show newestVersion;
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/change.dart';
+import '../model/review.dart' show shortSha;
 import 'reopen.dart';
 import 'window_place.dart';
 
@@ -557,7 +558,7 @@ class KnownChanges {
   }
 
   /// The commit the server runs, as short as git's; empty while unknown.
-  String get serverCommit => shortCommit(serverBuild);
+  String get serverCommit => shortSha(serverBuild);
 
   /// What Changes' head says the server runs: its commit on an install, and
   /// on a release its version, once it isn't the app's; null with nothing
@@ -566,10 +567,6 @@ class KnownChanges {
       ? (serverCommit.isEmpty ? null : serverCommit)
       : (serverVersion == release ? null : serverVersion);
 }
-
-/// [build], as short as git's.
-String shortCommit(String build) =>
-    build.length > 7 ? build.substring(0, 7) : build;
 
 extension on RanBuild {
   /// It as bringing [files] too.
@@ -638,7 +635,7 @@ class ChangeNode {
   String get id => release ? name! : build;
 
   /// Its commit, as short as git's; empty for a release.
-  String get commit => shortCommit(build);
+  String get commit => shortSha(build);
 }
 
 /// The version the install stamped the running build with, which it names

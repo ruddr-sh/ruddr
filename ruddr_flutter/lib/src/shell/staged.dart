@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/box_draft.dart';
 import '../model/thread.dart' show YourImage;
+import '../widgets/reported.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'draft_sync.dart';
@@ -461,14 +462,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     } catch (error, stack) {
       if (!ref.mounted) return;
       if (reports && error is! _Unstaged) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription(doing),
-          ),
-        );
+        reportError(error, stack, doing);
       }
       failed?.call(error);
     } finally {

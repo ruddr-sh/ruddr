@@ -15,6 +15,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/reported.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
@@ -320,14 +321,7 @@ String? whyOf(Object error) => switch (error) {
 /// that gives you none goes to the log, met [doing], and its text there alone.
 String failureWords(Object error, StackTrace stack, String doing) {
   if (whyOf(error) case final why?) return why;
-  FlutterError.reportError(
-    FlutterErrorDetails(
-      exception: error,
-      stack: stack,
-      library: 'ruddr',
-      context: ErrorDescription(doing),
-    ),
-  );
+  reportError(error, stack, doing);
   return "Couldn't reach the server";
 }
 

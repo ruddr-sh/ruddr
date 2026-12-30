@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../widgets/reported.dart';
 import 'mac_window.dart';
 import 'side_widths.dart';
 import 'window_place.dart';
@@ -185,7 +186,11 @@ class DesktopFrame
     try {
       return await widths?.read() ?? const SideWidths();
     } catch (error, stack) {
-      _report(error, stack, "while reading the rail's and the panel's widths");
+      reportError(
+        error,
+        stack,
+        "while reading the rail's and the panel's widths",
+      );
       return const SideWidths();
     }
   }
@@ -208,7 +213,7 @@ class DesktopFrame
       await system.put(place.bounds);
       return place;
     } catch (error, stack) {
-      _report(error, stack, 'while placing the window');
+      reportError(error, stack, 'while placing the window');
       return null;
     }
   }
@@ -247,7 +252,7 @@ class DesktopFrame
     try {
       return await _window?.closed() ?? false;
     } catch (error, stack) {
-      _report(error, stack, 'while asking whether the window is closed');
+      reportError(error, stack, 'while asking whether the window is closed');
       return false;
     }
   }
@@ -280,7 +285,7 @@ class DesktopFrame
     try {
       await _window?.goesOn(goesOn);
     } catch (error, stack) {
-      _report(error, stack, 'while saying whether Ruddr goes on closed');
+      reportError(error, stack, 'while saying whether Ruddr goes on closed');
     }
   }
 
@@ -373,7 +378,7 @@ class DesktopFrame
       await windowManager.show();
       await windowManager.focus();
     } catch (error, stack) {
-      _report(error, stack, 'while bringing the window forward');
+      reportError(error, stack, 'while bringing the window forward');
     }
   }
 
@@ -406,7 +411,7 @@ class DesktopFrame
         _place = place;
         await places.write(place);
       } catch (error, stack) {
-        _report(error, stack, "while keeping the window's place");
+        reportError(error, stack, "while keeping the window's place");
       }
     });
   }
@@ -423,24 +428,13 @@ class DesktopFrame
       try {
         await file.write(widths);
       } catch (error, stack) {
-        _report(
+        reportError(
           error,
           stack,
           "while keeping the rail's and the panel's widths",
         );
       }
     });
-  }
-
-  static void _report(Object error, StackTrace stack, String doing) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
   }
 
   @override

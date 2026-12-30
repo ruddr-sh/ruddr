@@ -6,6 +6,7 @@ import 'package:ruddr_client/review_notes.dart'
 
 import 'code_blame.dart' show CodeLanded;
 import 'code_symbols.dart';
+import 'file_names.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
@@ -606,11 +607,7 @@ class ReviewFile {
   /// Its folder, as its row says it after its name, in grey: `lib/src/`;
   /// empty at the top of its folder of a chat's work, else of the
   /// repository.
-  String get folder {
-    final shown = folderPath ?? path;
-    final at = shown.lastIndexOf('/');
-    return at < 0 ? '' : shown.substring(0, at + 1);
-  }
+  String get folder => folderOf(folderPath ?? path);
 
   @override
   bool operator ==(Object other) =>
@@ -2592,8 +2589,7 @@ class ReviewToPost {
 /// name and its lines, as `sync_streams.dart 58–60`, the review, for one on
 /// the review itself, or your review, for your review's summary's (S258).
 String reviewLinesLabel(String path) => switch (reviewLinesOf(path)) {
-  (:final file, :final first, :final last) =>
-    '${file.split('/').last} ${first == last ? '$first' : '$first–$last'}',
+  (:final file, :final first, :final last) => fileLinesLabel(file, first, last),
   null when onReviewItself(path) => 'the review',
   null when onReviewSummary(path) => 'your review',
   null => path,

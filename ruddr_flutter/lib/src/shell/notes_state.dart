@@ -20,6 +20,7 @@ import '../model/thread.dart';
 import '../model/unposted.dart';
 import 'box_lists.dart' show givenPicksProvider;
 import '../widgets/held_here.dart';
+import '../widgets/reported.dart';
 import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
@@ -291,7 +292,7 @@ class NotesNotifier extends Notifier<Notes> {
     } catch (error, stack) {
       // With no connection, they're read again once it's back.
       if (!_backend.reach.value.lost) {
-        _report(error, stack, 'while reading notes');
+        reportError(error, stack, 'while reading notes');
       }
       if (!ref.mounted) return;
       _wasRead = true;
@@ -457,7 +458,7 @@ class NotesNotifier extends Notifier<Notes> {
         },
         onError: (Object error, StackTrace stack) {
           _reading.remove(reading);
-          _report(error, stack, 'while reading a note\'s image');
+          reportError(error, stack, 'while reading a note\'s image');
           _keep();
         },
       ),
@@ -522,7 +523,7 @@ class NotesNotifier extends Notifier<Notes> {
           _keep();
         },
         onError: (Object error, StackTrace stack) {
-          _report(error, stack, 'while sending a note');
+          reportError(error, stack, 'while sending a note');
           if (!ref.mounted || _sending[id] != send) return;
           _sending.remove(id);
           _goneWhileSending.remove(id);
@@ -731,7 +732,7 @@ class NotesNotifier extends Notifier<Notes> {
       Object error,
       StackTrace stack,
     ) {
-      _report(error, stack, doing);
+      reportError(error, stack, doing);
     });
     writes[id] = done;
     _writes[id] = done;
@@ -950,7 +951,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
           .then<void>(
             (_) {},
             onError: (Object error, StackTrace stack) =>
-                _report(error, stack, 'while giving a review back'),
+                reportError(error, stack, 'while giving a review back'),
           ),
     );
   }
@@ -1021,7 +1022,11 @@ class NoteToast extends Notifier<NoteToastShown?> {
               if (error case Refused(:final reason)) {
                 ref.read(menuToastProvider.notifier).show(reason);
               }
-              _report(error, stack, "while bringing back what isn't posted");
+              reportError(
+                error,
+                stack,
+                "while bringing back what isn't posted",
+              );
             },
           ),
     );
@@ -1044,7 +1049,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
           if (shown.first case final first?) _giveBack(first);
         },
         onError: (Object error, StackTrace stack) =>
-            _report(error, stack, 'while taking an issue back'),
+            reportError(error, stack, 'while taking an issue back'),
       ),
     );
   }
@@ -1137,15 +1142,3 @@ String noteWordsOf(Note note) => [
   for (final part in [note.title, note.text])
     if (part.trim().isNotEmpty) part,
 ].join('\n\n');
-
-/// Reports [error], which came [doing], as the app's other refusals are.
-void _report(Object error, StackTrace stack, String doing) {
-  FlutterError.reportError(
-    FlutterErrorDetails(
-      exception: error,
-      stack: stack,
-      library: 'ruddr',
-      context: ErrorDescription(doing),
-    ),
-  );
-}

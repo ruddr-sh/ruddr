@@ -7,6 +7,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
+import '../model/count_label.dart';
+import '../model/file_names.dart';
 import '../model/page.dart' show PageEntry, PageId;
 import '../model/review.dart';
 import '../theme/palette.dart';
@@ -17,11 +19,11 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'box_first.dart';
 import 'composer.dart';
-import 'count_label.dart';
 import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
@@ -206,14 +208,7 @@ class ReopenReviewButton extends HookConsumerWidget {
               try {
                 await ref.read(backendProvider).reopenReview(page);
               } on Object catch (error, stack) {
-                FlutterError.reportError(
-                  FlutterErrorDetails(
-                    exception: error,
-                    stack: stack,
-                    library: 'ruddr',
-                    context: ErrorDescription('while reopening a review'),
-                  ),
-                );
+                reportError(error, stack, 'while reopening a review');
               } finally {
                 if (context.mounted) going.value = false;
               }
@@ -808,16 +803,12 @@ class _PostLine extends StatelessWidget {
   int? line,
   int? startLine,
 ) {
-  final cut = path.lastIndexOf('/');
-  final name = cut < 0 ? path : path.substring(cut + 1);
-  final lines = switch ((line, startLine)) {
-    (null, _) => null,
-    (final line?, final start?) when start != line => '$start–$line',
-    (final line?, _) => '$line',
-  };
+  final folder = parentOf(path);
   return (
-    name: lines == null ? name : '$name $lines',
-    folder: cut < 0 ? null : path.substring(0, cut),
+    name: line == null
+        ? fileNameOf(path)
+        : fileLinesLabel(path, startLine ?? line, line),
+    folder: folder.isEmpty ? null : folder,
   );
 }
 

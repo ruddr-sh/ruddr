@@ -13,6 +13,7 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
+import '../model/file_names.dart';
 import '../model/files.dart';
 import '../model/highlight.dart';
 import '../model/markdown_edits.dart' show MarkdownEdits;
@@ -30,8 +31,10 @@ import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/none_found.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/side_roll.dart' show EdgeFades;
 import '../widgets/switch_band.dart';
 import '../widgets/unread_dot.dart';
@@ -1131,10 +1134,6 @@ class _FoundList extends ConsumerWidget {
         style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
       ),
     );
-    String folderOf(String path) {
-      final at = path.lastIndexOf('/');
-      return at < 0 ? '' : path.substring(0, at + 1);
-    }
 
     final byFile = <String, List<FilesMatch>>{};
     for (final match in found.lines) {
@@ -1151,15 +1150,9 @@ class _FoundList extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (found.names.isEmpty && found.lines.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                  child: Text(
-                    'No results',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
-                  ),
+                const NoneFound(
+                  'No results',
+                  padding: EdgeInsets.fromLTRB(12, 10, 12, 4),
                 ),
               if (found.names.isNotEmpty) ...[
                 ListSection('Files', found.names.length),
@@ -1908,14 +1901,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           await windows.refresh(filesWorktreesProvider(at.project).future);
           await windows.refresh(filesWriterProvider(at).future);
         } on Exception catch (error, stack) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription("while reading who's told of a save"),
-            ),
-          );
+          reportError(error, stack, "while reading who's told of a save");
         }
       }
       // Files reads it again: saved, the page draws what was written
@@ -1925,22 +1911,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       if (mounted) ref.invalidate(filesShownProvider(at));
       return done;
     };
-  }
-
-  @override
-  Future<void> quietly(Future<void> future, String doing) async {
-    try {
-      await future;
-    } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
-    }
   }
 
   /// Whether it shows the file's lines in the code view: code, or a

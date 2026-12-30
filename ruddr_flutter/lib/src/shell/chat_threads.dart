@@ -45,6 +45,7 @@ import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/still_bars.dart';
@@ -2259,14 +2260,7 @@ Future<void> _starts(
   } catch (error, stack) {
     // Its answer lost, as the connection dropped: it stays on its way,
     // saying so past its wait (A425's answer 2), your words in it.
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while starting a thread'),
-      ),
-    );
+    reportError(error, stack, 'while starting a thread');
   }
 }
 

@@ -26,9 +26,6 @@ class AnswerReport {
   /// it: the form starts a longer answer cut there.
   static const quoteMost = 16000;
 
-  /// The most of your words a report takes.
-  static const wordsMost = 4000;
-
   @override
   bool operator ==(Object other) =>
       other is AnswerReport &&

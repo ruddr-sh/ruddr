@@ -11,6 +11,7 @@ import '../model/pairing.dart';
 import '../theme/palette.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/tip.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
@@ -649,7 +650,7 @@ class StartupState extends Notifier<Startup> {
     } on SetupFailed catch (failed) {
       why = failed.words;
     } catch (error, stack) {
-      _report(error, stack, 'while setting up the server');
+      reportError(error, stack, 'while setting up the server');
       why = "The installer couldn't start. Try again.";
     } finally {
       _installing = false;
@@ -765,7 +766,7 @@ class StartupState extends Notifier<Startup> {
       // Where it was going in, the stop says why it isn't; where nothing was
       // known to be missing, it's asked as if nothing is.
       if (state is! StartupWslSetUp) return await _askRuns(course);
-      _report(error, stack, 'while putting WSL in');
+      reportError(error, stack, 'while putting WSL in');
       state = const StartupWslSetUp(
         WslStopped(WslStop.failed, 'It stopped before it finished.'),
       );
@@ -831,7 +832,7 @@ class StartupState extends Notifier<Startup> {
     } on WslFailed catch (failed) {
       why = failed.words;
     } catch (error, stack) {
-      _report(error, stack, 'while starting WSL');
+      reportError(error, stack, 'while starting WSL');
       why = "WSL didn't start.";
     }
     if (!ref.mounted || course != _course) return;
@@ -856,17 +857,6 @@ class StartupState extends Notifier<Startup> {
     _step(StartStep.server);
     ref.read(serverReachProvider.notifier).tryNow();
   }
-
-  /// [error], none of whose words are for you, to the log.
-  static void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 
   /// Asks the server to start hc's core; once it has, the machine's
   /// reading says the core answers, within the time left.

@@ -19,7 +19,6 @@ import 'package:ruddr_flutter/src/shell/changes_state.dart'
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows, sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageNoteClick;
-import 'package:ruddr_flutter/src/shell/sent_once.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 
 import '../support/app.dart' show FakeFrame, deliver;
@@ -36,6 +35,7 @@ import '../support/quiet_fixtures.dart' show QuietPage;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/send_under_id.dart';
 import '../support/state_strip.dart'
     show inState, letMotionEnd, openState, showRound2, tapAndLetEnd;
 import 'decision_field_test.dart' show takenBy;

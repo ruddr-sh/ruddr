@@ -5,8 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import '../theme/motion.dart';
-import '../theme/palette.dart';
-import '../theme/tokens.dart';
+import '../widgets/none_found.dart';
 import '../widgets/wheel_glide.dart'
     show GlideScrollView, useWheelGlideController;
 import 'code_wrap.dart' show codeWrapsProvider;
@@ -166,15 +165,9 @@ class _Found extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (rows.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: Text(
-                    'No results',
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: Palette.of(context).ink3,
-                    ),
-                  ),
+                const NoneFound(
+                  'No results',
+                  padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
                 ),
               ...rows,
               if (linesLate)

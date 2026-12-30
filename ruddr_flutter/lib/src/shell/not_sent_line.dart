@@ -7,6 +7,7 @@ import '../backend/backend.dart' show Refused, chatsProvider;
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/thread.dart';
+import '../widgets/reported.dart';
 import 'composer.dart';
 import 'new_chat.dart';
 import 'pause.dart' show HeldLine, WaitLine;
@@ -62,14 +63,7 @@ class NotSentLine extends ConsumerWidget {
             why: error is Refused ? error.reason : null,
           );
           if (error is Refused) return;
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while sending a message again'),
-            ),
-          );
+          reportError(error, stack, 'while sending a message again');
         }),
       );
     }

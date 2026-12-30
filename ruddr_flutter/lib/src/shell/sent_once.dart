@@ -103,7 +103,7 @@ final serverKeepsUpProvider = Provider<bool?>((ref) {
 /// A517). The server's refusal throws, as
 /// [Refused]. What it gives must be made once however often it goes, as
 /// the server answers a project of a folder it holds (L243); a send's id
-/// does that for the rest ([sendUnderId]). [waits] is told each time it
+/// does that for the rest ([sendInTurn]). [waits] is told each time it
 /// begins to wait for the server.
 Future<T> sendOnce<T>(
   Reach reach,
@@ -252,28 +252,6 @@ Future<void> askUntilAnswered(
   ended,
   again: again,
 );
-
-/// Gives [call] a send's id of its own, the same each time, until the
-/// server answers, and answers what it made ([sendOnce]): the server takes
-/// the id once (S491), so a call again is answered with what the first
-/// made. An answer lost goes again only while [again] says the server
-/// takes ids once ([sendsAgainProvider]), and else throws what lost it.
-/// The id is [sendId] when given, one made as you acted, by which what the
-/// server tells of the send before it answers is known (A445).
-Future<T> sendUnderId<T>(
-  Reach reach,
-  Future<T> Function(String sendId) call, {
-  required bool Function() again,
-  String? sendId,
-}) async {
-  final id = sendId ?? newSendId();
-  return (await _sendOnce(
-    reach,
-    () => call(id),
-    Completer<void>().future,
-    again: again,
-  ))!.made;
-}
 
 /// Why what GitHub gets at once is back in its box as [pc]'s answer to it was
 /// lost.
@@ -472,7 +450,7 @@ class PostsOnce {
 }
 
 /// Gives [call], a send of yours, to the server until it answers
-/// ([sendUnderId]), in its [turn] among those you sent there, if any (A515;
+/// ([sendOnce]), in its [turn] among those you sent there, if any (A515;
 /// chat.md, *Your message shows as you send it*), telling [waits] each time
 /// it waits for them or for the server, and answers what it made; nothing
 /// once it [ended], as you took it back, a call still on its way included.

@@ -10,13 +10,13 @@ import '../backend/backend.dart' show backendProvider;
 import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show AgentPageView, PageId;
 import '../theme/palette.dart';
+import '../widgets/reported.dart';
 import '../widgets/window_focus.dart';
 import 'linux_web_kit.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart' show ViewElsewhere, WaitsFor;
 import 'page_web.dart' show pageWebProvider;
 import 'pages_state.dart' show pageViewProvider;
-import 'web_page_pane.dart' show quietly;
 
 // Where a page goes on a Linux that has the app draw none (A485;
 // linux_web_kit.dart): to your browser, once, as you click it, never by

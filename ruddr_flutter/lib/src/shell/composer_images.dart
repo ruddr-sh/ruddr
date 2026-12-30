@@ -23,6 +23,7 @@ import '../widgets/coming_picture.dart';
 import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/reported.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show RefusalUnder;
@@ -610,18 +611,6 @@ class SystemImageSources implements ImageSources {
   }
 }
 
-/// Reports [error], for a picture that couldn't be read while [doing]:
-/// nothing waits for it.
-void reportImageError(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
-
 /// What [open] gives of the file called [name].
 ///
 /// Throws why it can't go ([_unread]) for one that doesn't open, as a file
@@ -631,7 +620,7 @@ Future<T> _opened<T>(String name, Future<T> Function() open) async {
   try {
     return await open();
   } on IOException catch (error, stack) {
-    reportImageError(error, stack, 'while opening a picture');
+    reportError(error, stack, 'while opening a picture');
     throw _unread(name);
   }
 }

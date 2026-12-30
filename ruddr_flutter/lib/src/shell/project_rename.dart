@@ -7,14 +7,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
+import '../model/file_names.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/asking_sheet.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
-import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import 'chat_name.dart';
 import 'on_its_way.dart' show onItsWayAfter;
@@ -99,14 +101,7 @@ class ProjectRenames extends Notifier<Map<ProjectId, RenameAsked>> {
       ref.read(projectRenameAskProvider.notifier).ask(project);
     } catch (error, stack) {
       if (ref.mounted && asked.lands) _set(project, null);
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while renaming a project'),
-        ),
-      );
+      reportError(error, stack, 'while renaming a project');
     }
   }
 
@@ -258,9 +253,7 @@ class RenameSheet extends ConsumerWidget {
     );
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     if (project == null) return const SizedBox.shrink();
-    final phone = Popover.inSheet(context);
-    final from = project.folder;
-    final to = '${from.substring(0, from.lastIndexOf('/'))}/$name';
+    final to = '${parentOf(project.folder)}/$name';
     final agents = projectCounts([
       for (final chat in chats)
         if (!chat.archived) chat,
@@ -272,61 +265,27 @@ class RenameSheet extends ConsumerWidget {
         'Its $agents agents pause while it moves, and resume there as they '
             'ran.',
     };
-    final lead = TextStyle(
-      fontSize: FontSizes.s,
-      height: 1.5,
-      color: palette.ink3,
-    );
-    return SheetPanel(
+    return AskingSheet(
       width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(
-            glyph: Glyphs.rename,
-            title: 'Rename ${project.name} to $name',
+      glyph: Glyphs.rename,
+      title: 'Rename ${project.name} to $name',
+      lines: [
+        Text(
+          homeShortened(to),
+          style: TextStyle(
+            fontFamily: Fonts.mono,
+            fontSize: FontSizes.s,
+            height: 1.5,
+            color: palette.ink2,
           ),
-          Text(
-            homeShortened(to),
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: FontSizes.s,
-              height: 1.5,
-              color: palette.ink2,
-            ),
-          ),
-          if (pause != null) Text(pause, style: lead),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FootButtons(
-              children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: close,
-                ),
-                Button(
-                  label: 'Rename',
-                  look: ButtonLook.ink,
-                  tall: phone,
-                  onPressed: () {
-                    close();
-                    unawaited(
-                      ref
-                          .read(projectRenamesProvider.notifier)
-                          .rename(project.id, name),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
+        if (pause != null) Text(pause, style: AskingSheet.leadOf(context)),
+      ],
+      act: 'Rename',
+      onAct: () => unawaited(
+        ref.read(projectRenamesProvider.notifier).rename(project.id, name),
       ),
+      close: close,
     );
   }
 }

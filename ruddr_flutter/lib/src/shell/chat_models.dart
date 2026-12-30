@@ -14,6 +14,7 @@ import '../model/decision.dart';
 import '../model/growing_turn.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import '../widgets/reported.dart';
 import 'app_rests.dart';
 import 'chat_acts.dart' show freshActs, heardFreshLines;
 import 'chat_view_size.dart';
@@ -426,14 +427,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         .listen(
           _take,
           onError: (Object error, StackTrace stack) {
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription("while hearing the chats' models"),
-              ),
-            );
+            reportError(error, stack, "while hearing the chats' models");
           },
         );
     ref.onDispose(heard.cancel);
@@ -530,14 +524,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         );
         return;
       }
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while reading an archived chat's model"),
-        ),
-      );
+      reportError(error, stack, "while reading an archived chat's model");
       _changes.add(ChatModelFailed(chat, error));
       return;
     }
@@ -695,14 +682,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _ => const ChatHistory(ThreadPage(items: [])),
       };
     } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while reading a chat's records again"),
-        ),
-      );
+      reportError(error, stack, "while reading a chat's records again");
       return null;
     }
     if (!ref.mounted || !state.containsKey(chat)) return null;

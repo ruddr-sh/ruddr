@@ -13,6 +13,7 @@ import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/turning.dart';
 import '../widgets/view_swap.dart';
 import 'copy_well.dart';
@@ -229,14 +230,7 @@ class SignInAsk extends Notifier<SignInAsked> {
       return;
     } catch (error, stack) {
       // The server out of reach, which the bar's foot says.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while signing in'),
-        ),
-      );
+      reportError(error, stack, 'while signing in');
     }
     if (ref.mounted && identical(_asking, asking)) {
       _asking = null;
@@ -278,14 +272,7 @@ class SignInAsk extends Notifier<SignInAsked> {
       // the R then says itself.
     } catch (error, stack) {
       // The server out of reach, which the bar's foot says.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while opening Anywhere's checkout"),
-        ),
-      );
+      reportError(error, stack, "while opening Anywhere's checkout");
     }
     if (ref.mounted && identical(_asking, asking)) {
       _asking = null;

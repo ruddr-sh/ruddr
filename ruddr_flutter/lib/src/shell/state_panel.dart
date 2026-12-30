@@ -20,6 +20,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
@@ -320,7 +321,7 @@ class StatePanel extends HookConsumerWidget {
     useEffect(() {
       if (open) {
         unawaited(
-          toldOfState(
+          quietly(
             ref.read(backendProvider).openState(chat),
             "while opening a chat's state",
           ),

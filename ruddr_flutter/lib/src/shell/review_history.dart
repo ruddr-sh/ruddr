@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/count_label.dart';
 import '../model/files.dart' show fileLinesOf;
 import '../model/highlight.dart' show CodeToken;
 import '../model/page.dart' show PageId;
@@ -41,7 +42,6 @@ import 'code_layout.dart';
 import 'code_path.dart' show FileMark;
 import 'code_peek.dart' show CodePopups;
 import 'code_wrap.dart' show codeWrapKey, codeWrapsProvider;
-import 'count_label.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart'
     show

@@ -7,6 +7,14 @@ import 'package:ruddr_flutter/src/model/word_changes.dart';
 // them match isn't known, and none is marked. Each run's are read as a line of
 // it is drawn (A164), and a run that only adds or only removes lines has none.
 
+/// The words each line of [change] changes, as each is drawn, by its line;
+/// none for a line that changes none.
+Map<ReviewLine, List<WordRange>> changedWordsOf(ReviewChange change) => {
+  for (final line in change.lines)
+    if (changedWordsOn(change, line) case final words when words.isNotEmpty)
+      line: words,
+};
+
 void main() {
   test(
     'Given a change that replaces a line of 1600 words with a line of 1600 others, the word survives standing between them on both, '

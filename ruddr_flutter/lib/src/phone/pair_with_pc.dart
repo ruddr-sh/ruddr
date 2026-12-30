@@ -28,6 +28,7 @@ import '../widgets/in_column.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
 import '../widgets/whole_line.dart';
@@ -126,14 +127,7 @@ Future<void> openPrivacyPage(WidgetRef ref) async {
     );
     if (!opened) throw StateError('no browser opened $privacyPage');
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while opening Ruddr's privacy page"),
-      ),
-    );
+    reportError(error, stack, "while opening Ruddr's privacy page");
   }
 }
 

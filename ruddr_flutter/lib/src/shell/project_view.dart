@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
 import '../model/unposted.dart' show UnpostedKind;
@@ -45,7 +46,6 @@ import 'box_lists.dart' show listsForChat;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'copy_button.dart';
-import 'count_label.dart';
 import 'find_field.dart';
 import 'input_while_shown.dart';
 import 'interrupted.dart';
@@ -1087,8 +1087,7 @@ class _ArchivedRow extends HookConsumerWidget {
     final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
     final who = switch (members) {
       0 => ref.watch(agentProvider(chat.kind)).name,
-      1 => 'coordinator and 1 member',
-      _ => 'coordinator and $members members',
+      _ => 'coordinator and ${countLabel(members, 'member')}',
     };
     final name = Text.rich(
       TextSpan(

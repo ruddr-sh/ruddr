@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/change.dart';
+import '../model/count_label.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -304,8 +305,7 @@ class _Node extends HookConsumerWidget {
 }
 
 /// How many smaller changes a release's rest holds, as its line says it.
-String smallerChanges(int count) =>
-    count == 1 ? '1 smaller change' : '$count smaller changes';
+String smallerChanges(int count) => countLabel(count, 'smaller change');
 
 /// The line a release's rest folds under (`.fr-rest`, design page 107): how
 /// many [count] are, a chevron before them where an entry's icon stands,
@@ -618,9 +618,6 @@ class _Dots extends CustomPainter {
   bool shouldRepaint(_Dots oldDelegate) => oldDelegate.color != color;
 }
 
-/// How many changes [count] is, as a list's head says it.
-String changesCount(int count) => count == 1 ? '1 change' : '$count changes';
-
 /// What's new and Changes, one sheet (`.wn`): after a Reopen or a phone
 /// update, What's new, the running build's node and what it brought, with
 /// All changes and Close at its foot; with [all], or once All changes is
@@ -734,7 +731,7 @@ class WhatsNewSheet extends HookConsumerWidget {
             title: 'What\'s new',
             about: [
               release == null
-                  ? changesCount(nodes.firstOrNull?.changes.length ?? 0)
+                  ? countLabel(nodes.firstOrNull?.changes.length ?? 0, 'change')
                   : 'Ruddr $release',
             ],
           );
@@ -1199,7 +1196,7 @@ class ReopenBrings extends StatelessWidget {
                 const SizedBox(width: 10),
                 Text(
                   release == null
-                      ? changesCount(changes.length)
+                      ? countLabel(changes.length, 'change')
                       : 'Ruddr $release',
                   style: head,
                 ),

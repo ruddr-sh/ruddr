@@ -10,6 +10,7 @@ import '../model/decision.dart';
 import '../model/named_file.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
+import '../model/time_order.dart';
 
 /// What the demo finds of its own world (A651; phone.md, *A demo*), what you
 /// wrote and its agents answered since it opened with it: the words of a
@@ -32,14 +33,7 @@ mixin DemoFinds on FakeBackend {
   Stream<MessagesFound> findInMessages(String words) {
     final wanted = FindWords.of(words);
     final latest = [...chats]
-      ..sort(
-        (a, b) => switch ((a.latestAt, b.latestAt)) {
-          (final a?, final b?) => b.compareTo(a),
-          (null, null) => 0,
-          (null, _) => 1,
-          (_, null) => -1,
-        },
-      );
+      ..sort((a, b) => laterFirst(a.latestAt, b.latestAt));
     return Stream.value(
       MessagesFound(
         chats: [for (final chat in latest) ?_saidOf(chat.id, wanted)],

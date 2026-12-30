@@ -11,6 +11,7 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
+import '../model/count_label.dart';
 import '../model/live_terminal.dart' show SignInTerminal;
 import '../model/machine.dart';
 import '../theme/form_factor.dart';
@@ -28,6 +29,7 @@ import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/row_ground.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/shown_fade.dart';
@@ -42,7 +44,6 @@ import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_terminals.dart' show PhoneYourTerminal, YourTerminalView;
-import 'count_label.dart';
 import 'live_terminal.dart' show liveTerminalProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
@@ -1449,16 +1450,7 @@ class PlanPicks {
           (_) {},
           onError: (Object error, StackTrace stack) {
             if (!_ref.mounted) return;
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription(
-                  "while setting a subscription's plan",
-                ),
-              ),
-            );
+            reportError(error, stack, "while setting a subscription's plan");
           },
         )
         .whenComplete(() {
