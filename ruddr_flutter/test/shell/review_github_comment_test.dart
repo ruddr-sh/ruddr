@@ -457,11 +457,10 @@ void main() {
               findRichText: true,
             ),
           ).evaluate().length,
-          where: inPostSheet(
-            find.text('picker.dart 43', findRichText: true),
-          ).evaluate().length,
+          file: inPostSheet(find.text('picker.dart')).evaluate().length,
+          line: inPostSheet(find.text('43')).evaluate().length,
         ),
-        (body: 1, where: 1),
+        (body: 1, file: 1, line: 1),
       );
     },
   );

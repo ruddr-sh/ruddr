@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart' show CopyButton;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
+import 'package:ruddr_flutter/src/shell/review_post.dart' show PostInset;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
@@ -99,13 +100,16 @@ List<String> postSheetRead(WidgetTester tester) => [
 ];
 
 /// The words of the reply Post's sheet sends, as they read drawn: each run
-/// of the paragraphs under its head and its first line.
+/// of the paragraphs under its head, over who it goes as.
 String postSheetWords(WidgetTester tester) => [
   for (final paragraph in tester.widgetList<RichText>(
-    find.descendant(of: postSheet, matching: find.byType(RichText)),
+    find.descendant(
+      of: find.descendant(of: postSheet, matching: find.byType(PostInset)),
+      matching: find.byType(RichText),
+    ),
   ))
     paragraph.text.toPlainText(includePlaceholders: false),
-].skip(2).takeWhile((words) => words != 'Cancel').join(' ');
+].join(' ');
 
 /// Clicks Post reply on the card your reply waits on in the glance, and
 /// waits for its sheet.
@@ -436,7 +440,7 @@ void main() {
 
       testWidgets(
         'when Post reply is clicked, '
-        "then Post's sheet reads who it's sent as, where, whom GitHub notifies, and your reply's words.",
+        "then Post's sheet reads your reply's words and who it goes as, and no more (post-review/p1 A).",
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -445,14 +449,16 @@ void main() {
 
           expect(
             (
-              read: postSheetRead(tester).take(2).join(' / '),
+              head: postSheetRead(tester).first,
               words: postSheetWords(tester),
+              as: postSheetRead(
+                tester,
+              ).where((words) => words.startsWith('As ')).join(' / '),
             ),
             (
-              read:
-                  'Post your reply to #3410 / '
-                  'As harbor-owner, on harbor-dev/harbor. GitHub notifies quayside, ferrylane and driftnet.',
+              head: 'Post your reply to #3410',
               words: 'A first cut is in #5690: default_schema under database.',
+              as: 'As harbor-owner',
             ),
           );
         },
@@ -509,6 +515,58 @@ void main() {
               glance: issueGlance.evaluate().length,
             ),
             (sheet: 1, glance: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Post reply is clicked, '
+        "then Post's card stands beside that button, its end on the button's (post-review/p1 A).",
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+          final button = tester.getRect(
+            inGlance(
+              find.descendant(
+                of: find.byType(IssueReplyCard),
+                matching: find.byType(PostReplyButton),
+              ),
+            ),
+          );
+
+          await openPostSheet(tester);
+
+          final card = tester.getRect(postSheet);
+          expect(
+            (
+              beside: card.top >= button.bottom || card.bottom <= button.top,
+              onItsEnd: (card.right - button.right).abs() < .5,
+            ),
+            (beside: true, onItsEnd: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Post reply is clicked and a click lands on the glance's title, "
+        'then the card goes and the glance stays, nothing posted (post-review/p1 A).',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+          await openPostSheet(tester);
+
+          await tester.tapAt(
+            tester.getTopLeft(issueGlance) + const Offset(24, 24),
+          );
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              card: postSheet.evaluate().length,
+              glance: issueGlance.evaluate().length,
+              posted: backend.issueRepliesPosted.length,
+            ),
+            (card: 0, glance: 1, posted: 0),
           );
         },
       );
@@ -655,11 +713,7 @@ void main() {
       final backend = backendWith([busy]);
       await startOnHarbor(tester, backend);
       await clickBadge(tester, 3410);
-      final thread = tester.state<ScrollableState>(
-        inGlance(find.byType(Scrollable)).first,
-      );
-      thread.position.jumpTo(thread.position.maxScrollExtent);
-      await waitOutMotion(tester);
+      await scrollGlanceToFoot(tester);
       final atFoot = inGlance(
         find.text(
           'A thought on the schema draft, number 20.',
@@ -668,9 +722,7 @@ void main() {
       ).hitTestable().evaluate().length;
 
       await sendInGlance(tester, 'Thanks, a first cut is in #5690.');
-      await tester.tap(
-        find.descendant(of: postSheet, matching: find.text('Cancel')),
-      );
+      await tester.tap(buttonIn(postSheet, 'Close'));
       await waitOutMotion(tester);
 
       expect(

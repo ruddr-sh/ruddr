@@ -141,12 +141,18 @@ class BoxSheet extends StatefulWidget {
     required this.width,
     required this.padding,
     this.phoneSides = SheetSizes.side,
+    this.onPage = false,
+    this.line,
     required this.child,
   });
 
   final double width;
   final EdgeInsets padding;
   final double phoneSides;
+
+  /// Its ground and its line on the desktop ([SheetPanel]).
+  final bool onPage;
+  final Color? line;
   final Widget child;
 
   @override
@@ -162,6 +168,8 @@ class _BoxSheetState extends State<BoxSheet> with GivesBoxAll {
     width: widget.width,
     padding: widget.padding,
     phoneSides: widget.phoneSides,
+    onPage: widget.onPage,
+    line: widget.line,
     tight: givesAll,
     child: BoxHasAll(
       all: givesAll,

@@ -525,7 +525,9 @@ class FloatingAt extends StatelessWidget {
 
   /// Places what a [FloatingEntry] shows at its control, [target]. The entry
   /// is its own semantics scope, so a menu can silence the view containing
-  /// the control.
+  /// the control. What stands in its control's own view does so too, as a
+  /// [StandingCard]. It follows the control, and stays where that last stood
+  /// once it has gone.
   const FloatingAt.control({
     super.key,
     required this.target,
@@ -928,16 +930,19 @@ class _Float extends SingleChildRenderObjectWidget {
   );
 
   @override
-  void updateRenderObject(BuildContext context, _RenderFloat renderObject) =>
-      renderObject
-        ..anchor = anchor
-        ..target = target
-        ..place = place
-        ..margin = margin
-        ..growth = growth
-        ..rises = rises
-        ..holds = holds
-        ..screenRatio = screenRatio;
+  void updateRenderObject(BuildContext context, _RenderFloat renderObject) {
+    // One at its control reads where that is as it's laid out, and stands
+    // where it last stood once the control has gone.
+    if (target == null) renderObject.anchor = anchor;
+    renderObject
+      ..target = target
+      ..place = place
+      ..margin = margin
+      ..growth = growth
+      ..rises = rises
+      ..holds = holds
+      ..screenRatio = screenRatio;
+  }
 }
 
 /// Spans the overlay; lays what floats out and stands it as [_Float] says,

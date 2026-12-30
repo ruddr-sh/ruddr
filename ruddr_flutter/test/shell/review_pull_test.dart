@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +24,7 @@ import '../support/begun.dart' show heldIn;
 import '../support/handed_view.dart' show closeRuddr;
 import '../support/keys.dart' show pressKey;
 import '../support/long_lists.dart' show positionIn, takeListToFoot;
-import '../support/motion.dart' show midMotion, motionLimit, settle;
+import '../support/motion.dart' show midMotion, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
@@ -746,53 +745,8 @@ void main() {
     );
 
     testWidgets(
-      'when Post review on its head is clicked and the first frame after draws, '
-      "then its sheet stands at its full width above the window's top, from where it comes down (corners/p2 A).",
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-
-        await tester.tap(postOnHead);
-        await tester.pump();
-        final first = tester.getRect(postSheet);
-        await tester.pump(motionLimit);
-        final rest = tester.getRect(postSheet);
-
-        // What it shows comes as it reads the review: its width alone is
-        // whole from the first frame.
-        expect(first.width, moreOrLessEquals(rest.width));
-        expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
-        expect(rest.top, greaterThan(first.top));
-      },
-    );
-
-    testWidgets(
-      "when Conversation is clicked in its list, Post review at your review's foot is clicked and the first frame after draws, "
-      "then its sheet stands at its full width above the window's top, from where it comes down (corners/p2 A).",
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openConversation(tester);
-        await tester.ensureVisible(postInConversation);
-        await letPageSettle(tester);
-
-        await tester.tap(postInConversation);
-        await tester.pump();
-        final first = tester.getRect(postSheet);
-        await tester.pump(motionLimit);
-        final rest = tester.getRect(postSheet);
-
-        // What it shows comes as it reads the review: its width alone is
-        // whole from the first frame.
-        expect(first.width, moreOrLessEquals(rest.width));
-        expect(first.bottom, lessThanOrEqualTo(precisionErrorTolerance));
-        expect(rest.top, greaterThan(first.top));
-      },
-    );
-
-    testWidgets(
-      'when Post review on its head is clicked while GitHub reads the sheet, and the sheet comes before it has come down, '
-      'then its top goes on down from where it stood, never back up (corners/p2 A).',
+      'when Post review on its head is clicked while GitHub reads the sheet, and it comes before the card has grown, '
+      'then the card goes on growing, its top and its end where they stood (post-review/p1 A).',
       (tester) async {
         final read = Completer<void>();
         backend.reviewPostSheetHeld = read.future;
@@ -808,33 +762,13 @@ void main() {
         await tester.pump();
         final after = tester.getRect(postSheet);
 
-        // What came grew it on its way.
-        expect(after.height, greaterThan(before.height));
-        expect(after.top, greaterThanOrEqualTo(before.top));
-      },
-    );
-
-    testWidgets(
-      'when Post review on its head is clicked, its sheet closed with Escape once it shows its drafts, and Post review clicked again while GitHub reads the sheet, '
-      "then its first frame stands with its foot on the window's top, from its own height (corners/p2 A).",
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openPostSheet(tester);
-        final whole = tester.getRect(postSheet);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await settle(tester);
-        final read = Completer<void>();
-        addTearDown(read.complete);
-        backend.reviewPostSheetHeld = read.future;
-
-        await tester.tap(postOnHead);
-        await tester.pump();
-        final first = tester.getRect(postSheet);
-
-        // It opens shorter than it closed, its drafts on their way.
-        expect(first.height, lessThan(whole.height));
-        expect(first.bottom, moreOrLessEquals(0));
+        expect(
+          (
+            grows: after.height > before.height && after.width >= before.width,
+            stays: (after.topRight - before.topRight).distance < .5,
+          ),
+          (grows: true, stays: true),
+        );
       },
     );
 
@@ -867,7 +801,7 @@ void main() {
 
     testWidgets(
       'when Post review on its head is clicked, '
-      'then its sheet says it goes as you-there on acme/rocket-sled, and whom GitHub notifies.',
+      'then its sheet says it goes as you-there, and no more of where it goes (post-review/p1 A).',
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -875,20 +809,23 @@ void main() {
         await openPostSheet(tester);
 
         expect(
-          inPostSheet(
-            find.text(
-              'As you-there, on acme/rocket-sled. '
-              'GitHub notifies fxschwartz and tvaldez.',
-            ),
+          (
+            as: inPostSheet(find.text('As you-there')).evaluate().length,
+            where: inPostSheet(
+              find.textContaining('rocket-sled', findRichText: true),
+            ).evaluate().length,
+            notifies: inPostSheet(
+              find.textContaining('fxschwartz', findRichText: true),
+            ).evaluate().length,
           ),
-          findsOneWidget,
+          (as: 1, where: 0, notifies: 0),
         );
       },
     );
 
     testWidgets(
       'when Post review on its head is clicked, '
-      "then its sheet marks the comment whose file a later commit changes, and says where the review lands.",
+      "then its sheet marks the comment whose file a later commit changes, and says nothing of where the review lands (post-review/p1 A).",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -901,10 +838,10 @@ void main() {
               find.text('Its file changed since'),
             ).evaluate().length,
             lands: inPostSheet(
-              find.text('Lands on c2c2c2c.'),
+              find.textContaining('c2c2c2c', findRichText: true),
             ).evaluate().length,
           ),
-          (touched: 1, lands: 1),
+          (touched: 1, lands: 0),
         );
       },
     );
@@ -1455,7 +1392,7 @@ void main() {
 
       testWidgets(
         'when Post review on its head is clicked, '
-        'then its sheet says where it lands, and that the draft here stays for the next one.',
+        'then its sheet says how many commits came since, and that the draft here stays for the next one (post-review/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -1464,8 +1401,8 @@ void main() {
 
           expect(
             (
-              lands: inPostSheet(
-                find.text('Lands on c2c2c2c, 2 commits behind the head.'),
+              came: inPostSheet(
+                find.text('2 commits came since'),
               ).evaluate().length,
               waits: inPostSheet(
                 find.text(
@@ -1474,7 +1411,7 @@ void main() {
                 ),
               ).evaluate().length,
             ),
-            (lands: 1, waits: 1),
+            (came: 1, waits: 1),
           );
         },
       );

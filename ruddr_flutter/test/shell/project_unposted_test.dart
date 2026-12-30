@@ -20,16 +20,19 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 
 import '../support/app.dart' show deliver;
+import '../support/begun.dart' show heldIn;
 import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/motion.dart';
+import '../support/post_cards.dart' show commentOn, postLine;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
+import '../support/pull_reviews.dart' show inPostSheet, postSheet;
 import '../support/repository_door.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart'
-    show inReviewCode, inReviewList, showReviewList;
+    show inReviewCode, inReviewList, showReviewList, inThreadOf;
 import '../support/system.dart';
 import '../support/unposted.dart';
 
@@ -501,6 +504,69 @@ void main() {
           (sheets: 1, posted: 0),
         );
       });
+
+      testWidgets(
+        'when its Post review… is clicked, '
+        "then Post's card stands under that button, its end on the button's (post-review/p1 A).",
+        (tester) async {
+          await show(tester);
+          final mouse = await restOnUnposted(tester, 5602);
+          final post = inUnpostedRow(5602, unpostedAct('Post review…'));
+          final button = tester.getRect(post);
+
+          await tester.tap(post);
+          await mouse.removePointer();
+          await settle(tester);
+
+          final card = tester.getRect(postSheet);
+          expect(
+            (
+              under: card.top >= button.bottom,
+              onItsEnd: (card.right - button.right).abs() < .5,
+            ),
+            (under: true, onItsEnd: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its Post review… is clicked, Ready to land. written on its card, and its comment's line clicked there, "
+        'then its review opens at that comment, you in its thread, and the card stays with your words (post-review/p1 A).',
+        (tester) async {
+          backend.reviewPostSheets[HarborAsk.page] = PullReview.sheetOf(
+            comments: [
+              commentOn(
+                ReviewPage.picker,
+                42,
+                43,
+                'Return before keeping it.',
+                note: 'n1',
+              ),
+            ],
+            replies: const [],
+            summary: null,
+          );
+          await show(tester);
+          await clickInHover(tester, 5602, 'Post review…');
+          await tester.enterText(
+            inPostSheet(find.byType(EditableText)),
+            'Ready to land.',
+          );
+          await tester.pump();
+
+          await tester.tap(postLine('Return before keeping it.'));
+          await settle(tester);
+
+          expect(
+            (
+              review: pullReview.evaluate().length,
+              inIt: inThreadOf(tester, 'n1'),
+              words: heldIn(tester, inPostSheet(find.byType(EditableText))),
+            ),
+            (review: 1, inIt: true, words: 'Ready to land.'),
+          );
+        },
+      );
 
       testWidgets("when it is posted from its row's Post review…, "
           'then it goes once, and Community shows again with no tab.', (

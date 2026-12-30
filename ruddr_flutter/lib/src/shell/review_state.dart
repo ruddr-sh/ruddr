@@ -1475,6 +1475,20 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
         : state._with(shows: null),
   );
 
+  /// Goes back to [place], where you stood before, as Back from the code does to
+  /// what Post's sheet stood over (A725).
+  void backTo(ReviewPlace place) => _set(
+    ReviewPlace(
+      key: place.key,
+      shows: place.shows,
+      before: place.before,
+      at: place.at,
+      goes: state.goes + (place.shows == null ? 0 : 1),
+      scope: place.scope,
+      left: place.left,
+    ),
+  );
+
   /// Puts change [change] in front of you, the code going to it.
   void go(String change) => _set(
     state._with(

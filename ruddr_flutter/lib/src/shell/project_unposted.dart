@@ -31,10 +31,11 @@ import 'list_groups.dart';
 import 'menu_toast.dart';
 import 'message_text.dart' show messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
-import 'phone_line.dart' show PanelHereOf;
+import 'phone_line.dart' show PanelHereOf, phoneLineProvider;
 import 'project_prs.dart' show pullRequestsToldProvider;
 import 'rail_state.dart' show ProjectPage;
-import 'review_post.dart' show PostReviewSheet;
+import 'review_post.dart' show PostGoes, PostReviewSheet, postKeptProvider;
+import 'standing_card.dart';
 import 'time.dart';
 import 'unposted_state.dart';
 
@@ -107,7 +108,8 @@ abstract final class UnpostedColumns {
 /// deleted or dropped, on any device, folds away (motion.md, *Lists*). With
 /// GitHub out of reach, the line that says since when its view's lists stand
 /// is over them too ([GitHubOutOfReach]): they're yours, and stay.
-/// [onPost] opens Post's sheet for one ([UnpostedPost]).
+/// [onPost] opens Post's card for one, from the button given
+/// ([UnpostedPost]).
 class UnpostedList extends HookConsumerWidget {
   const UnpostedList({
     super.key,
@@ -120,7 +122,7 @@ class UnpostedList extends HookConsumerWidget {
   final Project project;
   final UnpostedKind kind;
 
-  final void Function(WidgetRef ref, Unposted row) onPost;
+  final void Function(WidgetRef ref, Unposted row, BuildContext? from) onPost;
 
   /// What its view's Find holds.
   final String find;
@@ -184,7 +186,7 @@ class UnpostedList extends HookConsumerWidget {
             now: now,
             onOpen: (at, {required atGlance}) =>
                 _open(ref, row, at, atGlance: atGlance),
-            onPost: row.posts ? (ref) => onPost(ref, row) : null,
+            onPost: row.posts ? (ref, from) => onPost(ref, row, from) : null,
             // A review begun on GitHub alone is dropped there.
             onDelete: row.kept > 0
                 ? (ref) => unawaited(_delete(ref, row))
@@ -240,8 +242,9 @@ void _refused(MenuToast toast, Object error, StackTrace stack, String doing) {
 /// stands in its way ([unpostedStandsLabel]); and when it was written, none
 /// for a review begun on GitHub alone. Its hover holds Post review… or Post
 /// reply…, [onPost], and Delete, [onDelete], over its end, each only where
-/// it can be. A click elsewhere on it is [onOpen], from where it was
-/// clicked, at a glance when Shift is held.
+/// it can be; Post's card opens from its button, which it's given (A725). A
+/// click elsewhere on it is [onOpen], from where it was clicked, at a glance
+/// when Shift is held.
 ///
 /// On the phone it says the same in lines: its title and when it was
 /// written, its number and its author, what waits, and the line under it. A
@@ -265,7 +268,7 @@ class UnpostedTile extends HookConsumerWidget {
   final bool? selected;
   final DateTime now;
   final void Function(Offset at, {required bool atGlance}) onOpen;
-  final void Function(WidgetRef ref)? onPost;
+  final void Function(WidgetRef ref, BuildContext? from)? onPost;
   final void Function(WidgetRef ref)? onDelete;
 
   /// What takes it away.
@@ -316,7 +319,7 @@ class UnpostedTile extends HookConsumerWidget {
                     UnpostedKind.reply => Glyphs.issue,
                   },
                   label: row.kind.postLabel,
-                  onTap: () => onPost(ref),
+                  onTap: () => onPost(ref, null),
                 ),
               if (onDelete case final onDelete?)
                 (
@@ -360,10 +363,12 @@ class UnpostedTile extends HookConsumerWidget {
               spacing: 6,
               actions: [
                 if (onPost case final onPost?)
-                  Button(
-                    label: row.kind.postLabel,
-                    small: true,
-                    onPressed: () => onPost(ref),
+                  Builder(
+                    builder: (button) => Button(
+                      label: row.kind.postLabel,
+                      small: true,
+                      onPressed: () => onPost(ref, button),
+                    ),
                   ),
                 if (onDelete case final onDelete?)
                   IconButtonGhost(
@@ -486,12 +491,22 @@ class _Under extends StatelessWidget {
   }
 }
 
+/// What a project's Post card is on: a review's page, or an issue, by its
+/// number.
+typedef _Posting = ({PageId? page, int number});
+
 /// A project's PRs' or Issues' view, [builder], given what opens Post's own
-/// sheet for a row of what you haven't posted: Post review's
+/// card for a row of what you haven't posted: Post review's
 /// ([PostReviewSheet]) or Post reply's ([PostReplySheet]), as the review's
-/// and the issue's own buttons open them. It holds the sheet itself, never
-/// inside the row, which goes as Post sends it, nor the list, which goes
-/// with the last.
+/// and the issue's own buttons open them, from the row's button, or as the
+/// phone's sheet. It holds the card itself, never inside the row, which goes as
+/// Post sends it, nor the list, which goes with the last.
+///
+/// The card stands over the list until its button, its × or Escape closes it
+/// ([StandingCard]; A725). A click on a comment in it opens the review at that
+/// comment, beside the list or over it, the card staying as it is for when you
+/// come back. The phone's sheet goes as its review opens there, and comes back
+/// over the list as you go back from the code, or press its Post review.
 ///
 /// A review begun on GitHub alone has its page made first, as a click on
 /// its pull request makes it; a reply still in its issue's box is kept
@@ -503,7 +518,7 @@ class UnpostedPost extends HookConsumerWidget {
   final ProjectId project;
   final Widget Function(
     BuildContext context,
-    void Function(WidgetRef ref, Unposted row) post,
+    void Function(WidgetRef ref, Unposted row, BuildContext? from) post,
   )
   builder;
 
@@ -511,12 +526,18 @@ class UnpostedPost extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asks = useMemoized(PopoverAsks.new);
     useEffect(() => asks.dispose, [asks]);
-    // What the sheet posts, by its review's page or its issue's number.
-    final posts = useRef<({PageId? page, int number})?>(null);
+    final stands = useMemoized(CardStands.new);
+    useEffect(() => stands.dispose, [stands]);
+    // What the card posts, and the row it opened from.
+    final posts = useRef<_Posting?>(null);
+    final opened = useRef<String?>(null);
     final going = useRef(false);
     // By a ref of the row's menu's, on the phone, which can outlast this view.
-    Future<void> post(WidgetRef ref, Unposted row) async {
+    Future<void> post(WidgetRef ref, Unposted row, BuildContext? from) async {
       if (going.value) return;
+      if (stands.open && opened.value == row.key) return stands.close();
+      // Where the row's button stands in this view, before it goes.
+      final at = from == null ? null : _placeIn(context, from);
       going.value = true;
       final refused = ref.read(menuToastProvider.notifier);
       final backend = ref.read(backendProvider);
@@ -529,7 +550,8 @@ class UnpostedPost extends HookConsumerWidget {
         if (row.inBox) await backend.keepIssueBox(project, row.number);
         if (!context.mounted) return;
         posts.value = (page: page, number: row.number);
-        asks.ask();
+        opened.value = row.key;
+        at == null ? asks.ask() : stands.show(at: at);
       } on Object catch (error, stack) {
         _refused(refused, error, stack, "while opening Post's sheet");
       } finally {
@@ -537,32 +559,80 @@ class UnpostedPost extends HookConsumerWidget {
       }
     }
 
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        builder(context, (ref, row) => unawaited(post(ref, row))),
-        Positioned(
-          top: 0,
-          left: 0,
-          child: Popover(
-            sheetWidth: PostReviewSheet.width,
-            asks: asks,
-            anchor: (context, toggle) => const SizedBox.shrink(),
-            panel: (context, close) => switch (posts.value) {
-              (page: final page?, number: _) => PostReviewSheet(
-                page: page,
-                close: close,
-              ),
-              (page: null, :final number) => PostReplySheet(
-                project: project,
-                number: number,
-                close: close,
-              ),
-              null => const SizedBox.shrink(),
-            },
+    Widget card(VoidCallback close, {required bool sheet}) =>
+        switch (posts.value) {
+          (page: final page?, :final number) => PostReviewSheet(
+            key: ValueKey(page),
+            page: page,
+            covers: () => sheet,
+            onGo: (goes) => _open(
+              ref,
+              page,
+              number,
+              goes,
+              back: sheet
+                  ? () {
+                      ref.read(phoneLineProvider.notifier).back();
+                      // Over the list, once the review's screen leaves it.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (context.mounted) asks.ask();
+                      });
+                    }
+                  : null,
+            ),
+            close: close,
           ),
-        ),
-      ],
+          (page: null, :final number) => PostReplySheet(
+            key: ValueKey(number),
+            project: project,
+            number: number,
+            close: close,
+          ),
+          null => const SizedBox.shrink(),
+        };
+    return StandingCard(
+      stands: stands,
+      card: (context, close) => card(close, sheet: false),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          builder(context, (ref, row, from) => unawaited(post(ref, row, from))),
+          Positioned(
+            top: 0,
+            left: 0,
+            child: Popover(
+              asks: asks,
+              anchor: (context, toggle) => const SizedBox.shrink(),
+              panel: (context, close) => card(close, sheet: true),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  /// Opens review [page], of pull request [number], at what you clicked on its
+  /// Post card, which [back] goes back to from there.
+  static void _open(
+    WidgetRef ref,
+    PageId page,
+    int number,
+    PostGoes goes, {
+    VoidCallback? back,
+  }) {
+    ref.read(postKeptProvider(page).notifier).opensAt(goes, back: back);
+    ref.read(chatActionsProvider).reviewPage(page, number, note: goes.note);
+  }
+
+  /// Where [button] stands in [view].
+  static Rect? _placeIn(BuildContext view, BuildContext button) => switch ((
+    view.findRenderObject(),
+    button.findRenderObject(),
+  )) {
+    (final RenderBox view, final RenderBox button) => MatrixUtils.transformRect(
+      button.getTransformTo(view),
+      Offset.zero & button.size,
+    ),
+    _ => null,
+  };
 }

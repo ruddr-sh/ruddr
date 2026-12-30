@@ -395,7 +395,7 @@ void main() {
     );
 
     testWidgets(
-      "when you write a comment, press Ctrl+Enter and tap Cancel on Post's sheet, "
+      "when you write a comment, press Ctrl+Enter and go back from Post's sheet, "
       'then it waits on its card, nothing on GitHub (A701).',
       (tester) async {
         await openLocalDatabaseOnPhone(tester, backend);
@@ -405,13 +405,7 @@ void main() {
         await ctrlEnter(tester);
         await waitOutMotion(tester);
 
-        await tester.tap(
-          find.descendant(
-            of: find.byType(PostReplySheet),
-            matching: find.text('Cancel'),
-          ),
-        );
-        await waitOutMotion(tester);
+        await goBack(tester);
 
         expect(
           (

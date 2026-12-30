@@ -95,6 +95,7 @@ import 'review_post.dart';
 import 'review_state.dart';
 import 'review_steps.dart';
 import 'review_tests.dart';
+import 'standing_card.dart' show CardStands;
 import 'vs_code.dart';
 import 'out_of_reach.dart' show serverReachProvider;
 import 'warm_chat.dart' show WarmScope;
@@ -957,6 +958,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// none of what the one before it held, a reopening as it closes too.
   var _goToOpenings = 0;
 
+  /// Whether a PR's Post card is open on the desktop, and whether it stands
+  /// over the code, as last laid out: where that has no room left beside it
+  /// (A725; review.md, *Post review, from its button*).
+  final _post = CardStands();
+  var _postCovers = true;
+
+  /// The phone's Post sheet, opened from here; and, once a tap on a comment in it
+  /// took you to the code, what goes back to what it stood over, until you leave
+  /// the code or it's posted. The code's foot has Post review then, which goes
+  /// back to the sheet as you left it, as Back does ([_backToPost]); and whether
+  /// the code showed as last built.
+  final _postAsks = PopoverAsks();
+  VoidCallback? _underPost;
+  bool get _fromPost => _underPost != null;
+  var _wasInCode = false;
+
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
   late final VoidCallback _leaveFinds = FindKeys.brings(_bringFind);
 
@@ -1063,6 +1080,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     super.initState();
     _leaveEscapes;
     _leaveFinds;
+    _underPost = ref.read(postKeptProvider(widget.page).notifier).tookOpening();
     _leaveHold = _hold.shownIn(_cardOnScreen);
     _texts.addListener(_textsCame);
     if (widget.expanded) _takeKeys();
@@ -2591,6 +2609,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.read(reviewPlaceProvider(widget.page).notifier).back();
   }
 
+  /// From the code back to Post's sheet, which took you there, as you left it,
+  /// over what it stood over: the list, Conversation, or a list outside the
+  /// review (A725).
+  void _backToPost() {
+    final back = _underPost;
+    _underPost = null;
+    back?.call();
+  }
+
+  /// What goes back to where you stand now, Post's sheet over it again: the list,
+  /// alone or over the code, or Conversation.
+  VoidCallback _postOver() {
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    final over = _listOver(place);
+    return () {
+      ref.read(reviewPlaceProvider(widget.page).notifier).backTo(place);
+      if (over) {
+        setState(
+          () => _listOverAt = ref.read(reviewPlaceProvider(widget.page)).goes,
+        );
+      }
+      _postAsks.ask();
+    };
+  }
+
   /// The list over the code goes, the code back in front as you left it.
   void _uncoverCode() {
     _foundOver = null;
@@ -2745,9 +2788,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The system's Back, on the phone, steps down before it leaves: the note
-  /// being written, the thread back to the list, as ‹ Threads does, or to what
-  /// Find found, where that opened it (A658), Find's words, the list
-  /// back to the code it stands over, the code back to the review's list,
+  /// being written, the thread back to the list, as ‹ Threads does, to what
+  /// Find found, where that opened it (A658), or to its code, where Post's
+  /// sheet took you there (A725), Find's words, the list back to the code it
+  /// stands over, the code back to that sheet, or to the review's list,
   /// then a team's narrowed to a unit back whole (A297), as Escape does.
   void _phoneBack() {
     if (_composing) return _closeComposer();
@@ -2755,6 +2799,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (_threadUp) {
       return switch (widget.shows) {
         PageNoteShows(:final note) when note == _foundThread => _backToFound(),
+        _ when _fromPost => _putSheetAway(),
         _ => _toThreads(),
       };
     }
@@ -2765,6 +2810,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return _find('');
     }
     if (over) return _uncoverCode();
+    if (_fromPost && place.shows != null) return _backToPost();
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     if (place.shows == null &&
         ref.read(reviewScopedProvider(widget.page)).value?.scope != null) {
@@ -2812,6 +2858,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _codeFocus.dispose();
     _paneFocus.dispose();
     _goToAsks.dispose();
+    _post.dispose();
+    _postAsks.dispose();
     _texts.removeListener(_textsCame);
     _texts.dispose();
     super.dispose();
@@ -4718,7 +4766,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   int _linesInView() =>
       (MediaQuery.sizeOf(context).height / _layout.metrics.line).ceil() + 2;
 
-  // A PR's one Post sheet in the pane, whichever Post review asks for it,
+  // A PR's one Post card in the pane, whichever Post review asks for it,
   // so that a close, which takes them away, leaves it open (S291).
   @override
   Widget build(BuildContext context) => OnShowHeard(
@@ -4733,7 +4781,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // (S567).
     child: PageImages(
       page: widget.page,
-      child: ReviewPostSheetHost(page: widget.page, child: _paneOf(context)),
+      child: ReviewPostSheetHost(
+        page: widget.page,
+        stands: _post,
+        asks: _postAsks,
+        covers: () => _postCovers,
+        onGo: _goToPosted,
+        child: _paneOf(context),
+      ),
     ),
   );
 
@@ -5068,6 +5123,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _openFirstWaiting();
       });
     }
+    // What Post's card asked the review to open at, from outside it (A725),
+    // after what the opening lands on.
+    final posted = ref.watch(
+      postKeptProvider(widget.page).select((kept) => kept.asked),
+    );
+    if (ready && posted != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final asked = ref
+            .read(postKeptProvider(widget.page).notifier)
+            .tookAsk();
+        if (asked != null) _goToPosted(asked);
+      });
+    }
     // The lines of the thread open or rested on, ringed in its kind's
     // colour.
     CodeLines? linesOf(String? note) => switch (_threadNamed(note)) {
@@ -5239,6 +5308,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             final open? when _opensAlone(open) => placed.named(open),
             _ => null,
           };
+    // Post's card at Conversation's own button goes to the bar's as that one
+    // leaves (A725): a review has one.
+    final atConversation =
+        shows is ReviewConversationShows &&
+        threadAlone == null &&
+        review?.closed == null &&
+        !_listInPlace;
+    if (!atConversation && _post.open && _post.from != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _post.goesHome();
+      });
+    }
     Widget codeOf(double width) {
       // This pick's own scroll and rows, which its view keeps as it fades
       // out under the next pick's, whatever rebuilds it then (A213).
@@ -5739,6 +5820,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ),
               ),
             ),
+            // Post's card stands beside the code where that keeps its least
+            // room, and over it where it doesn't, or in Conversation, at its
+            // own button there (A725).
+            ListenableBuilder(
+              listenable: Listenable.merge([_post, _listWidth]),
+              builder: (context, _) {
+                final list = beside && _listShown
+                    ? math.max(_listWidth.value, _listLeast)
+                    : 0.0;
+                final spare = math.max(
+                  0.0,
+                  room.maxWidth - list - ReviewPostSheetHost.codeLeast,
+                );
+                _postCovers = spare < ReviewPostSheetHost.room;
+                return ConstrainedBox(
+                  // In a window narrowed at once, the code has its least from
+                  // the first frame of that fold on.
+                  constraints: BoxConstraints(maxWidth: spare),
+                  child: Fold(
+                    axis: Axis.horizontal,
+                    glides: _listBeside.glides,
+                    child: _post.open && _post.from == null && !_postCovers
+                        ? const SizedBox(width: ReviewPostSheetHost.room)
+                        : null,
+                  ),
+                );
+              },
+            ),
           ],
         );
         // Over it, beside the list on a desktop's window, the line between
@@ -5980,7 +6089,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ? null
             : () {
                 _putSheetAway();
-                over ? _uncoverCode() : _upFromCode();
+                if (over) return _uncoverCode();
+                _fromPost ? _backToPost() : _upFromCode();
               },
         onTitle: null,
         title: review == null ? null : reviewTitleRunsOf(review),
@@ -6056,6 +6166,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
     // Your open threads' lines, ringed, a tap opening their thread.
     final lined = _standingLines();
+    // Post review at the code's foot, back to its sheet you came from (A725).
+    final inCode = shows != null && !over;
+    final waitsForPost =
+        review != null &&
+        review.closed == null &&
+        review.ofPull &&
+        ReviewToPost.of(
+          review,
+          ref.watch(pageViewProvider(widget.page)).value?.thread ??
+              const <PageEntry>[],
+        ).waits;
+    if (_wasInCode && !inCode || review != null && !waitsForPost) {
+      _underPost = null;
+    }
+    _wasInCode = inCode;
+    final backToPost = _fromPost && inCode;
+    final sheetUp =
+        _threadUp || _foundOutside != null || (_composing && _new != null);
+    final overFoot = backToPost ? _phoneFootRoom : 0.0;
     final code = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -6136,7 +6265,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           front: front,
                           // Room at its foot for the pill, as the desktop's
                           // keeps.
-                          foot: ReviewPill.roomOf(context),
+                          foot: ReviewPill.roomOf(context) + overFoot,
                           bright: review == null || shows == null
                               ? null
                               : brightOf(review, shows),
@@ -6170,17 +6299,33 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ),
               ),
               Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: ShownFade(
+                  shown:
+                      backToPost &&
+                      !sheetUp &&
+                      MediaQuery.viewInsetsOf(context).bottom <= 0,
+                  rest: const SizedBox.shrink(),
+                  child: PostReviewButton(
+                    page: widget.page,
+                    wide: true,
+                    onPress: _backToPost,
+                  ),
+                ),
+              ),
+              AnimatedPositioned(
+                duration: motion.medium,
+                curve: Motion.curve,
                 left: 0,
                 right: 0,
-                bottom: ReviewPill.fromFootOf(context),
+                bottom: ReviewPill.fromFootOf(context) + overFoot,
                 child: Center(
                   child: ReviewPhonePill(
                     place: standing.place,
                     left: review == null ? 0 : standing.left,
-                    aside:
-                        _threadUp ||
-                        _foundOutside != null ||
-                        (_composing && _new != null),
+                    aside: sheetUp,
                     onStep: stepBy,
                     onMarkAndGo: review == null || front == null
                         ? null
@@ -6523,6 +6668,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toThread: true,
       lands: _threadLands(note),
     );
+  }
+
+  /// Takes the code to what you clicked on Post's card (A725): a draft's or a
+  /// reply's thread, its card opening, as its row in Threads does; a comment
+  /// of a review begun on GitHub, on its lines, or its file.
+  void _goToPosted(PostGoes goes) {
+    if (_phone && !_fromPost) {
+      final over = _postOver();
+      setState(() => _underPost = over);
+    }
+    if (goes.note case final note?) return _pickThread(note);
+    _foldBesideChat();
+    _foldOverCode();
+    final lines = goes.lines;
+    if (lines == null) {
+      return ref
+          .read(reviewPlaceProvider(widget.page).notifier)
+          .showFile(goes.path);
+    }
+    void go() => _standOn(lines, again: go);
+    go();
   }
 
   /// How far down the code's view a row over [note]'s thread stands as the

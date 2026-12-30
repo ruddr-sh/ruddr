@@ -10,6 +10,7 @@ import '../phone/review_pull_test.dart' show postAtFoot;
 import '../support/app.dart' show FakeFrame, ctrlEnter;
 import '../support/begun.dart' show heldIn;
 import '../support/pages.dart' show letPageSettle;
+import '../support/post_cards.dart' show postCardClose;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
@@ -145,12 +146,12 @@ void main() {
       );
 
       testWidgets(
-        'when its sheet is closed with Cancel, GitHub takes the review, and another comment is drafted, '
+        'when its sheet is closed with its ×, GitHub takes the review, and another comment is drafted, '
         'then the box is empty as the sheet opens again, on the server too.',
         (tester) async {
           await given(tester);
 
-          await tester.tap(inPostSheet(find.text('Cancel')));
+          await tester.tap(postCardClose);
           await letPageSettle(tester);
           await _answers(tester, answer);
           await _draftsAnother(tester, backend);

@@ -145,7 +145,7 @@ void main() {
       );
 
       testWidgets(
-        "when A fix is on its way. is written in its box, Enter pressed, and Post's sheet cancelled, "
+        "when A fix is on its way. is written in its box, Enter pressed, and Post's sheet closed with its ×, "
         'then it waits on its card, nothing on GitHub (A701).',
         (tester) async {
           await openLocalDatabase(tester, backend);
@@ -154,12 +154,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await settle(tester);
 
-          await tester.tap(
-            find.descendant(
-              of: find.byType(PostReplySheet),
-              matching: find.text('Cancel'),
-            ),
-          );
+          await tester.tap(buttonIn(find.byType(PostReplySheet), 'Close'));
           await settle(tester);
 
           expect(

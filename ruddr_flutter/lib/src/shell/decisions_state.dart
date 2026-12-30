@@ -2878,8 +2878,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// is now; or, with none, as the server refused it or failed, what Code
   /// held showing again, or the panel closing on nothing. False, touching
   /// nothing, once the opening ended: its panel closed, another review in
-  /// its place, or a Back that left it.
-  bool reviewLands(KeyedRead<Object?> asked, {PageId? page}) {
+  /// its place, or a Back that left it. The review lands at [note]'s thread,
+  /// when given, its card open, as [openReview] opens one there.
+  bool reviewLands(KeyedRead<Object?> asked, {PageId? page, String? note}) {
     if (!asked.lands) return false;
     asked.end();
     final shown = ref.read(sidePanelsProvider)[asked.key] ?? const SidePanel();
@@ -2900,7 +2901,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       final page? => shown._showing(
         code: shown.code._reviewing(
           page,
-          shows: const PageList(),
+          shows: note == null ? const PageList() : PageNoteShows(note),
           ofPull: shown.code.reviewing?.pull,
         ),
       ),
@@ -2909,6 +2910,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ref
         .read(sidePanelsProvider.notifier)
         ._put(asked.key, landed.open ? landed : const SidePanel());
+    if (page != null && note != null) {
+      ref.read(reviewCardProvider(page).notifier).open(ReviewThreadCard(note));
+    }
     return true;
   }
 
