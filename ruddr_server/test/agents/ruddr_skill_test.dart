@@ -92,6 +92,19 @@ void main() {
       );
 
       test(
+        'then a note of the owner\'s is answered whole in its thread, and its turn ends with `·` alone (S941).',
+        () {
+          expect(
+            skill.replaceAll('\n  ', ' '),
+            contains(
+              '- Answer the owner\'s note whole in its thread, what you need from them too, never in your chat: '
+              'end that turn with `·` alone.',
+            ),
+          );
+        },
+      );
+
+      test(
         'then its description names the moment a pull request is opened, to open its review, or the owner asks for one (L341).',
         () {
           expect(
@@ -176,8 +189,7 @@ void main() {
               'To review it, open its review first, then each point is a note\n'
               'on its lines, what to change and why:\n'
               '`ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is\n'
-              'well, `--on review`. Your chat says only that it\'s open and how many notes; you answer the owner\'s\n'
-              'in their threads.',
+              'well, `--on review`. Your chat says only that it\'s open and how many notes.',
             ),
           );
         },

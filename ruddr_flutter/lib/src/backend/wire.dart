@@ -3434,6 +3434,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       text: text ?? '',
       messageId: item.messageId,
       fromMemory: item.fromMemory ?? false,
+      toYou: item.toYou ?? false,
     ),
     // The agent's words between its steps, as it labels them (L220;
     // other-agents.md, part 3): a line of the run, never its reply.

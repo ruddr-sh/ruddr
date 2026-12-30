@@ -33,6 +33,18 @@ void main() {
     );
 
     test(
+      'when Claude\'s reply of `·` alone is read with its request\'s context, '
+      'then it says that its agent has nothing more for you (S941).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('dot-1', '·', at, tokens: 40000),
+        );
+
+        expect(entry.saysNothing, isTrue);
+      },
+    );
+
+    test(
       'when Claude\'s reply of `·` with other words is read, '
       'then it is the agent\'s words, as written.',
       () {

@@ -12,6 +12,7 @@ import '../said_time.dart';
 import '../whole_file.dart';
 import 'adapter.dart' show isQuietEnd, sentText;
 import 'transcript_service.dart';
+import 'words_to_you.dart' show isYourLine;
 
 /// Where a chat's said file stands once it's written (S649): its path, its
 /// size in bytes, and how many lines of it settled, the mark of where it
@@ -39,7 +40,7 @@ typedef SaidMark = ({String path, int size, int lines});
 ///   that moved to another (S656); what other agents wrote to the chat; and a
 ///   watch's lines of your words, your notes, answers, writes and
 ///   questions, with what they answer, as the server writes them
-///   ([_yourLine]). A thread's messages stand where they were said, each
+///   ([isYourLine]). A thread's messages stand where they were said, each
 ///   with its thread's name: `**You, 14:02, in the thread *Loading
 ///   history***`.
 /// - **A line each:** every call of the agent's, `- ran dart test`, by its
@@ -579,7 +580,7 @@ final class SaidFiles {
   static const _closes = {'</ruddr-watch>', '</ruddr-ask>'};
 
   /// The said of a watch, or of an ask's note, [text] as its agent recorded
-  /// it, which went in at [at]: each of its lines of your words whole under You ([_yourLine]),
+  /// it, which went in at [at]: each of its lines of your words whole under You ([isYourLine]),
   /// and the rest by its first line with words, Ruddr's, where it stands
   /// among them.
   static List<_Said> _watchOf(String text, DateTime at) {
@@ -594,14 +595,14 @@ final class SaidFiles {
     var rest = false;
     for (var at0 = 0; at0 < lines.length;) {
       final line = lines[at0];
-      if (_yourLine.hasMatch(line)) {
+      if (isYourLine(line)) {
         final closes = _closesOn(lines, at0);
         final block = lines.sublist(at0, closes + 1);
         at0 = closes + 1;
         // What the server writes after them, a line each: their images'
         // paths, and a page's lines or GitHub's comments, indented.
         while (at0 < lines.length &&
-            !_yourLine.hasMatch(lines[at0]) &&
+            !isYourLine(lines[at0]) &&
             (lines[at0].startsWith('  ') || lines[at0].startsWith('/'))) {
           block.add(lines[at0++]);
         }
@@ -631,7 +632,7 @@ final class SaidFiles {
     var depth = 0;
     for (var index = start; index < lines.length; index++) {
       final line = lines[index];
-      if (index > start && _yourLine.hasMatch(line)) return index - 1;
+      if (index > start && isYourLine(line)) return index - 1;
       for (var at = index == start ? open + 3 : 0; at < line.length; at++) {
         switch (line[at]) {
           case '“':
@@ -647,17 +648,6 @@ final class SaidFiles {
     }
     return lines.length - 1;
   }
-
-  /// The start of a watch's line of your words, as the server writes each:
-  /// a decision's note or answer (DecisionService), `handover/p1 note n2 on
-  /// A · “…”` and `handover/p1 answer n3: A`; a page's note or write
-  /// (PageService), `review-picker page note n3 on …`; a block's question
-  /// (StateService), `S24 question q1 · “…”`. What it quotes, the images
-  /// it names by their paths, and a GitHub thread's or a review's lines,
-  /// indented, go on on the lines after it.
-  static final _yourLine = RegExp(
-    r'^\S+ (?:page note|note|answer|question) [a-z]\d+(?=[ :]|$)',
-  );
 
   /// [said] as the file's text after what [last] says it ended with, and
   /// where it ends then.

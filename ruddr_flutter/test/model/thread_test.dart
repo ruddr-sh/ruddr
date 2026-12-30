@@ -247,6 +247,44 @@ void main() {
   );
 
   test(
+    "Given a chat that begins with a member's mail and a call, then your note on a page, a call, words the server says are to you in two blocks of one message, and another mail with the agent's words, "
+    'when the thread is drawn, '
+    'then the words to you are one bubble between two runs, all else in them (S941).',
+    () {
+      final at = DateTime(2026, 12, 29, 1, 5);
+
+      final entries = entriesOf([
+        FromAgent(id: 'mail', at: at, text: 'S1 is ready.', terminal: 't12'),
+        ToolCall(id: 'look', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'S1 lands.'),
+        ToolCall(id: 'read', at: at, name: 'Bash', summary: 'ruddr note'),
+        AgentMessage(
+          id: 'warning',
+          at: at,
+          text: 'Two drafts still have the old wording.',
+          messageId: 'msg-2',
+          toYou: true,
+        ),
+        AgentMessage(
+          id: 'question',
+          at: at,
+          text: 'Shall I fix them?',
+          messageId: 'msg-2',
+          toYou: true,
+        ),
+        FromAgent(id: 'mail-2', at: at, text: 'S2 is ready.', terminal: 't12'),
+        AgentMessage(id: 'words-2', at: at, text: 'S2 lands.'),
+      ], fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail look words read',
+        'agent: warning question',
+        'run: mail-2 words-2',
+      ]);
+    },
+  );
+
+  test(
     "Given a chat that begins with a member's mail, a call and the agent's words, then an ask you sent as its box came, a call and the agent's plan, "
     'when the thread is drawn, '
     'then the ask draws nothing, the call after it is a run of its own, and the plan a bubble (S900).',

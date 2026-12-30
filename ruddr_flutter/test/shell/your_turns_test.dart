@@ -145,6 +145,52 @@ final reviewerMail = FromAgent(
 
 void main() {
   group(
+    "Given a coordinator's chat whose last turn a note of yours began, with a call and words the server says are to you at its end,",
+    () {
+      final thread = [
+        ...ChatState.searchThread,
+        reviewerMail,
+        AgentMessage(
+          id: 'words',
+          at: DateTime(2026, 11, 6, 14, 41),
+          text: 'B lands next.',
+        ),
+        ToolCall(
+          id: 'reply',
+          at: DateTime(2026, 11, 6, 14, 51),
+          name: 'Bash',
+          summary: 'ruddr note reply harbor-review/n3',
+        ),
+        AgentMessage(
+          id: 'warning',
+          at: DateTime(2026, 11, 6, 14, 52),
+          text: 'Two drafts still have the old wording.',
+          toYou: true,
+        ),
+      ];
+
+      testWidgets('when it opens, '
+          'then those words stand open, a bubble (S941).', (tester) async {
+        await openSearch(tester, thread, chats: ChatState.atRest);
+
+        expect(
+          bubbleOf('Two drafts still have the old wording.'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        "when it opens, then the coordinator's words before them stay in its run (S941).",
+        (tester) async {
+          await openSearch(tester, thread, chats: ChatState.atRest);
+
+          expect(bubbleOf('B lands next.'), findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
     "Given a coordinator's chat whose last turn the reviewer's mail started, "
     "and issue #5 started in it with the words its box came with, which the coordinator answers with its plan,",
     () {

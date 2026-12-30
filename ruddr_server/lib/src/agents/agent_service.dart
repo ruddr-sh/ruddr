@@ -36,6 +36,7 @@ import '../timing/own_writes.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
+        compactedFocus,
         hcMessage,
         hcMessageIn,
         isMoveNote,
@@ -4548,7 +4549,7 @@ final class AgentService {
     final rest = compaction.foci.skip(compaction.typedFoci).toList();
     if (rest.isEmpty) return;
     final note = typedNote([
-      'compacted as asked, to carry on from this focus:',
+      compactedFocus,
       for (final focus in rest) ...focus.split('\n'),
     ]);
     unawaited(

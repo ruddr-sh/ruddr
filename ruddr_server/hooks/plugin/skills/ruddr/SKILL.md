@@ -6,7 +6,7 @@ description: Run your team and ask the owner through Ruddr, the app you run in, 
 # Work through Ruddr
 
 A refused `ruddr` call prints why and exits 1; one written wrong prints its help and exits 2.
-`ruddr <group> <command> --help` says what one takes.
+`--help` after one says what it takes.
 
 Pipe Markdown in with a quoted here-document, `<<'MD'`, so `$` and backticks stay as written.
 
@@ -25,24 +25,25 @@ A pull request you open: open its review in the same turn, `ruddr review open <U
 review, never a diff in your chat. To review it, open its review first, then each point is a note
 on its lines, what to change and why:
 `ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is
-well, `--on review`. Your chat says only that it's open and how many notes; you answer the owner's
-in their threads.
+well, `--on review`. Your chat says only that it's open and how many notes.
 
 ## What help can't say
 
 - A member asks its coordinator, never the owner: on its unit with `ruddr unit ask`, else with
   `ruddr agent send coordinator <<'MD'`. A member opens no decisions or checks.
-- To the owner, a choice between ways to go is a decision; something for them to do or look at,
-  with nothing to choose, is a check. Never ask in prose. When your answer ends in a choice, the
+- To the owner, a choice between ways to go is a decision; something for them to do or look at, a
+  check. Never ask in prose. When your answer ends in a choice, the
   decision is the answer: end your turn with `·` alone, its code unsaid.
 - On the owner's answer, settle it in that turn: `ruddr decision settle <id> [<option>…]`.
+- Answer the owner's note whole in its thread, what you need from them too, never in your chat: end
+  that turn with `·` alone.
 - Ruddr's own send, the app's, is the owner's voice: never send through it. Another chat is
   `ruddr agent send chat:<n> <<'MD'`.
 - What's for you comes once, a `<ruddr-watch>` line. Answer a `<ruddr-ask>` as the owner's message.
 - Never hold a call or a loop to wait. Ask Ruddr to wake you: `ruddr wake land <unit>`,
   `ruddr wake rest <name>`, `ruddr wake at <time>`.
-- What the owner wants at a time that comes back is a routine, never your tools' schedule, which
-  ends with your session: `ruddr routine set <name> --cron "0 10 * * 0" <<'MD'`, with `--fresh`
+- What the owner wants at set times is a routine, never your tools' schedule, which ends with your
+  session: `ruddr routine set <name> --cron "0 10 * * 0" <<'MD'`, with `--fresh`
   when a run needs nothing said before; a command left running keeps the session. A member's
   coordinator sets it. Do what a `<ruddr-routine>` message says.
 - A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: its turn
@@ -55,11 +56,10 @@ in their threads.
 
 A member's:
 
-- `ruddr unit next` prints your queue, then your unit, the one in hand (its findings first) or your
-  next, to start; or says to end your turn first. After a compaction, run it again.
-- `ruddr unit done <unit> --patch <file> <<'MD'` hands on any finished unit, in hand or
-  not, or `--report <file>`, and your note, its flags too. Its patch must apply on the
-  coordinator's HEAD. It prints, last:
+- `ruddr unit next` prints your queue, then the unit in hand (its findings first) or your next, to
+  start; or says to end your turn first. After a compaction, run it again.
+- `ruddr unit done <unit> --patch <file> <<'MD'`, or `--report <file>`, hands on any finished unit
+  with your note and its flags. Its patch must apply on the coordinator's HEAD. It prints, last:
   - `go on with S80 · ruddr unit next` for a unit still in hand: go on with it;
   - else `end your turn: your next comes as a line`;
   - else that nothing waits.

@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 /// (test/chats/chat_map_test.dart).
 void main() {
   /// [kind]'s item [id] at [minute] past 10:00 on 16 November, with
-  /// [toolCallId], [messageId] and [threadId].
+  /// [toolCallId], [messageId] and [threadId], a message to you where [toYou].
   ChatItem item(
     ChatItemKind kind,
     String id,
@@ -16,12 +16,14 @@ void main() {
     String? toolCallId,
     String? messageId,
     int? threadId,
+    bool? toYou,
   }) => ChatItem(
     id: id,
     kind: kind,
     toolCallId: toolCallId,
     messageId: messageId,
     threadId: threadId,
+    toYou: toYou,
     truncated: false,
     running: false,
     queued: false,
@@ -64,6 +66,38 @@ void main() {
       ]);
 
       expect(counts, (3, 2, 0));
+    },
+  );
+
+  test(
+    'Given another agent\'s mail, a call and the agent\'s words, then a call, words to you in two blocks of one message, as your note\'s turn ends, and another mail with the agent\'s words, '
+    'when they are folded, '
+    'then the words to you are one bubble between the run before them and the run after (S941).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.fromAgent, 'm1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'look'),
+        item(ChatItemKind.assistantText, 'r1', 2, messageId: 'msg_1'),
+        item(ChatItemKind.toolCall, 'c2', 3, toolCallId: 'read'),
+        item(
+          ChatItemKind.assistantText,
+          'r2a',
+          4,
+          messageId: 'msg_2',
+          toYou: true,
+        ),
+        item(
+          ChatItemKind.assistantText,
+          'r2b',
+          4,
+          messageId: 'msg_2',
+          toYou: true,
+        ),
+        item(ChatItemKind.fromAgent, 'm2', 5),
+        item(ChatItemKind.assistantText, 'r3', 6, messageId: 'msg_3'),
+      ]);
+
+      expect(counts, (1, 2, 0));
     },
   );
 

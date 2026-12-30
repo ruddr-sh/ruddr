@@ -137,12 +137,21 @@ final class AntigravityAdapter implements TranscriptAdapter {
         ),
         callsInTranscript: true,
         callCut: _cut(json),
+        leaves: json['status'] == 'RUNNING'
+            ? antigravityTaskLeft(stringOf(json['content']) ?? '')?.task
+            : null,
       ),
-      'SYSTEM_MESSAGE'
-          when antigravityTaskEnds(
-            stringOf(json['content']) ?? '',
-          ).any((end) => end.finished) =>
-        Skipped(typedAt: at),
+      'SYSTEM_MESSAGE' => switch (antigravityTaskEnds(
+        stringOf(json['content']) ?? '',
+      ).where((end) => end.finished).firstOrNull) {
+        (:final task, finished: _) => Skipped(typedAt: at, job: task),
+        null => passedOver(
+          unread,
+          UnreadIn.step,
+          'SYSTEM_MESSAGE',
+          _stepsLeftOut,
+        ),
+      },
       'CHECKPOINT' => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.compaction, at: at),
       ),
@@ -393,6 +402,21 @@ String? antigravityAsked(String line) {
       ? AntigravityAdapter._askedIn(json!)
       : null;
 }
+
+/// The task that a command still running once its call's wait was over goes on
+/// as, by its result's [content], with that command (S732's probe); null for a
+/// result of any other.
+({String task, String command})? antigravityTaskLeft(String content) =>
+    switch (_taskLeft.firstMatch(content)) {
+      final left? => (task: left[1]!, command: left[2]!),
+      null => null,
+    };
+
+final _taskLeft = RegExp(
+  r'^Tool is running as a background task with task id: (\S+)\n'
+  r'Task Description: ([\s\S]*?)\nTask logs are available at: ',
+  multiLine: true,
+);
 
 /// The tasks whose end a `SYSTEM_MESSAGE` of agy's, [content], tells its
 /// model (S732's probe): "finished with result:" for one that ran to its

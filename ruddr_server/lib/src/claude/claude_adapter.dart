@@ -608,7 +608,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final type = block['type'];
     return switch (type) {
       'text' => switch ('${block['text'] ?? ''}') {
-        final text when isQuietEnd(text) => const Skipped(),
+        final text when isQuietEnd(text) => const Skipped(saysNothing: true),
         // Its words in a message its API stopped for a call, a progress
         // note: a line of the run, never its reply, as Codex's commentary
         // (L233; other-agents.md, part 3). Every entry of a message carries
@@ -743,7 +743,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
         context: reading,
         peer: peer,
       ),
-      Skipped() => ContextEntry(reading),
+      Skipped(:final saysNothing) => ContextEntry(
+        reading,
+        saysNothing: saysNothing,
+      ),
       _ => entry,
     };
   }

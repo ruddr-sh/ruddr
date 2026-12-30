@@ -151,17 +151,19 @@ fields:
   seenAt: DateTime?
   ### When its agent last answered you (S82): the end of the latest turn a
   ### message of yours started, or that took one while it worked, with the
-  ### agent's words after it, read from the transcripts as the row's other
-  ### times are; in UTC. Another agent's mail's turn, a job's or a watch
-  ### line's never sets it, and a message of yours still unanswered leaves
-  ### it as it was. Null for none.
+  ### agent's words after it, or that a note or an answer of yours began and
+  ### that ends with words to you (S941; ChatItem.toYou), or that the end of
+  ### a job left running in such a turn began, read from the transcripts as
+  ### the row's other times are; in UTC. Another agent's mail's turn, another
+  ### job's or any other watch line's never sets it, and a message of yours
+  ### still unanswered leaves it as it was. Null for none.
   answeredAt: DateTime?
   ### When it last had something for you (S89, S211; Chat.newsAt), in
   ### UTC, never going back: the time the list orders by. Each event for
   ### you moves it ([forYouAt]); so does your message, typed, queued or
   ### held, once, with no event (L101); it was made or brought in, where
   ### it begins in the order. A line, a status, a headline, a progress
-  ### note, a turn you didn't start, your answer or note, a pause, a
+  ### note, a turn none of yours began, your answer or note, a pause, a
   ### resume or a compaction, at rest or in a run, never moves it. A chat
   ### from before it reads answeredAt, else createdAt. A member's row has
   ### its own. Null from a server before it.

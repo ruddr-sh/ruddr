@@ -53,6 +53,11 @@ final _tag = RegExp(r'^\[thread t(\d+) · [^\]\n]*\] ?');
   );
 }
 
+/// Whether [item], a message of yours, is one of a side thread's, marked with it
+/// ([markedWithThread]) or as its line writes it.
+bool isOfThread(ChatItem item) =>
+    item.threadId != null || threadTagIn(item.text ?? '') != null;
+
 /// [item] marked with its thread (S94): your message tagged with one of
 /// its chat's threads, which [threadOf] finds by its number, as your words
 /// alone with the thread's id, without the server's tag before them, nor
