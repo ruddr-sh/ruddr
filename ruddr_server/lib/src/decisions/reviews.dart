@@ -1590,6 +1590,9 @@ final class ReviewService {
             : ReviewComingStep.folder,
       );
     }
+    if (folder.why case final why?) {
+      return ReviewComing(step: ReviewComingStep.ready, whyNoFolder: why);
+    }
     final packages = folder.packages;
     return ReviewComing(
       step: folder.ended
@@ -1615,9 +1618,10 @@ final class ReviewService {
     );
   }
 
-  /// Try again, on the packages of review [pageId] that couldn't be prepared
-  /// (L725): those alone are, by what may download, and its devices hear how
-  /// they go. Nothing for a review with none.
+  /// Try again, on what of review [pageId]'s code couldn't be prepared: its
+  /// folder (S933), or the packages that weren't (L725), those alone, by what
+  /// may download. Its devices hear how it goes. Nothing for a review with
+  /// neither.
   void prepareAgain(int pageId) {
     final row = _rows[pageId];
     final worktree = row?.worktree;

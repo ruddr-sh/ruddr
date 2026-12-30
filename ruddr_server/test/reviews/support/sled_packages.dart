@@ -262,8 +262,8 @@ final class SledPulls {
   /// The file of [package].
   static String fileOf(String package) => '$package/lib/$package.sled';
 
-  /// Its server reads [held]'s language, and runs [git] when given; the PRs
-  /// are [changing], each by its number with the packages it changes, read
+  /// Its server reads [held]'s language, and runs [git], or the one at
+  /// [gitPath], when given; the PRs are [changing], each by its number with the packages it changes, read
   /// again every [pullEvery] when given. What's asked of the language waits for
   /// its package no longer than [packageWithin], which outlasts any test unless
   /// given, and how long a package's download says nothing is timed by
@@ -274,6 +274,7 @@ final class SledPulls {
     required SledLanguage held,
     required Map<int, List<String>> changing,
     HeldGit? git,
+    String gitPath = 'git',
     Duration? pullEvery,
     Duration packageWithin = const Duration(hours: 1),
     Stopwatch Function() quietWatch = Stopwatch.new,
@@ -353,7 +354,7 @@ final class SledPulls {
       packageWithin: packageWithin,
       quietWatch: quietWatch,
       now: now,
-      git: git?.git ?? 'git',
+      git: git?.git ?? gitPath,
       gitEnvironment: git?.environment ?? const {},
     );
     return SledPulls._(

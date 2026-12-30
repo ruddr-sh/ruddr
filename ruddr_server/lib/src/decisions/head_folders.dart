@@ -14,7 +14,8 @@ part of 'decision_service.dart';
 ///       └── another head is asked: what runs is stopped first ◄────────┘
 ///
 /// - **Made**: its worktree stands at the head, in its clone's line, which
-///   holds nothing else of it.
+///   holds nothing else of it. One that can't be is said, and why, until it's
+///   asked again: by you ([again]; S933), or as its review is read again.
 /// - **Its packages**: at each package root of a file the review changes
 ///   whose language has one, its configuring runs once, offline
 ///   ([Language.configuring]), [atOnce] at a time over every folder: the one
@@ -93,14 +94,16 @@ final class _HeadFolders {
     );
   }
 
-  /// Prepares the packages of the folder at [path] that couldn't be, those
-  /// alone, and by what may download ([Configuring.againArguments]; L725):
-  /// the folder stands as it is meanwhile, read as before, and the others
-  /// stay prepared. Nothing for one with none, for one still under
-  /// way, and for one not asked since the server started.
+  /// Has the folder at [path] made once more where it couldn't be (S933).
+  /// Where some of its packages couldn't be prepared, those alone are, by
+  /// what may download ([Configuring.againArguments]; L725): it stands as it
+  /// is meanwhile, read as before, and the others stay prepared. Nothing for
+  /// one with neither, for one still under way, and for one not asked since
+  /// the server started.
   void again(String path) {
     final before = _folders[path];
     if (_closed || before == null || !before.ended || before.stopped) return;
+    if (before.why != null) return ask(path, before.layout);
     if (!before.packages.any((package) => package.why != null)) return;
     _ClonesAtRest.neededAgain(path);
     final folder = _folders[path] = _HeadFolder(
@@ -239,7 +242,9 @@ final class _HeadFolders {
       await _packagesOf(folder);
       if (!folder.stopped) await _noteOf(path).delete();
     } on Object catch (error) {
-      folder.failed = true;
+      folder
+        ..failed = true
+        ..why = _whyNot(error);
       _decisions._log('$path: its code\'s folder not made: $error');
     } finally {
       folder.end();
@@ -248,6 +253,42 @@ final class _HeadFolders {
       }
     }
   }
+
+  /// Why a folder couldn't be made, in one line for people (S933), from the
+  /// [error] its making ended with: git's words, or the system's.
+  static String _whyNot(Object error) => switch (error) {
+    TookTooLong(:final limit) => tookTooLongLine(limit),
+    ProcessException(:final executable) => didNotStartLine(executable),
+    FileSystemException(:final message, :final osError) => faultLineOf(
+      osError?.message ?? message,
+      _unmade,
+    ),
+    ReviewWorktreeException(:final message) ||
+    ReviewGitException(:final message) => faultLineOf(
+      message.replaceAll(_gitSays, ''),
+      _unmade,
+    ),
+    _ => 'Something went wrong as it was made.',
+  };
+
+  /// What git begins a failure's line with.
+  static final _gitSays = RegExp('^(?:fatal|error): ', multiLine: true);
+
+  /// How git and the system say what keeps a folder from being made.
+  static const List<Fault> _unmade = [
+    (
+      line: 'No space left on device|Disk quota exceeded',
+      told: "There's no room left for it on this PC",
+    ),
+    (
+      line: 'Permission denied|Read-only file system',
+      told: "Ruddr can't write where it goes",
+    ),
+    (
+      line: r"^'(.+)' already exists\.?$",
+      told: r'Something named $1 already stands where it goes',
+    ),
+  ];
 
   /// Has the folder at [path], one of the server's clones' that nobody needs
   /// (S863), be laid out by the next ask of it, as it won't hold its head's
@@ -671,6 +712,10 @@ final class _HeadFolder {
 
   /// Whether it couldn't be made: the next ask makes it again.
   var failed = false;
+
+  /// Why it couldn't be, in one line for people; null for one that was, or
+  /// that its unit's next round makes.
+  String? why;
 
   /// Whether nothing of it is left to do.
   var ended = false;

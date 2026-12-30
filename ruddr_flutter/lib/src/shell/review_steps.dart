@@ -160,6 +160,7 @@ class ReviewStepsNow {
     this.error,
     this.failed = const [],
     this.whyFailed = const {},
+    this.whyNoFolder,
     this.said,
     this.still,
   });
@@ -208,6 +209,10 @@ class ReviewStepsNow {
   /// Why each of [failed] couldn't be, by its path; empty from a server that
   /// doesn't say, which can't prepare them again either (L725).
   final Map<String, String> whyFailed;
+
+  /// Why the folder they're prepared in couldn't be made, which leaves none of
+  /// them (S933); null for one that was.
+  final String? whyNoFolder;
 
   /// What a screen reader is told as a step ends: the last that did.
   final String? said;
@@ -265,12 +270,14 @@ class ReviewStepsNow {
     error: error,
     failed: failed,
     whyFailed: whyFailed,
+    whyNoFolder: whyNoFolder,
     said: said,
   );
 
   /// Whether its list's foot says how its packages go: while they do, and
-  /// once one couldn't be prepared.
+  /// once one couldn't be prepared, or their folder made.
   bool get packagesStand =>
+      whyNoFolder != null ||
       failed.isNotEmpty ||
       this[ReviewStep.packages]?.stands == ReviewStepStands.going;
 
@@ -408,8 +415,9 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       ? ref.invalidate(pageViewProvider(page))
       : ref.invalidate(reviewProvider(page));
 
-  /// Prepares its packages that couldn't be again, those alone (L725). An ask
-  /// that doesn't reach the server leaves their line as it is, to ask again.
+  /// Prepares its packages that couldn't be again, those alone (L725), or
+  /// makes their folder, where that couldn't be (S933). An ask that doesn't
+  /// reach the server leaves their line as it is, to ask again.
   void preparePackagesAgain() => unawaited(
     quietly(
       ref.read(backendProvider).preparePackagesAgain(page),
@@ -487,14 +495,15 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       0.0,
       (sum, each) => sum + each.step.share * each.done,
     );
-    final (failed, whyFailed) = switch (coming) {
+    final (failed, whyFailed, whyNoFolder) = switch (coming) {
       ReviewComing(
         step: ReviewComingStep.ready,
         :final failed,
         :final whyFailed,
+        :final whyNoFolder,
       ) =>
-        (failed, whyFailed),
-      _ => (const <String>[], const <String, String>{}),
+        (failed, whyFailed, whyNoFolder),
+      _ => (const <String>[], const <String, String>{}, null),
     };
     return ReviewStepsNow(
       from: from,
@@ -506,8 +515,18 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       error: error,
       failed: failed,
       whyFailed: whyFailed,
+      whyNoFolder: whyNoFolder,
       said:
-          _said(was, steps, error: lost ? null : error, failed: failed) ??
+          _said(
+            was,
+            steps,
+            error: lost ? null : error,
+            packages: whyNoFolder != null
+                ? noFolderLabel
+                : failed.isNotEmpty
+                ? packagesFailedLabel(failed, of: steps.last.of)
+                : null,
+          ) ??
           was?.said,
       still: still,
     );
@@ -565,12 +584,13 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
   }
 
   /// What a screen reader is told of the steps that ended since [was], each
-  /// once: none for one too short to have shown.
+  /// once: none for one too short to have shown. [packages] is what couldn't
+  /// be of its packages, told as they end.
   static String? _said(
     ReviewStepsNow? was,
     List<ReviewStepNow> steps, {
     required Object? error,
-    required List<String> failed,
+    required String? packages,
   }) {
     bool ended(ReviewStepNow each, ReviewStepStands stands) =>
         each.stands == stands &&
@@ -586,8 +606,7 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
     final words = [
       if (done.isNotEmpty)
         '${done.map((step) => step.name).join(' and ')} done',
-      if (done.contains(ReviewStep.packages) && failed.isNotEmpty)
-        packagesFailedLabel(failed, of: steps.last.of),
+      if (done.contains(ReviewStep.packages)) ?packages,
       if (broke != null && error != null) stepFailedLabel(broke.step, error),
     ];
     return words.isEmpty ? null : words.join('. ');
@@ -638,6 +657,9 @@ String stepFailedLabel(ReviewStep step, Object? error) =>
     (step == ReviewStep.code
         ? "GitHub didn't send its code."
         : "Its files couldn't be read.");
+
+/// That the folder a review's packages are prepared in couldn't be made.
+const noFolderLabel = "Its folder couldn't be made";
 
 /// That the packages [failed], by their folders' paths, couldn't be prepared,
 /// among [of] of them.
@@ -1092,7 +1114,8 @@ class _StepMark extends StatelessWidget {
 /// `.pkg`), one line at its list's foot, which leaves as they end: how many
 /// are prepared, and since when. One that couldn't be is told in its place,
 /// why in its tip, with Try again, which prepares those that failed alone
-/// (L725); with neither from a server that doesn't say why.
+/// (L725); with neither from a server that doesn't say why. Their folder that
+/// couldn't be made is told as one of them is (S933).
 class ReviewPackagesLine extends HookConsumerWidget {
   const ReviewPackagesLine({super.key, required this.page});
 
@@ -1120,11 +1143,16 @@ class ReviewPackagesLine extends HookConsumerWidget {
         packages.stands == ReviewStepStands.going &&
         began != null &&
         (still || stood.value || now.difference(began) >= reviewStepsAfter);
-    final failed = packages.stands == ReviewStepStands.done
-        ? steps.failed
-        : const <String>[];
-    stood.value = goes || failed.isNotEmpty;
-    final tellsWhy = failed.any(steps.whyFailed.containsKey);
+    final done = packages.stands == ReviewStepStands.done;
+    final noFolder = done ? steps.whyNoFolder : null;
+    final failed = done ? steps.failed : const <String>[];
+    final broke = noFolder != null || failed.isNotEmpty;
+    stood.value = goes || broke;
+    final why =
+        noFolder ??
+        (failed.any(steps.whyFailed.containsKey)
+            ? packagesWhyLabel(failed, steps.whyFailed)
+            : null);
     final small = TextStyle(fontSize: 12.5, color: palette.ink2);
     final Widget? line = goes
         ? Row(
@@ -1158,22 +1186,22 @@ class ReviewPackagesLine extends HookConsumerWidget {
               ),
             ],
           )
-        : failed.isNotEmpty
+        : broke
         ? Row(
             key: const ValueKey(ReviewStepStands.failed),
             spacing: 10,
             children: [
               Expanded(
                 child: Tip(
-                  tip: tellsWhy
-                      ? packagesWhyLabel(failed, steps.whyFailed)
-                      : failed.length == 1
-                      ? 'Its cards are read without it'
-                      : 'Their cards are read without them',
+                  tip:
+                      why ??
+                      (failed.length == 1
+                          ? 'Its cards are read without it'
+                          : 'Their cards are read without them'),
                   above: true,
-                  onPhone: !tellsWhy,
-                  onPhoneTap: tellsWhy,
-                  widest: tellsWhy ? FootWords.widestTip : null,
+                  onPhone: why == null,
+                  onPhoneTap: why != null,
+                  widest: why == null ? null : FootWords.widestTip,
                   child: Row(
                     spacing: 9,
                     children: [
@@ -1184,7 +1212,9 @@ class ReviewPackagesLine extends HookConsumerWidget {
                       ),
                       Expanded(
                         child: Text(
-                          packagesFailedLabel(failed, of: packages.of),
+                          noFolder != null
+                              ? noFolderLabel
+                              : packagesFailedLabel(failed, of: packages.of),
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
@@ -1195,7 +1225,7 @@ class ReviewPackagesLine extends HookConsumerWidget {
                   ),
                 ),
               ),
-              if (tellsWhy)
+              if (why != null)
                 _TryAgain(
                   style: small,
                   onTap: ref

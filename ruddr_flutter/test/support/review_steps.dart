@@ -109,6 +109,10 @@ ReviewComing packagesFailed(Map<String, String> why) => ReviewComing(
   whyFailed: why,
 );
 
+/// The folder PR #5602's packages are prepared in couldn't be made, for [why].
+ReviewComing folderFailed(String why) =>
+    ReviewComing(ReviewComingStep.ready, whyNoFolder: why);
+
 /// The review in the panel, at the click or since.
 Finder get reviewOpened => find.byWidgetPredicate(
   (widget) => widget is PullOpening || widget is ReviewPane,

@@ -19,7 +19,7 @@ import '../support/system.dart';
 // its code on its way, its files in and its packages going, and a code that
 // couldn't be read, in a window that holds the list beside the conversation
 // and in one that folds it away; and why packages of it couldn't be prepared
-// (L725).
+// (L725), or their folder made (S933).
 
 /// The page's `#open`: the list beside the conversation.
 const _wide = Size(1920, 1000);
@@ -319,6 +319,28 @@ void main() {
     await restOn(tester, find.textContaining("couldn't be prepared"));
 
     final size = await captureWindow(tester, 'review-packages-several.dark');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the light theme, "
+      "when the folder of PR #5602's packages couldn't be made, the pointer rests on its line and the window is captured, "
+      "then the capture is the window's size (S933).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.light,
+    );
+    review
+      ..talks()
+      ..comes()
+      ..tells(coming: folderFailed("There's no room left for it on this PC."));
+    await waitOutMotion(tester);
+    await waitOutMotion(tester);
+    await restOn(tester, find.text("Its folder couldn't be made"));
+
+    final size = await captureWindow(tester, 'review-folder.light');
 
     expect(size, _wide);
   });

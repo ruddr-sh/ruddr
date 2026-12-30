@@ -23,3 +23,7 @@ fields:
   ### people, from what its tool said, with no path of this PC's (L725). Null
   ### with none failed, and from a server before it.
   whyFailed: Map<String, String>?
+  ### Why the folder couldn't be made, told as [whyFailed] is, with [step]
+  ### ready, as nothing more comes until `reviews.prepareAgain` (S933). Null
+  ### for one that was, and from a server before it.
+  whyNoFolder: String?
