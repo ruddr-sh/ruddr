@@ -92,13 +92,13 @@ class ReviewBoxChoice extends Notifier<ReviewBox> {
 /// What a thread's box is asked from elsewhere in its card, by the key its
 /// words are kept by ([replyDraft]): to take you in, as Ask about it asks,
 /// each ask anew ([MessageBox.typeIn]).
-final threadBoxesProvider = NotifierProvider<ThreadBoxes, Map<Object, Object>>(
+final threadBoxesProvider = NotifierProvider<ThreadBoxes, Map<Object, KeysAsk>>(
   ThreadBoxes.new,
 );
 
-class ThreadBoxes extends Notifier<Map<Object, Object>> {
+class ThreadBoxes extends Notifier<Map<Object, KeysAsk>> {
   @override
-  Map<Object, Object> build() => const {};
+  Map<Object, KeysAsk> build() => const {};
 
   /// Ask about it (review.md, *A GitHub thread*): quotes [words], [who]'s
   /// comment on GitHub, into the box known by [key], after what it holds,
@@ -109,7 +109,7 @@ class ThreadBoxes extends Notifier<Map<Object, Object>> {
     ref
         .read(composerDraftsProvider.notifier)
         .write(key, had.isEmpty ? quoted : '$had\n\n$quoted');
-    state = {...state, key: Object()};
+    state = {...state, key: KeysAsk()};
   }
 }
 

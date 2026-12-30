@@ -148,6 +148,13 @@ class LentKeys {
     if (inIt) now.unfocus();
   }
 
+  /// What's being given the keys, until it has them.
+  static FocusNode? _gives;
+
+  /// Whether [node] has the keys now as they were given to it ([give]), by no
+  /// click, key or ask of yours that went into it.
+  static bool gave(FocusNode? node) => node != null && identical(node, _gives);
+
   /// Gives [to] the keys, a terminal too, and returns whether it takes them:
   /// as what opened over the window closes, or as the view it's in, which
   /// went with them, comes back (L690).
@@ -155,7 +162,12 @@ class LentKeys {
     final taken = to is TakenFocusNode;
     if (!(to.context?.mounted ?? false)) return false;
     if (!(taken ? to.mayTake : to.canRequestFocus)) return false;
+    _gives = to;
     taken ? to.take() : to.requestFocus();
+    // After the manager's own, which gives them to what asked last.
+    scheduleMicrotask(() {
+      if (gave(to)) _gives = null;
+    });
     return true;
   }
 

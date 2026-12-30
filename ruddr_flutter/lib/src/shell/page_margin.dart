@@ -2025,7 +2025,7 @@ class NewNoteCard extends StatelessWidget {
 
   /// An ask to put you in its field ([MessageBox.typeIn]), as the phone's
   /// sheet that holds an issue's box makes as it opens.
-  final Object? typeIn;
+  final KeysAsk? typeIn;
 
   /// What its empty box says, where it goes; [agent]'s note's when null.
   final String? hint;

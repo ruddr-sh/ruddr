@@ -16,6 +16,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_models.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
+import '../widgets/keys_ask.dart';
 import 'composer.dart';
 import 'context_donut.dart';
 import 'goal_box.dart';
@@ -89,7 +90,7 @@ class ChatComposer extends HookConsumerWidget {
   final NewChat? draft;
 
   /// An ask to put you in its field ([Composer.typeIn]).
-  final Object? typeIn;
+  final KeysAsk? typeIn;
 
   /// What its place does as a message goes from it, once it's on its way,
   /// as the agent's screen's box slides back down.

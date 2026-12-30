@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/pairing.dart';
+import '../widgets/keys_ask.dart';
 import 'bring_in.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart' show sidePanelProvider;
@@ -143,7 +144,7 @@ class OpenChat extends Notifier<ChatId?> {
 /// An ask that [chat]'s composer take the keys, or the box of its thread
 /// [thread]. Each is one of its own, so that a second click on the open
 /// chat's row asks again.
-final class TypeIn {
+final class TypeIn extends KeysAsk {
   TypeIn._(this.chat, [this.thread]);
 
   final ChatId chat;

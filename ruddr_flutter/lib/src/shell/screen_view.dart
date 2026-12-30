@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/keys_ask.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/key_layout.dart';
 import '../widgets/primary_key.dart';
@@ -82,7 +83,7 @@ class ScreenView extends HookConsumerWidget {
     final asking = useState(false);
     // The box slid up, by the ask that put you in it; null while it waits
     // docked.
-    final up = useState<Object?>(null);
+    final up = useState<KeysAsk?>(null);
     final keys = useTerminalKeys(ref, terminal);
     final focus = keys.focus;
     // The terminal and Ctrl+C's question, a click on either keeping the
@@ -261,7 +262,7 @@ class ScreenView extends HookConsumerWidget {
                       child: FadeTransition(
                         opacity: ReverseAnimation(risen),
                         child: ComposerColumn(
-                          child: BoxSliver(onTap: () => up.value = Object()),
+                          child: BoxSliver(onTap: () => up.value = KeysAsk()),
                         ),
                       ),
                     ),
