@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, ThreadDraft;
 
+import '../support/app.dart' show holdPageActs;
 import '../support/code_read.dart' show bringToMiddle;
 import '../support/drafts_in_place.dart';
 import '../support/handed_view.dart' show closeRuddr;
@@ -15,6 +16,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import 'page_notes_test.dart' show restOn;
 import 'review_github_comment_test.dart' show switchTo;
 import 'review_github_threads_test.dart' show gitHubCard, inGitHubCard;
 
@@ -244,6 +246,75 @@ void main() {
             ),
             (editing: null, box: 'It keeps nothing.'),
           );
+        },
+      );
+
+      testWidgets(
+        'when its Edit is clicked, its words changed, Cancel clicked, and it is posted from another device, '
+        "then what you had changed waits in the thread's box (A702).",
+        (tester) async {
+          await open(tester);
+          await edit(tester);
+          await writeInDraft(tester, gitHubCard, 'It keeps nothing.');
+          await pressInDraft(tester, gitHubCard, DraftInPlace.cancelLabel);
+
+          backend.postedInPageNote(
+            ReviewPage.id,
+            'n4',
+            url: 'https://github.com/acme/rocket-sled/pull/212#r601',
+          );
+          await letPageSettle(tester);
+
+          expect(_holds(tester, gitHubCard), 'It keeps nothing.');
+        },
+      );
+
+      testWidgets(
+        'when its Edit is clicked, its words changed, Cancel clicked, and Make it the draft clicked on an answer of its agent, the server yet to take it, '
+        "then the thread's box is empty (A702).",
+        (tester) async {
+          await open(tester);
+          await edit(tester);
+          await writeInDraft(tester, gitHubCard, 'It keeps nothing.');
+          await pressInDraft(tester, gitHubCard, DraftInPlace.cancelLabel);
+          backend.replyInPageNote(ReviewPage.id, 'n4', 'It returns nothing.');
+          await letPageSettle(tester);
+          holdPageActs(backend);
+
+          await restOn(
+            tester,
+            inGitHubCard(
+              find.textContaining('It returns nothing.', findRichText: true),
+            ),
+          );
+          await tester.tap(
+            inGitHubCard(find.bySemanticsLabel('Make it the draft')),
+          );
+          await letPageSettle(tester);
+
+          expect(_holds(tester, gitHubCard), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when its Edit is clicked, its words changed, Cancel clicked, Design pages drafts it anew in the same words, and that is posted from another device, '
+        "then the thread's box is empty (A702).",
+        (tester) async {
+          await open(tester);
+          await edit(tester);
+          await writeInDraft(tester, gitHubCard, 'It keeps nothing.');
+          await pressInDraft(tester, gitHubCard, DraftInPlace.cancelLabel);
+          backend.draftInPageNote(ReviewPage.id, 'n4', 'It keeps nothing.');
+          await letPageSettle(tester);
+
+          backend.postedInPageNote(
+            ReviewPage.id,
+            'n4',
+            url: 'https://github.com/acme/rocket-sled/pull/212#r601',
+          );
+          await letPageSettle(tester);
+
+          expect(_holds(tester, gitHubCard), isEmpty);
         },
       );
 

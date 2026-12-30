@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 
 import '../phone/review_pull_test.dart' show postAtFoot;
+import '../support/app.dart' show FakeFrame, ctrlEnter;
 import '../support/begun.dart' show heldIn;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
@@ -40,6 +41,12 @@ FakeBackend _slowPost(Completer<void> answer) {
   );
   return backend;
 }
+
+/// PR #212's review with a comment drafted, and no summary.
+FakeBackend _posts() => PullReview.backend(
+  thread: [ReviewPage.note, PullReview.lineDrafted],
+  sheet: PullReview.sheetOf(summary: null),
+);
 
 /// Writes [words] in the summary's box, in place of what it held, and lets the
 /// pause pass after which they go to the server.
@@ -183,6 +190,74 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given Post\'s sheet open on PR #212\'s review, "Use the stable parse." written as its summary, '
+    'when Ctrl+Enter is pressed, '
+    'then the review is posted with it, and the sheet closes (A702).',
+    (tester) async {
+      final backend = _posts();
+      await startWithReview(tester, backend, frame: FakeFrame());
+      await openReviewExpanded(tester);
+      await openPostSheet(tester);
+      await tester.enterText(_summary, 'Use the stable parse.');
+
+      await ctrlEnter(tester);
+      await letPageSettle(tester);
+
+      expect(backend.reviewsPosted.single.summary, 'Use the stable parse.');
+      expect(postSheet, findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given Post's sheet open on PR #212's review with nothing drafted and no summary, "
+    'when Ctrl+Enter is pressed in its box, '
+    'then nothing is posted, and the sheet stays (A702).',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note, PullReview.lineDrafted],
+        sheet: PullReview.sheetOf(
+          comments: const [],
+          replies: const [],
+          summary: null,
+        ),
+      );
+      await startWithReview(tester, backend, frame: FakeFrame());
+      await openReviewExpanded(tester);
+      await openPostSheet(tester);
+      await tester.showKeyboard(_summary);
+
+      await ctrlEnter(tester);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          posted: backend.reviewsPosted.length,
+          open: postSheet.evaluate().length,
+        ),
+        (posted: 0, open: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Post\'s sheet open on PR #212\'s review on the phone, "Use the stable parse." written as its summary, '
+    'when Ctrl+Enter is pressed on its keyboard, '
+    'then the review is posted with it (A702).',
+    (tester) async {
+      final backend = _posts();
+      await openReviewOnPhone(tester, backend);
+      await tester.tap(postAtFoot);
+      await letPageSettle(tester);
+      await tester.enterText(_summary, 'Use the stable parse.');
+
+      await ctrlEnter(tester);
+      await letPageSettle(tester);
+
+      expect(backend.reviewsPosted.single.summary, 'Use the stable parse.');
     },
   );
 

@@ -328,7 +328,8 @@ class NotesNotifier extends Notifier<Notes> {
     _wasRead = true;
     ref
         .read(keptSendsProvider)
-        .issuesIn(project, (id) => read.any((note) => note.id == id));
+        .issuesIn(project, (id) => read.any((note) => note.id == id))
+        .forEach(ref.read(issueEditsProvider).went);
     _show();
   }
 
@@ -573,6 +574,9 @@ class NotesNotifier extends Notifier<Notes> {
     final send =
         before?.standingNotSent(notSent: false) ?? keeps.made(to, words: body);
     keeps.keep(send);
+    // Kept through these notes, should they be put away meanwhile.
+    final edits = ref.read(issueEditsProvider);
+    final edited = ref.read(issueEditProvider(id));
     final issue = (await keeps.until(
       send,
       (_) => to.go(_backend, send, null),
@@ -581,6 +585,7 @@ class NotesNotifier extends Notifier<Notes> {
     for (final KeptSend(:sendId) in keeps.issuesOf(id)) {
       keeps.letGo(sendId);
     }
+    edits.went(id, as: issue.noteStays ? edited : null);
     if (!ref.mounted) return;
     if (!issue.noteStays) {
       _close(id);
@@ -684,6 +689,7 @@ class NotesNotifier extends Notifier<Notes> {
       if (!await ends) return;
       try {
         await _backend.deleteNote(id);
+        if (ref.mounted) ref.read(issueEditsProvider).went(id);
       } catch (_) {
         stays = true;
         if (ref.mounted) _sync.stays(id);

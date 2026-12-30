@@ -24,15 +24,16 @@ import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_draws.dart' show drawnOf;
 import 'composer.dart';
-import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
+import 'composer_images.dart' show keptImagesOf;
 import 'decision_field.dart';
+import 'draft_in_place.dart' show draftEditsProvider, editLeftIn;
 import 'draft_sync.dart' show draftSyncProvider;
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
 import 'decisions_state.dart' show decisionDraft, decisionEditDraft;
 import 'kept_boxes.dart';
 import 'note_edits.dart' show WaitingOnDecision, noteEditsProvider;
-import 'page_acts.dart' show pageActionsProvider;
+import 'page_acts.dart' show pageActionsProvider, pressGoing;
 import 'pages_state.dart';
 import 'sent_once.dart' show Going, goingFrom, unshownGoing;
 import 'team.dart';
@@ -137,12 +138,15 @@ class DecisionThread extends HookConsumerWidget {
       box: box,
     );
 
+    final undecided =
+        decision.onPage && page == null || pressGoing(ref, decision.id);
     Widget waitingOf(DecisionEntry entry) {
       final drawn = entryOf(entry);
       return switch (entry) {
         DecisionEntry(kind: DecisionEntryKind.note, :final id?) =>
           WaitingToSend(
             waits: waitsWithNotes(decision, page, entry),
+            undecided: undecided,
             queued: queued(entry) ? queuedLabel(away) : null,
             saysQueued: !sharing.contains(entry),
             onDelete: () => ref
@@ -151,6 +155,8 @@ class DecisionThread extends HookConsumerWidget {
             // Its words back in the box, under what they're on (S136).
             edit: (
               draft: decisionEditDraft(decision.id, id),
+              note: id,
+              into: decisionDraft(decision.id),
               words: entry.text ?? '',
               chips: entry.chips,
               // As a page's note's edit does, since a note on the page's
@@ -477,7 +483,9 @@ String blockLabel(String? block) => switch (block) {
 };
 
 /// How words of yours that wait for Send notes are edited (S136): the
-/// box's place among the drafts, [draft]; the words it starts with,
+/// box's place among the drafts, [draft]; which note they are, [note], and its
+/// thread's box, [into], where an edit you left goes as the note does (A702);
+/// the words it starts with,
 /// [words], with the chips its place keeps in them, [chips]; the images
 /// they carried, read back to wait in the box with
 /// them, [images], null where the box takes none;
@@ -487,6 +495,8 @@ String blockLabel(String? block) => switch (block) {
 /// box, [shows].
 typedef NoteEdit = ({
   KeptBox draft,
+  String note,
+  KeptBox into,
   String words,
   List<MessageChip> chips,
   FutureOr<List<YourImage>> Function()? images,
@@ -510,7 +520,8 @@ typedef NoteEdit = ({
 /// in the box they were written in, in their place ([NoteEditBox]), with
 /// the images they carried, each where its token stood, as Up brings back
 /// a queued message's: Enter keeps the edit, with the images the box holds
-/// then, and Escape leaves them as they were. Once they went, it
+/// then, and Escape leaves them as they were, what you had changed waiting for
+/// the next Edit, on any of your devices (A702; [DraftEdits]). Once they went, it
 /// says [queued] until their agent is given them (L96), as a message the
 /// agent hasn't taken says Queued, one line under the last of yours queued
 /// one after another ([saysQueued]). Given, the dim lifts and the line
@@ -520,6 +531,7 @@ class WaitingToSend extends HookConsumerWidget {
     super.key,
     required this.waits,
     this.waitsLine = line,
+    this.undecided = false,
     this.onDelete,
     required this.child,
     this.edit,
@@ -537,6 +549,11 @@ class WaitingToSend extends HookConsumerWidget {
 
   /// What the line says while they do: [line], or [askLine].
   final String waitsLine;
+
+  /// Whether that they don't isn't the server's word yet: what you pressed
+  /// there is on its way ([pressGoing]), and refused, they wait again; or their
+  /// page's row is yet to come.
+  final bool undecided;
 
   /// What the line says once they went and their agent wasn't given them
   /// yet ([queuedLabel]); null once it was.
@@ -582,19 +599,27 @@ class WaitingToSend extends HookConsumerWidget {
     final edits = editing.value && waits && edit != null;
     final dims = !edits && (waits || queued != null);
     final said = waits ? waitsLine : (saysQueued ? queued : null);
-    // The box empties as it closes, the images Edit read back into it
-    // going with its words, and why an edit wasn't kept, as it opens again
-    // (S191).
-    void empty(NoteEdit edit) {
-      ref.read(composerNotSentProvider.notifier).sent(edit.draft);
-      ref.read(composerImagesProvider.notifier).take(edit.draft, '');
-      ref.read(composerDraftsProvider.notifier).write(edit.draft, '');
-    }
-
+    final kept = ref.read(draftEditsProvider.notifier);
+    // An edit you left waits in its box, which nothing opens but Edit.
+    final left = edit != null && ref.watch(editLeftIn(edit.draft));
+    // The box closes, and empties of what you changed nothing of, the images
+    // Edit read back into it going with its words (S191).
     void leave() {
-      if (edit != null) empty(edit);
+      if (edit != null) {
+        kept.leave(edit.draft, edit.words, draft: edit.note);
+      }
       editing.value = false;
     }
+
+    // Left on another of your devices, it's left here too.
+    useEffect(() {
+      if (left && editing.value) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) editing.value = false;
+        });
+      }
+      return null;
+    }, [left]);
 
     // What went from the box, by its Enter or as its notes went, on its way in
     // the one sender under the box's own key until the note shows it (A347):
@@ -620,41 +645,56 @@ class WaitingToSend extends HookConsumerWidget {
     // Whether its box opened again by itself.
     final again = useRef(false);
 
-    // Edit: the words in their box again, with the images they carried
-    // once those are read back; none is lost, so one that can't be read
+    // Edit: what you had left of an edit, else the words in their box again,
+    // with the images they carried once those are read back; none is lost, so one that can't be read
     // leaves them as they were. One read at a time: Edit again while it
     // reads, or once the box is open, does nothing, so what you write in
     // the box stays.
     Future<void> open(NoteEdit edit) async {
       if (opening.value || editing.value) return;
-      opening.value = true;
-      final List<YourImage> images;
-      try {
-        images = switch (edit.images) {
-          final read? => await read(),
-          null => const [],
-        };
-      } catch (error, stack) {
-        reportError(error, stack, "while reading back a note's images");
-        return;
-      } finally {
-        opening.value = false;
+      var images = const <YourImage>[];
+      if (edit.images case final read? when !kept.left(edit.draft)) {
+        opening.value = true;
+        try {
+          images = await read();
+        } catch (error, stack) {
+          reportError(error, stack, "while reading back a note's images");
+          return;
+        } finally {
+          opening.value = false;
+        }
+        if (!context.mounted) return;
       }
-      if (!context.mounted) return;
-      empty(edit);
       // The chips its place keeps with its words come back as the chips
       // they are (A175, round 1).
       ref.read(mentionMarksProvider).picked(edit.chips);
-      ref
-          .read(composerDraftsProvider.notifier)
-          .restore(edit.draft, edit.words, images: images);
+      kept.edit(edit.draft, edit.note, edit.words, images: images);
       again.value = false;
       editing.value = true;
     }
 
-    // What you'd begun in it opens again on them, while they wait (A533).
+    // Enter keeps the edit, which goes on as one while it's on its way: refused,
+    // it's back in its box, still that edit.
+    Future<void> keep(
+      NoteEdit edit,
+      String words,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    ) async {
+      final going = edit.keep(words, images, chips);
+      final begun = kept.saved(edit.draft);
+      try {
+        await going;
+      } catch (_) {
+        kept.again(edit.draft, begun);
+        rethrow;
+      }
+    }
+
+    // What you'd begun in it opens again on them, while they wait (A533), but
+    // for an edit you left.
     useBegun(ref, waits ? edit?.draft : null, () {
-      if (editing.value) return;
+      if (editing.value || edit == null || kept.left(edit.draft)) return;
       again.value = true;
       editing.value = true;
     });
@@ -662,14 +702,36 @@ class WaitingToSend extends HookConsumerWidget {
     // Words that went while you edited them stand as sent, as you'd edited
     // them ([NoteEdits.keepOpen]), and their box goes. Refused, they wait
     // again, and it opens on them ([useBegun]).
+    final waiting = useRef(waits)..value = waits;
     useEffect(() {
       if (!waits && editing.value) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) leave();
+          if (context.mounted && !waiting.value) editing.value = false;
         });
       }
       return null;
     }, [waits]);
+
+    // Once the server took them, there is no next Edit: what their box still
+    // holds, as an edit you had left, goes to their thread's box (A702).
+    final went = !waits && !undecided;
+    final gone = useRef(went)..value = went;
+    final holding =
+        edit != null &&
+        ref.watch(
+          composerDraftsProvider.select(
+            (all) => all[edit.draft]?.isNotEmpty ?? false,
+          ),
+        );
+    useEffect(() {
+      if (went && holding) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted || !gone.value) return;
+          kept.gone(edit.draft, edit.into, went: edit.words);
+        });
+      }
+      return null;
+    }, [went, holding]);
 
     // On the phone, a tap on words the chat's frame draws marks them, with
     // their Copy, and shows Edit and Delete with it; one elsewhere puts
@@ -697,7 +759,8 @@ class WaitingToSend extends HookConsumerWidget {
                           draft: edit.draft,
                           takesKeys: !again.value,
                           takesImages: edit.images != null,
-                          onKeep: edit.keep,
+                          onKeep: (words, images, chips) =>
+                              keep(edit, words, images, chips),
                           onLeave: leave,
                         ),
                       )
@@ -778,7 +841,8 @@ class WaitingToSend extends HookConsumerWidget {
 /// says (A175). Enter keeps them, with the images it holds then and the
 /// chips you picked, through [onKeep], the server's refusal
 /// saying why under it, the words staying; Escape, or leaving it with
-/// nothing in it, leaves them as they were, [onLeave]. While an edit is on
+/// nothing in it, leaves them as they were, [onLeave], which keeps what you
+/// changed. While an edit is on
 /// its way, the box stays, though Send emptied it and, on the phone, took
 /// the keyboard down with it.
 class NoteEditBox extends HookWidget {

@@ -107,6 +107,87 @@ final class NoteWordsBox extends NoteBox {
   int get hashCode => Object.hash(NoteWordsBox, id);
 }
 
+/// The box that keeps what you change of the note [note]'s Title and Text in
+/// Post as an issue ([IssueEdits]), by the note alone, wherever it is moved.
+KeptBox issueBoxOf(String note) => PlaceBox(DraftPlace.app('issue of:$note'));
+
+/// A note's Title and Text in Post as an issue as you have them, emptied too,
+/// each null while you changed nothing of it.
+typedef IssueEdit = ({String? title, String? text});
+
+/// What you change of a note's issue, by the note's id (A702), on every device
+/// until it's posted, or the note goes ([IssueEdits]).
+final issueEditProvider = Provider.family<IssueEdit, String>((ref, note) {
+  final box = issueBoxOf(note);
+  final held = ref.watch(composerDraftsProvider.select((all) => all[box]));
+  final called = ref.watch(boxTitlesProvider.select((all) => all[box]));
+  final (:title, :text) = ref.watch(
+    boxBesideProvider.select(
+      (all) => (
+        title: all[box]?[IssueEdits._titleIsYours] == true,
+        text: all[box]?[IssueEdits._textIsYours] == true,
+      ),
+    ),
+  );
+  if (held == null || held.isEmpty) return (title: null, text: null);
+  const end = IssueEdits._end;
+  return (
+    title: title ? called ?? '' : null,
+    text: !text
+        ? null
+        : held.endsWith(end)
+        ? held.substring(0, held.length - end.length)
+        : held,
+  );
+});
+
+/// Keeps what you change of the notes' issues ([issueEditProvider]).
+final issueEditsProvider = Provider<IssueEdits>(IssueEdits.new);
+
+class IssueEdits {
+  IssueEdits(this._ref);
+
+  final Ref _ref;
+
+  /// What the box keeps beside them: which of the two are yours.
+  static const _titleIsYours = 'title';
+  static const _textIsYours = 'text';
+
+  /// What ends the Text in the box, so that it holds your change where you
+  /// emptied both, as the server keeps no box with nothing in it.
+  static const _end = '\n';
+
+  /// You have [note]'s as [edit] now.
+  void write(String note, IssueEdit edit) {
+    final (:title, :text) = edit;
+    if (title == null && text == null) return went(note);
+    final box = issueBoxOf(note);
+    _ref.read(boxBesideProvider.notifier)
+      ..put(box, _titleIsYours, title == null ? null : true)
+      ..put(box, _textIsYours, text == null ? null : true);
+    _ref.read(boxTitlesProvider.notifier).write(box, title ?? '');
+    _ref.read(composerDraftsProvider.notifier).write(box, '${text ?? ''}$_end');
+  }
+
+  /// [note] was posted as an issue, or is gone: nothing of it is yours any
+  /// more, on any device; but where it stays, and you changed it on another
+  /// since it went, [as] it stood then, that's your next one's.
+  void went(String note, {IssueEdit? as}) {
+    if (!_ref.mounted) return;
+    if (as != null && _ref.read(issueEditProvider(note)) != as) return;
+    final box = issueBoxOf(note);
+    final drafts = _ref.read(draftSyncProvider);
+    if (!drafts.holds(box).holds) return;
+    _ref.read(boxBesideProvider.notifier)
+      ..put(box, _titleIsYours, null)
+      ..put(box, _textIsYours, null);
+    _ref.read(boxTitlesProvider.notifier).write(box, '');
+    drafts
+      ..empties(box, _ref.read(composerDraftsProvider)[box] ?? '')
+      ..writesNow(box);
+  }
+}
+
 /// Your notes as this device knows them.
 @immutable
 class NotesHere {

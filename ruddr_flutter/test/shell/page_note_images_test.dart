@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/margin.dart' show YourNote;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
@@ -24,9 +25,10 @@ import '../support/pull_asks.dart' show HarborAsk;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/sent_notes.dart' show boxIn;
 import 'page_answers_test.dart' show actionOf, editBox, openP9;
-import 'page_margin_test.dart' show newNoteCard, webWith;
-import 'page_notes_test.dart' show restOn, wordsIn;
+import 'page_margin_test.dart' show n4Card, newNoteCard, webWith;
+import 'page_notes_test.dart' show restOn, wordsIn, sendNotes;
 import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, threadOn;
 import 'review_notes_test.dart' show ctrlClick, line42;
 
@@ -66,6 +68,19 @@ final n5OfScreen = PageEntry(
   note: 'n4',
   words: '[image 1]',
   images: const [screenId],
+);
+
+/// The id the server keeps [screen] by as you pasted it at 14:32.
+const pastedId = '20261106T143200.000Z-pasted-1432.png';
+
+/// n5 as [screen] alone, pasted at 14:32.
+final n5Pasted = PageEntry(
+  kind: PageEntryKind.write,
+  at: PagesPage.n4More.at,
+  id: 'n5',
+  note: 'n4',
+  words: '[image 1]',
+  images: const [pastedId],
 );
 
 /// Your note's words on P9's question from the page, before its
@@ -142,7 +157,10 @@ FakeBackend n5WaitingWithScreen({PageEntry? n5}) => PagesPage.backend(
     ],
   ),
   questions: [PagesPage.p9],
-  images: {(PagesPage.chat.id, screenId): screen},
+  images: {
+    (PagesPage.chat.id, screenId): screen,
+    (PagesPage.chat.id, pastedId): screen,
+  },
 );
 
 /// Your words in a note's thread reading [words], in your bubble, past the
@@ -760,6 +778,31 @@ void main() {
       );
 
       testWidgets(
+        "when n5's Edit is clicked given the window, Only then. written after the marker, Escape pressed, and its Edit clicked again, "
+        'then its box holds the words, the marker where it stood, and the screenshot (A702).',
+        (tester) async {
+          await showN4(tester, backend);
+
+          await tester.tap(n5Edit);
+          await letPageSettle(tester);
+          await typeInField(tester, editBox, ' Only then.');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await tester.tap(n5Edit);
+          await letPageSettle(tester);
+
+          expect(
+            drawnInField(tester, editBox),
+            'And when, as here: <1> Only then.',
+          );
+          expect(
+            imageOf(screen, within: find.byType(NoteEditBox)),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
         "when n5's Edit is clicked given the window and Escape pressed, "
         'then no box holds the screenshot it read back.',
         (tester) async {
@@ -768,6 +811,190 @@ void main() {
           await tester.tap(n5Edit);
           await letPageSettle(tester);
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+
+          expect(imagesHeld(tester), isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given n5 waiting for Send notes in n4, a screenshot alone, its Edit clicked, the dark one pasted beside it and Escape pressed,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = n5WaitingWithScreen(n5: n5OfScreen));
+
+      final n5Shown = imageOf(screen, within: find.byType(WaitingToSend));
+
+      Future<void> given(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          backend,
+          webWith(),
+          frame: FakeFrame(),
+          overrides: [GivenImages(clipboard: darkScreen).override],
+        );
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+        await restOn(tester, n5Shown);
+        await tester.tap(actionOf(n5Shown, 'Edit'));
+        await letPageSettle(tester);
+        await pasteWithCtrlV(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+      }
+
+      testWidgets('when its Edit is clicked again, '
+          'then its box holds both (A702).', (tester) async {
+        await given(tester);
+
+        await tester.tap(actionOf(n5Shown, 'Edit'));
+        await letPageSettle(tester);
+
+        final box = find.byType(NoteEditBox);
+        expect(imageOf(screen, within: box), findsOneWidget);
+        expect(imageOf(darkScreen, within: box), findsOneWidget);
+      });
+
+      testWidgets(
+        "when Send notes is clicked, n4's box empty, "
+        'then n5 goes as it was, and the dark one waits in that box (A702).',
+        (tester) async {
+          await given(tester);
+
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          expect(backend.pageNotesEdited, isEmpty);
+          expect(
+            imageOf(
+              darkScreen,
+              within: find.ancestor(
+                of: boxIn(n4Card),
+                matching: find.byType(MessageBox),
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given n5 waiting for Send notes in n4, a screenshot alone pasted at 14:32, and its Edit clicked in the same minute,',
+    () {
+      late FakeBackend backend;
+      late GivenImages given;
+
+      setUp(() {
+        backend = n5WaitingWithScreen(n5: n5Pasted);
+        given = GivenImages();
+      });
+
+      final n5Shown = imageOf(screen, within: find.byType(WaitingToSend));
+
+      Future<void> editN5(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          backend,
+          webWith(),
+          frame: FakeFrame(),
+          clock: drawingClock(DateTime(2026, 11, 6, 14, 32)),
+          overrides: [given.override],
+        );
+        await openPageExpanded(tester, shows: const PageNoteShows('n4'));
+        await restOn(tester, n5Shown);
+        await tester.tap(actionOf(n5Shown, 'Edit'));
+        await letPageSettle(tester);
+      }
+
+      /// Pastes [picture] in the place of the one n5 has.
+      Future<void> swapsFor(WidgetTester tester, Uint8List picture) async {
+        await tester.enterText(editBox, '');
+        await tester.pump();
+        given.clipboard = picture;
+        await pasteWithCtrlV(tester);
+      }
+
+      testWidgets(
+        'when the dark one is pasted in its place, Escape pressed and its Edit clicked again, '
+        'then its box holds the dark one alone (A702).',
+        (tester) async {
+          await editN5(tester);
+
+          await swapsFor(tester, darkScreen);
+          await letPageSettle(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await tester.tap(actionOf(n5Shown, 'Edit'));
+          await letPageSettle(tester);
+
+          final box = find.byType(NoteEditBox);
+          expect(imageOf(darkScreen, within: box), findsOneWidget);
+          expect(imageOf(screen, within: box), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when the dark one is pasted in its place, Escape pressed before the server has it, and its Edit clicked again, '
+        'then its box holds the dark one alone (A702).',
+        (tester) async {
+          await editN5(tester);
+          final up = Completer<void>();
+          addTearDown(up.complete);
+          backend.boxDrafts.putUpsWait.add(up.future);
+
+          await swapsFor(tester, darkScreen);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await tester.tap(actionOf(n5Shown, 'Edit'));
+          await letPageSettle(tester);
+
+          final box = find.byType(NoteEditBox);
+          expect(imageOf(darkScreen, within: box), findsOneWidget);
+          expect(imageOf(screen, within: box), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when the dark one is pasted in its place, Escape pressed and Send notes clicked, '
+        "then the dark one waits in n4's box (A702).",
+        (tester) async {
+          await editN5(tester);
+
+          await swapsFor(tester, darkScreen);
+          await letPageSettle(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await tester.tap(sendNotes);
+          await letPageSettle(tester);
+
+          expect(
+            imageOf(
+              darkScreen,
+              within: find.ancestor(
+                of: boxIn(n4Card),
+                matching: find.byType(MessageBox),
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the same one is pasted in its place, Escape pressed and Send notes clicked, '
+        'then no box holds it (A702).',
+        (tester) async {
+          await editN5(tester);
+
+          await swapsFor(tester, screen);
+          await letPageSettle(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+          await tester.tap(sendNotes);
           await letPageSettle(tester);
 
           expect(imagesHeld(tester), isEmpty);

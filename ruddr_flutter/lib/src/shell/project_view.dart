@@ -2445,7 +2445,10 @@ class NoteCard extends HookConsumerWidget {
               glyph: Glyphs.issue,
               label: PostIssueSheet.title,
               small: true,
-              onPressed: toggle,
+              onPressed: () {
+                PostIssueSheet.opens(ref, note);
+                toggle();
+              },
             ),
             panel: (context, close) => PostIssueSheet(note: note, close: close),
           ),

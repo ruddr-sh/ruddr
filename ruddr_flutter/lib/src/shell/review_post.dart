@@ -399,7 +399,7 @@ class PostReviewSheet extends HookConsumerWidget {
           (sheet.review.pendingId != null ||
               sheet.review.comments.isNotEmpty ||
               sheet.replies.isNotEmpty ||
-              summary.trim().isNotEmpty ||
+              words.read(ref).trim().isNotEmpty ||
               chosenIn(sheet) != ReviewVerdict.comment),
       countOf: (sheet) => sheet.count > 0 ? sheet.count : null,
       wordsOf: (sheet) => [
@@ -411,6 +411,8 @@ class PostReviewSheet extends HookConsumerWidget {
       // (A724). The box takes your words while GitHub answers, and the answer
       // empties it of the summary that went alone (A613).
       post: (sheet) async {
+        // As it stands, drawn yet or not.
+        final summary = words.read(ref);
         final lost = await ref
             .read(actsProvider.notifier)
             .act(
@@ -437,7 +439,7 @@ class PostReviewSheet extends HookConsumerWidget {
         sync.empties(summaryKey, summary);
       },
       close: close,
-      body: (sheet, room) {
+      body: (sheet, room, post) {
         final yours = yoursIn(sheet);
         return [
           Column(
@@ -496,7 +498,7 @@ class PostReviewSheet extends HookConsumerWidget {
           if (yours)
             Text('GitHub takes only comments on your own PR', style: small),
           // The one message box (A70), with no Send of its own: Post review
-          // sends it.
+          // sends it, and Ctrl+Enter presses it.
           Semantics(
             label: 'Your summary',
             child: WordsForGitHub(
@@ -514,6 +516,7 @@ class PostReviewSheet extends HookConsumerWidget {
                     chips: false,
                     send: BoxSend.none,
                     enterSends: false,
+                    onEnter: post,
                     ground: palette.page,
                   ),
                 ),
@@ -581,8 +584,10 @@ class PostSheet<T extends Object> extends HookWidget {
   final VoidCallback close;
 
   /// What it lists of the sheet read, in a view [room] tall, no box in it
-  /// taller, so that what you write there scrolls inside its box (L647).
-  final List<Widget> Function(T sheet, double room) body;
+  /// taller, so that what you write there scrolls inside its box (L647), and
+  /// what a box there does on Ctrl+Enter: [press], which presses [postLabel],
+  /// and does nothing while that takes no click.
+  final List<Widget> Function(T sheet, double room, VoidCallback press) body;
 
   @override
   Widget build(BuildContext context) {
@@ -643,88 +648,121 @@ class PostSheet<T extends Object> extends HookWidget {
             again: () => reads.value++,
           )
         : null;
-    return BoxSheet(
+    return PostFrame(
       width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: GiveWay(
-        fills: false,
-        top: OverBox(
-          gap: 12,
-          child: SheetHead(glyph: glyph, title: titleOf(sheet)),
+      glyph: glyph,
+      title: titleOf(sheet),
+      waits: sheet == null
+          ? WaitsFor(
+              wait: wait,
+              expand: false,
+              builder: (_) => const SizedBox(),
+            )
+          : null,
+      body: (room) => [
+        if (sheet != null) ...body(sheet, room, () => unawaited(send())),
+        // Why it stays, under it, opening in and folding away.
+        Fold(
+          fades: true,
+          child: switch (refusal.value) {
+            final refused? => Text(
+              refused,
+              style: TextStyle(fontSize: FontSizes.s, color: palette.negative),
+            ),
+            null => null,
+          },
         ),
-        body: sheet == null
-            ? WaitsFor(
-                wait: wait,
-                expand: false,
-                builder: (_) => const SizedBox(),
-              )
-            :
-              // What it holds scrolls between its head and its buttons, as
-              // the phone's keyboard takes the room under it.
-              LayoutBuilder(
-                builder: (context, room) => SingleChildScrollView(
-                  controller: Popover.scrollOf(context),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      ...body(sheet, room.maxHeight),
-                      // Why it stays, under it, opening in and folding away.
-                      Fold(
-                        fades: true,
-                        child: switch (refusal.value) {
-                          final refused? => Text(
-                            refused,
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.negative,
-                            ),
-                          ),
-                          null => null,
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-        // Its buttons stand whole whatever the room (L686).
-        foot: Builder(
-          builder: (context) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // The room over them gives way before they do.
-              Flexible(child: SizedBox(height: BoxHasAll.of(context) ? 2 : 12)),
-              NamesYourFolder(
-                words: sheet == null ? '' : wordsOf(sheet),
-                gap: 12,
-              ),
-              FootButtons(
-                children: [
-                  Button(
-                    label: 'Cancel',
-                    look: ButtonLook.ghost,
-                    tall: phone,
-                    onPressed: close,
-                  ),
-                  Button(
-                    label: postLabel,
-                    firstClickOnly: true,
-                    look: ButtonLook.ink,
-                    tall: phone,
-                    count: sheet == null ? null : countOf(sheet),
-                    onPressed: sending && !posting.value && !reading
-                        ? () => unawaited(send())
-                        : null,
-                  ),
-                ],
-              ),
-            ],
-          ),
+      ],
+      words: sheet == null ? '' : wordsOf(sheet),
+      buttons: [
+        Button(
+          label: 'Cancel',
+          look: ButtonLook.ghost,
+          tall: phone,
+          onPressed: close,
         ),
-      ),
+        Button(
+          label: postLabel,
+          firstClickOnly: true,
+          look: ButtonLook.ink,
+          tall: phone,
+          count: sheet == null ? null : countOf(sheet),
+          onPressed: sending && !posting.value && !reading
+              ? () => unawaited(send())
+              : null,
+        ),
+      ],
     );
   }
+}
+
+/// A sheet that posts on GitHub, Post's ([PostSheet]) and Post as an issue's:
+/// its [glyph] and its [title], then its [body] in the room there is, which
+/// scrolls between its head and its [buttons], as the phone's keyboard takes
+/// the room under it, or what stands there while it [waits]; then, once
+/// [words], those it sends, name a folder on your computer, that they do
+/// ([NamesYourFolder]); then its buttons, [gap] under it all, whole whatever
+/// the room (L686).
+class PostFrame extends StatelessWidget {
+  const PostFrame({
+    super.key,
+    required this.width,
+    required this.glyph,
+    required this.title,
+    this.waits,
+    required this.body,
+    required this.words,
+    this.gap = 12,
+    required this.buttons,
+  });
+
+  final double width;
+  final GlyphData glyph;
+  final String title;
+  final Widget? waits;
+
+  /// What it holds, in a view [room] tall.
+  final List<Widget> Function(double room) body;
+  final String words;
+  final double gap;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) => BoxSheet(
+    width: width,
+    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+    child: GiveWay(
+      fills: false,
+      top: OverBox(
+        gap: 12,
+        child: SheetHead(glyph: glyph, title: title),
+      ),
+      body:
+          waits ??
+          LayoutBuilder(
+            builder: (context, room) => SingleChildScrollView(
+              controller: Popover.scrollOf(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: body(room.maxHeight),
+              ),
+            ),
+          ),
+      foot: Builder(
+        builder: (context) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The room over them gives way before they do.
+            Flexible(child: SizedBox(height: BoxHasAll.of(context) ? 2 : gap)),
+            NamesYourFolder(words: words, gap: 12),
+            FootButtons(children: buttons),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// A comment or a reply on Post's sheet (round 2's `.pc`): what it's on,

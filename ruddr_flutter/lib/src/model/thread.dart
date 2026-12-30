@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/message_words.dart' show lineWordsOf;
-import 'package:ruddr_client/pictures.dart' show pictureNameOf;
+import 'package:ruddr_client/pictures.dart'
+    show pictureKey, pictureKeyOf, pictureNameOf;
 
 import 'chat.dart';
 import 'chat_map.dart';
@@ -335,6 +336,17 @@ final class YourImage {
 
   /// Whether this device has its bytes.
   bool get read => bytes.isNotEmpty;
+
+  /// What its bytes are known by ([pictureKey]), in any box and on any device,
+  /// two of one name apart: as its [id] says, or read off them, once. Null for
+  /// one kept by an id that doesn't say, whose bytes this device hasn't read.
+  String? get key => switch (id) {
+    final id? when pictureKeyOf(id) != null => pictureKeyOf(id),
+    _ when read => _keys[bytes] ??= pictureKey(bytes),
+    _ => null,
+  };
+
+  static final _keys = Expando<String>();
 
   /// It as the server keeps it by [id], or, with none, as one it doesn't.
   YourImage withId(String? id) =>

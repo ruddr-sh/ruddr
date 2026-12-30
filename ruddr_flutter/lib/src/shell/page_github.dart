@@ -1047,10 +1047,13 @@ KeptBox? useNoteDraftEdit(
   required KeptBox into,
 }) {
   final box = note == null ? null : pageDraftBox(page, note);
+  final draft = _draftIn(note);
   final editing = useDraftEdit(
     ref,
     box: box,
-    draft: _draftIn(note)?.id,
+    // One you just made of an answer has no id until the server gives it one.
+    draft: draft == null ? null : draft.id ?? '',
+    reads: draft?.words,
     into: into,
   );
   return editing ? box : null;
