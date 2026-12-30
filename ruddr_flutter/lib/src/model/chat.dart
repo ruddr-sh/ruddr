@@ -764,6 +764,7 @@ class ChatDraft {
     this.newChat,
     this.extra,
     this.staged = const [],
+    this.write,
   });
 
   /// [box], as the server keeps it at [version].
@@ -772,6 +773,7 @@ class ChatDraft {
     required int version,
     DateTime? at,
     List<StagedMessage> staged = const [],
+    DraftWrite? write,
   }) : this(
          text: box.text,
          version: version,
@@ -782,6 +784,7 @@ class ChatDraft {
          newChat: box.newChat,
          extra: box.extra,
          staged: staged,
+         write: write,
        );
 
   /// Its text, empty when there's none.
@@ -811,6 +814,10 @@ class ChatDraft {
 
   /// The chat's staged messages at [version], the newest first (S118).
   final List<StagedMessage> staged;
+
+  /// Which write of which device's it is (S832); null for what no device
+  /// wrote, as what a send leaves, or where the server doesn't say.
+  final DraftWrite? write;
 
   /// What it holds, whichever its number.
   BoxDraft get box => BoxDraft(

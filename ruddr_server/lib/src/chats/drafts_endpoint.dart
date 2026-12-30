@@ -39,6 +39,11 @@ class DraftsEndpoint extends Endpoint {
   /// out the draft of that number, as a message that waited for the server took
   /// it, and leaves any written since, whenever it was typed.
   ///
+  /// [write] says which of the device's own writes it is, by its count of them:
+  /// one that comes once a later one of its did, as after a network that went
+  /// silent, leaves the box as it is, and returns what stands (S832). Null from
+  /// an app that doesn't count them, which goes by when it was typed alone.
+  ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft
   /// (`chat.setDraft`), and is answered as one, its number past any the box
@@ -58,6 +63,7 @@ class DraftsEndpoint extends Endpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    DraftWrite? write,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.drafts.set(
       place,
@@ -67,7 +73,7 @@ class DraftsEndpoint extends Endpoint {
       title: title,
       newChat: newChat,
       extra: extra,
-      typed: draftTyped(typedAgo, typedOver),
+      typed: draftTyped(typedAgo, typedOver, write),
     );
   });
 

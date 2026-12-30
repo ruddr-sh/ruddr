@@ -9,28 +9,51 @@ import 'backend.dart' show Refused;
 /// When what a box takes was typed, by the server's clock, which reads [now]:
 /// then, or as long ago as [typed] says; null where what [stands], typed or
 /// cleared at its time and at that version, was after it on another device, and
-/// stays, as the server has it.
-DateTime? typedWhen(
-  ({int version, DateTime at})? stands,
-  DraftTyped? typed,
-  DateTime now,
-) {
+/// stays, as the server has it. Over an earlier write of its own device's, it's
+/// then. One that says over which draft it is, and not when, takes the place of
+/// that one alone, or of its own device's, and keeps its time.
+DateTime? typedWhen(BoxClock? stands, DraftTyped? typed, DateTime now) {
   if (typed == null) return now;
-  final (:ago, :over) = typed;
-  final isPast = (stands?.version ?? 0) > (over ?? 0);
-  // What a message that went late took: that draft alone.
+  final (:ago, :over, :write) = typed;
+  if (ago == null && over == null) return now;
+  final isOurs = write != null && stands?.write?.device == write.device;
+  final isPast = !isOurs && (stands?.version ?? 0) > (over ?? 0);
   if (ago == null) return isPast ? null : stands?.at ?? now;
   final then = now.subtract(ago);
   if (stands == null || !stands.at.isAfter(then)) return then;
+  if (isOurs) return then;
   return isPast ? null : stands.at;
 }
 
-/// When what [held] holds was typed or cleared, and its version; null for none,
-/// or one that doesn't say.
-({int version, DateTime at})? clockOf(ChatDraft? held) => switch (held) {
-  ChatDraft(:final version, :final at?) => (version: version, at: at),
+/// When what a box holds was typed or cleared, its version, and the write of a
+/// device's it is, if one.
+typedef BoxClock = ({int version, DateTime at, DraftWrite? write});
+
+/// [held]'s; null for none, or one that doesn't say when.
+BoxClock? clockOf(ChatDraft? held) => switch (held) {
+  ChatDraft(:final version, :final at?, :final write) => (
+    version: version,
+    at: at,
+    write: write,
+  ),
   _ => null,
 };
+
+/// The last write each device made of each box, as the server knows them
+/// (S832).
+class LastWrites {
+  final _last = <(Object, String), int>{};
+
+  /// Whether the device that made [write] made a later one of [box]; else it's
+  /// its last.
+  bool isOld(Object box, DraftWrite? write) {
+    if (write == null) return false;
+    final last = _last[(box, write.device)];
+    if (last != null && last > write.count) return true;
+    _last[(box, write.device)] = write.count;
+    return false;
+  }
+}
 
 /// Your boxes' drafts and their pictures, as the server keeps them (S748):
 /// each box's by its place, all numbered by one count, and each picture by
@@ -41,6 +64,7 @@ class FakeDrafts {
   final DateTime Function() _now;
 
   final _held = <DraftPlace, ChatDraft>{};
+  final _made = LastWrites();
 
   /// Each box emptied, as it was left: its number, and when.
   final _emptied = <DraftPlace, ChatDraft>{};
@@ -132,6 +156,9 @@ class FakeDrafts {
       }
     }
     final stands = _held[place] ?? _emptied[place];
+    if (_made.isOld(place, typed?.write)) {
+      return stands ?? ChatDraft(text: '', version: _count);
+    }
     final at = typedWhen(clockOf(stands), typed, _now());
     if (at == null) return stands!;
     final holds = draft.holds || draft.newChat != null;
@@ -139,6 +166,7 @@ class FakeDrafts {
       holds ? draft : BoxDraft.none,
       version: ++_count,
       at: at,
+      write: typed?.write,
     );
     if (holds) {
       _held[place] = stored;
@@ -152,11 +180,14 @@ class FakeDrafts {
   }
 
   /// A message written in [box] was taken, sent under [sendId]: the box
-  /// empties, once for each id.
+  /// empties of the draft it took, once for each id.
   void emptied(DraftPlace box, String? sendId) {
     sentFrom.add(box);
     if (sendId != null && !_emptiedBy.add((box, sendId))) return;
-    if (_held.containsKey(box)) write(box, BoxDraft.none);
+    if (_held[box] case final held?
+        when held.version == (box.draft ?? held.version)) {
+      write(box, BoxDraft.none);
+    }
   }
 
   Future<String> putUp(YourImage image) async {

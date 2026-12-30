@@ -171,6 +171,7 @@ import 'chats/compaction.dart' as _iyntk669;
 import 'chats/draft_image.dart' as _i6ydh8df;
 import 'chats/draft_place.dart' as _iab5fkgq;
 import 'chats/draft_place_kind.dart' as _i9fj9wtv;
+import 'chats/draft_write.dart' as _ismtyfze;
 import 'chats/drafts_event.dart' as _iu3d8b2d;
 import 'chats/drafts_event_kind.dart' as _ifae4h55;
 import 'chats/interruption.dart' as _iqz4l3vb;
@@ -651,6 +652,7 @@ export 'chats/compaction.dart';
 export 'chats/draft_image.dart';
 export 'chats/draft_place.dart';
 export 'chats/draft_place_kind.dart';
+export 'chats/draft_write.dart';
 export 'chats/drafts_event.dart';
 export 'chats/drafts_event_kind.dart';
 export 'chats/interruption.dart';
@@ -1143,6 +1145,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i6ydh8df.DraftImage>,
           _is.getType<_iab5fkgq.DraftPlace>,
           _is.getType<_i9fj9wtv.DraftPlaceKind>,
+          _is.getType<_ismtyfze.DraftWrite>,
           _is.getType<_iu3d8b2d.DraftsEvent>,
           _is.getType<_ifae4h55.DraftsEventKind>,
           _is.getType<_iqz4l3vb.Interruption>,
@@ -1622,6 +1625,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i6ydh8df.DraftImage?>,
           _is.getType<_iab5fkgq.DraftPlace?>,
           _is.getType<_i9fj9wtv.DraftPlaceKind?>,
+          _is.getType<_ismtyfze.DraftWrite?>,
           _is.getType<_iu3d8b2d.DraftsEvent?>,
           _is.getType<_ifae4h55.DraftsEventKind?>,
           _is.getType<_iqz4l3vb.Interruption?>,
@@ -2356,6 +2360,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'DraftImage',
           'DraftPlace',
           'DraftPlaceKind',
+          'DraftWrite',
           'DraftsEvent',
           'DraftsEventKind',
           'Interruption',
@@ -3034,6 +3039,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'write',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:DraftWrite?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -3478,6 +3489,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftWrite',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:DraftWrite?',
         ),
       ],
       foreignKeys: [
@@ -6242,6 +6259,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'String?',
         ),
+        _isp.ColumnDefinition(
+          name: 'draftWrite',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:DraftWrite?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -6843,6 +6866,18 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'titleWrite',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:DraftWrite?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wordsWrite',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:DraftWrite?',
         ),
       ],
       foreignKeys: [
@@ -11221,6 +11256,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i9fj9wtv.DraftPlaceKind) {
       return _i9fj9wtv.DraftPlaceKind.fromJson(data) as T;
     }
+    if (t == _ismtyfze.DraftWrite) {
+      return _ismtyfze.DraftWrite.fromJson(data) as T;
+    }
     if (t == _iu3d8b2d.DraftsEvent) {
       return _iu3d8b2d.DraftsEvent.fromJson(data) as T;
     }
@@ -12695,6 +12733,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i9fj9wtv.DraftPlaceKind?>()) {
       return (data != null ? _i9fj9wtv.DraftPlaceKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ismtyfze.DraftWrite?>()) {
+      return (data != null ? _ismtyfze.DraftWrite.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iu3d8b2d.DraftsEvent?>()) {
       return (data != null ? _iu3d8b2d.DraftsEvent.fromJson(data) : null) as T;
@@ -15780,6 +15821,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i6ydh8df.DraftImage => 'DraftImage',
       _iab5fkgq.DraftPlace => 'DraftPlace',
       _i9fj9wtv.DraftPlaceKind => 'DraftPlaceKind',
+      _ismtyfze.DraftWrite => 'DraftWrite',
       _iu3d8b2d.DraftsEvent => 'DraftsEvent',
       _ifae4h55.DraftsEventKind => 'DraftsEventKind',
       _iqz4l3vb.Interruption => 'Interruption',
@@ -16386,6 +16428,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'DraftPlace';
       case _i9fj9wtv.DraftPlaceKind():
         return 'DraftPlaceKind';
+      case _ismtyfze.DraftWrite():
+        return 'DraftWrite';
       case _iu3d8b2d.DraftsEvent():
         return 'DraftsEvent';
       case _ifae4h55.DraftsEventKind():
@@ -17474,6 +17518,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'DraftPlaceKind') {
       return deserialize<_i9fj9wtv.DraftPlaceKind>(data['data']);
+    }
+    if (dataClassName == 'DraftWrite') {
+      return deserialize<_ismtyfze.DraftWrite>(data['data']);
     }
     if (dataClassName == 'DraftsEvent') {
       return deserialize<_iu3d8b2d.DraftsEvent>(data['data']);

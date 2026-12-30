@@ -238,7 +238,8 @@ class IssuesEndpoint extends Endpoint {
   /// together, or none is. With the app's [sendId] for it, it starts once,
   /// and the new chat's row carries that id, as `agents.launch`'s does: the
   /// same Start again starts nothing.
-  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`), and the
+  /// issue's own of the draft its note [takes], as [noteTo]'s.
   Future<void> startCoordinator(
     Session session,
     int projectId,
@@ -252,6 +253,7 @@ class IssuesEndpoint extends Endpoint {
     bool? draft,
     String? sendId,
     DraftPlace? box,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.sentFrom(
       box,
@@ -269,6 +271,7 @@ class IssuesEndpoint extends Endpoint {
                 images: images ?? const [],
                 chips: chips ?? const [],
                 draft: draft ?? false,
+                takes: takes,
               ),
         sendId: sendId,
       ),
@@ -311,7 +314,9 @@ class IssuesEndpoint extends Endpoint {
   /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
   /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
   /// Returns the note's entry. An agent's process is refused.
-  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`), and one
+  /// on the whole issue the issue's own, of the draft it [takes], as
+  /// `pages.note` says.
   Future<PageEntry> noteTo(
     Session session,
     int projectId,
@@ -325,6 +330,7 @@ class IssuesEndpoint extends Endpoint {
     bool? draft,
     String? sendId,
     DraftPlace? box,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -340,6 +346,7 @@ class IssuesEndpoint extends Endpoint {
           images: images ?? const [],
           chips: chips ?? const [],
           draft: draft ?? false,
+          takes: takes,
         ),
         sendId: sendId,
       ),
@@ -354,8 +361,8 @@ class IssuesEndpoint extends Endpoint {
   /// a page's note's do (S757). With the app's [sendId] for it, it's taken
   /// once. Returns its entry. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
-  /// One in a new note empties the issue's own box, but where it [keepsDraft],
-  /// as `pages.note` says.
+  /// One in a new note empties the issue's own box of the draft it [takes], but
+  /// where it [keepsDraft], as `pages.note` says.
   Future<PageEntry> askDraft(
     Session session,
     int projectId,
@@ -367,6 +374,7 @@ class IssuesEndpoint extends Endpoint {
     String? sendId,
     DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -380,6 +388,7 @@ class IssuesEndpoint extends Endpoint {
         repository: repository,
         sendId: sendId,
         keepsDraft: keepsDraft ?? false,
+        takes: takes,
       ),
     );
   });
@@ -407,8 +416,8 @@ class IssuesEndpoint extends Endpoint {
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
   /// agent, false for its Comment, on GitHub. Its [images], [chips] and
-  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo] and
-  /// [typedOver] too. Returns the draft stored, numbered, which each glance is
+  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo],
+  /// [typedOver] and [write] too. Returns the draft stored, numbered, which each glance is
   /// told, or the one that stands. An agent's process is refused.
   Future<ChatDraft> setDraft(
     Session session,
@@ -422,6 +431,7 @@ class IssuesEndpoint extends Endpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    DraftWrite? write,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.setIssueDraft(
       projectId,
@@ -432,7 +442,7 @@ class IssuesEndpoint extends Endpoint {
       images: images,
       chips: chips,
       extra: extra,
-      typed: draftTyped(typedAgo, typedOver),
+      typed: draftTyped(typedAgo, typedOver, write),
     );
   });
 }

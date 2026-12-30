@@ -14,6 +14,7 @@ import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_write.dart' as _itibyyxg;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
 /// title and some text. Its id is a UUID the app made, never used again:
@@ -39,6 +40,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.byChatId,
     this.byBlock,
     this.byUnit,
+    this.titleWrite,
+    this.wordsWrite,
   });
 
   factory Note({
@@ -60,6 +63,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) = _NoteImpl;
 
   factory Note.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -102,6 +107,16 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       byChatId: jsonSerialization['byChatId'] as int?,
       byBlock: jsonSerialization['byBlock'] as String?,
       byUnit: jsonSerialization['byUnit'] as String?,
+      titleWrite: jsonSerialization['titleWrite'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['titleWrite'],
+            ),
+      wordsWrite: jsonSerialization['wordsWrite'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['wordsWrite'],
+            ),
     );
   }
 
@@ -168,6 +183,12 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// is a letter and digits; null for none.
   String? byUnit;
 
+  /// Which write of which device's its title and its words are
+  /// ([ChatDraft.write]). Last, as a migration adds its columns.
+  _itibyyxg.DraftWrite? titleWrite;
+
+  _itibyyxg.DraftWrite? wordsWrite;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -194,6 +215,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNote$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNote$titleWrite(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -217,6 +240,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
       if (byUnit != null) 'byUnit': byUnit,
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJson(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJson(),
     };
   }
 
@@ -243,6 +268,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
       if (byUnit != null) 'byUnit': byUnit,
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJsonForProtocol(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJsonForProtocol(),
     };
   }
 
@@ -276,6 +303,11 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
 class _Undefined {}
 
+class _UndefinedNote$titleWrite extends _is.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedNote$titleWrite();
+}
+
 class _NoteImpl extends Note {
   _NoteImpl({
     int? id,
@@ -296,6 +328,8 @@ class _NoteImpl extends Note {
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) : super._(
          id: id,
          uuid: uuid,
@@ -315,6 +349,8 @@ class _NoteImpl extends Note {
          byChatId: byChatId,
          byBlock: byBlock,
          byUnit: byUnit,
+         titleWrite: titleWrite,
+         wordsWrite: wordsWrite,
        );
 
   /// Returns a shallow copy of this [Note]
@@ -341,6 +377,8 @@ class _NoteImpl extends Note {
     Object? byChatId = _Undefined,
     Object? byBlock = _Undefined,
     Object? byUnit = _Undefined,
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNote$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNote$titleWrite(),
   }) {
     return Note(
       id: id is int? ? id : this.id,
@@ -369,6 +407,12 @@ class _NoteImpl extends Note {
       byChatId: byChatId is int? ? byChatId : this.byChatId,
       byBlock: byBlock is String? ? byBlock : this.byBlock,
       byUnit: byUnit is String? ? byUnit : this.byUnit,
+      titleWrite: titleWrite is _is.UndefinedSentinel
+          ? this.titleWrite?.copyWith()
+          : titleWrite,
+      wordsWrite: wordsWrite is _is.UndefinedSentinel
+          ? this.wordsWrite?.copyWith()
+          : wordsWrite,
     );
   }
 }
@@ -467,6 +511,20 @@ class NoteUpdateTable extends _is.UpdateTable<NoteTable> {
     table.byUnit,
     value,
   );
+
+  _is.ColumnValue<_itibyyxg.DraftWrite, _itibyyxg.DraftWrite> titleWrite(
+    _itibyyxg.DraftWrite? value,
+  ) => _is.ColumnValue(
+    table.titleWrite,
+    value,
+  );
+
+  _is.ColumnValue<_itibyyxg.DraftWrite, _itibyyxg.DraftWrite> wordsWrite(
+    _itibyyxg.DraftWrite? value,
+  ) => _is.ColumnValue(
+    table.wordsWrite,
+    value,
+  );
 }
 
 class NoteTable extends _is.Table<int?> {
@@ -540,6 +598,14 @@ class NoteTable extends _is.Table<int?> {
       'byUnit',
       this,
     );
+    titleWrite = _is.ColumnSerializable<_itibyyxg.DraftWrite>(
+      'titleWrite',
+      this,
+    );
+    wordsWrite = _is.ColumnSerializable<_itibyyxg.DraftWrite>(
+      'wordsWrite',
+      this,
+    );
   }
 
   late final NoteUpdateTable updateTable;
@@ -600,6 +666,12 @@ class NoteTable extends _is.Table<int?> {
   /// is a letter and digits; null for none.
   late final _is.ColumnString byUnit;
 
+  /// Which write of which device's its title and its words are
+  /// ([ChatDraft.write]). Last, as a migration adds its columns.
+  late final _is.ColumnSerializable<_itibyyxg.DraftWrite> titleWrite;
+
+  late final _is.ColumnSerializable<_itibyyxg.DraftWrite> wordsWrite;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -620,6 +692,8 @@ class NoteTable extends _is.Table<int?> {
     byChatId,
     byBlock,
     byUnit,
+    titleWrite,
+    wordsWrite,
   ];
 }
 

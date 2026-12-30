@@ -40,7 +40,9 @@ enum DraftPlaceKind {
 /// by a [key] of the app's, empty for its first.
 @immutable
 final class DraftPlace {
-  const DraftPlace(this.kind, this.id, [this.key = '']);
+  const DraftPlace(this.kind, this.id, [this.key = '']) : draft = null;
+
+  const DraftPlace._(this.kind, this.id, this.key, this.draft);
 
   DraftPlace.decision(DecisionId decision, [String key = ''])
     : this(DraftPlaceKind.decision, decision.value, key);
@@ -79,6 +81,14 @@ final class DraftPlace {
   final DraftPlaceKind kind;
   final int id;
   final String key;
+
+  /// Which of the box's drafts a message from it takes, by its number (S832):
+  /// one written since on another device stays. Null where nothing is sent. The
+  /// place is the same whatever it takes.
+  final int? draft;
+
+  /// This place, for a message that takes the box's [draft] with it.
+  DraftPlace taking(int draft) => DraftPlace._(kind, id, key, draft);
 
   @override
   bool operator ==(Object other) =>
@@ -263,14 +273,36 @@ final class BoxDraft {
       'newChat: ${newChat != null}, extra: $extra)';
 }
 
-/// When this device typed what it writes in a box, as it held it for a while
-/// with the server out of its reach: how long [ago], which says it whatever
-/// its clock reads, and [over] which of the box's drafts, by its number, null
-/// for one it knew none of. The server keeps the one typed last: a draft past
-/// that one, typed or cleared since on another device, stays. With no [ago],
-/// nothing was typed: a message that went late took the draft [over] with it,
-/// and any past it stays, whenever that was typed.
-typedef DraftTyped = ({Duration? ago, int? over});
+/// One write of a box by a device of yours, by that device's own [count] of
+/// them, which only rises (S832): of two of one [device]'s, the one it made
+/// later stands, whichever reaches the server last.
+@immutable
+final class DraftWrite {
+  const DraftWrite(this.device, this.count);
+
+  final String device;
+  final int count;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DraftWrite && other.device == device && other.count == count;
+
+  @override
+  int get hashCode => Object.hash(device, count);
+
+  @override
+  String toString() => 'DraftWrite($device, $count)';
+}
+
+/// When this device typed what it writes in a box: how long [ago], as it held
+/// it for a while with the server out of its reach, which says it whatever its
+/// clock reads, null for one typed now, and [over] which of the box's drafts,
+/// by its number, null for one it knew none of. The server keeps the one typed
+/// last: a draft past that one, typed or cleared since on another device,
+/// stays. Of this device's own, it's the last by its [write]. With an [over]
+/// and no [ago], nothing was typed: a message took the draft [over] with it, and
+/// any past it stays, whenever that was typed.
+typedef DraftTyped = ({Duration? ago, int? over, DraftWrite? write});
 
 /// What the server tells of your boxes ([DraftPlace]): each of [drafts]
 /// changed, or, [whole], every box that holds something, as of that number:

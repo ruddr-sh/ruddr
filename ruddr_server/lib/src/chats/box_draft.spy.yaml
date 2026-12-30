@@ -34,6 +34,9 @@ fields:
   ### the thread's file it's kept in, or the project's note and when it was
   ### saved. Null while none is on its way.
   leaving: String?
+  ### Which write of which device's its draft is ([ChatDraft.write]). Last, as
+  ### a migration adds its column.
+  write: DraftWrite?
 indexes:
   box_draft_idx:
     fields: kind, placeId, key

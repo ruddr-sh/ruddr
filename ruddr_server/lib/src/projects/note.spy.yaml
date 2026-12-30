@@ -44,6 +44,10 @@ fields:
   ### The unit it came from, as `L179`: the first part of [byBlock] that
   ### is a letter and digits; null for none.
   byUnit: String?
+  ### Which write of which device's its title and its words are
+  ### ([ChatDraft.write]). Last, as a migration adds its columns.
+  titleWrite: DraftWrite?
+  wordsWrite: DraftWrite?
 indexes:
   note_uuid_idx:
     fields: uuid

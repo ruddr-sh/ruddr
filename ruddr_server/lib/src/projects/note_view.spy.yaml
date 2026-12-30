@@ -28,3 +28,8 @@ fields:
   ### The chat that flagged it, for a flag (S150; flags.md); null for a
   ### note you wrote. What a save sends is ignored.
   by: NoteAuthor?
+  ### Which write of which device's its title and its words are (S832;
+  ### [ChatDraft.write]); null for one that no device counted. What a save
+  ### sends is ignored.
+  titleWrite: DraftWrite?
+  wordsWrite: DraftWrite?

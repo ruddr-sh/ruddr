@@ -316,6 +316,28 @@ void main() {
     );
 
     test(
+      "when a note on #7 goes from its box with the draft numbered 4, "
+      'then the server is told which draft it takes (the coordinator on A622, round 2).',
+      () async {
+        await backend.noteOnPage(
+          const PageId(search),
+          version: 1,
+          path: issueNotePath,
+          text: issueNotePath,
+          address: '',
+          words: 'Why May?',
+          box: DraftPlace.issue(
+            const ProjectId(harbor),
+            7,
+            'harbor-dev/harbor',
+          ).taking(4),
+        );
+
+        expect(api.draftsTaken, [4]);
+      },
+    );
+
+    test(
       "when a note on #7 goes from its box, and one that waited for the server goes naming none, "
       'then the server is told that the second alone leaves the box as it is.',
       () async {

@@ -76,7 +76,8 @@ class _LacksMethods extends MapView<String, EndpointMethodConnector> {
 
 /// [method] of a server that lacks [lacks], answering as that one did. One from
 /// before a note's title and words had calls of their own (A608) says neither
-/// which of its note's pictures each is nor its revision, which came with them.
+/// which of its note's pictures each is nor its revision, which came with them,
+/// nor whose write each part is, which came later (S832).
 EndpointMethodConnector _answersAsThen(
   EndpointMethodConnector method,
   Set<String> lacks,
@@ -87,6 +88,8 @@ EndpointMethodConnector _answersAsThen(
   NoteView then(NoteView note) => note.copyWith(
     placements: null,
     rev: null,
+    titleWrite: null,
+    wordsWrite: null,
   );
   return MethodConnector(
     name: method.name,

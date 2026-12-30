@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../chats/draft_image.dart' as _idf2zsro;
+import '../chats/draft_write.dart' as _itibyyxg;
 
 /// What's yours in an issue of a project's repository, on every device
 /// (S591; github.md, *An issue, opened*): how far you read it, and the
@@ -40,6 +41,7 @@ abstract class IssueYours
     this.draftImages,
     this.draftChips,
     this.draftExtra,
+    this.draftWrite,
   }) : draftVersion = draftVersion ?? 0,
        draftNote = draftNote ?? false;
 
@@ -61,6 +63,7 @@ abstract class IssueYours
     List<_idf2zsro.DraftImage>? draftImages,
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite,
   }) = _IssueYoursImpl;
 
   factory IssueYours.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -98,6 +101,11 @@ abstract class IssueYours
               jsonSerialization['draftChips'],
             ),
       draftExtra: jsonSerialization['draftExtra'] as String?,
+      draftWrite: jsonSerialization['draftWrite'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['draftWrite'],
+            ),
     );
   }
 
@@ -160,6 +168,10 @@ abstract class IssueYours
 
   String? draftExtra;
 
+  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  /// migration adds its column.
+  _itibyyxg.DraftWrite? draftWrite;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -186,6 +198,7 @@ abstract class IssueYours
     List<_ilm8ku4h.MessageChip>? draftChips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -210,6 +223,7 @@ abstract class IssueYours
       if (draftChips != null)
         'draftChips': draftChips?.toJson(valueToJson: (v) => v.toJson()),
       if (draftExtra != null) 'draftExtra': draftExtra,
+      if (draftWrite != null) 'draftWrite': draftWrite?.toJson(),
     };
   }
 
@@ -248,6 +262,11 @@ abstract class IssueYours
 
 class _Undefined {}
 
+class _UndefinedIssueYours$draftWrite extends _is.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedIssueYours$draftWrite();
+}
+
 class _IssueYoursImpl extends IssueYours {
   _IssueYoursImpl({
     int? id,
@@ -267,6 +286,7 @@ class _IssueYoursImpl extends IssueYours {
     List<_idf2zsro.DraftImage>? draftImages,
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -285,6 +305,7 @@ class _IssueYoursImpl extends IssueYours {
          draftImages: draftImages,
          draftChips: draftChips,
          draftExtra: draftExtra,
+         draftWrite: draftWrite,
        );
 
   /// Returns a shallow copy of this [IssueYours]
@@ -311,6 +332,7 @@ class _IssueYoursImpl extends IssueYours {
     List<_ilm8ku4h.MessageChip>? draftChips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? draftExtra = _Undefined,
+    _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
   }) {
     return IssueYours(
       id: id is int? ? id : this.id,
@@ -334,6 +356,9 @@ class _IssueYoursImpl extends IssueYours {
           ? this.draftChips?.map((e0) => e0.copyWith()).toList()
           : draftChips,
       draftExtra: draftExtra is String? ? draftExtra : this.draftExtra,
+      draftWrite: draftWrite is _is.UndefinedSentinel
+          ? this.draftWrite?.copyWith()
+          : draftWrite,
     );
   }
 }
@@ -424,6 +449,13 @@ class IssueYoursUpdateTable extends _is.UpdateTable<IssueYoursTable> {
     table.draftExtra,
     value,
   );
+
+  _is.ColumnValue<_itibyyxg.DraftWrite, _itibyyxg.DraftWrite> draftWrite(
+    _itibyyxg.DraftWrite? value,
+  ) => _is.ColumnValue(
+    table.draftWrite,
+    value,
+  );
 }
 
 class IssueYoursTable extends _is.Table<int?> {
@@ -495,6 +527,10 @@ class IssueYoursTable extends _is.Table<int?> {
       'draftExtra',
       this,
     );
+    draftWrite = _is.ColumnSerializable<_itibyyxg.DraftWrite>(
+      'draftWrite',
+      this,
+    );
   }
 
   late final IssueYoursUpdateTable updateTable;
@@ -551,6 +587,10 @@ class IssueYoursTable extends _is.Table<int?> {
 
   late final _is.ColumnString draftExtra;
 
+  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  /// migration adds its column.
+  late final _is.ColumnSerializable<_itibyyxg.DraftWrite> draftWrite;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -570,6 +610,7 @@ class IssueYoursTable extends _is.Table<int?> {
     draftImages,
     draftChips,
     draftExtra,
+    draftWrite,
   ];
 }
 

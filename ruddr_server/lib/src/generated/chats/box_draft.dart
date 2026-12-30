@@ -16,6 +16,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../chats/draft_image.dart' as _idf2zsro;
 import '../chats/draft_place_kind.dart' as _i3u17hti;
+import '../chats/draft_write.dart' as _itibyyxg;
 import '../chats/new_chat_draft.dart' as _i2jrvjvs;
 
 /// What you're writing in a box that has no row of its own to keep it in
@@ -43,6 +44,7 @@ abstract class BoxDraft
     required this.version,
     this.sentAs,
     this.leaving,
+    this.write,
   });
 
   factory BoxDraft({
@@ -61,6 +63,7 @@ abstract class BoxDraft
     required int version,
     List<String>? sentAs,
     String? leaving,
+    _itibyyxg.DraftWrite? write,
   }) = _BoxDraftImpl;
 
   factory BoxDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -98,6 +101,11 @@ abstract class BoxDraft
               jsonSerialization['sentAs'],
             ),
       leaving: jsonSerialization['leaving'] as String?,
+      write: jsonSerialization['write'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['write'],
+            ),
     );
   }
 
@@ -147,6 +155,10 @@ abstract class BoxDraft
   /// saved. Null while none is on its way.
   String? leaving;
 
+  /// Which write of which device's its draft is ([ChatDraft.write]). Last, as
+  /// a migration adds its column.
+  _itibyyxg.DraftWrite? write;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -171,6 +183,7 @@ abstract class BoxDraft
     int? version,
     List<String>? sentAs = const _is.$UndefinedList<String>(),
     String? leaving,
+    _itibyyxg.DraftWrite? write = const _UndefinedBoxDraft$write(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -192,6 +205,7 @@ abstract class BoxDraft
       'version': version,
       if (sentAs != null) 'sentAs': sentAs?.toJson(),
       if (leaving != null) 'leaving': leaving,
+      if (write != null) 'write': write?.toJson(),
     };
   }
 
@@ -235,6 +249,11 @@ class _UndefinedBoxDraft$newChat extends _is.UndefinedSentinel
   const _UndefinedBoxDraft$newChat();
 }
 
+class _UndefinedBoxDraft$write extends _is.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedBoxDraft$write();
+}
+
 class _BoxDraftImpl extends BoxDraft {
   _BoxDraftImpl({
     int? id,
@@ -252,6 +271,7 @@ class _BoxDraftImpl extends BoxDraft {
     required int version,
     List<String>? sentAs,
     String? leaving,
+    _itibyyxg.DraftWrite? write,
   }) : super._(
          id: id,
          kind: kind,
@@ -268,6 +288,7 @@ class _BoxDraftImpl extends BoxDraft {
          version: version,
          sentAs: sentAs,
          leaving: leaving,
+         write: write,
        );
 
   /// Returns a shallow copy of this [BoxDraft]
@@ -292,6 +313,7 @@ class _BoxDraftImpl extends BoxDraft {
     int? version,
     List<String>? sentAs = const _is.$UndefinedList<String>(),
     Object? leaving = _Undefined,
+    _itibyyxg.DraftWrite? write = const _UndefinedBoxDraft$write(),
   }) {
     return BoxDraft(
       id: id is int? ? id : this.id,
@@ -317,6 +339,7 @@ class _BoxDraftImpl extends BoxDraft {
           ? this.sentAs?.map((e0) => e0).toList()
           : sentAs,
       leaving: leaving is String? ? leaving : this.leaving,
+      write: write is _is.UndefinedSentinel ? this.write?.copyWith() : write,
     );
   }
 }
@@ -400,6 +423,13 @@ class BoxDraftUpdateTable extends _is.UpdateTable<BoxDraftTable> {
     table.leaving,
     value,
   );
+
+  _is.ColumnValue<_itibyyxg.DraftWrite, _itibyyxg.DraftWrite> write(
+    _itibyyxg.DraftWrite? value,
+  ) => _is.ColumnValue(
+    table.write,
+    value,
+  );
 }
 
 class BoxDraftTable extends _is.Table<int?> {
@@ -462,6 +492,10 @@ class BoxDraftTable extends _is.Table<int?> {
       'leaving',
       this,
     );
+    write = _is.ColumnSerializable<_itibyyxg.DraftWrite>(
+      'write',
+      this,
+    );
   }
 
   late final BoxDraftUpdateTable updateTable;
@@ -505,6 +539,10 @@ class BoxDraftTable extends _is.Table<int?> {
   /// saved. Null while none is on its way.
   late final _is.ColumnString leaving;
 
+  /// Which write of which device's its draft is ([ChatDraft.write]). Last, as
+  /// a migration adds its column.
+  late final _is.ColumnSerializable<_itibyyxg.DraftWrite> write;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -522,6 +560,7 @@ class BoxDraftTable extends _is.Table<int?> {
     version,
     sentAs,
     leaving,
+    write,
   ];
 }
 

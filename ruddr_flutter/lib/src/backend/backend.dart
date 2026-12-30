@@ -605,10 +605,11 @@ abstract interface class Backend {
   /// its [images] in their places, its [chips] and what the app keeps beside
   /// them, [extra] (S748; [BoxDraft]), empty for nothing: with none, as from
   /// an app before it, what stood there stays. None of text or pictures
-  /// clears it. What this device held for a while says when it was [typed].
-  /// Answers with the draft the server stored, with its number, or the one
-  /// that stands, typed after it on another device. Each device
-  /// watching the chat's thread gets it too (SPEC §6).
+  /// clears it. [typed] says when it was, where this device held it for a
+  /// while, and which of this device's writes it is. Answers with the draft the
+  /// server stored, with its number, or the one that stands, typed after it on
+  /// another device, or written after it on this one. Each device watching the
+  /// chat's thread gets it too (SPEC §6).
   Future<ChatDraft> setDraft(
     ChatId chat,
     String text, {

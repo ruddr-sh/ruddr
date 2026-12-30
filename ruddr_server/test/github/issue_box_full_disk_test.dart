@@ -172,7 +172,11 @@ void main() {
               5,
               'And June?',
               note: true,
-              typed: (ago: const Duration(minutes: 10), over: null),
+              typed: (
+                ago: const Duration(minutes: 10),
+                over: null,
+                write: null,
+              ),
             );
             await harbor.restart();
 
@@ -292,6 +296,30 @@ void main() {
               );
 
               expect((await boxRow(harbor)).draft, 'And June?');
+            },
+          );
+
+          test(
+            'when a phone writes "It moves to June." there on Comment, and the desktop\'s note "And June?", sent before that, goes to the coordinator, '
+            'then the box holds "It moves to June." (the coordinator on A622, round 2).',
+            () async {
+              await harbor.world.reviews.setIssueDraft(
+                harbor.projectId,
+                5,
+                'It moves to June.',
+                note: false,
+              );
+              await harbor.world.pages.note(
+                page,
+                version: 1,
+                path: 'issue',
+                element: 'issue',
+                text: 'And June?',
+                takes: left.draftVersion,
+              );
+
+              final row = await boxRow(harbor);
+              expect((row.draft, row.draftNote), ('It moves to June.', false));
             },
           );
 

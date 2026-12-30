@@ -1,0 +1,12 @@
+### One write of a box you write in, as the device that made it counts its own
+### (S832; chat.md, *Your draft follows you*): of two of one device's, the one
+### it made later stands, whichever reached the server last. When each was
+### typed goes on telling two devices' apart.
+class: DraftWrite
+fields:
+  ### The device, by an id it made for this alone: it says nothing else of it,
+  ### and a device that lost its count has another.
+  device: String
+  ### Its count of its writes, over every box and every start, which only
+  ### rises.
+  count: int

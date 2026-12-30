@@ -46,7 +46,9 @@ class NotesEndpoint extends Endpoint {
   /// [projectId], which is read for that alone. What a device held while it
   /// couldn't reach the server says how long ago you typed it, [typedAgo], and
   /// over which revision of the note ([NoteView.rev]), [typedOver]: one typed
-  /// after it on another device stays (A589). Returns the note as it stands; a
+  /// after it on another device stays (A589). [write] says which of the
+  /// device's own writes it is, as `drafts.set` takes it. Returns the note as it
+  /// stands; a
   /// note deleted since is refused as `gone`.
   Future<NoteView> setTitle(
     Session session,
@@ -56,6 +58,7 @@ class NotesEndpoint extends Endpoint {
     DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    DraftWrite? write,
   }) => RuddrServices.sentFrom(
     box,
     null,
@@ -63,7 +66,7 @@ class NotesEndpoint extends Endpoint {
       id,
       projectId,
       title,
-      typed: draftTyped(typedAgo, typedOver),
+      typed: draftTyped(typedAgo, typedOver, write),
     ),
   );
 
@@ -83,6 +86,7 @@ class NotesEndpoint extends Endpoint {
     DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    DraftWrite? write,
   }) => RuddrServices.sentFrom(
     box,
     null,
@@ -92,7 +96,7 @@ class NotesEndpoint extends Endpoint {
       words,
       places: places ?? const [],
       chips: chips ?? const [],
-      typed: draftTyped(typedAgo, typedOver),
+      typed: draftTyped(typedAgo, typedOver, write),
     ),
   );
 

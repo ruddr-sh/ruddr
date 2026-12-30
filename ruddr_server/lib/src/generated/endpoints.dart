@@ -31,6 +31,7 @@ import 'package:ruddr_server/src/generated/calls/device_platform.dart'
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
 import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
+import 'package:ruddr_server/src/generated/chats/draft_write.dart' as _iu6obcrp;
 import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
 import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
@@ -1839,6 +1840,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'write': _is.ParameterDescription(
+              name: 'write',
+              type: _is.getType<_iu6obcrp.DraftWrite?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1853,6 +1859,7 @@ class Endpoints extends _is.EndpointDispatch {
                 extra: params['extra'],
                 typedAgo: params['typedAgo'],
                 typedOver: params['typedOver'],
+                write: params['write'],
               ),
         ),
         'stage': _is.MethodConnector(
@@ -2407,6 +2414,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'write': _is.ParameterDescription(
+              name: 'write',
+              type: _is.getType<_iu6obcrp.DraftWrite?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2423,6 +2435,7 @@ class Endpoints extends _is.EndpointDispatch {
                 extra: params['extra'],
                 typedAgo: params['typedAgo'],
                 typedOver: params['typedOver'],
+                write: params['write'],
               ),
         ),
         'putUp': _is.MethodConnector(
@@ -4696,6 +4709,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4715,6 +4733,7 @@ class Endpoints extends _is.EndpointDispatch {
                     draft: params['draft'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    takes: params['takes'],
                   ),
         ),
         'takeBack': _is.MethodConnector(
@@ -4830,6 +4849,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4849,6 +4873,7 @@ class Endpoints extends _is.EndpointDispatch {
                     draft: params['draft'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    takes: params['takes'],
                   ),
         ),
         'askDraft': _is.MethodConnector(
@@ -4899,6 +4924,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4916,6 +4946,7 @@ class Endpoints extends _is.EndpointDispatch {
                     sendId: params['sendId'],
                     box: params['box'],
                     keepsDraft: params['keepsDraft'],
+                    takes: params['takes'],
                   ),
         ),
         'seen': _is.MethodConnector(
@@ -5007,6 +5038,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'write': _is.ParameterDescription(
+              name: 'write',
+              type: _is.getType<_iu6obcrp.DraftWrite?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -5025,6 +5061,7 @@ class Endpoints extends _is.EndpointDispatch {
                     extra: params['extra'],
                     typedAgo: params['typedAgo'],
                     typedOver: params['typedOver'],
+                    write: params['write'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -6395,6 +6432,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6414,6 +6456,7 @@ class Endpoints extends _is.EndpointDispatch {
                 sendId: params['sendId'],
                 box: params['box'],
                 keepsDraft: params['keepsDraft'],
+                takes: params['takes'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -6995,6 +7038,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'write': _is.ParameterDescription(
+              name: 'write',
+              type: _is.getType<_iu6obcrp.DraftWrite?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7009,6 +7057,7 @@ class Endpoints extends _is.EndpointDispatch {
                     box: params['box'],
                     typedAgo: params['typedAgo'],
                     typedOver: params['typedOver'],
+                    write: params['write'],
                   ),
         ),
         'setWords': _is.MethodConnector(
@@ -7054,6 +7103,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'write': _is.ParameterDescription(
+              name: 'write',
+              type: _is.getType<_iu6obcrp.DraftWrite?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7070,6 +7124,7 @@ class Endpoints extends _is.EndpointDispatch {
                     box: params['box'],
                     typedAgo: params['typedAgo'],
                     typedOver: params['typedOver'],
+                    write: params['write'],
                   ),
         ),
         'addPicture': _is.MethodConnector(

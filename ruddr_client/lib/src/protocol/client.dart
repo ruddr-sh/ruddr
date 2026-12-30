@@ -63,6 +63,7 @@ import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
 import 'package:ruddr_client/src/protocol/chats/chats_found.dart' as _i785c5gr;
 import 'package:ruddr_client/src/protocol/chats/draft_image.dart' as _i5ew5i9o;
 import 'package:ruddr_client/src/protocol/chats/draft_place.dart' as _isp1h15t;
+import 'package:ruddr_client/src/protocol/chats/draft_write.dart' as _iwav2lzb;
 import 'package:ruddr_client/src/protocol/chats/drafts_event.dart' as _iy2zgbu6;
 import 'package:ruddr_client/src/protocol/chats/model/chat_history.dart'
     as _ie7vgn7o;
@@ -1459,7 +1460,8 @@ class EndpointChat extends _isc.EndpointRef {
   /// cleared: the last write wins, from any device. An app from before gives
   /// none of the three, and what the draft held of them stays. Words a device
   /// held say how long ago you typed them, [typedAgo], and over which draft,
-  /// [typedOver], as `drafts.set` takes them. Answers with
+  /// [typedOver], and any say which of the device's writes it is, [write], as
+  /// `drafts.set` takes them. Answers with
   /// the draft stored and its number, which the chat's watchers get as a
   /// `draft` event, or with the one that stands, typed or cleared after them;
   /// `notFound` for a picture the server keeps no more.
@@ -1471,6 +1473,7 @@ class EndpointChat extends _isc.EndpointRef {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iwav2lzb.DraftWrite? write,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'chat',
     'setDraft',
@@ -1482,6 +1485,7 @@ class EndpointChat extends _isc.EndpointRef {
       'extra': extra,
       'typedAgo': typedAgo,
       'typedOver': typedOver,
+      'write': write,
     },
   );
 
@@ -1844,6 +1848,11 @@ class EndpointDrafts extends _isc.EndpointRef {
   /// out the draft of that number, as a message that waited for the server took
   /// it, and leaves any written since, whenever it was typed.
   ///
+  /// [write] says which of the device's own writes it is, by its count of them:
+  /// one that comes once a later one of its did, as after a network that went
+  /// silent, leaves the box as it is, and returns what stands (S832). Null from
+  /// an app that doesn't count them, which goes by when it was typed alone.
+  ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft
   /// (`chat.setDraft`), and is answered as one, its number past any the box
@@ -1862,6 +1871,7 @@ class EndpointDrafts extends _isc.EndpointRef {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iwav2lzb.DraftWrite? write,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'drafts',
     'set',
@@ -1875,6 +1885,7 @@ class EndpointDrafts extends _isc.EndpointRef {
       'extra': extra,
       'typedAgo': typedAgo,
       'typedOver': typedOver,
+      'write': write,
     },
   );
 
@@ -3258,7 +3269,8 @@ class EndpointIssues extends _isc.EndpointRef {
   /// together, or none is. With the app's [sendId] for it, it starts once,
   /// and the new chat's row carries that id, as `agents.launch`'s does: the
   /// same Start again starts nothing.
-  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`), and the
+  /// issue's own of the draft its note [takes], as [noteTo]'s.
   _ida.Future<void> startCoordinator(
     int projectId,
     int number,
@@ -3271,6 +3283,7 @@ class EndpointIssues extends _isc.EndpointRef {
     bool? draft,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    int? takes,
   }) => caller.callServerEndpoint<void>(
     'issues',
     'startCoordinator',
@@ -3286,6 +3299,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'draft': draft,
       'sendId': sendId,
       'box': box,
+      'takes': takes,
     },
   );
 
@@ -3333,7 +3347,9 @@ class EndpointIssues extends _isc.EndpointRef {
   /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
   /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
   /// Returns the note's entry. An agent's process is refused.
-  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`), and one
+  /// on the whole issue the issue's own, of the draft it [takes], as
+  /// `pages.note` says.
   _ida.Future<_ie1o6zhp.PageEntry> noteTo(
     int projectId,
     int number,
@@ -3346,6 +3362,7 @@ class EndpointIssues extends _isc.EndpointRef {
     bool? draft,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    int? takes,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
     'noteTo',
@@ -3361,6 +3378,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'draft': draft,
       'sendId': sendId,
       'box': box,
+      'takes': takes,
     },
   );
 
@@ -3372,8 +3390,8 @@ class EndpointIssues extends _isc.EndpointRef {
   /// a page's note's do (S757). With the app's [sendId] for it, it's taken
   /// once. Returns its entry. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
-  /// One in a new note empties the issue's own box, but where it [keepsDraft],
-  /// as `pages.note` says.
+  /// One in a new note empties the issue's own box of the draft it [takes], but
+  /// where it [keepsDraft], as `pages.note` says.
   _ida.Future<_ie1o6zhp.PageEntry> askDraft(
     int projectId,
     int number,
@@ -3384,6 +3402,7 @@ class EndpointIssues extends _isc.EndpointRef {
     String? sendId,
     _isp1h15t.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
     'askDraft',
@@ -3397,6 +3416,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'sendId': sendId,
       'box': box,
       'keepsDraft': keepsDraft,
+      'takes': takes,
     },
   );
 
@@ -3424,8 +3444,8 @@ class EndpointIssues extends _isc.EndpointRef {
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
   /// agent, false for its Comment, on GitHub. Its [images], [chips] and
-  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo] and
-  /// [typedOver] too. Returns the draft stored, numbered, which each glance is
+  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo],
+  /// [typedOver] and [write] too. Returns the draft stored, numbered, which each glance is
   /// told, or the one that stands. An agent's process is refused.
   _ida.Future<_igtg7tjd.ChatDraft> setDraft(
     int projectId,
@@ -3438,6 +3458,7 @@ class EndpointIssues extends _isc.EndpointRef {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iwav2lzb.DraftWrite? write,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'issues',
     'setDraft',
@@ -3452,6 +3473,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'extra': extra,
       'typedAgo': typedAgo,
       'typedOver': typedOver,
+      'write': write,
     },
   );
 }
@@ -4429,7 +4451,10 @@ class EndpointPages extends _isc.EndpointRef {
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   /// One on a whole issue empties that issue's own box, but where it
   /// [keepsDraft], as one that waited for the server does (A622): you may have
-  /// written there since. An app built before A622 never says so.
+  /// written there since. An app built before A622 never says so. Else it
+  /// [takes] the draft of that number, as the device that sent it knew the box,
+  /// and one written since on another stays (S832); from an app before that, the
+  /// one that stands.
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -4443,6 +4468,7 @@ class EndpointPages extends _isc.EndpointRef {
     String? sendId,
     _isp1h15t.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -4459,6 +4485,7 @@ class EndpointPages extends _isc.EndpointRef {
       'sendId': sendId,
       'box': box,
       'keepsDraft': keepsDraft,
+      'takes': takes,
     },
   );
 
@@ -4845,7 +4872,9 @@ class EndpointNotes extends _isc.EndpointRef {
   /// [projectId], which is read for that alone. What a device held while it
   /// couldn't reach the server says how long ago you typed it, [typedAgo], and
   /// over which revision of the note ([NoteView.rev]), [typedOver]: one typed
-  /// after it on another device stays (A589). Returns the note as it stands; a
+  /// after it on another device stays (A589). [write] says which of the
+  /// device's own writes it is, as `drafts.set` takes it. Returns the note as it
+  /// stands; a
   /// note deleted since is refused as `gone`.
   _ida.Future<_i0459iad.NoteView> setTitle(
     String id,
@@ -4854,6 +4883,7 @@ class EndpointNotes extends _isc.EndpointRef {
     _isp1h15t.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    _iwav2lzb.DraftWrite? write,
   }) => caller.callServerEndpoint<_i0459iad.NoteView>(
     'notes',
     'setTitle',
@@ -4864,6 +4894,7 @@ class EndpointNotes extends _isc.EndpointRef {
       'box': box,
       'typedAgo': typedAgo,
       'typedOver': typedOver,
+      'write': write,
     },
   );
 
@@ -4882,6 +4913,7 @@ class EndpointNotes extends _isc.EndpointRef {
     _isp1h15t.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    _iwav2lzb.DraftWrite? write,
   }) => caller.callServerEndpoint<_i0459iad.NoteView>(
     'notes',
     'setWords',
@@ -4894,6 +4926,7 @@ class EndpointNotes extends _isc.EndpointRef {
       'box': box,
       'typedAgo': typedAgo,
       'typedOver': typedOver,
+      'write': write,
     },
   );
 

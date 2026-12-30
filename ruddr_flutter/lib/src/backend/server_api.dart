@@ -299,8 +299,8 @@ abstract interface class ServerApi {
   /// `chats.setAutoCompact(chatId, on)`.
   Future<void> setAutoCompact(int chatId, bool on);
 
-  /// `chat.setDraft(chatId, text, typedAgo:, typedOver:)`: the draft stored,
-  /// or the one that stands, with its number.
+  /// `chat.setDraft(chatId, text, typedAgo:, typedOver:, write:)`: the draft
+  /// stored, or the one that stands, with its number.
   Future<wire.ChatDraft> setDraft(
     int chatId,
     String text, {
@@ -309,14 +309,15 @@ abstract interface class ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   });
 
   /// `drafts.watch()` (S748): a snapshot of your boxes, then each change.
   Stream<wire.DraftsEvent> watchDrafts();
 
   /// `drafts.set(place, text, images:, chips:, title:, newChat:, extra:,
-  /// typedAgo:, typedOver:)` (S748): the draft stored, or the one that
-  /// stands, with its number.
+  /// typedAgo:, typedOver:, write:)` (S748): the draft stored, or the one
+  /// that stands, with its number.
   Future<wire.ChatDraft> setBoxDraft(
     wire.DraftPlace place,
     String text, {
@@ -327,6 +328,7 @@ abstract interface class ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   });
 
   /// Puts up the picture that [bytes] are, called [name], what the server
@@ -446,6 +448,7 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   });
 
   /// `notes.setWords(id, projectId, words, …)` (A608).
@@ -458,6 +461,7 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   });
 
   /// `notes.addPicture(id, projectId, placement, image, …)` (A608).
@@ -625,6 +629,7 @@ abstract interface class ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   });
 
   /// `pages.write(pageId, note, text, images:, chips:, sendId:)`: its
@@ -835,6 +840,7 @@ abstract interface class ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   });
 
   /// `issues.open(projectId, number)` (S591): the issue's page.
@@ -854,6 +860,7 @@ abstract interface class ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   });
 
   /// `issues.askDraft(projectId, number, note, text, chips:, sendId:)`
@@ -867,11 +874,12 @@ abstract interface class ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   });
 
   /// `issues.setDraft(projectId, number, text, note:, repository:, typedAgo:,
-  /// typedOver:)` (S591): the draft stored, or the one that stands, with its
-  /// number.
+  /// typedOver:, write:)` (S591): the draft stored, or the one that stands,
+  /// with its number.
   Future<wire.ChatDraft> setIssueDraft(
     int projectId,
     int number,
@@ -883,6 +891,7 @@ abstract interface class ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   });
 
   /// `issues.takeBack(projectId, number)` (S579).
@@ -2687,6 +2696,7 @@ class ClientApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) => client.chat.setDraft(
     chatId,
     text,
@@ -2695,6 +2705,7 @@ class ClientApi implements ServerApi {
     extra: extra,
     typedAgo: typedAgo,
     typedOver: typedOver,
+    write: write,
   );
 
   @override
@@ -2712,6 +2723,7 @@ class ClientApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) => client.drafts.set(
     place,
     text,
@@ -2722,6 +2734,7 @@ class ClientApi implements ServerApi {
     extra: extra,
     typedAgo: typedAgo,
     typedOver: typedOver,
+    write: write,
   );
 
   /// The calls that carry a picture's bytes, wherever [client] is by then.
@@ -2888,6 +2901,7 @@ class ClientApi implements ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) => client.notes.setTitle(
     id,
     projectId,
@@ -2895,6 +2909,7 @@ class ClientApi implements ServerApi {
     box: box,
     typedAgo: typedAgo,
     typedOver: typedOver,
+    write: write,
   );
 
   @override
@@ -2907,6 +2922,7 @@ class ClientApi implements ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) => client.notes.setWords(
     id,
     projectId,
@@ -2916,6 +2932,7 @@ class ClientApi implements ServerApi {
     box: box,
     typedAgo: typedAgo,
     typedOver: typedOver,
+    write: write,
   );
 
   @override
@@ -3134,6 +3151,7 @@ class ClientApi implements ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => client.pages.note(
     pageId,
     version,
@@ -3147,6 +3165,7 @@ class ClientApi implements ServerApi {
     sendId: sendId,
     box: box,
     keepsDraft: keepsDraft,
+    takes: takes,
   );
 
   @override
@@ -3409,6 +3428,7 @@ class ClientApi implements ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) => client.issues.startCoordinator(
     projectId,
     number,
@@ -3421,6 +3441,7 @@ class ClientApi implements ServerApi {
     draft: draft,
     sendId: sendId,
     box: box,
+    takes: takes,
   );
 
   @override
@@ -3440,6 +3461,7 @@ class ClientApi implements ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) => client.issues.noteTo(
     projectId,
     number,
@@ -3452,6 +3474,7 @@ class ClientApi implements ServerApi {
     draft: draft,
     sendId: sendId,
     box: box,
+    takes: takes,
   );
 
   @override
@@ -3464,6 +3487,7 @@ class ClientApi implements ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => client.issues.askDraft(
     projectId,
     number,
@@ -3473,6 +3497,7 @@ class ClientApi implements ServerApi {
     sendId: sendId,
     box: box,
     keepsDraft: keepsDraft,
+    takes: takes,
   );
 
   @override
@@ -3487,6 +3512,7 @@ class ClientApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) => client.issues.setDraft(
     projectId,
     number,
@@ -3498,6 +3524,7 @@ class ClientApi implements ServerApi {
     extra: extra,
     typedAgo: typedAgo,
     typedOver: typedOver,
+    write: write,
   );
 
   @override

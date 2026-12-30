@@ -645,6 +645,7 @@ final class ReviewService {
     String? repository,
     String? sendId,
     bool keepsDraft = false,
+    int? takes,
   }) => _issuePages.askDraft(
     projectId,
     number,
@@ -654,6 +655,7 @@ final class ReviewService {
     repository: repository,
     sendId: sendId,
     keepsDraft: keepsDraft,
+    takes: takes,
   );
 
   /// You've read project [projectId]'s issue [number] up to [upTo] (S591;

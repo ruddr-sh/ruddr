@@ -34,3 +34,7 @@ fields:
   ### What the app keeps beside the words, as what the box's ◎ set, in a form
   ### of its own that the server never reads (S748); null for none.
   extra: String?
+  ### Which write of which device's it is (S832); null for what no device
+  ### wrote, as a send's clear, a stage or a bring back, and for one from an app
+  ### that doesn't count its writes.
+  write: DraftWrite?

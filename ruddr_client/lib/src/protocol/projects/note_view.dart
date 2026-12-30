@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_write.dart' as _itibyyxg;
 import '../projects/note_author.dart' as _i0ljf0ms;
 
 /// A note as the app shows and saves it (SPEC §19): its id is a UUID v4
@@ -30,6 +31,8 @@ abstract class NoteView
     this.updatedAt,
     this.rev,
     this.by,
+    this.titleWrite,
+    this.wordsWrite,
   });
 
   factory NoteView({
@@ -43,6 +46,8 @@ abstract class NoteView
     DateTime? updatedAt,
     int? rev,
     _i0ljf0ms.NoteAuthor? by,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) = _NoteViewImpl;
 
   factory NoteView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -74,6 +79,16 @@ abstract class NoteView
           ? null
           : _iiuo4gst.Protocol().deserialize<_i0ljf0ms.NoteAuthor>(
               jsonSerialization['by'],
+            ),
+      titleWrite: jsonSerialization['titleWrite'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['titleWrite'],
+            ),
+      wordsWrite: jsonSerialization['wordsWrite'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['wordsWrite'],
             ),
     );
   }
@@ -114,6 +129,13 @@ abstract class NoteView
   /// note you wrote. What a save sends is ignored.
   _i0ljf0ms.NoteAuthor? by;
 
+  /// Which write of which device's its title and its words are (S832;
+  /// [ChatDraft.write]); null for one that no device counted. What a save
+  /// sends is ignored.
+  _itibyyxg.DraftWrite? titleWrite;
+
+  _itibyyxg.DraftWrite? wordsWrite;
+
   /// Returns a shallow copy of this [NoteView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -129,6 +151,8 @@ abstract class NoteView
     DateTime? updatedAt = const _isc.$UndefinedDateTime(),
     int? rev,
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNoteView$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNoteView$titleWrite(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -144,6 +168,8 @@ abstract class NoteView
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (rev != null) 'rev': rev,
       if (by != null) 'by': by?.toJson(),
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJson(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJson(),
     };
   }
 
@@ -162,6 +188,8 @@ abstract class NoteView
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (rev != null) 'rev': rev,
       if (by != null) 'by': by?.toJsonForProtocol(),
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJsonForProtocol(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJsonForProtocol(),
     };
   }
 
@@ -178,6 +206,11 @@ class _UndefinedNoteView$by extends _isc.UndefinedSentinel
   const _UndefinedNoteView$by();
 }
 
+class _UndefinedNoteView$titleWrite extends _isc.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedNoteView$titleWrite();
+}
+
 class _NoteViewImpl extends NoteView {
   _NoteViewImpl({
     required String id,
@@ -190,6 +223,8 @@ class _NoteViewImpl extends NoteView {
     DateTime? updatedAt,
     int? rev,
     _i0ljf0ms.NoteAuthor? by,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -201,6 +236,8 @@ class _NoteViewImpl extends NoteView {
          updatedAt: updatedAt,
          rev: rev,
          by: by,
+         titleWrite: titleWrite,
+         wordsWrite: wordsWrite,
        );
 
   /// Returns a shallow copy of this [NoteView]
@@ -219,6 +256,8 @@ class _NoteViewImpl extends NoteView {
     DateTime? updatedAt = const _isc.$UndefinedDateTime(),
     Object? rev = _Undefined,
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNoteView$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNoteView$titleWrite(),
   }) {
     return NoteView(
       id: id ?? this.id,
@@ -239,6 +278,12 @@ class _NoteViewImpl extends NoteView {
           : updatedAt,
       rev: rev is int? ? rev : this.rev,
       by: by is _isc.UndefinedSentinel ? this.by?.copyWith() : by,
+      titleWrite: titleWrite is _isc.UndefinedSentinel
+          ? this.titleWrite?.copyWith()
+          : titleWrite,
+      wordsWrite: wordsWrite is _isc.UndefinedSentinel
+          ? this.wordsWrite?.copyWith()
+          : wordsWrite,
     );
   }
 }

@@ -74,6 +74,7 @@ import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
 import 'package:ruddr_server/src/generated/chats/chats_found.dart' as _i6j31xwh;
 import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
 import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
+import 'package:ruddr_server/src/generated/chats/draft_write.dart' as _iu6obcrp;
 import 'package:ruddr_server/src/generated/chats/drafts_event.dart'
     as _if3ozpup;
 import 'package:ruddr_server/src/generated/chats/model/chat_history.dart'
@@ -2938,6 +2939,7 @@ class _ChatEndpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iu6obcrp.DraftWrite? write,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -2958,6 +2960,7 @@ class _ChatEndpoint {
             'extra': extra,
             'typedAgo': typedAgo,
             'typedOver': typedOver,
+            'write': write,
           }),
           serializationManager: _serializationManager,
         );
@@ -3636,6 +3639,7 @@ class _DraftsEndpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iu6obcrp.DraftWrite? write,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3658,6 +3662,7 @@ class _DraftsEndpoint {
             'extra': extra,
             'typedAgo': typedAgo,
             'typedOver': typedOver,
+            'write': write,
           }),
           serializationManager: _serializationManager,
         );
@@ -6219,6 +6224,7 @@ class _IssuesEndpoint {
     bool? draft,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6243,6 +6249,7 @@ class _IssuesEndpoint {
             'draft': draft,
             'sendId': sendId,
             'box': box,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );
@@ -6344,6 +6351,7 @@ class _IssuesEndpoint {
     bool? draft,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6368,6 +6376,7 @@ class _IssuesEndpoint {
             'draft': draft,
             'sendId': sendId,
             'box': box,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );
@@ -6395,6 +6404,7 @@ class _IssuesEndpoint {
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6417,6 +6427,7 @@ class _IssuesEndpoint {
             'sendId': sendId,
             'box': box,
             'keepsDraft': keepsDraft,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );
@@ -6484,6 +6495,7 @@ class _IssuesEndpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    _iu6obcrp.DraftWrite? write,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6507,6 +6519,7 @@ class _IssuesEndpoint {
             'extra': extra,
             'typedAgo': typedAgo,
             'typedOver': typedOver,
+            'write': write,
           }),
           serializationManager: _serializationManager,
         );
@@ -8405,6 +8418,7 @@ class _PagesEndpoint {
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8430,6 +8444,7 @@ class _PagesEndpoint {
             'sendId': sendId,
             'box': box,
             'keepsDraft': keepsDraft,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );
@@ -9138,6 +9153,7 @@ class _NotesEndpoint {
     _i7b1k3mo.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    _iu6obcrp.DraftWrite? write,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9157,6 +9173,7 @@ class _NotesEndpoint {
             'box': box,
             'typedAgo': typedAgo,
             'typedOver': typedOver,
+            'write': write,
           }),
           serializationManager: _serializationManager,
         );
@@ -9183,6 +9200,7 @@ class _NotesEndpoint {
     _i7b1k3mo.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    _iu6obcrp.DraftWrite? write,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9204,6 +9222,7 @@ class _NotesEndpoint {
             'box': box,
             'typedAgo': typedAgo,
             'typedOver': typedOver,
+            'write': write,
           }),
           serializationManager: _serializationManager,
         );

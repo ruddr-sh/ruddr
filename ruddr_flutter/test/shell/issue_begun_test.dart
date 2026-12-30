@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueBox;
 import 'package:ruddr_flutter/src/shell/kept_sends.dart' show keptAfter;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 
@@ -16,6 +19,7 @@ import '../support/motion.dart';
 import '../support/phone_issues.dart'
     show boxSheet, openBox, openLocalDatabaseOnPhone;
 import '../support/pull_asks.dart' show HarborAsk;
+import '../support/pull_requests.dart' show inIssue;
 import '../support/semantics.dart' show readsSemantics;
 
 // What you begin in an issue's box with no connection (A622; chat.md, *Your
@@ -270,6 +274,133 @@ void main() {
     });
 
     testWidgets(
+      'when you send "Why May?" from its box as a note, and "It moves to June.", written there on your phone as it goes, reaches the server before it, '
+      "then the server has the note, and its box holds your phone's words (the coordinator on A622, round 2).",
+      (tester) async {
+        await openLocalDatabase(
+          tester,
+          backend,
+          overrides: cutOffStart(backend, sends: sends),
+        );
+        await turnBoxTo(tester, BoxSwitch.noteLabel);
+        await writeInBox(tester, 'Why May?');
+        await untilWritten(tester);
+        final arrives = Completer<void>();
+        backend.notedAfter = arrives.future;
+        await sendNoteInBox(tester, 'Why May?');
+
+        await backend.setIssueDraft(
+          MadeUp.harbor.id,
+          number,
+          'It moves to June.',
+        );
+        arrives.complete();
+        await untilWritten(tester);
+
+        expect(
+          (
+            notes: [
+              for (final note in threadOf(backend)) note.words,
+            ].join(', '),
+            box: boxShows(tester),
+          ),
+          (
+            notes: 'Why May?',
+            box: (on: ReviewBox.comment, words: 'It moves to June.'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you send "Why May?" from its box as a note before the answer to its save comes, and "It moves to June." is written there on your phone before that answer, '
+      "then the server has the note, and its box holds your phone's words (the coordinator on S832, round 1).",
+      (tester) async {
+        await openLocalDatabase(
+          tester,
+          backend,
+          overrides: cutOffStart(backend, sends: sends),
+        );
+        await turnBoxTo(tester, BoxSwitch.noteLabel);
+        final answers = Completer<void>();
+        backend.issueDraftsWait.add(answers.future);
+        await writeInBox(tester, 'Why May?');
+        await tester.pump(draftPause);
+        await deliver(tester);
+        final saved = backend.issueDraftsWritten.lastOrNull?.$3;
+        await tester.tap(inIssue(find.text(IssueBox.sendNoteLabel)));
+        await settle(tester);
+
+        await backend.setIssueDraft(
+          MadeUp.harbor.id,
+          number,
+          'It moves to June.',
+        );
+        await deliver(tester);
+        final sentBefore = threadOf(backend).length;
+        answers.complete();
+        await untilWritten(tester);
+
+        expect(
+          (
+            saved: saved,
+            sentBefore: sentBefore,
+            notes: [
+              for (final note in threadOf(backend)) note.words,
+            ].join(', '),
+            box: boxShows(tester),
+          ),
+          (
+            saved: 'Why May?',
+            sentBefore: 0,
+            notes: 'Why May?',
+            box: (on: ReviewBox.comment, words: 'It moves to June.'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when "It moves to June." is written in its box on your phone as you type "Why May?" there, and you send that as a note before it\'s saved, '
+      "then the server has the note, and its box holds your phone's words (the coordinator on S832, round 1).",
+      (tester) async {
+        await openLocalDatabase(
+          tester,
+          backend,
+          overrides: cutOffStart(backend, sends: sends),
+        );
+        await turnBoxTo(tester, BoxSwitch.noteLabel);
+        await writeInBox(tester, 'Why May?');
+        await backend.setIssueDraft(
+          MadeUp.harbor.id,
+          number,
+          'It moves to June.',
+        );
+        await deliver(tester);
+        final here = boxShows(tester).words;
+
+        await tester.tap(inIssue(find.text(IssueBox.sendNoteLabel)));
+        await settle(tester);
+        await untilWritten(tester);
+
+        expect(
+          (
+            here: here,
+            notes: [
+              for (final note in threadOf(backend)) note.words,
+            ].join(', '),
+            box: boxShows(tester),
+          ),
+          (
+            here: 'Why May?',
+            notes: 'Why May?',
+            box: (on: ReviewBox.comment, words: 'It moves to June.'),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
       'when your note "Why May?" waits for the connection, your phone writes "And June?" in its box meanwhile, and the connection comes back, '
       'then the server has the note, and the box holds "And June?" still.',
       (tester) async {
@@ -485,7 +616,7 @@ void main() {
             MadeUp.harbor.id,
             number,
             'It moves to June.',
-            typed: (ago: const Duration(minutes: 1), over: 1),
+            typed: (ago: const Duration(minutes: 1), over: 1, write: null),
           );
           await opensOnTheList(tester);
           await openLocalDatabase(

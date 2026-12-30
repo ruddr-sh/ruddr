@@ -14,6 +14,7 @@ import 'plan.dart'
 import 'rail_choices.dart';
 import 'search_engine.dart';
 import 'window_place.dart' show KeptWhole;
+import 'write_count.dart';
 
 /// What this device keeps that the app's providers start from, read as a
 /// root of the app starts: each chat's live pages (live.md; L105), the
@@ -23,8 +24,9 @@ import 'window_place.dart' show KeptWhole;
 /// bar (other-agents.md, *Usage, read alike*), and what the build brought
 /// that the device hadn't shown ([changes]; design page 13); what you sent
 /// that waited for the server ([sends]; A515); what it says of its
-/// notifications being off ([notificationsOff]; A599); and, on a
-/// computer, where the window keeps its view ([handedView]; A490), which
+/// notifications being off ([notificationsOff]; A599); its count of what it
+/// writes in your boxes ([counts]; S832), the launch's one over all its roots;
+/// and, on a computer, where the window keeps its view ([handedView]; A490), which
 /// `main` reads itself, with what a Reopen passed. Each file is
 /// null where the device has no folder for it. The desktop reads them once,
 /// as it starts; the phone again as each of its roots starts, so that one
@@ -51,6 +53,7 @@ final class KeptAtStart {
     this.sends,
     this.dialogFolders,
     this.notificationsOff,
+    this.counts,
     this.changes,
   });
 
@@ -70,6 +73,11 @@ final class KeptAtStart {
 
   /// What this device says of its notifications being off (A599).
   final OffKeptFile? notificationsOff;
+
+  /// This device's count of its writes of your boxes, as each launch goes on
+  /// from the last's; the launch's alone where the device keeps none.
+  final WriteCountFile? counts;
+  Future<WriteCount>? _count;
 
   /// What a root that keeps nothing takes, the demo's (A382's map, §4;
   /// A391): no file to write to, each said so, so that one the device's
@@ -130,6 +138,12 @@ final class KeptAtStart {
     final hidden = await now(barWindows);
     final unsent = await now(sends);
     final off = await now(notificationsOff);
+    final count = await (_count ??= switch (counts) {
+      final file? => file.read().then(
+        (kept) => WriteCount.after(kept, file.write),
+      ),
+      null => Future.value(WriteCount.alone()),
+    });
     final known = await (_known ??=
         changes?.call() ?? Future.value(KnownChanges.none));
     final held = _held ??= ValueNotifier(known.started());
@@ -161,6 +175,7 @@ final class KeptAtStart {
       barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
       keptSendsAtStartProvider.overrideWithValue(unsent ?? KeptSends.none),
       offKeptAtStartProvider.overrideWithValue(off ?? const OffKept()),
+      writeCountProvider.overrideWithValue(count),
     ];
   }
 }

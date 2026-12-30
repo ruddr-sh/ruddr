@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_write.dart' as _itibyyxg;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
 /// title and some text. Its id is a UUID the app made, never used again:
@@ -39,6 +40,8 @@ abstract class Note
     this.byChatId,
     this.byBlock,
     this.byUnit,
+    this.titleWrite,
+    this.wordsWrite,
   });
 
   factory Note({
@@ -60,6 +63,8 @@ abstract class Note
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) = _NoteImpl;
 
   factory Note.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -102,6 +107,16 @@ abstract class Note
       byChatId: jsonSerialization['byChatId'] as int?,
       byBlock: jsonSerialization['byBlock'] as String?,
       byUnit: jsonSerialization['byUnit'] as String?,
+      titleWrite: jsonSerialization['titleWrite'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['titleWrite'],
+            ),
+      wordsWrite: jsonSerialization['wordsWrite'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['wordsWrite'],
+            ),
     );
   }
 
@@ -166,6 +181,12 @@ abstract class Note
   /// is a letter and digits; null for none.
   String? byUnit;
 
+  /// Which write of which device's its title and its words are
+  /// ([ChatDraft.write]). Last, as a migration adds its columns.
+  _itibyyxg.DraftWrite? titleWrite;
+
+  _itibyyxg.DraftWrite? wordsWrite;
+
   /// Returns a shallow copy of this [Note]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -189,6 +210,8 @@ abstract class Note
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNote$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNote$titleWrite(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -212,6 +235,8 @@ abstract class Note
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
       if (byUnit != null) 'byUnit': byUnit,
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJson(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJson(),
     };
   }
 
@@ -238,6 +263,8 @@ abstract class Note
       if (byChatId != null) 'byChatId': byChatId,
       if (byBlock != null) 'byBlock': byBlock,
       if (byUnit != null) 'byUnit': byUnit,
+      if (titleWrite != null) 'titleWrite': titleWrite?.toJsonForProtocol(),
+      if (wordsWrite != null) 'wordsWrite': wordsWrite?.toJsonForProtocol(),
     };
   }
 
@@ -248,6 +275,11 @@ abstract class Note
 }
 
 class _Undefined {}
+
+class _UndefinedNote$titleWrite extends _isc.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedNote$titleWrite();
+}
 
 class _NoteImpl extends Note {
   _NoteImpl({
@@ -269,6 +301,8 @@ class _NoteImpl extends Note {
     int? byChatId,
     String? byBlock,
     String? byUnit,
+    _itibyyxg.DraftWrite? titleWrite,
+    _itibyyxg.DraftWrite? wordsWrite,
   }) : super._(
          id: id,
          uuid: uuid,
@@ -288,6 +322,8 @@ class _NoteImpl extends Note {
          byChatId: byChatId,
          byBlock: byBlock,
          byUnit: byUnit,
+         titleWrite: titleWrite,
+         wordsWrite: wordsWrite,
        );
 
   /// Returns a shallow copy of this [Note]
@@ -314,6 +350,8 @@ class _NoteImpl extends Note {
     Object? byChatId = _Undefined,
     Object? byBlock = _Undefined,
     Object? byUnit = _Undefined,
+    _itibyyxg.DraftWrite? titleWrite = const _UndefinedNote$titleWrite(),
+    _itibyyxg.DraftWrite? wordsWrite = const _UndefinedNote$titleWrite(),
   }) {
     return Note(
       id: id is int? ? id : this.id,
@@ -342,6 +380,12 @@ class _NoteImpl extends Note {
       byChatId: byChatId is int? ? byChatId : this.byChatId,
       byBlock: byBlock is String? ? byBlock : this.byBlock,
       byUnit: byUnit is String? ? byUnit : this.byUnit,
+      titleWrite: titleWrite is _isc.UndefinedSentinel
+          ? this.titleWrite?.copyWith()
+          : titleWrite,
+      wordsWrite: wordsWrite is _isc.UndefinedSentinel
+          ? this.wordsWrite?.copyWith()
+          : wordsWrite,
     );
   }
 }

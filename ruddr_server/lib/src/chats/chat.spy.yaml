@@ -216,3 +216,6 @@ fields:
   draftImages: List<DraftImage>?, scope=serverOnly
   draftChips: List<MessageChip>?, scope=serverOnly
   draftExtra: String?, scope=serverOnly
+  ### Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  ### migration adds its column.
+  draftWrite: DraftWrite?, scope=serverOnly
