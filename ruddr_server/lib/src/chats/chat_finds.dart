@@ -95,7 +95,16 @@ final class ChatFinds {
   /// [app] asks for it: its search before ends, with no last word.
   ///
   /// Throws [AgentException] `notFound` for a chat the server doesn't have.
-  Stream<ChatFound> find(int chatId, String typed, {int? app}) {
+  ///
+  /// With [subagent], the id of a subagent of that chat's, it looks through that
+  /// one's run alone (S976), which holds none of the chat's cards; `notFound`
+  /// too for one whose transcript is gone.
+  Stream<ChatFound> find(
+    int chatId,
+    String typed, {
+    int? app,
+    String? subagent,
+  }) {
     late final _Search search;
     final told = StreamController<ChatFound>(
       onListen: () => unawaited(search.begin()),
@@ -106,6 +115,7 @@ final class ChatFinds {
       chatId,
       typed,
       told,
+      subagent: subagent,
       over: () {
         if (identical(_searches[app], search)) _searches.remove(app);
       },
@@ -185,8 +195,9 @@ final class ChatFinds {
 
   /// [said], found in chat [chatId], as its pages have it: the line of the
   /// side thread it was said in, with its words; else itself, a mail's with
-  /// the agent it came from or went to.
-  ChatFoundItem _itemOf(int chatId, SaidFound said) {
+  /// the agent it came from or went to. In a run of its subagent's, [ofRun],
+  /// what that one was asked is from the chat's agent (S976).
+  ChatFoundItem _itemOf(int chatId, SaidFound said, {bool ofRun = false}) {
     if (_threadOf(chatId, said) case final line?) {
       return _item(
         line.id,
@@ -202,7 +213,7 @@ final class ChatFinds {
     }
     final ChatItem(:fromName, :toName, :fromTerminal, :fromChatId, :toChatId) =
         transcripts.mailDrawn(chatId, mail).item;
-    final other = switch (fromChatId ?? toChatId) {
+    final other = switch (fromChatId ?? toChatId ?? (ofRun ? chatId : null)) {
       final id? => transcripts.chatOf(id),
       null => null,
     };
@@ -286,6 +297,7 @@ final class ChatFinds {
     required int most,
     required void Function(SaidTold told) told,
     required void Function(String error) failed,
+    bool ofSubagent = false,
   }) => scan(
     FindAsk(
       words: typed,
@@ -298,6 +310,7 @@ final class ChatFinds {
       images: images,
       most: most,
       pace: pace,
+      ofSubagent: ofSubagent,
     ),
     told: told,
     failed: failed,
@@ -365,11 +378,15 @@ final class _Search {
     String typed,
     this._told, {
     required this.over,
+    this.subagent,
   }) : _typed = typed,
        _words = FindWords.of(typed);
 
   final ChatFinds _finds;
   final int chatId;
+
+  /// The subagent of the chat's whose run it looks through; null for the chat.
+  final String? subagent;
   final String _typed;
   final FindWords _words;
   final StreamController<ChatFound> _told;
@@ -400,6 +417,20 @@ final class _Search {
         );
       }
       if (_words.isEmpty) return _tell(const [], done: true);
+      if (subagent case final id?) {
+        final file = switch (await transcripts.subagentOf(chatId, id)) {
+          final run? => await transcripts.subagentFile(run),
+          null => null,
+        };
+        if (_ended) return;
+        if (file == null) {
+          throw AgentException(
+            kind: AgentErrorKind.notFound,
+            message: 'no subagent $id in chat $chatId',
+          );
+        }
+        return _readBack((files: [file], own: const []), const {});
+      }
       final kept = _finds.kept;
       final before = kept?.stateOf(chatId);
       final (:holds, :recorded) = await _finds._allOf(chatId);
@@ -428,6 +459,7 @@ final class _Search {
       most: ChatFinds.most,
       told: _take,
       failed: _failed,
+      ofSubagent: subagent != null,
     ),
   );
 
@@ -520,7 +552,7 @@ final class _Search {
 
     for (final found in said.found) {
       cards((at) => at.isAfter(found.at));
-      final item = _finds._itemOf(chatId, found);
+      final item = _finds._itemOf(chatId, found, ofRun: subagent != null);
       if (item.kind == ChatFoundKind.thread) {
         _takeThread(item);
       } else {

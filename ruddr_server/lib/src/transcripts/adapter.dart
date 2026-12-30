@@ -80,7 +80,9 @@ Skipped passedOver(
 /// text whole when [wholeToolText], as a chat's links read every address a
 /// command printed (S103), where the pages show its first [toolTextLimit]
 /// bytes; [home] and [logins], its agent's own, where the server knows them
-/// ([AgentProgram.adapter]; TranscriptService.agentAdapter); [unread] hears the
+/// ([AgentProgram.adapter]; TranscriptService.agentAdapter); one of a subagent's
+/// own transcript with [ofSubagent] (S976), whose lines before the ordinal
+/// [ownFrom] are a copy of its agent's; [unread] hears the
 /// names its lines hold that it doesn't know (S848), from the one that reads
 /// each line as it comes. Each agent's program gives its own (S180); a kind the
 /// server doesn't know reads nothing.
@@ -90,12 +92,16 @@ TranscriptAdapter adapterFor(
   String? home,
   String? logins,
   OnUnread? unread,
+  bool ofSubagent = false,
+  int? ownFrom,
 }) =>
     programOf(kind)?.adapter(
       wholeToolText: wholeToolText,
       home: home,
       logins: logins,
       unread: unread,
+      ofSubagent: ofSubagent,
+      ownFrom: ownFrom,
     ) ??
     const _NoAdapter();
 
@@ -298,6 +304,8 @@ ChatItem chatItem({
   String? result,
   String? stateBlock,
   bool? ruddrResume,
+  CallRun? ran,
+  bool? encrypted,
 }) => ChatItem(
   id: id,
   kind: kind,
@@ -325,6 +333,8 @@ ChatItem chatItem({
   result: result,
   stateBlock: stateBlock,
   ruddrResume: ruddrResume,
+  ran: ran,
+  encrypted: encrypted,
   at: at,
   fromTranscript: true,
 );

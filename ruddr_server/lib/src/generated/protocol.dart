@@ -150,6 +150,7 @@ import 'changes/server_changes.dart' as _i8u3euam;
 import 'chats/background_run.dart' as _io54afi8;
 import 'chats/background_run_kind.dart' as _i8ztw3dw;
 import 'chats/box_draft.dart' as _ij2ub1xr;
+import 'chats/call_run.dart' as _i7rtsbcx;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
@@ -168,6 +169,7 @@ import 'chats/chat_step.dart' as _iwcvrgwu;
 import 'chats/chat_step_kind.dart' as _ituiopa6;
 import 'chats/chat_unit.dart' as _iw0jtppu;
 import 'chats/chats_found.dart' as _ifxh7pdw;
+import 'chats/command_printed.dart' as _ibibs95h;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/draft_image.dart' as _i6ydh8df;
 import 'chats/draft_place.dart' as _iab5fkgq;
@@ -203,7 +205,14 @@ import 'chats/pause_all_told.dart' as _i3ex02kt;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/picture_up.dart' as _ig0cowym;
 import 'chats/place_draft.dart' as _imlcyme6;
+import 'chats/run_end.dart' as _ip2hzpxc;
+import 'chats/run_ending.dart' as _is067kxn;
+import 'chats/run_record.dart' as _ix11dsu8;
 import 'chats/staged_message.dart' as _iqgrgmcy;
+import 'chats/subagent_at.dart' as _i33tzfai;
+import 'chats/subagent_event.dart' as _ilj8u1ii;
+import 'chats/subagent_run.dart' as _ivdw3prz;
+import 'chats/subagents_now.dart' as _i9qy1uxo;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'chats/transcript_mark.dart' as _ihldb9t7;
 import 'decisions/answered_thread.dart' as _i2wdaqwy;
@@ -553,6 +562,7 @@ import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
 import 'transcripts/scanned_call.dart' as _izp3iumo;
 import 'transcripts/scanned_command.dart' as _imas31zy;
+import 'transcripts/scanned_run.dart' as _iccn6c22;
 import 'transcripts/scanned_script.dart' as _ix3g5ccn;
 import 'transcripts/scanned_skill.dart' as _iv1p218m;
 import 'transcripts/scanned_wake.dart' as _i47bjhfp;
@@ -665,6 +675,7 @@ export 'changes/server_changes.dart';
 export 'chats/background_run.dart';
 export 'chats/background_run_kind.dart';
 export 'chats/box_draft.dart';
+export 'chats/call_run.dart';
 export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
@@ -683,6 +694,7 @@ export 'chats/chat_step.dart';
 export 'chats/chat_step_kind.dart';
 export 'chats/chat_unit.dart';
 export 'chats/chats_found.dart';
+export 'chats/command_printed.dart';
 export 'chats/compaction.dart';
 export 'chats/draft_image.dart';
 export 'chats/draft_place.dart';
@@ -718,7 +730,14 @@ export 'chats/pause_all_told.dart';
 export 'chats/pick_phase.dart';
 export 'chats/picture_up.dart';
 export 'chats/place_draft.dart';
+export 'chats/run_end.dart';
+export 'chats/run_ending.dart';
+export 'chats/run_record.dart';
 export 'chats/staged_message.dart';
+export 'chats/subagent_at.dart';
+export 'chats/subagent_event.dart';
+export 'chats/subagent_run.dart';
+export 'chats/subagents_now.dart';
 export 'chats/taken_role.dart';
 export 'chats/transcript_mark.dart';
 export 'decisions/answered_thread.dart';
@@ -1066,6 +1085,7 @@ export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
 export 'transcripts/scanned_call.dart';
 export 'transcripts/scanned_command.dart';
+export 'transcripts/scanned_run.dart';
 export 'transcripts/scanned_script.dart';
 export 'transcripts/scanned_skill.dart';
 export 'transcripts/scanned_wake.dart';
@@ -1192,6 +1212,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_io54afi8.BackgroundRun>,
           _is.getType<_i8ztw3dw.BackgroundRunKind>,
           _is.getType<_ij2ub1xr.BoxDraft>,
+          _is.getType<_i7rtsbcx.CallRun>,
           _is.getType<_i9taiusw.Chat>,
           _is.getType<_iuegxogr.ChatDraft>,
           _is.getType<_ixhji1eo.ChatEvent>,
@@ -1210,6 +1231,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ituiopa6.ChatStepKind>,
           _is.getType<_iw0jtppu.ChatUnit>,
           _is.getType<_ifxh7pdw.ChatsFound>,
+          _is.getType<_ibibs95h.CommandPrinted>,
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_i6ydh8df.DraftImage>,
           _is.getType<_iab5fkgq.DraftPlace>,
@@ -1245,7 +1267,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i1pnxl6t.PickPhase>,
           _is.getType<_ig0cowym.PictureUp>,
           _is.getType<_imlcyme6.PlaceDraft>,
+          _is.getType<_ip2hzpxc.RunEnd>,
+          _is.getType<_is067kxn.RunEnding>,
+          _is.getType<_ix11dsu8.RunRecord>,
           _is.getType<_iqgrgmcy.StagedMessage>,
+          _is.getType<_i33tzfai.SubagentAt>,
+          _is.getType<_ilj8u1ii.SubagentEvent>,
+          _is.getType<_ivdw3prz.SubagentRun>,
+          _is.getType<_i9qy1uxo.SubagentsNow>,
           _is.getType<_igyhimbz.TakenRole>,
           _is.getType<_ihldb9t7.TranscriptMark>,
           _is.getType<_i2wdaqwy.AnsweredThread>,
@@ -1594,6 +1623,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i39r3be9.MapStretch>,
           _is.getType<_izp3iumo.ScannedCall>,
           _is.getType<_imas31zy.ScannedCommand>,
+          _is.getType<_iccn6c22.ScannedRun>,
           _is.getType<_ix3g5ccn.ScannedScript>,
           _is.getType<_iv1p218m.ScannedSkill>,
           _is.getType<_i47bjhfp.ScannedWake>,
@@ -1706,6 +1736,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_io54afi8.BackgroundRun?>,
           _is.getType<_i8ztw3dw.BackgroundRunKind?>,
           _is.getType<_ij2ub1xr.BoxDraft?>,
+          _is.getType<_i7rtsbcx.CallRun?>,
           _is.getType<_i9taiusw.Chat?>,
           _is.getType<_iuegxogr.ChatDraft?>,
           _is.getType<_ixhji1eo.ChatEvent?>,
@@ -1724,6 +1755,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ituiopa6.ChatStepKind?>,
           _is.getType<_iw0jtppu.ChatUnit?>,
           _is.getType<_ifxh7pdw.ChatsFound?>,
+          _is.getType<_ibibs95h.CommandPrinted?>,
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_i6ydh8df.DraftImage?>,
           _is.getType<_iab5fkgq.DraftPlace?>,
@@ -1759,7 +1791,14 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i1pnxl6t.PickPhase?>,
           _is.getType<_ig0cowym.PictureUp?>,
           _is.getType<_imlcyme6.PlaceDraft?>,
+          _is.getType<_ip2hzpxc.RunEnd?>,
+          _is.getType<_is067kxn.RunEnding?>,
+          _is.getType<_ix11dsu8.RunRecord?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
+          _is.getType<_i33tzfai.SubagentAt?>,
+          _is.getType<_ilj8u1ii.SubagentEvent?>,
+          _is.getType<_ivdw3prz.SubagentRun?>,
+          _is.getType<_i9qy1uxo.SubagentsNow?>,
           _is.getType<_igyhimbz.TakenRole?>,
           _is.getType<_ihldb9t7.TranscriptMark?>,
           _is.getType<_i2wdaqwy.AnsweredThread?>,
@@ -2108,6 +2147,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i39r3be9.MapStretch?>,
           _is.getType<_izp3iumo.ScannedCall?>,
           _is.getType<_imas31zy.ScannedCommand?>,
+          _is.getType<_iccn6c22.ScannedRun?>,
           _is.getType<_ix3g5ccn.ScannedScript?>,
           _is.getType<_iv1p218m.ScannedSkill?>,
           _is.getType<_i47bjhfp.ScannedWake?>,
@@ -2202,6 +2242,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i87ijajv.StateUnit>>,
           _is.getType<List<_i3mw7z9o.StateLand>>,
           _is.getType<List<_i3mw7z9o.StateLand>?>,
+          _is.getType<List<_i33tzfai.SubagentAt>>,
           _is.getType<List<_iwvx0u37.TitledOption>>,
           _is.getType<List<_iwvx0u37.TitledOption>?>,
           _is.getType<List<_ismbzuvx.Decision>>,
@@ -2339,6 +2380,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<Map<String, int>?>,
           _is.getType<Map<String, _izp3iumo.ScannedCall>>,
           _is.getType<Map<String, _izp3iumo.ScannedCall>?>,
+          _is.getType<List<_iccn6c22.ScannedRun>>,
+          _is.getType<List<_iccn6c22.ScannedRun>?>,
           _is.getType<List<_imflvbqj.LandPart>>,
           _is.getType<List<_imflvbqj.LandPart>?>,
           _is.getType<List<_igor8ojn.LandEntry>>,
@@ -2485,6 +2528,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'BackgroundRun',
           'BackgroundRunKind',
           'BoxDraft',
+          'CallRun',
           'Chat',
           'ChatDraft',
           'ChatEvent',
@@ -2503,6 +2547,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatStepKind',
           'ChatUnit',
           'ChatsFound',
+          'CommandPrinted',
           'Compaction',
           'DraftImage',
           'DraftPlace',
@@ -2538,7 +2583,14 @@ class Protocol extends _is.DatabaseSerializationManager
           'PickPhase',
           'PictureUp',
           'PlaceDraft',
+          'RunEnd',
+          'RunEnding',
+          'RunRecord',
           'StagedMessage',
+          'SubagentAt',
+          'SubagentEvent',
+          'SubagentRun',
+          'SubagentsNow',
           'TakenRole',
           'TranscriptMark',
           'AnsweredThread',
@@ -2887,6 +2939,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'MapStretch',
           'ScannedCall',
           'ScannedCommand',
+          'ScannedRun',
           'ScannedScript',
           'ScannedSkill',
           'ScannedWake',
@@ -10382,6 +10435,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'Map<String,String>?',
         ),
         _isp.ColumnDefinition(
+          name: 'ran',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:ScannedRun>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'at',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
@@ -11736,6 +11795,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ij2ub1xr.BoxDraft) {
       return _ij2ub1xr.BoxDraft.fromJson(data) as T;
     }
+    if (t == _i7rtsbcx.CallRun) {
+      return _i7rtsbcx.CallRun.fromJson(data) as T;
+    }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
     }
@@ -11789,6 +11851,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ifxh7pdw.ChatsFound) {
       return _ifxh7pdw.ChatsFound.fromJson(data) as T;
+    }
+    if (t == _ibibs95h.CommandPrinted) {
+      return _ibibs95h.CommandPrinted.fromJson(data) as T;
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
@@ -11895,8 +11960,29 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _imlcyme6.PlaceDraft) {
       return _imlcyme6.PlaceDraft.fromJson(data) as T;
     }
+    if (t == _ip2hzpxc.RunEnd) {
+      return _ip2hzpxc.RunEnd.fromJson(data) as T;
+    }
+    if (t == _is067kxn.RunEnding) {
+      return _is067kxn.RunEnding.fromJson(data) as T;
+    }
+    if (t == _ix11dsu8.RunRecord) {
+      return _ix11dsu8.RunRecord.fromJson(data) as T;
+    }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
+    }
+    if (t == _i33tzfai.SubagentAt) {
+      return _i33tzfai.SubagentAt.fromJson(data) as T;
+    }
+    if (t == _ilj8u1ii.SubagentEvent) {
+      return _ilj8u1ii.SubagentEvent.fromJson(data) as T;
+    }
+    if (t == _ivdw3prz.SubagentRun) {
+      return _ivdw3prz.SubagentRun.fromJson(data) as T;
+    }
+    if (t == _i9qy1uxo.SubagentsNow) {
+      return _i9qy1uxo.SubagentsNow.fromJson(data) as T;
     }
     if (t == _igyhimbz.TakenRole) {
       return _igyhimbz.TakenRole.fromJson(data) as T;
@@ -12942,6 +13028,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _imas31zy.ScannedCommand) {
       return _imas31zy.ScannedCommand.fromJson(data) as T;
     }
+    if (t == _iccn6c22.ScannedRun) {
+      return _iccn6c22.ScannedRun.fromJson(data) as T;
+    }
     if (t == _ix3g5ccn.ScannedScript) {
       return _ix3g5ccn.ScannedScript.fromJson(data) as T;
     }
@@ -13312,6 +13401,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ij2ub1xr.BoxDraft?>()) {
       return (data != null ? _ij2ub1xr.BoxDraft.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i7rtsbcx.CallRun?>()) {
+      return (data != null ? _i7rtsbcx.CallRun.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i9taiusw.Chat?>()) {
       return (data != null ? _i9taiusw.Chat.fromJson(data) : null) as T;
     }
@@ -13371,6 +13463,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ifxh7pdw.ChatsFound?>()) {
       return (data != null ? _ifxh7pdw.ChatsFound.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ibibs95h.CommandPrinted?>()) {
+      return (data != null ? _ibibs95h.CommandPrinted.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
@@ -13487,9 +13583,31 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_imlcyme6.PlaceDraft?>()) {
       return (data != null ? _imlcyme6.PlaceDraft.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ip2hzpxc.RunEnd?>()) {
+      return (data != null ? _ip2hzpxc.RunEnd.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_is067kxn.RunEnding?>()) {
+      return (data != null ? _is067kxn.RunEnding.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ix11dsu8.RunRecord?>()) {
+      return (data != null ? _ix11dsu8.RunRecord.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i33tzfai.SubagentAt?>()) {
+      return (data != null ? _i33tzfai.SubagentAt.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ilj8u1ii.SubagentEvent?>()) {
+      return (data != null ? _ilj8u1ii.SubagentEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ivdw3prz.SubagentRun?>()) {
+      return (data != null ? _ivdw3prz.SubagentRun.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i9qy1uxo.SubagentsNow?>()) {
+      return (data != null ? _i9qy1uxo.SubagentsNow.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_igyhimbz.TakenRole?>()) {
       return (data != null ? _igyhimbz.TakenRole.fromJson(data) : null) as T;
@@ -14737,6 +14855,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _imas31zy.ScannedCommand.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iccn6c22.ScannedRun?>()) {
+      return (data != null ? _iccn6c22.ScannedRun.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_ix3g5ccn.ScannedScript?>()) {
       return (data != null ? _ix3g5ccn.ScannedScript.fromJson(data) : null)
           as T;
@@ -15279,6 +15400,12 @@ class Protocol extends _is.DatabaseSerializationManager
                     .map((e) => deserialize<_i3mw7z9o.StateLand>(e))
                     .toList()
               : null)
+          as T;
+    }
+    if (t == List<_i33tzfai.SubagentAt>) {
+      return (data as List)
+              .map((e) => deserialize<_i33tzfai.SubagentAt>(e))
+              .toList()
           as T;
     }
     if (t == List<_iwvx0u37.TitledOption>) {
@@ -16218,6 +16345,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_iccn6c22.ScannedRun>) {
+      return (data as List)
+              .map((e) => deserialize<_iccn6c22.ScannedRun>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iccn6c22.ScannedRun>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iccn6c22.ScannedRun>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_imflvbqj.LandPart>) {
       return (data as List)
               .map((e) => deserialize<_imflvbqj.LandPart>(e))
@@ -16634,6 +16775,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _io54afi8.BackgroundRun => 'BackgroundRun',
       _i8ztw3dw.BackgroundRunKind => 'BackgroundRunKind',
       _ij2ub1xr.BoxDraft => 'BoxDraft',
+      _i7rtsbcx.CallRun => 'CallRun',
       _i9taiusw.Chat => 'Chat',
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
@@ -16652,6 +16794,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ituiopa6.ChatStepKind => 'ChatStepKind',
       _iw0jtppu.ChatUnit => 'ChatUnit',
       _ifxh7pdw.ChatsFound => 'ChatsFound',
+      _ibibs95h.CommandPrinted => 'CommandPrinted',
       _iyntk669.Compaction => 'Compaction',
       _i6ydh8df.DraftImage => 'DraftImage',
       _iab5fkgq.DraftPlace => 'DraftPlace',
@@ -16687,7 +16830,14 @@ class Protocol extends _is.DatabaseSerializationManager
       _i1pnxl6t.PickPhase => 'PickPhase',
       _ig0cowym.PictureUp => 'PictureUp',
       _imlcyme6.PlaceDraft => 'PlaceDraft',
+      _ip2hzpxc.RunEnd => 'RunEnd',
+      _is067kxn.RunEnding => 'RunEnding',
+      _ix11dsu8.RunRecord => 'RunRecord',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
+      _i33tzfai.SubagentAt => 'SubagentAt',
+      _ilj8u1ii.SubagentEvent => 'SubagentEvent',
+      _ivdw3prz.SubagentRun => 'SubagentRun',
+      _i9qy1uxo.SubagentsNow => 'SubagentsNow',
       _igyhimbz.TakenRole => 'TakenRole',
       _ihldb9t7.TranscriptMark => 'TranscriptMark',
       _i2wdaqwy.AnsweredThread => 'AnsweredThread',
@@ -17036,6 +17186,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i39r3be9.MapStretch => 'MapStretch',
       _izp3iumo.ScannedCall => 'ScannedCall',
       _imas31zy.ScannedCommand => 'ScannedCommand',
+      _iccn6c22.ScannedRun => 'ScannedRun',
       _ix3g5ccn.ScannedScript => 'ScannedScript',
       _iv1p218m.ScannedSkill => 'ScannedSkill',
       _i47bjhfp.ScannedWake => 'ScannedWake',
@@ -17255,6 +17406,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'BackgroundRunKind';
       case _ij2ub1xr.BoxDraft():
         return 'BoxDraft';
+      case _i7rtsbcx.CallRun():
+        return 'CallRun';
       case _i9taiusw.Chat():
         return 'Chat';
       case _iuegxogr.ChatDraft():
@@ -17291,6 +17444,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatUnit';
       case _ifxh7pdw.ChatsFound():
         return 'ChatsFound';
+      case _ibibs95h.CommandPrinted():
+        return 'CommandPrinted';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _i6ydh8df.DraftImage():
@@ -17361,8 +17516,22 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PictureUp';
       case _imlcyme6.PlaceDraft():
         return 'PlaceDraft';
+      case _ip2hzpxc.RunEnd():
+        return 'RunEnd';
+      case _is067kxn.RunEnding():
+        return 'RunEnding';
+      case _ix11dsu8.RunRecord():
+        return 'RunRecord';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
+      case _i33tzfai.SubagentAt():
+        return 'SubagentAt';
+      case _ilj8u1ii.SubagentEvent():
+        return 'SubagentEvent';
+      case _ivdw3prz.SubagentRun():
+        return 'SubagentRun';
+      case _i9qy1uxo.SubagentsNow():
+        return 'SubagentsNow';
       case _igyhimbz.TakenRole():
         return 'TakenRole';
       case _ihldb9t7.TranscriptMark():
@@ -18059,6 +18228,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ScannedCall';
       case _imas31zy.ScannedCommand():
         return 'ScannedCommand';
+      case _iccn6c22.ScannedRun():
+        return 'ScannedRun';
       case _ix3g5ccn.ScannedScript():
         return 'ScannedScript';
       case _iv1p218m.ScannedSkill():
@@ -18394,6 +18565,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'BoxDraft') {
       return deserialize<_ij2ub1xr.BoxDraft>(data['data']);
     }
+    if (dataClassName == 'CallRun') {
+      return deserialize<_i7rtsbcx.CallRun>(data['data']);
+    }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);
     }
@@ -18447,6 +18621,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatsFound') {
       return deserialize<_ifxh7pdw.ChatsFound>(data['data']);
+    }
+    if (dataClassName == 'CommandPrinted') {
+      return deserialize<_ibibs95h.CommandPrinted>(data['data']);
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
@@ -18553,8 +18730,29 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'PlaceDraft') {
       return deserialize<_imlcyme6.PlaceDraft>(data['data']);
     }
+    if (dataClassName == 'RunEnd') {
+      return deserialize<_ip2hzpxc.RunEnd>(data['data']);
+    }
+    if (dataClassName == 'RunEnding') {
+      return deserialize<_is067kxn.RunEnding>(data['data']);
+    }
+    if (dataClassName == 'RunRecord') {
+      return deserialize<_ix11dsu8.RunRecord>(data['data']);
+    }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);
+    }
+    if (dataClassName == 'SubagentAt') {
+      return deserialize<_i33tzfai.SubagentAt>(data['data']);
+    }
+    if (dataClassName == 'SubagentEvent') {
+      return deserialize<_ilj8u1ii.SubagentEvent>(data['data']);
+    }
+    if (dataClassName == 'SubagentRun') {
+      return deserialize<_ivdw3prz.SubagentRun>(data['data']);
+    }
+    if (dataClassName == 'SubagentsNow') {
+      return deserialize<_i9qy1uxo.SubagentsNow>(data['data']);
     }
     if (dataClassName == 'TakenRole') {
       return deserialize<_igyhimbz.TakenRole>(data['data']);
@@ -19599,6 +19797,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ScannedCommand') {
       return deserialize<_imas31zy.ScannedCommand>(data['data']);
+    }
+    if (dataClassName == 'ScannedRun') {
+      return deserialize<_iccn6c22.ScannedRun>(data['data']);
     }
     if (dataClassName == 'ScannedScript') {
       return deserialize<_ix3g5ccn.ScannedScript>(data['data']);

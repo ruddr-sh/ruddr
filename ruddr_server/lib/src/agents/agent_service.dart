@@ -82,6 +82,7 @@ import '../transcripts/goal_book.dart'
         typedGoalOf;
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/run_ledger.dart';
 import '../transcripts/packed_transcript.dart';
 import '../transcripts/said_files.dart' show SaidMark;
 import '../transcripts/sent_form.dart';
@@ -5140,6 +5141,7 @@ final class AgentService {
     if (read == null || live == null) {
       return Future.value((
         runs: const <LeftRun>[],
+        ran: const <RanRun>[],
         transcript: null,
         since: _now(),
       ));
@@ -5170,6 +5172,7 @@ final class AgentService {
             commands: const <BackgroundCommand>[],
             wakes: const <PendingWake>[],
             runs: const <LeftRun>[],
+            ran: const <RanRun>[],
             overAt: null,
           );
     } on Object catch (error) {
@@ -5207,6 +5210,7 @@ final class AgentService {
         for (final run in left.runs)
           if (run.newestAt.millisecondsSinceEpoch >= since) run,
       ],
+      ran: left.ran,
       transcript: from,
       since: DateTime.fromMillisecondsSinceEpoch(since, isUtc: true),
     );

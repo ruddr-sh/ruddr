@@ -6,7 +6,8 @@ import '../generated/protocol.dart';
 import '../one_line.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
-import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
+import '../transcripts/launch_reads.dart'
+    show CommandRecord, VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'codex_failures.dart';
@@ -70,7 +71,18 @@ final class CodexAdapter implements TranscriptAdapter {
     this.home,
     this.logins,
     this.unread,
+    this.ofSubagent = false,
+    this.ownFrom,
   });
+
+  /// Whether what it reads is a subagent's own rollout (S976;
+  /// [AgentProgram.adapter]): what it was asked is a message of its agent's.
+  final bool ofSubagent;
+
+  /// The ordinal of that rollout's first line of its own, whoever reads it: what
+  /// comes before is a copy of its agent's history, and draws nothing. Null for
+  /// one that begins with none.
+  final int? ownFrom;
 
   /// Hears the names its lines hold that it doesn't know (S848).
   final OnUnread? unread;
@@ -105,6 +117,9 @@ final class CodexAdapter implements TranscriptAdapter {
   /// The response items it leaves out, and why.
   static const _responsesLeftOut = {
     'additional_tools': "the model's context",
+    'agent_message':
+        'what an agent and its subagents write each other, told by their '
+        'activity',
     'configuration_update': "the model's context",
     'reasoning': 'its thought, drawn by its item',
   };
@@ -187,6 +202,12 @@ final class CodexAdapter implements TranscriptAdapter {
     final json = jsonObject(line);
     final payload = json?['payload'];
     if (json == null) return const Skipped();
+    if ((ownFrom, json['ordinal']) case (
+      final from?,
+      final int at,
+    ) when at < from) {
+      return const Skipped();
+    }
     if (payload is! Map) {
       return switch (json['type']) {
         'event_msg' || 'response_item' => passedOver(
@@ -260,6 +281,11 @@ final class CodexAdapter implements TranscriptAdapter {
           ),
           _ => const Skipped(),
         },
+      ('response_item', 'agent_message') when ofSubagent => _asked(
+        payload,
+        id: _idOf(json, payload),
+        at: at,
+      ),
       ('event_msg', final type) => passedOver(
         unread,
         UnreadIn.event,
@@ -275,6 +301,46 @@ final class CodexAdapter implements TranscriptAdapter {
       (final type, _) => passedOver(unread, UnreadIn.line, type, _linesLeftOut),
     };
   }
+
+  /// What [payload], in a subagent's own rollout, says its agent asked of it
+  /// (S976; S975's probe, on Codex 0.180.0): a task, which starts its turn, or a
+  /// message. Its header is plain, `Message Type: NEW_TASK`, and its words
+  /// encrypted, which its line says; in plain text they're drawn. Nothing for
+  /// what its own subagents answer.
+  static TranscriptEntry _asked(
+    Map<dynamic, dynamic> payload, {
+    required String id,
+    required DateTime at,
+  }) {
+    final parts = switch (payload['content']) {
+      final List<Object?> parts => parts.whereType<Map>(),
+      _ => const <Map>[],
+    };
+    final words = [
+      for (final part in parts) ?stringOf(part['text']),
+    ].join('\n');
+    final header = _askedHeader.matchAsPrefix(words);
+    if (header == null) return const Skipped();
+    final text = words.substring(header.end).trim();
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.fromAgent,
+        at: at,
+        text: text,
+        encrypted:
+            text.isEmpty &&
+                parts.any((part) => part['type'] == 'encrypted_content')
+            ? true
+            : null,
+      ),
+      typedIn: header[1] == 'NEW_TASK',
+    );
+  }
+
+  static final _askedHeader = RegExp(
+    r'Message Type: (NEW_TASK|MESSAGE)\n(?:.*\n)*?Payload:\n?',
+  );
 
   /// A call's output, which ends it as [ended] says, and draws the goal it
   /// [met], if any.
@@ -610,6 +676,7 @@ final class CodexAdapter implements TranscriptAdapter {
           tool: 'spawn_agent',
           name: told.name,
           at: at,
+          ran: CallRun(id: told.thread),
         ),
         subagent: told,
       ),
@@ -669,6 +736,7 @@ final class CodexAdapter implements TranscriptAdapter {
     required String tool,
     required String name,
     required DateTime at,
+    CallRun? ran,
   }) => chatItem(
     id: id,
     kind: ChatItemKind.toolCall,
@@ -678,6 +746,7 @@ final class CodexAdapter implements TranscriptAdapter {
     toolAsCalled: tool,
     toolCallId: callId,
     toolSummary: name,
+    ran: ran,
   );
 
   /// The subagent [payload], a call of the agent's, starts or names, by its
@@ -698,6 +767,32 @@ final class CodexAdapter implements TranscriptAdapter {
     } on FormatException {
       return null;
     }
+  }
+
+  /// What [line], the record of a command it left running, tells of it (S976):
+  /// the command itself, all it printed, and its end; null for any other line.
+  static CommandRecord? commandRecordOf(String line) {
+    final json = jsonObject(line);
+    final payload = json?['payload'];
+    if (payload is! Map) return null;
+    final item = payload['item'];
+    if (item is! Map || item['type'] != 'CommandExecution') return null;
+    final exitCode = switch (item['exit_code']) {
+      final int code => code,
+      _ => null,
+    };
+    return (
+      command: _command(item['command']),
+      printed: '${item['aggregated_output'] ?? ''}',
+      end: RunEnd(
+        how: switch (item['status']) {
+          'completed' || null when (exitCode ?? 0) == 0 => RunEnding.done,
+          _ => RunEnding.failed,
+        },
+        at: entryTime(json?['timestamp']),
+        exitCode: exitCode,
+      ),
+    );
   }
 
   /// The files a FileChange [item] changes, in the order Codex names

@@ -8,6 +8,7 @@ import '../transcripts/entry.dart' show RunsOnEntry;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/line_machine.dart';
 import '../transcripts/packed_transcript.dart';
+import '../transcripts/run_ledger.dart';
 import 'codex_adapter.dart';
 
 // What Codex's transcript tells beside its items (S180): its work, its
@@ -236,6 +237,9 @@ final class _CommandScan extends TranscriptScan {
 
   @override
   CommandLedger get ledger => _ledger;
+
+  @override
+  RunLedger get ran => _ledger.ran;
 
   @override
   ScanNeedles get needles => _needles;

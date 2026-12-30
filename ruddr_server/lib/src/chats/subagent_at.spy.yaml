@@ -1,0 +1,20 @@
+### Where one of a chat's subagents is (S976), as `chat.watchSubagents` tells
+### it: while it runs, its step and its tokens so far; then its end.
+class: SubagentAt
+immutable: true
+fields:
+  ### Its own id ([BackgroundRun.id]).
+  id: String
+  ### The call that started this run of its ([ChatItem.toolCallId]): one that
+  ### ended can start again, by another. Null where none is told.
+  call: String?
+  ### What it's at now, as a chat's own line is named. Null once it ended,
+  ### before it took a step, and where its agent doesn't tell it.
+  step: ChatStep?
+  ### Its context's tokens, as a chat's are counted; at its end, what its agent
+  ### says it took. Null where that isn't told.
+  tokens: int?
+  ### Null while it runs.
+  end: RunEnd?
+  ### How long it ran, once it ended; null where that isn't told.
+  took: Duration?

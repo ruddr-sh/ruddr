@@ -1,0 +1,13 @@
+### What a subagent's run tells while it's open (S976; `chat.watchSubagent`),
+### one of these at a time.
+class: SubagentEvent
+fields:
+  ### What it says of itself now: first, and each time that moves, its step and
+  ### its tokens at most once a second.
+  run: SubagentRun?
+  ### Its newest page, as a chat's: once it opened, and whole again each time it
+  ### goes on after its end. None for one that can't be read.
+  page: ChatPage?
+  ### What came in it, or what of it changed, as a chat's stream tells it:
+  ### `items` and `turnFinished` alone.
+  event: ChatEvent?

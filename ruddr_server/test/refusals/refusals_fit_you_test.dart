@@ -45,6 +45,7 @@ const _nobodys = {
     'not a session id',
     'hc can\\\'t press',
   ],
+  'chats/background_views.dart': ['not a page cursor of'],
   'chats/chat_models.dart': [
     'not where an item of',
     'not a page cursor of',

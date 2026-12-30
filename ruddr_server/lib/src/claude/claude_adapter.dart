@@ -14,12 +14,22 @@ import '../transcripts/typed_images.dart' show LineImages;
 import 'claude_failures.dart';
 import 'claude_goals.dart';
 import 'claude_reads.dart' show claudeWrites;
+import 'claude_run_ends.dart' show claudeCallRun;
 import 'claude_settings.dart' show claudeWindowSet;
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
 final class ClaudeAdapter implements TranscriptAdapter {
-  const ClaudeAdapter({this.toolLimit = toolTextLimit, this.unread});
+  const ClaudeAdapter({
+    this.toolLimit = toolTextLimit,
+    this.unread,
+    this.ofSubagent = false,
+  });
+
+  /// Whether what it reads is a subagent's own transcript (S976;
+  /// AgentProgram.adapter), whose every line says `isSidechain`: a chat's own
+  /// leaves such a line out. What it was asked is a message of its agent's.
+  final bool ofSubagent;
 
   /// The most of a tool's text its items carry, in UTF-8 bytes; null for
   /// all of it ([adapterFor]).
@@ -169,7 +179,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
   @override
   TranscriptEntry parse(String line) {
     final json = jsonObject(line);
-    if (json == null || json['isSidechain'] == true) return const Skipped();
+    if (json == null || (json['isSidechain'] == true && !ofSubagent)) {
+      return const Skipped();
+    }
     final at = entryTime(json['timestamp']);
     return switch (json['type']) {
       'user' => _user(json, at),
@@ -207,6 +219,14 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final id = json['uuid'];
     final message = json['message'];
     if (id is! String || message is! Map) return _without(message);
+    if (ofSubagent) {
+      if (_askedIn(json, message['content']) case final text?) {
+        return ItemEntry(
+          chatItem(id: id, kind: ChatItemKind.fromAgent, at: at, text: text),
+          typedIn: true,
+        );
+      }
+    }
     // A loop's firing's prompt, or its wake's `/loop` again, is never your
     // message: its `scheduled_task_fire` opened its turn (L461; S529, D3).
     if (json['turnOrigin'] == 'scheduled') return const Skipped();
@@ -542,6 +562,34 @@ final class ClaudeAdapter implements TranscriptAdapter {
 
   static final _imageSource = RegExp(r'^\[Image: source: (.+)\]$');
 
+  /// What a user line of a subagent's own transcript, [json] with [content],
+  /// says its agent asked of it (S974's and S975's probes, on Claude Code
+  /// 2.1.358): its task, as its agent wrote it, or a message sent to it since,
+  /// out of the words Claude puts around it; null for any other line, as a
+  /// call's result, a notice, an interrupt or a skill it loaded.
+  static String? _askedIn(Map<String, Object?> json, Object? content) {
+    final text = _promptText(content);
+    if (_originKind(json) == 'coordinator') {
+      return _coordinatorSent.firstMatch(text)?[1] ?? text;
+    }
+    final isOther =
+        json['origin'] != null ||
+        json['isMeta'] == true ||
+        json['isCompactSummary'] == true ||
+        text.isEmpty ||
+        text.startsWith('[$interruptLine') ||
+        (content is List &&
+            content.whereType<Map>().any(
+              (block) => block['type'] == 'tool_result',
+            ));
+    return isOther ? null : text;
+  }
+
+  static final _coordinatorSent = RegExp(
+    r'^The coordinator sent a message while you were working:\n([\s\S]*?)'
+    r'\n\nAddress this before completing your current task\.\s*$',
+  );
+
   TranscriptEntry _toolResult(
     String id,
     Map<String, Object?> json,
@@ -583,6 +631,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         artifactTitle: url == null ? null : title,
         artifactPath: url == null ? null : path,
         artifactVersion: url == null ? null : version,
+        ran: claudeCallRun(structured, at),
       ),
     );
   }

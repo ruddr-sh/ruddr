@@ -1,0 +1,12 @@
+### How one thing an agent ran beside its turn ended ([RunEnd.how]; S976).
+enum: RunEnding
+serialized: byName
+default: unknown
+values:
+  - done
+  - failed
+  - stopped
+  ### Its agent's program was gone before it ended, as at the PC's restart.
+  - restart
+  ### It ended, how isn't told.
+  - unknown

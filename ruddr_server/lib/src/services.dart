@@ -11,6 +11,7 @@ import 'calls/devices.dart';
 import 'changes/baked_changes.dart';
 import 'chats/auto_resume.dart';
 import 'chats/chat_deletes.dart';
+import 'chats/background_views.dart';
 import 'chats/chat_finds.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_models.dart';
@@ -150,6 +151,15 @@ abstract final class RuddrServices {
       (throw StateError('the transcript service is not running'));
 
   static set transcripts(TranscriptService? service) => _transcripts = service;
+
+  static BackgroundViews? _background;
+
+  /// What runs beside each chat's turns, as you look at it (S976).
+  static BackgroundViews get background =>
+      _background ?? (throw StateError('the background views did not start'));
+
+  static set background(BackgroundViews? background) =>
+      _background = background;
 
   static ChatFinds? _finds;
 

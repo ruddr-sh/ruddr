@@ -3,11 +3,14 @@ import 'dart:io';
 
 import '../agents/taught_skills.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
+import '../transcripts/run_ledger.dart';
 import 'claude_adapter.dart' show ClaudeAdapter, toolFilesOf, toolWordsOf;
+import 'claude_run_ends.dart';
 
 // What Claude Code's transcript tells beside its items (S180): its
 // work, its choices and its background tasks, read as before the
@@ -269,11 +272,12 @@ final class _TaskScan extends TranscriptScan {
   /// lines they read.
   var _place = 0;
 
-  /// A notice's task, and what it says before its summary: an end's
-  /// `<status>`, which a Monitor's event never has (S452's probe).
-  static final _taskId = RegExp(
-    r'<task-id>([^<]+)</task-id>((?:(?!<summary>|</task-notification>).)*)',
-  );
+  /// What it ran, from each start on, and how each ended (S976).
+  var _ran = RunLedger();
+
+  /// The commands of the newest Bash and Monitor calls themselves, by call id,
+  /// while [_calls] holds them.
+  final _commands = <String, String>{};
 
   /// Its second reads the wakes, the crons, and the Monitor and Agent
   /// tasks too (S452): a scan the first kept holds none of them. Its third
@@ -305,6 +309,7 @@ final class _TaskScan extends TranscriptScan {
         ScannedSkill(skill: name, at: at),
     ],
     place: _place,
+    ran: _ran.kept,
   );
 
   /// [run] as it's kept: by its [task] once it has one, else by its call; a
@@ -335,6 +340,8 @@ final class _TaskScan extends TranscriptScan {
     _running.clear();
     _calls.clear();
     _waited.clear();
+    _commands.clear();
+    _ran = RunLedger.of(row.ran);
     for (final scanned in row.commands) {
       final run = LeftRun(
         id: scanned.task,
@@ -421,6 +428,9 @@ final class _TaskScan extends TranscriptScan {
   SkillsHeld get skillsHeld => (held: _skills, told: _told);
 
   @override
+  RunLedger get ran => _ran;
+
+  @override
   ScanNeedles get needles => _waited.isEmpty ? _needles : _needlesWaiting;
 
   @override
@@ -494,8 +504,16 @@ final class _TaskScan extends TranscriptScan {
               agentType: subagent ? _inputOf(input, 'subagent_type') : null,
               model: subagent ? _inputOf(input, 'model') : null,
             );
-            if (subagent) _waited[id] = run.copyWith(counted: false);
-            if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
+            if (subagent) {
+              _waited[id] = run.copyWith(counted: false);
+              _ran.started(run);
+            } else if (_inputOf(input, 'command') case final command?) {
+              _commands[id] = command;
+            }
+            if (_calls.length > _keptCalls) {
+              _commands.remove(_calls.keys.first);
+              _calls.remove(_calls.keys.first);
+            }
         }
       }
     }
@@ -524,7 +542,7 @@ final class _TaskScan extends TranscriptScan {
                 code: false,
                 since: entryTime(json['timestamp']),
               );
-          _running[id] = started.copyWith(
+          final run = _running[id] = started.copyWith(
             id: id,
             model: switch (json['toolUseResult']) {
               {'resolvedModel': final String model} when started.isSubagent =>
@@ -532,22 +550,43 @@ final class _TaskScan extends TranscriptScan {
               _ => null,
             },
           );
+          if (!run.isSubagent) {
+            _ran.started(
+              run,
+              command: _commands.remove(call),
+              printsTo: switch (json['toolUseResult']) {
+                {'backgroundOutputPath': final String path} => path,
+                _ => null,
+              },
+            );
+          } else if (call != null) {
+            _ran.named(call, id);
+          }
         }
       }
       if (again) {
         if (json['toolUseResult'] case {
           'resumedAgentId': final String id,
         } when id.isNotEmpty) {
-          _running[id] ??= LeftRun(
-            id: id,
-            call: _resultsIn(json).firstOrNull,
-            kind: BackgroundRunKind.subagent,
-            since: entryTime(json['timestamp']),
-            counted: false,
-          );
+          if (!_running.containsKey(id)) {
+            final before = _ran.latest(id)?.run;
+            _ran.started(
+              _running[id] = LeftRun(
+                id: id,
+                call: _resultsIn(json).firstOrNull,
+                kind: BackgroundRunKind.subagent,
+                words: before?.words,
+                code: before?.code,
+                since: entryTime(json['timestamp']),
+                agentType: before?.agentType,
+                model: before?.model,
+                counted: false,
+              ),
+            );
+          }
         }
       }
-      if (waited) _resultsIn(json).forEach(_waited.remove);
+      if (waited) _readWaited(json);
       if (stopped) {
         // A stop that failed names nothing in its result: what it stopped
         // runs on.
@@ -559,6 +598,13 @@ final class _TaskScan extends TranscriptScan {
             switch (json['toolUseResult']) {
               case {'task_id': final String id}:
                 _running.remove(id);
+                _ran.ended(
+                  id,
+                  RunEnd(
+                    how: RunEnding.stopped,
+                    at: entryTime(json['timestamp']),
+                  ),
+                );
               case {'id': final String id}:
                 _crons.remove(id);
             }
@@ -577,10 +623,56 @@ final class _TaskScan extends TranscriptScan {
       _ => false,
     };
     if (!taken) return;
-    for (final match in _taskId.allMatches(line)) {
-      if (match[2]!.contains('<status>')) _running.remove(match[1]);
+    for (final (:task, :end, :tokens, :took) in claudeTaskEnds(
+      line,
+      entryTime(json['timestamp']),
+    )) {
+      _running.remove(task);
+      _ran.ended(task, end, tokens: tokens, took: took);
     }
   }
+
+  /// Ends each subagent its turn waited for whose call's result [json] holds:
+  /// its answer, or an interrupt's or a failure's words in its place; none for
+  /// one that only goes on in the background from here.
+  void _readWaited(Map<String, Object?> json) {
+    final at = entryTime(json['timestamp']);
+    for (final block in _blocksOf(json)) {
+      if (block case {
+        'type': 'tool_result',
+        'tool_use_id': final String call,
+      } when _waited.remove(call) != null) {
+        switch (claudeCallRun(json['toolUseResult'], at)) {
+          case CallRun(:final id, end: final end?, :final tokens, :final took):
+            _ran
+              ..named(call, id)
+              ..endedOf(call, end, tokens: tokens, took: took);
+          case CallRun():
+            break;
+          case null:
+            _ran.endedOf(
+              call,
+              block['is_error'] == true && !_isRefused(block['content'])
+                  ? RunEnd(
+                      how: RunEnding.failed,
+                      at: at,
+                      why: switch (block['content']) {
+                        final String words => oneLine(words),
+                        _ => null,
+                      },
+                    )
+                  : RunEnd(how: RunEnding.stopped, at: at),
+            );
+        }
+      }
+    }
+  }
+
+  /// Whether [content], a call's result's, is what Claude writes in its place
+  /// as you interrupt it, or refuse it.
+  static bool _isRefused(Object? content) =>
+      content is String &&
+      content.startsWith("The user doesn't want to proceed with this tool use");
 
   /// Keeps the wake a ScheduleWakeup's result [json] set, or drops each
   /// one it holds for the one that stopped the loop (S452).

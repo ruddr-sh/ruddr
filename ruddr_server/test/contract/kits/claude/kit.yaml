@@ -104,10 +104,10 @@ recordings:
   transcripts/subagent_again.jsonl: {cli: 2.1.358, sha256: 7668e4c223d22b9e6d81912b3f194cded32d15a0962cd051ad39e78ed3cd00a3}
   transcripts/subagent_again/subagents/agent-aa098984698b5247d.jsonl: {cli: 2.1.358, sha256: 270a1cb9161ee304c7f6d324d985fb7d6748180b14ee5ae26a75af99ad467d59}
   transcripts/subagent_again/subagents/agent-aa098984698b5247d.meta.json: {cli: 2.1.358, sha256: d42f008de28d02faae446b249e0d37d809427b660dde9acba943455b6a2f06d8}
-  transcripts/subagent_again/subagents/agent-aa56a5110ce0cde86.jsonl: {cli: 2.1.358, sha256: 341d72789d24df4e16e321e58f298c43cd6667f896e9180fbb5d53db82cd3fd1}
+  transcripts/subagent_again/subagents/agent-aa56a5110ce0cde86.jsonl: {cli: 2.1.358, sha256: 0c8dda413bd9c2734c0f7f7c84c3133c36eb54cc4bb9791e9c61633da478a0fc}
   transcripts/subagent_again/subagents/agent-aa56a5110ce0cde86.meta.json: {cli: 2.1.358, sha256: 80cadc059a1ee3d13c66186d92fbdfc2a57421124836ab58ef10b95d2ffaf40e}
   transcripts/subagent_handback.jsonl: {cli: 2.1.329, sha256: 7843662b9fa256e26b55b2791ba8688be9d11a50b60b470e2fad0c2ef41dd913}
-  transcripts/subagents.jsonl: {cli: 2.1.358, sha256: 16f1f0c4c5abe976402143ed4d8ed3b33c4decd39f3c8122c9468b84e70d111e}
+  transcripts/subagents.jsonl: {cli: 2.1.358, sha256: f5a5102fc83eee9434f84bdc09994f60e482f262eaaf9699470e714e75e5ee14}
   transcripts/subagents/subagents/agent-a05810039ea15bd36.jsonl: {cli: 2.1.358, sha256: f53e2394baf515666b2630eff4ab6907de1b764d484bf3ec1ebc8b3b1ca010c1}
   transcripts/subagents/subagents/agent-a05810039ea15bd36.meta.json: {cli: 2.1.358, sha256: f47bd2091c3a3ca1018d2a865b95939759b41580b51718557e2385d837b1fe0a}
   transcripts/subagents/subagents/agent-a6478093ba821ae13.jsonl: {cli: 2.1.358, sha256: f2d14996426551977bc29d9575c89a7fc9e9f00d04db1d523b70723cc64a07b6}

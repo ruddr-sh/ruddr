@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import '../agents/agent_program.dart';
 import '../agents/launch_choices.dart';
@@ -165,9 +166,12 @@ final class ClaudeProgram extends AgentProgram {
     String? home,
     String? logins,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   }) => ClaudeAdapter(
     toolLimit: wholeToolText ? null : toolTextLimit,
     unread: unread,
+    ofSubagent: ofSubagent,
   );
 
   @override
@@ -232,6 +236,28 @@ final class ClaudeProgram extends AgentProgram {
   @override
   SubagentRecords subagentRecordsOf(String transcript) =>
       ClaudeSubagents(transcript);
+
+  /// `<its temporary folder>/claude-<user>/<project>/<session>/tasks`, for the
+  /// session of [transcript] (S974's probe, on Claude Code 2.1.358).
+  @override
+  String? commandsPrintIn(String named, {required String transcript}) {
+    final session = transcript.split('/').last.replaceAll('.jsonl', '');
+    final folder = RegExp(
+      '^(/.+/claude-\\d+)/[^/]+/${RegExp.escape(session)}/tasks/[^/]+\$',
+    ).firstMatch(named)?[1];
+    return folder != null &&
+            _temporary.contains(folder.substring(0, folder.lastIndexOf('/')))
+        ? folder
+        : null;
+  }
+
+  /// Where Claude Code may keep its temporary folder.
+  static final _temporary = {
+    '/tmp',
+    '/private/tmp',
+    Directory.systemTemp.path,
+    ?Platform.environment['CLAUDE_CODE_TMPDIR'],
+  };
 
   @override
   bool get commandsBringItBack => true;

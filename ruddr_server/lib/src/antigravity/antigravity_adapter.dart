@@ -144,7 +144,10 @@ final class AntigravityAdapter implements TranscriptAdapter {
       'SYSTEM_MESSAGE' => switch (antigravityTaskEnds(
         stringOf(json['content']) ?? '',
       ).where((end) => end.finished).firstOrNull) {
-        (:final task, finished: _) => Skipped(typedAt: at, job: task),
+        (:final task, finished: _, exitCode: _) => Skipped(
+          typedAt: at,
+          job: task,
+        ),
         null => passedOver(
           unread,
           UnreadIn.step,
@@ -404,28 +407,56 @@ String? antigravityAsked(String line) {
 }
 
 /// The task that a command still running once its call's wait was over goes on
-/// as, by its result's [content], with that command (S732's probe); null for a
-/// result of any other.
-({String task, String command})? antigravityTaskLeft(String content) =>
-    switch (_taskLeft.firstMatch(content)) {
-      final left? => (task: left[1]!, command: left[2]!),
-      null => null,
-    };
+/// as, by its result's [content], with that command (S732's probe), and the
+/// file its logs go to, null where it names none; null for a result of any
+/// other.
+({String task, String command, String? log})? antigravityTaskLeft(
+  String content,
+) => switch (_taskLeft.firstMatch(content)) {
+  final left? => (
+    task: left[1]!,
+    command: left[2]!,
+    log: switch (Uri.tryParse(left[3]!.trim())) {
+      final uri? when uri.isScheme('file') && uri.host.isEmpty =>
+        uri.toFilePath(windows: false),
+      _ => null,
+    },
+  ),
+  null => null,
+};
 
 final _taskLeft = RegExp(
   r'^Tool is running as a background task with task id: (\S+)\n'
-  r'Task Description: ([\s\S]*?)\nTask logs are available at: ',
+  r'Task Description: ([\s\S]*?)\nTask logs are available at: (.*)$',
   multiLine: true,
 );
 
 /// The tasks whose end a `SYSTEM_MESSAGE` of agy's, [content], tells its
 /// model (S732's probe): "finished with result:" for one that ran to its
 /// end, which sets its agent to work again, or "was canceled with result:"
-/// for one its terminal's end took, told once its session is back.
-Iterable<({String task, bool finished})> antigravityTaskEnds(String content) =>
-    _taskEnds
-        .allMatches(content)
-        .map((end) => (task: end[1]!, finished: end[2] == 'finished'));
+/// for one its terminal's end took, told once its session is back. With the
+/// code its command exited with, where its result says.
+Iterable<({String task, bool finished, int? exitCode})> antigravityTaskEnds(
+  String content,
+) sync* {
+  final ends = _taskEnds.allMatches(content).toList();
+  for (final (index, end) in ends.indexed) {
+    final result = content.substring(
+      end.end,
+      index + 1 < ends.length ? ends[index + 1].start : content.length,
+    );
+    yield (
+      task: end[1]!,
+      finished: end[2] == 'finished',
+      exitCode: int.tryParse(_exitedWith.firstMatch(result)?[1] ?? ''),
+    );
+  }
+}
+
+final _exitedWith = RegExp(
+  r'^Command exited with code (-?\d+)',
+  multiLine: true,
+);
 
 final _taskEnds = RegExp(
   r'^\[Message\] .*? content=Task id "([^"]+)" (finished|was canceled) '

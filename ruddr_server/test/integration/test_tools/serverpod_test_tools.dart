@@ -68,6 +68,8 @@ import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
 import 'package:ruddr_server/src/generated/chats/chats_found.dart' as _i6j31xwh;
+import 'package:ruddr_server/src/generated/chats/command_printed.dart'
+    as _inruuzzu;
 import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
 import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
 import 'package:ruddr_server/src/generated/chats/draft_write.dart' as _iu6obcrp;
@@ -88,6 +90,10 @@ import 'package:ruddr_server/src/generated/chats/new_chat_draft.dart'
 import 'package:ruddr_server/src/generated/chats/pause_all_told.dart'
     as _ieyp9ysf;
 import 'package:ruddr_server/src/generated/chats/picture_up.dart' as _ig5vblb4;
+import 'package:ruddr_server/src/generated/chats/subagent_event.dart'
+    as _it9r20dp;
+import 'package:ruddr_server/src/generated/chats/subagents_now.dart'
+    as _ijlgamhq;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -2705,6 +2711,188 @@ class _ChatEndpoint {
               endpointPath: 'chat',
               methodName: 'watch',
               arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_ijlgamhq.SubagentsNow> watchSubagents(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ijlgamhq.SubagentsNow>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'watchSubagents',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'watchSubagents',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_it9r20dp.SubagentEvent> watchSubagent(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String id,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_it9r20dp.SubagentEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'watchSubagent',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'watchSubagent',
+              arguments: {
+                'chatId': chatId,
+                'id': id,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_in4z0o0f.ChatPage> subagentPage(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String id, {
+    String? before,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'subagentPage',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'subagentPage',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'id': id,
+            'before': before,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_in4z0o0f.ChatPage>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_i9eptmlk.ChatFound> findSubagent(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String id,
+    String words,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_i9eptmlk.ChatFound>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'findSubagent',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'findSubagent',
+              arguments: {
+                'chatId': chatId,
+                'id': id,
+                'words': words,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_inruuzzu.CommandPrinted> watchCommand(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String id,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_inruuzzu.CommandPrinted>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'watchCommand',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'watchCommand',
+              arguments: {
+                'chatId': chatId,
+                'id': id,
+              },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );

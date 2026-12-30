@@ -157,6 +157,63 @@ class ChatEndpoint extends Endpoint {
     yield* RuddrServices.chats.watch(chatId);
   }
 
+  /// Where each of chat [chatId]'s subagents is (S976), while its app shows
+  /// them: first as they stand, those at work and the newest that ended, then
+  /// whole each time that moves, a step or a count of tokens at most once a
+  /// second. Only while an app listens is any of it read. `notFound` for a chat
+  /// the server doesn't have.
+  Stream<SubagentsNow> watchSubagents(Session session, int chatId) =>
+      RuddrServices.background.watchSubagents(chatId);
+
+  /// The run of chat [chatId]'s subagent [id], by its [BackgroundRun.id] or
+  /// its call's [CallRun.id] (S976): what it says of itself, then its newest
+  /// page, then what comes in it. One that ended opens too, for as long as its
+  /// agent's program keeps what it wrote; what can be read of it is its
+  /// [SubagentRun.record]. `notFound` for a chat the server doesn't have.
+  Stream<SubagentEvent> watchSubagent(
+    Session session,
+    int chatId,
+    String id,
+  ) => RuddrServices.background.watchSubagent(chatId, id);
+
+  /// The page of that run ending at [before], or its newest, as [page] gives a
+  /// chat's (S976); an item cut in it reads whole by [item], as a chat's does.
+  /// `notFound` for a subagent whose transcript is gone, too; `invalid` for a
+  /// cursor this server did not make.
+  Future<ChatPage> subagentPage(
+    Session session,
+    int chatId,
+    String id, {
+    String? before,
+  }) => RuddrServices.background.page(chatId, id, before: before);
+
+  /// What was said in that run that holds every one of [words], as [find] tells
+  /// a chat's (S976): what it was asked, where its agent wrote it plain, its
+  /// words and its notes, each by its item's id and time. It takes the place of
+  /// the app's search before, a chat's too, and that one its own.
+  Stream<ChatFound> findSubagent(
+    Session session,
+    int chatId,
+    String id,
+    String words,
+  ) => RuddrServices.finds.find(
+    chatId,
+    words,
+    app: Pairing.appOf(session),
+    subagent: id,
+  );
+
+  /// What the command [id] that chat [chatId]'s agent left running, or one of
+  /// its subagents, by its [BackgroundRun.id], printed so far (S976): first as
+  /// it stands, then whole each time it moves, at most once a second, until it
+  /// ended. `notFound` for a chat the server doesn't have, or a command it
+  /// doesn't know.
+  Stream<CommandPrinted> watchCommand(
+    Session session,
+    int chatId,
+    String id,
+  ) => RuddrServices.background.watchCommand(chatId, id);
+
   /// What was said in chat [chatId] that holds every one of [words], as you
   /// typed them (S758; `find_words.dart` of the client's reads them), the
   /// newest first, as its transcripts are read back: your messages, its

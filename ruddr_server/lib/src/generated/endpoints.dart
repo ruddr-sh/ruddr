@@ -1707,6 +1707,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['url'],
                   ),
         ),
+        'subagentPage': _is.MethodConnector(
+          name: 'subagentPage',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'before': _is.ParameterDescription(
+              name: 'before',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['chat'] as _islzekqx.ChatEndpoint).subagentPage(
+                    session,
+                    params['chatId'],
+                    params['id'],
+                    before: params['before'],
+                  ),
+        ),
         'setDraft': _is.MethodConnector(
           name: 'setDraft',
           params: {
@@ -1908,6 +1939,114 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watch(
                 session,
                 params['chatId'],
+              ),
+        ),
+        'watchSubagents': _is.MethodStreamConnector(
+          name: 'watchSubagents',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watchSubagents(
+                session,
+                params['chatId'],
+              ),
+        ),
+        'watchSubagent': _is.MethodStreamConnector(
+          name: 'watchSubagent',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watchSubagent(
+                session,
+                params['chatId'],
+                params['id'],
+              ),
+        ),
+        'findSubagent': _is.MethodStreamConnector(
+          name: 'findSubagent',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).findSubagent(
+                session,
+                params['chatId'],
+                params['id'],
+                params['words'],
+              ),
+        ),
+        'watchCommand': _is.MethodStreamConnector(
+          name: 'watchCommand',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watchCommand(
+                session,
+                params['chatId'],
+                params['id'],
               ),
         ),
         'find': _is.MethodStreamConnector(

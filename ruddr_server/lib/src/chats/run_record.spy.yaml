@@ -1,0 +1,17 @@
+### What can be read of what a subagent wrote, or of what a command printed
+### (S976).
+enum: RunRecord
+serialized: byName
+default: unknown
+values:
+  ### All of it, as it's written.
+  - live
+  ### A command's, once it ended: its agent keeps none of it until then, as
+  ### Codex.
+  - atItsEnd
+  ### None: its agent's program keeps it in a form Ruddr doesn't read, as
+  ### Grok, or names nowhere where.
+  - unread
+  ### None any more: its agent's program let it go.
+  - gone
+  - unknown

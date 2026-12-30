@@ -1,0 +1,30 @@
+### One thing an agent ran beside its turn, from a start of it on, as its
+### transcript's scan keeps it (S976; KeptScan.ran): a subagent, or a command it
+### left running.
+class: ScannedRun
+serverOnly: true
+fields:
+  ### Its own id, null for a subagent its turn waits for, or waited for till an
+  ### interrupt, and the id of the call that started it, null where none is told.
+  id: String?
+  call: String?
+  subagent: bool
+  ### Its words, as the chat shows them, and whether they're code.
+  words: String?
+  code: bool?
+  since: DateTime
+  ### A subagent's kind and its model's id, as its agent names them.
+  agentType: String?
+  model: String?
+  ### A command itself, its first 2,000 characters, where [words] aren't it, and
+  ### the file it prints to, as its agent's record names it.
+  command: String?
+  printsTo: String?
+  ### Whether [call] only wrote to it, which starts no run of its; null for a
+  ### start.
+  wrote: bool?
+  ### Its end, null for none told; the tokens it took and how long it ran, in
+  ### milliseconds.
+  end: RunEnd?
+  tokens: int?
+  tookMs: int?

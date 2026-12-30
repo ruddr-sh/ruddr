@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../agents/outside_sessions.dart' show OutsideSessions;
 import '../transcripts/adapter.dart' show jsonObject, stringOf;
 import '../transcripts/entry.dart' show SubagentActivity, SubagentStep;
-import '../transcripts/launch_reads.dart' show LeftRun;
+import '../transcripts/launch_reads.dart' show LeftRun, readApart;
 import '../transcripts/packed_transcript.dart';
 import '../transcripts/subagent_runs.dart';
 
@@ -69,7 +71,8 @@ final class CodexSubagents implements SubagentRecords {
     if (file == null) return null;
     await for (final line in OutsideSessions.headOf(file)) {
       return switch (jsonObject(line)?['payload']) {
-        {'id': final String id} && final Map<dynamic, dynamic> meta
+        {'id': final String id, 'parent_thread_id': final String parent} &&
+                final Map<dynamic, dynamic> meta
             when id == thread =>
           (
             id: thread,
@@ -77,11 +80,80 @@ final class CodexSubagents implements SubagentRecords {
             words: null,
             agentType: stringOf(meta['agent_role']),
             model: null,
+            startedBy: parent,
+            ownFrom: switch (meta['subagent_history_start_ordinal']) {
+              final int from => from,
+              _ => null,
+            },
+            isOver: false,
           ),
         _ => null,
       };
     }
     return null;
+  }
+
+  @override
+  Future<Map<String, SubagentRecord>> startedBy(Set<String> calls) async =>
+      const {};
+
+  @override
+  Future<int> startOf(SubagentRecord record) async {
+    final path = record.path;
+    if (_starts[path] case final start?) return start;
+    final start = await readApart(() => _ownStartIn(path), of: path);
+    // One still being written may not hold it yet.
+    if (start == null) return transcriptAt(path).length();
+    return _starts[path] = start;
+  }
+
+  /// Where the own lines of each rollout asked start: they stay there.
+  static final _starts = <String, int>{};
+
+  /// Where the first line of its own starts in the rollout at [path], as its
+  /// first line names it; null while none is there.
+  static int? _ownStartIn(String path) {
+    final raf = transcriptAt(path).openSync();
+    try {
+      int? from;
+      var at = 0;
+      final pending = BytesBuilder(copy: false);
+      while (true) {
+        final chunk = raf.readSync(1024 * 1024);
+        if (chunk.isEmpty) return null;
+        pending.add(chunk);
+        if (chunk.lastIndexOf(0x0a) < 0) continue;
+        final bytes = pending.takeBytes();
+        var start = 0;
+        for (
+          var end = bytes.indexOf(0x0a);
+          end >= 0;
+          end = bytes.indexOf(0x0a, start)
+        ) {
+          final json = jsonObject(
+            utf8.decode(
+              Uint8List.sublistView(bytes, start, end),
+              allowMalformed: true,
+            ),
+          );
+          if (from == null) {
+            from = switch (json?['payload']) {
+              {'subagent_history_start_ordinal': final int from} => from,
+              _ => null,
+            };
+            // It begins with no copy.
+            if (from == null) return 0;
+          } else if (json?['ordinal'] case final int own when own >= from) {
+            return at + start;
+          }
+          start = end + 1;
+        }
+        at += start;
+        pending.add(Uint8List.sublistView(bytes, start));
+      }
+    } finally {
+      raf.closeSync();
+    }
   }
 
   /// The rollout of [thread], packed away or not; null while there's none.

@@ -48,7 +48,12 @@ final class FindAsk {
     required this.images,
     required this.most,
     this.pace = const FindPace(),
+    this.ofSubagent = false,
   });
+
+  /// Whether [files] are a subagent's own transcript, read as its run is
+  /// ([adapterFor]; S976).
+  final bool ofSubagent;
 
   /// The words, as you typed them ([FindWords]).
   final String words;
@@ -402,7 +407,12 @@ final class FindScan {
   Future<void> _read() async {
     final adapters = eachOnce((agent) {
       final folders = _ask.folders[agent];
-      return adapterFor(agent, home: folders?.home, logins: folders?.logins);
+      return adapterFor(
+        agent,
+        home: folders?.home,
+        logins: folders?.logins,
+        ofSubagent: _ask.ofSubagent,
+      );
     });
     for (final file in _ask.files.reversed) {
       if (_stopped() || _full) break;

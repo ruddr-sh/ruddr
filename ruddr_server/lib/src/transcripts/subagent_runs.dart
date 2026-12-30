@@ -7,13 +7,19 @@ import 'launch_reads.dart';
 /// What an agent's program keeps of one subagent of a session (S975): the
 /// [id] it goes by, its own transcript's [path], and what its agent's
 /// transcript may leave out of it: its task's words, its kind and its
-/// model's id, each null where its record tells none.
+/// model's id, and what it was [startedBy], a subagent's own id or the
+/// session's, each null where its record tells none; the ordinal its own lines
+/// start at, [ownFrom], past a copy of its agent's history, null for one that
+/// begins with none; and whether it says that it [isOver] (S976).
 typedef SubagentRecord = ({
   String id,
   String path,
   String? words,
   String? agentType,
   String? model,
+  String? startedBy,
+  int? ownFrom,
+  bool isOver,
 });
 
 /// Where an agent's program keeps a record of its own of each subagent of one
@@ -23,6 +29,16 @@ abstract interface class SubagentRecords {
   /// The record of [run], as its call or its id names it; null while it isn't
   /// there, or can't be read.
   Future<SubagentRecord?> of(LeftRun run);
+
+  /// The record of each subagent that one of [calls] started, by that call, as
+  /// its own file names it (S976): nothing else is read for it. None of an
+  /// agent whose records don't name theirs, as Codex's.
+  Future<Map<String, SubagentRecord>> startedBy(Set<String> calls);
+
+  /// Where the lines of [record]'s own begin in its transcript (S976): past the
+  /// copy of its agent's history that one of Codex's begins with. 0 for all of
+  /// it.
+  Future<int> startOf(SubagentRecord record);
 }
 
 /// The whole list of what runs under a chat's agent (S975; BackgroundRun),
@@ -92,6 +108,20 @@ final class SubagentRuns {
       );
     return [for (final (_, run) in all) run];
   }
+
+  /// The own record of each of [all]'s subagents that's found, by its id
+  /// (S976).
+  Map<String, SubagentRecord> get recordsFound => _recordsIn(_runs);
+
+  static Map<String, SubagentRecord> _recordsIn(
+    List<({LeftRun run, _Subagent? subagent})> level,
+  ) => {
+    for (final (run: _, :subagent) in level)
+      if (subagent?.record case final record?) ...{
+        record.id: record,
+        ..._recordsIn(subagent!.started),
+      },
+  };
 
   /// How many subagents' own transcripts it follows now.
   int get followed => _followedIn(_runs);

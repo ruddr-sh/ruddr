@@ -53,7 +53,7 @@ final class ClaudeSubagents implements SubagentRecords {
   final String transcript;
 
   /// The records read so far, by their ids: what each says of its subagent
-  /// stays as it was written.
+  /// stays as it was written, but for its end, written later.
   final _read = <String, ({String? call, SubagentRecord record})>{};
 
   @override
@@ -65,38 +65,59 @@ final class ClaudeSubagents implements SubagentRecords {
       return await _recordOf(folder, id) ?? await _transcriptOf(folder, id);
     }
     final call = run.call;
-    if (call == null || !await folder.exists()) return null;
+    return call == null ? null : (await startedBy({call}))[call];
+  }
+
+  @override
+  Future<Map<String, SubagentRecord>> startedBy(Set<String> calls) async {
+    final folder = _folderOf(transcript);
+    if (folder == null || !await folder.exists()) return const {};
+    final found = <String, SubagentRecord>{};
+    for (final (:call, :record) in [..._read.values]) {
+      if (call == null || !calls.contains(call)) continue;
+      found[call] = await _recordOf(folder, record.id) ?? record;
+    }
+    if (found.length == calls.length) return found;
     await for (final file in folder.list(followLinks: false)) {
       final name = file.path.split('/').last;
       if (!name.startsWith(_agent) || !name.endsWith(_meta)) continue;
       final id = name.substring(_agent.length, name.length - _meta.length);
+      if (_read.containsKey(id)) continue;
       await _recordOf(folder, id);
-      if (_read[id] case (call: final its, :final record) when its == call) {
-        return record;
+      if (_read[id] case (
+        :final call?,
+        :final record,
+      ) when calls.contains(call)) {
+        found[call] = record;
+        if (found.length == calls.length) break;
       }
     }
-    return null;
+    return found;
   }
 
-  /// What [folder] says subagent [id] is; null for one it doesn't say yet, or
-  /// whose file is still being written.
+  /// What [folder] says subagent [id] is, read again until it says that it's
+  /// over; null for one it doesn't say yet, or whose file is still being written.
   Future<SubagentRecord?> _recordOf(Directory folder, String id) async {
-    if (_read[id] case final read?) return read.record;
+    final read = _read[id]?.record;
+    if (read?.isOver ?? false) return read;
     final Map<String, Object?>? meta;
     try {
       meta = jsonObject(
         await File('${folder.path}/$_agent$id$_meta').readAsString(),
       );
     } on FileSystemException {
-      return null;
+      return read;
     }
-    if (meta == null) return null;
+    if (meta == null) return read;
     final record = (
       id: id,
       path: _pathOf(folder, id),
       words: stringOf(meta['description']),
       agentType: stringOf(meta['agentType']),
       model: stringOf(meta['model']),
+      startedBy: stringOf(meta['parentAgentId']),
+      ownFrom: null,
+      isOver: meta['finished'] == true,
     );
     _read[id] = (call: stringOf(meta['toolUseId']), record: record);
     return record;
@@ -107,12 +128,24 @@ final class ClaudeSubagents implements SubagentRecords {
   Future<SubagentRecord?> _transcriptOf(Directory folder, String id) async {
     final path = _pathOf(folder, id);
     return await File(path).exists()
-        ? (id: id, path: path, words: null, agentType: null, model: null)
+        ? (
+            id: id,
+            path: path,
+            words: null,
+            agentType: null,
+            model: null,
+            startedBy: null,
+            ownFrom: null,
+            isOver: false,
+          )
         : null;
   }
 
+  @override
+  Future<int> startOf(SubagentRecord record) async => 0;
+
   /// Whether [id] can name a file there and no other: a session's transcript
-  /// names it, whose words are its agent's.
+  /// names it, whose words are its agent's, or an app does (S976).
   static bool _isId(String id) => _id.hasMatch(id);
   static final _id = RegExp(r'^[A-Za-z0-9_-]+$');
 
