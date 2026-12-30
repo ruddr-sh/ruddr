@@ -21,6 +21,7 @@ import 'chat_terminals.dart' show PrintedDot, showChatTerminals;
 import 'on_its_way.dart' show ViewNone, WaitsFor, readingOf, waitOf;
 import 'project_view.dart'
     show ProjectTree, TreeGroup, TreeRowFrame, archivedLatestFirst, columnsIn;
+import 'rail_state.dart' show ProjectPage;
 import 'team.dart' show listedChats, sinceWhen;
 import 'time.dart';
 import 'window_keys.dart' show Keys;
@@ -237,6 +238,7 @@ class ProjectTerminals extends HookConsumerWidget {
               : null),
       builder: (_) => ProjectTree(
         project: project.id,
+        of: ProjectPage.terminals,
         groups: groupsOf(listed),
         archived: groupsOf(archived),
       ),

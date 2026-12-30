@@ -7,6 +7,7 @@ import 'bring_in.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'phone_line.dart';
+import 'rail_choices.dart';
 import 'roles_view.dart';
 
 // The rail's two views (shell.md, *A Projects view*): Chats, every chat by
@@ -43,6 +44,13 @@ enum ProjectPage {
   terminals('Terminals');
 
   const ProjectPage(this.label);
+
+  /// Whether [project] has it: its Issues and its PRs, for a project on
+  /// GitHub alone.
+  bool isIn(Project project) => switch (this) {
+    issues || pullRequests => project.gitHub != null,
+    _ => true,
+  };
 
   /// Its name, as its row in the rail names it.
   final String label;
@@ -104,7 +112,7 @@ class RailViews extends Notifier<RailState> {
           : listed(state.project)
           ? state.project
           : projects.firstOrNull?.id,
-      overview: overview,
+      overview ? ProjectPage.overview : null,
     );
   }
 
@@ -113,16 +121,39 @@ class RailViews extends Notifier<RailState> {
   /// its views and chats alone, as a tap at the phone's foot does (the
   /// shell page's phone, note 3).
   void openProject(ProjectId project, {bool overview = true}) =>
-      _open(project, overview: overview);
+      _open(project, overview ? ProjectPage.overview : null);
 
-  void _open(ProjectId? project, {required bool overview}) => ref.opening(() {
+  /// Opens [project], picked by its name among the projects, as in their
+  /// list at the rail's foot or by the rail's Find (shell.md, *The project
+  /// list folds*; L713): on the page the chat area shows, its PRs from PRs,
+  /// or on its Overview, where it has no such page or a chat shows. The list
+  /// folds to it. With no [overview], it opens on its views and chats alone,
+  /// as [openProject] does.
+  void pickProject(ProjectId project, {bool overview = true}) {
+    final page = ref.read(newChatProvider) == null ? state.page : null;
+    final projects = ref.read(projectsProvider).value ?? const <Project>[];
+    final has = projects.any(
+      (each) => each.id == project && (page?.isIn(each) ?? false),
+    );
+    ref.read(railChoicesProvider.notifier).foldProjects();
+    _open(
+      project,
+      !overview
+          ? null
+          : has
+          ? page
+          : ProjectPage.overview,
+    );
+  }
+
+  void _open(ProjectId? project, ProjectPage? page) => ref.opening(() {
     ref.read(newChatProvider.notifier).leave();
     ref.read(bringInProvider.notifier).leave();
     ref.read(rolesViewProvider.notifier).leave();
     state = RailState(
       view: RailView.projects,
       project: project ?? state.project,
-      page: overview ? ProjectPage.overview : null,
+      page: page,
     );
   });
 

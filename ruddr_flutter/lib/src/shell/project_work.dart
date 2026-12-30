@@ -368,6 +368,7 @@ class ProjectWork extends HookConsumerWidget {
     }
     final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
+    final spots = ref.read(listSpotsProvider);
     final groups = workByGroup(rows, workNames(ref, rows), find: find);
     // A chat's Reviewed stands as you left it in it (A344); a project's is
     // its list's own.
@@ -468,11 +469,14 @@ class ProjectWork extends HookConsumerWidget {
             final (:side, :top, :right, :foot) = edges(room);
             return GlideScrollView.slivers(
               padding: EdgeInsets.fromLTRB(side, top, right, foot),
-              // A chat's work in its Code door stands where you left it,
-              // what Find finds from its top (A344).
-              spot: chat == null || finding
+              // A chat's work in its Code door stands where you left it, and
+              // a project's in its Code (L713), what Find finds from its top
+              // (A344).
+              spot: finding
                   ? null
-                  : ref.read(listSpotsProvider).scrollOf(chat, CodeShows.work),
+                  : chat == null
+                  ? spots.projectScrollOf(project.id, CodeShows.work)
+                  : spots.scrollOf(chat, CodeShows.work),
               slivers: [
                 // Built however far the list scrolls, as the rows past what
                 // shows aren't, so that Ctrl+F always finds it (navigation.md,
@@ -480,11 +484,11 @@ class ProjectWork extends HookConsumerWidget {
                 // as the cursor goes into it.
                 SliverToBoxAdapter(child: head),
                 GlideList(
-                  rows: chat == null || finding
+                  rows: finding
                       ? null
-                      : ref
-                            .read(listSpotsProvider)
-                            .rowsOf(chat, CodeShows.work),
+                      : chat == null
+                      ? spots.projectRowsOf(project.id, CodeShows.work)
+                      : spots.rowsOf(chat, CodeShows.work),
                   children: [
                     for (final group in ReviewGroup.values)
                       if (groups[group] case final shown?

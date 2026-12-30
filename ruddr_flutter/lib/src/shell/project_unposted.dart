@@ -28,6 +28,7 @@ import 'issue_glance.dart' show PostReplySheet, issueGlanceProvider;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'issues_state.dart' show projectIssuesProvider;
 import 'list_groups.dart';
+import 'list_spots.dart';
 import 'menu_toast.dart';
 import 'message_text.dart' show gitHubTitleSpans, messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
@@ -154,16 +155,22 @@ class UnpostedList extends HookConsumerWidget {
       ).select((told) => told.value?.outOfReachSince),
     });
     final now = useTime(ref.watch(clockProvider), nextMidnight);
+    final finding = find.trim().isNotEmpty;
+    final spots = ref.read(listSpotsProvider);
     return Semantics(
       container: true,
       label: label,
       child: GlideScrollView.slivers(
+        // It stands where you left it, what Find finds from its top (A344,
+        // L713).
+        spot: finding ? null : spots.projectScrollOf(project.id, kind),
         // Under the phone's tabs, which keep their own room.
         padding: EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24),
         slivers: [
           // No column is named on the phone, whose rows stand in lines.
           if (!phone) SliverToBoxAdapter(child: _ColumnsHead(kind: kind)),
           GlideList(
+            rows: finding ? null : spots.projectRowsOf(project.id, kind),
             children: [
               if (since != null)
                 GitHubOutOfReach(

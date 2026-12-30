@@ -352,6 +352,13 @@ class ProjectDecisions extends HookConsumerWidget {
                     // It builds only the rows that show, however many
                     // decisions it holds (L236).
                     child: GlideScrollView.slivers(
+                      // Each tab stands where you left it, what Find finds
+                      // from its top (A344, L713).
+                      spot: shown.finding
+                          ? null
+                          : ref
+                                .read(listSpotsProvider)
+                                .projectScrollOf(project.id, shown.tab),
                       padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
                       slivers: [
                         if (shown.finding)
@@ -366,6 +373,9 @@ class ProjectDecisions extends HookConsumerWidget {
                             shown: shown,
                             views: views,
                             look: look,
+                            rows: ref
+                                .read(listSpotsProvider)
+                                .projectRowsOf(project.id, shown.tab),
                           ),
                       ],
                     ),

@@ -403,6 +403,18 @@ void main() {
       });
 
       testWidgets('when you tap Larch at the foot and then field_notebook, '
+          'then the list folds to field_notebook (L713).', (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpApp(tester, backend: backend);
+        await tapAndSettle(tester, viewLink('Projects'));
+
+        await tapAndSettle(tester, footRow('Larch'));
+        await tapAndSettle(tester, footRow('field_notebook'));
+
+        expect(footNames(tester), ['field_notebook']);
+      });
+
+      testWidgets('when you tap Larch at the foot and then field_notebook, '
           'then no view opens as a screen over Home.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);

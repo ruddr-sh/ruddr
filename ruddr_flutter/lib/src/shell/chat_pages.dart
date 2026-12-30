@@ -1420,6 +1420,7 @@ class ChatPagesList extends HookConsumerWidget {
       ],
     ];
 
+    final spots = ref.read(listSpotsProvider);
     Widget listIn(PagesStyle style) => LayoutBuilder(
       builder: (context, room) {
         final look = _Look(style: style, wide: wide, phone: phone);
@@ -1430,11 +1431,18 @@ class ChatPagesList extends HookConsumerWidget {
         );
         return GlideScrollView(
           padding: padding,
-          // A chat's list stands where you left it, what Find finds from
-          // its top (A344).
-          spot: chat == null || finding
+          // A chat's list stands where you left it, and a project's (L713),
+          // what Find finds from its top (A344).
+          spot: finding
               ? null
-              : ref.read(listSpotsProvider).scrollOf(chat, PanelKind.pages),
+              : switch ((chat, this.project)) {
+                  (final chat?, _) => spots.scrollOf(chat, PanelKind.pages),
+                  (_, final project?) => spots.projectScrollOf(
+                    project,
+                    PanelKind.pages,
+                  ),
+                  _ => null,
+                },
           child: Align(
             alignment: Alignment.topCenter,
             child: SizedBox(

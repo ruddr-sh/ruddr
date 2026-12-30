@@ -51,6 +51,7 @@ import 'input_while_shown.dart';
 import 'interrupted.dart';
 import 'issue_view.dart';
 import 'kept_views.dart' show KeptSwitcher;
+import 'list_spots.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_images.dart';
 import 'message_text.dart';
@@ -733,7 +734,8 @@ class _OverviewTree extends HookConsumerWidget {
     // folded.
     final openIn = useState<ProjectId?>(null);
     final open = openIn.value == project.id;
-    final folds = find.trim().isEmpty && routines.length > _routinesWhole;
+    final finding = find.trim().isNotEmpty;
+    final folds = !finding && routines.length > _routinesWhole;
     final first = folds ? _routinesFirst : routines.length;
     final phone = FormFactor.of(context) == FormFactor.phone;
     // The names that share a column with what's beside them: on the phone,
@@ -767,6 +769,8 @@ class _OverviewTree extends HookConsumerWidget {
     ];
     return ProjectTree(
       project: project.id,
+      // What Find finds stands from its top.
+      of: finding ? null : ProjectPage.overview,
       side: phone ? TreeFaces.phoneSide : ProjectTree.drawnSide,
       first: [
         ...rowsOf(routines.take(first)),
@@ -866,11 +870,13 @@ typedef TreeGroup = ({ChatId chat, List<Widget> rows});
 /// foot, the list's own ([ArchivedFoot]), folded until you open it, which
 /// opens their rows under it, and folds them back (polish.md, *14*);
 /// another project's starts folded. It builds the rows on screen and a
-/// little past it, however many the project has (A421).
-class ProjectTree extends HookWidget {
+/// little past it, however many the project has (A421). It stands where you
+/// left it in the view it's [of] (A344, L713).
+class ProjectTree extends HookConsumerWidget {
   const ProjectTree({
     super.key,
     required this.project,
+    this.of,
     this.side = drawnSide,
     this.first = const [],
     required this.groups,
@@ -878,6 +884,9 @@ class ProjectTree extends HookWidget {
   });
 
   final ProjectId project;
+
+  /// The project's view it keeps its place in; none from its top each time.
+  final ProjectPage? of;
 
   /// How far in from its sides its rows stand, and how far as drawn.
   final double side;
@@ -888,7 +897,9 @@ class ProjectTree extends HookWidget {
   final List<TreeGroup> archived;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final spots = ref.read(listSpotsProvider);
+    final of = this.of;
     // The project whose archived chats are open, so that another's starts
     // folded.
     final openIn = useState<ProjectId?>(null);
@@ -943,6 +954,7 @@ class ProjectTree extends HookWidget {
     // outside the scroll view, as Notes' is ([ProjectNotes]).
     return LayoutBuilder(
       builder: (context, constraints) => GlideScrollView.slivers(
+        spot: of == null ? null : spots.projectScrollOf(project, of),
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
@@ -951,7 +963,10 @@ class ProjectTree extends HookWidget {
               math.max(side, constraints.maxWidth - side - 960),
               14,
             ),
-            sliver: GlideList(children: children),
+            sliver: GlideList(
+              rows: of == null ? null : spots.projectRowsOf(project, of),
+              children: children,
+            ),
           ),
         ],
       ),
@@ -2025,7 +2040,15 @@ class ProjectNotes extends HookConsumerWidget {
       ),
       _ => const ViewNone('No notes yet'),
     };
-    final scroll = useWheelGlideController();
+    // They stand where you left them, what Find finds from its top (A344,
+    // L713).
+    final finding = ref.watch(notesFindProvider(project.id)).trim().isNotEmpty;
+    final spots = ref.read(listSpotsProvider);
+    final scroll = useWheelGlideController(
+      spot: finding
+          ? null
+          : spots.projectScrollOf(project.id, ProjectPage.notes),
+    );
     // A new note opens in at the top as you click +: from further down, the
     // list goes there as it does, from the click itself, as a landing does
     // ([jumpThenGlide]), and its title takes the focus once the list is
@@ -2083,6 +2106,9 @@ class ProjectNotes extends HookConsumerWidget {
                     ),
                   ),
                   GlideList(
+                    rows: finding
+                        ? null
+                        : spots.projectRowsOf(project.id, ProjectPage.notes),
                     gap: 2,
                     // The note open stays built as it scrolls away.
                     keepsAlive: true,
