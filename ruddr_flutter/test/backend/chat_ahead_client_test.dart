@@ -36,4 +36,16 @@ void main() {
       );
     },
   );
+
+  test("Given the server's generated client, its calls recorded, "
+      'when the app reads chat 12 by itself, '
+      "then it asks for its team's recent units alone (S924).", () async {
+    final client = RecordingClient(
+      wireModelOf(12, turn: wire.ChatTurn(items: [])),
+    );
+
+    await backendOver(client).model(const ChatId(12));
+
+    expect(client.taken.single.args['recentUnits'], isTrue);
+  });
 }

@@ -2088,6 +2088,24 @@ class FakeBackend implements Backend {
   /// holds it with its newest line alone: what [stateBlock] reads.
   final wholeBlocks = <(ChatId, String), StateBlock>{};
 
+  /// The units of the last week that a chat's state left out, by its chat, as
+  /// the server has them now (S924).
+  final earlierUnitsOf = <ChatId, List<StateUnit>>{};
+
+  /// Each chat whose earlier units were read, in order.
+  final earlierUnitsRead = <ChatId>[];
+
+  /// Holds each reading of earlier units until it completes, failed where it
+  /// fails; none when null.
+  Future<void>? earlierUnitsHeld;
+
+  @override
+  Future<List<StateUnit>> earlierUnits(ChatId chat) async {
+    earlierUnitsRead.add(chat);
+    if (earlierUnitsHeld case final held?) await held;
+    return earlierUnitsOf[chat] ?? const [];
+  }
+
   @override
   Future<StateBlock> stateBlock(ChatId chat, String id) async {
     blocksRead.add((chat, id));

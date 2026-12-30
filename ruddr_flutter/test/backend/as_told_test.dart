@@ -62,19 +62,22 @@ String _drawn(ChatModel model) => [
     '${held.page.topic} ${held.page.droppedAt}',
   'map ${[for (final each in model.map!.stretches) each.lines]}',
   'state ${[for (final block in model.state!.blocks) block.id]} '
-      '${[for (final unit in model.state!.units) '${unit.name} ${unit.status.name}']}',
+      '${[for (final unit in model.state!.units) '${unit.name} ${unit.status.name}']} '
+      'earlier since ${model.state!.earlier?.since}, under ${model.state!.earlier?.items}',
   'threads ${[for (final thread in model.threads) thread.topic]}',
   'goal ${model.goal?.objective}',
   'coming ${[for (final part in model.follows) part.name]}',
 ].join('\n');
 
 /// Design pages' model, its agent having said [says], its [map]'s stretches
-/// of so many lines each, and its state's [unit].
+/// of so many lines each, and its state's [unit], with what it left out,
+/// [earlier].
 wire.ChatModelEvent _model(
   List<String> says, {
   String mark = 'three',
   List<int> map = const [],
   wire.StateUnit? unit,
+  wire.EarlierUnits? earlier,
   List<wire.ChatDecision> decisions = const [],
   List<wire.ChatPageState> pages = const [],
   List<wire.ChatModelPart>? asHeld,
@@ -85,7 +88,7 @@ wire.ChatModelEvent _model(
     asHeld: asHeld,
     model: event.model!.copyWith(
       map: _mapOf(map),
-      state: wire.ChatState(blocks: [], units: [?unit]),
+      state: wire.ChatState(blocks: [], units: [?unit], earlierUnits: earlier),
       decisions: decisions,
       pages: pages,
       follows: follows,
@@ -177,6 +180,31 @@ void main() {
       ]);
 
       expect(live, contains('map [4, 7]'));
+      expect(again, live);
+    },
+  );
+
+  test(
+    'Given Design pages told whole, its state leaving out units since 3 November under the item "rail", '
+    'when it is told again, '
+    'then it says so still (S924).',
+    () async {
+      final (:live, :again) = await _bothWays([
+        _model(
+          ['Drawn.'],
+          unit: _unit(wire.UnitStatus.working),
+          earlier: wire.EarlierUnits(
+            mark: 'one',
+            since: DateTime.utc(2026, 11, 3),
+            items: ['rail'],
+          ),
+        ),
+      ]);
+
+      expect(
+        live,
+        contains('earlier since 2026-11-03 00:00:00.000Z, under {rail}'),
+      );
       expect(again, live);
     },
   );

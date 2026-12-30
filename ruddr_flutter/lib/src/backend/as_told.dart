@@ -108,6 +108,7 @@ final class ChatAsTold {
                 blocks: state.blocks,
                 seenAt: state.seenAt,
                 units: state.units,
+                earlierUnits: state.earlierUnits,
                 lands: state.lands,
                 closedAt: state.closedAt,
               ),

@@ -30,6 +30,7 @@ import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
+import '../widgets/still_bars.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
@@ -41,6 +42,7 @@ import 'bar_panel.dart' show PanelBack;
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_draws.dart' show drawnOf, useDrawn;
+import 'on_its_way.dart' show OnItsWayLine, ViewFailed, ViewWait;
 import 'state_panel.dart' show ItemHistory, StateMarker;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -207,6 +209,8 @@ class TodayAndNext extends HookConsumerWidget {
     super.key,
     required this.chat,
     required this.state,
+    this.olderUnits = const [],
+    this.older,
     required this.onOpen,
   });
 
@@ -214,6 +218,15 @@ class TodayAndNext extends HookConsumerWidget {
   /// own, in its order.
   final ChatId chat;
   final StateView state;
+
+  /// The week's older units held so far, which [state] left out
+  /// ([StateView.earlier]; S924).
+  final List<StateUnit> olderUnits;
+
+  /// What they wait for while more may be missing: their part of the day
+  /// stands as still bars, under those held, and says so where they couldn't
+  /// be read; null once they're all in, or for none.
+  final ViewWait? older;
 
   /// Opens a unit as the state's item, or on the phone reads it as its
   /// sheet opens.
@@ -231,6 +244,10 @@ class TodayAndNext extends HookConsumerWidget {
   static Key nextOf(String name) => ValueKey((#next, name));
   static const _bar = 12.0;
 
+  /// The still bars where the week's older units will stand, until they come
+  /// ([older]).
+  static const olderBars = ValueKey('older units');
+
   /// The least and the most the day shows, in minutes, and how far back the
   /// wheel goes at the most: the watch's week.
   static const _spanLeast = 60.0;
@@ -240,6 +257,9 @@ class TodayAndNext extends HookConsumerWidget {
   /// day still has a width to draw.
   static const _spanTiny = 1 / 60;
   static const _kept = Duration(days: 7);
+
+  /// How far back a state that left units out holds them all.
+  static const _heldWhole = Duration(days: 1);
 
   /// What it shows as it opens: the last 4 hours.
   static const _opens = _Window(240, 0);
@@ -268,8 +288,8 @@ class TodayAndNext extends HookConsumerWidget {
     // The day's right edge is now, which moves on each minute and as what
     // the day draws changes, the team's units, its facts or when you last
     // read it, and stays where it is in between, while the day glides, a
-    // chat changes, the land queue moves or the panel builds again (A244;
-    // A246).
+    // chat changes, the land queue moves, the week's older units come or the
+    // panel builds again (A244; A246; A697).
     final ticked = useTime(
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day, now.hour, now.minute + 1),
@@ -286,20 +306,26 @@ class TodayAndNext extends HookConsumerWidget {
         ticked.minute,
       ),
     ]);
-    // What the state's units make of the team, read again only as they or
+    // The state with the week's older units among its own (S924).
+    final week = useMemoized(() => state.withEarlier(olderUnits), [
+      state,
+      olderUnits,
+    ]);
+    // What the week's units make of the team, read again only as they or
     // its facts change, its land queue apart, and the pieces each lane
     // shows, once a minute (A244; A246).
-    final team = useMemoized(() => TodayTeam.of(state), [
-      _Listed(state.units),
+    final team = useMemoized(() => TodayTeam.of(week), [
+      _Listed(week.units),
       _Listed(state.facts),
+      state.earlier,
     ]);
-    final toLand = useMemoized(() => landQueueOf(state), [
+    final toLand = useMemoized(() => landQueueOf(week), [
       _Listed(state.lands),
-      _Listed(state.units),
+      _Listed(week.units),
     ]);
     // A team with no units yet keeps its heads, the day and Next each
     // saying so in a muted line (A288).
-    final none = state.units.isEmpty;
+    final none = week.units.isEmpty && state.earlier == null;
     final pieces = useMemoized(
       () => {
         for (final MapEntry(key: lane, value: spans) in team.byLane.entries)
@@ -657,8 +683,38 @@ class TodayAndNext extends HookConsumerWidget {
           fontFeatures: const [FontFeature.tabularFigures()],
         );
 
+        // Where the week's older units will stand, until they come.
+        final olderPart = switch (state.earlier) {
+          final earlier? => (from: earlier.since, to: now.subtract(_heldWhole)),
+          null => null,
+        };
         final day = Stack(
           children: [
+            // Under what the lanes hold there already.
+            if (olderPart != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: look.axis,
+                height: look.lane * lanes.length,
+                child: ShownFade(
+                  shown: older != null,
+                  rest: const SizedBox.shrink(),
+                  child: CustomPaint(
+                    key: olderBars,
+                    size: Size.infinite,
+                    painter: _OlderBars(
+                      theDay,
+                      from: olderPart.from,
+                      to: olderPart.to,
+                      lanes: lanes.length,
+                      lane: look.lane,
+                      grown: look.grown,
+                      colour: palette.line,
+                    ),
+                  ),
+                ),
+              ),
             Column(
               children: [
                 // The axis, built again as its hours, when you last closed
@@ -764,6 +820,32 @@ class TodayAndNext extends HookConsumerWidget {
                 ),
               ),
             ),
+            // Why they couldn't be read, over their part of the day alone,
+            // and with it as it goes; built wherever the day stands, since it
+            // reads them again as the server can be reached.
+            if ((older, olderPart) case (
+              final ViewFailed failed,
+              (:final from, :final to),
+            ))
+              Positioned(
+                left: 0,
+                right: 0,
+                top: look.axis,
+                height: look.lane * lanes.length,
+                child: _OnDay(
+                  day: theDay,
+                  grown: look.grown,
+                  children: [
+                    _At(
+                      role: _Role.older,
+                      from: from,
+                      to: to,
+                      top: 0,
+                      child: _OlderFailed(failed),
+                    ),
+                  ],
+                ),
+              ),
             if (closed != null)
               Positioned(
                 left: 0,
@@ -1856,6 +1938,7 @@ class TodayTeam {
         for (final step in unit.steps) step.at,
       for (final mark in marks) mark.at,
       ?state.closedAt,
+      ?state.earlier?.since,
     ]) {
       if (first == null || at.isBefore(first)) first = at;
     }
@@ -1915,12 +1998,12 @@ class TodayTeam {
   /// The coordinator's marks: landings, releases and hand-overs.
   final List<TodayMark> marks;
 
-  /// Each unit with a bar's place in the order they first appeared, which
-  /// gives each its colour, by its name.
+  /// Each unit with a bar's place in the order they first appeared, by its
+  /// name, which gives each its colour from a server before S924.
   final Map<String, int> _colours;
 
-  /// The units' earliest step or mark, or when you last closed the panel
-  /// where that's earlier; null for none.
+  /// The units' earliest step or mark, those the state left out among them,
+  /// or when you last closed the panel where that's earlier; null for none.
   final DateTime? _first;
 
   /// How far back the wheel goes at [now]: the units' earliest step, or
@@ -1933,10 +2016,11 @@ class TodayTeam {
     return first.isBefore(week) ? week : first;
   }
 
-  /// [unit]'s colour: the drawing's hues, in the order the units first
-  /// appeared, again from the first after the fourth.
+  /// [unit]'s colour, the same for its whole life ([StateUnit.turn]): the
+  /// drawing's hues, in the order the team's units were added, again from the
+  /// first after the fourth.
   Color colourOf(StateUnit unit, Palette palette) {
-    final at = _colours[unit.name] ?? 0;
+    final at = unit.turn ?? _colours[unit.name] ?? 0;
     final (hue, share) = switch (at % 4) {
       0 => (palette.kind1, .32),
       1 => (palette.kind2, .32),
@@ -2535,7 +2619,7 @@ List<Widget> _pieceViews(
       role: _Role.bar,
       from: piece.from,
       to: piece.to,
-      top: 6,
+      top: TodayBar.top,
       // What a rest or a click on it does stays as the day's edge cuts it:
       // only the bar is built again.
       child: _Keeps(
@@ -2616,6 +2700,9 @@ class TodayBar extends StatelessWidget {
 
   /// How tall it stands on its lane.
   static const height = 20.0;
+
+  /// How far down its lane it stands.
+  static const top = 6.0;
 
   /// The room at its title's sides.
   static const _sides = 5.0;
@@ -3118,6 +3205,107 @@ class _Thumb extends CustomPainter {
 
   @override
   bool shouldRepaint(_Thumb old) => old.day != day || old.colour != colour;
+}
+
+/// Why the week's older units couldn't be read, over their part of the day, on
+/// a ground of its own, since those held stand under it; its words read them
+/// again (loading.md).
+class _OlderFailed extends StatelessWidget {
+  const _OlderFailed(this.failed);
+
+  final ViewFailed failed;
+
+  /// The least of their part the day shows for it to say so, unless it shows
+  /// all of it, and the most it takes, at 100 %.
+  static const least = 160.0;
+  static const most = 420.0;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxWidth: most * TextSize.times(context, FontSizes.s),
+    ),
+    child: DecoratedBox(
+      decoration: ControlDecoration(color: Palette.of(context).page),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: OnItsWayLine.failed(failed),
+      ),
+    ),
+  );
+}
+
+/// The day's part from [from] to [to] while the units there are on their way
+/// (loading.md, *Motion*; S924): still bars down each of its [lanes], where a
+/// unit's would stand, each as long as a unit might take, in turn
+/// ([StillBars]). They never move, but with the day, painted again at each
+/// frame of its glide.
+class _OlderBars extends CustomPainter {
+  _OlderBars(
+    this.day, {
+    required this.from,
+    required this.to,
+    required this.lanes,
+    required this.lane,
+    required this.grown,
+    required this.colour,
+  }) : super(repaint: day);
+
+  final _Day day;
+  final DateTime from;
+  final DateTime to;
+  final int lanes;
+  final double lane;
+  final double grown;
+  final Color colour;
+
+  /// The room each bar has, in minutes.
+  static const _room = 180.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (:start, :end, :span) = day.frame.edges;
+    if (!start.isBefore(to)) return;
+    final paint = Paint()..color = colour;
+    double minutesTo(DateTime at) => at.difference(from).inSeconds / 60;
+    final first = math.max(0, minutesTo(start) ~/ _room);
+    final last = math.min(minutesTo(to), minutesTo(end));
+    final height = TodayBar.height * grown;
+    canvas.clipRect(Offset.zero & size);
+    for (var at = first; at * _room < last; at++) {
+      for (var each = 0; each < lanes; each++) {
+        final begins = at * _room;
+        final ends = math.min(
+          minutesTo(to),
+          begins + _room * StillBars.lengthOf(at + 3 * each),
+        );
+        if (ends <= begins) continue;
+        double x(double minutes) =>
+            (minutes - minutesTo(start)) / span * size.width;
+        canvas.drawRRect(
+          BorderRadius.circular(height * Radii.ofHeight).toRRect(
+            Rect.fromLTRB(
+              x(begins),
+              lane * each + TodayBar.top * grown,
+              x(ends),
+              lane * each + TodayBar.top * grown + height,
+            ),
+          ),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OlderBars old) =>
+      old.day != day ||
+      old.from != from ||
+      old.to != to ||
+      old.lanes != lanes ||
+      old.lane != lane ||
+      old.grown != grown ||
+      old.colour != colour;
 }
 
 /// What Today and Next says where its team has no units yet (A288): one
@@ -4400,6 +4588,12 @@ enum _Role {
 
   /// The dashed line where you last closed the panel, down the lanes.
   readLine,
+
+  /// Why the units from its start to its end couldn't be read, in the middle
+  /// of what the day shows of that, where it shows enough to say it; and past
+  /// its end, as far as its words need, where the day shows it all, since a
+  /// short one has no more to show.
+  older,
 }
 
 /// Where a piece of the day stands: its [role], its moments, its top, and,
@@ -4701,6 +4895,30 @@ class _RenderOnDay extends RenderBox
           data
             ..offset = Offset((read ?? 0) - .5, data.top * _grown)
             ..shows = read != null;
+        case _Role.older:
+          final from = xOf(data.from!);
+          final left = math.max(0.0, from);
+          final shown = math.min(width, xOf(data.to!)) - left;
+          // All of it, to half a pixel, as the wheel stops at its start.
+          final whole = from >= -.5;
+          final room = whole
+              ? math.max(shown, math.min(width, _OlderFailed.most * _grown))
+              : shown;
+          // On a day narrower than that, once it's all theirs.
+          final least = math.min(width, _OlderFailed.least * _grown);
+          child.layout(
+            BoxConstraints(maxWidth: math.max(least, room)),
+            parentUsesSize: true,
+          );
+          data
+            ..offset = Offset(
+              (left + (room - child.size.width) / 2).clamp(
+                0.0,
+                math.max(0.0, width - child.size.width),
+              ),
+              (size.height - child.size.height) / 2,
+            )
+            ..shows = shown > 0 && room >= least - .5;
       }
     }
     // Each mark's and each bar's words, the latest first, where they fit

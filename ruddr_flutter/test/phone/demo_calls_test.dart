@@ -190,7 +190,9 @@ const asTheFakeDoes = {
   'readPicture',
   // What each view says of a world with none: no routine, no link, no
   // agent to bring in, no folder to complete, no definition of a name, no
-  // review still on its way, and so no package of one to prepare again.
+  // review still on its way, and so no package of one to prepare again, and
+  // no unit that a State left out.
+  'earlierUnits',
   'watchReviewArrival',
   'tellsReviewSteps',
   'preparePackagesAgain',
