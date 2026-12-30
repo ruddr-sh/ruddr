@@ -114,7 +114,7 @@ void main() {
 
       final words = panelWords(tester);
       expect(words.where((words) => words.startsWith('resets in')), isEmpty);
-      expect(words, contains('Hold to pause all'));
+      expect(words, contains('Pause all'));
     });
 
     testWidgets(

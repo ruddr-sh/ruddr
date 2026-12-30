@@ -1016,7 +1016,7 @@ void main() {
 
           await holdUntilShows(
             tester,
-            holdButton('Hold to pause all'),
+            holdButton('Pause all'),
             pausingSheet,
             kind: PointerDeviceKind.touch,
           );
@@ -1039,7 +1039,7 @@ void main() {
 
           await holdUntilShows(
             tester,
-            holdButton('Hold to pause all'),
+            holdButton('Pause all'),
             pausingSheet,
             kind: PointerDeviceKind.touch,
           );
@@ -1069,7 +1069,7 @@ void main() {
 
       await holdUntilShows(
         tester,
-        holdButton('Hold to pause all'),
+        holdButton('Pause all'),
         pausingSheet,
         kind: PointerDeviceKind.touch,
       );
@@ -1147,7 +1147,7 @@ void main() {
 
     await pullHold(
       tester,
-      holdButton('Hold to pause all'),
+      holdButton('Pause all'),
       kind: PointerDeviceKind.touch,
     );
 

@@ -23,7 +23,6 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
-import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/tip.dart';
@@ -35,6 +34,7 @@ import 'live_line.dart';
 import 'machine_state.dart' show machineCalledProvider;
 import 'out_of_reach.dart' show SheetUnreached;
 import 'pause_all.dart';
+import 'pause_all_says.dart';
 import 'pc_press.dart';
 import 'team.dart';
 import 'time.dart';
@@ -543,14 +543,7 @@ class PauseSteps extends HookConsumerWidget {
                                 : ref.read(pauseAllAsksProvider.notifier).now,
                           )
                         : step == PauseAllStep.paused
-                        ? HoldButton(
-                            label: 'Resume all',
-                            hint: 'Hold to resume',
-                            tip: 'Hold for a second to resume every agent',
-                            look: ButtonLook.ink,
-                            tall: phone,
-                            onHeld: resume,
-                          )
+                        ? PauseHold.resume(tall: phone, onHeld: resume)
                         : const SizedBox.shrink(),
                   ),
                 ],

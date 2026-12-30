@@ -63,13 +63,13 @@ void main() {
   group('Given the phone, every agent at rest,', () {
     testWidgets(
       "when the machine's sheet opens, "
-      "then Hold to pause all stands under every figure's words, across the sheet but for its sides, and Ruddr's version under it, at the foot.",
+      "then Pause all stands under every figure's words, across the sheet but for its sides, and Ruddr's version under it, at the foot.",
       (tester) async {
         await showPhonePauseAll(tester, PauseAllPage.atRest);
 
         await openMachineSheet(tester);
 
-        final hold = sheetHold('Hold to pause all');
+        final hold = sheetHold('Pause all');
         final drawn = tester.getRect(hold);
         final version = tester.getRect(inMachinePanel(find.text('Ruddr')));
         final lowest = [
@@ -89,19 +89,19 @@ void main() {
 
     testWidgets(
       "when the machine's sheet opens, "
-      'then Hold to pause all says the 16 agents it pauses, members included, and none working.',
+      'then Pause all says the 16 agents it pauses, members included, and none working.',
       (tester) async {
         await showPhonePauseAll(tester, PauseAllPage.atRest);
 
         await openMachineSheet(tester);
 
-        expect(detailOf(tester, sheetHold('Hold to pause all')), '· 16 agents');
+        expect(detailOf(tester, sheetHold('Pause all')), '· 16 agents');
       },
     );
 
     testWidgets(
       "when the machine's sheet opens and Retry fix's agent starts working, "
-      'then Hold to pause all says 1 of its 16 agents is working.',
+      'then Pause all says 1 of its 16 agents is working.',
       (tester) async {
         final backend = await showPhonePauseAll(tester, PauseAllPage.atRest);
         await openMachineSheet(tester);
@@ -115,7 +115,7 @@ void main() {
         await deliver(tester);
 
         expect(
-          detailOf(tester, sheetHold('Hold to pause all')),
+          detailOf(tester, sheetHold('Pause all')),
           '· 16 agents (1 working)',
         );
       },
@@ -123,7 +123,7 @@ void main() {
 
     testWidgets(
       "when the machine's sheet opens, Retry fix's agent starts working, and its row then says pausing, its turn going on, "
-      'then Hold to pause all says none of its 16 agents is working.',
+      'then Pause all says none of its 16 agents is working.',
       (tester) async {
         final backend = await showPhonePauseAll(tester, PauseAllPage.atRest);
         await openMachineSheet(tester);
@@ -147,7 +147,7 @@ void main() {
         ];
         await deliver(tester);
 
-        expect(detailOf(tester, sheetHold('Hold to pause all')), '· 16 agents');
+        expect(detailOf(tester, sheetHold('Pause all')), '· 16 agents');
       },
     );
 
@@ -189,7 +189,7 @@ void main() {
 
       testWidgets(
         "when the machine's sheet opens and Retry fix's agent stops working, "
-        'then Hold to pause all says its 16 agents, none working.',
+        'then Pause all says its 16 agents, none working.',
         (tester) async {
           final backend = await showPhonePauseAll(tester, chats);
           await openMachineSheet(tester);
@@ -197,34 +197,27 @@ void main() {
           backend.chats = PauseAllPage.atRest;
           await deliver(tester);
 
-          expect(
-            detailOf(tester, sheetHold('Hold to pause all')),
-            '· 16 agents',
-          );
+          expect(detailOf(tester, sheetHold('Pause all')), '· 16 agents');
         },
       );
     },
   );
 
-  testWidgets(
-    "Given the phone, the team's 16 agents live, 5 of them working, "
-    "when the machine's sheet opens, "
-    'then Hold to pause all says the 16 agents it pauses, then the 5 working.',
-    (tester) async {
-      await showPhonePauseAll(tester, PauseAllPage.running);
+  testWidgets("Given the phone, the team's 16 agents live, 5 of them working, "
+      "when the machine's sheet opens, "
+      'then Pause all says the 16 agents it pauses, then the 5 working.', (
+    tester,
+  ) async {
+    await showPhonePauseAll(tester, PauseAllPage.running);
 
-      await openMachineSheet(tester);
+    await openMachineSheet(tester);
 
-      expect(
-        detailOf(tester, sheetHold('Hold to pause all')),
-        '· 16 agents (5 working)',
-      );
-    },
-  );
+    expect(detailOf(tester, sheetHold('Pause all')), '· 16 agents (5 working)');
+  });
 
   testWidgets("Given the phone, Retry fix's agent the only one live, at rest, "
       "when the machine's sheet opens, "
-      'then Hold to pause all says 1 agent.', (tester) async {
+      'then Pause all says 1 agent.', (tester) async {
     await showPhonePauseAll(tester, [
       for (final chat in PauseAllPage.atRest)
         chat.id == ChatState.retryFix.id ? chat : chat.copyWith(agentId: null),
@@ -232,77 +225,112 @@ void main() {
 
     await openMachineSheet(tester);
 
-    expect(detailOf(tester, sheetHold('Hold to pause all')), '· 1 agent');
+    expect(detailOf(tester, sheetHold('Pause all')), '· 1 agent');
   });
 
-  group(
-    "Given the phone, Search's coordinator compacting, every other agent at rest,",
-    () {
-      testWidgets(
-        "when Pause all is held its whole second at the machine's sheet's foot, "
-        "then the machine's sheet goes and Pause all's sheet stands in its place.",
-        (tester) async {
-          await showPhonePauseAll(tester, PauseAllPage.compacting);
-          await openMachineSheet(tester);
-
-          await holdUntilShows(
-            tester,
-            sheetHold('Hold to pause all'),
-            pausingSheet,
-            kind: PointerDeviceKind.touch,
-          );
-          await settle(tester);
-
-          expect(
-            (
-              machine: machinePanel.evaluate().length,
-              pausing: pausingSheet.evaluate().length,
-            ),
-            (machine: 0, pausing: 1),
-          );
-        },
-      );
-    },
-  );
-
   testWidgets(
-    'Given the phone, every agent paused by Pause all, '
-    "when the machine's sheet opens, "
-    'then Hold to resume all stands at its foot, saying the 16 agents it holds.',
+    "Given the phone, Search's coordinator compacting, every other agent at rest, "
+    "when Pause all is held its whole second at the machine's sheet's foot, "
+    "then the machine's sheet goes and Pause all's sheet stands in its place.",
     (tester) async {
-      await showPhonePauseAll(tester, PauseAllPage.paused);
-
+      await showPhonePauseAll(tester, PauseAllPage.compacting);
       await openMachineSheet(tester);
+
+      await holdUntilShows(
+        tester,
+        sheetHold('Pause all'),
+        pausingSheet,
+        kind: PointerDeviceKind.touch,
+      );
+      await settle(tester);
 
       expect(
         (
-          pause: sheetHold('Hold to pause all').evaluate().length,
-          resume: detailOf(tester, sheetHold('Hold to resume all')),
+          machine: machinePanel.evaluate().length,
+          pausing: pausingSheet.evaluate().length,
         ),
-        (pause: 0, resume: '· 16 agents'),
+        (machine: 0, pausing: 1),
       );
     },
   );
 
   testWidgets('Given the phone, every agent paused by Pause all, '
       "when the machine's sheet opens, "
-      'then Hold to resume all stands on the ink with round ends, as Send.', (
+      'then Resume all stands at its foot, saying the 16 agents it holds.', (
     tester,
   ) async {
     await showPhonePauseAll(tester, PauseAllPage.paused);
 
     await openMachineSheet(tester);
 
-    final hold = sheetHold('Hold to resume all');
-    expect(faceOf(tester, hold), inkFace(paletteOf(tester, hold)));
+    expect(
+      (
+        pause: sheetHold('Pause all').evaluate().length,
+        resume: detailOf(tester, sheetHold('Resume all')),
+      ),
+      (pause: 0, resume: '· 16 agents'),
+    );
   });
 
   testWidgets('Given the phone, every agent paused by Pause all, '
-      "when Hold to resume all is held half its second at the machine's sheet's foot, "
+      "when the machine's sheet opens, "
+      'then Resume all stands on the ink with round ends, as Send.', (
+    tester,
+  ) async {
+    await showPhonePauseAll(tester, PauseAllPage.paused);
+
+    await openMachineSheet(tester);
+
+    final hold = sheetHold('Resume all');
+    expect(faceOf(tester, hold), inkFace(paletteOf(tester, hold)));
+  });
+
+  testWidgets(
+    'Given the phone, every agent paused by Pause all, '
+    "when Resume all is tapped at the machine's sheet's foot, "
+    'then it says "Hold to resume" for a moment, as on the desktop, then Resume all again, and brings none back.',
+    (tester) async {
+      final backend = await showPhonePauseAll(tester, PauseAllPage.paused);
+      await openMachineSheet(tester);
+      final hold = sheetHold('Resume all');
+
+      await tester.tap(hold);
+      await tester.pump();
+      final said = holdSays(tester, hold);
+      await tester.pump(HoldButton.hintFor);
+      final after = holdSays(tester, hold);
+
+      expect([said, after], ['Hold to resume', 'Resume all']);
+      expect(backend.resumeAlls, 0);
+    },
+  );
+
+  testWidgets(
+    "Given the phone, every agent at rest on a server that can't ask first, "
+    "when Pause all is tapped at the machine's sheet's foot, "
+    'then it says "Hold to pause" for a moment, as on the desktop, then Pause all again.',
+    (tester) async {
+      await showPhonePauseAll(tester, PauseAllPage.atRest);
+      await openMachineSheet(tester);
+      final hold = sheetHold('Pause all');
+
+      await tester.tap(hold);
+      await tester.pump();
+      final said = holdSays(tester, hold);
+      await tester.pump(HoldButton.hintFor);
+      final after = holdSays(tester, hold);
+
+      expect([said, after], ['Hold to pause', 'Pause all']);
+      expect(pausingSheet, findsNothing);
+    },
+  );
+
+  testWidgets('Given the phone, every agent paused by Pause all, '
+      "when Resume all is held half its second at the machine's sheet's foot, "
       "then its fill reads on the ink, in its words' tint.", (tester) async {
     await showPhonePauseAll(tester, PauseAllPage.paused);
     await openMachineSheet(tester);
-    final hold = sheetHold('Hold to resume all');
+    final hold = sheetHold('Resume all');
     final palette = paletteOf(tester, hold);
 
     final press = await pressOn(tester, hold, kind: PointerDeviceKind.touch);
@@ -331,7 +359,7 @@ void main() {
 
     await pullHold(
       tester,
-      sheetHold('Hold to resume all'),
+      sheetHold('Resume all'),
       kind: PointerDeviceKind.touch,
     );
     await settle(tester);

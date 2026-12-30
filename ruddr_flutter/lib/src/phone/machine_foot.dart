@@ -8,7 +8,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
-import '../model/count_label.dart';
 import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
@@ -16,7 +15,6 @@ import '../shell/changes_state.dart';
 import '../shell/disk_trouble.dart';
 import '../shell/feedback.dart'
     show AnswerSheet, FeedbackDoor, feedbackAsksProvider;
-import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
 import '../shell/notifications_off.dart';
@@ -24,6 +22,7 @@ import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/pairing_state.dart';
 import '../shell/pause_all.dart';
+import '../shell/pause_all_says.dart';
 import '../shell/pc_press.dart';
 import '../shell/providers_panel.dart';
 import '../shell/status_bar.dart' show StatusBar;
@@ -36,7 +35,6 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
-import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/under_sheet.dart';
@@ -599,50 +597,26 @@ class _MachineHold extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(pauseAllProvider);
     final press = ref.watch(pcPressProvider);
-    String agents(int count) => '· ${countLabel(count, 'agent')}';
-    final takes = ref.watch(pauseTakesProvider);
-    // One pausing counts out of work from its first pausing row, its turn
-    // going on (S379).
-    final working = takes.where((chat) => chat.atWork && !chat.pausing).length;
-    return switch (all.step) {
-      PauseAllStep.none => HoldButton(
-        label: pulls.ask == null ? 'Hold to pause all' : 'Pause all',
-        hint: 'Hold to pause',
-        tip: 'Hold for a second to pause every agent',
-        glyph: Glyphs.pause,
-        detail: [
-          agents(takes.length),
-          if (working > 0) '($working working)',
-        ].join(' '),
+    VoidCallback goes(VoidCallback pulled) => () {
+      if (!press.reaches()) return;
+      close();
+      pulled();
+    };
+    return switch (ref.watch(pauseAllProvider.select((all) => all.step))) {
+      PauseAllStep.none => PauseHold.pause(
         large: true,
-        onHeld: () {
-          if (!press.reaches()) return;
-          close();
-          pulls.pause();
-        },
+        counts: true,
+        onHeld: goes(pulls.pause),
         onTap: switch (pulls.ask) {
-          final ask? => () {
-            if (!press.reaches()) return;
-            close();
-            ask();
-          },
+          final ask? => goes(ask),
           null => null,
         },
       ),
-      PauseAllStep.paused => HoldButton(
-        label: 'Hold to resume all',
-        hint: 'Hold to resume',
-        tip: 'Hold for a second to resume every agent',
-        look: ButtonLook.ink,
-        detail: agents(all.held.length),
+      PauseAllStep.paused => PauseHold.resume(
         large: true,
-        onHeld: () {
-          if (!press.reaches()) return;
-          close();
-          pulls.resume();
-        },
+        counts: true,
+        onHeld: goes(pulls.resume),
       ),
       _ => const SizedBox.shrink(),
     };
@@ -813,54 +787,17 @@ class _PauseAllFoot extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final hours = Hours.of(context);
-    final all = ref.watch(pauseAllProvider);
-    final interrupted = ref.watch(interruptedProvider);
-    final pausedAt = all.pausedAt;
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => all.step == PauseAllStep.paused && pausedAt != null
-          ? stampLabelChanges(pausedAt, now)
-          : interruptedWordsChange(interrupted, now),
-    );
-    final words = pauseAllWords(all, now, hours);
-    final stays = ref.watch(
-      pauseAllToldProvider.select((told) => told.value != null),
-    );
-    // How many agents are interrupted, and the next try, on a line of its
-    // own, a tap on which opens Pause all's panel at them (S146).
-    final interruptedLine = switch (interruptedWords(interrupted, now, hours)) {
-      final words? => TouchTarget(
-        child: Semantics(
-          button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: pulls.interrupted,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 2, bottom: 8),
-              child: Text(
-                words,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-              ),
-            ),
-          ),
-        ),
-      ),
-      null => null,
-    };
-    final Widget? line = switch (words) {
-      final words? => Padding(
+    final says = usePauseAllSays(ref, pulls);
+    Widget line(PauseAllLine line) {
+      final words = Padding(
         padding: const EdgeInsets.only(left: 2, bottom: 8),
         child: Row(
           spacing: 6,
           children: [
-            if (all.step == PauseAllStep.paused)
-              Glyph(Glyphs.pause, size: 14, color: palette.ink3),
+            if (line.paused) Glyph(Glyphs.pause, size: 14, color: palette.ink3),
             Flexible(
               child: Text(
-                words,
+                line.words,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
@@ -868,34 +805,28 @@ class _PauseAllFoot extends HookConsumerWidget {
             ),
           ],
         ),
-      ),
-      null => null,
-    };
+      );
+      return switch (line.opens) {
+        (tip: _, :final open) => TouchTarget(
+          child: Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: words,
+            ),
+          ),
+        ),
+        null => words,
+      };
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Fold(fades: true, child: interruptedLine),
-        Fold(
-          fades: true,
-          child: switch (line) {
-            final line?
-                when all.step == PauseAllStep.pausing ||
-                    all.step == PauseAllStep.resuming ||
-                    all.step == PauseAllStep.paused && stays =>
-              TouchTarget(
-                child: Semantics(
-                  button: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: pulls.sheet,
-                    child: line,
-                  ),
-                ),
-              ),
-            _ => line,
-          },
-        ),
+        for (final said in [says.interrupted, says.line])
+          Fold(fades: true, child: said == null ? null : line(said)),
         figures,
       ],
     );

@@ -304,7 +304,7 @@ void main() {
       await openMachineSheet(tester);
       await pullHold(
         tester,
-        inMachinePanel(holdButton('Hold to resume all')),
+        inMachinePanel(holdButton('Resume all')),
         kind: PointerDeviceKind.touch,
       );
       await settle(tester);

@@ -211,14 +211,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Hold to resume all, an ink button with its count of agents after its words, in the light theme, '
+    'Given Resume all, an ink button with its count of agents after its words, in the light theme, '
     'when it is drawn, '
     'then its count stands in the tint of its words, fainter.',
     (tester) async {
       await tester.pumpWidget(
         onPage(AppTheme.light, [
           Button(
-            label: 'Hold to resume all',
+            label: 'Resume all',
             look: ButtonLook.ink,
             detail: '· 16 agents',
             onPressed: () {},
@@ -236,14 +236,14 @@ void main() {
   );
 
   testWidgets(
-    'Given Hold to resume all, an ink button, a third of its hold filled, in the light theme, '
+    'Given Resume all, an ink button, a third of its hold filled, in the light theme, '
     'when it is drawn, '
     "then its fill reads on the ink in its words' tint, and the rest stays ink.",
     (tester) async {
       await tester.pumpWidget(
         onPage(AppTheme.light, [
           Button(
-            label: 'Hold to resume all',
+            label: 'Resume all',
             look: ButtonLook.ink,
             fill: 1 / 3,
             onPressed: () {},
@@ -252,7 +252,7 @@ void main() {
       );
 
       final palette = Palette.light;
-      expect(holdGroundOf(tester, buttonSaying('Hold to resume all')), (
+      expect(holdGroundOf(tester, buttonSaying('Resume all')), (
         filled: Color.alphaBlend(
           palette.page.withValues(alpha: .22),
           palette.ink,

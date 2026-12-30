@@ -19,7 +19,6 @@ import '../widgets/control.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
-import '../widgets/hold_button.dart';
 import '../widgets/laid_out.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -28,12 +27,12 @@ import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
 import 'feedback.dart' show FeedbackDoor, feedbackAsksProvider;
-import 'interrupted.dart';
 import 'keys_sheet.dart' show keysAsksProvider;
 import 'machine_state.dart';
 import 'out_of_reach.dart';
 import 'pair_phone.dart';
 import 'pause_all.dart';
+import 'pause_all_says.dart';
 import 'pc_network.dart';
 import 'pc_press.dart';
 import 'providers_panel.dart';
@@ -1141,9 +1140,9 @@ class _Item extends StatelessWidget {
 /// pull it; while it pauses, how many have stopped, a click on which shows
 /// its sheet again; once paused, when and what it paused, whose click shows
 /// its sheet too where the server stops each agent at its step, and Resume
-/// all, held as long; while it resumes, how many are back ([pauseAllWords]);
-/// and before them, while any agent is interrupted, how many, and the next
-/// try, which opens its panel at them ([interruptedWords]).
+/// all, held as long; while it resumes, how many are back; and before them,
+/// while any agent is interrupted, how many, and the next try, which opens
+/// its panel at them ([usePauseAllSays], as Home's foot has it).
 class _PauseAllEnd extends HookConsumerWidget {
   const _PauseAllEnd({required this.pulls});
 
@@ -1152,93 +1151,48 @@ class _PauseAllEnd extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final hours = Hours.of(context);
-    final all = ref.watch(pauseAllProvider);
-    final interrupted = ref.watch(interruptedProvider);
-    final pausedAt = all.pausedAt;
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => all.step == PauseAllStep.paused && pausedAt != null
-          ? stampLabelChanges(pausedAt, now)
-          : interruptedWordsChange(interrupted, now),
-    );
-    final words = pauseAllWords(all, now, hours);
-    final stays = ref.watch(
-      pauseAllToldProvider.select((told) => told.value != null),
-    );
-    final interruptedLine = interruptedWords(interrupted, now, hours);
-    final style = TextStyle(
-      fontSize: FontSizes.s,
-      height: 1,
-      color: palette.ink2,
-    );
+    final step = ref.watch(pauseAllProvider.select((all) => all.step));
+    final says = usePauseAllSays(ref, pulls);
+    Widget line(PauseAllLine line) {
+      final children = [
+        if (line.paused)
+          Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),
+        Text(
+          line.words,
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            height: 1,
+            color: palette.ink2,
+          ),
+        ),
+      ];
+      return switch (line.opens) {
+        (:final tip, :final open) => _Item(
+          tip: tip,
+          onTap: open,
+          children: children,
+        ),
+        null => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: children,
+          ),
+        ),
+      };
+    }
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
-        // How many agents are interrupted, and Ruddr's next try, which
-        // opens Pause all's panel at them (S146; agents.md, *One place for
-        // all of them*).
-        if (interruptedLine != null)
-          _Item(
-            tip: 'Show the interrupted agents',
-            onTap: pulls.interrupted,
-            children: [Text(interruptedLine, style: style)],
-          ),
-        if (words != null)
-          switch (all.step) {
-            PauseAllStep.pausing => _Item(
-              tip: 'Show what Pause all waits for',
-              onTap: pulls.sheet,
-              children: [Text(words, style: style)],
-            ),
-            // The agents back, which opens their sheet (return/p1 A).
-            PauseAllStep.resuming => _Item(
-              tip: 'Show the agents that are resuming',
-              onTap: pulls.sheet,
-              children: [Text(words, style: style)],
-            ),
-            // Where its sheet stays, and its switch with it (A489).
-            PauseAllStep.paused when stays => _Item(
-              tip: 'Show the paused agents',
-              onTap: pulls.sheet,
-              children: [
-                Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),
-                Text(words, style: style),
-              ],
-            ),
-            _ => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  if (all.step == PauseAllStep.paused)
-                    Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),
-                  Text(words, style: style),
-                ],
-              ),
-            ),
-          },
-        if (all.step == PauseAllStep.none)
-          HoldButton(
-            label: 'Pause all',
-            hint: 'Hold to pause',
-            tip: 'Hold for a second to pause every agent',
-            glyph: Glyphs.pause,
-            small: true,
-            onHeld: pulls.pause,
-            onTap: pulls.ask,
-          ),
-        if (all.step == PauseAllStep.paused)
-          HoldButton(
-            label: 'Resume all',
-            hint: 'Hold to resume',
-            tip: 'Hold for a second to resume every agent',
-            look: ButtonLook.ink,
-            small: true,
-            onHeld: pulls.resume,
-          ),
+        if (says.interrupted case final interrupted?) line(interrupted),
+        if (says.line case final said?) line(said),
+        if (step == PauseAllStep.none)
+          PauseHold.pause(small: true, onHeld: pulls.pause, onTap: pulls.ask),
+        if (step == PauseAllStep.paused)
+          PauseHold.resume(small: true, onHeld: pulls.resume),
       ],
     );
   }
