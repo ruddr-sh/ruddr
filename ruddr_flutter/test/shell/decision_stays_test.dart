@@ -378,7 +378,7 @@ void main() {
         talk: [
           lampsReply(2, long: 1),
           lampsReply(3, long: 2),
-          lampsReply(4, long: 6),
+          lampsReply(4, long: 8),
         ],
       );
       final backend = lampsBackend(read);

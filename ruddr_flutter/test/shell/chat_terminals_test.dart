@@ -161,6 +161,23 @@ void main() {
         expect(backend.watchingYours['t-run'], 1);
       });
 
+      testWidgets(
+        "when you click Terminals, then bash's tab and Terminals again, "
+        'then the side panel closes (A793).',
+        (tester) async {
+          await startOnTerminals(tester, backend, chat: ChatState.search.id);
+          await openTerminals(tester);
+
+          await tester.tap(tabOf('bash'));
+          await deliver(tester);
+          await settle(tester);
+          await openTerminals(tester);
+
+          expect(find.byType(SidePanelView), findsNothing);
+          expect(backend.endedTerminals, isEmpty);
+        },
+      );
+
       testWidgets('when a screen reader opens the bash tab, '
           'then bash is the selected tab.', (tester) async {
         final semantics = tester.ensureSemantics();

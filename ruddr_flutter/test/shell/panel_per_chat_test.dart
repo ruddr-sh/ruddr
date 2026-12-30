@@ -251,7 +251,7 @@ void main() {
   testWidgets(
     "Given Search's decision beside Search and the decisions page beside Design pages, Design pages open in a desktop window, "
     "when the line beside Design pages' panel is dragged 80 px wider, Search opens and Design pages again, "
-    "then Search's decision stands as wide as a decision is drawn, and Design pages' page as wide as it was left (threads-lane/p1 A).",
+    "then Search's decision and Design pages' page both stand as wide as the panel was left (A793).",
     (tester) async {
       await decisionThenPage(
         tester,
@@ -269,13 +269,11 @@ void main() {
       await showChat(tester, PagesPage.chat.id);
       await letPageSettle(tester);
 
-      expect(
-        [decision, tester.getSize(find.byType(SidePanelView)).width],
-        [
-          moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
-          moreOrLessEquals(wide),
-        ],
-      );
+      expect(wide, greaterThan(SideWidths.drawnPanel));
+      expect([
+        decision,
+        tester.getSize(find.byType(SidePanelView)).width,
+      ], everyElement(moreOrLessEquals(wide)));
     },
   );
 
@@ -338,7 +336,7 @@ void main() {
   testWidgets(
     "Given Search's decision beside Search and the decisions page beside Design pages, Design pages open, "
     'when Search opens, '
-    "then midway the page stands where it stood, fading out, as Search's decision fades in at the window's end, as wide as a decision is drawn (threads-lane/p1 A).",
+    "then midway the page stands where it stood, fading out, as Search's decision fades in at the window's end, as wide as the page (A793).",
     (tester) async {
       await decisionThenPage(tester, KestrelPages.backend(), FakePageWeb());
       final stood = tester.getRect(find.byType(SidePanelView));
@@ -349,10 +347,7 @@ void main() {
 
       final [page, decision] = panelsOf(tester);
       expect(page, stood);
-      expect(
-        (decision.width, decision.right),
-        (SideWidths.drawnPanel, stood.right),
-      );
+      expect((decision.width, decision.right), (stood.width, stood.right));
       expect(opacityOf(tester, find.byType(PagePane)), inExclusiveRange(0, 1));
       expect(
         opacityOf(tester, find.byType(DecisionPane)),

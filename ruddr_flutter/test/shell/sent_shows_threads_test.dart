@@ -83,6 +83,29 @@ Finder get chatView => find
     .descendant(of: find.byType(ThreadView), matching: find.byType(Scrollable))
     .first;
 
+/// The first of the agent's replies in the chat's thread that stands whole in
+/// sight, which is what you read there, and where its top stands.
+({int reply, double top}) firstRead(WidgetTester tester) {
+  final sight = tester.getRect(threadView);
+  for (var number = 1; ; number++) {
+    final reply = tester.getRect(saidIn(threadView, 'Reply $number, 1:'));
+    if (reply.top >= sight.top && reply.bottom <= sight.bottom) {
+      return (reply: number, top: reply.top);
+    }
+  }
+}
+
+/// What you read in the chat's thread, and whether To the latest marks what
+/// waits under it. The scroll's own count tells neither: what you send takes
+/// the dots off the replies before it, which may make those above the view a
+/// line shorter each, and the count goes down with them.
+({({int reply, double top}) read, bool marked}) readsInThread(
+  WidgetTester tester,
+) => (
+  read: firstRead(tester),
+  marked: readsUp(tester, find.byType(ThreadWhole)).marked,
+);
+
 /// Writes your message [long] paragraphs long in the box of the chat's
 /// thread, and sends it.
 Future<void> sendInThread(WidgetTester tester, int long) async {
@@ -223,58 +246,50 @@ void main() {
   group(
     "Given a chat's thread longer than the panel it's given, scrolled up from its foot,",
     () {
-      Future<double> open(WidgetTester tester) async {
+      Future<({int reply, double top})> open(WidgetTester tester) async {
         final backend = Threaded.backend()
           ..writeToThread(Threaded.context.id, [
             for (var number = 1; number <= 20; number++) reply(number, long: 1),
           ]);
         await startThreaded(tester, backend);
         await openContextWhole(tester);
-        return scrolledUp(tester, find.byType(ThreadWhole));
+        await scrolledUp(tester, find.byType(ThreadWhole));
+        return firstRead(tester);
       }
 
       testWidgets(
         'when you send one paragraph, '
-        'then the view stays where you scrolled it, To the latest marking your words under it.',
+        'then what you read stays where it stood, To the latest marking your words under it.',
         (tester) async {
-          final stood = await open(tester);
+          final read = await open(tester);
 
           await sendInThread(tester, 1);
 
-          expect(readsUp(tester, find.byType(ThreadWhole)), (
-            at: stood,
-            marked: true,
-          ));
+          expect(readsInThread(tester), (read: read, marked: true));
         },
       );
 
       testWidgets(
         'when you send four paragraphs, '
-        'then the view stays where you scrolled it, To the latest marking your words under it.',
+        'then what you read stays where it stood, To the latest marking your words under it.',
         (tester) async {
-          final stood = await open(tester);
+          final read = await open(tester);
 
           await sendInThread(tester, 4);
 
-          expect(readsUp(tester, find.byType(ThreadWhole)), (
-            at: stood,
-            marked: true,
-          ));
+          expect(readsInThread(tester), (read: read, marked: true));
         },
       );
 
       testWidgets(
         'when you send twelve paragraphs, '
-        'then the view stays where you scrolled it, To the latest marking your words under it.',
+        'then what you read stays where it stood, To the latest marking your words under it.',
         (tester) async {
-          final stood = await open(tester);
+          final read = await open(tester);
 
           await sendInThread(tester, 12);
 
-          expect(readsUp(tester, find.byType(ThreadWhole)), (
-            at: stood,
-            marked: true,
-          ));
+          expect(readsInThread(tester), (read: read, marked: true));
         },
       );
     },

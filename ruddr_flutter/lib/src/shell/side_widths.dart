@@ -6,8 +6,9 @@ import 'package:flutter/foundation.dart';
 
 import 'window_place.dart';
 
-/// Which of its widths the side panel takes, by what it shows (shell.md, *The
-/// panel keeps two widths*; `PanelKind.size`).
+/// Which of its widths the side panel takes, by what it shows, with Threads'
+/// lane beside it (shell.md, *One side panel*; `PanelKind.size`); alone beside
+/// the chat, it has the one for all ([SideWidths.sizeIn]).
 enum PanelSize {
   /// What holds short lines beside the chat: a decision, Decisions' list,
   /// Threads, Routines and the chat's Find.
@@ -32,7 +33,8 @@ typedef WindowWidth = ({double pixels, double points});
 /// *One side panel*), in the app's points: as drawn until a drag on the line
 /// between either and the chat sets them, and as they were left since, which
 /// the window keeps between starts. The panel keeps two, one for each
-/// [PanelSize]. And how wide a page's margin is beside
+/// [PanelSize], a decision's own counting only with Threads' lane beside it
+/// ([sizeIn]). And how wide a page's margin is beside
 /// it, as the line between them leaves it (L95), one for every page; and a
 /// review's list beside its code, as the line between them leaves it, one
 /// for every review (review.md, *The code*).
@@ -94,11 +96,13 @@ class SideWidths {
 
   final double rail;
 
-  /// How wide the panel is for a decision and all that's as [PanelSize.narrow].
+  /// How wide the panel is for a decision and all that's as [PanelSize.narrow],
+  /// with Threads' lane beside it.
   final double decision;
 
-  /// How wide it is for all that needs room ([PanelSize.wide]), as a drag left
-  /// it; null for as drawn ([drawnWide]).
+  /// How wide it is for all that needs room ([PanelSize.wide]), and alone beside
+  /// the chat for whatever it shows, as a drag left it; null for as drawn
+  /// ([drawnWide]).
   final double? panel;
 
   /// How wide Threads' lane is, for every chat.
@@ -152,6 +156,13 @@ class SideWidths {
     ),
   );
 
+  /// Which width the panel stands at for what takes [size], and a drag of its
+  /// line sets: its own with Threads' [lane] beside it; alone, a decision takes
+  /// the wide one, so that the panel keeps its width whatever it goes to show
+  /// (shell.md, *One side panel*; A793).
+  static PanelSize sizeIn(PanelSize size, {required bool lane}) =>
+      size == PanelSize.narrow && !lane ? PanelSize.wide : size;
+
   /// How wide the panel stands beside the chat for what takes [size], in a
   /// window [room] wide, with Threads' lane [lane] wide between them, 0 for
   /// none: as it was left, or as drawn, or what there is in a window too
@@ -161,7 +172,7 @@ class SideWidths {
     required WindowWidth room,
     double lane = 0,
   }) => panelWithin(
-    switch (size) {
+    switch (sizeIn(size, lane: lane > 0)) {
       PanelSize.narrow => decision,
       PanelSize.wide ||
       PanelSize.terminals => panel ?? drawnWide(rail: rail, room: room),

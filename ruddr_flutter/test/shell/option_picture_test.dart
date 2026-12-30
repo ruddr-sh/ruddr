@@ -372,7 +372,7 @@ void main() {
   });
 
   testWidgets(
-    'Given a decision in the side panel as wide as it opens, in a window of 1589 × 993, '
+    'Given a decision in the side panel, 472 px wide beside the chat, in a window of 1589 × 993, '
     "when an option has a phone's screen, "
     'then it stands whole under its words, over two thirds as tall as what you see and no taller than that.',
     (tester) async {

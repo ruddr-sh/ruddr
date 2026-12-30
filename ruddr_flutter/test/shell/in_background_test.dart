@@ -176,13 +176,13 @@ void main() {
       );
 
       testWidgets('when you click its line, and click it again, '
-          "then the list still shows, as a door's does.", (tester) async {
+          "then the list closes, as a door's does (A793).", (tester) async {
         await startOnHeld(tester, backend, chat: desk.id);
 
         await clickLine(tester, '8 commands running');
         await clickLine(tester, '8 commands running');
 
-        expect(heldPanel, findsOneWidget);
+        expect(heldPanel, findsNothing);
       });
 
       testWidgets(
