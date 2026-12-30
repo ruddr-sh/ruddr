@@ -504,14 +504,16 @@ final class _RunWatch extends _Watch<SubagentEvent> {
         : (await views.transcripts.ranWith(chatId, subagent))?.latest(id);
     final ended = run != null || unknown
         ? null
-        : switch (ran) {
-            final ran? => await views.transcripts.runEndOf(
+        : switch ((ran, subagent)) {
+            (final ran?, _) => await views.transcripts.runEndOf(
               chatId,
               ran,
               on: subagent?.transcript,
             ),
             // Its agent's transcript tells none of it any more, or never did.
-            null => (
+            (null, final subagent?) when readable =>
+              await views.transcripts.ownEndOf(chatId, subagent),
+            _ => (
               end: RunEnd(how: RunEnding.unknown),
               tokens: null,
               took: null,

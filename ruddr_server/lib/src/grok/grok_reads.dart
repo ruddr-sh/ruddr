@@ -256,12 +256,6 @@ final class _GrokScan extends TranscriptScan {
     ],
   );
 
-  /// Whether [row] tells of each it holds running whether it's a subagent
-  /// (S975): one kept before reads its transcript whole.
-  @override
-  bool marksKept(KeptScan row) =>
-      row.commands.every((command) => command.subagent != null);
-
   @override
   void restore(KeptScan row) {
     _running.clear();

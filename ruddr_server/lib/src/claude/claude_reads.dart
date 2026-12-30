@@ -280,11 +280,11 @@ final class _TaskScan extends TranscriptScan {
   final _commands = <String, String>{};
 
   /// Its second reads the wakes, the crons, and the Monitor and Agent
-  /// tasks too (S452): a scan the first kept holds none of them. Its third
-  /// reads which of them is a subagent, and those a turn waits for (S975): a
-  /// scan the second kept tells neither.
+  /// tasks too (S452): a scan the first kept holds none of them. One kept
+  /// before S975 doesn't tell which of them is a subagent, nor what a turn waits
+  /// for: a subagent at work then counts as a command to its end (S990).
   @override
-  String get reading => 'claude 3';
+  String get reading => 'claude 2';
 
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
@@ -309,7 +309,7 @@ final class _TaskScan extends TranscriptScan {
         ScannedSkill(skill: name, at: at),
     ],
     place: _place,
-    ran: _ran.kept,
+    ran: _ran.keptWith(row),
   );
 
   /// [run] as it's kept: by its [task] once it has one, else by its call; a
@@ -341,7 +341,6 @@ final class _TaskScan extends TranscriptScan {
     _calls.clear();
     _waited.clear();
     _commands.clear();
-    _ran = RunLedger.of(row.ran);
     for (final scanned in row.commands) {
       final run = LeftRun(
         id: scanned.task,
@@ -388,6 +387,7 @@ final class _TaskScan extends TranscriptScan {
           skill.skill: skill.at,
       });
     _place = row.place ?? 0;
+    _ran = RunLedger.keptIn(row, running: _running.values);
   }
 
   static const _marks = [
@@ -531,21 +531,24 @@ final class _TaskScan extends TranscriptScan {
         };
         if ((task, tool) case (final String id, final String tool)) {
           final call = _resultsIn(json).firstOrNull;
+          final kind = tool == 'Agent'
+              ? BackgroundRunKind.subagent
+              : BackgroundRunKind.command;
           final started =
               _calls.remove(call) ??
               LeftRun(
                 call: call,
-                kind: tool == 'Agent'
-                    ? BackgroundRunKind.subagent
-                    : BackgroundRunKind.command,
+                kind: kind,
                 words: tool,
                 code: false,
                 since: entryTime(json['timestamp']),
               );
+          // A call kept before S975 doesn't tell that it's an Agent's.
           final run = _running[id] = started.copyWith(
             id: id,
+            kind: kind,
             model: switch (json['toolUseResult']) {
-              {'resolvedModel': final String model} when started.isSubagent =>
+              {'resolvedModel': final String model} when tool == 'Agent' =>
                 model,
               _ => null,
             },
@@ -559,8 +562,9 @@ final class _TaskScan extends TranscriptScan {
                 _ => null,
               },
             );
-          } else if (call != null) {
-            _ran.named(call, id);
+          } else {
+            if (call != null) _ran.named(call, id);
+            _ran.startedBefore(run);
           }
         }
       }

@@ -371,14 +371,8 @@ extension SubagentPages on TranscriptService {
     final how =
         end ??
         switch (own.ending) {
-          final ending? when !ending.at.isBefore(run.since) => RunEnd(
-            how: switch (ending.kind) {
-              TurnEndKind.through => RunEnding.done,
-              TurnEndKind.interrupted => RunEnding.stopped,
-              TurnEndKind.failed => RunEnding.failed,
-            },
-            at: ending.at,
-            why: ending.failure?.words,
+          final ending? when !ending.at.isBefore(run.since) => _runEndBy(
+            ending,
           ),
           _ when atWork == null => null,
           _ => RunEnd(
@@ -400,11 +394,39 @@ extension SubagentPages on TranscriptService {
     return ended;
   }
 
+  /// How [subagent] of chat [chatId]'s ended by its own transcript alone, for one
+  /// its agent's tells nothing of, as one from before its scan told subagents
+  /// (S990): that it ended, and no more, where its own doesn't say either.
+  Future<RunEnded> ownEndOf(int chatId, ChatSubagent subagent) async {
+    final own = await subagentAtEnd(chatId, subagent, ending: true);
+    return (
+      end: switch (own.ending) {
+        final ending? => _runEndBy(ending),
+        null => RunEnd(how: RunEnding.unknown),
+      },
+      tokens: own.tokens,
+      took: null,
+    );
+  }
+
+  /// The end of a subagent's run that its own transcript tells by its last
+  /// turn's, [ending].
+  static RunEnd _runEndBy(TurnEnding ending) => RunEnd(
+    how: switch (ending.kind) {
+      TurnEndKind.through => RunEnding.done,
+      TurnEndKind.interrupted => RunEnding.stopped,
+      TurnEndKind.failed => RunEnding.failed,
+    },
+    at: ending.at,
+    why: ending.failure?.words,
+  );
+
   static Future<int?> _lengthOf(String? path) async =>
       path == null ? null : (await transcriptAt(path).stat()).size;
 
   static Duration? _between(DateTime since, RunEnd end) => switch (end.at) {
-    final at? when !at.isBefore(since) => at.difference(since),
+    // A run told from its end on alone (RunLedger.startedBefore) has no start.
+    final at? when at.isAfter(since) => at.difference(since),
     _ => null,
   };
 
@@ -565,9 +587,9 @@ extension SubagentPages on TranscriptService {
     if (_ranKept.containsKey(path)) return _ranKept[path];
     final RunLedger? ran;
     try {
-      ran = switch ((await scans?.keptAt(path))?.ran) {
-        final rows? => RunLedger.of(rows),
-        null => null,
+      ran = switch (await scans?.keptAt(path)) {
+        final scan? when scan.ran != null => RunLedger.keptIn(scan),
+        _ => null,
       };
     } on Object catch (error) {
       _log('could not read what ran in $path: $error');

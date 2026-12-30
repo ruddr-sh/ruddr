@@ -1,0 +1,12 @@
+### What an agent ran beside its turns, as its transcript's scan keeps it (S976;
+### KeptScan.ran; RunLedger), with where the scan it was kept with stopped: a
+### server gone back to, from before S976, keeps the scan further on and leaves
+### this as it was (S990).
+class: ScannedRuns
+serverOnly: true
+fields:
+  ### The scan's own as this was kept ([KeptScan.readTo], [KeptScan.mark]).
+  readTo: int
+  mark: int
+  ### Each start, oldest first.
+  runs: List<ScannedRun>

@@ -36,9 +36,32 @@ final class RanRun {
 final class RunLedger {
   RunLedger();
 
-  /// The one [rows] kept; empty for none.
-  RunLedger.of(List<ScannedRun>? rows) {
-    for (final row in rows ?? const <ScannedRun>[]) {
+  /// The one [scan] keeps of its transcript, what's [running] by it told from
+  /// here on where the ledger doesn't have it under way: empty of all else for a
+  /// scan that keeps none.
+  ///
+  /// One older than its scan, as a server from before S976 leaves it once
+  /// someone goes back to it, tells only what had ended (S990): the lines that
+  /// one read may have ended the rest, and nothing says so.
+  RunLedger.keptIn(KeptScan scan, {Iterable<LeftRun> running = const []}) {
+    if (scan.ran case ScannedRuns(:final readTo, :final mark, :final runs)) {
+      _take(runs);
+      if (readTo != scan.readTo || mark != scan.mark) {
+        _runs.removeWhere((ran) => ran.end == null);
+      }
+    }
+    for (final run in running) {
+      if (run.id case final id? when !_isUnderWay(id)) started(run);
+    }
+  }
+
+  bool _isUnderWay(String id) => switch (latest(id)) {
+    final ran? => ran.end == null,
+    null => false,
+  };
+
+  void _take(List<ScannedRun> rows) {
+    for (final row in rows) {
       if (row case ScannedRun(wrote: true, :final id?, :final call?)) {
         _wrote[call] = id;
         continue;
@@ -137,6 +160,13 @@ final class RunLedger {
     );
   }
 
+  /// [run] is under way, or was, since before its transcript's scan kept a
+  /// ledger (S990): it's told from here on, once, and nothing where it already
+  /// is.
+  void startedBefore(LeftRun run) {
+    if (run.id case final id? when latest(id) == null) started(run);
+  }
+
   /// The subagent call [call] started, which its turn waited for, goes by [id].
   void named(String call, String id) {
     if (startedBy(call) case final ran? when ran.id == null) {
@@ -168,7 +198,11 @@ final class RunLedger {
     if (over.length > _keptCommands) _runs.remove(over.first);
   }
 
-  /// It, as its transcript's scan keeps it ([KeptScan.ran]).
+  /// It, as [scan], its transcript's, keeps it ([KeptScan.ran]).
+  ScannedRuns keptWith(KeptScan scan) =>
+      ScannedRuns(readTo: scan.readTo, mark: scan.mark, runs: kept);
+
+  /// Each start, and each call that only wrote to a subagent, as it's kept.
   List<ScannedRun> get kept => [
     for (final RanRun(:run, :command, :printsTo, :end, :tokens, :took) in _runs)
       ScannedRun(

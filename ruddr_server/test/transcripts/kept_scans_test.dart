@@ -552,57 +552,6 @@ void main() {
         },
       );
 
-      group(
-        'Given a Codex rollout with count_txt still at work and a background command, whose scan was kept before subagents were recorded,',
-        () {
-          late int chatId;
-          late String path;
-
-          setUp(() async {
-            chatId = await chatOf(AgentKind.codex);
-            path = '${(await scratchFolder()).path}/rollout.jsonl';
-            await writeLines(
-              path,
-              fixtureLines('codex/subagents.jsonl').take(27),
-            );
-            final keeping = keepingIn([]);
-            final before = CodexCommands(path)..keepIn(keeping, chatId);
-            await before.left();
-            final scan = before.kept()!;
-            await keeping.keepNow();
-            await DatabaseScanKeeps(withSession).keep([
-              scan.copyWith(
-                reading: 'codex 1',
-                commands: [
-                  for (final command in scan.commands)
-                    if (command.subagent != true) command,
-                ],
-              ),
-            ]);
-          });
-
-          test(
-            'when the upgraded server reads the rollout, '
-            'then count_txt and the background command are both listed.',
-            () async {
-              final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
-              final running = (await reader.left()).runs;
-
-              expect(
-                running.map((run) => (run.kind, run.id)),
-                unorderedEquals([
-                  (
-                    BackgroundRunKind.subagent,
-                    '01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3',
-                  ),
-                  (BackgroundRunKind.command, '45693'),
-                ]),
-              );
-            },
-          );
-        },
-      );
-
       /// The scan of the transcript at [path], chat [chatId]'s, read to
       /// [readTo], the skill at [skill] held.
       KeptScan scanOf(
@@ -621,6 +570,26 @@ void main() {
             ? null
             : [ScannedSkill(skill: skill, hash: 'h1', at: 1)],
         at: at(1),
+      );
+
+      test(
+        'Given two transcripts\' scans kept by "made-up 7", '
+        'when the scans kept are counted by what read them, '
+        'then "made-up 7" kept two (S990).',
+        () async {
+          final chatId = await chatOf(AgentKind.claude);
+          final keeps = DatabaseScanKeeps(withSession);
+          await keeps.keep([
+            for (final name in ['porto', 'lisbon'])
+              scanOf(
+                chatId,
+                '/scratch/s990/$name.jsonl',
+                readTo: 1,
+              ).copyWith(reading: 'made-up 7'),
+          ]);
+
+          expect((await keeps.counts())['made-up 7'], 2);
+        },
       );
 
       group(
@@ -1678,27 +1647,6 @@ void main() {
           );
 
           test(
-            'when the version before kept that scan, with nothing of what it ran, and the server starts again and reads it, '
-            'then it reads the transcript whole, and finds the running command\'s file (S976).',
-            () async {
-              final keeps = DatabaseScanKeeps(withSession);
-              final kept = (await keeps.load(path))!;
-              await keeps.keep([
-                kept.copyWith(reading: 'claude 2', ran: null),
-              ]);
-
-              final read = await (BackgroundTasks(
-                path,
-              )..keepIn(keepingIn([]), chatId)).ran();
-
-              expect(
-                read!.latest('bt7ayjr6x')!.printsTo,
-                endsWith('/tasks/bt7ayjr6x.output'),
-              );
-            },
-          );
-
-          test(
             'when the result of "Read one note" is written while the server is down (line 59), and it starts again and reads what runs, '
             'then that subagent runs no more (S975).',
             () async {
@@ -1714,34 +1662,6 @@ void main() {
               expect(
                 [for (final run in read.runs) run.words],
                 ['Count the notes', 'Tick three times'],
-              );
-            },
-          );
-
-          test(
-            'when the version before kept that scan, with "Read one note" among its calls alone and none said to be a subagent, and the server starts again and reads what runs, '
-            'then it reads the transcript whole, and finds each subagent (S975).',
-            () async {
-              final keeps = DatabaseScanKeeps(withSession);
-              final kept = (await keeps.load(path))!;
-              await keeps.keep([
-                kept.copyWith(
-                  reading: 'claude 2',
-                  commands: [
-                    for (final command in kept.commands)
-                      if (command.waited != true)
-                        command.copyWith(subagent: null),
-                  ],
-                ),
-              ]);
-
-              final read = await (BackgroundTasks(
-                path,
-              )..keepIn(keepingIn([]), chatId)).left();
-
-              expect(
-                runsIn(read),
-                runsIn(await BackgroundTasks(path).left()),
               );
             },
           );
@@ -2102,6 +2022,9 @@ final class _Crashed implements ScanKeeps {
 
   @override
   Future<void> keep(List<KeptScan> scans) async {}
+
+  @override
+  Future<Map<String, int>> counts() => keeps.counts();
 }
 
 /// [keeps], each scan it kept added to [written] once kept.
@@ -2119,6 +2042,9 @@ final class _Written implements ScanKeeps {
     await keeps.keep(scans);
     written.addAll(scans);
   }
+
+  @override
+  Future<Map<String, int>> counts() => keeps.counts();
 }
 
 /// How many times a keep asks the database to write, whatever each writes

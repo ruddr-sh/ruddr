@@ -211,10 +211,10 @@ final class _CommandScan extends TranscriptScan {
     '"subagent_history_start_ordinal"',
   ]);
 
-  /// Its second reads its subagents too (S975): a scan the first kept holds
-  /// none of those at work.
+  /// One kept before S975 holds none of the subagents at work then: each shows
+  /// from the next line that tells of it (S990).
   @override
-  String get reading => 'codex 2';
+  String get reading => 'codex 1';
 
   /// Its ledger's, which its tail moves as it feeds it (S354).
   @override

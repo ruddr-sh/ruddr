@@ -217,6 +217,7 @@ final class LeftRun {
 
   LeftRun copyWith({
     String? id,
+    BackgroundRunKind? kind,
     String? words,
     String? agentType,
     String? model,
@@ -227,7 +228,7 @@ final class LeftRun {
   }) => LeftRun(
     id: id ?? this.id,
     call: call,
-    kind: kind,
+    kind: kind ?? this.kind,
     words: words ?? this.words,
     code: code,
     since: since ?? this.since,
@@ -322,6 +323,9 @@ abstract base class BackgroundReader {
 
   /// What the lines read so far told, and where the next read starts.
   TranscriptScan _scan;
+
+  /// What reads it, and the version of that reading ([TranscriptScan.reading]).
+  String get reading => _scan.reading;
   Future<void> _reading = Future.value();
 
   /// Where its scan is kept, as chat [_chatId]'s transcript's (S354); none
@@ -618,8 +622,11 @@ abstract base class TranscriptScan {
   int get offset => place.offset;
 
   /// What reads it, and the version of that reading (S354): a scan kept
-  /// by another reads its transcript whole again. A change to what a
-  /// scan reads, or how, gives it another.
+  /// by another reads its transcript whole again, and so does the version
+  /// before where someone goes back to it: 45 GB of them on one PC, at some
+  /// 15 MB a second (S990). So a change to what a scan reads keeps it, and
+  /// takes up what was kept before as it stands ([restore]): what that doesn't
+  /// tell isn't told. Another is for what was kept that would be wrong now.
   String get reading;
 
   /// [row], its transcript's scan kept where this one stopped, with what

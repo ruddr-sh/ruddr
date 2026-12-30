@@ -152,21 +152,17 @@ final class _TaskScan extends TranscriptScan {
           since: run.since,
         ),
     ],
-    ran: _ran.kept,
+    ran: _ran.keptWith(row),
   );
-
-  /// One kept running before its file was (S976) reads its transcript whole.
-  @override
-  bool marksKept(KeptScan row) => row.ran != null || row.commands.isEmpty;
 
   @override
   void restore(KeptScan row) {
     _running.clear();
-    _ran = RunLedger.of(row.ran);
     for (final ScannedCommand(:task, :command, :code, :since) in row.commands) {
       if (task == null) continue;
       _running[task] = _run(task, words: command, code: code, since: since);
     }
+    _ran = RunLedger.keptIn(row, running: _running.values);
   }
 
   static LeftRun _run(
