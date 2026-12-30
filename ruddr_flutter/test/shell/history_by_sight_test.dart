@@ -283,6 +283,7 @@ void main() {
             tester.getRect(find.text(answerOf(oldest), findRichText: true)),
             stood,
           );
+          await pagesCome(tester, backend.historyTakes);
         },
       );
     },

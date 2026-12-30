@@ -61,6 +61,7 @@ import 'chat_composer.dart' show useStagedRoom;
 import 'chat_models.dart';
 import 'chat_map_state.dart';
 import 'chat_threads.dart';
+import 'chat_view_size.dart' show largestChatViewProvider;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'compaction_marker.dart';
 import 'composer.dart';
@@ -596,6 +597,22 @@ class _Thread extends HookConsumerWidget {
       return rests;
     }
 
+    // By how much the list guesses the pieces it hasn't laid out, up at its
+    // top, taller than the least they can take: counted too tall, two screens
+    // of them are fewer, and the page before them is asked for too late.
+    double overLeast() {
+      final pieces = drawn.value;
+      if (!list.isAttached || list.numberOfItems != pieces.length) return 0;
+      final view = ref.read(largestChatViewProvider);
+      var over = 0.0;
+      for (final (index, (_, entry)) in pieces.indexed) {
+        final (tall, guessed) = list.extentForIndex(pieces.length - 1 - index);
+        if (!guessed) break;
+        over += tall - view.leastOf(entry);
+      }
+      return over;
+    }
+
     // Whether you hold the thread's thumb (below): held, it reads no page,
     // nor does a run's rest in it ([ThumbHeld]), since letting it go opens
     // the thread wherever it went at once (A106).
@@ -629,7 +646,9 @@ class _Thread extends HookConsumerWidget {
       // It reads ahead of you, two screens up (S598), and its face stands
       // only where you reach the top before the page comes.
       final above = position.maxScrollExtent - position.pixels;
-      final ahead = above < historyScreensAhead * position.viewportDimension;
+      final ahead =
+          above - overLeast() <
+          historyScreensAhead * position.viewportDimension;
       final top = above < historyFaceReach;
       // Said once it knows whether it asks for the page before, after the
       // ask: a page that comes is drawn and the next asked for in one frame,

@@ -21,6 +21,32 @@ import '../support/steps_history.dart';
 // does (S598, A430): its pages by pieces, two screens ahead of you, and a
 // run's rest a page at a time.
 
+/// Opens Search on the phone, scrolls it up a screen and lets what it reads
+/// come, then scrolls on, four screens more at most, with nothing else
+/// [backend] sends come yet: how far it goes until what it read ends.
+Future<double> scrollOnThroughWhatCame(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(tester, backend: backend, onPhone: true);
+  await showChat(tester, search);
+  await scrollUp(
+    tester,
+    every: const Duration(milliseconds: 250),
+    goesOn: (screens) => screens < 1,
+  );
+  await pagesCome(tester, backend.historyTakes);
+  backend.historyTakes = const Duration(minutes: 1);
+  final from = threadScrollIn(tester).pixels;
+  await scrollUp(
+    tester,
+    every: const Duration(milliseconds: 250),
+    goesOn: (screens) => screens < 4,
+  );
+  return threadScrollIn(tester).pixels - from;
+}
+
 void main() {
   group(
     "Given Search's history in S598's shape on the phone, fifty turns of 1,331 steps, more than ten of its screens hold, read twelve pieces a page, each page taking 200 ms, the six pieces above its turn in its model, open at its foot,",
@@ -77,6 +103,48 @@ void main() {
             {true},
           );
         },
+      );
+
+      testWidgets(
+        'when you scroll up a screen, what it reads comes, and you scroll on before anything else does, '
+        'then you go two screens further through what came (A747).',
+        (tester) async {
+          final goes = await scrollOnThroughWhatCame(tester, backend);
+          await pagesCome(tester, backend.historyTakes);
+
+          expect(
+            goes,
+            greaterThanOrEqualTo(2 * threadScrollIn(tester).viewportDimension),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's history in S598's shape on the phone, fifty turns of 1,331 steps, each answer a block of code in one line, wider than ten of its screens, read twelve pieces a page, open at its foot, "
+    'when you scroll up a screen, what it reads comes, and you scroll on before anything else does, '
+    'then you go two screens further through what came (A747).',
+    (tester) async {
+      final berths = [for (var n = 1; n <= 400; n++) '"berth $n"'].join(', ');
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        threads: {
+          search: stepsTurns(
+            50,
+            answers: (turn) =>
+                '```json\n{"turn": $turn, "free": [$berths]}\n```',
+          ),
+        },
+      )..historyPieces = 12;
+      fillAboveTurn(backend, search, pieces: 6);
+
+      final goes = await scrollOnThroughWhatCame(tester, backend);
+      await pagesCome(tester, backend.historyTakes);
+
+      expect(
+        goes,
+        greaterThanOrEqualTo(2 * threadScrollIn(tester).viewportDimension),
       );
     },
   );
