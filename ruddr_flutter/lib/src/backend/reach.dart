@@ -51,8 +51,10 @@ class ServerReach {
 ///   ([online]; L673).
 ///
 /// A connection of the streams that brought nothing for [lostAfter] since it
-/// opened ([opens]) ends the same way ([cuts]), whether the server is lost or
-/// not: each stream's first event comes at once from a server that's there.
+/// opened ([opens]), or since the phone's network changed under it ([online]),
+/// ends the same way ([cuts]), whether the server is lost or not: each
+/// stream's first event comes at once from a server that's there, and the
+/// machine's reading every 5 s.
 ///
 /// It's reached again as soon as any stream hears the server, and every
 /// stream still waiting to open again opens at once, as after a drop too
@@ -61,9 +63,14 @@ class ServerReach {
 /// waits beginning anew. A stop the server said it makes, as it restarts, is
 /// no loss for [restartWithin] ([restarting]).
 ///
+/// It tells what makes the app's calls of the connections they go on too
+/// (A638), as a call that a quiet one left behind hears nothing by itself: that
+/// those there are may be gone ([leaves]), and that the server is heard again
+/// on another ([returns]).
+///
 /// It tells time by its own clock, when given one, else by the zone's.
 class Reach extends ValueNotifier<ServerReach> {
-  Reach({this.clock, this.asks, this.cuts})
+  Reach({this.clock, this.asks, this.cuts, this.leaves, this.returns})
     : super(const ServerReach.reached());
 
   /// How long a server in front of you may go unheard before it's lost.
@@ -82,6 +89,15 @@ class Reach extends ValueNotifier<ServerReach> {
   /// Ends the connection the streams are open on, which each hears as a
   /// drop.
   final VoidCallback? cuts;
+
+  /// Told as the connections there are may be gone: each time a stream drops,
+  /// or fails to open, while none hears the server, and as the phone's network
+  /// goes or changes. A call goes on a new one from then on.
+  final VoidCallback? leaves;
+
+  /// Told as a stream that opened since hears the server after a gap, ahead of
+  /// [gaps]: what still waits on a connection left before that never will.
+  final VoidCallback? returns;
 
   /// How long a restart the server said it makes may keep it away before
   /// it's lost, as a stop it didn't say is (startup.md, *A planned stop
@@ -237,7 +253,9 @@ class Reach extends ValueNotifier<ServerReach> {
     if (_quiet) return _listen();
     _silentSince = _from;
     _tell();
-    if (_hearing.isNotEmpty) cuts?.call();
+    if (_hearing.isEmpty) return;
+    _endWord();
+    cuts?.call();
   }
 
   /// [stream] dropped, or failed to open, and opens again [after] a wait,
@@ -253,6 +271,7 @@ class Reach extends ValueNotifier<ServerReach> {
     required VoidCallback now,
   }) {
     _hearing.remove(stream);
+    if (_hearing.isEmpty) leaves?.call();
     final at = _now;
     if (!_dropped.containsKey(stream)) _gap = true;
     final since = _dropped[stream] ??= at;
@@ -286,8 +305,8 @@ class Reach extends ValueNotifier<ServerReach> {
 
   /// How many gaps ended: the server heard again after it was lost, or after
   /// a drop, by the first stream to open since, one new to it too, however
-  /// short the gap. What went into the connection before can hang there, so
-  /// what waits for that goes on by this (A517).
+  /// short the gap. What waits for the server goes on by this (A517); a call
+  /// that went into the connection before has ended by then ([returns]).
   final gaps = ValueNotifier(0);
 
   /// How many times you asked it to try now ([tryNow]), told before any
@@ -334,7 +353,11 @@ class Reach extends ValueNotifier<ServerReach> {
     _waiting.remove(stream);
     final lost = value.lost;
     if (lost) value = const ServerReach.reached();
-    if (gapEnds) gaps.value++;
+    if (gapEnds) {
+      // One open all along says nothing of a gone connection.
+      if (!heardAll) returns?.call();
+      gaps.value++;
+    }
     if (lost || back) _openWaiting();
     _listen();
     if (dropped) heardAgain.value++;
@@ -394,19 +417,26 @@ class Reach extends ValueNotifier<ServerReach> {
   /// was already, before any stream drops, as one at rest may only notice
   /// minutes later. A stream that hears the server still says it's reached.
   void offline() {
+    leaves?.call();
     if (!value.lost) value = ServerReach.lost(since: _now);
   }
 
   /// The phone has a network again: with no stream that dropped meanwhile,
   /// the server is reached as it was, and has its ten seconds from now to be
   /// heard; else it is once one hears it. It ends a gap ([gaps]), so that what
-  /// you sent meanwhile goes.
+  /// you sent meanwhile goes. A network it changes to with none lost between is
+  /// told alike: what's opened from then on goes over it. What was open may
+  /// stand there still, or be gone with nothing said, which the streams' own
+  /// connection tells ([opens]).
   void online() {
-    if (!value.lost || _dropped.isNotEmpty) return;
-    _silentSince = null;
-    value = const ServerReach.reached();
-    gaps.value++;
-    _listen();
+    leaves?.call();
+    if (value.lost && _dropped.isEmpty) {
+      _silentSince = null;
+      value = const ServerReach.reached();
+      gaps.value++;
+      _listen();
+    }
+    if (_hearing.isNotEmpty) opens();
   }
 
   /// Opens every stream waiting to open again, at once.

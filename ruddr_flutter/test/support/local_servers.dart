@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
@@ -83,7 +84,7 @@ typedef MadeCall = ({String path, String? key});
 /// of them, in order. With [readsEvery],
 /// its `machine.watch` tells a reading again each so long, as the owner's PC
 /// does every 5 s; and it takes each stream of [mute], and brings nothing on
-/// it. Its stop, which
+/// it. It keeps the pictures that come up in [pictures], when given. Its stop, which
 /// closes its WebSockets and itself, as a server that goes away does: from
 /// its first step it answers nothing more on them, so a message that comes
 /// in as they close, or one whose answer waited for what [opens] gives,
@@ -111,6 +112,7 @@ Future<FakeServer> fakeRuddr(
   Map<String, Object> tells = const {},
   Duration? readsEvery,
   Set<String> mute = const {},
+  PicturesUp? pictures,
 }) async {
   final at = address ?? InternetAddress.loopbackIPv4;
   final secured = secure == null
@@ -169,6 +171,9 @@ Future<FakeServer> fakeRuddr(
     }
     final String body;
     try {
+      if (pictures != null && request.uri.path == PicturesUp._path) {
+        return await pictures._takes(request);
+      }
       body = await utf8.decoder.bind(request).join();
     } on HttpException {
       // One its own stop cut as it came.
@@ -186,6 +191,9 @@ Future<FakeServer> fakeRuddr(
       final path when calls.containsKey(path) => await calls[path]!(
         body.isEmpty ? const {} : jsonDecode(body) as Map<String, Object?>,
       ),
+      '/pictures/begin' when pictures != null => pictures._says(
+        jsonDecode(body) as Map<String, Object?>,
+      ),
       '/ruddr/identify' => 'ruddr',
       '/changes/list' => {'build': build, 'changes': <Object>[]},
       _ => null,
@@ -199,6 +207,48 @@ Future<FakeServer> fakeRuddr(
     await request.response.close();
   });
   return (port: server.port, stop: stop);
+}
+
+/// The one picture that comes up to a [fakeRuddr], or to more of them one after
+/// the other, as a server keeps what came of it before its connection was cut.
+final class PicturesUp {
+  /// One whose first try takes [first] bytes and no more, whatever is sent, and
+  /// stands on its way then ([onItsWay]); all of it with none.
+  PicturesUp({this.first});
+
+  static const _path = '/pictureBytes/send';
+
+  final int? first;
+  final _onItsWay = Completer<void>();
+
+  /// What came of it, in order, each byte that came twice twice.
+  final got = BytesBuilder();
+
+  /// From which byte each try went.
+  final froms = <int>[];
+
+  /// Once its first try stands on its way.
+  Future<void> get onItsWay => _onItsWay.future;
+
+  Map<String, Object?> _says(Map<String, Object?> asked) =>
+      got.length < (asked['size']! as int) ? {'got': got.length} : _whole;
+
+  Map<String, Object?> get _whole => {'id': 'quay', 'got': got.length};
+
+  Future<void> _takes(HttpRequest request) async {
+    froms.add(int.parse(request.uri.queryParameters['from']!));
+    final most = froms.length == 1 ? first : null;
+    await for (final part in request) {
+      got.add(part);
+      if (most != null && got.length >= most) {
+        _onItsWay.complete();
+        await Completer<void>().future;
+      }
+    }
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode(_whole));
+    await request.response.close();
+  }
 }
 
 /// Takes a connection once [answers] is done, for a `takes` that has a PC

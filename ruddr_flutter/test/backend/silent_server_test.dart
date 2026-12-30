@@ -271,6 +271,38 @@ void main() {
     expect(lost, true);
   });
 
+  testWidgets(
+    'Given Ruddr in front, its stream of its server gone quiet as the phone joined another network, over which the server answers what it is asked, '
+    'when 15 s have passed on that network, '
+    'then the stream opened again, and the server was never lost.',
+    (tester) async {
+      final server = await _watchInFront(tester, tellsEvery: null);
+      server.reach.online();
+
+      await _passes(tester, const Duration(seconds: 15));
+      final (openings, losses) = (server.openings, server.losses.length);
+      await server.close(tester);
+
+      expect((openings: openings, losses: losses), (openings: 2, losses: 0));
+    },
+  );
+
+  testWidgets(
+    'Given Ruddr in front, its server telling its reading every 5 s through a change of network, '
+    'when a minute has passed on that network, '
+    'then its stream goes on.',
+    (tester) async {
+      final server = await _watchInFront(tester, tellsEvery: _reading);
+      server.reach.online();
+
+      await _passes(tester, const Duration(minutes: 1));
+      final openings = server.openings;
+      await server.close(tester);
+
+      expect(openings, 1);
+    },
+  );
+
   testWidgets('Given a network that answers nothing, '
       'when Ruddr opens on it and 10 s pass, '
       'then its server is lost since it opened.', (tester) async {

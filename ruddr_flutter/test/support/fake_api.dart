@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/note_words.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
@@ -4742,6 +4743,17 @@ class FakeApi implements ServerApi {
 
   @override
   final opening = ValueNotifier(0);
+
+  /// The connections the app's calls go on: one that hangs there goes by
+  /// [CallConnections.apart], and so ends as the server is heard again after a
+  /// gap (A638).
+  final connections = CallConnections();
+
+  @override
+  void leaveConnections() => connections.leaves();
+
+  @override
+  void endCallsLeft() => connections.endsLeft();
 
   /// How many times the app ended its streams' connection.
   var cuts = 0;

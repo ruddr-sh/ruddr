@@ -4,7 +4,9 @@ import 'dart:io'
 import 'dart:typed_data';
 import 'dart:ui' show Size;
 
-import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show Listenable, ValueNotifier, visibleForTesting;
+import 'package:ruddr_client/call_connections.dart';
 import 'package:ruddr_client/local_server.dart' show answersAsRuddr;
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/picture_calls.dart';
@@ -1648,8 +1650,18 @@ abstract interface class ServerApi {
 
   /// Ends the connection every stream is open on, as one that brings
   /// nothing any more ([Reach.cuts]; A597): each ends as after a drop, and
-  /// opens again on another. A call on its way goes on.
+  /// opens again on another. A call on its way goes on, until the server is
+  /// heard again ([endCallsLeft]).
   void cutStreams();
+
+  /// The connections its calls go on may be gone ([Reach.leaves]; A638): each
+  /// goes on a new one from now on, those on their way staying on theirs.
+  void leaveConnections();
+
+  /// The server is heard again after a gap ([Reach.returns]; A638): each call
+  /// still on a connection left behind ends, as [CallCut]. A read asks again by
+  /// itself; what else a call made is its caller's to go on with.
+  void endCallsLeft();
 }
 
 /// Whether [error] is the server's refusal of a call or stream for the
@@ -1716,13 +1728,117 @@ final class ServerMoved implements Exception {
   const ServerMoved();
 }
 
+/// The calls that ask again by themselves where their connection was cut
+/// (A638), by their endpoint and method: those that change nothing, and those
+/// that open the one page a thing has, which the server gives however often
+/// it's asked. No other goes twice but by its caller.
+@visibleForTesting
+const callsAskedAgain = {
+  'account.price',
+  'agents.descriptors',
+  'agents.models',
+  'agents.sendFate',
+  'changes.list',
+  'chat.artifactPicture',
+  'chat.fill',
+  'chat.history',
+  'chat.image',
+  'chat.item',
+  'chat.links',
+  'chat.map',
+  'chat.message',
+  'chat.model',
+  'chat.page',
+  'decisions.capture',
+  'decisions.search',
+  'drafts.image',
+  'files.blame',
+  'files.code',
+  'files.definition',
+  'files.file',
+  'files.findByName',
+  'files.findByNameInReview',
+  'files.findWords',
+  'files.findWordsInReview',
+  'files.hover',
+  'files.implementations',
+  'files.machineFolder',
+  'files.named',
+  'files.page',
+  'files.pageFile',
+  'files.pageFilePart',
+  'files.places',
+  'files.tree',
+  'files.usages',
+  'files.worktrees',
+  'files.writer',
+  'issues.find',
+  'issues.open',
+  'issues.postSheet',
+  'notes.image',
+  'notes.list',
+  'pages.block',
+  'pages.file',
+  'pages.filePart',
+  'pages.image',
+  'pages.kit',
+  'pages.picture',
+  'pages.style',
+  'pictures.begin',
+  'projects.deletion',
+  'projects.folderFits',
+  'projects.folderHere',
+  'projects.folders',
+  'projects.gitHubWords',
+  'projects.homeFolders',
+  'projects.list',
+  'projects.openPulls',
+  'reviews.blame',
+  'reviews.changeCommits',
+  'reviews.changes',
+  'reviews.code',
+  'reviews.commitChanges',
+  'reviews.commitDiff',
+  'reviews.definition',
+  'reviews.hover',
+  'reviews.implementations',
+  'reviews.lines',
+  'reviews.open',
+  'reviews.openPull',
+  'reviews.places',
+  'reviews.postSheet',
+  'reviews.symbolsNamed',
+  'reviews.tests',
+  'reviews.texts',
+  'reviews.usages',
+  'roles.list',
+  'roles.role',
+  'roles.teams',
+  'state.block',
+  'threads.page',
+};
+
 /// A client of the server as the app makes each one, which knows what goes
 /// through it, each call and each stream, so that it can close once the
 /// last of it has ended ([closeOnceDone]); whose streams' connection
 /// can stand before any of them opens ([opensStreams]); and which knows a
-/// server that lacks a call or a stream, as [ServerLacks] (A642).
+/// server that lacks a call or a stream, as [ServerLacks] (A642). Its calls go
+/// on the app's own [CallConnections], every client's alike, and those that
+/// change nothing ask again there ([callsAskedAgain]).
 final class _CountingClient extends wire.Client {
-  _CountingClient(super.host, this._lacked, {super.streamingConnectionTimeout});
+  _CountingClient(
+    super.host,
+    this._lacked,
+    this._connections, {
+    super.streamingConnectionTimeout,
+  }) : super(httpClientOverride: _connections.shared);
+
+  final CallConnections _connections;
+
+  /// The client the calls go through now, which one that asks again goes
+  /// through, wherever the server is by then ([ClientApi.client]); null for
+  /// itself.
+  wire.Client Function()? now;
 
   /// What its server said it lacks, each asked once: asked for again, it's
   /// answered so from here. Its [ClientApi] empties it as the streams'
@@ -1827,15 +1943,37 @@ final class _CountingClient extends wire.Client {
         authenticated: authenticated,
       );
     }
+    if (!callsAskedAgain.contains('$endpoint.$method')) {
+      return _asks<T>(endpoint, method, args, authenticated: authenticated);
+    }
+    return _connections.reads(() {
+      // Each time, where the server is by then.
+      final by = switch (now?.call()) {
+        final _CountingClient now => now,
+        _ => this,
+      };
+      return by._asks<T>(endpoint, method, args, authenticated: authenticated);
+    });
+  }
+
+  /// Asks the server once.
+  Future<T> _asks<T>(
+    String endpoint,
+    String method,
+    Map<String, dynamic> args, {
+    required bool authenticated,
+  }) async {
     final call = '$endpoint.$method';
     if (_lacked.contains(call)) throw ServerLacks(call);
     _going++;
     try {
-      return await super.callServerEndpoint<T>(
-        endpoint,
-        method,
-        args,
-        authenticated: authenticated,
+      return await CallConnections.whileAwaited(
+        () => super.callServerEndpoint<T>(
+          endpoint,
+          method,
+          args,
+          authenticated: authenticated,
+        ),
       );
     } catch (error, stack) {
       Error.throwWithStackTrace(_told(error, call), stack);
@@ -1956,7 +2094,7 @@ class ClientApi implements ServerApi {
   /// given, as a test's recording client takes them all, its key then held
   /// for them alike.
   ClientApi(wire.Client client, {wire.Client? streams})
-    : this._(client, null, streams, {});
+    : this._(client, null, streams, {}, CallConnections());
 
   /// The client of the server at [uri], such as `http://localhost:8740/`.
   ClientApi.at(Uri uri) : this._at('$uri', null, {});
@@ -1968,17 +2106,31 @@ class ClientApi implements ServerApi {
   ClientApi.local(LocalServer local) : this._at('${local.address}', local, {});
 
   ClientApi._at(String host, LocalServer? local, Set<String> lacked)
-    : this._(_made(host, lacked), local, _made(host, lacked), lacked);
+    : this._on(host, local, lacked, CallConnections());
+
+  ClientApi._on(
+    String host,
+    LocalServer? local,
+    Set<String> lacked,
+    CallConnections connections,
+  ) : this._(
+        _made(host, lacked, connections),
+        local,
+        _made(host, lacked, connections),
+        lacked,
+        connections,
+      );
 
   ClientApi._(
     wire.Client client,
     this._local,
     wire.Client? streams,
     this._lacked,
+    this._connections,
   ) : _client = client,
       _streams = streams ?? client {
     if (_streams case final _CountingClient streams) streams.opens = _opens;
-    if (client is _CountingClient) client.waits = _oncePaired;
+    if (client is _CountingClient) _callsBy(client);
     client.authKeyProvider = _held;
     if (!identical(_streams, client)) _streams.authKeyProvider = _key;
     // Heard before any of its streams hears it, each opened after this.
@@ -2007,15 +2159,20 @@ class ClientApi implements ServerApi {
   /// The generated client of the server at [host], as the app makes each
   /// one: its streams' connect gives up after [streamConnectTimeout], or
   /// [anywhereStreamConnectTimeout] through Anywhere. The clients of one
-  /// server hold together what it [lacked].
-  static _CountingClient _made(String host, Set<String> lacked) =>
-      _CountingClient(
-        host,
-        lacked,
-        streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
-            ? anywhereStreamConnectTimeout
-            : streamConnectTimeout,
-      );
+  /// server hold together what it [lacked], and the [connections] their calls
+  /// go on.
+  static _CountingClient _made(
+    String host,
+    Set<String> lacked,
+    CallConnections connections,
+  ) => _CountingClient(
+    host,
+    lacked,
+    connections,
+    streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
+        ? anywhereStreamConnectTimeout
+        : streamConnectTimeout,
+  );
 
   final LocalServer? _local;
 
@@ -2023,6 +2180,10 @@ class ClientApi implements ServerApi {
   /// endpoint and its method, since the streams' connection last opened
   /// ([_opens]).
   final Set<String> _lacked;
+
+  /// The connections every call goes on, a picture's too, whichever client
+  /// makes it (A638).
+  final CallConnections _connections;
   wire.Client _client;
   wire.Client _streams;
 
@@ -2074,14 +2235,21 @@ class ClientApi implements ServerApi {
 
   /// For this machine's server, moves the clients where [_local] last found
   /// it, closing the ones before, as nothing answers there, or another PC
-  /// does, any more.
+  /// does, any more: each call on its way there ends ([CallCut]).
   void _follow() {
     final local = _local;
     if (local == null || _client.host == '${local.address}') return;
     for (final before in _goTo(local.address)) {
       before.close();
     }
+    _connections.cutsAll();
   }
+
+  /// [client] makes the calls from now on: each waits for the pairing, and one
+  /// that asks again goes where the server is by then.
+  _CountingClient _callsBy(_CountingClient client) => client
+    ..waits = _oncePaired
+    ..now = () => this.client;
 
   /// Opens the streams' connection at [address], where the phone's PC was
   /// just found nearer, before anything moves there (A435;
@@ -2100,12 +2268,14 @@ class ClientApi implements ServerApi {
 
   /// The phone's PC was found nearer (A435; [LocalServer.moved]): the
   /// clients go there, and those before, which still reach it, close as the
-  /// last of what goes through them ends, so that a call on its way, as a
-  /// message you just sent, is answered where it went. The streams that
+  /// last of what goes through them ends. A call on its way that goes again by
+  /// itself, as a message you just sent, goes there at once, and any other, as
+  /// what you post on GitHub, is answered where it went (A638). The streams that
   /// move stand there until [_letGo], counted anew from each move.
   void _moves() {
     _lettingGo?.cancel();
     _lettingGo = Timer(streamConnectTimeout, _letGo);
+    _connections.moves();
     for (final before in _goTo(_local!.address)) {
       before is _CountingClient ? before.closeOnceDone() : before.close();
     }
@@ -2117,8 +2287,7 @@ class ClientApi implements ServerApi {
     final before = [_client, _streams];
     final opened = _opening;
     _opening = null;
-    _client = _made('$address', _lacked)
-      ..waits = _oncePaired
+    _client = _callsBy(_made('$address', _lacked, _connections))
       ..authKeyProvider = _held;
     if (opened != null && opened.host == '$address') {
       _streams = opened;
@@ -2129,9 +2298,10 @@ class ClientApi implements ServerApi {
     return before;
   }
 
-  _CountingClient _streamsAt(Uri address) => _made('$address', _lacked)
-    ..authKeyProvider = _key
-    ..opens = _opens;
+  _CountingClient _streamsAt(Uri address) =>
+      _made('$address', _lacked, _connections)
+        ..authKeyProvider = _key
+        ..opens = _opens;
 
   @override
   Listenable get opening => _opensNow;
@@ -2178,6 +2348,12 @@ class ClientApi implements ServerApi {
     unawaited(before.closeStreamingMethodConnections());
   }
 
+  @override
+  void leaveConnections() => _connections.leaves();
+
+  @override
+  void endCallsLeft() => _connections.endsLeft();
+
   /// Closes its clients, the streams' with them.
   void close() {
     _letGo();
@@ -2187,6 +2363,7 @@ class ClientApi implements ServerApi {
     }
     _opening?.close();
     _pictures.close();
+    _connections.close();
     _client.close();
     if (!identical(_streams, _client)) _streams.close();
   }
@@ -2761,7 +2938,10 @@ class ClientApi implements ServerApi {
   );
 
   /// The calls that carry a picture's bytes, wherever [client] is by then.
-  late final _pictures = PictureCalls(() => client);
+  late final _pictures = PictureCalls(
+    () => client,
+    connect: () => _connections,
+  );
 
   @override
   Future<String> putUpPicture(
@@ -2777,16 +2957,18 @@ class ClientApi implements ServerApi {
     PictureAt at, {
     PictureRoom? room,
   }) async {
-    final read = await _pictures.read(
-      id,
-      place: switch (at) {
-        InChat(:final chat) => PicturePlace.chat(chat.value),
-        OnPage(:final page) => PicturePlace.page(page.value),
-        InNote(:final note) => PicturePlace.note(note),
-        InBoxes() => const PicturePlace.boxes(),
-      },
-      width: room?.width,
-      height: room?.height,
+    final read = await _connections.reads(
+      () => _pictures.read(
+        id,
+        place: switch (at) {
+          InChat(:final chat) => PicturePlace.chat(chat.value),
+          OnPage(:final page) => PicturePlace.page(page.value),
+          InNote(:final note) => PicturePlace.note(note),
+          InBoxes() => const PicturePlace.boxes(),
+        },
+        width: room?.width,
+        height: room?.height,
+      ),
     );
     return (
       bytes: read.bytes,
@@ -3662,11 +3844,13 @@ class ClientApi implements ServerApi {
     int pageId,
     String path, {
     String? commit,
-  }) async {
+  }) => _connections.reads(() async {
     final key = await _held.authHeaderValue;
     final host = client.host;
-    return _codeOffThread(host, key, pageId, path, commit);
-  }
+    return _connections.apart(
+      () => _codeOffThread(host, key, pageId, path, commit),
+    );
+  });
 
   @override
   Future<List<wire.ReviewText>> reviewTexts(
@@ -4353,7 +4537,8 @@ class ClientApi implements ServerApi {
     String? model,
     String? secret,
   }) async {
-    final bare = _made('$address', {});
+    final connections = CallConnections();
+    final bare = _made('$address', {}, connections);
     try {
       return await bare.pairing.claimWithKeys(
         platform,
@@ -4364,6 +4549,7 @@ class ClientApi implements ServerApi {
       );
     } finally {
       bare.close();
+      connections.close();
     }
   }
 
@@ -4435,11 +4621,14 @@ Future<wire.ReviewCode?> _codeOffThread(
   String path,
   String? commit,
 ) => PinnedHttps.run(() async {
-  final client = ClientApi._made(host, {})..authKeyProvider = _HeaderKey(key);
+  final connections = CallConnections();
+  final client = ClientApi._made(host, {}, connections)
+    ..authKeyProvider = _HeaderKey(key);
   try {
     return await client.reviews.code(pageId, path, commit: commit);
   } finally {
     client.close();
+    connections.close();
   }
 }, debugName: 'reviews.code');
 

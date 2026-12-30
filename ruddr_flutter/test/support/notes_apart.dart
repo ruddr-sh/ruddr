@@ -73,13 +73,15 @@ final class NotesApart extends CutOff {
     await reaches();
     final held = holdsNextNote;
     holdsNextNote = null;
-    if (held != null) await held.future;
-    final made = await change();
-    if (losesNextNote) {
-      losesNextNote = false;
-      throw StateError('The connection closed.');
-    }
-    return made;
+    return connections.apart(() async {
+      if (held != null) await held.future;
+      final made = await change();
+      if (losesNextNote) {
+        losesNextNote = false;
+        throw StateError('The connection closed.');
+      }
+      return made;
+    });
   }
 
   @override

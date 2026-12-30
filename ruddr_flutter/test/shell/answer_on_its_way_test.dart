@@ -365,7 +365,7 @@ void main() {
 
       testWidgets(
         'when "As today." is written in its box, kept as its draft, and A answered with it, '
-        'then the server has the note and the answer, though the call still hangs.',
+        "then the server has the note and the answer, though the note's first call never got there.",
         (tester) async {
           await showBesideItsCard(
             tester,
@@ -411,7 +411,7 @@ void main() {
 
       testWidgets(
         "when you answer A and the connection is back at the streams' first try, "
-        'then the server has your answer, though the write still hangs (A517).',
+        'then the server has your answer, though the write never got there (A517).',
         (tester) async {
           await showBesideItsCard(
             tester,
@@ -446,7 +446,7 @@ void main() {
   testWidgets(
     "Given P8 in the side panel, A answered, the answer's call hanging as the connection dropped, "
     "when the connection is back at the streams' first try, "
-    'then the server has your answer, though the call still hangs (A517).',
+    'then the server has your answer, though its first call never got there (A517).',
     (tester) async {
       final backend = alone(DecisionsPage.p8, DecisionsPage.p8Card);
       await showBesideItsCard(
@@ -578,42 +578,44 @@ void main() {
         return hangs;
       }
 
-      testWidgets('when you answer A and the connection is back 1.5 s later, '
-          'then the server has your answer, though the write still hangs.', (
-        tester,
-      ) async {
-        await writeIt(tester);
-        await tester.tap(footButton('Answer A'));
-        await tester.pump();
+      testWidgets(
+        'when you answer A and the connection is back 1.5 s later, '
+        'then the server has your answer, though the write never got there.',
+        (tester) async {
+          await writeIt(tester);
+          await tester.tap(footButton('Answer A'));
+          await tester.pump();
 
-        await backAfter(tester, backend, const Duration(milliseconds: 1500));
+          await backAfter(tester, backend, const Duration(milliseconds: 1500));
 
-        expect(
-          [
-            for (final (_, entry) in backend.decided)
-              (entry.kind, entry.options.join(', '), entry.text),
-          ],
-          [(DecisionEntryKind.answer, 'A', 'As today.')],
-        );
-      });
+          expect(
+            [
+              for (final (_, entry) in backend.decided)
+                (entry.kind, entry.options.join(', '), entry.text),
+            ],
+            [(DecisionEntryKind.answer, 'A', 'As today.')],
+          );
+        },
+      );
 
-      testWidgets('when the connection is back and you answer A just after, '
-          'then the server has your answer, though the write still hangs.', (
-        tester,
-      ) async {
-        await writeIt(tester);
-        await backAfter(tester, backend, const Duration(milliseconds: 1500));
+      testWidgets(
+        'when the connection is back and you answer A just after, '
+        'then the server has your answer, though the write never got there.',
+        (tester) async {
+          await writeIt(tester);
+          await backAfter(tester, backend, const Duration(milliseconds: 1500));
 
-        await clickAnswer(tester, 'Answer A');
+          await clickAnswer(tester, 'Answer A');
 
-        expect(
-          [
-            for (final (_, entry) in backend.decided)
-              (entry.kind, entry.options.join(', '), entry.text),
-          ],
-          [(DecisionEntryKind.answer, 'A', 'As today.')],
-        );
-      });
+          expect(
+            [
+              for (final (_, entry) in backend.decided)
+                (entry.kind, entry.options.join(', '), entry.text),
+            ],
+            [(DecisionEntryKind.answer, 'A', 'As today.')],
+          );
+        },
+      );
 
       testWidgets(
         'when you answer A, the connection is back, and the write reaches the server after your answer, '

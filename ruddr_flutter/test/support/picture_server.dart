@@ -40,6 +40,10 @@ class PictureServer extends FakeApi {
   /// S748: asked for one ahead, it says so, before any of it crosses.
   bool onlyWithin = false;
 
+  /// Whether it's out of reach from the next cut on, and whether it is.
+  bool goesWithNextCut = false;
+  bool away = false;
+
   /// How many times a picture was begun, on its way up.
   int begun = 0;
 
@@ -53,16 +57,20 @@ class PictureServer extends FakeApi {
     required String key,
     void Function(int there)? onSent,
   }) async {
+    if (away) {
+      throw const wire.ServerpodClientNetworkException('It is out of reach');
+    }
     begun++;
     if (onlyWithin) throw const ServerLacks('pictures.begin');
     onSent?.call(_began[key] ?? 0);
-    if (upsWait.isNotEmpty) await upsWait.removeAt(0);
+    if (upsWait.isNotEmpty) await connections.apart(() => upsWait.removeAt(0));
     if (!kept.containsKey(key)) {
       final from = _began[key] ?? 0;
       if (cutsAfter.isNotEmpty) {
         final after = cutsAfter.removeAt(0);
         up += after;
         _began[key] = from + after;
+        away = goesWithNextCut;
         throw const wire.ServerpodClientNetworkException('It was cut');
       }
       up += bytes.length - from;

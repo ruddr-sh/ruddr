@@ -391,14 +391,15 @@ void main() {
         return backend;
       }
 
-      testWidgets('when nothing else is written, '
-          'then the server has it, though the write still hangs (A568).', (
-        tester,
-      ) async {
-        final backend = await writeIt(tester);
+      testWidgets(
+        'when nothing else is written, '
+        'then the server has it, though its first write never got there (A568).',
+        (tester) async {
+          final backend = await writeIt(tester);
 
-        expect(backend.draftOf(ChatState.search.id)?.text, 'Both widths');
-      });
+          expect(backend.draftOf(ChatState.search.id)?.text, 'Both widths');
+        },
+      );
 
       testWidgets(
         'when another device writes "From the phone." and the write is then lost, '

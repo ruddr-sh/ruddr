@@ -48,7 +48,7 @@ abstract class KeptBox {
 
   /// Whether nothing tells it what the server has but the place it stands in,
   /// as a note's or an issue's: what you typed there goes once the server is
-  /// heard again, that place open or not.
+  /// heard again, that place open or not, where it can say what was typed last.
   bool get goesUntold => false;
 
   /// Whether this device keeps what you typed in it while the server doesn't
