@@ -4627,6 +4627,10 @@ class FakeApi implements ServerApi {
   /// desktop's, or a phone's that can't say.
   final claimedModels = <String?>[];
 
+  /// The key of its computer's server (S956) each of the two named, in order;
+  /// none for a claim that named none.
+  final claimedKeys = <String?>[];
+
   @override
   Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
@@ -4634,9 +4638,11 @@ class FakeApi implements ServerApi {
     String? endpointId,
     String? model,
     String? secret,
+    String? hereKey,
   }) async {
     claimedModels.add(model);
     claimedSecrets.add(secret);
+    claimedKeys.add(hereKey);
     calls.add(['claimPairing', platform, code, endpointId]);
     return _claimAnswer();
   }
@@ -4645,8 +4651,10 @@ class FakeApi implements ServerApi {
   Future<wire.PairingToken> claimPairingInstead(
     wire.DevicePlatform platform, {
     String? secret,
+    String? hereKey,
   }) async {
     claimedSecrets.add(secret);
+    claimedKeys.add(hereKey);
     calls.add(['claimPairingInstead', platform]);
     return _claimAnswer();
   }

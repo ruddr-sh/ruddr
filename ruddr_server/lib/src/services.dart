@@ -35,6 +35,7 @@ import 'machine/plan_questions.dart';
 import 'machine/status_lines.dart';
 import 'machine/sign_ins.dart';
 import 'machine/subscriptions.dart';
+import 'pairing/here_key.dart';
 import 'pairing/pairing.dart';
 import 'pairing/wifi_listener.dart';
 import 'projects/project_archives.dart';
@@ -68,6 +69,10 @@ abstract final class RuddrServices {
   /// calls that do refuse an agent's process. Reads this machine's
   /// processes until `run` or a test sets another.
   static OwnerVoice ownerVoice = OwnerVoice();
+
+  /// Which calls of this computer are of the account Ruddr runs in (S956):
+  /// every one until `run` gives the installed server's key.
+  static HereKey hereKey = const HereKey.anyAccount();
 
   static CloudAccount? _account;
 

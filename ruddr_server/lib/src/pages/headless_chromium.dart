@@ -84,6 +84,10 @@ final class HeadlessChromium {
         '--disable-dev-shm-usage',
         '--disable-extensions',
         '--hide-scrollbars',
+        // A name under `localhost` is where its server listens, 127.0.0.1, and
+        // never ::1, which Chromium asks first, and where another account's
+        // program could be the one that answers (S956).
+        '--host-resolver-rules=MAP *.localhost 127.0.0.1',
         // A page that scrolls itself smoothly is there at once: under way, its
         // scroll could go on past the shot's own to the top (S810).
         '--disable-smooth-scrolling',

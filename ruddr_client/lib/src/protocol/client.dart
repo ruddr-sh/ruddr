@@ -2375,9 +2375,9 @@ class EndpointFeedback extends _isc.EndpointRef {
 
 /// `ruddr feedback` (S652; feedback.md, How it travels): the agents' answers
 /// people reported, for a machine signed in to an account on ruddr.sh's
-/// admin list, which ruddr.sh holds each call to. From this machine alone
-/// ([fromThisMachine]), your agents' calls and yours, which take no token,
-/// as from your own terminal or a nightly step.
+/// admin list, which ruddr.sh holds each call to. From your own account on
+/// this machine alone (HereKey), your agents' calls and yours, which take no
+/// token, as from your own terminal or a nightly step.
 ///
 /// Errors are [AgentException]s: `unauthorized` for a call from elsewhere
 /// and for an account that isn't an admin's, `invalid` while the machine is
@@ -3960,7 +3960,7 @@ class EndpointMachine extends _isc.EndpointRef {
 /// machine's ports (A121): the server that names itself `ruddr` is Ruddr's,
 /// and another one on a port of them is never taken for it. It requires no
 /// login (S446): [identify] takes no token and reads nothing, and
-/// [savings] takes none from this machine.
+/// [savings] takes none from your own account on this machine.
 /// {@category Endpoint}
 class EndpointRuddr extends _isc.EndpointRef {
   EndpointRuddr(_isc.EndpointCaller caller) : super(caller);
@@ -3979,8 +3979,8 @@ class EndpointRuddr extends _isc.EndpointRef {
   /// last [days] days, today's included, per day and per chat, the items
   /// each open read, and the context a question to the agent would have
   /// had it read again (S87). Read-only, for you and an agent alike: from
-  /// this machine ([fromThisMachine]) it takes no token, as from your own
-  /// terminal; from elsewhere, a paired app's or an agent's (S446).
+  /// your own account on this machine (HereKey) it takes no token, as from
+  /// your terminal; from elsewhere, a paired app's or an agent's (S446).
   ///
   /// Errors are [AgentException]s: `unauthorized` for a call from
   /// elsewhere with neither token, `invalid` for [days] outside 1 to 366,
@@ -4632,8 +4632,8 @@ class EndpointPages extends _isc.EndpointRef {
 
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
 /// you*): each gets its own token here, which every call to the server
-/// carries (S446). Its watch and a claim with a code take none, and from
-/// this machine alone ([fromThisMachine]) the open claim, a claim in
+/// carries (S446). Its watch and a claim with a code take none, and from your
+/// own account on this machine alone ([HereKey]) the open claim, a claim in
 /// another's place and a reset take none either. Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointPairing extends _isc.EndpointRef {
@@ -4665,7 +4665,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// again, the code it named spent or not.
   ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
-  /// elsewhere, the tailnet's included.
+  /// elsewhere, the tailnet's included, or from another account of this
+  /// computer.
   _ida.Future<_iblvfvhk.PairingToken> claimWithKeys(
     _iqu4gab7.DevicePlatform platform,
     String? code, {
@@ -4693,7 +4694,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// [claimWithKeys] does.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
-  /// tailnet's included, and for an app that isn't a desktop's.
+  /// tailnet's included, or from another account of this computer, and for an
+  /// app that isn't a desktop's.
   _ida.Future<_iblvfvhk.PairingToken> claimInstead(
     _iqu4gab7.DevicePlatform platform, {
     String? secret,
@@ -4736,7 +4738,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// command prints.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
-  /// tailnet's included, that carries no paired app's token.
+  /// tailnet's included, or from another account of this computer, that
+  /// carries no paired app's token.
   _ida.Future<String> reset() => caller.callServerEndpoint<String>(
     'pairing',
     'reset',
@@ -4787,9 +4790,16 @@ class EndpointPairing extends _isc.EndpointRef {
   /// Where the calling app stands with the pairing, then again each time
   /// that changes: a phone names [pushTarget], its FCM token, and its
   /// [model] (S574). A paired app is here now while it holds this open.
+  ///
+  /// With [byKey], it claims by the key of its server's account (S956). One
+  /// that doesn't, as from before the key, is never told that the open claim
+  /// is free where the claim asks for the key: it would ask for it again and
+  /// again. It's told that it can be paired by your click instead, whose
+  /// refusal tells you to update it.
   _ida.Stream<_iqrc1nbe.PairingState> watch(
     String? pushTarget, {
     String? model,
+    bool? byKey,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_iqrc1nbe.PairingState>,
@@ -4800,6 +4810,7 @@ class EndpointPairing extends _isc.EndpointRef {
         {
           'pushTarget': pushTarget,
           'model': model,
+          'byKey': byKey,
         },
         {},
       );

@@ -8876,6 +8876,7 @@ class _PairingEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String? pushTarget, {
     String? model,
+    bool? byKey,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ispte4hx.PairingState>();
@@ -8894,6 +8895,7 @@ class _PairingEndpoint {
               arguments: {
                 'pushTarget': pushTarget,
                 'model': model,
+                'byKey': byKey,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

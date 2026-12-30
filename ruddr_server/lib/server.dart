@@ -48,6 +48,7 @@ import 'src/own_server.dart';
 import 'src/pairing/anywhere_endpoint.dart';
 import 'src/pairing/anywhere_record.dart';
 import 'src/pairing/endpoint_key.dart';
+import 'src/pairing/here_key.dart';
 import 'src/pairing/pairing.dart';
 import 'src/pairing/wifi_certificate.dart';
 import 'src/pairing/wifi_listener.dart';
@@ -2224,6 +2225,14 @@ Future<Serverpod> _start(
 
     gone.watch(leave);
     pod.experimental.shutdownTasks.addTask('App', () async => gone.close());
+  }
+  // Your account's key on this computer (S956), before anything can ask for
+  // it: an app that finds the server finds it too.
+  if (installed) {
+    RuddrServices.hereKey = await HereKey.make(
+      thisMachine.dataFolder,
+      log: (message) => stderr.writeln('pairing: $message'),
+    );
   }
   await onLoopbackOnly(pod.start);
   // Serverpod says that a migration failed, and serves on the data of the

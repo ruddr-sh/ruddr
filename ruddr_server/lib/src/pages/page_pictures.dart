@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/page_files.dart';
@@ -38,7 +39,9 @@ Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
 /// the page's own never meets it (S208), with the app's letters beside it
 /// ([kitFonts]; A633); an artifact's version is its
 /// file's, its own folder served at the root, as before the kit, an
-/// address from `/` reaching its files (S113). Each version's two are made
+/// address from `/` reaching its files (S113). 127.0.0.1 is every account's
+/// of the computer, so what's served is given only at the address made for
+/// that picture, whose name nobody else knows (S956). Each version's two are made
 /// in one tab, within [deadline]; a state's shot takes its turn among them
 /// ([shot]), and a version the app asks for goes ahead of both ([of]).
 ///
@@ -206,14 +209,9 @@ final class PagePictures {
       return await _drawnIn(
         browser,
         () => _serve(root, kit: kit, letters: letters),
-        (tab, port) => shootState(
+        (tab, served) => shootState(
           tab,
-          Uri(
-            scheme: 'http',
-            host: '127.0.0.1',
-            port: port,
-            pathSegments: page.split('/'),
-          ),
+          served.replace(pathSegments: page.split('/')),
           address: address,
           size: size,
           on: on,
@@ -231,19 +229,20 @@ final class PagePictures {
     await _browser?.close();
   }
 
-  /// What [draw] makes in a tab of [browser]'s in its turn, given the port
+  /// What [draw] makes in a tab of [browser]'s in its turn, given the address
   /// of the server [serve] starts for it, which ends with it.
   Future<T> _drawnIn<T>(
     SharedChromium browser,
-    Future<HttpServer> Function() serve,
-    Future<T> Function(ChromiumTab tab, int port) draw, {
+    Future<({HttpServer server, Uri address})> Function() serve,
+    Future<T> Function(ChromiumTab tab, Uri address) draw, {
     bool Function()? ahead,
   }) {
     HttpServer? server;
     return browser
         .draw((tab) async {
-          final served = server = await serve();
-          return draw(tab, served.port);
+          final served = await serve();
+          server = served.server;
+          return draw(tab, served.address);
         }, ahead: ahead)
         .whenComplete(() => server?.close(force: true));
   }
@@ -285,13 +284,10 @@ final class PagePictures {
               letters: letters,
             )
           : _serve(root, letters: letters),
-      (tab, port) => _pictureIn(
+      (tab, served) => _pictureIn(
         tab,
         folder,
-        Uri(
-          scheme: 'http',
-          host: '127.0.0.1',
-          port: port,
+        served.replace(
           pathSegments: [if (root == null) 'files', ...page.split('/')],
         ),
       ),
@@ -331,17 +327,30 @@ final class PagePictures {
   /// its path from it, under the folder [under] when given, as the app
   /// serves a version's, with [kit] at [kitAddress] when given (S208), and
   /// the app's letters in the folder [letters] ([answerKit]); anything else
-  /// is 404.
-  static Future<HttpServer> _serve(
+  /// is 404, and so is all of it for one who asks it by another name than the
+  /// address given, a key of this server's alone (S956): under `localhost`,
+  /// which Ruddr's Chromium takes to 127.0.0.1 whatever stands before it, so
+  /// that an address from `/` carries it too.
+  static Future<({HttpServer server, Uri address})> _serve(
     String root, {
     String? under,
     String? kit,
     required String letters,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final address = Uri(
+      scheme: 'http',
+      host: '${_newKey()}.localhost',
+      port: server.port,
+    );
     server.listen((request) async {
       final response = request.response;
       try {
+        if (request.headers.value(HttpHeaders.hostHeader) !=
+            address.authority) {
+          response.statusCode = HttpStatus.notFound;
+          return;
+        }
         final path = request.uri.pathSegments;
         final inside = under == null || path.firstOrNull == under;
         // The file's path from [root].
@@ -375,6 +384,15 @@ final class PagePictures {
         await response.close();
       }
     });
-    return server;
+    return (server: server, address: address);
+  }
+
+  /// 16 bytes of the system's own randomness, in letters a host may hold.
+  static String _newKey() {
+    final random = Random.secure();
+    return [
+      for (var at = 0; at < 16; at++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
   }
 }

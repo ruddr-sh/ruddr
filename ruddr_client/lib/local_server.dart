@@ -63,6 +63,24 @@ int? portIn(String folder) {
   return port != null && port > 0 && port < 65536 ? port : null;
 }
 
+/// The file in an installed server's data folder that holds the key it wrote
+/// as it started (S956), which you alone can read.
+const hereKeyFileName = 'here.key';
+
+/// The key the server in [folder] wrote as it started, by which it knows a
+/// call of the account it runs in from another's of this computer (S956):
+/// what a call that takes no other token from here carries as its own. Null
+/// where there's none, as a server's from before it, or one that can't be
+/// read.
+String? hereKeyIn(String folder) {
+  try {
+    final key = File('$folder/$hereKeyFileName').readAsStringSync().trim();
+    return key.isEmpty ? null : key;
+  } on FileSystemException {
+    return null;
+  }
+}
+
 /// The address of Ruddr's server for a caller with [environment], ending in
 /// `/`: `RUDDR_SERVER` when it's set; else the server installed on this
 /// machine, at the port it wrote in its data folder
