@@ -13,14 +13,17 @@ import '../support/files_fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'files_markdown_test.dart'
     show
+        berthNote,
+        berthsDoc,
         docNote,
         filesBackend,
         pageTopIn,
-        paragraphBlock,
+        paragraph,
         threadsDoc,
         threadsToggle;
 import 'page_margin_test.dart'
@@ -359,14 +362,11 @@ void main() {
     'when Threads is clicked, '
     'then one frame shows its card level with the paragraph.',
     (tester) async {
-      const paragraph = (first: 3, last: 3);
-      final web = FakePageWeb()
-        ..linePlaces[paragraph] = paragraphBlock.translate(0, 140);
       setReducedMotion(tester);
       await showFilesOn(
         tester,
         filesBackend([threadsDoc], notes: [docNote]),
-        web,
+        FakePageWeb(),
       );
       await openFileInFiles(tester, CodeFiles.threadsDoc);
       await tester.tap(threadsToggle);
@@ -375,15 +375,35 @@ void main() {
       await tester.tap(threadsToggle);
       await tester.pump();
 
-      expect(
-        tester.getTopLeft(noteCard).dy,
-        closeTo(pageTopIn(tester) + web.shown.linePlaces[paragraph]!.top, 1),
+      expect(underRead(tester, noteCard, paragraph), 0);
+    },
+  );
+
+  testWidgets(
+    "Given threads.md, a page of 120 berths, in kestrel's Files, as it reads, your note on the 10th, its card beside it, "
+    'when the page scrolls 2 points a frame, '
+    'then the card is level with its berth in every frame.',
+    (tester) async {
+      await showFilesOn(
+        tester,
+        filesBackend([berthsDoc], notes: [berthNote(10)]),
+        FakePageWeb(),
       );
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+      final under = await eachFrame(tester, motionLimit, () {
+        final now = underRead(tester, noteCard, berth(10));
+        scrollRead(tester, 2);
+        return now;
+      });
+
+      expect(depthOfRead(tester), greaterThan(0));
+      expect(under.toSet(), {0});
     },
   );
 
   group(
-    "Given threads.md in kestrel's Files, as it reads, your note on its paragraph, its card beside it,",
+    "Given threads.md in kestrel's Files, in Edit, your note on its paragraph, its card beside it,",
     () {
       const paragraph = (first: 3, last: 3);
       late FakePageWeb web;
@@ -391,7 +411,7 @@ void main() {
       setUp(
         () =>
             web = FakePageWeb()
-              ..linePlaces[paragraph] = paragraphBlock.translate(0, 140),
+              ..linePlaces[paragraph] = const Rect.fromLTWH(28, 236, 704, 23),
       );
 
       Future<void> show(WidgetTester tester) async {
@@ -401,6 +421,7 @@ void main() {
           web,
         );
         await openFileInFiles(tester, CodeFiles.threadsDoc);
+        await chooseMode(tester, 'Edit');
       }
 
       /// How far down its card is drawn now; null while it isn't.
@@ -460,7 +481,7 @@ void main() {
       });
 
       testWidgets(
-        'when Markdown is chosen and then Read, its page to tell where the paragraph is a while later, '
+        'when Markdown is chosen and then Edit, its page to tell where the paragraph is a while later, '
         'then the card stays by its line until then, and is level with the paragraph from then on.',
         (tester) async {
           await show(tester);
@@ -468,7 +489,7 @@ void main() {
           final byLine = cardTop(tester);
           web.shown.holdsPlaces = true;
 
-          await chooseMode(tester, 'Read');
+          await chooseMode(tester, 'Edit');
           final waiting = cardTop(tester);
           web.shown.tellPlaces();
           await letPageSettle(tester);

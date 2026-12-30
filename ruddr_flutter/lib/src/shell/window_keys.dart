@@ -609,14 +609,15 @@ void openDoor(WidgetRef ref, PanelKind kind) {
 }
 
 /// Does what Ctrl+F does in the window ([Keys.find]; A550; design page 129):
-/// opens the rail's Find once you clicked in the rail ([findInRail]), else the
-/// Find of the chat it shows, over what its panel held; but where you last
+/// opens the rail's Find once you clicked in the rail ([findInRail]), or that of
+/// a page you last clicked in ([FindKeys.opened]; A756), else the Find of the chat
+/// it shows, over what its panel held; but where you last
 /// acted in the panel or in Threads' lane, or it has the window, and it shows a
 /// list with a Find of its own, puts the cursor in that one, as in any other
 /// list ([actedInProvider]; doors/p1 A).
 void findHere(WidgetRef ref) {
   ref.read(keysAsksProvider).close();
-  if (findInRail(ref)) return;
+  if (findInRail(ref) || FindKeys.opened()) return;
   final panel = ref.read(sidePanelProvider);
   final within = panel.whole
       ? ActedIn.panel

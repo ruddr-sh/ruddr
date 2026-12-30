@@ -3,12 +3,13 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 
-import '../shell/files_markdown_test.dart' show docNote, threadsDoc;
+import '../shell/files_markdown_test.dart' show berthsDoc, docNote;
 import '../support/app.dart' show deliver, showChat, showProject;
 import '../support/code_read.dart';
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
-import '../support/pages.dart' show FakePageWeb, letPageSettle;
+import '../support/pages.dart' show letPageSettle;
+import '../support/read_page.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart' show CodeWork;
@@ -18,6 +19,7 @@ import 'files_markdown_go_test.dart'
         goFromThreads,
         readme,
         readmeNote,
+        readmeParagraph,
         sessionSocket,
         socketNote;
 import 'files_markdown_test.dart' show docBackend;
@@ -42,14 +44,6 @@ Future<void> _toDecisionsAndBack(
   await letPageSettle(tester);
   await meanwhile?.call();
   await showProject(tester, Projects.kestrel.id, page: ProjectPage.code);
-  await letPageSettle(tester);
-}
-
-/// Scrolls the page [web] shows [y] px down, as you read it.
-Future<void> _readPageTo(WidgetTester tester, FakePageWeb web, double y) async {
-  web.shown
-    ..y = y
-    ..tellPlaces();
   await letPageSettle(tester);
 }
 
@@ -118,42 +112,36 @@ void main() {
     "when kestrel's Decisions and then its Code are opened, "
     'then its page stands 340 px down (A641).',
     (tester) async {
-      final web = FakePageWeb();
-      await showFilesOnPhone(tester, docBackend([threadsDoc]), web: web);
+      await showFilesOnPhone(tester, docBackend([berthsDoc]));
       await openInTree(tester, ['docs', 'features', 'threads.md']);
-      await _readPageTo(tester, web, 340);
+      await readDownTo(tester, 340);
 
       await _toDecisionsAndBack(tester);
 
-      expect(web.shown.scrolledTo, [340]);
+      expect(depthOfRead(tester), 340);
     },
   );
 
   group(
     "Given README.md read as its page in kestrel's Files on the phone, 340 px down, and Design pages' notes on its lines 12 to 14, on session_socket.dart's and on threads.md's line 3,",
     () {
-      late FakePageWeb web;
-
-      setUp(() => web = FakePageWeb());
-
       Future<void> readReadme(WidgetTester tester) async {
         await showFilesOnPhone(
           tester,
           CodeFiles.backend(
             chats: CodeWork.chats,
             worktrees: CodeFiles.worktrees,
-            files: [...CodeFiles.files, readme, sessionSocket, threadsDoc],
+            files: [...CodeFiles.files, readme, sessionSocket, berthsDoc],
             notes: [readmeNote, socketNote, docNote],
           ),
-          web: web,
         );
         await openInTree(tester, ['README.md']);
-        await _readPageTo(tester, web, 340);
+        await readDownTo(tester, 340);
       }
 
       testWidgets(
         "when kestrel's Decisions and then its Code are opened, then session_socket.dart's note and README.md's are tapped in Design pages' Threads, "
-        "then README.md's page is taken to the block of lines 12 to 14, opened anew (A641).",
+        "then README.md's page is taken to the block of lines 12 to 14, ringed (A641).",
         (tester) async {
           await readReadme(tester);
 
@@ -168,13 +156,7 @@ void main() {
           await letPageSettle(tester);
           await goFromCard(tester, readmeNote, 'README.md:12-14');
 
-          expect(
-            (
-              went: web.shown.wentToLines.join(', '),
-              scrolled: web.shown.scrolledTo.join(', '),
-            ),
-            (went: '(first: 12, last: 14)', scrolled: ''),
-          );
+          expect(ringedOnRead(tester), readmeParagraph.join(' '));
         },
       );
 
@@ -185,16 +167,10 @@ void main() {
           await readReadme(tester);
 
           await goFromThreads(tester, docNote, 'docs/features/threads.md:3');
-          await _readPageTo(tester, web, 500);
+          await readDownTo(tester, 500);
           await _toDecisionsAndBack(tester);
 
-          expect(
-            (
-              down: web.shown.y,
-              again: web.shown.wentToLines.nonNulls.length > 1,
-            ),
-            (down: 500, again: false),
-          );
+          expect(depthOfRead(tester), 500);
         },
       );
     },

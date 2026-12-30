@@ -20,6 +20,7 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart' show drawnPage;
 import '../support/system.dart';
 import 'files_markdown_test.dart' show filesBackend, threadsDoc;
 import 'head_beside_page_test.dart' show openBeside;
@@ -371,16 +372,15 @@ void main() {
   testWidgets(
     "Given kestrel's Files reading docs/features/threads.md as its page, under a light system, its theme Auto, "
     'when Ctrl+Shift+L is pressed twice, '
-    "then the page's view draws it in the dark scheme.",
+    'then its page is drawn in the dark theme.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      final web = FakePageWeb();
-      await showFilesOn(tester, filesBackend([threadsDoc]), web);
+      await showFilesOn(tester, filesBackend([threadsDoc]), FakePageWeb());
       await openFileInFiles(tester, CodeFiles.threadsDoc);
 
       await pressThemeKey(tester, times: 2);
 
-      expect(web.shown.schemes.last, Brightness.dark);
+      expect(Theme.of(tester.element(drawnPage)).brightness, Brightness.dark);
     },
   );
 

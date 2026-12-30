@@ -16,7 +16,11 @@ import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
 import 'on_show.dart';
+import 'page_drawn.dart';
 import 'page_edit.dart';
+import 'page_find.dart';
+import 'page_reading.dart';
+import 'page_texts.dart';
 import 'page_web.dart';
 import 'scroll_frames.dart' show PageScrolled;
 
@@ -43,10 +47,10 @@ typedef PageVersion = ({int version, String file});
 /// alone draws, as its picture going once it paints, its view alone
 /// hears.
 abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
-  PageLife(this._make) : _surface = _make();
+  PageLife(this._make, {S? first}) : _surface = first ?? _make();
 
-  /// Makes a view, as it's made with its first and, for an agent's page,
-  /// with each version it loads beside the one shown.
+  /// Makes a view, as it's made with its first, unless it's given that, and, for
+  /// an agent's page, with each version it loads beside the one shown.
   final S Function() _make;
   S _surface;
 
@@ -249,16 +253,35 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 /// Files*).
 class AgentPageLife extends PageLife<PageSurface> {
   /// Page [page]'s, each of its versions from the server's copy, served to it
-  /// alone from now until it goes.
-  AgentPageLife(PageId page, PageWeb web) : this.at(web, web.pageRoot(page));
+  /// alone from now until it goes; [markdown], one known to be a Markdown page.
+  AgentPageLife(
+    PageId page,
+    PageWeb web, {
+    PageTexts? texts,
+    bool markdown = false,
+  }) : this.at(web, web.pageRoot(page), texts: texts, markdown: markdown);
 
   /// One whose versions load from [_root], which it lets go as it goes, as a
   /// Markdown file of Files', drawn by the server (A269), its notes on the
   /// lines of the block each is on where [onLines], as Files' are (A301).
   /// [stands] says where lines of the version shown stand in another, by
   /// which the block you read keeps its place as that one comes (A625).
-  AgentPageLife.at(this._web, this._root, {this.onLines = false, this._stands})
-    : super(_web.surface) {
+  AgentPageLife.at(
+    this._web,
+    this._root, {
+    this.onLines = false,
+    this._stands,
+    this._texts,
+    bool markdown = false,
+  }) : _markdown = markdown,
+       super(
+         _web.surface,
+         first: markdown && _texts != null ? DrawnSurface() : null,
+       ) {
+    reading = switch (_surface) {
+      DrawnSurface(:final reading) => reading,
+      _ => PageReading(),
+    };
     _hear();
     editing.addListener(_edited);
     _leaveHeld = HeldHere.join(() => editing.holds || editing.saving);
@@ -286,9 +309,39 @@ class AgentPageLife extends PageLife<PageSurface> {
         _putOnEach((view) => view.edit(on: dress.on, saves: dress.saves)),
       );
     }
-    if (editing.holds == _holdsEdits) return;
-    _holdsEdits = editing.holds;
-    if (!_holds) _goOn();
+    if (editing.holds != _holdsEdits) {
+      _holdsEdits = editing.holds;
+      if (!_holds) _goOn();
+    }
+    _changesHands();
+  }
+
+  /// What the versions of a Markdown page say, for the app to draw them itself
+  /// ([DrawnSurface]; A756); none for one whose pages its server draws.
+  final PageTexts? _texts;
+
+  /// What you set of its page as you read it, the same in each view the app draws
+  /// of it: how large its words are, and its Find.
+  late final PageReading reading;
+
+  /// Whether the app draws its page, and no web view: a Markdown one where you
+  /// read it. Where you edit it, until your changes are saved or dropped, its web
+  /// view does.
+  bool get byApp =>
+      _texts != null &&
+      _markdown &&
+      editing.mode != PageMode.edit &&
+      !editing.holds &&
+      !editing.saving;
+
+  /// Shows the version it shows in a view of the other kind, once it's to be drawn
+  /// by the other: loaded beside the one shown, and in its place once it has
+  /// painted where you read ([drawAgain]).
+  void _changesHands() {
+    if (_disposed || _shown == null || _aside) return;
+    if (byApp == (_surface is DrawnSurface)) return;
+    _again = true;
+    unawaited(_follow());
   }
 
   /// What its views are dressed in of your edit: Edit on, and whether Ctrl+S
@@ -311,7 +364,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// that's as far down in each.
   final BlockLines Function(BlockLines lines, int version)? _stands;
 
-  var _markdown = false;
+  bool _markdown;
 
   /// Tells each view whether the page is written, once its row is known.
   set markdown(bool value) {
@@ -320,10 +373,50 @@ class AgentPageLife extends PageLife<PageSurface> {
     for (final (view, _) in _views) {
       view.markdown = value;
     }
+    // Where its row came after its first view was made, another is, before the
+    // window has built one of the web's.
+    if (_shown == null && _loadingIn == null) {
+      if (byApp != (_surface is DrawnSurface)) {
+        final was = _surface;
+        _surface = _fresh();
+        if (_paused) _surface.pause();
+        _hear();
+        was.dispose();
+        _redraw();
+      }
+    } else {
+      _changesHands();
+    }
   }
 
   @override
-  PageSurface _fresh() => super._fresh()..markdown = _markdown;
+  PageSurface _fresh() =>
+      byApp ? DrawnSurface(reading) : (super._fresh()..markdown = _markdown);
+
+  /// Loads version [view] in [surface], at [address], unless its life has gone on
+  /// meanwhile, as [stale] says: in the web's from the server's drawing of it, and
+  /// in the app's own as it reads.
+  Future<void> _load(
+    PageSurface surface,
+    PageVersion view, {
+    String address = '',
+    required bool Function() stale,
+  }) async {
+    if (surface is! DrawnSurface) {
+      final url = await _root.urlOf(view.version, view.file, address: address);
+      if (stale()) return;
+      return surface.load(url);
+    }
+    final texts = _texts!;
+    final text = await texts.read(view);
+    if (stale()) return;
+    await surface.shows(
+      text,
+      mdx: isMdx(markdownDrawnAs(view.file) ?? view.file),
+      address: address,
+      pictures: texts.picturesOf(view),
+    );
+  }
 
   /// What its view tells, whichever view it is: the one shown.
   Stream<PageEvent> get events => _events.stream;
@@ -582,6 +675,11 @@ class AgentPageLife extends PageLife<PageSurface> {
               _fail(failed);
             case PageTitled():
               _told();
+            // The page's own view tells what it names, whether or not its version
+            // has it.
+            case PageLacks(:final file) when _surface is DrawnSurface:
+              unawaited(_openBeside(file));
+              return;
             // The app counts it where its view shows (A746), and no pane does.
             case PageDrew():
               if (_shownIn case final shown? when shown.mounted) {
@@ -660,7 +758,10 @@ class AgentPageLife extends PageLife<PageSurface> {
           // It shows why, in its view's place (L256).
           _fail(error);
         } else {
-          reportError(error, stack, 'while loading a page');
+          // One whose text moved on as it was read has another on its way.
+          if (_wanted?.version == view.version) {
+            reportError(error, stack, 'while loading a page');
+          }
         }
         // What it shows of it shows, where it stands.
         if (_well) {
@@ -701,11 +802,10 @@ class AgentPageLife extends PageLife<PageSurface> {
     final surface = _surface;
     final address = _handed?.address ?? _opensAt;
     final y = _handed?.y;
-    final url = await _root.urlOf(view.version, view.file, address: address);
+    await _load(surface, view, address: address, stale: () => _stale(surface));
     if (_stale(surface)) return;
-    await surface.load(url);
-    if (_stale(surface)) return;
-    _address = address;
+    // One the app draws has no states.
+    _address = surface is DrawnSurface ? '' : address;
     // A page loaded anew shows its own scrollbar, until the margin's hides
     // it, and the layer goes on it anew.
     _ownBar = true;
@@ -732,6 +832,47 @@ class AgentPageLife extends PageLife<PageSurface> {
     _shown = view;
     _well = false;
     _told();
+    _changesHands();
+  }
+
+  /// Opens the file that a link to [address] leads to, on a page the app draws:
+  /// one its version keeps in the page's place, in a web view, as a page of the
+  /// web's opens it (A727); of any other, its name is told.
+  Future<void> _openBeside(String address) async {
+    final surface = _surface;
+    final view = _shown;
+    if (view == null) return;
+    String? file;
+    try {
+      file = await _texts!.besideIt(view, address);
+    } catch (error, stack) {
+      reportError(error, stack, 'while looking for a file beside a page');
+    }
+    if (_stale(surface)) return;
+    if (file == null) {
+      final name = Uri.decodeFull(address.split(RegExp('[?#]')).first);
+      return _events.add(PageLacks(name.split('/').last));
+    }
+    final at = address.indexOf(RegExp('[?#]'));
+    final url = await _root.urlOf(
+      view.version,
+      file,
+      address: at < 0 ? '' : address.substring(at),
+    );
+    final page = await _root.urlOf(view.version, view.file);
+    if (_stale(surface)) return;
+    final beside = super._fresh();
+    _surface = beside;
+    if (_paused) beside.pause();
+    _hear();
+    _aside = true;
+    surface.dispose();
+    _told();
+    try {
+      await beside.load(url, beside: page);
+    } catch (error) {
+      if (!_stale(beside)) _fail(error);
+    }
   }
 
   /// Takes its page to its state at [address], as the page's own links do,
@@ -781,10 +922,9 @@ class AgentPageLife extends PageLife<PageSurface> {
       // What it was asked before answers first: Android's view never answers
       // what a load finds waiting.
       await surface.scrollY();
-      final url = await _root.urlOf(shown.version, shown.file);
       if (_stale(surface)) return;
       _bare = true;
-      await surface.load(url);
+      await _load(surface, shown, stale: () => _stale(surface));
       if (_stale(surface)) return;
       await _dressView(surface);
       final worn = _worn;
@@ -841,9 +981,7 @@ class AgentPageLife extends PageLife<PageSurface> {
           final loads = at == null || _address.isEmpty;
           at = _address;
           if (loads) {
-            final url = await _root.urlOf(view.version, view.file, address: at);
-            if (_stale(shown)) return;
-            await beside.load(url);
+            await _load(beside, view, address: at, stale: () => _stale(shown));
             if (_stale(shown)) return;
             await _dressView(beside);
             // Loaded anew, it wears none.
@@ -876,6 +1014,13 @@ class AgentPageLife extends PageLife<PageSurface> {
       if (_stale(shown)) return;
       _beside = null;
       _surface = beside;
+      // The keys go on in it, as you scroll or find by them.
+      if ((shown, beside) case (
+        DrawnSurface(:final keys),
+        final DrawnSurface next,
+      ) when keys.hasFocus) {
+        next.keys.requestFocus();
+      }
       _hear();
       _shown = view;
       _y = stood;
@@ -893,6 +1038,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       _told();
       // What follows where its notes are has that in the frame that shows it.
       if (laid?.places case final places?) _events.add(places);
+      _changesHands();
     } finally {
       if (!identical(laid, _laid)) laid?.drop();
       if (identical(_beside, beside)) {
@@ -913,7 +1059,12 @@ class AgentPageLife extends PageLife<PageSurface> {
     int version,
     double y,
   ) async {
-    final stands = version == this.shown ? null : _stands;
+    // Two views of other kinds draw one page as tall as each has it.
+    final stands = version != this.shown
+        ? _stands
+        : (shown is DrawnSurface) == (beside is DrawnSurface)
+        ? null
+        : (BlockLines lines, int _) => lines;
     if (stands != null) {
       if (await shown.blockRead() case (:final lines, :final at)) {
         return beside.standBlock(stands(lines, version), at: at);
@@ -1070,6 +1221,12 @@ class AgentPageLife extends PageLife<PageSurface> {
 
   @override
   List<Widget> _over(BuildContext context) => [
+    if (_surface case final DrawnSurface drawn)
+      PageFindOver(
+        key: const ValueKey('find'),
+        page: drawn,
+        zoom: Zoom.factorOf(context),
+      ),
     if (_well)
       ColoredBox(key: const ValueKey('well'), color: Palette.of(context).well),
   ];
@@ -1088,6 +1245,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       ..removeListener(_edited)
       ..dispose();
     super.dispose();
+    reading.dispose();
     _beside = null;
     _goOn();
   }

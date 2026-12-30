@@ -13,8 +13,7 @@ import 'files_test.dart' show showFilesOnPhone;
 
 // Captures of a Markdown file in Files on the phone (A302), for the
 // coordinator to hold beside the desktop's a269/files-b: kestrel's threads.md
-// open as it reads, alone, its bar with no wrap button. The page itself is
-// the stand-in's, which draws none of it, as A269's captures have it.
+// open as it reads, alone, its bar with no wrap button.
 
 void main() {
   testWidgets(

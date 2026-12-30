@@ -1773,8 +1773,8 @@ class _PagePaneState extends ConsumerState<PagePane>
             PageQuestionShows() || PageList() => null,
           };
     // On a Linux that has the app draw no pages, its page went to your browser
-    // (A485).
-    final elsewhere = ref.watch(pagesRefusedProvider) != null;
+    // (A485), but one the app draws itself.
+    final elsewhere = !_life.byApp && ref.watch(pagesRefusedProvider) != null;
     // The margin's cards and its line follow where the page's notes and
     // questions are, until it has slid out, the sheet's line until it has faded
     // out, and a note you'd begun as it opens from its list: with none, the page
@@ -2070,7 +2070,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                 ),
                               ),
                             ),
-                            if (viewWait == null)
+                            if (viewWait == null && !_life.byApp)
                               Positioned.fill(
                                 child: PagesElsewhere(
                                   open: () => openPageElsewhere(
@@ -2079,6 +2079,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                       listen: false,
                                     ),
                                     widget.page,
+                                    asked: true,
                                   ),
                                   page: widget.page,
                                   ground: palette.well,

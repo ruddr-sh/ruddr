@@ -1,3 +1,5 @@
+import 'dart:convert' show utf8;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -23,25 +25,33 @@ import 'page_holder_test.dart' show barWords;
 List<String> phoneBarWords(WidgetTester tester) =>
     wordsIn(tester, inPage(find.byType(PhoneAppBar)));
 
-/// The threads page, a Markdown page at [file], which the server draws as
+/// The threads page, a Markdown page at [file], which the server serves drawn as
 /// [drawn], its first heading, [heading], the title it saved, at v1.
 FakeBackend markdownBackend({
   required String file,
   required String drawn,
   required String heading,
-}) => PagesPage.backend(
-  row: AgentPage(
-    id: PagesPage.id,
-    project: Projects.kestrel.id,
-    topic: 'threads',
-    chat: PagesPage.chat.id,
-    file: file,
-    latestVersion: 1,
-    title: heading,
-    openedAt: DateTime(2026, 11, 6, 13, 58),
-  ),
-  view: AgentPageView(page: PagesPage.id, version: 1, file: drawn),
-);
+}) =>
+    PagesPage.backend(
+      row: AgentPage(
+        id: PagesPage.id,
+        project: Projects.kestrel.id,
+        topic: 'threads',
+        chat: PagesPage.chat.id,
+        file: file,
+        latestVersion: 1,
+        title: heading,
+        openedAt: DateTime(2026, 11, 6, 13, 58),
+      ),
+      view: AgentPageView(page: PagesPage.id, version: 1, file: drawn),
+    )..setPageFile(
+      PagesPage.id,
+      1,
+      file,
+      utf8.encode(
+        '# $heading\n\nA thread starts from a message, or from nothing.\n',
+      ),
+    );
 
 /// Opens the page from its card in the chat on the phone, and waits out
 /// what that moves.

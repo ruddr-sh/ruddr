@@ -9,7 +9,9 @@ import '../model/page.dart';
 import 'decisions_state.dart';
 import 'chat_models.dart';
 import 'page_life.dart';
+import 'page_texts.dart';
 import 'page_web.dart';
+import 'pages_state.dart' show agentPageProvider;
 import 'warm_chat.dart';
 
 /// How many page views the window keeps while their chats are away, those
@@ -100,7 +102,15 @@ class PageViews {
           final ChatId chat => _kept.remove((chat, page)),
           _ => null,
         } ??
-        (AgentPageLife(page, _ref.read(pageWebProvider)), null);
+        (
+          AgentPageLife(
+            page,
+            _ref.read(pageWebProvider),
+            texts: AgentPageTexts(_ref.read(backendProvider), page),
+            markdown: _ref.read(agentPageProvider(page))?.markdown ?? false,
+          ),
+          null,
+        );
     _shown[life] = (owner, page);
     _wakeOne(life);
     _panes.moved();

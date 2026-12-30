@@ -18,6 +18,7 @@ import '../support/keys.dart' show pressKey, tipSays;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import 'page_notes_test.dart' show restOn;
 
 // A Markdown page edited where you read it (docs.md, *Read, Edit,
@@ -50,6 +51,11 @@ const yourItem =
     "- **The card opens the decision**: a decision opens from its chat's "
     'card, or from its row in Needs you.';
 
+/// How the page reads it then.
+const yourItemReads =
+    "The card opens the decision: a decision opens from its chat's card, or "
+    'from its row in Needs you.';
+
 /// Design pages' Markdown page open given the window, as design page 73
 /// draws it, on [web], in Edit.
 Future<void> openInEdit(
@@ -75,7 +81,7 @@ Future<void> changeFirstItem(WidgetTester tester, FakePageWeb web) async {
 }
 
 /// v2 of Design pages' Markdown page published by its agent, its list's
-/// first item read again as [MarkdownPage.v2FirstItem] has it.
+/// first item written again as [yourItem].
 void publishV2(FakeBackend backend) => backend
   ..setPageFile(
     PagesPage.id,
@@ -209,16 +215,7 @@ void main() {
 
       setUp(() {
         backend = MarkdownPage.backend();
-        web = FakePageWeb(
-          rendered: {
-            (PagesPage.id, 1, MarkdownPage.drawn): MarkdownPage.renderedWith(
-              MarkdownPage.v1FirstItem,
-            ),
-            (PagesPage.id, 2, MarkdownPage.drawn): MarkdownPage.renderedWith(
-              MarkdownPage.v2FirstItem,
-            ),
-          },
-        );
+        web = FakePageWeb();
       });
 
       testWidgets('when the pointer rests on Save as v2, '
@@ -264,13 +261,7 @@ void main() {
           await tester.tap(inLiveHead(find.text('Save as v2')));
           await letPageSettle(tester);
 
-          expect(
-            web.shown.loads.last.path,
-            endsWith('/v2/${MarkdownPage.drawn}'),
-          );
-          expect(web.shown.layers.last.changes, [
-            'html>body:2>main:1>ul:3>li:1',
-          ]);
+          expect(changedOnRead(tester), yourItemReads);
           expect(
             [
               for (final words in [
@@ -404,7 +395,7 @@ void main() {
 
       testWidgets(
         'when Save as v2 is pressed and its answer comes once v2 has loaded beside the page, '
-        'then v2 takes its place with Edit off, its clicks its own.',
+        'then v2 takes its place, drawn by the app, with nothing to edit in it.',
         (tester) async {
           await openInEdit(tester, backend, web);
           await changeFirstItem(tester, web);
@@ -413,12 +404,11 @@ void main() {
 
           await tester.tap(inLiveHead(find.text('Save as v2')));
           await letPageSettle(tester);
-          final v2 = web.shown;
           answer.complete();
           await letPageSettle(tester);
 
-          expect(viewsDrawn(tester, web), [('v2', 1.0)]);
-          expect(v2.edits.lastOrNull?.on ?? false, isFalse);
+          expect(viewsDrawn(tester, web), isEmpty);
+          expect(readBlock(yourItemReads), findsOneWidget);
         },
       );
 
@@ -466,28 +456,6 @@ void main() {
           await letPageSettle(tester);
 
           expect(backend.markdownSaves, hasLength(1));
-        },
-      );
-
-      testWidgets(
-        'when Search, Observações, Contagens and Triage each open a page, '
-        "then Search's view, the least recent of the others kept, is let go, and the one you changed stays.",
-        (tester) async {
-          await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
-          final changed = web.shown;
-
-          await showChat(tester, ChatState.search.id);
-          await openPageIn(tester);
-          final search = web.shown;
-          await showChat(tester, ChatState.observacoes.id);
-          await openPageIn(tester);
-          await showChat(tester, ChatState.contagens.id);
-          await openPageIn(tester);
-          await showChat(tester, ChatState.triage.id);
-          await openPageIn(tester);
-
-          expect((search.disposed, changed.disposed), (true, false));
         },
       );
 
@@ -620,12 +588,11 @@ void main() {
     'when Read is chosen, '
     'then the page comes down into its place as it fades in, within the motion limit.',
     (tester) async {
-      final web = FakePageWeb();
-      await startWithPage(tester, MarkdownPage.backend(), web);
+      await startWithPage(tester, MarkdownPage.backend(), FakePageWeb());
       await openPageExpanded(tester);
       await tester.tap(inLiveHead(find.text('Markdown')));
       await letPageSettle(tester);
-      final page = viewOf(web.shown);
+      final page = drawnPage;
       final stands = tester.getTopLeft(page).dy;
 
       await tester.tap(inLiveHead(find.text('Read')));

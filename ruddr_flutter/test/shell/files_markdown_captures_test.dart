@@ -1,4 +1,4 @@
-import 'dart:ui' show Brightness, Size;
+import 'dart:ui' show Brightness, Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -9,15 +9,15 @@ import '../support/pages.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
 import '../support/phone.dart' show setWindowSize;
-import 'files_markdown_test.dart'
-    show docNote, itemBlock, itemNote, paragraphBlock;
+import 'files_markdown_test.dart' show docNote, itemBlock, itemNote;
 
 // Captures of a Markdown file in Files (A269), for the coordinator to hold
 // beside design page 73's #files-b, #files-c and #files-d, as A129's
 // a129/dart stands beside #files-a: kestrel's threads.md read as its page,
 // its lines in Markdown, and its paragraph changed in Edit, open again, the
-// head counting 1 change. The page itself is the stand-in's, which draws
-// none of it, as A268's captures have it.
+// head counting 1 change. The app draws the page as it reads (A756); the one
+// it's edited in is the stand-in's, which draws none of it, as A268's captures
+// have it.
 
 /// threads.md's paragraph as you write it.
 const yourParagraph =
@@ -46,9 +46,9 @@ FakeBackend notedDocBackend() => CodeFiles.backend(
 );
 
 /// A page that tells where threads.md's paragraph and its list's second
-/// item stand.
+/// item stand, as it's edited.
 FakePageWeb notedDocWeb() => FakePageWeb()
-  ..linePlaces[(first: 3, last: 3)] = paragraphBlock
+  ..linePlaces[(first: 3, last: 3)] = const Rect.fromLTWH(28, 96, 704, 23)
   ..linePlaces[(first: 6, last: 6)] = itemBlock;
 
 /// The owner's window, in the app's points: 1280 × 800 at its zoom.

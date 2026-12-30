@@ -81,7 +81,8 @@ class _Set {
   static _Set of(MarkdownBlock block) => switch (block) {
     MarkdownHeading(:final level) => _headings[math.min(level, 4) - 1],
     MarkdownRow(:final isHead) => isHead ? _headRow : _row,
-    MarkdownCodeLine() => _code,
+    // What a page can't draw stands as its text.
+    MarkdownCodeLine() || MarkdownWritten() => _code,
     _ => _words,
   };
 
@@ -123,6 +124,7 @@ class PageStood {
     required this.lefts,
     required this.widths,
     required this.card,
+    this.under = 0,
     this.named = 0,
     double? first,
     this.frames = const [],
@@ -132,6 +134,9 @@ class PageStood {
   final double tall;
   final double top;
   final double line;
+
+  /// The room under all it draws.
+  final double under;
 
   /// Where the first line it draws stands, whose level its gutter takes: its
   /// words', or an alert's name's, over them; and the room that name takes.
@@ -359,6 +364,10 @@ class PageLook {
         over: (part.joins ? 0 : set.over + tableOver) + cellOver,
         under: (part.joined ? 0 : set.under + tableOver) + cellUnder,
       ),
+      MarkdownWritten() => (
+        over: part.joins ? 0 : set.over,
+        under: part.joined ? 0 : set.under,
+      ),
       _ when block.within.firstOrNull is MarkdownItem => (
         over: part.joins ? itemsApart : set.over,
         under: part.joined ? itemsApart : set.under,
@@ -434,6 +443,7 @@ class PageLook {
     }
     return PageStood(
       tall: over + named + words + under,
+      under: under,
       top: over + named,
       named: named,
       first: named > 0 ? math.max(0, _beginsAt(block, over)) : null,
@@ -483,6 +493,7 @@ class PageLook {
     }
     return PageStood(
       tall: top + (ends ? line : 0) + under,
+      under: under,
       top: over + named,
       named: named,
       first: named > 0 ? over : null,

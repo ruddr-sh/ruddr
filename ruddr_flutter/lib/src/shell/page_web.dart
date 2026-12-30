@@ -937,8 +937,11 @@ abstract class PageSurface implements WebSurface {
   @override
   Stream<void> get gone;
 
-  /// Loads [url], and completes once the page's script is ready.
-  Future<void> load(Uri url);
+  /// Loads [url], and completes once the page's script is ready. Where [url] is
+  /// another file that the version of its page keeps, [beside] is the page's own
+  /// address: it's shown in the page's place ([PageReady.aside]), and what leads
+  /// from it back to the page is told as the page's.
+  Future<void> load(Uri url, {Uri? beside});
 
   /// Whether this page's file is written in Markdown and takes the phone's
   /// text size. Its row can arrive after the document has loaded.
@@ -2264,8 +2267,8 @@ class _WebSurface implements PageSurface {
     if (!_events.isClosed) _events.add(PageFailed(failed));
   }
 
-  /// Where the app had it load last, by which it knows its page's own
-  /// addresses ([_isOwn]).
+  /// Its page's own address, where the app had it load last or beside which it
+  /// did, by which it knows the page's own addresses ([_isOwn]).
   Uri? _loaded;
 
   /// The file beside its page its view goes to now, as the app lets it
@@ -2613,14 +2616,15 @@ class _WebSurface implements PageSurface {
   }
 
   @override
-  Future<void> load(Uri url) async {
+  Future<void> load(Uri url, {Uri? beside}) async {
     await _controller;
     // In the app's scheme from its first frame.
     await _schemed;
     // Its build may have gone meanwhile.
     final controller = await _controller;
     final ready = _ready = _ReadyWait();
-    _loaded = url;
+    _loaded = beside ?? url;
+    if (beside != null) _going = url;
     _document = _onPhone ? url.removeFragment() : null;
     // A failure of the load before holds no title back.
     _loads++;

@@ -1,7 +1,6 @@
 import 'dart:async' show Completer;
 import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
-import 'dart:ui' show Rect;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
@@ -17,11 +16,14 @@ import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 
-import '../shell/files_markdown_test.dart' show firstDrawn, threadsDoc;
+import '../shell/files_markdown_test.dart' show paragraph, threadsDoc;
+import '../support/app.dart' show mouseIn;
 import '../support/calls.dart' show containerOf;
+import '../support/file_links.dart' show docOnScreen;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -33,7 +35,7 @@ import 'tablet_test.dart' show becomes, tablet;
 // draws it, alone, with no switch and no Save; a go to a line of it shows
 // its lines there, as for any file (A302's answer); a long press on a
 // block notes its lines (A302's round 1 answer); and a file that isn't
-// Markdown shows its code as before. The page itself is the stand-in's.
+// Markdown shows its code as before.
 
 /// kestrel's Files holding [files] beside its code, and thread.png's
 /// picture in docs/features.
@@ -65,9 +67,6 @@ final longDoc = CodeFiles.markdown(
   ].join('\n'),
 );
 
-/// Where threads.md's paragraph's block stands in the phone's page.
-const paragraphOnPhone = Rect.fromLTWH(24, 60, 364, 46);
-
 void main() {
   readsSemantics();
 
@@ -84,13 +83,19 @@ void main() {
 
       testWidgets(
         'when threads.md is tapped in the tree, '
-        'then its view loads its page as the server draws its text, as threads.md.html (A302).',
+        'then the app draws its page from its text, with no web view (A302; A756).',
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
 
           await openInTree(tester, ['docs', 'features', 'threads.md']);
 
-          expect(web.shown.loads, [firstDrawn]);
+          expect(
+            (
+              paragraph: readBlock(paragraph).evaluate().length,
+              webViews: web.surfaces.length,
+            ),
+            (paragraph: 1, webViews: 0),
+          );
         },
       );
 
@@ -125,7 +130,7 @@ void main() {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['docs', 'features', 'threads.md']);
 
-          web.shown.noteOnLines(3, 3, at: paragraphOnPhone);
+          await tester.longPress(textOfRead(paragraph));
           await letPageSettle(tester);
 
           expect(
@@ -150,7 +155,7 @@ void main() {
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['docs', 'features', 'threads.md']);
-          web.shown.noteOnLines(3, 3, at: paragraphOnPhone);
+          await tester.longPress(textOfRead(paragraph));
           await letPageSettle(tester);
 
           await tester.enterText(
@@ -196,31 +201,49 @@ void main() {
       }
 
       testWidgets(
-        'when Ctrl is held and let go, '
-        'then its page is told both, for a mouse over it to outline what it would note, as a page is (A689).',
+        'when Ctrl is held and let go as a mouse rests on its paragraph, '
+        'then the paragraph is outlined for as long as it is held, as what a click would note (A689).',
         (tester) async {
           await openOnTablet(tester);
+          final mouse = await mouseIn(tester);
+          await mouse.moveTo(tester.getCenter(textOfRead(paragraph)));
 
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await letPageSettle(tester);
+          final held = notableOnRead(tester);
           await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-          await tester.pump();
+          await letPageSettle(tester);
 
-          expect(web.shown.ctrls, [true, false]);
+          expect(
+            (held: held, letGo: notableOnRead(tester)),
+            (held: paragraph, letGo: ''),
+          );
         },
       );
 
-      testWidgets("when Ctrl is held and Brief's Find comes over it, "
-          'then its page is told that Ctrl was let go (A689).', (tester) async {
-        await openOnTablet(tester);
+      testWidgets(
+        "when Ctrl is held as a mouse rests on its paragraph, Brief's Find comes over it, Ctrl is let go, and Back takes Find off, "
+        'then the paragraph is not outlined (A689).',
+        (tester) async {
+          await openOnTablet(tester);
+          final mouse = await mouseIn(tester);
+          await mouse.moveTo(tester.getCenter(textOfRead(paragraph)));
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        containerOf(
-          tester,
-        ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
-        await letPageSettle(tester);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          containerOf(
+            tester,
+          ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
+          await letPageSettle(tester);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.binding.handlePopRoute();
+          await letPageSettle(tester);
 
-        expect(web.shown.ctrls, [true, false]);
-      });
+          expect(
+            (doc: docOnScreen(tester), noted: notableOnRead(tester)),
+            (doc: 'threads.md', noted: ''),
+          );
+        },
+      );
     },
   );
 

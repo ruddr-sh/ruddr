@@ -282,6 +282,28 @@ void main() {
   );
 
   testWidgets(
+    "Given kestrel's review given the window, a picture named The pier alone on line 3 of docs/backups.md, at //example.com/pier.png, on the web too, "
+    'when the file is opened, '
+    'then its address stands there, and no picture is asked for.',
+    (tester) async {
+      final backend = markdownReview(
+        _with('![The pier](//example.com/pier.png)'),
+      );
+      await startWithReview(tester, backend, size: wideWindow);
+
+      await openReviewExpanded(tester);
+
+      expect(
+        (
+          address: pageBlock('//example.com/pier.png').evaluate().length,
+          asked: backend.reviewPicturesAsked.join(' / '),
+        ),
+        (address: 1, asked: ''),
+      );
+    },
+  );
+
+  testWidgets(
     "Given kestrel's review given the window, a picture named The pier alone on line 3 of docs/backups.md, too large for the server to give, "
     'when the file is opened and the name is clicked, '
     "then the picture's file is looked for at the review's head, as a link's.",

@@ -38,10 +38,9 @@ Finder inFileScreen(Finder finder) =>
     find.descendant(of: fileScreen, matching: finder);
 
 /// The sheet of the file's screen, and what [finder] finds in it.
-Finder inFileSheet(Finder finder) => find.descendant(
-  of: inFileScreen(find.bySemanticsLabel("The page's sheet")),
-  matching: finder,
-);
+Finder get fileSheet => inFileScreen(find.bySemanticsLabel("The page's sheet"));
+Finder inFileSheet(Finder finder) =>
+    find.descendant(of: fileSheet, matching: finder);
 
 /// Opens kestrel's Code on the phone, on [backend], its pages on [web], and
 /// taps Files in its switch.

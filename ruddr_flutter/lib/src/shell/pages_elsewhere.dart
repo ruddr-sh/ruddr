@@ -15,6 +15,7 @@ import '../widgets/window_focus.dart';
 import 'linux_web_kit.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart' show ViewElsewhere, WaitsFor;
+import 'page_texts.dart' show markdownDrawnAs;
 import 'page_web.dart' show PageRoot, PageWeb, pageWebProvider;
 import 'pages_state.dart' show pageViewProvider;
 
@@ -80,8 +81,13 @@ class PagesThere extends Notifier<Set<PageId>> {
 /// Opens page [page]'s latest version in your browser, once its view has
 /// come, as [openElsewhere] does, its place saying so from your click on
 /// ([pagesThereProvider]); that version is seen as it opens, since that's
-/// where it's read.
-void openPageElsewhere(ProviderContainer container, PageId page) {
+/// where it's read. A Markdown one, which the app draws itself where you read it
+/// (A756), only goes there as you [asked] its place, where you edit it.
+void openPageElsewhere(
+  ProviderContainer container,
+  PageId page, {
+  bool asked = false,
+}) {
   if (container.read(linuxWebKitProvider) == null) return;
   final there = container.read(pagesThereProvider.notifier).._goes(page);
   int? version;
@@ -97,6 +103,7 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
       try {
         final view = await come.future;
         if (view == null) return null;
+        if (!asked && markdownDrawnAs(view.file) != null) return null;
         version = view.version;
         upTo = view.lastEntry;
         return await there._rootOf(page).urlOf(view.version, view.file);

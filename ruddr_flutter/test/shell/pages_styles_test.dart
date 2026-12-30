@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/pictured_fixtures.dart';
+import '../support/read_page.dart' show textOfRead;
 import '../support/system.dart';
 import 'chat_pages_test.dart' show kestrelsOtherPages;
 import 'reopen_view_test.dart' show clickReopen;
@@ -473,9 +475,7 @@ void main() {
     });
 
     testWidgets('when a Markdown page of Design pages is picked from Pages, '
-        "then its page loads the server's drawing of it, as any page's file.", (
-      tester,
-    ) async {
+        'then the app draws it as you read it (A756).', (tester) async {
       final threads = AgentPage(
         id: const PageId(30),
         project: Projects.kestrel.id,
@@ -495,6 +495,12 @@ void main() {
             version: 1,
             file: 'docs/features/threads.md.html',
           ),
+        )
+        ..setPageFile(
+          threads.id,
+          1,
+          threads.file,
+          utf8.encode("# A chat's threads\n\nEach thread has its own card.\n"),
         );
       await startWithPage(tester, backend, web);
       await openPages(tester);
@@ -502,10 +508,7 @@ void main() {
       await tester.tap(find.text("A chat's threads · v1"));
       await letPageSettle(tester);
 
-      expect(
-        web.surfaces.last.loads.last.path,
-        '/p30/v1/docs/features/threads.md.html',
-      );
+      expect(textOfRead('Each thread has its own card.'), findsOneWidget);
     });
   });
 

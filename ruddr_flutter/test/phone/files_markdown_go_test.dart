@@ -12,11 +12,13 @@ import '../support/app.dart' show showChat;
 import '../support/files_fixtures.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/reviews.dart' show lineTextReading;
+import '../support/semantics.dart';
 import '../support/thread_on_file.dart' show onFileOf;
 import '../support/threads.dart' show tapThenSettle;
 import '../support/work_fixtures.dart';
-import 'files_test.dart' show inFileScreen, showFilesOnPhone;
+import 'files_test.dart' show fileSheet, inFileScreen, showFilesOnPhone;
 
 // A thread's go on the phone to a Markdown file Files reads drawn (A340):
 // from the chat's Threads, or a pick of its row in the file's sheet, its
@@ -24,8 +26,8 @@ import 'files_test.dart' show inFileScreen, showFilesOnPhone;
 // desktop's Files takes it there (A301). A file read as code takes a go
 // from the chat's Threads to its lines, as before, and a pick in the sheet
 // leaves the code where it is (A340's answer). Where no block holds them
-// any more, the page's script lands before them
-// (page_lines_script_test.dart). The page itself is the stand-in's.
+// any more, the page lands before them
+// (test/model/page_elements_test.dart).
 
 /// README.md's paragraph on its lines 12 to 14, its first line, and the
 /// line 81 that Find goes to, far below them.
@@ -144,6 +146,8 @@ Future<void> goFromCard(
 }
 
 void main() {
+  readsSemantics();
+
   group(
     "Given kestrel's Files on the phone holding README.md, a Markdown file, and your note on its lines 12 to 14, a thread of Design pages',",
     () {
@@ -166,21 +170,16 @@ void main() {
           expect(
             (
               drawn: inFileScreen(find.byType(FilesPageView)).evaluate().length,
-              went: web.shown.wentToLines.lastOrNull,
-              ringed: web.shown.layers.lastOrNull?.ringLines,
+              ringed: ringedOnRead(tester),
             ),
-            (
-              drawn: 1,
-              went: (first: 12, last: 14),
-              ringed: (first: 12, last: 14),
-            ),
+            (drawn: 1, ringed: readmeParagraph.join(' ')),
           );
         },
       );
 
       testWidgets(
         "when README.md is tapped in the tree, Threads in its bar, and the note's row in the sheet's list, "
-        'then its page is taken to the block of lines 12 to 14 in the room above the sheet, with room as tall as the sheet under its end, and that block ringed (A340).',
+        'then the block of lines 12 to 14 stands above the sheet, ringed (A340).',
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['README.md']);
@@ -189,39 +188,31 @@ void main() {
           await tapThenSettle(tester, fileThreadRow(readmeNote.topic));
           await letPageSettle(tester);
 
-          // What the page's script does with them, the block above the
-          // sheet near the page's end too: page_lines_script_test.dart.
-          final sheet = web.shown.wentTo.lastOrNull?.covered ?? 0;
+          expect(ringedOnRead(tester), readmeParagraph.join(' '));
           expect(
-            (
-              went: web.shown.wentToLines.lastOrNull,
-              aboveSheet: sheet > 0,
-              underEnd: web.shown.layers.lastOrNull?.under,
-              ringed: web.shown.layers.lastOrNull?.ringLines,
-            ),
-            (
-              went: (first: 12, last: 14),
-              aboveSheet: true,
-              underEnd: sheet,
-              ringed: (first: 12, last: 14),
-            ),
+            tester.getRect(readBlock(readmeParagraph.join(' '))).bottom,
+            lessThan(tester.getTopLeft(fileSheet).dy),
           );
         },
       );
 
       testWidgets(
-        'when README.md is tapped in the tree, Threads in its bar, and Threads again, '
-        'then its page keeps no room under its end, the sheet gone (A340).',
+        'when README.md is tapped in the tree and read to its end, Threads tapped in its bar, and Threads again, '
+        'then its page keeps no more room under its end than before, the sheet gone (A340).',
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['README.md']);
+          await readDownTo(tester, endOfRead(tester));
+          final end = endOfRead(tester);
           await tapThenSettle(tester, inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
+          final underSheet = endOfRead(tester);
 
           await tapThenSettle(tester, inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
 
-          expect(web.shown.layers.lastOrNull?.under, 0);
+          expect(underSheet, greaterThan(end));
+          expect(endOfRead(tester), end);
         },
       );
 
@@ -234,11 +225,8 @@ void main() {
         await openInTree(tester, ['README.md']);
 
         expect(
-          (
-            went: web.shown.wentToLines.length,
-            ringed: web.shown.layers.lastOrNull?.ringLines,
-          ),
-          (went: 0, ringed: null),
+          (down: depthOfRead(tester), ringed: ringedOnRead(tester)),
+          (down: 0, ringed: ''),
         );
       });
     },
