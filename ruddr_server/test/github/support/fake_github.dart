@@ -85,7 +85,9 @@ Future<String> asWritten(String words) async => words;
 ///   counts, one it doesn't hold a null repository and an error, `NOT_FOUND`
 ///   or, for one of [ssoRepositories], `FORBIDDEN`.
 /// - `POST /graphql` answers a PR's `reviewThreads`, their first comments
-///   and whether each is resolved, from [resolvedThreads]; and force
+///   and whether each is resolved, from [resolvedThreads]; what [login] does
+///   to a PR, or to one of its threads (S1006), changing what's put of it, by
+///   what it [lets] them; and force
 ///   pushes' events by their node ids, `nodes(ids:)`, with their old heads
 ///   and new ones, from [forcePushes], an id it doesn't hold a null node
 ///   and an error, as GitHub answers one (S374).
@@ -180,8 +182,20 @@ final class FakeGitHub {
 
   /// Whether each review thread of a PR is resolved, by its first
   /// comment's id, by the PR, as `acme/rocket-sled#7` (S258), as GraphQL's
-  /// `reviewThreads` reads them.
+  /// `reviewThreads` reads them: open for one of its comments' that isn't here.
   final resolvedThreads = <String, Map<int, bool>>{};
+
+  /// Who resolved each of those that are, [login] unless given (S1006).
+  final resolvers = <String, Map<int, String>>{};
+
+  /// What it lets [login] do (S1006): each unless given.
+  GitHubLets lets = const GitHubLets();
+
+  /// The people that a repository's `assignableUsers` finds by their login or
+  /// their name, and the teams its organization's `teams` finds by theirs,
+  /// each by its login or its slug with that name (S1006).
+  final people = <String, String?>{};
+  final teamsFound = <String, String>{};
 
   /// Each force push's old head and new one, by its event's node id
   /// (S374), as GraphQL's `HeadRefForcePushedEvent` reads them: a null old
@@ -277,6 +291,77 @@ final class FakeGitHub {
       if (pull case {'number': final int number})
         number: pull as Map<String, Object?>,
   };
+
+  /// [repository]'s PRs put alone at `…/pulls/{n}`, as a review reads one, by
+  /// their numbers (S1006).
+  Map<int, Map<String, Object?>> _pullsAlone(String repository) {
+    final alone = RegExp('^/repos/$repository/pulls/(\\d+)\$');
+    return {
+      for (final MapEntry(key: path, value: held) in _resources.entries)
+        if (alone.firstMatch(path)?[1] case final number?)
+          int.parse(number): jsonDecode(held.body) as Map<String, Object?>,
+    };
+  }
+
+  /// Changes PR [number] of [repository] by [change], wherever it's put, and
+  /// moves its `updated_at` to now, as what's done to one there does (S1006): to
+  /// a second past the one it had where that's later, as GitHub tells a move by
+  /// that second alone, and the tests' moves come faster than anybody's.
+  void movePull(
+    String repository,
+    int number,
+    Map<String, Object?> Function(Map<String, Object?> pull) change,
+  ) {
+    final alone = '/repos/$repository/pulls/$number';
+    var at = DateTime.now().toUtc();
+    for (final pull in [
+      if (_resources[alone] case final held?)
+        jsonDecode(held.body) as Map<String, Object?>,
+      ...?_lists['/repos/$repository/pulls']?.items
+          .cast<Map<String, Object?>>()
+          .where((pull) => pull['number'] == number),
+      ?_closedPulls[repository]?[number],
+    ]) {
+      final next = DateTime.tryParse(
+        '${pull['updated_at']}',
+      )?.add(const Duration(seconds: 1));
+      if (next != null && next.isAfter(at)) at = next;
+    }
+    Map<String, Object?> moved(Map<String, Object?> pull) => {
+      ...change(pull),
+      'updated_at': _timeOf(at),
+    };
+    if (_resources[alone] case final held?) {
+      put(
+        alone,
+        moved(jsonDecode(held.body) as Map<String, Object?>),
+        modified: at,
+      );
+    }
+    final path = '/repos/$repository/pulls';
+    final listed = _lists[path]?.items.cast<Map<String, Object?>>();
+    final pull = listed?.where((pull) => pull['number'] == number).firstOrNull;
+    if (listed != null && pull != null) {
+      final now = moved(pull);
+      if (now['state'] == 'closed') {
+        putList(path, [...listed.where((each) => each != pull)], modified: at);
+        _closedPulls[repository]![number] = now;
+      } else {
+        _lists[path] = (
+          items: [for (final each in listed) each == pull ? now : each],
+          modified: at,
+        );
+      }
+    } else if (_closedPulls[repository]?[number] case final closed?) {
+      final now = moved(closed);
+      if (now['state'] == 'closed') {
+        _closedPulls[repository]![number] = now;
+      } else {
+        _closedPulls[repository]!.remove(number);
+        _listed(path, (items) => [...items, now]);
+      }
+    }
+  }
 
   /// [repository]'s issue put alone at `…/issues/[number]`, last updated as
   /// it was put, when that's later than it says; null for none.
@@ -493,6 +578,12 @@ final class FakeGitHub {
   /// `/graphql#PullParts` (S720); each one unless given.
   bool Function(String path)? holdsOnly;
 
+  /// Whether a question that [holdsAnswers] holds, or a read of a repository's
+  /// issues and PRs, is answered as things stood when it came, as GitHub reads
+  /// them before a slow answer goes out (S1006); else as they stand once it's
+  /// let go.
+  bool answersAsAsked = false;
+
   /// REST's hour: calls an hour, how many are left, and when it resets.
   int limit = 5000;
   int remaining = 5000;
@@ -585,6 +676,9 @@ final class FakeGitHub {
         },
     }, modified: DateTime.utc(2026, 12, 1));
   }
+
+  /// The list at [path] as it stands, one of what was written to it too.
+  List<Object?> listAt(String path) => [...?_lists[path]?.items];
 
   /// Puts the list of [items] at [path], a path with no query, last modified
   /// at [modified], read a page at a time. A PR that a repository's list
@@ -767,7 +861,12 @@ final class FakeGitHub {
       body: body,
     ));
     final named = _named(path, body);
+    GraphqlAnswer? asAsked;
+    ({String body, DateTime modified, String? link, bool notifications})?
+    listedAsAsked;
     if (holdsAnswers case final held? when holdsOnly?.call(named) ?? true) {
+      if (answersAsAsked && path == '/graphql') asAsked = _answerNamed(body);
+      if (answersAsAsked) listedAsAsked = _repoIssuesRead(request.uri);
       await held;
     }
     final response = request.response;
@@ -783,6 +882,8 @@ final class FakeGitHub {
         switch (_issuesOf.firstMatch(path)) {
           case final issues?:
             _takeIssue(issues[1]!, body);
+          case null when path == '/graphql':
+            _answerNamed(body);
           case null:
             _postReview(request.uri.path, body);
         }
@@ -878,6 +979,22 @@ final class FakeGitHub {
         return close();
       }
     }
+    if (request.method == 'DELETE') {
+      final asks = RegExp(
+        r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/requested_reviewers$',
+      ).firstMatch(path);
+      remaining--;
+      _rateLimit(response);
+      response.headers.contentType = ContentType.json;
+      if (asks == null) {
+        response.statusCode = HttpStatus.notFound;
+      } else {
+        response.write(
+          jsonEncode(_takeAsksBack(asks[1]!, int.parse(asks[2]!), body)),
+        );
+      }
+      return close();
+    }
     final issuesOf = request.method == 'POST'
         ? _issuesOf.firstMatch(path)
         : null;
@@ -888,7 +1005,7 @@ final class FakeGitHub {
     if (request.method == 'POST') {
       if (request.uri.path == '/graphql') {
         final spent = points == 0;
-        final asked = spent ? null : _answerNamed(body);
+        final asked = spent ? null : asAsked ?? _answerNamed(body);
         if (!spent) points = math.max(0, points - (asked?.points ?? 1));
         response.headers
           ..set('x-ratelimit-limit', '5000')
@@ -957,7 +1074,8 @@ final class FakeGitHub {
             link: null,
             notifications: false,
           )
-        : _repoIssuesRead(request.uri) ??
+        : listedAsAsked ??
+              _repoIssuesRead(request.uri) ??
               switch ((_resources[path], _lists[request.uri.path])) {
                 (final resource?, _) => (
                   body: resource.body,
@@ -1365,18 +1483,53 @@ final class FakeGitHub {
       root: {
         'repository': (Map<String, Object?> args) =>
             _lists.containsKey('$api/pulls') ||
-                _repoIssues.containsKey(repository)
-            ? graphqlRepository(
-                pulls: _pullsOf(repository),
-                issue: (number) =>
-                    _repoIssues[repository]?[number]?.issue ??
-                    _issueAlone(repository, number),
-                list: (path) => _lists['$api/$path']?.items ?? const [],
-                runs: runs,
-                statuses: statuses,
-                branch: (name) => _branches[repository]?[name],
-              )
+                _repoIssues.containsKey(repository) ||
+                _pullsAlone(repository).isNotEmpty
+            ? {
+                ...graphqlRepository(
+                  pulls: {..._pullsAlone(repository), ..._pullsOf(repository)},
+                  lets: lets,
+                  threads: (number) => _threadsOf(repository, number),
+                  issue: (number) =>
+                      _repoIssues[repository]?[number]?.issue ??
+                      _issueAlone(repository, number),
+                  list: (path) => _lists['$api/$path']?.items ?? const [],
+                  runs: runs,
+                  statuses: statuses,
+                  branch: (name) => _branches[repository]?[name],
+                ),
+                'assignableUsers': (Map<String, Object?> args) => connectionOf([
+                  for (final MapEntry(key: login, value: name)
+                      in people.entries)
+                    if ('$login $name'.toLowerCase().contains(
+                      '${args['query']}'.toLowerCase(),
+                    ))
+                      {
+                        '__typename': 'User',
+                        'login': login,
+                        'name': name,
+                        'avatarUrl': 'https://avatars.example/$login',
+                      },
+                ], args),
+                'owner': {
+                  '__typename': 'Organization',
+                  'teams': (Map<String, Object?> args) => connectionOf([
+                    for (final MapEntry(key: slug, value: name)
+                        in teamsFound.entries)
+                      if ('$slug $name'.toLowerCase().contains(
+                        '${args['query']}'.toLowerCase(),
+                      ))
+                        {
+                          '__typename': 'Team',
+                          'slug': slug,
+                          'name': name,
+                          'avatarUrl': null,
+                        },
+                  ], args),
+                },
+              }
             : null,
+        ..._changes(),
         'organization': (Map<String, Object?> args) =>
             switch (teams[args['login']]) {
               final held? => {
@@ -1400,6 +1553,186 @@ final class FakeGitHub {
             },
       },
     );
+  }
+
+  /// The review threads of PR [number] of [repository]: each of its comments
+  /// that answers none, and each of [resolvedThreads]', in GraphQL's shape, its
+  /// node's id `PRRT_<its first comment's id>`.
+  List<Map<String, Object?>> _threadsOf(String repository, int number) {
+    final pull = '$repository#$number';
+    final held = resolvedThreads[pull] ?? const <int, bool>{};
+    return [
+      for (final id in {
+        for (final comment
+            in _lists['/repos/$repository/pulls/$number/comments']?.items ??
+                const [])
+          if (comment case final Map<String, Object?> comment
+              when comment['in_reply_to_id'] == null)
+            comment['id']! as int,
+        ...held.keys,
+      })
+        _threadShape(pull, id, resolved: held[id] ?? false),
+    ];
+  }
+
+  Map<String, Object?> _threadShape(
+    String pull,
+    int id, {
+    required bool resolved,
+  }) => {
+    '__typename': 'PullRequestReviewThread',
+    'id': 'PRRT_$id',
+    'isResolved': resolved,
+    'viewerCanResolve': lets.resolve && !resolved,
+    'viewerCanUnresolve': lets.resolve && resolved,
+    'resolvedBy': resolved
+        ? {'__typename': 'User', 'login': resolvers[pull]?[id] ?? login}
+        : null,
+    'comments': (Map<String, Object?> args) => connectionOf([
+      {'__typename': 'PullRequestReviewComment', 'databaseId': id},
+    ], args),
+  };
+
+  /// What GraphQL changes as it's asked to (S1006): a PR's state, its draft and
+  /// who's asked for its review, each by its node's id, and a review thread's
+  /// resolve; each answered with what it changed, as it stands then. A PR of
+  /// that number, or a thread of that id, in whichever repository has one.
+  Map<String, Object?> _changes() {
+    Map<String, Object?> inputOf(Map<String, Object?> args) =>
+        args['input']! as Map<String, Object?>;
+    Map<String, Object?>? pullOf(
+      Map<String, Object?> args,
+      Map<String, Object?> Function(Map<String, Object?> pull) change,
+    ) {
+      final number = int.parse(
+        '${inputOf(args)['pullRequestId']}'.substring(3),
+      );
+      final repositories = {
+        for (final path in [..._resources.keys, ..._lists.keys])
+          ?RegExp('^/repos/([^/]+/[^/]+)/pulls').firstMatch(path)?[1],
+      };
+      for (final repository in repositories) {
+        Map<String, Object?>? held() => {
+          ..._pullsAlone(repository),
+          ..._pullsOf(repository),
+        }[number];
+        if (held() == null) continue;
+        movePull(repository, number, change);
+        return {
+          '__typename': 'PullRequestPayload',
+          'pullRequest': graphqlPull(
+            number,
+            held()!,
+            list: (path) =>
+                _lists['/repos/$repository/$path']?.items ?? const [],
+            runs: (_) => const [],
+            statuses: (_) => const [],
+            lets: lets,
+            threads: () => _threadsOf(repository, number),
+          ),
+        };
+      }
+      return null;
+    }
+
+    Map<String, Object?>? threadOf(
+      Map<String, Object?> args, {
+      required bool resolved,
+    }) {
+      final id = int.parse('${inputOf(args)['threadId']}'.substring(5));
+      for (final path in _lists.keys) {
+        final match = RegExp(
+          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments$',
+        ).firstMatch(path);
+        if (match == null ||
+            !_threadsOf(
+              match[1]!,
+              int.parse(match[2]!),
+            ).any((thread) => thread['id'] == 'PRRT_$id')) {
+          continue;
+        }
+        final pull = '${match[1]}#${match[2]}';
+        (resolvedThreads[pull] ??= {})[id] = resolved;
+        if (resolved) (resolvers[pull] ??= {}).putIfAbsent(id, () => login);
+        if (!resolved) resolvers[pull]?.remove(id);
+        return {
+          '__typename': 'ThreadPayload',
+          'thread': _threadShape(pull, id, resolved: resolved),
+        };
+      }
+      return null;
+    }
+
+    String now() => _timeOf(DateTime.now());
+    return {
+      'markPullRequestReadyForReview': (Map<String, Object?> args) =>
+          pullOf(args, (pull) => {...pull, 'draft': false}),
+      'convertPullRequestToDraft': (Map<String, Object?> args) =>
+          pullOf(args, (pull) => {...pull, 'draft': true}),
+      'closePullRequest': (Map<String, Object?> args) => pullOf(
+        args,
+        (pull) => {...pull, 'state': 'closed', 'closed_at': now()},
+      ),
+      'reopenPullRequest': (Map<String, Object?> args) => pullOf(
+        args,
+        (pull) => {...pull, 'state': 'open', 'closed_at': null},
+      ),
+      'requestReviewsByLogin': (Map<String, Object?> args) => pullOf(
+        args,
+        (pull) => {
+          ...pull,
+          'requested_reviewers': [
+            ...pull['requested_reviewers'] as List? ?? const [],
+            for (final asked in [
+              ...inputOf(args)['userLogins'] as List? ?? const [],
+              ...inputOf(args)['botLogins'] as List? ?? const [],
+            ])
+              {
+                'login': asked,
+                'avatar_url': 'https://avatars.example/$asked',
+              },
+          ],
+          'requested_teams': [
+            ...pull['requested_teams'] as List? ?? const [],
+            for (final asked in inputOf(args)['teamSlugs'] as List? ?? const [])
+              {'slug': '$asked'.split('/').last},
+          ],
+        },
+      ),
+      'resolveReviewThread': (Map<String, Object?> args) =>
+          threadOf(args, resolved: true),
+      'unresolveReviewThread': (Map<String, Object?> args) =>
+          threadOf(args, resolved: false),
+    };
+  }
+
+  /// Takes off PR [number] of [repository] the asks for a review that [body]
+  /// names, as `DELETE …/pulls/{n}/requested_reviewers` does (S1006), and
+  /// answers with the PR.
+  Map<String, Object?> _takeAsksBack(
+    String repository,
+    int number,
+    String body,
+  ) {
+    final fields = jsonDecode(body) as Map<String, Object?>;
+    final people = fields['reviewers'] as List? ?? const [];
+    final teams = fields['team_reviewers'] as List? ?? const [];
+    movePull(
+      repository,
+      number,
+      (pull) => {
+        ...pull,
+        'requested_reviewers': [
+          for (final each in pull['requested_reviewers'] as List? ?? const [])
+            if (!people.contains((each as Map)['login'])) each,
+        ],
+        'requested_teams': [
+          for (final each in pull['requested_teams'] as List? ?? const [])
+            if (!teams.contains((each as Map)['slug'])) each,
+        ],
+      },
+    );
+    return {..._pullsAlone(repository), ..._pullsOf(repository)}[number]!;
   }
 
   /// Answers GraphQL's read of a PR's `reviewThreads` from

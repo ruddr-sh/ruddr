@@ -431,6 +431,9 @@ final class ReviewService {
   /// The projects' open PRs, as their PRs views list them (S556).
   late final _lanes = _PullLanes(this);
 
+  /// What you do to a PR on GitHub, from its review or its row (S1006).
+  late final _acts = _PullActs(this);
+
   /// A PR's review held by no chat, and its gives (S567).
   late final _gives = _ReviewGives(this);
 
@@ -581,6 +584,37 @@ final class ReviewService {
     int number, {
     required bool ignored,
   }) => _lanes.ignore(projectId, number, ignored: ignored);
+
+  /// Does [act] to the PR at [on] on GitHub, as you, a close with its [word]
+  /// (S1006; [_PullActs.act]). Returns how it stands then.
+  Future<PullRequestStanding> pullAct(
+    PullRequestPlace on,
+    PullRequestAct act, {
+    String? word,
+  }) => _acts.act(on, act, word: word);
+
+  /// Asks [people] and [teams] for their review of the PR at [on] (S1006;
+  /// [_PullActs.ask]). Returns how it stands then.
+  Future<PullRequestStanding> askForReview(
+    PullRequestPlace on, {
+    required List<String> people,
+    required List<String> teams,
+  }) => _acts.ask(on, people: people, teams: teams);
+
+  /// Takes back the ask for a review of the PR at [on] from [people] and
+  /// [teams] (S1006; [_PullActs.takeBack]). Returns how it stands then.
+  Future<PullRequestStanding> takeAskBack(
+    PullRequestPlace on, {
+    required List<String> people,
+    required List<String> teams,
+  }) => _acts.takeBack(on, people: people, teams: teams);
+
+  /// Whose review of the PR at [on] you can ask for, by [find] (S1006;
+  /// [_PullActs.people]).
+  Future<List<PullRequestPerson>> pullPeople(
+    PullRequestPlace on,
+    String find,
+  ) => _acts.people(on, find);
 
   /// Project [projectId]'s Collaborators list, as
   /// `pullRequests.collaborators` streams it (S556): the list whole, then
@@ -2355,7 +2389,8 @@ final class ReviewService {
   /// which may be gone (review/p7 A). [url] is
   /// its PR's, when its PR's close closed it. The page is [held]'s when
   /// given, as the caller's chat holds it, else its row as it is; one
-  /// dropped, or closed, closes no more. Runs in its review's work.
+  /// dropped, or closed, closes no more, nor one whose PR is closed no more, by
+  /// [still], as it's written. Runs in its review's work.
   /// Returns why it can't while your words on it wait, with nothing
   /// written; else null.
   Future<String?> _closeOn(
@@ -2364,11 +2399,13 @@ final class ReviewService {
     String? url,
     DateTime? pullClosedAt,
     Page Function()? held,
+    bool Function()? still,
   }) async {
     final waiting = await _decisions._write(() async {
       final page = held == null ? _pages._rows[pageId] : held();
       final row = _rows[pageId];
       if (_closed ||
+          still?.call() == false ||
           page == null ||
           row == null ||
           page.droppedAt != null ||
@@ -2401,6 +2438,7 @@ final class ReviewService {
     if (waiting == null) {
       await _readAgain(pageId);
       _workMoved(pageId);
+      if (_isClosed(pageId)) _acts.reviewClosed(pageId, how);
     }
     return waiting;
   }
@@ -2541,7 +2579,8 @@ final class ReviewService {
                   it.event.kind != ReviewEventKind.coming &&
                   it.event.kind != ReviewEventKind.github &&
                   it.event.kind != ReviewEventKind.checks &&
-                  it.event.kind != ReviewEventKind.closes) {
+                  it.event.kind != ReviewEventKind.closes &&
+                  it.event.kind != ReviewEventKind.standing) {
                 return;
               }
               if (toldOf(it.event) case final event?) controller.add(event);
@@ -2579,13 +2618,15 @@ final class ReviewService {
             // A PR's own parts (S258), its checks (S698) and the issues it
             // closes (S980) as last read, taken as it follows what's read
             // after them; none of a closed one's, its threads alone (S291,
-            // review/p7 A), its PR's a click away on GitHub.
+            // review/p7 A), its PR's a click away on GitHub, and how that
+            // stands, as one that's closed can open again (S1006).
             final open = row.closed == null;
             controller.add(
               snapshot.copyWith(
                 github: open ? _github.readOf(pageId) : null,
                 checks: open ? _checks.readOf(pageId) : null,
                 closes: open ? _closes.readOf(pageId) : null,
+                standing: _acts.known(pageId),
               ),
             );
             if (changes == null) follow();
@@ -2599,6 +2640,7 @@ final class ReviewService {
             if (row.source == ReviewSource.pr && row.closed == null) {
               _readBeside(pageId);
             }
+            _acts.look(pageId);
           });
         } on Object catch (error, stack) {
           awaited();
@@ -2858,6 +2900,15 @@ final class ReviewService {
   /// (S304; [_PullGitHub.resolveHere]). Returns the resolve's entry.
   Future<PageEntry> resolveHere(int pageId, int thread, {String? sendId}) =>
       _github.resolveHere(pageId, thread, sendId: sendId);
+
+  /// ✓ on GitHub's thread [thread] of PR review [pageId], on GitHub, or its
+  /// opening again (S1006; [_PullGitHub.resolveThread]). Returns the thread as
+  /// it stands then.
+  Future<ReviewGitHubThread> resolveThread(
+    int pageId,
+    int thread, {
+    required bool resolved,
+  }) => _github.resolveThread(pageId, thread, resolved: resolved);
 
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258; [_PullGitHub.discardDraft]). Returns its entry.
@@ -4543,6 +4594,15 @@ final class ReviewService {
         closed.how,
         url: row.url,
         pullClosedAt: closed.at,
+        // Unless you opened it again since it was read (S1006).
+        still: () =>
+            _acts.closeOf(
+              now.pull.address,
+              closed,
+              asked: now.pull.asked,
+              at: now.pull.updatedAt,
+            ) !=
+            null,
       );
     }
   }
@@ -11373,6 +11433,7 @@ final class ReviewService {
     }
     // Beside it, as GitHub gives it once for the server's whole run.
     final you = _yourLogin(github);
+    final asked = _acts.asks();
     try {
       final read = await github.read(
         '/repos/${address.owner}/${address.repository}/pulls/${address.number}',
@@ -11398,15 +11459,22 @@ final class ReviewService {
           ),
           _ => null,
         },
-        closed: switch (pull) {
-          {'state': 'closed', 'closed_at': final String at} => (
-            how: pull['merged_at'] is String || pull['merged'] == true
-                ? ReviewClose.merged
-                : ReviewClose.closed,
-            at: DateTime.parse(at).toUtc(),
-          ),
-          _ => null,
-        },
+        closed: _acts.closeOf(
+          address,
+          switch (pull) {
+            {'state': 'closed', 'closed_at': final String at} => (
+              how: pull['merged_at'] is String || pull['merged'] == true
+                  ? ReviewClose.merged
+                  : ReviewClose.closed,
+              at: DateTime.parse(at).toUtc(),
+            ),
+            _ => null,
+          },
+          asked: asked,
+          at: pull['updated_at'] as String?,
+        ),
+        asked: asked,
+        updatedAt: pull['updated_at'] as String?,
         changed: read.changed,
         association: pull['author_association'] as String?,
         byYou: switch (author) {
@@ -12132,7 +12200,9 @@ typedef _PullAddress = ({
 /// before its code is in (S712), null where GitHub counts none; what its
 /// author is to its repository, by GitHub's word, and whether that's you,
 /// null while your login can't be read (S961); its description as its
-/// Conversation starts with it (S258).
+/// Conversation starts with it (S258); and when it was [asked]
+/// ([_PullActs.asks]), and last moved, its `updated_at` as GitHub wrote it
+/// (S1006).
 typedef _Pull = ({
   _PullAddress address,
   String headSha,
@@ -12143,6 +12213,8 @@ typedef _Pull = ({
   String? title,
   ({int commits, int files})? holds,
   _PullClose? closed,
+  int asked,
+  String? updatedAt,
   bool changed,
   String? association,
   bool? byYou,

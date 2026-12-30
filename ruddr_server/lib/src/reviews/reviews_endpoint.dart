@@ -1009,6 +1009,36 @@ class ReviewsEndpoint extends Endpoint {
     return RuddrServices.reviews.resolveHere(pageId, thread, sendId: sendId);
   });
 
+  /// ✓ on GitHub's thread [thread] of PR review [pageId], by its first
+  /// comment's id, or with [resolved] false its opening again, on GitHub, as
+  /// you, with no comment (S1006; review.md, *✓ on a GitHub thread resolves it
+  /// on GitHub too*). Your talk with your agent in it is resolved with it
+  /// here, and opens again with it; no agent is told. Returns the thread as it
+  /// stands then, which the review's devices are told too. One that stands so
+  /// on GitHub already is done.
+  ///
+  /// An app from before it calls [resolveHere], which stays here alone, and so
+  /// does this one for a thread GitHub doesn't let you resolve
+  /// ([ReviewGitHubThread.canMove]).
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review, or no
+  /// such thread as last read; `invalid` for a review of no PR; `failed` with
+  /// GitHub's own words for what it refused, and for one it didn't answer; and
+  /// `unavailable` with GitHub off on this server. An agent's process is
+  /// refused before GitHub is asked anything.
+  Future<ReviewGitHubThread> resolveThread(
+    Session session,
+    int pageId,
+    int thread,
+    bool resolved,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.resolveThread(
+      pageId,
+      thread,
+      resolved: resolved,
+    );
+  });
+
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258): it never reaches GitHub. Returns its entry. An
   /// agent's process is refused.

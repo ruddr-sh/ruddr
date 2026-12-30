@@ -28,10 +28,10 @@ typedef GraphqlAnswer = ({
   int points,
 });
 
-/// The name of [question]'s operation, as `PullParts`; null for one with
-/// none.
+/// The name of [question]'s operation, a question's as `PullParts`, or a
+/// change's as `PullAct`; null for one with none.
 String? operationOf(String question) =>
-    RegExp(r'^\s*query\s+(\w+)').firstMatch(question)?[1];
+    RegExp(r'^\s*(?:query|mutation)\s+(\w+)').firstMatch(question)?[1];
 
 /// The PRs that [question] asks by their numbers, in its order.
 List<int> pullsAskedBy(String question) => [

@@ -43,7 +43,8 @@ part of 'decision_service.dart';
 /// ([_lasting]): gh with no login, GitHub's 401, 403 or 404, as the
 /// server's refusal ([AgentException]). One GitHub gets over by itself, as
 /// a 503, leaves the watch on what it has, or loading, until a read goes
-/// through. Nothing is written to GitHub.
+/// through. A reading writes nothing to GitHub; what you do to a PR there from
+/// its row ([_PullActs]) moves the row at once ([stands]).
 ///
 /// **Review load.** Each read PR's head and its base branch are fetched
 /// into the repository's clone its review reads ([ReviewService._cloneOf]),
@@ -148,11 +149,12 @@ final class _PullLanes {
 
   /// The rules a PR's parts are read by, kept with it ([PullCopy.rules]):
   /// whose move it is ([moveOf]), its load ([loadOf]; S160's generated
-  /// files) and the issues it closes ([closedBy]). Count one more as any of
+  /// files), the issues it closes ([closedBy]) and how it stands ([standsOf];
+  /// S1006). Count one more as any of
   /// them answers otherwise, so that an update reads each PR again once,
   /// behind the rows it shows, in place of leaving the old answer until the
   /// PR moves.
-  static const _rules = 1;
+  static const _rules = 2;
 
   /// What each project's watches are told.
   final _feed = ProjectFeed<PullRequestEvent>();
@@ -915,8 +917,15 @@ final class _PullLanes {
         ...project.pins.keys,
         ...project.ignores.keys,
       })
-        if (moved.closed.contains(number) ||
-            (moved.whole && !moved.pulls.containsKey(number)))
+        if ((moved.closed.containsKey(number) ||
+                (moved.whole && !moved.pulls.containsKey(number))) &&
+            !_isOpenNow(
+              project,
+              number,
+              read: false,
+              asked: moved.asked,
+              at: moved.closed[number],
+            ))
           number,
     });
     final due = _partsDue(project, moved, you);
@@ -975,8 +984,9 @@ final class _PullLanes {
     final since = project.since;
     final whole = since == null || project.pulls.isEmpty || project.recount;
     final pulls = <int, ({String? updatedAt, String? head})>{};
-    final closed = <int>{};
+    final closed = <int, String?>{};
     final issues = <int, Map<String, Object?>>{};
+    final asked = _reviews._acts.asks();
     var latest = since;
     void later(String? at) {
       if (at != null && (latest == null || at.compareTo(latest!) > 0)) {
@@ -999,7 +1009,7 @@ final class _PullLanes {
         } else if (item['state'] == 'open') {
           pulls[number] = (updatedAt: at, head: null);
         } else {
-          closed.add(number);
+          closed[number] = at;
         }
       }
     }
@@ -1033,6 +1043,7 @@ final class _PullLanes {
       closed: closed,
       issues: issues,
       since: latest,
+      asked: asked,
     );
   }
 
@@ -1136,79 +1147,149 @@ final class _PullLanes {
     _PullReads github,
     List<int> due,
     PullYou you,
-  ) => _askEach(
-    projectId,
-    project,
-    github,
-    due,
-    atOnce: pullPartsAtOnce,
-    question: pullPartsQuery,
-    take: (some, data) async {
-      final open = <int, Map<String, Object?>>{
-        for (final number in some)
-          if (foundIn(data, 'p$number') case final pull? when isOpenPull(pull))
-            number: pull,
-      };
-      // Closed since what moved was read.
-      await _close(projectId, project, {
-        for (final number in some)
-          if (!open.containsKey(number)) number,
-      });
-      if (open.isEmpty) return true;
-      final items = {
-        for (final MapEntry(key: number, value: pull) in open.entries)
-          number: listedPullOf(pull),
-      };
-      await _fetch(github.repository, [...items.values]);
-      final failures = await _failuresOf(projectId, project, github, [
-        for (final MapEntry(key: number, value: pull) in open.entries)
-          if (_namesOne(countedChecksOf(pull))) ?_headOf(items[number]!),
-      ]);
-      final cards = await _cardsAsked(projectId, project, github, {
-        for (final item in items.values)
-          ...closedBy(item['body'] as String?, github.repository),
-      });
-      var all = true;
-      final read = <PullCopy>[];
-      final pool = Pool(_loadsAtOnce);
-      await Future.wait([
-        for (final MapEntry(key: number, value: pull) in open.entries)
-          pool.withResource(() async {
-            if (!_holds(projectId, project)) return;
-            try {
-              final now = await _pullOf(
-                github,
-                items[number]!,
-                pull,
-                you,
-                held: project.pulls[number],
-                failures: failures,
-                cards: cards,
-              );
-              if (_closed) return;
-              project
-                ..pulls[number] = now
-                ..behind.remove(number)
-                ..asked(number);
-              read.add(now);
-              if (!now.whole) all = false;
-              _tellRow(projectId, project, now);
-            } on GitHubException catch (error) {
-              if (error.failure != GitHubFailure.refused) rethrow;
-              all = false;
-              _decisions._log(
-                'project $projectId\'s PR #$number: not read now: $error',
-              );
-            }
-          }),
-      ]);
-      await pool.close();
-      if (_holds(projectId, project)) {
-        await _reviews._issueLists.keepPulls(read);
-      }
-      return all;
-    },
-  );
+  ) {
+    var asked = 0;
+    return _askEach(
+      projectId,
+      project,
+      github,
+      due,
+      atOnce: pullPartsAtOnce,
+      question: (some) {
+        asked = _reviews._acts.asks();
+        return pullPartsQuery(some);
+      },
+      take: (some, data) async {
+        final open = <int, Map<String, Object?>>{};
+        final closed = <int>{};
+        var all = true;
+        for (final number in some) {
+          final pull = foundIn(data, 'p$number');
+          final read = pull != null && isOpenPull(pull);
+          if (!_isOpenNow(
+            project,
+            number,
+            read: read,
+            asked: asked,
+            at: pull?['updatedAt'] as String?,
+          )) {
+            closed.add(number);
+          } else if (read) {
+            open[number] = pull;
+          } else {
+            all = false;
+          }
+        }
+        // Closed since what moved was read.
+        await _close(projectId, project, closed);
+        if (open.isEmpty) return all;
+        final items = {
+          for (final MapEntry(key: number, value: pull) in open.entries)
+            number: listedPullOf(pull),
+        };
+        await _fetch(github.repository, [...items.values]);
+        final failures = await _failuresOf(projectId, project, github, [
+          for (final MapEntry(key: number, value: pull) in open.entries)
+            if (_namesOne(countedChecksOf(pull))) ?_headOf(items[number]!),
+        ]);
+        final cards = await _cardsAsked(projectId, project, github, {
+          for (final item in items.values)
+            ...closedBy(item['body'] as String?, github.repository),
+        });
+        final read = <PullCopy>[];
+        final pool = Pool(_loadsAtOnce);
+        await Future.wait([
+          for (final MapEntry(key: number, value: pull) in open.entries)
+            pool.withResource(() async {
+              if (!_holds(projectId, project)) return;
+              try {
+                final now = await _pullOf(
+                  github,
+                  items[number]!,
+                  pull,
+                  you,
+                  held: project.pulls[number],
+                  failures: failures,
+                  cards: cards,
+                  asked: asked,
+                );
+                if (_closed) return;
+                // What you did to it while the rest of it was read stands, and
+                // what else that moved is read again after this.
+                final acted = _reviews._acts._actedSince(
+                  _addressOf(github.repository, number),
+                  asked: asked,
+                  at: now.updatedAt,
+                );
+                if (acted != null && !_isOpen(acted.standing)) {
+                  await _close(projectId, project, {number});
+                  return;
+                }
+                if (acted == null) {
+                  project.behind.remove(number);
+                } else {
+                  now
+                    ..draft = acted.standing.state == PullRequestState.draft
+                    ..standing = acted.standing;
+                  project.behind.add(number);
+                }
+                project
+                  ..pulls[number] = now
+                  ..asked(number);
+                read.add(now);
+                if (!now.whole) all = false;
+                _tellRow(projectId, project, now);
+              } on GitHubException catch (error) {
+                if (error.failure != GitHubFailure.refused) rethrow;
+                all = false;
+                _decisions._log(
+                  'project $projectId\'s PR #$number: not read now: $error',
+                );
+              }
+            }),
+        ]);
+        await pool.close();
+        if (_holds(projectId, project)) {
+          await _reviews._issueLists.keepPulls([
+            // But one closed since it was read.
+            for (final pull in read)
+              if (identical(project.pulls[pull.number], pull)) pull,
+          ]);
+        }
+        return all;
+      },
+    );
+  }
+
+  /// Whether PR [number] of [project] is open: as [read] says, GitHub's answer
+  /// to what it was [asked] then, with the PR last moved [at]; or as your act on
+  /// it left it since ([_PullActs._actedSince]). One that it opened is due for
+  /// another read, as this one's says nothing of how it stands.
+  bool _isOpenNow(
+    _ProjectPulls project,
+    int number, {
+    required bool read,
+    required int asked,
+    required String? at,
+  }) {
+    final acted = _reviews._acts._actedSince(
+      _addressOf(project.repository, number),
+      asked: asked,
+      at: at,
+    );
+    if (acted == null) return read;
+    final isOpen = _isOpen(acted.standing);
+    if (isOpen && !read) project.behind.add(number);
+    return isOpen;
+  }
+
+  static bool _isOpen(PullRequestStanding standing) =>
+      standing.state == PullRequestState.open ||
+      standing.state == PullRequestState.draft;
+
+  /// PR [number] of [repository], as `owner/name`, as GitHub names it.
+  static _PullAddress _addressOf(String repository, int number) =>
+      ReviewService._addressOf('https://github.com/$repository/pull/$number')!;
 
   /// The first check that failed, else the first cancelled (S897), of each of
   /// [heads], by its commit, a
@@ -1330,13 +1411,17 @@ final class _PullLanes {
     required bool opening,
   }) async {
     int? count;
+    var asked = 0;
     await _askEach(
       projectId,
       project,
       github,
       _ciDue(project, read: read, opening: opening),
       atOnce: pullChecksAtOnce,
-      question: pullChecksQuery,
+      question: (some) {
+        asked = _reviews._acts.asks();
+        return pullChecksQuery(some);
+      },
       take: (some, data) async {
         count = openCountIn(data) ?? count;
         final closed = <int>{};
@@ -1347,7 +1432,15 @@ final class _PullLanes {
           final now = foundIn(data, 'p$number');
           if (pull == null) continue;
           if (now == null || !isOpenPull(now)) {
-            closed.add(number);
+            if (!_isOpenNow(
+              project,
+              number,
+              read: false,
+              asked: asked,
+              at: now?['updatedAt'] as String?,
+            )) {
+              closed.add(number);
+            }
           } else if (now['headRefOid'] != pull.head ||
               now['updatedAt'] != pull.updatedAt) {
             project.behind.add(number);
@@ -1610,6 +1703,7 @@ final class _PullLanes {
     required PullCopy? held,
     required Map<String, String?> failures,
     required Map<int, PullRequestIssue?> cards,
+    required int asked,
   }) async {
     final repository = github.repository;
     final number = item['number']! as int;
@@ -1636,18 +1730,26 @@ final class _PullLanes {
       }
     }
 
-    final (:move, :backAt, :teamsAsked) = await part(
+    // As your act on it left it, where that came since the question.
+    PullRequestStanding standsBy(List<Object?> timeline) => _reviews._acts
+        .laterOf(
+          _addressOf(repository, number),
+          standsOf(pull, login: you.login, timeline: timeline),
+          asked: asked,
+        )
+        .standing;
+    final (:move, :backAt, :teamsAsked, :standing) = await part(
       'timeline',
       () async {
         final last = timelineOf(pull);
-        final events = eventsOf(
-          last.whole
-              ? last.events
-              : (await github.readPages(
-                  'issues/$number/timeline?per_page=100',
-                )).items,
-        );
+        final timeline = last.whole
+            ? last.events
+            : (await github.readPages(
+                'issues/$number/timeline?per_page=100',
+              )).items;
+        final events = eventsOf(timeline);
         final back = bringsBackIn(events, login: you.login);
+        final standing = standsBy(timeline);
         return (
           move: moveOf(
             author: author,
@@ -1662,16 +1764,18 @@ final class _PullLanes {
                 if (team case {'slug': final String slug}) slug,
             ],
             head: head,
-            draft: item['draft'] == true,
+            draft: standing.state == PullRequestState.draft,
           ),
           backAt: back.at,
           teamsAsked: back.teams,
+          standing: standing,
         );
       },
       (held) => (
         move: _moveOn(held),
         backAt: held.backAt,
         teamsAsked: held.teamsAsked,
+        standing: standsBy(timelineOf(pull).events),
       ),
     );
     final (:load, :withGit) = await part('files', () async {
@@ -1719,7 +1823,8 @@ final class _PullLanes {
         _ => '',
       },
       association: item['author_association'] as String?,
-      draft: item['draft'] == true,
+      draft: standing.state == PullRequestState.draft,
+      standing: standing,
       closing: closing,
       closes: _cardsOf(closing, cards, held: held?.closes ?? const []),
       openedAt: switch (item['created_at']) {
@@ -2003,6 +2108,7 @@ final class _PullLanes {
     ignored: _ignoredIn(project, pull),
     reviewPending:
         pull.reviewPending || (project.drafted?.contains(pull.number) ?? false),
+    standing: pull.standing,
   );
 
   /// Reads which PRs of [project], project [projectId]'s, its reviews hold
@@ -2085,6 +2191,67 @@ final class _PullLanes {
       }
       _keepMoved(projectId, project, pull);
     }
+  }
+
+  /// How the PR at [address] stands (S1006), as the PRs held of its repository
+  /// have it, a project's with none of its watches open among them; null for
+  /// one they don't hold.
+  PullRequestStanding? standingOf(_PullAddress address) {
+    for (final (_, project) in _of(address)) {
+      if (project.pulls[address.number]?.standing case final standing?) {
+        return standing;
+      }
+    }
+    return null;
+  }
+
+  /// The PR at [address] [stands] so, as GitHub answered what you did to it, or
+  /// how it stood before that ([_PullActs._took]; S1006): its row, in each
+  /// project of its repository, takes it, and is told on every device, one
+  /// that's closed leaving the list; its copy keeps it. Once you [acted] on it,
+  /// each list a device looks at is read again at once, for what else that
+  /// moved, as whose move it is.
+  void stands(
+    _PullAddress address,
+    PullStands stands, {
+    required bool acted,
+  }) {
+    final standing = stands.standing;
+    final isOpen = _isOpen(standing);
+    for (final (projectId, project) in _of(address)) {
+      final pull = project.pulls[address.number];
+      if (pull != null && !isOpen) {
+        unawaited(
+          _close(projectId, project, {address.number}).catchError((
+            Object error,
+          ) {
+            _decisions._log(
+              '${project.repository}#${address.number}: its close not kept: '
+              '$error',
+            );
+          }),
+        );
+      } else if (pull != null && !_PullActs._isSame(pull.standing, standing)) {
+        pull
+          ..draft = standing.state == PullRequestState.draft
+          ..standing = standing;
+        _tellRow(projectId, project, pull);
+        _keepMoved(projectId, project, pull);
+      }
+      if (!acted || !_watchers.containsKey(projectId)) continue;
+      if (isOpen && pull != null) project.behind.add(address.number);
+      unawaited(_read(projectId));
+    }
+  }
+
+  /// The projects whose PRs are held, of [address]'s repository.
+  List<(int, _ProjectPulls)> _of(_PullAddress address) {
+    final repository = '${address.owner}/${address.repository}'.toLowerCase();
+    return [
+      for (final MapEntry(key: projectId, value: project) in _projects.entries)
+        if (project.repository.toLowerCase() == repository)
+          (projectId, project),
+    ];
   }
 
   /// The checks of [head], a PR's in [repository], were read for its
@@ -2211,14 +2378,16 @@ typedef _PullLoad = ({
 /// What moved of a repository's PRs and issues since its copy's last reading
 /// (S720; [_PullLanes._movedOf]): its open [pulls], each with when it last
 /// moved, and its head when they're listed [whole], every open one; the PRs
-/// [closed]; the [issues], as REST gives each; and how far it read, the
-/// latest `updated_at` of them all.
+/// [closed], each with when it last moved; the [issues], as REST gives each;
+/// how far it read, the latest `updated_at` of them all; and when it was
+/// [asked] ([_PullActs.asks]).
 typedef _MovedPulls = ({
   Map<int, ({String? updatedAt, String? head})> pulls,
   bool whole,
-  Set<int> closed,
+  Map<int, String?> closed,
   Map<int, Map<String, Object?>> issues,
   String? since,
+  int asked,
 });
 
 /// A read's calls of GitHub about the PRs of [repository], as `owner/name`,

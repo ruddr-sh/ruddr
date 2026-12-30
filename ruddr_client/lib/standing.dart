@@ -167,8 +167,9 @@ final class ThreadStanding {
   }
 
   /// Words of yours on their way in it open it again, before the server took
-  /// them (A425): it stands by its last word that's there, as one nothing
-  /// closed.
+  /// them (A425), and so do you with none, as you open GitHub's thread that
+  /// it's in again (S1006): it stands by its last word that's there, as one
+  /// nothing closed.
   void openedAgain() => _closedUpTo = null;
 }
 

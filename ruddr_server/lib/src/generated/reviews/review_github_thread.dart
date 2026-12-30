@@ -32,6 +32,8 @@ abstract class ReviewGitHubThread
     this.text,
     required this.outdated,
     required this.resolved,
+    this.resolvedBy,
+    this.canMove,
     required this.comments,
   });
 
@@ -47,6 +49,8 @@ abstract class ReviewGitHubThread
     String? text,
     required bool outdated,
     required bool resolved,
+    String? resolvedBy,
+    bool? canMove,
     required List<_ixxyzhr9.ReviewGitHubComment> comments,
   }) = _ReviewGitHubThreadImpl;
 
@@ -65,6 +69,10 @@ abstract class ReviewGitHubThread
       text: jsonSerialization['text'] as String?,
       outdated: _is.BoolJsonExtension.fromJson(jsonSerialization['outdated']),
       resolved: _is.BoolJsonExtension.fromJson(jsonSerialization['resolved']),
+      resolvedBy: jsonSerialization['resolvedBy'] as String?,
+      canMove: jsonSerialization['canMove'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['canMove']),
       comments: _i9eg9cwp.Protocol()
           .deserialize<List<_ixxyzhr9.ReviewGitHubComment>>(
             jsonSerialization['comments'],
@@ -111,9 +119,18 @@ abstract class ReviewGitHubThread
   bool outdated;
 
   /// Whether it's resolved on GitHub, as GitHub's GraphQL reads it.
-  /// Ruddr's own Resolve stays in its page's thread and never reaches
-  /// GitHub.
+  /// Ruddr's own Resolve (`reviews.resolveHere`) stays in its page's thread
+  /// and never reaches GitHub; `reviews.resolveThread` resolves it there.
   bool resolved;
+
+  /// Who resolved it there, by their login (S1006); null while it isn't, for
+  /// an account that's gone, and from a server before S1006.
+  String? resolvedBy;
+
+  /// Whether GitHub lets you resolve it, or open it again once it's resolved
+  /// (S1006; `reviews.resolveThread`). Where it isn't true, ✓ resolves it here
+  /// alone. Null before GitHub said, and from a server before S1006.
+  bool? canMove;
 
   /// Its comments, oldest first.
   List<_ixxyzhr9.ReviewGitHubComment> comments;
@@ -133,6 +150,8 @@ abstract class ReviewGitHubThread
     String? text,
     bool? outdated,
     bool? resolved,
+    String? resolvedBy,
+    bool? canMove,
     List<_ixxyzhr9.ReviewGitHubComment>? comments,
   });
   @override
@@ -150,6 +169,8 @@ abstract class ReviewGitHubThread
       if (text != null) 'text': text,
       'outdated': outdated,
       'resolved': resolved,
+      if (resolvedBy != null) 'resolvedBy': resolvedBy,
+      if (canMove != null) 'canMove': canMove,
       'comments': comments.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -169,6 +190,8 @@ abstract class ReviewGitHubThread
       if (text != null) 'text': text,
       'outdated': outdated,
       'resolved': resolved,
+      if (resolvedBy != null) 'resolvedBy': resolvedBy,
+      if (canMove != null) 'canMove': canMove,
       'comments': comments.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -194,6 +217,8 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
     String? text,
     required bool outdated,
     required bool resolved,
+    String? resolvedBy,
+    bool? canMove,
     required List<_ixxyzhr9.ReviewGitHubComment> comments,
   }) : super._(
          id: id,
@@ -207,6 +232,8 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
          text: text,
          outdated: outdated,
          resolved: resolved,
+         resolvedBy: resolvedBy,
+         canMove: canMove,
          comments: comments,
        );
 
@@ -226,6 +253,8 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
     Object? text = _Undefined,
     bool? outdated,
     bool? resolved,
+    Object? resolvedBy = _Undefined,
+    Object? canMove = _Undefined,
     List<_ixxyzhr9.ReviewGitHubComment>? comments,
   }) {
     return ReviewGitHubThread(
@@ -242,6 +271,8 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
       text: text is String? ? text : this.text,
       outdated: outdated ?? this.outdated,
       resolved: resolved ?? this.resolved,
+      resolvedBy: resolvedBy is String? ? resolvedBy : this.resolvedBy,
+      canMove: canMove is bool? ? canMove : this.canMove,
       comments: comments ?? this.comments.map((e0) => e0.copyWith()).toList(),
     );
   }

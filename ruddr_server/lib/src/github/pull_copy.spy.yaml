@@ -41,6 +41,9 @@ fields:
   ### in. Both null as a server before S876 read it.
   backAt: DateTime?
   teamsAsked: Map<String, DateTime>?
+  ### How it stands, who's in its review and what GitHub lets you do to it
+  ### (S1006); null as a server before S1006 read it.
+  standing: PullRequestStanding?
   ### Its review load, as its row counts it ([PullRequestRow]).
   lines: int
   files: int

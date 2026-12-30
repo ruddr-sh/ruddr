@@ -14,6 +14,7 @@ import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../github/pull_request_issue.dart' as _im3ldyap;
+import '../github/pull_request_standing.dart' as _iu80udo2;
 
 /// An open pull request of a repository as the server's copy keeps it
 /// (S672; github.md, *Reads and refresh*): what its row draws of GitHub's
@@ -43,6 +44,7 @@ abstract class PullCopy
     required this.requestedAgain,
     this.backAt,
     this.teamsAsked,
+    this.standing,
     required this.lines,
     required this.files,
     required this.generatedLines,
@@ -79,6 +81,7 @@ abstract class PullCopy
     required bool requestedAgain,
     DateTime? backAt,
     Map<String, DateTime>? teamsAsked,
+    _iu80udo2.PullRequestStanding? standing,
     required int lines,
     required int files,
     required int generatedLines,
@@ -130,6 +133,11 @@ abstract class PullCopy
           ? null
           : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
               jsonSerialization['teamsAsked'],
+            ),
+      standing: jsonSerialization['standing'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iu80udo2.PullRequestStanding>(
+              jsonSerialization['standing'],
             ),
       lines: jsonSerialization['lines'] as int,
       files: jsonSerialization['files'] as int,
@@ -209,6 +217,10 @@ abstract class PullCopy
 
   Map<String, DateTime>? teamsAsked;
 
+  /// How it stands, who's in its review and what GitHub lets you do to it
+  /// (S1006); null as a server before S1006 read it.
+  _iu80udo2.PullRequestStanding? standing;
+
   /// Its review load, as its row counts it ([PullRequestRow]).
   int lines;
 
@@ -280,6 +292,8 @@ abstract class PullCopy
     DateTime? backAt = const _is.$UndefinedDateTime(),
     Map<String, DateTime>? teamsAsked =
         const _is.$UndefinedMap<String, DateTime>(),
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedPullCopy$standing(),
     int? lines,
     int? files,
     int? generatedLines,
@@ -319,6 +333,7 @@ abstract class PullCopy
       if (backAt != null) 'backAt': backAt?.toJson(),
       if (teamsAsked != null)
         'teamsAsked': teamsAsked?.toJson(valueToJson: (v) => v.toJson()),
+      if (standing != null) 'standing': standing?.toJson(),
       'lines': lines,
       'files': files,
       'generatedLines': generatedLines,
@@ -372,6 +387,11 @@ abstract class PullCopy
 
 class _Undefined {}
 
+class _UndefinedPullCopy$standing extends _is.UndefinedSentinel
+    implements _iu80udo2.PullRequestStanding {
+  const _UndefinedPullCopy$standing();
+}
+
 class _PullCopyImpl extends PullCopy {
   _PullCopyImpl({
     int? id,
@@ -392,6 +412,7 @@ class _PullCopyImpl extends PullCopy {
     required bool requestedAgain,
     DateTime? backAt,
     Map<String, DateTime>? teamsAsked,
+    _iu80udo2.PullRequestStanding? standing,
     required int lines,
     required int files,
     required int generatedLines,
@@ -426,6 +447,7 @@ class _PullCopyImpl extends PullCopy {
          requestedAgain: requestedAgain,
          backAt: backAt,
          teamsAsked: teamsAsked,
+         standing: standing,
          lines: lines,
          files: files,
          generatedLines: generatedLines,
@@ -467,6 +489,8 @@ class _PullCopyImpl extends PullCopy {
     DateTime? backAt = const _is.$UndefinedDateTime(),
     Map<String, DateTime>? teamsAsked =
         const _is.$UndefinedMap<String, DateTime>(),
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedPullCopy$standing(),
     int? lines,
     int? files,
     int? generatedLines,
@@ -512,6 +536,9 @@ class _PullCopyImpl extends PullCopy {
               ),
             )
           : teamsAsked,
+      standing: standing is _is.UndefinedSentinel
+          ? this.standing?.copyWith()
+          : standing,
       lines: lines ?? this.lines,
       files: files ?? this.files,
       generatedLines: generatedLines ?? this.generatedLines,
@@ -629,6 +656,12 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
     Map<String, DateTime>? value,
   ) => _is.ColumnValue(
     table.teamsAsked,
+    value,
+  );
+
+  _is.ColumnValue<_iu80udo2.PullRequestStanding, _iu80udo2.PullRequestStanding>
+  standing(_iu80udo2.PullRequestStanding? value) => _is.ColumnValue(
+    table.standing,
     value,
   );
 
@@ -780,6 +813,10 @@ class PullCopyTable extends _is.Table<int?> {
       'teamsAsked',
       this,
     );
+    standing = _is.ColumnSerializable<_iu80udo2.PullRequestStanding>(
+      'standing',
+      this,
+    );
     lines = _is.ColumnInt(
       'lines',
       this,
@@ -893,6 +930,10 @@ class PullCopyTable extends _is.Table<int?> {
 
   late final _is.ColumnSerializable<Map<String, DateTime>> teamsAsked;
 
+  /// How it stands, who's in its review and what GitHub lets you do to it
+  /// (S1006); null as a server before S1006 read it.
+  late final _is.ColumnSerializable<_iu80udo2.PullRequestStanding> standing;
+
   /// Its review load, as its row counts it ([PullRequestRow]).
   late final _is.ColumnInt lines;
 
@@ -958,6 +999,7 @@ class PullCopyTable extends _is.Table<int?> {
     requestedAgain,
     backAt,
     teamsAsked,
+    standing,
     lines,
     files,
     generatedLines,

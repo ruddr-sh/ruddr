@@ -37,10 +37,20 @@ enum GitHubFailure {
 
 /// A read of GitHub that failed, and why.
 final class GitHubException implements Exception {
-  const GitHubException(this.failure, this.message, {this.status, this.until});
+  const GitHubException(
+    this.failure,
+    this.message, {
+    this.status,
+    this.until,
+    this.said,
+  });
 
   final GitHubFailure failure;
   final String message;
+
+  /// GitHub's own words, alone, for one it answered as [GitHubFailure.refused]:
+  /// what a refusal of what you did there says (S1006).
+  final String? said;
 
   /// GitHub's status, when it answered.
   final int? status;
@@ -545,8 +555,8 @@ final class GitHubClient {
   /// again, since GitHub may have taken one it never answered. REST's hour
   /// and a secondary limit hold it as they hold a read.
   ///
-  /// It's the one way words leave for GitHub, a [put] having none and
-  /// [graphql] only asking, so each of them, a `title` or a `body` of
+  /// It's the one way words leave for GitHub, a [put], a [delete] and a
+  /// [change] having none and [graphql] only asking, so each of them, a `title` or a `body` of
   /// [body]'s, or of its comments', goes as [words] gives it, which names
   /// the files in it by their paths in their projects and the chats by
   /// their names alone (L645): whoever wrote it, and whenever. What shows words before they're posted, or
@@ -576,6 +586,18 @@ final class GitHubClient {
         _ => value,
       },
   };
+
+  /// Deletes [path], a path of the API, with [body], as JSON, which names what
+  /// of it goes, as your gh login: an ask for a review taken back (S1006). It
+  /// goes, and throws, as a [post] does.
+  Future<void> delete(String path, Map<String, Object?> body) => _write(
+    path,
+    (url, token) => _http.delete(
+      url,
+      headers: {..._headers(token), 'content-type': 'application/json'},
+      body: jsonEncode(body),
+    ),
+  );
 
   /// Puts [path], a path of the API, with no body, as your gh login (S642):
   /// a star. It goes, and throws, as a [post] does.
@@ -626,6 +648,24 @@ final class GitHubClient {
     }
   }
 
+  /// Has GitHub do [mutation], one of its GraphQL's, with its [variables], as
+  /// your gh login, and returns its `data` (S1006): what you do to a PR, by
+  /// your click alone. It goes as a [post] does, and holds no words of yours: a
+  /// comment goes by [post], which takes them as GitHub gets them.
+  ///
+  /// Throws [GitHubException] as [graphql] does, with GitHub's own words for
+  /// what it refused ([GitHubException.said]).
+  Future<Map<String, Object?>> change(
+    String mutation, {
+    Map<String, Object?> variables = const {},
+  }) => _answerTo(
+    mutation,
+    variables,
+    nullsMissing: false,
+    nullsRefused: false,
+    sparing: false,
+  );
+
   /// GraphQL's answer to [query], as [graphql] says.
   Future<Map<String, Object?>> _answerTo(
     String query,
@@ -652,6 +692,7 @@ final class GitHubClient {
       throw GitHubException(
         GitHubFailure.refused,
         'GitHub\'s GraphQL answered errors: $said',
+        said: said,
         status:
             errors.any((error) => error is Map && error['type'] == 'FORBIDDEN')
             ? HttpStatus.forbidden
@@ -948,6 +989,7 @@ final class GitHubClient {
       GitHubFailure.refused,
       'GitHub answered ${response.statusCode}: ${_message(response)}',
       status: response.statusCode,
+      said: _message(response),
     );
   }
 

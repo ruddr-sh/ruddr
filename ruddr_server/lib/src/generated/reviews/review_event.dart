@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../github/pull_request_issue.dart' as _im3ldyap;
+import '../github/pull_request_standing.dart' as _iu80udo2;
 import '../reviews/review_checks.dart' as _i8hn4phy;
 import '../reviews/review_checks_move.dart' as _iwqjnxhr;
 import '../reviews/review_code.dart' as _iunitmmt;
@@ -39,6 +40,7 @@ abstract class ReviewEvent
     this.checksMove,
     this.coming,
     this.closes,
+    this.standing,
   });
 
   factory ReviewEvent({
@@ -53,6 +55,7 @@ abstract class ReviewEvent
     _iwqjnxhr.ReviewChecksMove? checksMove,
     _ievfj597.ReviewComing? coming,
     List<_im3ldyap.PullRequestIssue>? closes,
+    _iu80udo2.PullRequestStanding? standing,
   }) = _ReviewEventImpl;
 
   factory ReviewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -110,6 +113,11 @@ abstract class ReviewEvent
           : _i9eg9cwp.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
               jsonSerialization['closes'],
             ),
+      standing: jsonSerialization['standing'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iu80udo2.PullRequestStanding>(
+              jsonSerialization['standing'],
+            ),
     );
   }
 
@@ -154,6 +162,11 @@ abstract class ReviewEvent
   /// and from a server before S980.
   List<_im3ldyap.PullRequestIssue>? closes;
 
+  /// How its PR stands on GitHub (S1006): a snapshot's, as last known, a
+  /// closed review's among them, and a `standing` event's, whole. Null before
+  /// it's read, for a review of no PR, and from a server before S1006.
+  _iu80udo2.PullRequestStanding? standing;
+
   /// Returns a shallow copy of this [ReviewEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -171,6 +184,8 @@ abstract class ReviewEvent
     _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
     List<_im3ldyap.PullRequestIssue>? closes =
         const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedReviewEvent$standing(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -188,6 +203,7 @@ abstract class ReviewEvent
       if (coming != null) 'coming': coming?.toJson(),
       if (closes != null)
         'closes': closes?.toJson(valueToJson: (v) => v.toJson()),
+      if (standing != null) 'standing': standing?.toJson(),
     };
   }
 
@@ -207,6 +223,7 @@ abstract class ReviewEvent
       if (coming != null) 'coming': coming?.toJsonForProtocol(),
       if (closes != null)
         'closes': closes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (standing != null) 'standing': standing?.toJsonForProtocol(),
     };
   }
 
@@ -261,6 +278,11 @@ class _UndefinedReviewEvent$coming extends _is.UndefinedSentinel
   const _UndefinedReviewEvent$coming();
 }
 
+class _UndefinedReviewEvent$standing extends _is.UndefinedSentinel
+    implements _iu80udo2.PullRequestStanding {
+  const _UndefinedReviewEvent$standing();
+}
+
 class _ReviewEventImpl extends ReviewEvent {
   _ReviewEventImpl({
     required _isi8meq7.ReviewEventKind kind,
@@ -274,6 +296,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _iwqjnxhr.ReviewChecksMove? checksMove,
     _ievfj597.ReviewComing? coming,
     List<_im3ldyap.PullRequestIssue>? closes,
+    _iu80udo2.PullRequestStanding? standing,
   }) : super._(
          kind: kind,
          view: view,
@@ -286,6 +309,7 @@ class _ReviewEventImpl extends ReviewEvent {
          checksMove: checksMove,
          coming: coming,
          closes: closes,
+         standing: standing,
        );
 
   /// Returns a shallow copy of this [ReviewEvent]
@@ -306,6 +330,8 @@ class _ReviewEventImpl extends ReviewEvent {
     _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
     List<_im3ldyap.PullRequestIssue>? closes =
         const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedReviewEvent$standing(),
   }) {
     return ReviewEvent(
       kind: kind ?? this.kind,
@@ -331,6 +357,9 @@ class _ReviewEventImpl extends ReviewEvent {
       closes: closes is _is.UndefinedSentinel
           ? this.closes?.map((e0) => e0.copyWith()).toList()
           : closes,
+      standing: standing is _is.UndefinedSentinel
+          ? this.standing?.copyWith()
+          : standing,
     );
   }
 }

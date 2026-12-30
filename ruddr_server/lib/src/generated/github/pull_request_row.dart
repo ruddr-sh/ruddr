@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../github/pull_request_issue.dart' as _im3ldyap;
 import '../github/pull_request_lane.dart' as _ifrmgeds;
+import '../github/pull_request_standing.dart' as _iu80udo2;
 
 /// An open pull request as a project's PRs view lists it (github.md, *PR
 /// lanes and a project's PRs*; the GitHub page's Collaborators): what its
@@ -47,6 +48,7 @@ abstract class PullRequestRow
     this.pin,
     this.ignored,
     required this.reviewPending,
+    this.standing,
   });
 
   factory PullRequestRow({
@@ -75,6 +77,7 @@ abstract class PullRequestRow
     int? pin,
     bool? ignored,
     required bool reviewPending,
+    _iu80udo2.PullRequestStanding? standing,
   }) = _PullRequestRowImpl;
 
   factory PullRequestRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -119,6 +122,11 @@ abstract class PullRequestRow
       reviewPending: _is.BoolJsonExtension.fromJson(
         jsonSerialization['reviewPending'],
       ),
+      standing: jsonSerialization['standing'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iu80udo2.PullRequestStanding>(
+              jsonSerialization['standing'],
+            ),
     );
   }
 
@@ -212,6 +220,11 @@ abstract class PullRequestRow
   /// github.md: "Left unposted, the row reads 'your review, pending'").
   bool reviewPending;
 
+  /// How it stands on GitHub, who's in its review and what GitHub lets you do
+  /// to it (S1006), which its menu offers. Null before the server read it so,
+  /// and from a server before S1006: its menu offers none of it.
+  _iu80udo2.PullRequestStanding? standing;
+
   /// Returns a shallow copy of this [PullRequestRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -241,6 +254,8 @@ abstract class PullRequestRow
     int? pin,
     bool? ignored,
     bool? reviewPending,
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedPullRequestRow$standing(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -271,6 +286,7 @@ abstract class PullRequestRow
       if (pin != null) 'pin': pin,
       if (ignored != null) 'ignored': ignored,
       'reviewPending': reviewPending,
+      if (standing != null) 'standing': standing?.toJson(),
     };
   }
 
@@ -303,6 +319,7 @@ abstract class PullRequestRow
       if (pin != null) 'pin': pin,
       if (ignored != null) 'ignored': ignored,
       'reviewPending': reviewPending,
+      if (standing != null) 'standing': standing?.toJsonForProtocol(),
     };
   }
 
@@ -313,6 +330,11 @@ abstract class PullRequestRow
 }
 
 class _Undefined {}
+
+class _UndefinedPullRequestRow$standing extends _is.UndefinedSentinel
+    implements _iu80udo2.PullRequestStanding {
+  const _UndefinedPullRequestRow$standing();
+}
 
 class _PullRequestRowImpl extends PullRequestRow {
   _PullRequestRowImpl({
@@ -341,6 +363,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     int? pin,
     bool? ignored,
     required bool reviewPending,
+    _iu80udo2.PullRequestStanding? standing,
   }) : super._(
          number: number,
          title: title,
@@ -367,6 +390,7 @@ class _PullRequestRowImpl extends PullRequestRow {
          pin: pin,
          ignored: ignored,
          reviewPending: reviewPending,
+         standing: standing,
        );
 
   /// Returns a shallow copy of this [PullRequestRow]
@@ -399,6 +423,8 @@ class _PullRequestRowImpl extends PullRequestRow {
     Object? pin = _Undefined,
     Object? ignored = _Undefined,
     bool? reviewPending,
+    _iu80udo2.PullRequestStanding? standing =
+        const _UndefinedPullRequestRow$standing(),
   }) {
     return PullRequestRow(
       number: number ?? this.number,
@@ -428,6 +454,9 @@ class _PullRequestRowImpl extends PullRequestRow {
       pin: pin is int? ? pin : this.pin,
       ignored: ignored is bool? ? ignored : this.ignored,
       reviewPending: reviewPending ?? this.reviewPending,
+      standing: standing is _is.UndefinedSentinel
+          ? this.standing?.copyWith()
+          : standing,
     );
   }
 }

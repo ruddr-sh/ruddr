@@ -27,6 +27,32 @@ const issueCardsAtOnce = 100;
 /// has its check runs read by REST.
 const suitesReadAtMost = 20;
 
+/// Someone asked for their review.
+const _reviewer = '''
+requestedReviewer {
+        __typename
+        ... on User { login avatarUrl }
+        ... on Bot { login avatarUrl }
+        ... on Mannequin { login avatarUrl }
+        ... on Team { slug avatarUrl }
+      }''';
+
+/// What of a PR says how it stands, who's asked for its review and what GitHub
+/// lets you do to it, beside its state, its author and its timeline
+/// (pull_standing.dart; S1006).
+const standingParts = '''
+id closedAt viewerCanClose viewerCanReopen viewerCanUpdate
+  repository { viewerPermission }
+  reviewRequests(first: 100) { nodes { $_reviewer } }''';
+
+/// A review, and an ask for one, of a PR's timeline ([timelineOf]).
+const reviewParts = '''
+... on PullRequestReview {
+        author { __typename login avatarUrl } state submittedAt commit { oid }
+      }''';
+const reviewAskParts = '''
+... on ReviewRequestedEvent { createdAt $_reviewer }''';
+
 /// The open PRs of a repository, the latest opened first, a page after
 /// `$after`: when each last moved, and its head.
 const standingPullsQuery =
@@ -54,17 +80,7 @@ fragment parts on PullRequest {
   number state title body isDraft createdAt updatedAt authorAssociation
   headRefOid baseRefName baseRepository { url }
   author { __typename login avatarUrl }
-  reviewRequests(first: 100) {
-    nodes {
-      requestedReviewer {
-        __typename
-        ... on User { login }
-        ... on Bot { login }
-        ... on Mannequin { login }
-        ... on Team { slug }
-      }
-    }
-  }
+  $standingParts
   pending: reviews(states: PENDING, first: 1) {
     nodes { author { __typename login } }
   }
@@ -74,9 +90,7 @@ fragment parts on PullRequest {
     pageInfo { hasPreviousPage }
     nodes {
       __typename
-      ... on PullRequestReview {
-        author { __typename login } state submittedAt commit { oid }
-      }
+      $reviewParts
       ... on IssueComment { author { __typename login } createdAt }
       ... on PullRequestCommit {
         commit { oid committedDate author { name email } }
@@ -84,16 +98,7 @@ fragment parts on PullRequest {
       ... on HeadRefForcePushedEvent {
         actor { __typename login } createdAt afterCommit { oid }
       }
-      ... on ReviewRequestedEvent {
-        createdAt
-        requestedReviewer {
-          __typename
-          ... on User { login }
-          ... on Bot { login }
-          ... on Mannequin { login }
-          ... on Team { slug }
-        }
-      }
+      $reviewAskParts
       ... on ReopenedEvent { createdAt }
     }
   }
@@ -247,6 +252,14 @@ Map<String, Object?>? _userOf(Object? actor) => switch (_loginOf(actor)) {
   null => null,
 };
 
+Map<String, Object?>? _teamOf(Object? reviewer) => switch (reviewer) {
+  {'slug': final String slug} => {
+    'slug': slug,
+    if (reviewer case {'avatarUrl': final String url}) 'avatar_url': url,
+  },
+  _ => null,
+};
+
 List<Map<String, Object?>> _nodesOf(Object? list) => [
   if (list case {'nodes': final List<Object?> nodes})
     ...nodes.whereType<Map<String, Object?>>(),
@@ -344,10 +357,7 @@ Map<String, Object?> listedPullOf(Map<String, Object?> pull) {
     'requested_reviewers': [
       for (final reviewer in requested) ?_userOf(reviewer),
     ],
-    'requested_teams': [
-      for (final reviewer in requested)
-        if (reviewer case {'slug': final String slug}) {'slug': slug},
-    ],
+    'requested_teams': [for (final reviewer in requested) ?_teamOf(reviewer)],
   };
 }
 
@@ -397,10 +407,7 @@ Map<String, Object?> listedPullOf(Map<String, Object?> pull) {
             'event': 'review_requested',
             'created_at': item['createdAt'],
             'requested_reviewer': _userOf(item['requestedReviewer']),
-            'requested_team': switch (item['requestedReviewer']) {
-              {'slug': final String slug} => {'slug': slug},
-              _ => null,
-            },
+            'requested_team': _teamOf(item['requestedReviewer']),
           },
           'ReopenedEvent' => {
             'event': 'reopened',

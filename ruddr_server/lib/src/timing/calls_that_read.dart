@@ -54,7 +54,8 @@ const callsThatRead = {
   'files.linked', 'files.watchFilesTree', 'files.watchFile', 'files.notes',
   // GitHub, and the reviews.
   'issues.postSheet', 'issues.find', 'issues.watch', 'issues.watchOpen',
-  'pullRequests.watch', 'pullRequests.collaborators', 'unposted.watch',
+  'pullRequests.watch', 'pullRequests.collaborators', 'pullRequests.people',
+  'unposted.watch',
   'reviews.tests', 'reviews.commitDiff', 'reviews.definition',
   'reviews.usages', 'reviews.implementations', 'reviews.places',
   'reviews.symbolsNamed', 'reviews.hover', 'reviews.changes',

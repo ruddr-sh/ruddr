@@ -13,8 +13,9 @@ part of 'decision_service.dart';
 /// (`pulls/{n}/reviews`), with your pending review's comments. An
 /// unchanged PR costs a 304 for each, and tells nothing. A thread's
 /// resolved state isn't in REST: it's read through GraphQL
-/// (`reviewThreads { isResolved }`) only after a read of the comments that
-/// changed, never on a 304. A thread carries its lines' text where it was
+/// ([pullThreadsQuery]), with how the PR stands (S1006; [_PullActs]), only
+/// after a read of the comments that changed, or as the PR itself moved, never
+/// on a 304. A thread carries its lines' text where it was
 /// written, read once, as it's first read, in the review's clone or its
 /// first comment's hunk (S323; [_PullGitHub._withTexts]). A force push
 /// carries the commits it replaced (S374; [_PullGitHub._replacedIn]):
@@ -69,9 +70,21 @@ final class _PullGitHub {
   /// Each PR's review's own parts, as last read, by its page's id.
   final _read = <int, ReviewGitHub>{};
 
-  /// Whether each GitHub thread of a PR's review is resolved, by its first
-  /// comment's id, as GraphQL last read it, by the review's page's id.
-  final _resolved = <int, Map<int, bool>>{};
+  /// How each GitHub thread of a PR stands, resolved or not, by its first
+  /// comment's id, as GraphQL last read it, or answered your ✓ on it (S1006),
+  /// and when that was ([_PullActs.asks]), by the PR's key
+  /// ([_PullActs._keyOf]): each project's review of it shows the same.
+  final _threads = <String, Map<int, ({int came, ThreadStands stands})>>{};
+
+  /// When each review's PR had last moved, by its `updated_at`, as GraphQL last
+  /// read its threads and how it stands, by the review's page's id.
+  final _threadsAt = <int, String?>{};
+
+  /// Your ✓s on each of a PR's threads, and its openings again, one after
+  /// another, whichever review of the PR they come from.
+  final _threadMoves = KeyedSerial<({String pull, int thread})>(
+    'a thread\'s ✓ on GitHub',
+  );
 
   /// The reviews whose comments a read found changed since GraphQL last
   /// read their threads' resolved state, by their pages' ids, each with
@@ -187,7 +200,8 @@ final class _PullGitHub {
   /// Reads review [pageId]'s Conversation, GitHub's threads on its lines
   /// and your review begun on GitHub, each conditionally, with your login
   /// (S304), and tells every device once any moved. A thread's resolved
-  /// state is read again only after a read of the comments that changed.
+  /// state is read again only after a read of the comments that changed, or
+  /// once the PR moved.
   /// None of a closed review's, its PR's a click away on GitHub (S291,
   /// review/p7 A): a read under way as it closes tells nothing.
   Future<void> _readNow(int pageId) async {
@@ -214,9 +228,16 @@ final class _PullGitHub {
       await _nameComments(pageId, comments.items);
       final (:pending, yours: _) = await _pendingOf(github, address);
       final login = await github.login();
-      if (_resolvedDue[pageId] case final due?) {
+      final due = _resolvedDue[pageId];
+      if (due != null || _threadsAt[pageId] != pull.updatedAt) {
         try {
-          _resolved[pageId] = await _resolvedOf(github, address);
+          await _readThreads(
+            pageId,
+            github,
+            address,
+            timeline: timeline.items,
+          );
+          _threadsAt[pageId] = pull.updatedAt;
           // A read of the comments that changed meanwhile owes one more.
           if (_resolvedDue[pageId] == due) _resolvedDue.remove(pageId);
         } on GitHubException catch (error) {
@@ -249,7 +270,6 @@ final class _PullGitHub {
           _threadsOf(
             comments.items,
             pendingId: pending?.id,
-            resolved: _resolved[pageId] ?? const {},
           ),
           comments: comments.items,
           before: readBefore,
@@ -276,6 +296,30 @@ final class _PullGitHub {
       );
       return;
     }
+    _keep(pageId, now);
+  }
+
+  /// Keeps [read], what was read of review [pageId]'s PR, each thread as it
+  /// stands now, your ✓ on one since that read began among them, and tells
+  /// every device once any of it moved.
+  void _keep(int pageId, ReviewGitHub read) {
+    final threads = switch (_pulls[pageId]) {
+      final pull? => _threads[_PullActs._keyOf(pull.address)],
+      null => null,
+    };
+    final now = read.copyWith(
+      threads: [
+        for (final thread in read.threads)
+          switch (threads?[thread.id]?.stands) {
+            final stands? => thread.copyWith(
+              resolved: stands.resolved,
+              resolvedBy: stands.by,
+              canMove: stands.canMove,
+            ),
+            null => thread,
+          },
+      ],
+    );
     final before = _read[pageId];
     if (before != null &&
         jsonEncode(before.toJson()) == jsonEncode(now.toJson())) {
@@ -373,62 +417,53 @@ final class _PullGitHub {
     return (pending: null, yours: yours);
   }
 
-  /// The query of a PR's review threads' resolved state, a page of them.
-  static const _threadsQuery = r'''
-query($owner: String!, $name: String!, $number: Int!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      reviewThreads(first: 100, after: $after) {
-        pageInfo { hasNextPage endCursor }
-        nodes { isResolved comments(first: 1) { nodes { databaseId } } }
-      }
-    }
-  }
-}''';
-
-  /// Whether each review thread of the PR at [address] is resolved on
-  /// GitHub, by its first comment's id, as GraphQL reads it, every page.
-  Future<Map<int, bool>> _resolvedOf(
+  /// Reads through GraphQL how each review thread of review [pageId]'s PR at
+  /// [address] stands, every page, and how the PR does ([_PullActs.read]), by
+  /// its [timeline] where that's been read. Your ✓ on one that GitHub answered
+  /// since the question began stands, and so does what another review of the PR
+  /// asked after it.
+  Future<void> _readThreads(
+    int pageId,
     GitHubClient github,
-    _PullAddress address,
-  ) async {
-    final resolved = <int, bool>{};
+    _PullAddress address, {
+    List<Object?>? timeline,
+  }) async {
+    final login = await github.login();
+    final asked = _reviews._acts.asks();
+    final found = <int, ThreadStands>{};
+    Map<String, Object?>? pull;
     String? after;
     do {
       final data = await github.graphql(
-        _threadsQuery,
-        variables: {
-          'owner': address.owner,
-          'name': address.repository,
-          'number': address.number,
-          'after': after,
-        },
+        pullThreadsQuery,
+        variables: {..._PullActs._named(address), 'after': after},
       );
-      after = null;
-      if (data case {
-        'repository': {
-          'pullRequest': {'reviewThreads': final Map<String, Object?> threads},
-        },
-      }) {
-        for (final node
-            in (threads['nodes'] as List? ?? const [])
-                .whereType<Map<String, Object?>>()) {
-          if (node case {
-            'isResolved': final bool isResolved,
-            'comments': {'nodes': [{'databaseId': final int id}, ...]},
-          }) {
-            resolved[id] = isResolved;
-          }
-        }
-        if (threads['pageInfo'] case {
-          'hasNextPage': true,
-          'endCursor': final String cursor,
-        }) {
-          after = cursor;
-        }
-      }
+      pull = pullIn(data);
+      final page = threadsIn(data);
+      found.addAll(page.threads);
+      after = page.after;
     } while (after != null);
-    return resolved;
+    final key = _PullActs._keyOf(address);
+    _threads[key] = {
+      for (final MapEntry(key: id, value: stands) in found.entries)
+        id: (came: asked, stands: stands),
+      for (final MapEntry(key: id, value: held)
+          in (_threads[key] ?? const {}).entries)
+        if (held.came > asked) id: held,
+    };
+    if (pull != null) {
+      _reviews._acts.read(
+        pageId,
+        address,
+        await _reviews._acts._standsAs(
+          address,
+          pull,
+          login: login,
+          timeline: timeline,
+        ),
+        asked: asked,
+      );
+    }
   }
 
   /// The query of force pushes' old heads and new ones, by their events'
@@ -627,13 +662,7 @@ query($ids: [ID!]!) {
               avatarUrl: _avatarOf(event['user']),
               at: at,
               body: _words(event['body']),
-              state: switch (word) {
-                'approved' => ReviewTalkState.approved,
-                'changes_requested' => ReviewTalkState.changesRequested,
-                'commented' => ReviewTalkState.commented,
-                'dismissed' => ReviewTalkState.dismissed,
-                _ => ReviewTalkState.unknown,
-              },
+              state: reviewSaid(word),
               stateWord: word,
               url: event['html_url'] as String?,
               threads: [...?threadsOf[id]],
@@ -680,12 +709,11 @@ query($ids: [ID!]!) {
 
   /// GitHub's threads on a PR's lines, of its review [comments]: each
   /// first comment with its replies, in the order GitHub lists the first
-  /// comments, each [resolved] as GraphQL read it; those of your review
-  /// that waits on GitHub, [pendingId], aside.
+  /// comments, those of your review that waits on GitHub, [pendingId], aside.
+  /// Whether each is resolved is GraphQL's to say ([_keep]).
   static List<ReviewGitHubThread> _threadsOf(
     List<Object?> comments, {
     required int? pendingId,
-    required Map<int, bool> resolved,
   }) {
     final byRoot = <int, List<Map<String, Object?>>>{};
     for (final comment in comments.whereType<Map<String, Object?>>()) {
@@ -713,7 +741,7 @@ query($ids: [ID!]!) {
             commit:
                 '${first['original_commit_id'] ?? first['commit_id'] ?? ''}',
             outdated: first['subject_type'] != 'file' && first['line'] == null,
-            resolved: resolved[id] ?? false,
+            resolved: false,
             comments: [
               for (final comment in held)
                 ReviewGitHubComment(
@@ -960,6 +988,136 @@ query($ids: [ID!]!) {
       return (await _pages._addAllToThread(row, [begun, resolve])).last;
     });
   }
+
+  /// ✓ on GitHub's thread [thread] of review [pageId], on GitHub, as you, or
+  /// with [resolved] false its opening again (S1006; review.md, *✓ on a GitHub
+  /// thread resolves it on GitHub too*). Once GitHub answers, every device is
+  /// told how it stands there, in each project's review of the PR, and your talk
+  /// in it here follows ([_talkMoves]) where it stands as you asked. One
+  /// that stands so already, as someone resolved it there first, or as GitHub
+  /// took a ✓ whose answer was lost, is done too. Returns the thread as it
+  /// stands then.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review, or no such thread
+  /// as last read; `invalid` for a review of no PR; `unavailable` with GitHub
+  /// off on this server; and `failed` for what GitHub refused, in its own
+  /// words, or didn't answer, or answered with the thread as it was, which
+  /// leaves your talk as it is.
+  Future<ReviewGitHubThread> resolveThread(
+    int pageId,
+    int thread, {
+    required bool resolved,
+  }) async {
+    await _decisions._read.future;
+    final row = _pullReviewOf(pageId);
+    final github = _decisions.github;
+    if (github == null) {
+      throw DecisionService._noGitHub(
+        'the server reads no GitHub: a thread\'s ✓ there needs gh',
+      );
+    }
+    final address = ReviewService._addressOf(row.url!)!;
+    final key = _PullActs._keyOf(address);
+    ThreadStands? held() => _threads[key]?[thread]?.stands;
+    return _threadMoves.run((pull: key, thread: thread), () async {
+      _threadRead(pageId, thread);
+      GitHubException? refused;
+      try {
+        // None was read yet, as GraphQL failed since the server started.
+        if (held() == null) await _readThreads(pageId, github, address);
+        final on = held();
+        if (on == null) {
+          throw DecisionService._notFound('GitHub has no thread $thread');
+        }
+        final data = await github.change(
+          resolved ? resolveThreadMutation : unresolveThreadMutation,
+          variables: {'id': on.id},
+        );
+        if (threadDoneIn(data) case final stands?) {
+          _threads[key]![thread] = (
+            came: _reviews._acts.asks(),
+            stands: stands,
+          );
+        } else {
+          await _readThreads(pageId, github, address);
+        }
+      } on GitHubException catch (error) {
+        refused = error;
+        try {
+          await _readThreads(pageId, github, address);
+        } on GitHubException {
+          throw _PullActs._refused(error, 'the thread stands as it did');
+        }
+      }
+      _threadsMoved(key);
+      // Your talk goes with what GitHub says of the thread, never with the
+      // click alone.
+      if (held()?.resolved != resolved) {
+        throw refused == null
+            ? _PullActs._notDone('the thread stands as it did')
+            : _PullActs._refused(refused, 'the thread stands as it did');
+      }
+      await _talkMoves(pageId, thread, resolved: resolved);
+      return _threadRead(pageId, thread);
+    });
+  }
+
+  /// Has each review of PR [key] show how its threads stand now, on every
+  /// device.
+  void _threadsMoved(String key) {
+    for (final MapEntry(key: pageId, value: read) in [..._read.entries]) {
+      if (_pulls[pageId] case final pull?
+          when _PullActs._keyOf(pull.address) == key) {
+        _keep(pageId, read);
+      }
+    }
+  }
+
+  /// Your talk with your agent in GitHub's thread [thread] of review [pageId]
+  /// goes with your ✓ there (S1006): your note that stands in it is resolved,
+  /// as [PageService.resolveYours] makes it, or with [resolved] false opens
+  /// again. One that [resolveHere] began for a ✓ of its own, which holds
+  /// nothing, goes as the thread opens. No agent is woken or told. Nothing for
+  /// a thread that holds none of yours, or one that stands so already, and for
+  /// a page its agent dropped.
+  Future<void> _talkMoves(
+    int pageId,
+    int thread, {
+    required bool resolved,
+  }) => _decisions._write(() async {
+    final page = await _pages._pageById(pageId);
+    if (page.droppedAt != null) return;
+    final threadNow = await _pages._threadOf(page);
+    final note = _standingIn(threadNow, thread);
+    if (note == null || PageService._isOpen(threadNow, note) != resolved) {
+      return;
+    }
+    if (resolved) {
+      await _pages._addToThread(
+        page,
+        PageService._yourResolveOf(page, threadNow, note),
+      );
+    } else if (_holdsNothing(threadNow, note)) {
+      await _pages._deleteFrom(page, note, of: note);
+    } else {
+      await _pages._addToThread(page, {'kind': 'reopen', 'note': note});
+    }
+  });
+
+  /// Whether [note]'s thread holds no word of anyone's, its resolves aside.
+  static bool _holdsNothing(List<Map<String, Object?>> thread, String note) =>
+      thread.every(
+        (entry) => switch (entry) {
+          {'id': final String id} when id == note => PageService._givesNothing(
+            entry,
+          ),
+          {'note': final String of} when of == note =>
+            entry['kind'] == 'resolve' ||
+                entry['kind'] == 'reopen' ||
+                entry['kind'] == 'read',
+          _ => true,
+        },
+      );
 
   /// GitHub's thread [thread] of review [pageId], as its last read took it.
   ///

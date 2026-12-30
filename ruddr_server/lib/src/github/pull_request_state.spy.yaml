@@ -1,0 +1,12 @@
+### How a pull request stands on GitHub (S1006; review.md, *A pull request's
+### own actions stand where each shows*), as the chip after its title says it.
+enum: PullRequestState
+serialized: byName
+default: unknown
+values:
+  - open
+  - draft
+  - merged
+  ### Closed, not merged.
+  - closed
+  - unknown

@@ -118,6 +118,11 @@ enum PageEntryKind implements _is.SerializableModel {
   /// answers with `ruddr note reply`. It stays open until a resolve, its
   /// agent's or yours, and your words after that open it again.
   agentNote,
+
+  /// Your opening again of a thread you had resolved (S1006), as you open
+  /// GitHub's thread again on GitHub (`reviews.resolveThread`): your words in
+  /// it, or its agent's, stand open as before its resolve. Nobody is told.
+  reopen,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -162,6 +167,8 @@ enum PageEntryKind implements _is.SerializableModel {
         return PageEntryKind.close;
       case 'agentNote':
         return PageEntryKind.agentNote;
+      case 'reopen':
+        return PageEntryKind.reopen;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

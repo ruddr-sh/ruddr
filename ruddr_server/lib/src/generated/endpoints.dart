@@ -46,6 +46,10 @@ import 'package:ruddr_server/src/generated/files/files_noted.dart' as _i0x9932r;
 import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
+import 'package:ruddr_server/src/generated/github/pull_request_act.dart'
+    as _idg5z4wg;
+import 'package:ruddr_server/src/generated/github/pull_request_place.dart'
+    as _ie9k74ep;
 import 'package:ruddr_server/src/generated/machine/awake_held.dart'
     as _i552e70f;
 import 'package:ruddr_server/src/generated/machine/awake_pick.dart'
@@ -5231,6 +5235,128 @@ class Endpoints extends _is.EndpointDispatch {
                         params['ignored'],
                       ),
         ),
+        'act': _is.MethodConnector(
+          name: 'act',
+          params: {
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<_ie9k74ep.PullRequestPlace>(),
+              nullable: false,
+            ),
+            'act': _is.ParameterDescription(
+              name: 'act',
+              type: _is.getType<_idg5z4wg.PullRequestAct>(),
+              nullable: false,
+            ),
+            'word': _is.ParameterDescription(
+              name: 'word',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .act(
+                        session,
+                        params['on'],
+                        params['act'],
+                        word: params['word'],
+                      ),
+        ),
+        'ask': _is.MethodConnector(
+          name: 'ask',
+          params: {
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<_ie9k74ep.PullRequestPlace>(),
+              nullable: false,
+            ),
+            'people': _is.ParameterDescription(
+              name: 'people',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'teams': _is.ParameterDescription(
+              name: 'teams',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .ask(
+                        session,
+                        params['on'],
+                        params['people'],
+                        params['teams'],
+                      ),
+        ),
+        'takeBack': _is.MethodConnector(
+          name: 'takeBack',
+          params: {
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<_ie9k74ep.PullRequestPlace>(),
+              nullable: false,
+            ),
+            'people': _is.ParameterDescription(
+              name: 'people',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'teams': _is.ParameterDescription(
+              name: 'teams',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .takeBack(
+                        session,
+                        params['on'],
+                        params['people'],
+                        params['teams'],
+                      ),
+        ),
+        'people': _is.MethodConnector(
+          name: 'people',
+          params: {
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<_ie9k74ep.PullRequestPlace>(),
+              nullable: false,
+            ),
+            'find': _is.ParameterDescription(
+              name: 'find',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .people(
+                        session,
+                        params['on'],
+                        params['find'],
+                      ),
+        ),
         'addCollaborator': _is.MethodConnector(
           name: 'addCollaborator',
           params: {
@@ -9900,6 +10026,37 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['thread'],
                     sendId: params['sendId'],
+                  ),
+        ),
+        'resolveThread': _is.MethodConnector(
+          name: 'resolveThread',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'resolved': _is.ParameterDescription(
+              name: 'resolved',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .resolveThread(
+                    session,
+                    params['pageId'],
+                    params['thread'],
+                    params['resolved'],
                   ),
         ),
         'discardDraft': _is.MethodConnector(

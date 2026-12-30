@@ -139,8 +139,16 @@ import 'package:ruddr_server/src/generated/github/issue_post_sheet.dart'
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
 import 'package:ruddr_server/src/generated/github/issues_event.dart'
     as _i5d0hnlu;
+import 'package:ruddr_server/src/generated/github/pull_request_act.dart'
+    as _idg5z4wg;
 import 'package:ruddr_server/src/generated/github/pull_request_event.dart'
     as _i5nn0gfy;
+import 'package:ruddr_server/src/generated/github/pull_request_person.dart'
+    as _ix9n3bvk;
+import 'package:ruddr_server/src/generated/github/pull_request_place.dart'
+    as _ie9k74ep;
+import 'package:ruddr_server/src/generated/github/pull_request_standing.dart'
+    as _i55w1w55;
 import 'package:ruddr_server/src/generated/github/unposted_event.dart'
     as _i3ktkw3i;
 import 'package:ruddr_server/src/generated/machine/awake_held.dart'
@@ -222,6 +230,8 @@ import 'package:ruddr_server/src/generated/reviews/review_event.dart'
     as _ivwqees2;
 import 'package:ruddr_server/src/generated/reviews/review_found_symbol.dart'
     as _i10q24wr;
+import 'package:ruddr_server/src/generated/reviews/review_github_thread.dart'
+    as _i5jb9qie;
 import 'package:ruddr_server/src/generated/reviews/review_lines.dart'
     as _inhllwl4;
 import 'package:ruddr_server/src/generated/reviews/review_linked.dart'
@@ -6640,6 +6650,152 @@ class _PullRequestsEndpoint {
     });
   }
 
+  _ida.Future<_i55w1w55.PullRequestStanding> act(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ie9k74ep.PullRequestPlace on,
+    _idg5z4wg.PullRequestAct act, {
+    String? word,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'act',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'act',
+          parameters: _ist.testObjectToJson({
+            'on': on,
+            'act': act,
+            'word': word,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i55w1w55.PullRequestStanding>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i55w1w55.PullRequestStanding> ask(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ie9k74ep.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'ask',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'ask',
+          parameters: _ist.testObjectToJson({
+            'on': on,
+            'people': people,
+            'teams': teams,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i55w1w55.PullRequestStanding>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i55w1w55.PullRequestStanding> takeBack(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ie9k74ep.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'takeBack',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'takeBack',
+          parameters: _ist.testObjectToJson({
+            'on': on,
+            'people': people,
+            'teams': teams,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i55w1w55.PullRequestStanding>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ix9n3bvk.PullRequestPerson>> people(
+    _ist.TestSessionBuilder sessionBuilder,
+    _ie9k74ep.PullRequestPlace on,
+    String find,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'people',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'people',
+          parameters: _ist.testObjectToJson({
+            'on': on,
+            'find': find,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ix9n3bvk.PullRequestPerson>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_ib3n35im.CollaboratorsEvent> collaborators(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -12569,6 +12725,43 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i5jb9qie.ReviewGitHubThread> resolveThread(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int thread,
+    bool resolved,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'resolveThread',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'resolveThread',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'thread': thread,
+            'resolved': resolved,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i5jb9qie.ReviewGitHubThread>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
