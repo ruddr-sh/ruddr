@@ -106,16 +106,17 @@ void main() {
   );
 
   group(
-    'Given the compiled server on a machine with Grok, whose registry answered 503 for Cursor\'s SDK, and a running Grok chat there of your message and its reply,',
+    'Given the compiled server on a machine with Grok, whose registry answers 503 for Cursor\'s SDK, and a running Grok chat there of your message and its reply,',
     () {
-      late SdkRegistry registry;
+      late void Function() mends;
       late _Machine machine;
       late int chat;
 
       setUp(() async {
-        registry = await SdkRegistry.start()
-          ..gives('@cursor/sdk', packedSdk())
-          ..refusesOnce('@cursor/sdk', 503);
+        final registry = await SdkRegistry.start()
+          ..gives('@cursor/sdk', packedSdk());
+        // Each ask, as the chat's own read asks at once after one that failed.
+        mends = registry.refusesUntil('@cursor/sdk', 503);
         machine = await _Machine.start(registry);
         (:chat, terminal: _) = await machine.chats([
           (
@@ -133,14 +134,18 @@ void main() {
       });
 
       test(
-        'when you open the chat, '
+        'when the registry gives the SDK again and you open the chat, '
         'then it tells your message and its reply, before the server tries again by itself.',
         () async {
+          mends();
           await machine.app.chats.seen(chat, shows: true);
+          // Its first try failed after it began, so its next comes no sooner.
+          final triesAgain = machine.began.add(GrokSdk.pauseAfter(1));
           await until(
             () => machine.told(chat).length == 2,
-            within: GrokSdk.pauseAfter(1) ~/ 2,
-            what: 'the chat\'s message and its reply',
+            within: triesAgain.difference(DateTime.now()),
+            what:
+                'the chat\'s message and its reply, before the server\'s own try',
           );
 
           expect(machine.told(chat), ['Count the files.', 'There are two.']);
@@ -201,7 +206,7 @@ void main() {
 /// models as yours does; stopped after the test or group that started it
 /// (mechanics only).
 final class _Machine {
-  _Machine._(this.server, this.terminals, this.app, this.lock);
+  _Machine._(this.server, this.terminals, this.app, this.lock, this.began);
 
   /// Starts it with Grok's reader and a lock that names Cursor's SDK at
   /// [registry].
@@ -218,6 +223,7 @@ final class _Machine {
     addTearDown(core.stop);
     final terminals = FakeTerminals(core);
     terminals.onRun = (address) => terminals.status(address, 'idle');
+    final began = DateTime.now();
     final server = await StartedServer.start(
       executable: '$root/bundle/bin/main',
       environment: {'HC_SOCKET': core.socketPath, 'RUDDR_SHELL': '/bin/sh'},
@@ -236,7 +242,7 @@ final class _Machine {
     final app = Client('http://127.0.0.1:${server.port}/')
       ..authKeyProvider = PairedKey(await server.appToken);
     addTearDown(app.close);
-    final machine = _Machine._(server, terminals, app, lock);
+    final machine = _Machine._(server, terminals, app, lock, began);
     for (final following in [
       app.machine.watch().listen(machine._onMachine),
       app.chats.watchList().listen(machine._onRow),
@@ -255,6 +261,9 @@ final class _Machine {
 
   /// Its reader's lock.
   final String lock;
+
+  /// When its server was started, built before.
+  final DateTime began;
 
   /// What the machine lacked of Grok's each time the app was told of it.
   final missing = <List<String>>[];
