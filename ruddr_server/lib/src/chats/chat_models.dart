@@ -223,7 +223,17 @@ final class ChatModels {
           ),
         ),
       )
-      ..add(agents.liveLines.listen((live) => _items(live.chatId, [live.line])))
+      ..add(
+        agents.liveLines.listen(
+          // One put back takes the place of what it was (S934).
+          (live) => _items(
+            live.chatId,
+            [live.line],
+            removed: [?live.line.was],
+            pulled: [?live.line.was],
+          ),
+        ),
+      )
       ..addAll([
         for (final gone in [agents.heldGone, agents.linesGone])
           gone.listen(

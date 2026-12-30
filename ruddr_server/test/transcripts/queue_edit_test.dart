@@ -191,6 +191,43 @@ void main() {
     );
   });
 
+  test(
+    'Given a tail following an empty Claude transcript, "Reply with one word: two." to go in again once Up takes it out, '
+    'when the agent writes the probe session in which it was queued after "Reply with one word: one.", up to both pulled back, '
+    'then the first alone leaves the queue, and the second shows there still (S934).',
+    () async {
+      final path = '${(await scratchFolder()).path}/stays.jsonl';
+      await File(path).writeAsString('');
+      final tail = ChatTail(
+        adapter: claude,
+        key: 'stays',
+        path: path,
+        typedByRuddr: typedThroughHc,
+      );
+      final events = collect(tail);
+      await tail.ready;
+      tail.staysShown((message) => message.text == 'Reply with one word: two.');
+
+      await appendAndRead(
+        path,
+        events,
+        upTo('claude/queue_pull_back.jsonl', 'popAll', n: 2),
+      );
+
+      final gone = removedIds(events).where((id) => id.startsWith('live:q:'));
+      expect(
+        [
+          [...gone],
+          [for (final item in tail.queued) item.id],
+        ],
+        [
+          [oneId],
+          [twoId],
+        ],
+      );
+    },
+  );
+
   group(
     'Given the probe session in which two queued messages were pulled back into the input, up to both pulled back,',
     () {

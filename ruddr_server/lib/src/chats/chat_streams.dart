@@ -384,8 +384,14 @@ final class ChatStreams {
           agents.liveLines.where((live) => live.chatId == chatId).listen((
             live,
           ) {
+            // One put back takes the place of what it was (S934).
             send(
-              () => ChatEvent(kind: ChatEventKind.items, items: [live.line]),
+              () => ChatEvent(
+                kind: ChatEventKind.items,
+                items: [live.line],
+                removedIds: [?live.line.was],
+                pulledIds: [?live.line.was],
+              ),
             );
           }),
           if (decisions case final decisions?)

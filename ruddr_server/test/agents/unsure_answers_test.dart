@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_service.dart' show GoesBack;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -556,7 +557,7 @@ void main() {
             nextUnsure(world.core, typing, does: true);
             await look.run(
               () => world.agents.typeBack(agent.chatId, agent.id, [
-                'Also the tests.',
+                GoesBack('Also the tests.'),
               ]),
             );
             await takes(world, agent, 'Also the tests.');
@@ -573,7 +574,7 @@ void main() {
             nextUnsure(world.core, typing, does: false);
             await look.run(
               () => world.agents.typeBack(agent.chatId, agent.id, [
-                'Also the tests.',
+                GoesBack('Also the tests.'),
               ]),
             );
             await looks();
@@ -688,7 +689,7 @@ void main() {
             nextUnsure(world.core, typing, does: true);
             await look.run(
               () => world.agents.typeBack(agent.chatId, agent.id, [
-                'Also the tests.',
+                GoesBack('Also the tests.'),
               ]),
             );
             await worksUnwritten(world, agent);
@@ -708,7 +709,7 @@ void main() {
             nextUnsure(world.core, typing, does: true);
             await look.run(
               () => world.agents.typeBack(agent.chatId, agent.id, [
-                'Also the tests.',
+                GoesBack('Also the tests.'),
               ]),
             );
             await worksUnwritten(world, agent);

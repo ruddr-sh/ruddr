@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_service.dart' show GoesBack;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:serverpod/serverpod.dart' show Session;
@@ -1624,7 +1625,9 @@ void main() {
             }
             // Refused as it's typed back, so it's held for the next rest.
             ..refuseSend = 'blocked';
-          await world.agents.typeBack(agent.chatId, agent.id, [note]);
+          await world.agents.typeBack(agent.chatId, agent.id, [
+            GoesBack(note),
+          ]);
           world.terminals.refuseSend = null;
           await world.status(agent.id, 'working');
           await look.run(() => world.status(agent.id, 'idle'));

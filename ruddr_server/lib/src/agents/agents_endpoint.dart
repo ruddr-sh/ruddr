@@ -120,6 +120,19 @@ class AgentsEndpoint extends Endpoint {
   Future<PulledMessages?> pullQueue(Session session, int chatId) =>
       RuddrServices.pulls.pull(chatId);
 
+  /// Pulls back what you queued in chat [chatId] from one box of it alone, as
+  /// Up does in that box (S934): its composer's messages, or, with a
+  /// [threadId], that thread's replies. Answers those that came back, the
+  /// oldest first; none when the agent took them first, or when nothing from
+  /// that box was queued, and then no key is pressed. What was queued from the
+  /// others stays queued, in its order.
+  /// Refused as [pullQueue] is.
+  Future<List<PulledMessage>> pullQueueOf(
+    Session session,
+    int chatId, {
+    int? threadId,
+  }) => RuddrServices.pulls.pullOf(chatId, threadId: threadId);
+
   /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md, The
   /// agent's live terminal), sized by the views open on it (S228;
   /// terminal.md, *Its size*): its size, then its output from hc's history

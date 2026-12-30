@@ -981,6 +981,61 @@ void main() {
       );
 
       group(
+        'Given a Claude chat running `sleep 600` in its turn, your "And the lexer." and another agent\'s "Merge it." waiting in its own queue,',
+        () {
+          late PulledAgent other;
+          late PulledAgent agent;
+          late List<String> typed;
+
+          setUp(() async {
+            other = await world.atRest(
+              's934-other',
+              lines: turnOf([claudeTurnEnd('e1', startedAt)]),
+            );
+            agent = await world.inTurn(
+              's934-queued',
+              lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
+              screen: thinking,
+            );
+            await world.write(agent, 'And the lexer.');
+            await world.write(agent, 'Merge it.', from: other);
+            typed = await world.told(agent, count: 2);
+            await world.writes(agent, [
+              for (final (index, text) in typed.indexed)
+                claudeEnqueue(
+                  text,
+                  startedAt.add(Duration(milliseconds: index)),
+                ),
+            ]);
+            await world.untilQueued(agent, 'And the lexer.');
+          });
+
+          test(
+            'when you press ↑ in its composer, Pause all pulled before "Merge it." is back, its minute cuts it, and Resume all brings it back, '
+            'then "Merge it." goes in once, after its line (S934).',
+            () async {
+              await world.pressUp(
+                agent,
+                queue: typed,
+                then: () => world.pullAt(pulledAt),
+              );
+              await world.stopped(agent);
+              world.moveTo(minuteAt);
+              await world.untilPaused(agent);
+              world.moveTo(backAt);
+              await world.resumeAll();
+              final told = await world.toldBack(agent, count: 2);
+
+              // From its chat, whose terminal the pause ended (S684).
+              expect(told.skip(1), [
+                '<hc from="chat:${other.chatId}">Merge it.</hc>',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat running `sleep 600` in its turn, your "Describe this receipt." with receipt.png waiting alone in its own queue, that Pause all\'s minute cut at 18:43,',
         () {
           late PulledAgent agent;

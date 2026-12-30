@@ -15,6 +15,7 @@ agents:
   - watchShortcutsFor:
   - interrupt:
   - pullQueue:
+  - pullQueueOf:
   - sizedTerminal:
   - pause:
   - resume:

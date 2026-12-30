@@ -17,6 +17,8 @@ import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
     as _idc6wgbi;
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
     as _ib9qcymk;
+import 'package:ruddr_client/src/protocol/agents/pulled_message.dart'
+    as _if9job9e;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/draft_image.dart' as _i5ew5i9o;
 import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
@@ -96,6 +98,7 @@ import 'agents/listed_agent_model.dart' as _ieu4puon;
 import 'agents/message_chip.dart' as _iiw4xunc;
 import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/next_agent.dart' as _i97kj96s;
+import 'agents/pulled_message.dart' as _ig6ufwoh;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/send_fate.dart' as _iwyenrhc;
@@ -514,6 +517,7 @@ export 'agents/listed_agent_model.dart';
 export 'agents/message_chip.dart';
 export 'agents/message_chip_kind.dart';
 export 'agents/next_agent.dart';
+export 'agents/pulled_message.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/send_fate.dart';
@@ -947,6 +951,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iiw4xunc.MessageChip>,
           _isc.getType<_iq186e3t.MessageChipKind>,
           _isc.getType<_i97kj96s.NextAgent>,
+          _isc.getType<_ig6ufwoh.PulledMessage>,
           _isc.getType<_ivy343fl.PulledMessages>,
           _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_iwyenrhc.SendFate>,
@@ -1365,6 +1370,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iiw4xunc.MessageChip?>,
           _isc.getType<_iq186e3t.MessageChipKind?>,
           _isc.getType<_i97kj96s.NextAgent?>,
+          _isc.getType<_ig6ufwoh.PulledMessage?>,
           _isc.getType<_ivy343fl.PulledMessages?>,
           _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_iwyenrhc.SendFate?>,
@@ -1925,6 +1931,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i39r3be9.MapStretch>>,
           _isc.getType<List<_i5wtag5m.MapDay>>,
           _isc.getType<List<_is5jeps0.AgentDescriptor>>,
+          _isc.getType<List<_if9job9e.PulledMessage>>,
           _isc.getType<List<int>>,
           _isc.getType<List<_idc6wgbi.AgentModels>>,
           _isc.getType<List<_invvmr0o.ChatImage>>,
@@ -2014,6 +2021,7 @@ class Protocol extends _isc.SerializationManager
           'MessageChip',
           'MessageChipKind',
           'NextAgent',
+          'PulledMessage',
           'PulledMessages',
           'RunsOn',
           'SendFate',
@@ -2534,6 +2542,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i97kj96s.NextAgent) {
       return _i97kj96s.NextAgent.fromJson(data) as T;
+    }
+    if (t == _ig6ufwoh.PulledMessage) {
+      return _ig6ufwoh.PulledMessage.fromJson(data) as T;
     }
     if (t == _ivy343fl.PulledMessages) {
       return _ivy343fl.PulledMessages.fromJson(data) as T;
@@ -3803,6 +3814,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i97kj96s.NextAgent?>()) {
       return (data != null ? _i97kj96s.NextAgent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ig6ufwoh.PulledMessage?>()) {
+      return (data != null ? _ig6ufwoh.PulledMessage.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_ivy343fl.PulledMessages?>()) {
       return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
@@ -6348,6 +6363,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_if9job9e.PulledMessage>) {
+      return (data as List)
+              .map((e) => deserialize<_if9job9e.PulledMessage>(e))
+              .toList()
+          as T;
+    }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
@@ -6644,6 +6665,7 @@ class Protocol extends _isc.SerializationManager
       _iiw4xunc.MessageChip => 'MessageChip',
       _iq186e3t.MessageChipKind => 'MessageChipKind',
       _i97kj96s.NextAgent => 'NextAgent',
+      _ig6ufwoh.PulledMessage => 'PulledMessage',
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _iwyenrhc.SendFate => 'SendFate',
@@ -7122,6 +7144,8 @@ class Protocol extends _isc.SerializationManager
         return 'MessageChipKind';
       case _i97kj96s.NextAgent():
         return 'NextAgent';
+      case _ig6ufwoh.PulledMessage():
+        return 'PulledMessage';
       case _ivy343fl.PulledMessages():
         return 'PulledMessages';
       case _i57yxfei.RunsOn():
@@ -8017,6 +8041,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'NextAgent') {
       return deserialize<_i97kj96s.NextAgent>(data['data']);
+    }
+    if (dataClassName == 'PulledMessage') {
+      return deserialize<_ig6ufwoh.PulledMessage>(data['data']);
     }
     if (dataClassName == 'PulledMessages') {
       return deserialize<_ivy343fl.PulledMessages>(data['data']);

@@ -534,6 +534,14 @@ final class ChatTail {
   /// task's or hc's, or one Ruddr didn't type.
   final _queued = <QueuedMessage>[];
 
+  /// Which of your queued messages go in again once Up takes them out
+  /// ([staysShown]); null while no pull does.
+  bool Function(QueuedMessage message)? _stays;
+
+  /// Those of them that Up took out and that aren't queued again yet, oldest
+  /// first: queued still, as the chat shows them.
+  final _pulledOut = <ChatItem>[];
+
   /// How many of [_queued] Claude took by a `dequeue`, which names none,
   /// before the line each turns into came (S220): once it took as many as
   /// it holds, its queue is empty.
@@ -817,9 +825,41 @@ final class ChatTail {
     return told;
   }
 
-  /// Your messages queued now, oldest first.
-  List<ChatItem> get queued =>
-      List.unmodifiable([for (final queued in _queued) ?queued.item]);
+  /// Your messages queued now, oldest first, those that Up took out and that go
+  /// in again among them ([staysShown]).
+  List<ChatItem> get queued => List.unmodifiable([
+    for (final queued in _queued) ?queued.item,
+    ..._pulledOut,
+  ]);
+
+  /// Has each of your queued messages that [stays] tells stay shown as Up takes
+  /// it out, for it goes in again (S934): it's told gone only as it's queued
+  /// again, in the one change that brings it under its new id ([ChatItem.was]),
+  /// or as its agent takes it at a prompt.
+  void staysShown(bool Function(QueuedMessage message) stays) => _stays = stays;
+
+  /// Ends [staysShown]. One still out of the queue shows here no more: told gone,
+  /// unless it's among [held], which the server shows from here.
+  void staysNoMore({Set<String> held = const {}}) {
+    _stays = null;
+    final gone = [
+      for (final item in _pulledOut)
+        if (!held.contains(item.id)) item.id,
+    ];
+    _pulledOut.clear();
+    if (gone.isNotEmpty && !_closed) {
+      _tell(TailItems(const [], gone, pulledIds: gone));
+    }
+  }
+
+  /// The message Up took out that [item] is, in again: the oldest of its words,
+  /// as they go in in their order; null for none.
+  ChatItem? _backAs(ChatItem item) {
+    final index = _pulledOut.indexWhere(
+      (out) => out.text == item.text && out.threadId == item.threadId,
+    );
+    return index < 0 ? null : _pulledOut.removeAt(index);
+  }
 
   /// Whether nothing in the agent's own queue is to go in by itself now:
   /// yours, another agent's and its notices alike, but one that begins no
@@ -876,6 +916,7 @@ final class ChatTail {
     if (_closed || gone.isEmpty) return const [];
     final ids = [for (final item in queued) item.id];
     _queued.clear();
+    _pulledOut.clear();
     _dequeued = 0;
     if (ids.isNotEmpty) _tell(TailItems(const [], ids));
     return gone;
@@ -914,6 +955,7 @@ final class ChatTail {
       _tell(TailItems(const [], [for (final q in queued) q.id]));
     }
     _queued.clear();
+    _pulledOut.clear();
     _dequeued = 0;
     // The chat moved past it: its calls run no more (S279).
     if (_calls.gone() case final gone when gone.isNotEmpty) {
@@ -1286,15 +1328,19 @@ final class ChatTail {
     final images = queuedImages;
     final enqueued = images?.known(read, place) ?? read;
     final from = _fromOf(enqueued, place);
-    final item = from == QueuedFrom.you
+    final sent = from == QueuedFrom.you
         ? _queuedItem(enqueued.yourWords ?? enqueued.text, enqueued.at)
         : null;
+    final item = sent == null
+        ? null
+        : _marked(images?.queued(sent, ids: enqueued.images) ?? sent);
     final message = QueuedMessage(
       text: enqueued.text,
       at: enqueued.at,
-      item: item == null
-          ? null
-          : _marked(images?.queued(item, ids: enqueued.images) ?? item),
+      item: item?.copyWith(
+        was: _backAs(item)?.id,
+        fromAsk: enqueued.ask == null ? null : true,
+      ),
       taskNotice: enqueued.taskNotice,
       beginsNoTurn: enqueued.beginsNoTurn,
       boxLines: enqueued.boxLines,
@@ -1365,8 +1411,12 @@ final class ChatTail {
     // [message] left the queue, as [by] tells, at [line].
     void left(QueuedMessage message, Dequeued by, TailLine line) {
       if (message.item case final item?) {
-        removed.add(item.id);
-        if (by.pulled) pulled.add(item.id);
+        if (by.pulled && (_stays?.call(message) ?? false)) {
+          _pulledOut.add(item);
+        } else {
+          removed.add(item.id);
+          if (by.pulled) pulled.add(item.id);
+        }
       }
       queuedImages?.left(message, by);
       _tell(
@@ -1569,6 +1619,10 @@ final class ChatTail {
           items.addAll(drawn);
           for (final each in drawn) {
             places[each.id] = place;
+            // One that Up took out, in at a prompt, never queued again.
+            if (_pulledOut.isNotEmpty && isYours(each)) {
+              if (_backAs(each) case final out?) removed.add(out.id);
+            }
           }
           drawn.forEach(_turn.take);
           // Its calls run, and those its results answer stop (S279); the
@@ -1617,6 +1671,10 @@ final class ChatTail {
           if (message.item case final item?) {
             items.add(item);
             places[item.id] = place;
+            if (item.was case final was?) {
+              removed.add(was);
+              pulled.add(was);
+            }
           }
           // Each of the server's typed notes in it, and of other agents'
           // messages, waits in Claude's queue: what proves the turn ask that
