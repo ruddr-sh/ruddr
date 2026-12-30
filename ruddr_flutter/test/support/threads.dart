@@ -376,6 +376,20 @@ final queuedInChat = YourMessage(
   queued: true,
 );
 
+/// The ask you sent from a review's sheet, Look at the tests first., queued in
+/// Design pages at 15:42, before [queuedInChat].
+final queuedAsk = YourMessage(
+  id: 'live:q:0',
+  at: Threaded.at(15, 42),
+  text: 'Look at the tests first.',
+  queued: true,
+  fromAsk: true,
+);
+
+/// The call by which a box takes back its own queue, which a server from before
+/// S934 lacks.
+const pullOfOneBox = 'agents.pullQueueOf';
+
 /// The field of the thread's box in [view]: a card, the whole thread, or a
 /// sheet.
 Finder boxFieldIn(Finder view) => find.descendant(

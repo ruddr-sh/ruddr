@@ -3252,6 +3252,11 @@ class _BubbleViewState extends State<BubbleView> {
     ],
   );
 
+  /// [BubbleView.onEditQueued], but for an ask you sent from a review's or an
+  /// issue's sheet, which no box of the chat takes back ([YourMessage.fromAsk]).
+  VoidCallback? get _edits =>
+      widget.bubble.fromAsk ? null : widget.onEditQueued;
+
   /// What a long press on a queued message does on the phone: takes it
   /// back into its box to edit, as ↑ does on the desktop and a tap on
   /// its queued line does there ([BubbleView.onEditQueued]), at once, with
@@ -3262,7 +3267,7 @@ class _BubbleViewState extends State<BubbleView> {
   /// selects, as it does any message's.
   VoidCallback? get _takesBack {
     final bubble = widget.bubble;
-    final edits = widget.onEditQueued;
+    final edits = _edits;
     if (FormFactor.of(context) != FormFactor.phone ||
         !bubble.queued ||
         bubble.sending != null ||
@@ -3280,13 +3285,11 @@ class _BubbleViewState extends State<BubbleView> {
   /// a [QueueLink], with its key after it on the desktop, where ↑ takes it
   /// back to edit, named on it; on the phone a tap on it does
   /// ([BubbleView.onEditQueued]; navigation.md, *Doors, menus and keys*,
-  /// rule 5 and the phone). It ends where the bubble ends, at its right
-  /// edge (app.css's `.msg.me` lines its `.who` up with the bubble), and
-  /// folds away there.
+  /// rule 5 and the phone). An ask's offers neither. It ends where the bubble
+  /// ends, at its right edge (app.css's `.msg.me` lines its `.who` up with the
+  /// bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
-    final edits = FormFactor.of(context) == FormFactor.phone
-        ? widget.onEditQueued
-        : null;
+    final edits = FormFactor.of(context) == FormFactor.phone ? _edits : null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: edits,
@@ -3306,7 +3309,8 @@ class _BubbleViewState extends State<BubbleView> {
             children: [
               // ↑ edits it from the composer, as only the desktop names
               // (navigation.md, *Doors, menus and keys*, rule 5).
-              if (FormFactor.of(context) != FormFactor.phone)
+              if (FormFactor.of(context) != FormFactor.phone &&
+                  !widget.bubble.fromAsk)
                 TextSpan(
                   text: ' (${keyName(Keys.editQueued)} to edit)',
                   style: TextStyle(color: palette.ink4),

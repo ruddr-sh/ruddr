@@ -206,6 +206,13 @@ abstract interface class Backend {
   /// Codex agent, or while a dialog is open, is [Refused].
   Future<PulledMessages?> pullQueue(ChatId chat);
 
+  /// Pulls back what you queued in [chat]'s composer, or in the box of its
+  /// thread [thread], and leaves the rest of its agent's queue as it was
+  /// (S934): each message that came back, the oldest first, and none when the
+  /// agent took them all first. Refused as [pullQueue] is, and a server from
+  /// before it lacks it, which it says as its error (`ServerLacks`).
+  Future<List<PulledMessage>> pullQueueOf(ChatId chat, {ChatThreadId? thread});
+
   /// Answers [approval], an Allow? of [chat]'s agent: Allow or Deny. The
   /// first answer counts, from any device; the Allow? leaves the chat once the
   /// agent took it or it expired (SPEC §10).

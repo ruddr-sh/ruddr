@@ -14,7 +14,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
-import '../support/threads.dart' show queuedInChat, queuedReply, startThreaded;
+import '../support/threads.dart'
+    show pullOfOneBox, queuedInChat, queuedReply, startThreaded;
 import 'chat_acts_test.dart' show letAnswer;
 import 'composer_test.dart' show written;
 import 'queue_back_test.dart' show waiting;
@@ -246,9 +247,33 @@ void main() {
   testWidgets(
     "Given Design pages open on the desktop, your message queued in it at 15:43, and your reply queued at 15:44 in a thread that isn't open, the server holding what you do to a chat, "
     'when you press Up in its empty composer, and then the server answers, '
-    'then it holds your message from the press, and both once the server answers, your message first.',
+    'then it holds your message alone from the press on (A703).',
     (tester) async {
       final backend = Threaded.backend();
+      final held = holdChatActs(backend);
+      await startThreaded(tester, backend, frame: FakeFrame());
+      backend
+        ..write(Threaded.chat.id, [queuedInChat])
+        ..writeToThread(Threaded.context.id, [queuedReply]);
+      await deliver(tester);
+
+      await pressUp(tester);
+      final atOnce = written(tester);
+      await letAnswer(tester, held);
+
+      expect(
+        [atOnce, written(tester)],
+        ['Then the decisions page.', 'Then the decisions page.'],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a server from before S934, Design pages open on the desktop, your message queued in it at 15:43, and your reply queued at 15:44 in a thread that isn't open, the server holding what you do to a chat, "
+    'when you press Up in its empty composer, and then the server answers, '
+    'then it holds your message from the press, and both once the server answers, your message first.',
+    (tester) async {
+      final backend = Threaded.backend()..lacks.add(pullOfOneBox);
       final held = holdChatActs(backend);
       await startThreaded(tester, backend, frame: FakeFrame());
       backend
@@ -266,6 +291,35 @@ void main() {
           'Then the decisions page.',
           'Then the decisions page.\nAnd the sheet on the phone?',
         ],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the tester's chat open in a desktop's window, its Codex agent at work, whose queue the server can't pull, your message queued, and the agents' list still on its way, "
+    'when you press Up in the empty composer, and then the server refuses it, '
+    "then your message comes into the composer at the press, and queues again as the server refuses, the chat's toast saying why.",
+    (tester) async {
+      const words = 'And the integration tests on the phone.';
+      final backend = FakeBackend(
+        chats: TeamState.chats,
+        threads: {
+          TeamState.tester.id: [waiting('live:q:1', words)],
+        },
+      )..agentsAfter = Completer<void>().future;
+      final held = holdChatActs(backend);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await showChat(tester, TeamState.tester.id);
+
+      await pressUp(tester);
+      final atPress = written(tester);
+      await letAnswer(tester, held);
+
+      expect(atPress, words);
+      expect((written(tester), inThread(words).evaluate().length), ('', 1));
+      expect(
+        inMenuToast(find.textContaining('Up takes nothing back yet')),
+        findsOneWidget,
       );
     },
   );

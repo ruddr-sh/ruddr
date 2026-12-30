@@ -948,7 +948,8 @@ class FakeApi implements ServerApi {
   /// from any other.
   final pulls = <int, wire.PulledMessages>{};
 
-  /// What [pullQueue] answers when set, as the server refusing it.
+  /// What [pullQueue] and [pullQueueOf] answer when set, as the server
+  /// refusing them.
   Object? pullRefusal;
 
   @override
@@ -956,6 +957,20 @@ class FakeApi implements ServerApi {
     calls.add(['pullQueue', chatId]);
     if (pullRefusal case final refusal?) throw asRefused(refusal);
     return pulls[chatId];
+  }
+
+  /// What [pullQueueOf] pulls back from each box's queue, by its chat and its
+  /// thread, null for the chat's composer; nothing comes back from any other.
+  final boxPulls = <(int, int?), List<wire.PulledMessage>>{};
+
+  @override
+  Future<List<wire.PulledMessage>> pullQueueOf(
+    int chatId, {
+    int? threadId,
+  }) async {
+    calls.add(['pullQueueOf', chatId, threadId]);
+    if (pullRefusal case final refusal?) throw asRefused(refusal);
+    return boxPulls[(chatId, threadId)] ?? const [];
   }
 
   /// What an Allow?'s answer the server refuses throws, as the server's

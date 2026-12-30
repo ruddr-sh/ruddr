@@ -75,6 +75,8 @@ final class YourMessage extends ThreadItem {
     this.chips = const [],
     this.sending,
     this.sendId,
+    this.was,
+    this.fromAsk = false,
     this.goal,
   });
 
@@ -91,6 +93,16 @@ final class YourMessage extends ThreadItem {
   /// another's by its words; none from a server before it, or for one of
   /// yours that came another way, as from the terminal.
   final String? sendId;
+
+  /// The id it stood under until the server put it back in its agent's queue,
+  /// as Up took another box's words out of it (S934): it stands where that one
+  /// did. Null for any other.
+  final String? was;
+
+  /// Whether it's an ask you sent from a review's or an issue's sheet, while it
+  /// waits, [queued] (S934): it was written in that sheet's box, so no box of
+  /// the chat takes it back.
+  final bool fromAsk;
 
   /// The images it carried, in order, by the ids the server keeps them by
   /// in its chat's folder, which `chat.image` serves (S72): none for most.
@@ -371,6 +383,46 @@ String imageNameOf(String id) => pictureNameOf(id);
 /// Claude's own `[Image #1]`, its paths after the words in the same order.
 String imageToken(int number) => '[image $number]';
 
+/// One message of yours that Up took back from a box's queue (S934;
+/// shell.md, *Up takes the queue back*), known by [id] as its thread knows
+/// it: its words, and the images it carried, by their ids, in order.
+@immutable
+final class PulledMessage {
+  const PulledMessage({
+    required this.id,
+    this.was = const [],
+    required this.text,
+    this.images = const [],
+  });
+
+  final String id;
+
+  /// Each id it stood under in the queue before [id], the oldest first, as it
+  /// was put back there ([YourMessage.was]); none for most.
+  final List<String> was;
+
+  final String text;
+  final List<String> images;
+
+  /// Whether it's the message its thread shows, or showed, as [id].
+  bool stoodAs(String id) => id == this.id || was.contains(id);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PulledMessage &&
+      other.id == id &&
+      listEquals(other.was, was) &&
+      other.text == text &&
+      listEquals(other.images, images);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, Object.hashAll(was), text, Object.hashAll(images));
+
+  @override
+  String toString() => 'PulledMessage($id, $was, $text, $images)';
+}
+
 /// Your messages Up took back from a chat's queue (shell.md, *Up takes the
 /// queue back*): their words, the oldest first, a line apart, as Claude's
 /// box holds them, and the images they carried, by their ids, in order
@@ -378,6 +430,11 @@ String imageToken(int number) => '[image $number]';
 @immutable
 final class PulledMessages {
   const PulledMessages({required this.text, this.images = const []});
+
+  /// [messages] as one text, in their order.
+  PulledMessages.of(List<PulledMessage> messages)
+    : text = [for (final each in messages) each.text].join('\n'),
+      images = [for (final each in messages) ...each.images];
 
   final String text;
   final List<String> images;
@@ -1744,6 +1801,13 @@ final class Bubble extends ThreadEntry {
   /// or waited until that agent ended ([YourMessage.notSent]).
   bool get queued => switch (blocks.first) {
     YourMessage(:final queued) => queued,
+    _ => false,
+  };
+
+  /// Whether it's an ask of yours, queued from a review's or an issue's sheet
+  /// ([YourMessage.fromAsk]).
+  bool get fromAsk => switch (blocks.first) {
+    YourMessage(:final fromAsk) => fromAsk,
     _ => false,
   };
 

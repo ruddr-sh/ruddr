@@ -224,9 +224,9 @@ class ChatComposer extends HookConsumerWidget {
           .read(threadProvider(chat))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
-      // Up takes back what you queued (shell.md, *Up takes the queue back*),
-      // with its images.
-      pullsFrom: draft == null ? chat : null,
+      // Up takes back what you queued in it (shell.md, *Up takes the queue
+      // back*), with its images; what waits from the chat's threads waits on.
+      pullsFrom: draft == null ? (chat: chat, thread: null) : null,
       // What you wrote stages on the chat's list, and comes back from it
       // (chat.md, *Stage a message, send another, bring it back*): a new
       // chat's, kept on this device alone until its agent starts, stages

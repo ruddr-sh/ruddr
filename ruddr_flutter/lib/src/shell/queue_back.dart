@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart' show AgentCan;
@@ -11,7 +12,6 @@ import '../model/goals.dart' show GoalLine;
 import '../model/picture.dart';
 import '../model/thread.dart';
 import '../widgets/reported.dart';
-import 'chat_threads.dart' show chatThreadsProvider;
 import 'composer.dart' show ComposerDrafts, composerDraftsProvider;
 import 'composer_images.dart' show keptImagesOf;
 import 'goal_box.dart' show BoxAim, GoalAim, LoopAim, boxAimsProvider;
@@ -23,21 +23,34 @@ import 'thread_state.dart';
 
 // Up takes back what you queued (shell.md, *Up takes the queue back*;
 // chat.md, *A queued message comes back into the box*), from the frame you
-// press it (A519): your words, which the window holds as its threads show
+// press it (A519): your words, which the window holds as its thread shows
 // them, go in the box and leave the queue at once, while the server pulls
 // them back out of the agent's own box. What it answers then stands: what
 // the agent took first goes back to its thread, its words out of the box
 // while they stand there as Up put them, and what the window didn't hold, as
-// a reply in a thread not open, comes into the box after all. Edit under a
-// message that wasn't sent takes it back the same way ([editNotSent]; S766).
+// one another device queued just now, comes into the box after all. Edit under
+// a message that wasn't sent takes it back the same way ([editNotSent]; S766).
+//
+// A box takes back what was queued from it alone, and the rest waits on (A703).
+// A server from before S934 lacks the call for one box ([ServerLacks]), and
+// gives its agent's whole queue: the rest of it comes into that box then, as
+// the server answers, for its words are out of the queue.
 
-/// Takes what you queued in [chat], its messages and its threads' replies,
-/// back into the box whose words [box] keys, as Up does in it: ahead of
-/// anything written or added since, as a message that didn't go does, its
-/// words in the field, and its images as chips again. From the frame of the
-/// press, but with an image the window hasn't read, or from an agent whose
-/// queue the server can't pull ([AgentCan.queuePull]): then as the server
-/// answers.
+/// Where you queued words: in [chat]'s composer, or in the box of its thread
+/// [thread].
+typedef QueuedIn = ({ChatId chat, ChatThreadId? thread});
+
+/// Whether anything you queued in [from] waits in its agent's queue, for Up to
+/// take back: with none, Up moves the caret, as it does.
+bool waitsIn(WidgetRef ref, QueuedIn from) =>
+    messagesOf(ref, from.chat, from.thread).inQueue.isNotEmpty;
+
+/// Takes what you queued in [from] back into the box whose words [box] keys,
+/// its own, as Up does in it: ahead of anything written or added since, as a
+/// message that didn't go does, its words in the field, and its images as
+/// chips again. From the frame of the press, but with an image the window
+/// hasn't read, or from an agent known as one whose queue the server can't
+/// pull ([AgentCan.queuePull]): then as the server answers.
 ///
 /// Refused, as while a dialog is open, it stands in the queue again, and the
 /// chat's toast says why. One whose answer was lost stays in the box until
@@ -46,8 +59,8 @@ import 'thread_state.dart';
 /// back lands in [box]'s words even once the box is gone, as you left the
 /// chat before the server answered: the server has emptied the queue by
 /// then.
-Future<void> pullBackInto(WidgetRef ref, Object? box, ChatId chat) =>
-    _QueueBack.start(ref, box, chat).answered;
+Future<void> pullBackInto(WidgetRef ref, Object? box, QueuedIn from) =>
+    _QueueBack.start(ref, box, from).answered;
 
 /// A tap on the queued line, on the phone (navigation.md, *Doors, menus and
 /// keys*, the phone): what you queued in [chat] comes back into its
@@ -55,8 +68,7 @@ Future<void> pullBackInto(WidgetRef ref, Object? box, ChatId chat) =>
 /// that thread's box, as Up brings it into the box it's pressed in on the
 /// desktop ([pullBackInto]), and that box takes the keys, the keyboard
 /// rising, as the words come into it, there as it shows again if you left it
-/// meanwhile. What comes back is the agent's whole queue, as Up gives it:
-/// the chat's messages and its threads' replies, whichever box takes them.
+/// meanwhile.
 Future<void> editQueued(
   WidgetRef ref,
   ChatId chat, {
@@ -68,7 +80,7 @@ Future<void> editQueued(
   final back = _QueueBack.start(
     ref,
     boxOf(chat, thread, ref.read(chatKeysProvider)),
-    chat,
+    (chat: chat, thread: thread),
   );
   if (!back.atOnce) await back.answered;
   typeIn.ask(chat, thread: thread);
@@ -139,7 +151,13 @@ Future<void> editNotSent(
       } on NoMessage {
         // Another device took it back first.
       }
-      return PulledMessages(text: message.text, images: message.images);
+      return back._against([
+        PulledMessage(
+          id: message.id,
+          text: message.text,
+          images: message.images,
+        ),
+      ]);
     }, images: (ids) => keptImagesOf(backend, InChat(chat), ids));
     typeIn.ask(chat, thread: thread);
     await back.answered;
@@ -164,6 +182,16 @@ typedef _Queued = ({
   List<YourImage> images,
 });
 
+/// What came back, held against what the box was given at the press: those of
+/// it the agent [taken] first; what came that the box doesn't hold yet, as
+/// [more], null for none; and [all] that came, as the server orders it, null
+/// where the box holds it so.
+typedef _Came = ({
+  List<_Queued> taken,
+  PulledMessages? more,
+  PulledMessages? all,
+});
+
 /// What Up takes back into one box, or Edit does, from the press until the
 /// server says what came back ([pullBackInto], [editNotSent]).
 class _QueueBack {
@@ -171,15 +199,22 @@ class _QueueBack {
 
   /// Takes it back: what the window holds of it at once, and the rest as the
   /// server answers.
-  factory _QueueBack.start(WidgetRef ref, Object? box, ChatId chat) {
+  factory _QueueBack.start(WidgetRef ref, Object? box, QueuedIn from) {
     // All it reads of [ref], before its widget can go.
     final drafts = ref.read(composerDraftsProvider.notifier);
     final backend = ref.read(backendProvider);
     final toast = ref.read(menuToastProvider.notifier);
+    final (:chat, :thread) = from;
     final back = _QueueBack._(drafts, box, drafts.wordsIn(box));
-    if (_queuedIn(ref, chat) case final queued?) back._leaves(queued);
+    if (_queuedIn(ref, from) case final queued?) back._leaves(queued);
     back.answered = back._settles(
-      () => backend.pullQueue(chat),
+      () async {
+        try {
+          return back._against(await backend.pullQueueOf(chat, thread: thread));
+        } on ServerLacks {
+          return back._againstLines(await backend.pullQueue(chat));
+        }
+      },
       images: (ids) => keptImagesOf(backend, InChat(chat), ids),
       refused: (refusal) => toast.showRefused(chat, refusal),
     );
@@ -207,51 +242,44 @@ class _QueueBack {
   /// Ends once the server answered, or its answer was lost.
   late final Future<void> answered;
 
-  /// What waits in [chat]'s agent's queue as the window holds it, the oldest
-  /// first, its messages and the replies in its threads that show; null when
-  /// it holds none, or not all it takes to put it in a box: an image it
-  /// hasn't read, or an agent whose queue the server can't pull.
-  static List<_Queued>? _queuedIn(WidgetRef ref, ChatId chat) {
+  /// What waits in its agent's queue from [from], as the window holds it, the
+  /// oldest first; null when it holds none, or not all it takes to put it in a
+  /// box: an image it hasn't read, or an agent whose queue the server can't
+  /// pull. Until the agents' list is read, as while Ruddr opens, each is taken
+  /// for one it can, and what the server refuses queues again.
+  static List<_Queued>? _queuedIn(WidgetRef ref, QueuedIn from) {
+    final (:chat, :thread) = from;
+    final agents = ref.read(agentsProvider).value;
     final kind = ref
         .read(chatsProvider)
         .value
         ?.where((each) => each.id == chat)
         .firstOrNull
         ?.kind;
-    if (kind == null ||
-        !ref.read(agentProvider(kind)).can.contains(AgentCan.queuePull)) {
+    final can =
+        agents == null ||
+        kind != null && agents.of(kind).can.contains(AgentCan.queuePull);
+    if (!can ||
+        !ref.read(
+          thread == null
+              ? threadProvider(chat).exists
+              : chatThreadItemsProvider((chat, thread)).exists,
+        )) {
       return null;
     }
     final backend = ref.read(backendProvider);
-    final threads = [
-      if (ref.read(threadProvider(chat).exists))
-        ref.read(threadProvider(chat).notifier),
-      for (final thread in ref.read(chatThreadsProvider(chat)))
-        if (ref.read(chatThreadItemsProvider((chat, thread.id)).exists))
-          ref.read(chatThreadItemsProvider((chat, thread.id)).notifier),
-    ];
+    final messages = messagesOf(ref, chat, thread);
     final queued = <_Queued>[];
-    for (final thread in threads) {
-      for (final message in thread.inQueue) {
-        final read = keptImagesOf(backend, InChat(chat), message.images);
-        if (read is! List<YourImage>) {
-          // The server's answer waits for them, and says what failed.
-          read.ignore();
-          return null;
-        }
-        queued.add((thread: thread, message: message, images: read));
+    for (final message in messages.inQueue) {
+      final read = keptImagesOf(backend, InChat(chat), message.images);
+      if (read is! List<YourImage>) {
+        // The server's answer waits for them, and says what failed.
+        read.ignore();
+        return null;
       }
+      queued.add((thread: messages, message: message, images: read));
     }
-    if (queued.isEmpty) return null;
-    // As they were sent, those of one time as their threads hold them.
-    final order = [for (final (at, each) in queued.indexed) (at, each)]
-      ..sort(
-        (a, b) => switch (a.$2.message.at.compareTo(b.$2.message.at)) {
-          0 => a.$1 - b.$1,
-          final by => by,
-        },
-      );
-    return [for (final (_, each) in order) each];
+    return queued.isEmpty ? null : queued;
   }
 
   /// [queued] leaves the queue for the box.
@@ -281,12 +309,16 @@ class _QueueBack {
   /// wrote since, and not sent.
   bool get _asPut => _stood != null && _drafts.wordsIn(_box) == _stood;
 
+  /// What [each] stands as in its thread now, which the server may have put
+  /// back since the press, as another box's words came out of the queue.
+  static String _idOf(_Queued each) => each.thread.nowOf(each.message.id);
+
   /// Those of [ids] stand in the thread after all: their words leave the box,
   /// unless you wrote in it since.
   void _stands(Set<String> ids) {
     final left = [
       for (final each in _put)
-        if (!ids.contains(each.message.id)) each,
+        if (!ids.contains(_idOf(each))) each,
     ];
     if (left.length == _put.length) return;
     final asPut = _asPut;
@@ -300,7 +332,7 @@ class _QueueBack {
 
   /// [each] of what the box holds goes back to its thread's queue.
   void _goesBack(List<_Queued> each) {
-    final ids = {for (final one in each) one.message.id};
+    final ids = {for (final one in each) _idOf(one)};
     for (final thread in {for (final one in each) one.thread}) {
       thread.standAgain(ids);
     }
@@ -308,7 +340,7 @@ class _QueueBack {
   }
 
   Future<void> _settles(
-    Future<PulledMessages?> Function() pull, {
+    Future<_Came> Function() pull, {
     required FutureOr<List<YourImage>> Function(List<String> ids) images,
     void Function(Refused refusal)? refused,
   }) async {
@@ -322,51 +354,73 @@ class _QueueBack {
     }
   }
 
-  /// The server says [pulled] came back, none for null: what of the box
-  /// isn't in it the agent took first, and what of it isn't in the box comes
-  /// into it, its images read with [read].
+  /// The server answered: what the agent took first goes back to its thread,
+  /// and what the box doesn't hold comes into it, its images read with [read].
   Future<void> _came(
-    PulledMessages? pulled,
+    _Came came,
     FutureOr<List<YourImage>> Function(List<String> ids) read,
   ) async {
-    final (:taken, :more) = _against(pulled);
+    final (:taken, :more, :all) = came;
     if (taken.isNotEmpty) _goesBack(taken);
-    if (pulled == null) return;
-    // Two sent at one time, in two threads, stand as the server orders them.
-    final ordered =
-        pulled.text == [for (final each in _put) each.message.text].join('\n');
-    if (more == null && ordered) return;
+    if (all == null) return;
     final held = {
       for (final each in _put)
         for (final (at, id) in each.message.images.indexed) id: each.images[at],
     };
     final unread = [
-      for (final id in pulled.images)
+      for (final id in all.images)
         if (!held.containsKey(id)) id,
     ];
-    final came = Map.fromIterables(unread, await read(unread));
+    final images = Map.fromIterables(unread, await read(unread));
     if (_asPut) {
       // All of it, as the server orders it.
-      _write(pulled.text, [
-        for (final id in pulled.images) ?(held[id] ?? came[id]),
+      _write(all.text, [
+        for (final id in all.images) ?(held[id] ?? images[id]),
       ]);
     } else if (more != null) {
       _drafts.restore(
         _box,
         more.text,
-        images: [for (final id in more.images) ?came[id]],
+        images: [for (final id in more.images) ?images[id]],
       );
     }
   }
 
-  /// What stands in the box against [pulled], what came back: those of it the
-  /// agent [taken] first, which aren't in it, each read by its lines, as a
-  /// pull gives the messages' words a line apart; and what of it is [more]
-  /// than the box holds, null for none.
-  ({List<_Queued> taken, PulledMessages? more}) _against(
-    PulledMessages? pulled,
-  ) {
-    if (pulled == null) return (taken: _put, more: null);
+  /// What stands in the box against [pulled], the messages that came back,
+  /// each by its id, or by one it stood under before, where it was put back
+  /// since the press and its thread hasn't heard so yet.
+  _Came _against(List<PulledMessage> pulled) {
+    // Where each the box holds stands among them, under 0 for one that isn't.
+    final places = [
+      for (final each in _put)
+        pulled.indexWhere((came) => came.stoodAs(_idOf(each))),
+    ];
+    final more = [
+      for (final (at, each) in pulled.indexed)
+        if (!places.contains(at)) each,
+    ];
+    final asOrdered = listEquals(
+      [
+        for (final at in places)
+          if (at >= 0) at,
+      ],
+      [for (var at = 0; at < pulled.length; at++) at],
+    );
+    return (
+      taken: [
+        for (final (at, each) in _put.indexed)
+          if (places[at] < 0) each,
+      ],
+      more: more.isEmpty ? null : PulledMessages.of(more),
+      all: asOrdered ? null : PulledMessages.of(pulled),
+    );
+  }
+
+  /// What stands in the box against [pulled], the whole queue from a server
+  /// before S934, null for none, which names no message: each is read by its
+  /// lines, as that server gives the messages' words a line apart.
+  _Came _againstLines(PulledMessages? pulled) {
+    if (pulled == null) return (taken: _put, more: null, all: null);
     final waits = [..._put];
     final lines = pulled.text.split('\n');
     final rest = <String>[];
@@ -402,11 +456,20 @@ class _QueueBack {
       for (final id in pulled.images)
         if (!known.contains(id)) id,
     ];
+    final more = rest.every((line) => line.trim().isEmpty) && images.isEmpty
+        ? null
+        : PulledMessages(text: rest.join('\n'), images: images);
+    // Two sent at one time, in two threads, stand as the server orders them.
+    final ordered =
+        pulled.text ==
+        [
+          for (final each in _put)
+            if (!waits.contains(each)) each.message.text,
+        ].join('\n');
     return (
       taken: waits,
-      more: rest.every((line) => line.trim().isEmpty) && images.isEmpty
-          ? null
-          : PulledMessages(text: rest.join('\n'), images: images),
+      more: more,
+      all: more == null && ordered ? null : pulled,
     );
   }
 }

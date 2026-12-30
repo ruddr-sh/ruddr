@@ -14,7 +14,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/note_words.dart' show placeAfter;
 
 import '../backend/backend.dart';
-import '../model/chat.dart' show ChatId;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
@@ -52,7 +51,7 @@ import 'kept_sends.dart' show keptSendsProvider;
 import 'keys_place.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
-import 'queue_back.dart' show pullBackInto;
+import 'queue_back.dart' show QueuedIn, pullBackInto, waitsIn;
 import 'search_engine.dart';
 import 'staged.dart';
 import 'system_drops.dart';
@@ -400,10 +399,11 @@ class Composer extends StatelessWidget {
   /// isn't in it.
   final bool Function()? queued;
 
-  /// The chat whose agent's queue Up takes back into the box, as it does in
-  /// Claude's own ([pullBackInto]), with nothing written while [queued] says
-  /// something waits: null where nothing can wait, as in a new chat.
-  final ChatId? pullsFrom;
+  /// Whose words Up takes back into the box from its agent's queue, as it does
+  /// in Claude's own ([pullBackInto]), with nothing written while any of them
+  /// waits: those queued in this box, and null where nothing can wait, as in a
+  /// new chat.
+  final QueuedIn? pullsFrom;
 
   /// Stages what you wrote on the chat's staged list (S118): null where
   /// nothing stages, as in a new chat before its agent starts.
@@ -2216,9 +2216,9 @@ class MessageBox extends HookConsumerWidget {
   /// ([Composer.queued]).
   final bool Function()? queued;
 
-  /// The chat whose agent's queue Up takes back into the box, with nothing
-  /// written ([Composer.pullsFrom]).
-  final ChatId? pullsFrom;
+  /// Whose queued words Up takes back into the box, with nothing written
+  /// ([Composer.pullsFrom]).
+  final QueuedIn? pullsFrom;
 
   /// Stages what you wrote, for a right-click on Send, a long press on it on
   /// the phone, or Ctrl+S, while it holds words or an image
@@ -2933,16 +2933,16 @@ class MessageBox extends HookConsumerWidget {
       }
     }
 
-    // Up on the desktop, with nothing written while something you sent
-    // waits in the agent's queue, pulls it back to edit (shell.md, *Up
-    // takes the queue back*); else it moves the caret, as it does.
+    // Up on the desktop, with nothing written while something you sent from
+    // this box waits in the agent's queue, pulls it back to edit (shell.md,
+    // *Up takes the queue back*); else it moves the caret, as it does.
     KeyEventResult up(KeyEvent event) {
       final from = pullsFrom;
       if (event is! KeyDownEvent ||
           !desktop ||
           from == null ||
           controller.text.isNotEmpty ||
-          !(queued?.call() ?? false)) {
+          !waitsIn(ref, from)) {
         return KeyEventResult.ignored;
       }
       unawaited(pullBackInto(ref, draft, from));
