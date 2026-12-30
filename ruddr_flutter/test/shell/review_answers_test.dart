@@ -645,6 +645,79 @@ void main() {
   );
 
   testWidgets(
+    'Given PR #212, whose Conversation holds your review of line 13 and not the one that began line 43\'s thread, and mira-k answering both in one review, "It stays null now." and "Read once and kept.", '
+    'when Conversation is clicked in its list, '
+    'then the first stands under your comment, and the second in a card of its own, which says it replied to 1 comment, above.',
+    (tester) async {
+      final asked = DateTime.utc(2026, 11, 22, 16);
+      final answered = DateTime.utc(2026, 11, 23, 12);
+      await startWithReview(
+        tester,
+        PullReview.backend(
+          github: ReviewGitHub(
+            login: 'you-there',
+            talk: [
+              PullReview.description,
+              reviewBy(
+                'you-there',
+                at: asked,
+                state: ReviewTalkState.commented,
+                threads: [601],
+                comments: [601],
+              ),
+              reviewBy(
+                'mira-k',
+                at: answered,
+                state: ReviewTalkState.commented,
+                threads: [601, 602],
+                comments: [611, 612],
+              ),
+            ],
+            threads: [
+              threadOn(13, [
+                commentBy(
+                  'you-there',
+                  'Could it stay null?',
+                  id: 601,
+                  at: asked,
+                ),
+                commentBy(
+                  'mira-k',
+                  'It stays null now.',
+                  id: 611,
+                  at: answered,
+                ),
+              ]),
+              threadOn(43, [
+                commentBy('you-there', 'Read it once?', id: 602, at: asked),
+                commentBy(
+                  'mira-k',
+                  'Read once and kept.',
+                  id: 612,
+                  at: answered,
+                ),
+              ]),
+            ],
+          ),
+        ),
+      );
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      final tops = topsOf(tester, [
+        talkWords('Could it stay null?'),
+        talkWords('It stays null now.'),
+        inConversation(find.text('mira-k  replied · Nov 23')),
+        inConversation(find.text('Replied to 1 comment, above')),
+        inConversation(find.text('Line 43  picker.dart · Read it once?')),
+        talkWords('Read once and kept.'),
+      ]);
+      expect(tops, orderedEquals(List.of(tops)..sort()));
+    },
+  );
+
+  testWidgets(
     "Given PR #212 from a server that doesn't say a review's comments, your comment \"Could it stay null?\" on line 13 answered by mira-k, "
     'when Conversation is clicked in its list, '
     'then your review and theirs each have the thread as one line, as before.',

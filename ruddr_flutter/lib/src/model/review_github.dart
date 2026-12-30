@@ -446,8 +446,9 @@ class TalkStanding {
   /// When, in UTC: the last of several.
   final DateTime at;
 
-  /// Whether it's answers alone, one line that says they came.
-  bool get line => talk.answers && answered.isNotEmpty;
+  /// Whether it's answers alone, each standing under the comment it answers:
+  /// one line that says they came.
+  bool get line => talk.answers && answered.isNotEmpty && threads.isEmpty;
 
   /// It with [next], the same person's answers right after it.
   TalkStanding _then(TalkStanding next) => TalkStanding(
