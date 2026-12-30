@@ -179,6 +179,161 @@ void main() {
     expect([result.exitCode, result.stderr], [1, _noRun]);
   });
 
+  test('Given a commit of main on which a PC of ours says every check passed, '
+      'when a release is started on it, '
+      'then it goes on.', () async {
+    final github = await StandInGitHub.make();
+    github.tellStatus(
+      _commit,
+      context: 'every-check',
+      state: 'success',
+      description: '12,410 tests',
+    );
+
+    final result = await _started(
+      github,
+      ref: 'refs/heads/main',
+      rehearsal: false,
+    );
+
+    expect(
+      [result.exitCode, result.stdout],
+      [0, 'Every check passed on $_commit, on a PC of ours: 12,410 tests\n'],
+    );
+  });
+
+  test('Given a commit of main on which a PC of ours says a check failed, '
+      'when a release is started on it, '
+      'then it ends there, with what the PC says.', () async {
+    final github = await StandInGitHub.make();
+    github.tellStatus(
+      _commit,
+      context: 'every-check',
+      state: 'failure',
+      description: '1 of 12,410 tests failed',
+    );
+
+    final result = await _started(
+      github,
+      ref: 'refs/heads/main',
+      rehearsal: false,
+    );
+
+    expect(
+      [result.exitCode, result.stderr],
+      [1, _notPassed('failure: 1 of 12,410 tests failed')],
+    );
+  });
+
+  test('Given a commit of main on which a PC of ours still runs every check, '
+      'when a release is started on it, '
+      'then it ends there, with what the PC says.', () async {
+    final github = await StandInGitHub.make();
+    github.tellStatus(
+      _commit,
+      context: 'every-check',
+      state: 'pending',
+      description: '3,120 tests so far',
+    );
+
+    final result = await _started(
+      github,
+      ref: 'refs/heads/main',
+      rehearsal: false,
+    );
+
+    expect(
+      [result.exitCode, result.stderr],
+      [1, _notPassed('pending: 3,120 tests so far')],
+    );
+  });
+
+  test('Given a commit of main on which a run of every check passed, '
+      'and a PC of ours says a check failed, '
+      'when a release is started on it, '
+      'then it ends there, with what the PC says.', () async {
+    final github = await StandInGitHub.make();
+    github.listRun(
+      '40',
+      workflow: 'ci.yml',
+      commit: _commit,
+      event: 'workflow_dispatch',
+      status: 'success',
+    );
+    github.tellStatus(
+      _commit,
+      context: 'every-check',
+      state: 'failure',
+      description: '1 of 12,410 tests failed',
+    );
+
+    final result = await _started(
+      github,
+      ref: 'refs/heads/main',
+      rehearsal: false,
+    );
+
+    expect(
+      [result.exitCode, result.stderr],
+      [1, _notPassed('failure: 1 of 12,410 tests failed')],
+    );
+  });
+
+  test('Given a commit of main on which a run of every check passed, '
+      "and GitHub, which can't give what else it was told of it, "
+      'when a release is started on it, '
+      'then it ends there, as that may be a failure.', () async {
+    final github = await StandInGitHub.make();
+    github.listRun(
+      '40',
+      workflow: 'ci.yml',
+      commit: _commit,
+      event: 'workflow_dispatch',
+      status: 'success',
+    );
+    github.refuseStatus(_commit);
+
+    final result = await _started(
+      github,
+      ref: 'refs/heads/main',
+      rehearsal: false,
+    );
+
+    expect(
+      [result.exitCode, result.stderr],
+      [
+        1,
+        'gh: Resource not accessible by integration (HTTP 403)\n'
+            "release_commit.sh: GitHub didn't say what it was told of the "
+            'checks on $_commit, so nothing says they passed. Start this '
+            'again once it does.\n',
+      ],
+    );
+  });
+
+  test(
+    'Given a commit of main that a PC of ours told only what its land checked, '
+    'when a release is started on it, '
+    'then it ends there, with the command that runs every check.',
+    () async {
+      final github = await StandInGitHub.make();
+      github.tellStatus(
+        _commit,
+        context: 'checks',
+        state: 'success',
+        description: '310 tests',
+      );
+
+      final result = await _started(
+        github,
+        ref: 'refs/heads/main',
+        rehearsal: false,
+      );
+
+      expect([result.exitCode, result.stderr], [1, _noRun]);
+    },
+  );
+
   test('Given a commit of main on which no run of every check passed, '
       "when a night's rehearsal starts on it, "
       'then it goes on.', () async {
@@ -231,6 +386,12 @@ const _noRun =
     'release_commit.sh: no run of every check has passed on $_commit. Start '
     'one, and this one again once it passes:\n'
     '  gh workflow run ci.yml --ref main\n';
+
+/// What it says on [_commit], of which the PC that runs every check says
+/// [told].
+String _notPassed(String told) =>
+    "release_commit.sh: every check hasn't passed on $_commit, as the PC that "
+    'runs them says: $told\n';
 
 /// What it says on [_commit], whose changelog has [top] on top, of a run
 /// [asked] for another.

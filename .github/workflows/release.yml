@@ -11,7 +11,8 @@
 # It starts once ci.yml ran by hand on that commit and passed. Without that,
 # or on a commit that isn't the release's, it says so and builds nothing. Its jobs hold no key and put nothing out: they keep
 # what they built, which tool/release.sh takes from the run, signs, and puts
-# in a draft of the GitHub Release with the Mac's, built on a Mac.
+# in a draft of the GitHub Release with the Mac's, built on a Mac. With
+# GitHub's machines off, tool/ci/release_here.sh builds Linux's app on ours.
 #
 #   webkit   the WebKit Linux's app draws its pages with, kept from the run
 #            that compiled it until what it's made from changes;
@@ -71,6 +72,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      statuses: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: It's the release's, and every check passed on it
