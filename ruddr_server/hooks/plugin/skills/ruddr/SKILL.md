@@ -38,16 +38,16 @@ in their threads.
 - On the owner's answer, settle it in that turn: `ruddr decision settle <id> [<option>…]`.
 - Ruddr's own send, the app's, is the owner's voice: never send through it. Another chat is
   `ruddr agent send chat:<n> <<'MD'`.
-- What comes for you, as a unit's step, comes once, as a `<ruddr-watch>` line.
+- What's for you comes once, a `<ruddr-watch>` line. Answer a `<ruddr-ask>` as the owner's message.
 - Never hold a call or a loop to wait. Ask Ruddr to wake you: `ruddr wake land <unit>`,
   `ruddr wake rest <name>`, `ruddr wake at <time>`.
 - What the owner wants at a time that comes back is a routine, never your tools' schedule, which
   ends with your session: `ruddr routine set <name> --cron "0 10 * * 0" <<'MD'`, with `--fresh`
   when a run needs nothing said before; a command left running keeps the session. A member's
   coordinator sets it. Do what a `<ruddr-routine>` message says.
-- A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: the turn
-  it starts answers there. One mid-work: finish it, then answer with
-  `ruddr thread reply t4 <<'MD'`. Never write the tag yourself.
+- A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: its turn
+  answers there. One mid-work: finish it, then answer with `ruddr thread reply t4 <<'MD'`.
+  Never write the tag yourself.
 - The owner's housekeeping, only when they ask for it: `ruddr chat ls`, `rename`, `archive`,
   `delete`; `ruddr project new`, `rename`, `colour`, `note`, `archive`, `reopen`, `delete`.
 
@@ -56,7 +56,7 @@ in their threads.
 A member's:
 
 - `ruddr unit next` prints your queue, then your unit, the one in hand (its findings first) or your
-  next, which you start; or says to end your turn first. After a compaction, run it again.
+  next, to start; or says to end your turn first. After a compaction, run it again.
 - `ruddr unit done <unit> --patch <file> <<'MD'` hands on any finished unit, in hand or
   not, or `--report <file>`, and your note, its flags too. Its patch must apply on the
   coordinator's HEAD. It prints, last:
@@ -68,7 +68,7 @@ A member's:
 
 A reviewer's:
 
-- `ruddr unit next` prints the unit to review: its round, its brief and its worktree, its patch
+- `ruddr unit next` prints the unit to review: its round, brief and worktree, its patch
   applied at the coordinator's HEAD. A report may have none.
 - `ruddr unit findings <unit> [--repeats] <<'MD'` gives its member your findings.
   From round 2, a `blocker:` says `meets:` or `regression:`. In round 3, `--repeats` parks it for
