@@ -25,6 +25,7 @@ import '../widgets/primary_key.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart' show drawnOf;
 import 'chat_threads.dart';
+import 'composer.dart' show boxHolds;
 import 'decision_thread.dart' show CardOn;
 import 'decisions_state.dart' show agentNameProvider;
 import 'files_state.dart';
@@ -34,6 +35,7 @@ import 'note_on.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
     show
+        CopyLines,
         LinesAsTheyWere,
         NewNoteCard,
         noPageThreadsOnPhone,
@@ -414,6 +416,15 @@ extension FileNoteOn on NoteOn {
   /// ([NoteOn.standsIn]).
   ({CodeLines lines, bool outdated}) standsInFile(FilesFile? file) =>
       standsIn(file?.lines, marks: file?.marks);
+
+  /// Its lines' text, as you read them ([NoteOn.text]); as [file] has them,
+  /// for one that noted none of it, and none where it hasn't got them.
+  String? textIn(FilesFile? file) => switch ((text, file)) {
+    (final text?, _) => text,
+    (null, final file?) when lines.last <= file.lines.length =>
+      file.lines.sublist(lines.first - 1, lines.last).join('\n'),
+    _ => null,
+  };
 }
 
 /// A new note on [path], a file in [worktree], is [on] those lines while its
@@ -541,6 +552,16 @@ class NewFileNote extends HookConsumerWidget {
         name: null,
         focus: focus,
         boxed: boxed,
+        actions: [
+          // The phone's alone, which has no keys to copy with (A657).
+          if (!boxed)
+            if (on.textIn(shown) case final text?)
+              CopyLines(
+                text: text,
+                holds: () => title.text.trim().isNotEmpty || boxHolds(ref, box),
+                onClose: onClose,
+              ),
+        ],
         title: NewThreadTitle(
           controller: sent == null ? title : sentTitle,
           focus: titleFocus,

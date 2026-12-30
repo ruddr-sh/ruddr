@@ -156,11 +156,13 @@ final _marks = Expando<String>('file marks');
 List<String> fileLinesOf(String text) {
   final lines = text.split('\n');
   if (lines.length > 1 && lines.last.isEmpty) lines.removeLast();
-  return [
-    for (final line in lines)
-      line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
-  ];
+  return [for (final line in lines) lineTextOf(line)];
 }
+
+/// [line] of a file as its text reads: with none of the carriage return that
+/// Windows' line end leaves on it.
+String lineTextOf(String line) =>
+    line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
 
 /// A line of a worktree's file holding the words Find looked for (S132's
 /// `FilesMatch`): its file, from the worktree's top, its number, from 1,

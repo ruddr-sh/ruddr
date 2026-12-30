@@ -58,6 +58,10 @@ class NoteOn {
   final String? at;
   final FilesNoted? noted;
 
+  /// Its lines' text, one to a line, as you read them; null while it [noted]
+  /// none of it.
+  String? get text => noted?.lines.join('\n');
+
   /// It, for its box to keep.
   Map<String, Object?> toKept() => {
     'file': lines.file,

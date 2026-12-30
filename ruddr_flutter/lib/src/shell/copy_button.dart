@@ -38,6 +38,7 @@ class CopyButton extends StatefulWidget {
     this.ground,
     this.groundPast = 0,
     this.large = false,
+    this.onCopied,
   }) : glyph = null,
        onPressed = null,
        word = 'Copy';
@@ -59,6 +60,7 @@ class CopyButton extends StatefulWidget {
        ground = null,
        groundPast = 0,
        large = false,
+       onCopied = null,
        word = label;
 
   /// What it copies.
@@ -108,6 +110,9 @@ class CopyButton extends StatefulWidget {
   /// actions at its foot on the phone (A130); `.btn.sm` otherwise.
   final bool large;
 
+  /// What follows once it copied, as a note's sheet goes (A657).
+  final VoidCallback? onCopied;
+
   @override
   State<CopyButton> createState() => _CopyButtonState();
 }
@@ -125,12 +130,28 @@ class _CopyButtonState extends State<CopyButton> {
     super.dispose();
   }
 
-  void _copy() {
+  /// Copies, and says so once the clipboard holds it: one that couldn't take
+  /// it leaves everything as it was.
+  Future<void> _copy() async {
     if (widget.onPressed case final press?) return press();
-    unawaited(Clipboard.setData(ClipboardData(text: widget.text)));
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.text));
+    } on PlatformException catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription('while copying'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     setState(() => _copied = true);
     _back?.cancel();
     _back = Timer(copiedFor, () => setState(() => _copied = false));
+    widget.onCopied?.call();
   }
 
   @override

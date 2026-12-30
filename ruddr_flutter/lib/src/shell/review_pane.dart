@@ -58,6 +58,7 @@ import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
 import 'code_blame.dart';
+import 'composer.dart' show boxHolds;
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_left.dart';
@@ -2303,7 +2304,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// It's the app's thread card in its kind's colour, a note pink and a
   /// comment for GitHub blue, its edge and its lines shaded in it (review.md,
   /// *Round 6*'s *A note's card*; review-r6/p3 A): its head names its lines,
-  /// with Preview, and on a PR's review Note and Comment, at its right; the
+  /// with Preview, on the phone Copy before it (review-phone/p2 A), and on a
+  /// PR's review Note and Comment, at its right; the
   /// one composer, with the clip and, on lines of the new side, the
   /// suggestion, which puts them in as a suggestion block; and Cancel, then
   /// its own buttons: Add note, Draft comment before it on a PR's review;
@@ -2336,6 +2338,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           boxPreviewsProvider.select((all) => all.contains(box)),
         );
         final lines = review == null ? null : _newLinesText(ref, review);
+        // The phone's alone, which has no keys to copy with.
+        final copied = review == null || boxed ? null : _takenText(ref, review);
         final grammar = switch (_new) {
           final lines? => grammarOf(lines.file),
           null => null,
@@ -2368,7 +2372,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               boxed: boxed,
               hint: comment ? 'Write a comment for GitHub' : null,
               edge: kindColourOf(kind, palette),
-              actions: [PreviewToggle(box: box)],
+              actions: [
+                if (copied != null)
+                  CopyLines(
+                    text: copied,
+                    holds: () => boxHolds(ref, box),
+                    onClose: _closeComposer,
+                  ),
+                PreviewToggle(box: box),
+              ],
               choice: comments ? BoxSwitch.choiceIn(context, page) : null,
               preview: previewing ? BoxPreview(box: box) : null,
               foot: (tools) => CardFoot(
@@ -3271,32 +3283,53 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   static const cancelLabel = 'Cancel';
   static const singleLabel = 'Add single comment';
 
-  /// The text of the new note's lines on the new side, as they read where
-  /// it's written: at the review's head, or at History's commit, once that
-  /// came ([historyFileProvider]); none on removed lines, on the review
-  /// itself, or before it came. What its suggestion puts in, and what
-  /// Preview draws a suggestion against.
-  String? _newLinesText(WidgetRef ref, Review review) {
-    // As written, wherever a commit since moved them ([_placeNew]).
-    final lines = switch (_card) {
-      ReviewNoteBox(:final lines?) => lines,
-      _ => _new,
-    };
-    if (lines == null || _newOnItself || lines.side != CodeSide.head) {
-      return null;
+  /// The text of the new note's lines on the new side ([_takenText]); none on
+  /// removed lines. What its suggestion puts in, and what Preview draws a
+  /// suggestion against.
+  String? _newLinesText(WidgetRef ref, Review review) =>
+      _newOn?.lines.side == CodeSide.head ? _takenText(ref, review) : null;
+
+  /// The text of the new note's lines, on either side, as you read them
+  /// ([NoteOn.text]), wherever a commit since moved them; for one that noted
+  /// none of it, as they read where it's written: at the review's own end, or
+  /// at History's commit, its parent for removed lines, once that came
+  /// ([historyFileProvider]). None on the review itself, or before it came.
+  /// What Copy in its sheet puts on the clipboard (A657).
+  String? _takenText(WidgetRef ref, Review review) {
+    final on = _newOn;
+    if (on == null) return null;
+    if (on.text case final text?) return text;
+    final NoteOn(:lines, :at) = on;
+    if (at == null || at == _endOf(lines, review)) {
+      // None for a line of History's that a later commit put back, whose file
+      // the review no longer changes.
+      final text = reviewTextOf(review, lines);
+      if (text != null || at == null) return text;
     }
-    final at = _newAt;
-    if (at == null || at == review.endsOf(lines.file).head) {
-      return headLinesOf(review, lines.file, lines.first, lines.last);
-    }
-    final text = ref
-        .watch(historyFileProvider((widget.page, at, lines.file)))
-        .value
-        ?.head;
-    if (text == null || lines.first < 1 || lines.last > text.length) {
-      return null;
-    }
-    return text.sublist(lines.first - 1, lines.last).join('\n');
+    final head = lines.side == CodeSide.head;
+    final page = widget.page;
+    final commit =
+        review.commits
+            .where((commit) => _newLinesAt(commit) != null)
+            .firstOrNull
+            ?.key ??
+        at;
+    // By its path at the commit, whatever a rename moved it from.
+    final path = head
+        ? lines.file
+        : ref
+              .watch(reviewCommitDiffProvider((page, commit, null)))
+              .value
+              ?.files
+              .where((file) => pathAt(file, lines.side) == lines.file)
+              .firstOrNull
+              ?.path;
+    final read = path == null
+        ? null
+        : ref.watch(historyFileProvider((page, commit, path))).value;
+    return read == null
+        ? null
+        : fileTextOf(read.file, lines, head ? read.head : read.base);
   }
 
   /// Sends [words], the new note's, with the [images] they carry, on the
