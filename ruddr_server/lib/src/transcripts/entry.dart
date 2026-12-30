@@ -14,7 +14,7 @@ sealed class TranscriptEntry {
   /// Null for any other.
   ImagedLine? get imaged => null;
 
-  /// Whether it's its agent's lone `·` ([isQuietEnd]), by which it says that it
+  /// Whether it's its agent's lone `·` ([agentWords]), by which it says that it
   /// has nothing more for you (S941), whatever else its line tells.
   bool get saysNothing => false;
 }

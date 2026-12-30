@@ -768,12 +768,34 @@ String _shownAt(DateTime at, Duration offset) {
       '${two(minutes ~/ 60)}:${two(minutes.remainder(60))}';
 }
 
-/// The quiet skill's end of a turn the owner didn't start (quiet.md, The
-/// lone `·`): an agent's message whose whole text, trimmed, is `·`
-/// (U+00B7) alone. It is no chat item, so it draws no line or bubble and
-/// is no row's latest message. A `•`, a `.` or a `·` with other words
-/// stays a message.
-bool isQuietEnd(String text) => text.trim() == '\u00b7';
+/// What [text], an agent's message, says, for every reader of it: without the
+/// quiet skill's mark, a line that holds `·` (U+00B7) alone, first or last in
+/// it, and the empty lines beside that (L751). Null for the mark with no words
+/// beside it, the skill's end of a turn the owner didn't start (quiet.md, The
+/// lone `·`), which is no chat item: it draws no line or bubble and is no
+/// row's latest message.
+///
+/// A `•`, a `.`, a `·` in a line of words or indented, as a list's or a
+/// code's is, and one between two paragraphs stay as written.
+String? agentWords(String text) {
+  if (!text.contains(_quietMark)) return text;
+  if (text.trim() == _quietMark) return null;
+  final lines = text.split('\n');
+  bool isMark(String line) => line.trimRight() == _quietMark;
+  bool isWords(String line) => line.trim().isNotEmpty && !isMark(line);
+  final first = lines.indexWhere(isWords);
+  if (first < 0) return null;
+  final after = lines.lastIndexWhere(isWords) + 1;
+  // Empty lines go with a mark alone.
+  return lines
+      .sublist(
+        lines.take(first).any(isMark) ? first : 0,
+        lines.skip(after).any(isMark) ? after : null,
+      )
+      .join('\n');
+}
+
+const _quietMark = '\u00b7';
 
 /// The entry of a message that went into the agent, [text] as it was sent:
 /// none for the server's typed note, which draws no bubble of yours, since

@@ -607,8 +607,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
         chatItem(id: id, kind: kind, at: at, messageId: messageId, text: text);
     final type = block['type'];
     return switch (type) {
-      'text' => switch ('${block['text'] ?? ''}') {
-        final text when isQuietEnd(text) => const Skipped(saysNothing: true),
+      'text' => switch (agentWords('${block['text'] ?? ''}')) {
+        null => const Skipped(saysNothing: true),
         // Its words in a message its API stopped for a call, a progress
         // note: a line of the run, never its reply, as Codex's commentary
         // (L233; other-agents.md, part 3). Every entry of a message carries

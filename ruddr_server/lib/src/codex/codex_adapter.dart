@@ -323,8 +323,8 @@ final class CodexAdapter implements TranscriptAdapter {
       // Its words between its steps, as Codex labels them, a progress note:
       // a line of the run, never its reply (L220; other-agents.md, part 3).
       // The final answer, and words with no label, are its reply.
-      'AgentMessage' => switch (_texts(item['content'])) {
-        final text when isQuietEnd(text) => const Skipped(saysNothing: true),
+      'AgentMessage' => switch (agentWords(_texts(item['content']))) {
+        null => const Skipped(saysNothing: true),
         final text when item['phase'] == 'commentary' => ItemEntry(
           drawn(ChatItemKind.progressNote, text: text),
         ),

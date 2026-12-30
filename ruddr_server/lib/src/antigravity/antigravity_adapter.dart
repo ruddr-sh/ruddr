@@ -213,8 +213,8 @@ final class AntigravityAdapter implements TranscriptAdapter {
       for (final (:index, :tool, :args) in callsOf(json))
         _call(tool, args, '$id:call:$index', callIdOf(step + 1 + index), at),
     ];
-    final words = switch (stringOf(json['content'])) {
-      final text? when text.trim().isNotEmpty && !isQuietEnd(text) => text,
+    final words = switch (agentWords(stringOf(json['content']) ?? '')) {
+      final text? when text.trim().isNotEmpty => text,
       _ => null,
     };
     final context = _contextOf(json, at);
