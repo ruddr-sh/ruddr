@@ -203,17 +203,27 @@ class _Sub extends StatelessWidget {
 }
 
 /// The aside beside the list (`.yours`): that they stay Claude's and
-/// Codex's, the same sessions, with nothing global changed.
+/// Codex's, the same sessions, with nothing global changed. It names the
+/// agents whose sessions the list holds (A652), one whose program is gone
+/// too; while it holds none, those on the PC.
 class _Theirs extends ConsumerWidget {
   const _Theirs();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    // The agents by their descriptors' names, in the registry's order
-    // (A147): "Claude and Codex".
+    // By their descriptors' names, in the registry's order (A147): "Claude
+    // and Codex".
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
-    final names = agents.namesOf(agents.kinds);
+    final found = {
+      for (final repository
+          in ref.watch(bringInProvider)?.found ?? const <FoundRepository>[])
+        for (final agent in repository.agents) agent.kind,
+    };
+    final whose = found.isEmpty
+        ? {for (final agent in agents.here) agent.kind}
+        : found;
+    final names = agents.namesOf(whose);
     Widget item(GlyphData glyph, String head, String line) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -258,7 +268,7 @@ class _Theirs extends ConsumerWidget {
         spacing: 16,
         children: [
           Text(
-            "Still ${agents.namesOf(agents.kinds, suffix: "'s")}".toUpperCase(),
+            "Still ${agents.namesOf(whose, suffix: "'s")}".toUpperCase(),
             style: TextStyle(
               fontSize: FontSizes.s,
               fontWeight: FontWeight.w600,
@@ -269,8 +279,9 @@ class _Theirs extends ConsumerWidget {
           item(
             Glyphs.session,
             'Plain sessions',
-            'The same sessions, in their folders: $names resume '
-                'them anywhere, as before. Ruddr adds nothing to them.',
+            'The same sessions, in their folders: $names '
+                '${whose.length == 1 ? 'resumes' : 'resume'} them anywhere, '
+                'as before. Ruddr adds nothing to them.',
           ),
           item(
             Glyphs.file,

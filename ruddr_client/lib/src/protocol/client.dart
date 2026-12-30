@@ -413,8 +413,9 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
-  /// lack, in the registry's order, which the app reads once as it starts
-  /// (A147), and `chats.watchList` tells again as they change (S534).
+  /// lack, whether it's on this machine and signed in (A652), in the
+  /// registry's order, which the app reads once as it starts (A147), and
+  /// `chats.watchList` tells again as they change (S534).
   _ida.Future<List<_is5jeps0.AgentDescriptor>> descriptors() =>
       caller.callServerEndpoint<List<_is5jeps0.AgentDescriptor>>(
         'agents',
@@ -7019,7 +7020,8 @@ class EndpointTeam extends _isc.EndpointRef {
   /// [name] or after the role, in the worktree of [worktree] if given, on
   /// [model] and [effort] if given, else its role's (L351). Returns the
   /// CLI's line, its name and its chat ([startedLine]), or that it waits, as
-  /// all is paused ([startWaitsLine]; S696).
+  /// all is paused ([startWaitsLine]; S696), and what it runs on where its
+  /// role's agent isn't here (A652).
   _ida.Future<String> start(
     String token,
     String role,

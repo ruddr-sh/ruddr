@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../backend/reach.dart';
 import '../model/pairing.dart' show AppPairing;
+import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -18,6 +19,7 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'mac_install.dart' show installOfferProvider;
 import 'on_its_way.dart' show WaitFace, secondsLeft, secondsLeftChange;
+import 'page_web.dart' show isLoopback;
 import 'pairing_state.dart' show appPairingProvider;
 import 'time.dart';
 import 'window_frame.dart' show windowFrameProvider;
@@ -67,6 +69,15 @@ final phoneUnreachedProvider = Provider<bool>(
 /// The server the build talks to, as it names it; null where the window
 /// doesn't know it.
 final serverAddressProvider = Provider<Uri?>((ref) => null);
+
+/// Whether the server the app talks to runs on the app's own computer: never
+/// on the phone; on a desktop, unless its build names one on another
+/// computer, as a Mac's that names a PC's on the tailnet (A123).
+final serverHereProvider = Provider<bool>((ref) {
+  if (ref.watch(onPhoneProvider)) return false;
+  final address = ref.watch(serverAddressProvider);
+  return address == null || isLoopback(address.host);
+});
 
 /// Whether [address] is on a tailnet: a `*.ts.net` name, or an address in
 /// Tailscale's 100.64.0.0/10.

@@ -406,7 +406,7 @@ bool get _onPhone => _onAndroid || _onIOS;
 
 /// Whether [host] is loopback's, as Chromium's own rule reads it: a name
 /// ([_isLocalhost]) or an address.
-bool _isLoopback(String host) =>
+bool isLoopback(String host) =>
     _isLocalhost(host) || (InternetAddress.tryParse(host)?.isLoopback ?? false);
 
 /// Whether [host] is `localhost`, or a name under it.
@@ -416,8 +416,7 @@ bool _isLocalhost(String host) =>
 /// Whether [url] is a page of the PC's own on this device, a phone's: one at
 /// its `localhost`, which the phone's views reach through the server's proxy
 /// alone (S375), so that no browser of the phone's can.
-bool onPcAlone(Uri url, {required bool phone}) =>
-    phone && _isLoopback(url.host);
+bool onPcAlone(Uri url, {required bool phone}) => phone && isLoopback(url.host);
 
 /// Where this device opens a web page at [url]: on an iPhone, whose proxy
 /// takes names alone, a loopback address's, 127.0.0.1's or [::1]'s, at
@@ -426,7 +425,7 @@ bool onPcAlone(Uri url, {required bool phone}) =>
 /// opens there from the start, so that its page's address is one, the one
 /// its view tells, and the same link finds it again.
 Uri addressHere(Uri url) =>
-    _onIOS && _isLoopback(url.host) && !_isLocalhost(url.host)
+    _onIOS && isLoopback(url.host) && !_isLocalhost(url.host)
     ? url.replace(host: 'localhost')
     : url;
 
@@ -1646,7 +1645,7 @@ class WebPageWeb implements PageWeb {
   /// phone's own localhost. With no proxy, the phone's own localhost it is.
   /// So does every move an iPhone's page makes by itself ([_WebView.onMove]).
   Future<Uri?> _routed(Uri url) async {
-    if (!_onPhone || !_isLoopback(url.host)) return url;
+    if (!_onPhone || !isLoopback(url.host)) return url;
     if (_onIOS && _isOwnPage(url)) return url;
     await _told.future;
     // Paired again at the same address, the PC tells no new proxy, and

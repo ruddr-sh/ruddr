@@ -515,6 +515,10 @@ final class ChatList {
   /// told to read it ([startsOnMoved]).
   final _startsOn = <AgentKind, StartsOn?>{};
 
+  /// [_hereNow] as the devices were last told it, or as it stood as the list
+  /// started.
+  var _here = '';
+
   /// Each chat whose sends a start types again, as it starts and ends
   /// (S307; [caughtUp]).
   StreamSubscription<int>? _retypes;
@@ -818,6 +822,7 @@ final class ChatList {
     for (final AgentProgram(:kind) in agentPrograms) {
       _startsOn[kind] = agents.models?.startsOnOf(kind);
     }
+    _here = _hereNow;
     _toldOwn = agents.models?.own?.changes.listen(startsOnMoved);
     for (final kind in AgentKind.values) {
       if (titles?.indexOf(kind) case final index?) {
@@ -836,12 +841,7 @@ final class ChatList {
   /// what it starts on: each device's told.
   void _onModels(AgentKind kind) {
     _startsOn[kind] = agents.models?.startsOnOf(kind);
-    _tell(
-      ChatListEvent(
-        kind: ChatListEventKind.agents,
-        agents: descriptorsOf(agents.models?.reads),
-      ),
-    );
+    _tellAgents();
     for (final MapEntry(key: chatId, value: row) in [..._rows.entries]) {
       if (row.agentKind != kind && row.nextAgent?.agentKind != kind) continue;
       _update(
@@ -854,6 +854,30 @@ final class ChatList {
       );
     }
   }
+
+  /// Each device is told the agents as they're described now.
+  void _tellAgents() {
+    _here = _hereNow;
+    _tell(
+      ChatListEvent(
+        kind: ChatListEventKind.agents,
+        agents: descriptorsOf(agents.models?.reads, here: agents.here),
+      ),
+    );
+  }
+
+  /// Which agents this machine has, or which of them are signed in, may have
+  /// changed (A652; AgentsHere), as one was added or its login read: each
+  /// device is told, where it did.
+  void agentsHereMoved() {
+    if (_here != _hereNow) _tellAgents();
+  }
+
+  /// Whether each agent of the registry is here and signed in, in its order.
+  String get _hereNow => [
+    for (final AgentProgram(:kind) in agentPrograms)
+      '${agents.here?.has(kind)} ${agents.here?.signedIn(kind)}',
+  ].join(', ');
 
   /// What [kind]'s agent starts on with nothing named may have changed (S743;
   /// [ModelLists.startsOnOf]), as its settings were written, by a pick it

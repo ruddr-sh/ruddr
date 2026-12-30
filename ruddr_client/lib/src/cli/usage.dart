@@ -202,8 +202,9 @@ const commandHelps = [
       worktree, made if missing. It runs on its role's model and effort,
       or from its first turn on --model, by its name in its agent's list,
       and --effort, as `agent pick` takes them: one its agent doesn't
-      have is refused, and nothing starts. Only a coordinator starts
-      members. While the owner has everything paused, it waits, as its
+      have is refused, and nothing starts. Where its role's agent isn't
+      on this computer, it runs on yours, and the line says so. Only a
+      coordinator starts members. While the owner has everything paused, it waits, as its
       answer says, and starts by itself as they resume all: go on with
       nothing more to do for it.
   $cliName agent start <role> --name <name> --session <id> [--agent <agent>] [--stop]

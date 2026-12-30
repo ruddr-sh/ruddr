@@ -2918,6 +2918,8 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
           skillMark: descriptor.skillMark,
           commandMark: descriptor.commandMark,
           fileMark: descriptor.fileMark,
+          here: descriptor.here ?? true,
+          signedIn: descriptor.signedIn ?? true,
         ),
   ]),
 );

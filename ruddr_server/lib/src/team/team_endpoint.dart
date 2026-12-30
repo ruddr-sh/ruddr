@@ -15,7 +15,8 @@ class TeamEndpoint extends Endpoint {
   /// [name] or after the role, in the worktree of [worktree] if given, on
   /// [model] and [effort] if given, else its role's (L351). Returns the
   /// CLI's line, its name and its chat ([startedLine]), or that it waits, as
-  /// all is paused ([startWaitsLine]; S696).
+  /// all is paused ([startWaitsLine]; S696), and what it runs on where its
+  /// role's agent isn't here (A652).
   Future<String> start(
     Session session,
     String token,
@@ -36,8 +37,12 @@ class TeamEndpoint extends Endpoint {
       effort: effort,
     );
     return RuddrServices.team.agents.heldByAll(started.chatId)
-        ? startWaitsLine(started.name, started.chatId)
-        : startedLine(started.name, started.chatId);
+        ? startWaitsLine(
+            started.name,
+            started.chatId,
+            besides: started.besides,
+          )
+        : startedLine(started.name, started.chatId, besides: started.besides);
   }
 
   /// `ruddr agent start` with `--session`, `--name`, and `--agent` (or

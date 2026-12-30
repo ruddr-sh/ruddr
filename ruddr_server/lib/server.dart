@@ -19,6 +19,7 @@ import 'src/account/machine_id.dart';
 import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
+import 'src/agents/agents_here.dart';
 
 import 'src/agents/taught_skills.dart';
 import 'src/agents/feature_reads.dart';
@@ -1080,6 +1081,10 @@ Future<Serverpod> _start(
   // program's own login in a terminal no view shows, its browser Ruddr's,
   // which keeps the address for the app to open; and which agents found
   // here are signed out, each read as cheaply as it allows.
+  bool isHere(AgentKind kind) => switch (programOf(kind)) {
+    final program? => adds.commandOf(program) != null,
+    null => false,
+  };
   final signIns = RuddrServices.signIns = SignIns(
     gateway: gateway,
     subscriptions: subscriptions,
@@ -1093,14 +1098,19 @@ Future<Serverpod> _start(
     own: LoginFolders('${thisMachine.dataFolder}/sign-ins'),
     opener: '${pod.serverDirectory.path}/hooks/sign-in-page.sh',
     signedIn: accounts.signedIn,
-    isHere: (kind) => switch (programOf(kind)) {
-      final program? => adds.commandOf(program) != null,
-      null => false,
-    },
+    isHere: isHere,
     onMac: thisMachine.os == MachineOs.macOS,
     log: (message) => stderr.writeln('sign-ins: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Sign-ins', signIns.close);
+  // Which agents are here, and signed in, as the machine has them now: what
+  // the app lists to run on, and what a role's agent that isn't here gives way
+  // to (A652).
+  agents.here = AgentsHere(
+    has: isHere,
+    signedOut: () => signIns.signedOut,
+    onMac: thisMachine.os == MachineOs.macOS,
+  );
   // A chat's own terminals (S378): your login shell in hc, its team's,
   // found where your profile puts it, as the chats' launches are (S267);
   // they run on in hc as the server stops.
@@ -1190,8 +1200,6 @@ Future<Serverpod> _start(
     ..adds = adds
     ..signIns = signIns
     ..core = core;
-  adds.onChange = () => unawaited(machine.tellNow());
-  signIns.onChange = () => unawaited(machine.tellNow());
   core.onChange = () => unawaited(machine.tellNow());
   // Once a tool is in: hc's core started, as the server's start would
   // have (S232), or the agent's version and own login read, so its models
@@ -1414,6 +1422,15 @@ Future<Serverpod> _start(
         )
         ..routines = routines
         ..lastWords = lastWords;
+  // Told at once as each changes, in the machine's reading and in the agents
+  // each device lists to run on (A652).
+  void agentsMoved() {
+    unawaited(machine.tellNow());
+    chatList.agentsHereMoved();
+  }
+
+  adds.onChange = agentsMoved;
+  signIns.onChange = agentsMoved;
   // What the rows read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
   // An agent's message to another names its chat as the list does (S684).

@@ -44,9 +44,13 @@ import 'roles_view.dart';
 /// opens, moves and folds away.
 @immutable
 class TeamRow {
-  const TeamRow(this.key, this.agent);
+  const TeamRow(this.key, this.agent, {this.named});
 
   final int key;
+
+  /// The agent its template names for it, whatever you picked since; null
+  /// where it takes its role's.
+  final AgentKind? named;
 
   /// Its name, role and face, the agent it runs on, and the model and
   /// effort the template names or you picked, each null for its role's,
@@ -54,14 +58,35 @@ class TeamRow {
   /// tab showed ([NewTeamNotifier.pickModel]; A350).
   final TeamAgent agent;
 
-  /// The agent it stands on, given the registry, [agents] ([agentOn]; A147's
-  /// ruling): the one the template or its role's file names, or you picked,
-  /// else the registry's default; while the registry is read, none, which
-  /// the row draws as an agent it doesn't describe, and Start waits for.
-  AgentKind kindIn(Agents? agents) =>
-      agentOn(agent.agent, agents) ?? AgentKind.unknown;
+  /// It as it starts among [agents] ([agentOn]; A147's ruling, A652): on the
+  /// agent the template or its role's file names, or you picked, while that's
+  /// on the PC, else on the first that is, on that one's own model and effort
+  /// where another was named; while the registry is read with none named, on
+  /// none, which the row draws as an agent it doesn't describe, and Start
+  /// waits for.
+  TeamRow on(Agents? agents) {
+    final named = agent.agent;
+    final stands = agentOn(named, agents);
+    if (stands == named) return this;
+    return withAgent(
+      named == null
+          ? agent.copyWith(agent: stands)
+          : agent.copyWith(agent: stands, model: null, effort: null),
+    );
+  }
 
-  TeamRow withAgent(TeamAgent agent) => TeamRow(key, agent);
+  /// That the agent its template names, or else its role's file in [roles],
+  /// isn't on the PC ([notHereLine]; A652); null where it's there.
+  String? notHere(WidgetRef ref, Agents agents, List<Role> roles) {
+    final role = _roleIn(roles, agent.role)?.agent;
+    return notHereLine(
+      ref,
+      agents.notHere(named ?? role),
+      whose: named == null || named == role ? 'role' : 'team',
+    );
+  }
+
+  TeamRow withAgent(TeamAgent agent) => TeamRow(key, agent, named: named);
 
   /// This row on the agent its role's file names among [roles], where neither
   /// its template nor you named one.
@@ -71,10 +96,13 @@ class TeamRow {
 
   @override
   bool operator ==(Object other) =>
-      other is TeamRow && other.key == key && other.agent == agent;
+      other is TeamRow &&
+      other.key == key &&
+      other.agent == agent &&
+      other.named == named;
 
   @override
-  int get hashCode => Object.hash(key, agent);
+  int get hashCode => Object.hash(key, agent, named);
 }
 
 /// The team templates New team starts from in a project: the project's
@@ -141,6 +169,7 @@ List<TeamRow> _namedRowsOf(
           name: names[index],
           seed: agent.seed ?? seed(index, agent),
         ),
+        named: agent.agent,
       ),
     );
   }
@@ -434,13 +463,24 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     );
   }
 
-  void _change(int key, TeamAgent Function(TeamAgent agent) change) {
+  /// Makes [change] in the row [key], which keeps what its template names
+  /// ([TeamRow.named]) unless [asNamed] is false, as in another role.
+  void _change(
+    int key,
+    TeamAgent Function(TeamAgent agent) change, {
+    bool asNamed = true,
+  }) {
     final team = state;
     if (team == null) return;
     state = team.copyWith(
       named: [
         for (final row in team.named)
-          row.key == key ? row.withAgent(change(row.agent)) : row,
+          if (row.key != key)
+            row
+          else if (asNamed)
+            row.withAgent(change(row.agent))
+          else
+            TeamRow(key, change(row.agent)),
       ],
     );
   }
@@ -472,6 +512,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
       key,
       (agent) =>
           agent.copyWith(role: name, agent: stays, model: null, effort: null),
+      asNamed: false,
     );
   }
 
@@ -495,7 +536,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   void pickModel(int key, String model, String? effort) {
     final kind = _kindOf(key);
     final lists = kind == null ? null : listsNow(ref, kind);
-    _change(
+    _pick(
       key,
       (agent) => agent.copyWith(
         agent: kind,
@@ -509,7 +550,19 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// [pickModel] does.
   void pickEffort(int key, String effort) {
     final kind = _kindOf(key);
-    _change(key, (agent) => agent.copyWith(agent: kind, effort: effort));
+    _pick(key, (agent) => agent.copyWith(agent: kind, effort: effort));
+  }
+
+  /// [change] on the row [key] as it stands, in its role ([TeamRow.on]), so
+  /// that nothing named for an agent that isn't on the PC goes with a pick for
+  /// the one it stands on.
+  void _pick(int key, TeamAgent Function(TeamAgent agent) change) {
+    final roles = state?.roles ?? const <Role>[];
+    final agents = ref.read(agentsProvider).value;
+    _change(
+      key,
+      (agent) => change(TeamRow(key, agent).inRole(roles).on(agents).agent),
+    );
   }
 
   /// Leaves the member [key] out of this start; its coordinator stays.
@@ -598,17 +651,19 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     return asked.lands;
   }
 
-  /// Starts [team] in [folder], each row on the agent it stands on: the one
-  /// the template or its role's file names, or you picked, else the
-  /// registry's default, read once it has come ([launchAgentOf]; A147); and
-  /// at the effort its card shows ([effortNamedOf]; S716).
+  /// Starts [team] in [folder], each row on the agent it stands on
+  /// ([TeamRow.on]), read once the registry has come ([launchAgentOf]; A147);
+  /// and at the effort its card shows ([effortNamedOf]; S716).
   Future<ChatId> _launch(NewTeam team, String folder) async {
     final kinds = [
       for (final row in team.rows) await launchAgentOf(ref, row.agent.agent),
     ];
+    final agents = ref.read(agentsProvider).value;
     final roles = team.roles ?? const <Role>[];
     final [lead, ...members] = [
-      for (final (at, row) in team.rows.indexed)
+      for (final (at, row) in [
+        for (final row in team.rows) row.on(agents),
+      ].indexed)
         row.agent.copyWith(
           agent: kinds[at],
           effort: effortNamedOf(
@@ -1002,6 +1057,7 @@ class TeamRows extends StatelessWidget {
     required this.roles,
     required this.colors,
     this.inside,
+    this.ofFile = false,
     required this.onRename,
     required this.onRole,
     required this.onKind,
@@ -1027,6 +1083,10 @@ class TeamRows extends StatelessWidget {
   /// What its members are in, as their cards say it on the phone: its
   /// template's name, or its project's; none to say.
   final String? inside;
+
+  /// Whether they're a template's file's, in Roles and teams, as it's
+  /// written, rather than a team's that starts here (A652).
+  final bool ofFile;
 
   final void Function(int key, String name) onRename;
   final void Function(int key, String? role) onRole;
@@ -1087,6 +1147,7 @@ class TeamRows extends StatelessWidget {
                   roles: roles,
                   colors: colors,
                   inside: inside,
+                  ofFile: ofFile,
                   onRename: (name) => onRename(row.key, name),
                   onRole: (role) => onRole(row.key, role),
                   onKind: (kind) => onKind(row.key, kind),
@@ -1222,6 +1283,7 @@ class TeamRowView extends HookConsumerWidget {
     required this.roles,
     required this.colors,
     this.inside,
+    this.ofFile = false,
     required this.onRename,
     required this.onRole,
     required this.onKind,
@@ -1239,6 +1301,9 @@ class TeamRowView extends HookConsumerWidget {
 
   /// What its card says it is in on the phone ([TeamRows.inside]).
   final String? inside;
+
+  /// Whether it's a template's file's, as it's written ([TeamRows.ofFile]).
+  final bool ofFile;
 
   final ValueChanged<String> onRename;
   final ValueChanged<String?> onRole;
@@ -1269,9 +1334,14 @@ class TeamRowView extends HookConsumerWidget {
     final editing = useState(false);
     final field = useTextEditingController();
     final focus = useFocusNode(debugLabel: 'Team member name');
+    final agents = ref.watch(agentsProvider).value;
+    final row = ofFile ? this.row : this.row.on(agents);
     final agent = row.agent;
     final name = agent.name ?? '';
-    final kind = row.kindIn(ref.watch(agentsProvider).value);
+    final kind = agent.agent ?? agents?.first ?? AgentKind.unknown;
+    final notHere = ofFile
+        ? null
+        : row.notHere(ref, agents ?? Agents.none, roles);
     final lists = listsFor(ref, kind);
     final (:model, :effort) = runsOnOf(row, kind, roles, lists);
 
@@ -1329,6 +1399,8 @@ class TeamRowView extends HookConsumerWidget {
           model: model,
           effort: effort,
           onKind: onKind,
+          ofFile: ofFile,
+          notHere: notHere,
           title: CardTitle(
             name: name,
             face: (size, ring) =>
@@ -1492,6 +1564,8 @@ class TeamRowView extends HookConsumerWidget {
                               model: model,
                               effort: effort,
                               onKind: onKind,
+                              ofFile: ofFile,
+                              notHere: notHere,
                               // Its effort too, where the model doesn't take
                               // the one it shows (picker.md, *Effort*).
                               onModel: (picked, taken) => onModel(

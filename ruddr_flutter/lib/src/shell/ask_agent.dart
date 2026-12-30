@@ -182,14 +182,15 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
     final draft = state;
     if (draft == null) return false;
     final kind = await launchAgentOf(ref, draft.kind);
+    final stands = draft.on(ref.read(agentsProvider).value);
     await unanswered.send((
       box,
       ask,
       kind,
-      draft.role,
-      draft.pickedModel,
-      draft.pickedEffort,
-    ), (sendId) => launched(kind, ask, draft, sendId: sendId));
+      stands.role,
+      stands.pickedModel,
+      stands.pickedEffort,
+    ), (sendId) => launched(kind, ask, stands, sendId: sendId));
     return true;
   }
 
@@ -547,7 +548,10 @@ class AskSheet extends HookConsumerWidget {
           // The agent it starts on, folded; ⌃ open, which folds it.
           stands: newOpen.value
               ? ''
-              : ref.watch(agentProvider(draft?.kind ?? AgentKind.claude)).name,
+              : switch (agentOn(draft?.kind, agents)) {
+                  final kind? => ref.watch(agentProvider(kind)).name,
+                  null => '',
+                },
           team: false,
         ),
         inName: TextRange.empty,

@@ -116,10 +116,13 @@ abstract base class AgentProgram {
   /// listing [models], null for a list never read: what it [can] do, and
   /// whether its goal is set there ([setsGoals]; S534); with the accounts whose
   /// chats set one, [goalsOn], for one whose goal goes by each one's models
-  /// (ModelReads.goalsOn).
+  /// (ModelReads.goalsOn). Whether it's [here] and [signedIn] is this
+  /// machine's (AgentsHere; A652).
   AgentDescriptor descriptorFor(
     List<ReadModel>? models, {
     List<String>? goalsOn,
+    bool? here,
+    bool? signedIn,
   }) => AgentDescriptor(
     kind: kind,
     name: name,
@@ -131,6 +134,8 @@ abstract base class AgentProgram {
           each,
     ],
     goalsOn: goalsOn,
+    here: here,
+    signedIn: signedIn,
     compactsWhenIdle: compactsWhenIdle,
     skillMark: shortcuts == null ? null : skillMark,
     commandMark: shortcuts == null ? null : commandMark,

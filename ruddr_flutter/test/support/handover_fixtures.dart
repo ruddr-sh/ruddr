@@ -65,6 +65,8 @@ abstract final class HandoverPage {
         skillMark: agent.skillMark,
         commandMark: agent.commandMark,
         fileMark: agent.fileMark,
+        here: agent.here,
+        signedIn: agent.signedIn,
       ),
   ]);
 

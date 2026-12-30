@@ -67,15 +67,15 @@ Future<void> closeCard(WidgetTester tester) async {
   await tester.pump(motionLimit);
 }
 
-/// What the open card's Agent row reads: its words, then ▾ for a chevron
-/// and 🔒 for a lock.
-String agentRowOf(WidgetTester tester) => [
+/// What the open card's Agent row reads, or [row]'s, of one of the cards that
+/// stand open: its words, then ▾ for a chevron and 🔒 for a lock.
+String agentRowOf(WidgetTester tester, {Finder? row}) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: agentValue, matching: find.byType(Text)),
+    find.descendant(of: row ?? agentValue, matching: find.byType(Text)),
   ))
     ?text.data,
   for (final glyph in tester.widgetList<Glyph>(
-    find.descendant(of: agentValue, matching: find.byType(Glyph)),
+    find.descendant(of: row ?? agentValue, matching: find.byType(Glyph)),
   ))
     if (glyph.data == Glyphs.chevronDown)
       '▾'

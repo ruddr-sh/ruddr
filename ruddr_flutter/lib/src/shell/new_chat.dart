@@ -160,10 +160,32 @@ class NewChat {
   final DateTime at;
 
   /// What its agent runs on, which Runs on changes until you send: the agent
-  /// you chose, else the one its role's file names; null for neither, for
-  /// the registry's default, which it stands on once the registry is read,
-  /// and starts on, waiting for it ([agentOn]; A147's ruling).
+  /// you chose, else the one its role's file names; null for neither. It
+  /// stands and starts on it as [on] has it (A147's ruling).
   final AgentKind? kind;
+
+  /// It as it stands, and starts, among [agents] ([agentOn]; A652): with
+  /// neither chosen nor named, or that one not on the PC, on the first that
+  /// is, and then on that one's own model and effort, never on what you
+  /// picked for the other. While the registry isn't read, as it is.
+  NewChat on(Agents? agents) {
+    final stands = agentOn(kind, agents);
+    if (stands == null || stands == kind) return this;
+    final chosen = kind != null;
+    return copyWith(
+      kind: stands,
+      // Its role's agent, which isn't there, takes it back no more.
+      kindChosen: chosen || kindChosen,
+      pickedModel: chosen ? null : pickedModel,
+      pickedEffort: chosen ? null : pickedEffort,
+    );
+  }
+
+  /// The agent its role's file names, where that's none of [agents] on the
+  /// PC (A652), which its card says ([RunsOnCard.notHere]).
+  AgentDescriptor? roleNotHere(Agents agents) => agents.notHere(
+    roles?.where((file) => file.name == role).firstOrNull?.agent,
+  );
 
   /// The role its agent starts in, a role's name, or null for none, which the
   /// role chip changes until you send: none unless you choose one, on both
@@ -578,12 +600,13 @@ mixin NewChatPicks on Notifier<NewChat?> {
     final draft = state;
     if (draft == null || draft.starting != null) return;
     // The agent it stands on already keeps what you picked for it.
-    final same = agentOn(draft.kind, ref.read(agentsProvider).value) == kind;
+    final stands = draft.on(ref.read(agentsProvider).value);
+    final same = stands.kind == kind;
     state = draft.copyWith(
       kind: kind,
       kindChosen: true,
-      pickedModel: same ? draft.pickedModel : null,
-      pickedEffort: same ? draft.pickedEffort : null,
+      pickedModel: same ? stands.pickedModel : null,
+      pickedEffort: same ? stands.pickedEffort : null,
     );
   }
 
@@ -591,7 +614,7 @@ mixin NewChatPicks on Notifier<NewChat?> {
   /// id its tab showed where the lists tell one ([AgentModels.pickOf];
   /// A350), until you send, at the effort it starts on else.
   void pickModel(String model) {
-    final draft = state;
+    final draft = _standing;
     if (draft == null || draft.starting != null) return;
     state = draft.copyWith(pickedModel: model);
   }
@@ -599,10 +622,15 @@ mixin NewChatPicks on Notifier<NewChat?> {
   /// Starts it at [effort], one of its agent's, until you send, on the
   /// model it starts on else.
   void pickEffort(String effort) {
-    final draft = state;
+    final draft = _standing;
     if (draft == null || draft.starting != null) return;
     state = draft.copyWith(pickedEffort: effort);
   }
+
+  /// The draft on the agent it stands on ([NewChat.on]), which a model or an
+  /// effort picked is for: it stays on that one, whichever is the first on
+  /// the PC next.
+  NewChat? get _standing => state?.on(ref.read(agentsProvider).value);
 }
 
 /// The new chat in the window, or null while there is none.
@@ -975,14 +1003,15 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     // launch names it, or as the list brings it before that, among those
     // that weren't there as you sent it ([_settle]).
     final at = ref.read(clockProvider).now();
-    state = draft.copyWith(
+    final stands = draft.on(ref.read(agentsProvider).value);
+    state = stands.copyWith(
       starting: launch,
       sendId: sendId,
       listed: {...?ref.read(chatsProvider).value?.map((each) => each.id)},
       going: YourMessage(
         id: 'going:${draft.seed}',
         at: at,
-        text: _shownOn(ref, draft.kind, text, chips),
+        text: _shownOn(ref, stands.kind, text, chips),
         sending: Sending(
           behind: false,
           images: images,
@@ -1091,11 +1120,11 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// read ([_rolesRead]), in the role, on the agent and with the picks that
   /// read settles, as one moved out of the project whose role it was starts
   /// in none ([NewChat.withRoles]); one in none starts at once, as nothing
-  /// that read settles changes it. On the agent it stands on, waiting for
-  /// the registry while it's read ([launchAgentOf]): never on an agent the
-  /// server doesn't know. It goes under [sendId], made as you sent it, the
-  /// same when it goes again after a drop, which the server launches once
-  /// (S629; A445).
+  /// that read settles changes it. On the agent it stands on ([NewChat.on]),
+  /// waiting for the registry while it's read ([launchAgentOf]): never on an
+  /// agent the server doesn't know, nor on one that isn't on the PC. It goes
+  /// under [sendId], made as you sent it, the same when it goes again after a
+  /// drop, which the server launches once (S629; A445).
   Future<ChatId> _launch(
     NewChat draft,
     String folder,
@@ -1105,11 +1134,12 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     required String sendId,
   }) async {
     if (draft.role != null) await _rolesRead;
-    final settled = switch (state) {
+    final now = switch (state) {
       final now? when now.key == draft.key => now,
       _ => draft,
     };
-    final kind = await launchAgentOf(ref, settled.kind);
+    final kind = await launchAgentOf(ref, now.kind);
+    final settled = now.on(ref.read(agentsProvider).value);
     return ref
         .read(keptSendsProvider)
         .send(

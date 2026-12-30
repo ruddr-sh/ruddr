@@ -11,7 +11,7 @@ import '../agents/agent_machine.dart'
         Refusal,
         Refused;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
-import '../agents/agent_programs.dart' show agentNames;
+import '../agents/agent_programs.dart' show agentNames, programOf;
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart' show noStatusWords;
 import '../agents/found_agents.dart';
@@ -129,14 +129,17 @@ final class TeamService {
     effort: effort,
   )).name;
 
-  /// Starts a member of the caller's team in [role], on the role's agent
-  /// with [model] and [effort], by their names in its agent's lists, each
-  /// the role's when not given (L351), with [task] as its first message, the
+  /// Starts a member of the caller's team in [role], on the role's agent,
+  /// else, where that one isn't on this machine, on its coordinator's own
+  /// (A652; [AgentsHere]), with [model] and [effort], by their names in its
+  /// agent's lists, each the role's when not given (L351), or its agent's own
+  /// where that isn't the role's, with [task] as its first message, the
   /// caller's mail as [send] types one (S120), in the caller's folder or in
   /// the worktree of [worktree]. Its name is [name],
   /// else the role, numbered when taken (`implementer-2`); a member that
   /// ended under it leaves the team for Archived once this one is in
-  /// ([settleNames]). Returns it, and the member's chat. While Pause all
+  /// ([settleNames]). Returns it, the member's chat, and, for one not on its
+  /// role's agent, what it runs on and why ([besides]). While Pause all
   /// stands it waits for Resume all, as every start an agent asks does
   /// (S696; §21; [AgentService.heldByAll]), its worktree made.
   ///
@@ -147,7 +150,7 @@ final class TeamService {
   /// don't have, as `agent pick`
   /// refuses them ([AgentService.checkRunsOn]), before anything starts, or
   /// a branch [Worktrees.add] refuses; and what a launch throws.
-  Future<({String name, int chatId})> startMember(
+  Future<({String name, int chatId, String? besides})> startMember(
     String token, {
     required String role,
     required String task,
@@ -201,18 +204,20 @@ final class TeamService {
         role,
         project: await _templatesOf(caller.chat),
       );
+      // Its role's agent, else its coordinator's, which runs here, where the
+      // role's isn't: the role's model and effort are its own agent's alone.
+      final here = agents.here;
+      final named = file.role.agent;
+      final onRoles = here == null || here.has(named);
+      final kind = onRoles ? named : caller.chat.agentKind;
       // Its own model and effort, in any case (L702), checked against its
       // agent's lists before its worktree or its launch: an effort alone
       // against the role's model.
-      final on = await agents.asWritten(
-        file.role.agent,
-        model: model,
-        effort: effort,
-      );
+      final on = await agents.asWritten(kind, model: model, effort: effort);
       if (on.model != null || on.effort != null) {
         await agents.checkRunsOn(
-          file.role.agent,
-          model: on.model ?? file.role.model,
+          kind,
+          model: on.model ?? (onRoles ? file.role.model : null),
           effort: on.effort,
         );
       }
@@ -221,7 +226,7 @@ final class TeamService {
           : await worktrees.add(caller.chat.cwd, worktree);
       final member = await agents.launchMember(
         LaunchRequest(
-          kind: file.role.agent,
+          kind: kind,
           cwd: cwd,
           model: on.model,
           effort: on.effort,
@@ -235,7 +240,14 @@ final class TeamService {
         asMail: true,
         by: Asker.agent,
       );
-      return (name: chosen, chatId: member.chatId);
+      return (
+        name: chosen,
+        chatId: member.chatId,
+        besides: onRoles
+            ? null
+            : 'on ${programOf(kind)?.name ?? kind.name}: '
+                  '${here.notHere(named)}',
+      );
     } finally {
       starting.remove(chosen);
       if (starting.isEmpty) {
@@ -1041,7 +1053,9 @@ final class TeamService {
   /// Starts [template]'s team in [cwd] (S101; agents.md, Templates), as
   /// New team does: its coordinator, then each member as its member, all
   /// idle, each in its role, on its role's agent, model and effort unless
-  /// the template gives its own. A member is named as the template names
+  /// the template gives its own, and one whose agent isn't on this machine on
+  /// one that is, on that one's own (A652; [AgentsHere.on]). A member is
+  /// named as the template names
   /// it, else after its role, numbered when taken (`implementer-2`). The
   /// roles are the project's own that holds [cwd] when it has them, else
   /// yours, each read before anything starts. Each chat takes the face its
@@ -1084,6 +1098,19 @@ final class TeamService {
         'or an agent',
       );
     }
+    // What an agent named [kind] starts on here, with the template's model and
+    // effort where that's its own agent.
+    ({AgentKind kind, String? model, String? effort}) onHere(
+      AgentKind kind,
+      TeamTemplateAgent agent,
+    ) => switch (agents.here?.on(kind)) {
+      final other? when other != kind => (
+        kind: other,
+        model: null,
+        effort: null,
+      ),
+      _ => (kind: kind, model: agent.model, effort: agent.effort),
+    };
     // Each member's name, and its role read, before anything starts.
     final taken = <String>{};
     final members =
@@ -1109,26 +1136,28 @@ final class TeamService {
         agent: member,
       ));
     }
+    final leadOn = onHere(leadKind, lead);
     final coordinator = await agents.launch(
       LaunchRequest(
-        kind: leadKind,
+        kind: leadOn.kind,
         cwd: cwd,
         role: lead.role,
-        model: lead.model,
-        effort: lead.effort,
+        model: leadOn.model,
+        effort: leadOn.effort,
         avatarSeed: lead.avatarSeed,
         name: name,
       ),
     );
     for (final (:name, :kind, :agent) in members) {
+      final on = onHere(kind, agent);
       try {
         await agents.launchMember(
           LaunchRequest(
-            kind: kind,
+            kind: on.kind,
             cwd: cwd,
             role: agent.role,
-            model: agent.model,
-            effort: agent.effort,
+            model: on.model,
+            effort: on.effort,
             avatarSeed: agent.avatarSeed,
           ),
           coordinatorChatId: coordinator.chatId,

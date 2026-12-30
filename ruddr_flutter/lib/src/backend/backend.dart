@@ -2732,14 +2732,11 @@ final agentsProvider = FutureProvider<Agents>((ref) {
 
 /// The agent to start on for [chosen] (A147's ruling; [agentOn]), once the
 /// registry has come, whatever was chosen, as every start waits for it:
-/// [chosen], else the registry's default. A registry that describes none
-/// is [Refused].
-Future<AgentKind> launchAgentOf(Ref ref, AgentKind? chosen) async {
-  final first = (await ref.read(agentsProvider.future)).first;
-  if (chosen != null) return chosen;
-  if (first == null) throw const Refused('The server describes no agent.');
-  return first;
-}
+/// [chosen] while it's on the PC, else the first that is (A652). A registry
+/// that describes none is [Refused].
+Future<AgentKind> launchAgentOf(Ref ref, AgentKind? chosen) async =>
+    agentOn(chosen, await ref.read(agentsProvider.future)) ??
+    (throw const Refused('The server describes no agent.'));
 
 /// [kind]'s descriptor as the registry describes it ([agentsProvider]), or
 /// what stands for one it doesn't, as before it is read.

@@ -4,6 +4,7 @@ import '../codex/codex_program.dart';
 import '../generated/protocol.dart';
 import '../grok/grok_program.dart';
 import 'agent_program.dart';
+import 'agents_here.dart';
 import 'model_reads.dart';
 
 export 'agent_program.dart';
@@ -73,12 +74,15 @@ String get agentNames {
 }
 
 /// Each agent's descriptor, in the registry's order, its account's models as
-/// [reads] last had them (`agents.descriptors`; S534).
-List<AgentDescriptor> descriptorsOf(ModelReads? reads) => [
+/// [reads] last had them (`agents.descriptors`; S534), and whether each is
+/// [here] and signed in (A652).
+List<AgentDescriptor> descriptorsOf(ModelReads? reads, {AgentsHere? here}) => [
   for (final program in agentPrograms)
     program.descriptorFor(
       reads?.of(program.kind),
       goalsOn: reads?.goalsOn(program),
+      here: here?.has(program.kind),
+      signedIn: here?.signedIn(program.kind),
     ),
 ];
 

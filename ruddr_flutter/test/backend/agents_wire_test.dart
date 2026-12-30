@@ -33,6 +33,87 @@ const _square =
 
 void main() {
   group(
+    "Given a server that says Claude isn't on its PC, and Codex and Grok are, Codex signed out,",
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        wire.AgentDescriptor described(
+          wire.AgentKind kind,
+          String name, {
+          required bool here,
+          required bool? signedIn,
+        }) => wire.AgentDescriptor(
+          kind: kind,
+          name: name,
+          program: name,
+          mark: _square,
+          can: [],
+          compactsWhenIdle: false,
+          here: here,
+          signedIn: signedIn,
+        );
+        api = FakeApi()
+          ..agentDescriptors = [
+            described(
+              wire.AgentKind.claude,
+              'Claude',
+              here: false,
+              signedIn: null,
+            ),
+            described(
+              wire.AgentKind.codex,
+              'Codex',
+              here: true,
+              signedIn: false,
+            ),
+            described(wire.AgentKind.grok, 'Grok', here: true, signedIn: true),
+          ];
+      });
+
+      test('when the app reads its agents, '
+          'then Codex and Grok are those on the PC (A652).', () async {
+        final agents = await backendOver(api).agents();
+
+        expect(
+          agents.here.map((agent) => agent.name).join(', '),
+          'Codex, Grok',
+        );
+      });
+
+      test(
+        'when the app reads its agents, '
+        'then what nobody chose runs on Grok, the first signed in (A652).',
+        () async {
+          final agents = await backendOver(api).agents();
+
+          expect(agents.first, const AgentKind('grok'));
+        },
+      );
+    },
+  );
+
+  test("Given a server from before A652, which doesn't say what's on its PC, "
+      'when the app reads its agents, '
+      'then each is taken to be there.', () async {
+    final api = FakeApi()
+      ..agentDescriptors = [
+        wire.AgentDescriptor(
+          kind: wire.AgentKind.codex,
+          name: 'Codex',
+          program: 'Codex',
+          mark: _square,
+          can: [],
+          compactsWhenIdle: false,
+        ),
+      ];
+
+    final agents = await backendOver(api).agents();
+
+    expect(agents.here.map((agent) => agent.name).join(', '), 'Codex');
+  });
+
+  group(
     "Given an app that read a server's registry describing Grok with no subscriptions, its machine watched,",
     () {
       late FakeApi api;

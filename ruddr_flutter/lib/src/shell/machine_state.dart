@@ -8,8 +8,8 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
-import '../theme/form_factor.dart' show onPhoneProvider;
 import 'count_label.dart';
+import 'out_of_reach.dart' show serverHereProvider;
 import 'pairing_state.dart' show pairedPcProvider;
 import 'time.dart';
 
@@ -1525,18 +1525,20 @@ String machineName(Machine machine) => switch (machine) {
   _ => 'Machine',
 };
 
-/// What this app calls its machine where Machine's head says This PC: on
-/// the phone, the name the PC was given, as its info tells it, else as the
-/// phone kept it as it paired (phone.md, *On your own Wi-Fi*; A315), the
-/// PC's before it while its reading of the new one comes; on the desktop,
-/// and on a phone with neither, Machine's head's ([machineName]).
+/// What this app calls the machine your agents run on, by where it is
+/// ([serverHereProvider]): Machine's head's ([machineName]), as This PC, on
+/// that machine itself; elsewhere, on the phone or a desktop whose server is
+/// another computer's (A652), the name it was given, as its info tells it,
+/// else as the phone kept it as it paired (phone.md, *On your own Wi-Fi*;
+/// A315), the PC's before it while its reading of the new one comes, and
+/// Machine's head's with neither.
 final machineCalledProvider = Provider<String>((ref) {
   final head = ref.watch(
     machineProvider.select(
       (machine) => machineName(machine.value ?? const Machine()),
     ),
   );
-  if (!ref.watch(onPhoneProvider)) return head;
+  if (ref.watch(serverHereProvider)) return head;
   final given = ref.watch(
     machineProvider.select(
       (machine) => machine.isLoading ? null : machine.value?.name,
