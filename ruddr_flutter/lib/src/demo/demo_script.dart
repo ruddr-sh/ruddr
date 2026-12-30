@@ -2,6 +2,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import 'demo_files.dart';
 import 'demo_terminal.dart' show DemoRun;
 import 'demo_world.dart';
 
@@ -21,6 +22,7 @@ final class DemoCall {
     this.inFolder = false,
     this.runs,
     this.printed,
+    this.writes,
   }) : _by = _By.claude;
 
   /// Codex's command [summary], and what it [printed] in its agent's
@@ -32,10 +34,11 @@ final class DemoCall {
       file = false,
       inFolder = false,
       runs = summary,
+      writes = null,
       _by = _By.command;
 
   /// Codex's patch of the file at [summary].
-  const DemoCall.edit(this.summary)
+  const DemoCall.edit(this.summary, {this.writes})
     : tool = 'Edit',
       kind = ToolKind.edit,
       file = true,
@@ -56,6 +59,10 @@ final class DemoCall {
 
   /// What [runs] printed there; none for what the shell answers itself.
   final String? printed;
+
+  /// What an edit of the file at [summary] puts in the place of what, which
+  /// Files shows from then on; none for a call that changes no file.
+  final ({String was, String now})? writes;
 
   final _By _by;
 
@@ -140,7 +147,10 @@ abstract final class DemoScript {
     DemoWorld.docsPassId: DemoTurn(
       thinking: '',
       calls: [
-        DemoCall.edit('/work/harbor/docs/setup.md'),
+        DemoCall.edit(
+          '/work/harbor/docs/setup.md',
+          writes: (was: 'npm start', now: 'npm run dev'),
+        ),
         DemoCall.command(
           'npm run docs:check',
           printed: 'docs: 4 pages checked, 0 problems',
@@ -158,7 +168,7 @@ abstract final class DemoScript {
         DemoCall.claude(
           'Read',
           ToolKind.read,
-          '/work/tide/CHANGES.md',
+          '/work/tide/CHANGELOG.md',
           file: true,
         ),
       ],
@@ -208,6 +218,138 @@ abstract final class DemoScript {
           'Both layouts are captured again, in light and dark. The cards '
           'read best on a phone.',
     ),
+  };
+
+  /// The turn that answers the first message you send a chat whose decision
+  /// has settled by then, in the place of its own ([sends]), by the decision
+  /// and the option it settled on (A651).
+  static const sendsOnceSettled = <DecisionId, Map<String, DemoTurn>>{
+    DemoWorld.releaseNotesLayoutId: {
+      'A': DemoTurn(
+        thinking:
+            'They picked one list, newest first. The three changes people '
+            'notice go on top.',
+        calls: [
+          DemoCall.claude(
+            'Edit',
+            ToolKind.edit,
+            '/work/tide/CHANGELOG.md',
+            file: true,
+            writes: (was: _changelogTop, now: _changelogAsList),
+          ),
+        ],
+        reply:
+            'The 2.4 notes are in CHANGELOG.md, as the one list you picked, '
+            'with the three changes you would notice on top.',
+      ),
+      'B': DemoTurn(
+        thinking:
+            'They picked the notes grouped by area: maps, sharing and '
+            'accounts.',
+        calls: [
+          DemoCall.claude(
+            'Edit',
+            ToolKind.edit,
+            '/work/tide/CHANGELOG.md',
+            file: true,
+            writes: (was: _changelogTop, now: _changelogByArea),
+          ),
+        ],
+        reply:
+            'The 2.4 notes are in CHANGELOG.md, grouped by area as you '
+            'picked: maps, sharing and accounts.',
+      ),
+    },
+  };
+
+  /// The top of tide's changelog, and with 2.4's notes under it, as each
+  /// option's capture lays them out.
+  static const _changelogTop = '# Changelog\n';
+  static const _changelogAsList =
+      '''
+$_changelogTop
+## 2.4
+
+- **Maps open twice as fast**
+- **Share a route with a link**
+- **Sign in with a passkey**
+- The scale follows your units
+- Labels no longer overlap
+- Zoom keeps your place
+- A long route draws whole
+- Links open on the right day
+- A shared route keeps its name
+- Guests see the legend
+- Your photo loads once
+- Signing out clears the map
+''';
+  static const _changelogByArea =
+      '''
+$_changelogTop
+## 2.4
+
+### Maps
+
+- **Maps open twice as fast**
+- The scale follows your units
+- Labels no longer overlap
+- Zoom keeps your place
+- A long route draws whole
+
+### Sharing
+
+- **Share a route with a link**
+- Links open on the right day
+- A shared route keeps its name
+- Guests see the legend
+
+### Accounts
+
+- **Sign in with a passkey**
+- Your photo loads once
+- Signing out clears the map
+''';
+
+  /// Each chat's answer to your first message in a side thread of it, by its
+  /// chat (A651).
+  static const threads = <ChatId, String>{
+    DemoWorld.mapTilesId:
+        'In this thread, then: the key is made in one place, cacheKey in '
+        'src/tiles/cache.ts, and nothing else rounds the zoom.',
+    DemoWorld.docsPassId:
+        'In this thread, then: usage.md, faq.md and changes.md match the '
+        'code. Only setup.md had something to mend.',
+    DemoWorld.releaseNotesId:
+        'In this thread, then: three of the twelve changes are ones you '
+        'would notice, and the other nine are small fixes.',
+    DemoWorld.onboardingId:
+        'In this thread, then: the team has landed the empty map hint, has '
+        'the sample layers in review, and works on the sign-up hint.',
+    DemoWorld.searchId:
+        'In this thread, then: a word matches wherever it stands in the '
+        'text, and every word you type has to be there.',
+    DemoWorld.pricingTableId:
+        'In this thread, then: the cards stack by plan on a phone, and the '
+        'table scrolls sideways there.',
+  };
+
+  /// The answer to every other message of yours in a side thread.
+  static const threadAgain =
+      'In this demo my answers come from a script, and it has none for this '
+      'one. On your own PC, I would answer you here, in this thread.';
+
+  /// The answer to a question of yours on a chat's State, by its block; the
+  /// one for every message after the script's own for a block with none.
+  static const stateAnswers = <String, String>{
+    'now':
+        'The reviewer is on its loader now, then on its tests. It lands once '
+        'both pass.',
+    'welcome':
+        'One unit has landed, one is in review and the sign-up hint is under '
+        'way. The page they lead to waits for your notes.',
+    'invites':
+        'It comes after the welcome flow: a link that brings someone to a '
+        'map, for them to look or to edit.',
   };
 
   /// The turn each chat at work as the demo opens is at, by its chat:
@@ -297,7 +439,7 @@ abstract final class DemoScript {
             DemoCall.command('ls'),
             DemoCall.command(
               "sed -n '1,80p' README.md",
-              printed: '# A made-up project, for the demo',
+              printed: DemoFiles.readmeLine,
             ),
           ],
           reply: _starts,
@@ -318,10 +460,33 @@ abstract final class DemoScript {
           reply: _starts,
         );
 
+  /// The words of an answer the script has none of its own for.
+  static const scripted =
+      'In this demo my answers come from a script, and it has none for this '
+      'one. On your own PC, I would answer you now.';
+
   static const _starts =
       'I have looked around the project. In this demo my answers come from '
       'a script, so this is as far as I go: on your own PC, I would start on '
       'your task now.';
+
+  /// What each of the demo's roles tells its agent, by the role's name, for
+  /// you to read and change there (A651).
+  static const roles = <String, String>{
+    'coordinator':
+        'You coordinate a team. Split the task into units, give each to a '
+        'member, and have each reviewed before it lands.\n\n'
+        'Keep the state of the work on your chat, and open a decision where '
+        'the choice is not yours.\n',
+    'implementer':
+        'You implement the unit your coordinator gives you, within its '
+        'scope, with a test for what it changes.\n\n'
+        'Hand it in once its tests pass, and say what is left open.\n',
+    'reviewer':
+        'You review each unit as its implementer hands it in: read the '
+        'change, run its tests, and look for what they miss.\n\n'
+        'Pass it, or say what has to change and why.\n',
+  };
 
   /// A chat's turn for each message after the one its script answers, by
   /// its agent.

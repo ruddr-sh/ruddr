@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
+import 'package:ruddr_flutter/src/demo/demo_files.dart';
 import 'package:ruddr_flutter/src/demo/demo_world.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageEntryKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -102,7 +103,8 @@ FakePageWeb welcomeWeb() => FakePageWeb(
 /// Every text the world holds that the app draws or loads, by where it
 /// is: each chat's name, project, folder and line, its Allow?s, its
 /// thread's words, calls and team's lines, its team's state, Search's
-/// review, its files' lines, its commit and its notes, the page's title,
+/// review, its files' lines, its commit and its notes, each project's files,
+/// the page's title,
 /// file and notes, its HTML, and the decisions' questions, options,
 /// entries and captures' names.
 Map<String, String> textsOf(DemoWorld world) => {
@@ -138,6 +140,7 @@ Map<String, String> textsOf(DemoWorld world) => {
     for (final unit in state.units)
       'state ${chat.value}: unit ${unit.name}': unit.title,
   },
+  for (final file in DemoFiles.all) 'file ${file.full}': file.text!,
   'review: branch': world.searchReview.branch,
   for (final file in world.searchReview.files)
     for (final change in file.changes)
@@ -675,7 +678,7 @@ void main() {
   test(
     'Given the demo opened at 09:05 on 22 December 2026, '
     'when its world is made, '
-    "then each chat had its latest that long before: none, 2, 10, 25 and 38 minutes, Pricing table the day before at 09:05, and Onboarding's implementer 1 minute and its reviewer 2.",
+    "then each chat had its latest that long before: none, 2, 10, 25 and 38 minutes, Pricing table the day before at 09:05, Onboarding's implementer 1 minute and its reviewer 2, and Currency signs, archived, the day before at 07:07.",
     () {
       final now = DateTime(2026, 12, 22, 9, 5);
 
@@ -692,6 +695,7 @@ void main() {
           'Pricing table': DateTime(2026, 12, 21, 9, 5),
           'implementer': DateTime(2026, 12, 22, 9, 4),
           'reviewer': DateTime(2026, 12, 22, 9, 3),
+          'Currency signs': DateTime(2026, 12, 21, 7, 7),
         },
       );
     },
@@ -719,6 +723,7 @@ void main() {
           DemoWorld.pricingTableId: 2,
           DemoWorld.implementerId: 0,
           DemoWorld.reviewerId: 0,
+          DemoWorld.currencySignsId: 2,
         },
       );
     },

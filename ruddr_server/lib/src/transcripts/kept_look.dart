@@ -6,7 +6,6 @@ import 'dart:typed_data';
 
 import 'package:ruddr_client/find_words.dart';
 
-import 'find_scan.dart' show Excerpt, excerptOf;
 import 'said_words.dart';
 
 /// What a look through kept words is asked: the words, as you typed them; the

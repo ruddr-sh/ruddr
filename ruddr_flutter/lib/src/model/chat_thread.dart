@@ -119,6 +119,34 @@ class ChatThread {
   /// latest message, or else when it was started.
   DateTime get movedAt => lastAt ?? openedAt;
 
+  /// It once its agent answered in it [at] that time: its latest word is
+  /// that answer, which you haven't read, and which waits on you where you
+  /// wrote in it.
+  ChatThread answeredAt(DateTime at) => ChatThread(
+    id: id,
+    chat: chat,
+    number: number,
+    topic: topic,
+    openedAt: openedAt,
+    fromItem: fromItem,
+    fromAt: fromAt,
+    words: words,
+    byAgent: byAgent,
+    replies: replies + 1,
+    lastAt: at,
+    lastByAgent: true,
+    yoursIn: yoursIn,
+    agentAt: at,
+    readAt: readAt,
+    resolvedAt: resolvedAt,
+    resolvedByAgent: resolvedByAgent,
+    waitsOnYou: yoursIn && resolvedAt == null,
+    unread: true,
+    lines: lines,
+    sendId: sendId,
+    resolveSendId: resolveSendId,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is ChatThread &&

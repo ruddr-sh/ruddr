@@ -6,6 +6,7 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
 import '../model/review.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 
@@ -79,6 +80,7 @@ final class DemoWorld {
   static const pricingTableId = ChatId(6);
   static const implementerId = ChatId(7);
   static const reviewerId = ChatId(8);
+  static const currencySignsId = ChatId(9);
 
   /// atlas's Map tiles, Claude's, its agent asking you now to allow the
   /// tile tests.
@@ -244,7 +246,30 @@ final class DemoWorld {
     seenAt: _yesterday(-5),
   );
 
-  /// Every chat, as page 100's Home lists them.
+  /// tide's Currency signs, Claude's, archived since yesterday: tide's
+  /// Archived holds it, so that its Reopen and its Delete are there to try.
+  late final currencySigns = Chat(
+    id: currencySignsId,
+    name: 'Currency signs',
+    project: tide.name,
+    projectId: tide.id,
+    palette: tide.palette,
+    folder: tide.folder,
+    latest: _currencySignsDone,
+    latestAt: _yesterday(118),
+    turnOverAt: _yesterday(118),
+    seed: 'd9c2',
+    createdAt: _yesterday(140),
+    seenAt: _yesterday(110),
+    pausedAt: _yesterday(110),
+    archivedAt: _yesterday(110),
+  );
+
+  static const _currencySignsDone =
+      'Each price has its own sign now, before the number or after it as the '
+      'currency writes it.';
+
+  /// Every chat, as page 100's Home lists them, then the archived one.
   late final chats = [
     mapTiles,
     docsPass,
@@ -254,6 +279,7 @@ final class DemoWorld {
     pricingTable,
     implementer,
     reviewer,
+    currencySigns,
   ];
 
   // Their threads.
@@ -690,6 +716,49 @@ final class DemoWorld {
         text: 'Two layouts are ready, in light and dark.',
       ),
     ],
+    currencySignsId: [
+      YourMessage(
+        id: 'signs-0a',
+        at: _yesterday(140),
+        text: 'Which currencies do we show prices in?',
+      ),
+      claudeCall(
+        'signs-0b',
+        _yesterday(139),
+        'Grep',
+        ToolKind.search,
+        'currency',
+      ),
+      AgentMessage(
+        id: 'signs-0c',
+        at: _yesterday(138),
+        text: 'Three: dollars, euros and reais, all with a dollar sign.',
+      ),
+      YourMessage(
+        id: 'signs-1',
+        at: _yesterday(131),
+        text: 'Show each price with the sign of its own currency.',
+      ),
+      claudeCall(
+        'signs-2',
+        _yesterday(128),
+        'Grep',
+        ToolKind.search,
+        'formatPrice',
+      ),
+      claudeCall(
+        'signs-3',
+        _yesterday(123),
+        'Bash',
+        ToolKind.run,
+        'Run the pricing tests',
+      ),
+      AgentMessage(
+        id: 'signs-4',
+        at: _yesterday(118),
+        text: _currencySignsDone,
+      ),
+    ],
   };
 
   /// The task Onboarding started its implementer with.
@@ -945,9 +1014,12 @@ li b { display: block; }
 
   static const searchReviewId = PageId(2);
 
-  static const _matchFile = 'src/search/match.ts';
-  static const _wordsFile = 'src/search/words.ts';
-  static const _matchTestFile = 'test/search/match.test.ts';
+  static const matchFile = 'src/search/match.ts';
+  static const wordsFile = 'src/search/words.ts';
+  static const matchTestFile = 'test/search/match.test.ts';
+
+  /// The branch it reads, which harbor's folder is on.
+  static const searchBranch = 'search-every-word';
 
   static const _reviewBase = '5b1e0c7a2d9f4e6b8a3c1d0e9f7a6b5c4d3e2f10';
   static const _reviewHead = 'e7c41a9b3f2d8e5c6a0b9d1f4e3c2a7b8d6f5e01';
@@ -982,7 +1054,7 @@ li b { display: block; }
         id: 'n1',
         note: 'n1',
         words: 'Does an empty search still match everything?',
-        path: '$_matchFile:7',
+        path: '$matchFile:7',
         text: _everyLine,
         address: _reviewHead,
       ),
@@ -1192,18 +1264,18 @@ li b { display: block; }
   /// matcher waiting on you, its agent having answered your note on it.
   late final searchReview = Review(
     page: searchReviewId,
-    branch: 'search-every-word',
+    branch: searchBranch,
     baseBranch: 'main',
     base: _reviewBase,
     head: _reviewHead,
     files: const [
-      ReviewFile(path: _matchFile, changes: [_matchChange]),
+      ReviewFile(path: matchFile, changes: [_matchChange]),
       ReviewFile(
-        path: _wordsFile,
+        path: wordsFile,
         status: ReviewFileStatus.added,
         changes: [_wordsChange],
       ),
-      ReviewFile(path: _matchTestFile, changes: [_matchTestChange]),
+      ReviewFile(path: matchTestFile, changes: [_matchTestChange]),
     ],
     commits: [
       ReviewCommit(
@@ -1211,7 +1283,7 @@ li b { display: block; }
         subject: 'feat: Search matches every word, in any order',
         author: 'Search',
         at: _ago(44),
-        files: const [_matchFile, _wordsFile, _matchTestFile],
+        files: const [matchFile, wordsFile, matchTestFile],
         changes: const ['c1', 'c2', 'c3'],
         parents: const [_reviewBase],
       ),
@@ -1219,9 +1291,9 @@ li b { display: block; }
     state: ReviewState(
       head: _reviewHead,
       files: [
-        ReviewRow(key: _matchFile, group: ReviewGroup.waitingOnYou, changes: 1),
-        ReviewRow(key: _wordsFile, group: ReviewGroup.toReview, changes: 1),
-        ReviewRow(key: _matchTestFile, group: ReviewGroup.toReview, changes: 1),
+        ReviewRow(key: matchFile, group: ReviewGroup.waitingOnYou, changes: 1),
+        ReviewRow(key: wordsFile, group: ReviewGroup.toReview, changes: 1),
+        ReviewRow(key: matchTestFile, group: ReviewGroup.toReview, changes: 1),
       ],
       commits: [
         ReviewRow(key: _reviewHead, group: ReviewGroup.toReview, changes: 3),
@@ -1232,7 +1304,7 @@ li b { display: block; }
   /// Each of the review's files at its head, by the review, its path and
   /// its side, as the code shows them whole.
   static final reviewFiles = <(PageId, String, CodeSide), List<String>>{
-    (searchReviewId, _matchFile, CodeSide.head): [
+    (searchReviewId, matchFile, CodeSide.head): [
       "import { normalize } from './normalize';",
       "import { wordsOf } from './words';",
       '',
@@ -1242,10 +1314,10 @@ li b { display: block; }
       _everyLine,
       '}',
     ],
-    (searchReviewId, _wordsFile, CodeSide.head): [
+    (searchReviewId, wordsFile, CodeSide.head): [
       for (final line in _wordsChange.lines) line.text,
     ],
-    (searchReviewId, _matchTestFile, CodeSide.head): [
+    (searchReviewId, matchTestFile, CodeSide.head): [
       "import { matches } from '../../src/search/match';",
       '',
       "test('finds a phrase', () => {",
@@ -1253,6 +1325,28 @@ li b { display: block; }
       for (final line in _matchTestChange.lines) line.text,
     ],
   };
+
+  /// What a box lists for [kind]'s agent in the demo (shortcuts.md): two
+  /// skills made up for its projects, which `$` opens, and those Claude takes
+  /// as commands, `/`.
+  static ChatShortcuts shortcutsOf(AgentKind kind) => ChatShortcuts(
+    agent: kind,
+    skills: _skills,
+    commands: kind == AgentKind.claude ? _skills : const [],
+  );
+
+  static const _skills = [
+    Shortcut(
+      name: 'release-notes',
+      description: 'Drafts the notes of a release from its changes',
+      source: ShortcutSource.project,
+    ),
+    Shortcut(
+      name: 'check-docs',
+      description: 'Checks each page of the docs against the code',
+      source: ShortcutSource.project,
+    ),
+  ];
 
   // The decisions.
 

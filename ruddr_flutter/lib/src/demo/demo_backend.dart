@@ -5,15 +5,24 @@ import 'package:clock/clock.dart';
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 
 import '../backend/fake_backend.dart';
+import '../model/box_draft.dart' show DraftPlace;
+import '../model/call.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/project.dart' show ProjectId;
+import '../model/review.dart';
 import '../model/role.dart' show TeamTemplate;
 import '../model/shortcuts.dart';
+import '../model/state.dart';
 import '../model/thread.dart';
+import 'demo_files.dart';
+import 'demo_finds.dart';
 import 'demo_script.dart';
 import 'demo_terminal.dart';
+import 'demo_work.dart';
 import 'demo_world.dart';
 
 /// A step of an agent's turn: what it writes, a beat after the step before.
@@ -46,10 +55,18 @@ typedef _Turn = List<_Step> Function();
 /// Allow? you allow goes on to its call and a reply, one you deny brings a
 /// reply saying it won't; an answered decision's agent settles it on your
 /// answer a beat later, and your note on a decision or a page gets its
-/// reply as it reaches the agent. Interrupt ends the turn there, and so
-/// does its agent's going, its chat deleted, archived or paused. Once the
-/// demo [end]s, no step comes.
-class DemoBackend extends FakeBackend with DemoTerminals {
+/// reply as it reaches the agent, as your message in a side thread, on a
+/// file's lines too, and your question on a State do. Interrupt ends the turn
+/// there, and so does its agent's going, its chat deleted, archived or
+/// paused. Once the demo [end]s, no step comes.
+///
+/// What an agent has for you while you're elsewhere in the demo shows as
+/// Ruddr shows it in front, in its toast, and never as a system notification
+/// (A651). Each other call of the backend's is answered from the demo's own
+/// world too, by the server's rule ([DemoFinds], [DemoWork], [DemoFiles]), or
+/// as the fake has it, where that is what Ruddr says of a world like this
+/// one: `test/phone/demo_calls_test.dart` holds each beside which.
+class DemoBackend extends FakeBackend with DemoTerminals, DemoFinds {
   /// The demo on its world as [clock] reads the time now.
   DemoBackend({
     Clock clock = const Clock(),
@@ -60,8 +77,20 @@ class DemoBackend extends FakeBackend with DemoTerminals {
   DemoBackend._(Clock clock, DateTime now, Machine machine, AssetBundle bundle)
     : this._on(DemoWorld.at(now), clock, machine, bundle);
 
-  DemoBackend._on(DemoWorld world, Clock clock, Machine machine, this._bundle)
-    : _clock = clock,
+  DemoBackend._on(
+    DemoWorld world,
+    Clock clock,
+    Machine machine,
+    AssetBundle bundle,
+  ) : this._with(world, DemoWork(world), clock, machine, bundle);
+
+  DemoBackend._with(
+    DemoWorld world,
+    this._work,
+    Clock clock,
+    Machine machine,
+    this._bundle,
+  ) : _clock = clock,
       super(
         chats: DemoTerminals.withTerminals(world.chats),
         threads: world.threads,
@@ -75,13 +104,31 @@ class DemoBackend extends FakeBackend with DemoTerminals {
           DemoWorld.searchReviewId: world.searchReviewView,
         },
         pageFiles: world.pageFiles,
-        reviews: {DemoWorld.searchReviewId: world.searchReview},
-        reviewOpens: {DemoWorld.searchId: world.searchReviewRow},
-        reviewFiles: DemoWorld.reviewFiles,
+        reviews: _work.reviews,
+        reviewOpens: _work.pages,
+        reviewFiles: {...DemoWorld.reviewFiles, ..._work.files},
+        reviewCommitDiffs: _work.commitDiffs,
+        work: _work.rows,
+        worktrees: DemoFiles.worktrees,
+        files: DemoFiles.all,
+        roleFiles: [
+          for (final role in FakeBackend.shippedRoles)
+            role.copyWith(path: _roleFile(role.name)),
+        ],
+        roleBodies: {
+          for (final MapEntry(:key, :value) in DemoScript.roles.entries)
+            _roleFile(key): value,
+        },
         machine: machine,
         clock: clock,
         described: FakeAgents.all,
-      );
+      ) {
+    filesWriters.addAll(DemoFiles.writers);
+  }
+
+  /// Where the role [name]'s file is, on the made-up PC.
+  static String _roleFile(String name) =>
+      '${FakeBackend.ruddrFolder}/roles/$name.md';
 
   /// The time between an agent's steps: about a second (A390, the owner's).
   static const beat = Duration(seconds: 1);
@@ -89,6 +136,8 @@ class DemoBackend extends FakeBackend with DemoTerminals {
   final Clock _clock;
 
   final AssetBundle _bundle;
+
+  final DemoWork _work;
 
   /// Each of the world's captures, once its read from the app's assets
   /// has started, or once another was put in its place.
@@ -130,6 +179,10 @@ class DemoBackend extends FakeBackend with DemoTerminals {
   /// The chats whose agent answered a message of yours already.
   final _answered = <ChatId>{};
 
+  /// The settled decisions whose agent went on with what you picked, by the
+  /// script's own turn for it, as you next wrote to it.
+  final _wentOn = <DecisionId>{};
+
   /// Whether the agent of each chat's session that Start fresh left had
   /// answered a message of yours, which Undo puts back with it (A399).
   final _answeredLeft = <ChatId, bool>{};
@@ -137,6 +190,13 @@ class DemoBackend extends FakeBackend with DemoTerminals {
   /// The lines of your notes and answers their agents took, by their ids,
   /// as `decision:1:n3`: one written again is taken once.
   final _heard = <String>{};
+
+  /// The side threads whose agent answered a message of yours already, by
+  /// their chats: the script's own answer is the first's.
+  final _threaded = <ChatId>{};
+
+  /// How many calls it made, which numbers each.
+  var _calls = 0;
 
   /// The chat whose message of yours [send] writes now, queued, while its
   /// agent waits on your Allow?.
@@ -183,13 +243,11 @@ class DemoBackend extends FakeBackend with DemoTerminals {
           _tookOn(decision, entry);
         case PageLine(:final page, entry: PageEntry(:final note?))
             when _heard.add(item.id) && noted.add((page, note)):
-          replies.add(
-            () => replyInPageNote(
-              page,
-              note,
-              DemoScript.pageReplies[page] ?? DemoScript.noted,
-            ),
-          );
+          replies.add(() {
+            final words = DemoScript.pageReplies[page] ?? DemoScript.noted;
+            replyInPageNote(page, note, words);
+            _says(chat, words);
+          });
         default:
       }
     }
@@ -197,17 +255,198 @@ class DemoBackend extends FakeBackend with DemoTerminals {
     if (taken.any((item) => item is YourMessage && !item.queued)) {
       _take(chat, () => _answerOf(chat));
     } else if (taken.any(
-          (item) => item is YourMessage && item.queued && !item.held,
-        ) &&
-        !_taking.contains(chat) &&
-        (_rowOf(chat)?.atWork ?? false)) {
-      _take(
-        chat,
-        () => [
-          () => _endRunning(chat),
-          ..._stepsOf(chat, DemoScript.ends[chat] ?? _again(chat)),
+      (item) => item is YourMessage && item.queued && !item.held,
+    )) {
+      _endsItsOwn(chat);
+    }
+  }
+
+  /// Lets [chat]'s agent end the turn it was at as the demo opened, if it is
+  /// still at it: what waits for it comes after.
+  void _endsItsOwn(ChatId chat) {
+    if (_taking.contains(chat) || !(_rowOf(chat)?.atWork ?? false)) return;
+    _take(
+      chat,
+      () => [
+        () => _endRunning(chat),
+        ..._stepsOf(chat, DemoScript.ends[chat] ?? _again(chat)),
+      ],
+    );
+  }
+
+  /// As the fake writes it, and each message of yours that comes into
+  /// [thread], a note on a file's lines too, gets its agent's answer there,
+  /// once the turn its chat is at ends (A651).
+  @override
+  void writeToThread(
+    ChatThreadId thread,
+    List<ThreadItem> items, {
+    List<String> gone = const [],
+  }) {
+    super.writeToThread(thread, items, gone: gone);
+    if (_ended) return;
+    final row = _threadRowOf(thread);
+    if (row == null) return;
+    for (final item in items) {
+      if (item is! YourMessage || item.queued) continue;
+      if (!_heard.add('${thread.value}:${item.id}')) continue;
+      _endsItsOwn(row.chat);
+      _take(row.chat, () => [() => _answerIn(thread)]);
+    }
+  }
+
+  ChatThread? _threadRowOf(ChatThreadId thread) => [
+    for (final chat in chats) ...threadsOf(chat.id),
+  ].where((each) => each.id == thread).firstOrNull;
+
+  /// Its chat's agent answers in [thread]: the first thread of the chat with
+  /// the script's own words, each other message with those that say so.
+  void _answerIn(ChatThreadId thread) {
+    final row = _threadRowOf(thread);
+    if (row == null) return;
+    final now = _clock.now();
+    final words =
+        (_threaded.add(row.chat) ? DemoScript.threads[row.chat] : null) ??
+        DemoScript.threadAgain;
+    super.writeToThread(thread, [
+      AgentMessage(id: 'demo:${_made++}', at: now, text: words),
+    ]);
+    final told = row.answeredAt(now);
+    tellThread(told);
+    _changeChat(
+      row.chat,
+      (each) => each.copyWith(newsAt: now, newsThread: told),
+    );
+    _says(row.chat, words, thread: thread);
+  }
+
+  /// Reads [thread] as the fake does, its chat's row naming its news no more
+  /// once you've read it all.
+  @override
+  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo}) async {
+    final read = await super.readThread(thread, upTo: upTo);
+    if (!read.unread && _rowOf(read.chat)?.newsThread?.id == thread) {
+      _changeChat(read.chat, (each) => each.copyWith(newsThread: null));
+    }
+    return read;
+  }
+
+  /// Takes your question on [chat]'s State as the fake does; its agent
+  /// answers it under it a beat later (A651).
+  @override
+  Future<StateEntry> askState(
+    ChatId chat,
+    String block,
+    String text, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? sendId,
+    DraftPlace? box,
+  }) async {
+    final asked = await super.askState(
+      chat,
+      block,
+      text,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+      box: box,
+    );
+    if (_ended || !_heard.add('state:${chat.value}:$block:${asked.id}')) {
+      return asked;
+    }
+    _endsItsOwn(chat);
+    _take(chat, () => [() => _answerOnState(chat, block, asked.id)]);
+    return asked;
+  }
+
+  /// [chat]'s agent answers question [question] on its State's [block]: the
+  /// block's first with the script's own words.
+  void _answerOnState(ChatId chat, String block, String question) {
+    final state = stateOf(chat);
+    final asked = state.blockOf(block);
+    if (asked == null) return;
+    final first = asked.thread.every(
+      (entry) => entry.kind != StateEntryKind.answer,
+    );
+    final words =
+        (first ? DemoScript.stateAnswers[block] : null) ?? DemoScript.scripted;
+    final answer = StateEntry(
+      id: 'q${asked.thread.length + 1}',
+      kind: StateEntryKind.answer,
+      question: question,
+      text: words,
+      at: _clock.now(),
+    );
+    tellState(
+      chat,
+      state.copyWith(
+        blocks: [
+          for (final each in state.blocks)
+            each.id == block
+                ? each.copyWith(thread: [...each.thread, answer])
+                : each,
         ],
-      );
+      ),
+    );
+    _says(chat, words);
+  }
+
+  /// What a box in [chat] lists for its agent, the one it moves to once it
+  /// does ([DemoWorld.shortcutsOf]).
+  @override
+  Stream<ChatShortcuts> watchShortcuts(ChatId chat) => watchChats()
+      .map((rows) => rows.where((each) => each.id == chat).firstOrNull?.kind)
+      .where((kind) => kind != null)
+      .distinct()
+      .map((kind) => DemoWorld.shortcutsOf(kind!));
+
+  @override
+  Stream<ChatShortcuts> watchShortcutsFor(
+    AgentKind kind,
+    String folder, {
+    String? role,
+    ProjectId? project,
+  }) => Stream.multi((listener) => listener.add(DemoWorld.shortcutsOf(kind)));
+
+  /// Takes the role you give [chat] as the fake does; its agent starts in it
+  /// at its next rest, at once where it rests already (A651).
+  @override
+  Future<void> setRole(ChatId chat, String? role) async {
+    await super.setRole(chat, role);
+    if (!(_rowOf(chat)?.atWork ?? false)) relaunchInRole(chat);
+  }
+
+  /// Tells [review] as the fake does, and its chat's row in Code's Work as it
+  /// stands then (A651).
+  @override
+  void tellReview(Review review) {
+    super.tellReview(review);
+    _tellWorkOf(review.page);
+  }
+
+  /// Tells page [id]'s [view] as the fake does, and a review's row in Code's
+  /// Work, which waits on you while an answer there is one you haven't read.
+  @override
+  void tellPage(PageId id, AgentPageView view) {
+    super.tellPage(id, view);
+    _work.unread[id] = view.unread.isNotEmpty;
+    _tellWorkOf(id);
+  }
+
+  /// Opens it as the fake does, and its row in Code's Work names its page from
+  /// then on.
+  @override
+  Future<PageId> openReview(ChatId chat) async {
+    final page = await super.openReview(chat);
+    if (_work.opens(page)) _tellWorkOf(page);
+    return page;
+  }
+
+  void _tellWorkOf(PageId page) {
+    if (reviewOf(page) case final review?) {
+      final (:project, :rows) = _work.movedBy(review);
+      tellWork(project, rows);
     }
   }
 
@@ -398,10 +637,12 @@ class DemoBackend extends FakeBackend with DemoTerminals {
       () => entry.kind == DecisionEntryKind.answer
           ? _settleOf(decision, entry.options)
           : [
-              () => replyToDecision(
-                id,
-                DemoScript.decisionReplies[id] ?? DemoScript.noted,
-              ),
+              () {
+                final words =
+                    DemoScript.decisionReplies[id] ?? DemoScript.noted;
+                replyToDecision(id, words);
+                _says(decision.chat, words, decision: decision);
+              },
             ],
     );
   }
@@ -452,12 +693,21 @@ class DemoBackend extends FakeBackend with DemoTerminals {
     });
   }
 
-  /// [chat]'s chat at rest: idle, its turn over, running nothing.
-  void _rest(ChatId chat) => _changeChat(
-    chat,
-    (each) =>
-        each.copyWith(state: AgentState.idle, running: false, turnSince: null),
-  );
+  /// [chat]'s chat at rest: idle, its turn over, running nothing, on the
+  /// model and in the role you gave it meanwhile.
+  void _rest(ChatId chat) {
+    _changeChat(
+      chat,
+      (each) => each.copyWith(
+        state: AgentState.idle,
+        running: false,
+        turnSince: null,
+      ),
+    );
+    // What you picked for it while it worked holds from its rest (A651).
+    applyPick(chat);
+    if (_rowOf(chat)?.takesRole != null) relaunchInRole(chat);
+  }
 
   /// Gives [chat]'s agent what waits for it once a turn ended: the turn
   /// behind it, else what you queued, which goes in as its next.
@@ -477,20 +727,75 @@ class DemoBackend extends FakeBackend with DemoTerminals {
         if (item case ToolCall(running: true)) item.ended,
     ];
     if (running.isNotEmpty) super.write(chat, running);
+    agentRested(chat);
   }
 
-  /// [chat]'s agent's turn for a message of yours: its script's own for the
-  /// first, a started chat's for its task, else the one for every message
-  /// after.
+  /// [chat]'s agent has [words] for you, in its chat, in [thread] of it, or
+  /// on [decision]: it calls you as Ruddr does in front, with its toast,
+  /// which the app shows none of for the chat you read (A651). Not a member's,
+  /// which answers its coordinator, nor with the app behind: the demo shows no
+  /// system notification.
+  void _says(
+    ChatId chat,
+    String words, {
+    ChatThreadId? thread,
+    Decision? decision,
+  }) {
+    final row = _rowOf(chat);
+    if (row == null || row.coordinator != null) return;
+    if (!(places.lastOrNull?.front ?? false)) return;
+    final id = ++_calls;
+    call(
+      Call(
+        id: id,
+        item: CallItem(
+          decision == null ? CallType.finished : CallType.reply,
+          chat,
+          decision: decision?.id,
+          thread: thread,
+          call: id,
+        ),
+        at: _clock.now(),
+        showAs: CallShow.toast,
+        chatName: row.name,
+        avatarSeed: row.avatarSeed,
+        project: row.project,
+        decisionKind: decision?.kind,
+        title: words.split('\n').first,
+      ),
+    );
+  }
+
+  /// [chat]'s agent's turn for a message of yours: what it goes on with once
+  /// a decision settled, whether or not you wrote to it before; else its
+  /// script's own for the first, a started chat's for its task, and the one
+  /// for every message after.
   List<_Step> _answerOf(ChatId chat) {
     final kind = _chatOf(chat).kind;
-    if (_answered.add(chat)) {
+    final first = _answered.add(chat);
+    if (_goesOn(chat) case final settled?) return _stepsOf(chat, settled);
+    if (first) {
       if (DemoScript.sends[chat] case final own?) return _stepsOf(chat, own);
       if (_tasks.containsKey(chat)) {
         return _stepsOf(chat, DemoScript.starts(kind), names: true);
       }
     }
     return _stepsOf(chat, DemoScript.again(kind));
+  }
+
+  /// [chat]'s own turn for your first message after a decision of its settled,
+  /// on the option it settled on, once for each; none before, and for a chat
+  /// whose script has none (A651).
+  DemoTurn? _goesOn(ChatId chat) {
+    for (final decision in decisions) {
+      if (decision.chat != chat || decision.state != DecisionState.settled) {
+        continue;
+      }
+      final on = decision.chosen?.firstOrNull?.id;
+      final turn = DemoScript.sendsOnceSettled[decision.id]?[on];
+      if (turn != null && _wentOn.add(decision.id)) return turn;
+    }
+    return null;
   }
 
   /// The turn for every message after the one its script answers.
@@ -616,8 +921,9 @@ class DemoBackend extends FakeBackend with DemoTerminals {
     };
     void called(int index) {
       super.write(chat, [made(index)]);
-      // What it ran shows in its agent's terminal as it ends (A399).
+      // What it ran printed shows in its agent's terminal as it ends (A399).
       if (calls[index].call.ran case final ran?) agentRan(chat, ran);
+      _wrote(calls[index].call);
       if (codex && index == 0) once?.call();
     }
 
@@ -632,6 +938,9 @@ class DemoBackend extends FakeBackend with DemoTerminals {
               if (index == 0) ?thinking(),
               made(index, running: true),
             ]);
+            if (calls[index].call.ran case final ran?) {
+              agentRuns(chat, ran.command);
+            }
             if (index == 0) once?.call();
           },
           () => called(index),
@@ -650,8 +959,30 @@ class DemoBackend extends FakeBackend with DemoTerminals {
         if ((names ? _tasks[chat] : null) case final task?) {
           if (_nameOf(task) case final title?) titleByAgent(chat, title);
         }
+        _says(chat, turn.reply);
       },
     ];
+  }
+
+  /// [call] changed its file, if it is an edit that does: Files shows it so
+  /// from now on, and git's status says it (A651).
+  void _wrote(DemoCall call) {
+    final writes = call.writes;
+    if (writes == null) return;
+    for (final project in DemoWorld.projects) {
+      if (!call.summary.startsWith('${project.folder}/')) continue;
+      final path = call.summary.substring(project.folder.length + 1);
+      final text = fileAt(project.folder, path)?.text;
+      if (text == null || !text.contains(writes.was)) return;
+      tellFile(
+        DemoFiles.fileOf(
+          project.folder,
+          path,
+          text.replaceFirst(writes.was, writes.now),
+        ),
+      );
+      changedFile(project.folder, path);
+    }
   }
 
   /// Changes [chat]'s row as [change] makes it, as the server tells it.

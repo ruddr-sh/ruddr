@@ -1161,6 +1161,11 @@ class FakeBackend implements Backend {
         item,
   ];
 
+  /// All [chat]'s thread holds as the server has it now, the oldest first,
+  /// your queued messages among them.
+  List<ThreadItem> itemsOf(ChatId chat) =>
+      List.unmodifiable(_threads[chat] ?? const <ThreadItem>[]);
+
   /// [chat]'s turn as the server keeps it (S151, S154): its newest page,
   /// back to where its turn began, as the server reads back until a
   /// page's lead is told, then the messages queued now.
@@ -6728,14 +6733,15 @@ class FakeBackend implements Backend {
       ? '$home${typed.substring(1)}'
       : typed;
 
-  /// The folders there are: [folders], the projects', the chats', New
-  /// project's, and every folder each of them is in.
+  /// The folders there are: [folders], the projects', the chats', those of
+  /// projects deleted, New project's, and every folder each of them is in.
   Set<String> get _foldersThere {
     final there = <String>{};
     for (final folder in [
       ...folders,
       for (final project in _projects) project.folder,
       for (final chat in _chats) ?chat.folder,
+      ..._foldersLeft,
       for (final folder in _newProjectFolders) folder.folder,
     ]) {
       var path = _underHome(folder);
@@ -6811,17 +6817,55 @@ class FakeBackend implements Backend {
       }
       foldersMade.add(path);
     }
-    final made = Project(
-      id: ProjectId(
-        _projects.fold(0, (last, p) => math.max(last, p.id.value)) + 1,
-      ),
+    return _newProject(
+      path,
       name: name.trim().isEmpty ? projectOf(path) : name.trim(),
-      folder: path,
       palette: ProjectPalette.of(colour),
     );
+  });
+
+  /// A new project at [folder], at the end of the list, by an id none had, a
+  /// deleted one's neither. In a folder a deleted one left, it has that
+  /// folder's files, and none of its chats.
+  Project _newProject(
+    String folder, {
+    required String name,
+    required ProjectPalette palette,
+  }) {
+    final made = Project(
+      id: ProjectId(
+        _projects.fold(
+              _lastDeleted,
+              (last, each) => math.max(last, each.id.value),
+            ) +
+            1,
+      ),
+      name: name,
+      folder: folder,
+      palette: palette,
+    );
+    if (_worktreesLeft.remove(_underHome(folder)) case final left?) {
+      _worktrees[made.id] = [
+        for (final each in left)
+          FilesWorktree(
+            path: each.path,
+            name: each.name,
+            branch: each.branch,
+            main: each.main,
+            kind: each.kind,
+            within: each.within,
+          ),
+      ];
+    }
     projects = [..._projects, made];
     return made;
-  });
+  }
+
+  /// The last id a project deleted had; and what stays on the machine of each
+  /// one deleted: its folder and its chats', and its worktrees, by its folder.
+  var _lastDeleted = 0;
+  final _foldersLeft = <String>{};
+  final _worktreesLeft = <String, List<FilesWorktree>>{};
 
   /// As the server keeps it: the project in [colour]'s shades, and every
   /// chat of it, on every device.
@@ -7023,19 +7067,43 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// As the server deletes it (S837): with its chats, its decisions, its pages
+  /// and its notes, as its question counts them ([projectDeletion]). Its folder
+  /// stays as it is, with its files, for a new project to be made there.
   @override
   Future<void> deleteProject(ProjectId project) async {
     projectDeletes.add(project);
     await _takesProjectAct();
+    final deleting = _projects.where((each) => each.id == project).firstOrNull;
+    if (deleting == null) return;
     final gone = {
       for (final chat in _chats)
         if (chat.projectId == project) chat.id,
     };
+    _lastDeleted = math.max(_lastDeleted, project.value);
+    _foldersLeft.addAll([
+      deleting.folder,
+      for (final chat in _chats)
+        if (gone.contains(chat.id)) ?chat.folder,
+    ]);
+    if (_worktrees.remove(project) case final left?) {
+      _worktreesLeft[_underHome(deleting.folder)] = left;
+    }
+    filesWriters.updateAll((_, chat) => gone.contains(chat) ? null : chat);
     chats = [
       for (final chat in _chats)
         if (!gone.contains(chat.id)) chat,
     ];
     _endTerminalsOf(gone);
+    decisions = [
+      for (final each in _decisions)
+        if (each.project != project) each,
+    ];
+    agentPages = [
+      for (final each in _pages)
+        if (each.project != project) each,
+    ];
+    _notes.remove(project);
     projects = [
       for (final each in _projects)
         if (each.id != project) each,
@@ -7123,16 +7191,11 @@ class FakeBackend implements Backend {
         palette: chat.palette,
       );
     }
-    final made = Project(
-      id: ProjectId(
-        _projects.fold(0, (last, p) => math.max(last, p.id.value)) + 1,
-      ),
+    return _newProject(
+      folder,
       name: projectOf(folder),
-      folder: folder,
       palette: ProjectPalette.teal,
     );
-    projects = [..._projects, made];
-    return made;
   }
 
   /// Each project's notes, in the order they were made.
@@ -7788,6 +7851,10 @@ class FakeBackend implements Backend {
   /// null, gives from now on.
   void setFind(String text, ProjectId? project, List<DecisionMatch> found) =>
       _finds[(text, project)] = found;
+
+  /// Decision [id] as the server holds it now, its latest version with its
+  /// thread; none where it was given none.
+  DecisionView? decisionViewOf(DecisionId id) => _views[id];
 
   /// Tells each watch of decision [id] its [view], as the server tells a new
   /// entry of its thread or a change to its captures.
@@ -13063,6 +13130,10 @@ class FakeBackend implements Backend {
   /// What your notes on a file's lines wait for before the server takes
   /// them, when set, as over a slow connection.
   Future<void>? filesNotedAfter;
+
+  /// The file at [path] of [worktree] as it stands now; none for no such
+  /// file.
+  FilesFile? fileAt(String worktree, String path) => _files[(worktree, path)];
 
   /// The file at [path] of [worktree], with its text, or bytes alone for
   /// a binary one, and its [tokens]: its tree's watchers hear it.
