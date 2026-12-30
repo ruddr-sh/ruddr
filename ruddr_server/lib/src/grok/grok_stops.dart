@@ -11,7 +11,10 @@ import '../transcripts/turn_failures.dart';
 /// `auth`, which its transcript's `stop` line reads (S318).
 ///
 /// - **A lost connection:** "Connection failed: Check your network and
-///   try again.", after ten tries over minutes.
+///   try again.", after ten tries over minutes; and a connection that went
+///   silent, as a computer's that slept: "Connection stalled", "No response
+///   from the model" and "Request timed out" (S866, read in its binary's
+///   titles, never met).
 /// - **Capacity:** "Server error (500): Something went wrong on our side.
 ///   Wait a minute and send again.", or "Service unavailable (503)"; and a
 ///   rate limit, whose error is its provider's own words, after its tries'
@@ -30,7 +33,12 @@ import '../transcripts/turn_failures.dart';
 InterruptionCause? grokCauseOf(String? words) => switch (words) {
   null => null,
   _ when grokModelNotInPlan(words) != null => InterruptionCause.notInPlan,
-  _ when words.startsWith('Connection failed') => InterruptionCause.connection,
+  _
+      when words.startsWith('Connection failed') ||
+          words.startsWith('Connection stalled') ||
+          words.startsWith('No response from the model') ||
+          words.startsWith('Request timed out') =>
+    InterruptionCause.connection,
   _
       when words.startsWith('Server error (') ||
           words.startsWith('Service unavailable') ||

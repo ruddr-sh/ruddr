@@ -129,6 +129,7 @@ import 'src/routines/routine_calls.dart';
 import 'src/routines/routines.dart';
 import 'src/rows/rule_rows.dart';
 import 'src/services.dart';
+import 'src/sleeps.dart';
 import 'src/star/star_asks.dart';
 import 'src/state/state_service.dart';
 import 'src/team/fresh_lines.dart';
@@ -365,6 +366,8 @@ Future<Serverpod> _start(
   );
   // How long the event loop is held, beside them, each time it is (S629).
   final loop = LoopWatch(onStall: callTimes.recordStall)..start();
+  // The computer's sleeps, which the times to come go by (S866).
+  Sleeps.here.watch(log: (message) => stderr.writeln('clock: $message'));
   // Each write's turn on the database's one writer, whichever session asks.
   final writer = WriterTurns(loop: loop);
   // What the server writes for itself stands behind them all (S811).
@@ -1141,6 +1144,7 @@ Future<Serverpod> _start(
   // The calls' times that wait are written as the server stops (S155).
   pod.experimental.shutdownTasks.addTask('Call times', () {
     loop.stop();
+    Sleeps.here.close();
     return callTimes.close();
   });
   // Each subscription no chat runs on, read with no message (S223): a
@@ -1813,6 +1817,9 @@ Future<Serverpod> _start(
     // agent's, Main's alone for one that takes none (S640), its reset as
     // its agent named it, else as its windows read it.
     rooms: machine,
+    // The time the machine was off isn't time a lost connection was tried
+    // (S866).
+    restart: lateStart,
     log: (message) => stderr.writeln('resume: $message'),
   );
   // The account of an agent a usage limit holds is read on the machine's

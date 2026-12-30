@@ -13,8 +13,16 @@ fields:
   since: DateTime?
   ### When the latest was read.
   lastAt: DateTime?
+  ### How long of the time since [since] the computer slept or was off, in
+  ### milliseconds (S866): time asleep isn't time spent trying, so the 6
+  ### hours, and how long it was tried, leave it out. Null for none.
+  asleepMs: int?
   ### How many resumes Ruddr typed in since [since]; 0 before the first.
   attempt: int?
+  ### How many of those the waits between tries leave out, as they begin
+  ### again each time the computer wakes (S866): those that went in before,
+  ### and the one it's tried with as it wakes. Null while it never slept.
+  triedBeforeSleep: int?, scope=serverOnly
   ### When Ruddr tries next, "Continue where you stopped."; null while it
   ### waits for your login, or for you.
   nextTryAt: DateTime?

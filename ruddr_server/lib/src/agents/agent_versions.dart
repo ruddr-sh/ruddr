@@ -5,6 +5,7 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../starts/starts.dart';
 import 'agent_machine.dart' show olderVersion;
 import 'agent_programs.dart';
@@ -48,7 +49,7 @@ final class AgentVersions {
   }) : shell = shell ?? LoginShell.bash.exec,
        group = group ?? groupOn(macOS: Platform.isMacOS),
        _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   /// What starts a program as the leader of a process group of its own,

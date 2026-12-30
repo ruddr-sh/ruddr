@@ -46,6 +46,21 @@ final _errno = _system
       Platform.isMacOS ? '__error' : '__errno_location',
     );
 
+// macOS's alone; a `clockid_t` is an enum, 32 bits.
+final _clockNanoseconds = _system
+    .lookupFunction<Uint64 Function(Int32), int Function(int)>(
+      'clock_gettime_nsec_np',
+    );
+
+/// How long this Mac has been awake since it booted, by the clock of its own
+/// that stands still while it sleeps, `CLOCK_UPTIME_RAW` (clock_gettime(3)):
+/// Dart's own, a [Stopwatch]'s and its timers', runs on there.
+Duration macAwake() =>
+    Duration(microseconds: _clockNanoseconds(_clockUptimeRaw) ~/ 1000);
+
+/// `CLOCK_UPTIME_RAW`, in macOS's `<time.h>`.
+const _clockUptimeRaw = 8;
+
 /// [text] as C's, its UTF-8 bytes then a 0, in memory of its own, which
 /// [freeC] gives back.
 Pointer<Uint8> cString(String text) {

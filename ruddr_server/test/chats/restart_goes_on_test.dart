@@ -74,7 +74,7 @@ bool _storesLossUnread(Chat row) => switch (row.agentRecord) {
 /// paused, and so does one whose turn ended while the server was down.
 /// One that rested with its own commands running, which the restart ended,
 /// goes on as one it stopped in its turn does, Claude's, Codex's and Grok's
-/// (S453), told what the restart ended and to run again what was in flight
+/// (S453), told what the restart ended and to look at what that had done
 /// (S452); one whose commands had ended, or a paused team's member, stays
 /// paused. What went on is what a read of each one's transcript since
 /// tells, every one a restart lost read before any goes on; one whose read
@@ -1754,8 +1754,9 @@ void main() {
             'and its new terminal reports in at rest at 14:35:01, its transcript taking Ruddr\'s line a second later,',
             () {
               const line =
-                  'WSL restarted at 14:35, ending the command you had running, '
-                  '`sleep 300`: run again what was in flight, and go on from there.';
+                  'WSL restarted at 14:35, ending the command you had '
+                  'running, `sleep 300`: look at what it had done before you '
+                  'run it again, and go on from there.';
               final reportsAt = backAt.add(const Duration(seconds: 1));
               final takenAt = backAt.add(const Duration(seconds: 2));
               late ResumeWorld world;
@@ -1803,7 +1804,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 14:35, ending the command you had running, `sleep 300`: run again what was in flight, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 14:35, ending the command you had running, `sleep 300`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },
@@ -1857,8 +1858,9 @@ void main() {
             'and its new terminal reports in at rest at 14:35:01, its transcript taking Ruddr\'s line a second later, and the clock then comes to 14:40,',
             () {
               const line =
-                  'WSL restarted at 14:35, ending your turn and the command you had running, '
-                  '`sleep 300`: run again what was in flight, then continue where you stopped.';
+                  'WSL restarted at 14:35, ending your turn and the command '
+                  'you had running, `sleep 300`: look at what it had done '
+                  'before you run it again, then continue where you stopped.';
               final reportsAt = backAt.add(const Duration(seconds: 1));
               final takenAt = backAt.add(const Duration(seconds: 2));
               late ResumeWorld world;
@@ -1919,7 +1921,7 @@ void main() {
               );
 
               test(
-                'then Ruddr\'s one line typed is "WSL restarted at 14:35, ending your turn and the command you had running, `sleep 300`: run again what was in flight, then continue where you stopped.".',
+                'then Ruddr\'s one line typed is "WSL restarted at 14:35, ending your turn and the command you had running, `sleep 300`: look at what it had done before you run it again, then continue where you stopped.".',
                 () {
                   expect(notes, [resumeNoteOf(line)]);
                 },
@@ -1963,8 +1965,9 @@ void main() {
             'and its new terminal reports in at rest a second later,',
             () {
               const line =
-                  'WSL restarted at 21:09, ending the command you had running, '
-                  '`sleep 15; echo probe-done`: run again what was in flight, and go on from there.';
+                  'WSL restarted at 21:09, ending the command you had '
+                  'running, `sleep 15; echo probe-done`: look at what it had '
+                  'done before you run it again, and go on from there.';
               late ResumeWorld world;
               late List<String> resume;
               late List<String> typed;
@@ -2000,7 +2003,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 21:09, ending the command you had running, `sleep 15; echo probe-done`: run again what was in flight, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 21:09, ending the command you had running, `sleep 15; echo probe-done`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },
@@ -2056,8 +2059,9 @@ void main() {
             'and its new terminal reports in at rest at 05:18:01, its transcript taking Ruddr\'s line a second later,',
             () {
               const line =
-                  'WSL restarted at 05:18, ending the command you had running, '
-                  '`sleep 600; echo foxtrot`: run again what was in flight, and go on from there.';
+                  'WSL restarted at 05:18, ending the command you had '
+                  'running, `sleep 600; echo foxtrot`: look at what it had '
+                  'done before you run it again, and go on from there.';
               final reportsAt = grokBack.add(const Duration(seconds: 1));
               final takenAt = grokBack.add(const Duration(seconds: 2));
               late ResumeWorld world;
@@ -2112,7 +2116,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 05:18, ending the command you had running, `sleep 600; echo foxtrot`: run again what was in flight, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 05:18, ending the command you had running, `sleep 600; echo foxtrot`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },
@@ -3401,8 +3405,9 @@ void main() {
             'and its new terminal reports in at rest at 14:35:01,',
             () {
               const line =
-                  'WSL restarted at 14:35, ending the command you had running, '
-                  '`tail -f deploy.log`: run again what was in flight, and go on from there.';
+                  'WSL restarted at 14:35, ending the command you had '
+                  'running, `tail -f deploy.log`: look at what it had done '
+                  'before you run it again, and go on from there.';
               late ResumeWorld world;
               late List<String> resume;
               late List<String> typed;
@@ -3438,7 +3443,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 14:35, ending the command you had running, `tail -f deploy.log`: run again what was in flight, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 14:35, ending the command you had running, `tail -f deploy.log`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },
@@ -3478,8 +3483,9 @@ void main() {
             'and its new terminal reports in at rest at 14:35:01,',
             () {
               const line =
-                  'WSL restarted at 14:35, ending the command you had running, '
-                  '`Check the parser`: run again what was in flight, and go on from there.';
+                  'WSL restarted at 14:35, ending the command you had '
+                  'running, `Check the parser`: look at what it had done '
+                  'before you run it again, and go on from there.';
               late ResumeWorld world;
               late List<String> resume;
               late List<String> typed;
@@ -3515,7 +3521,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 14:35, ending the command you had running, `Check the parser`: run again what was in flight, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 14:35, ending the command you had running, `Check the parser`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },
@@ -3887,7 +3893,8 @@ void main() {
             () {
               const line =
                   'hc restarted at 14:35, ending the command you had running, '
-                  '`sleep 300`: run again what was in flight, and go on from there.';
+                  '`sleep 300`: look at what it had done before you run it '
+                  'again, and go on from there.';
               late List<String> resume;
               late List<String> typed;
               late (bool, Interruption?, int) reviewer;
@@ -3949,7 +3956,7 @@ void main() {
               );
 
               test(
-                'then "hc restarted at 14:35, ending the command you had running, `sleep 300`: run again what was in flight, and go on from there." goes into the coordinator\'s new terminal once, as Ruddr\'s.',
+                'then "hc restarted at 14:35, ending the command you had running, `sleep 300`: look at what it had done before you run it again, and go on from there." goes into the coordinator\'s new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },

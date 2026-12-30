@@ -98,6 +98,11 @@ final class LateStart {
   /// ([restartOver]; S700): null before [begin], and with no restart since.
   DateTime? get restartedAt => _restartedAt;
 
+  /// When the machine booted, in UTC, for as long as this server runs: null
+  /// before [begin], and where its boot isn't read.
+  DateTime? get bootedAt => _bootedAt;
+  DateTime? _bootedAt;
+
   /// Whether the server may reach for hc.
   bool get isReady => _ready.isCompleted;
 
@@ -117,12 +122,13 @@ final class LateStart {
     }
     if (now == null) return _go(null);
     _boot = now;
+    final bootedAt = _bootedAt = _now().subtract(now.uptime).toUtc();
     final last = await _lastStart();
     final again = last?.boot == now.id;
     _restartedAt = switch (last) {
       null => null,
       _ when again => last.restartedAt,
-      _ => _now().subtract(now.uptime).toUtc(),
+      _ => bootedAt,
     };
     // Kept whatever comes, so that a crash's start in this boot never waits.
     await _keep(now.id);

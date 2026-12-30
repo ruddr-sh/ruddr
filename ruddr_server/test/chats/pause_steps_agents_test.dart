@@ -33,8 +33,8 @@ void main() {
       'stopped.';
   const withItsCommand =
       'You were paused at 18:43, ending your turn and the command you had '
-      'running, `sleep 600`: run again what was in flight, then continue '
-      'where you stopped.';
+      'running, `sleep 600`: look at what it had done before you run it '
+      'again, then continue where you stopped.';
 
   /// Codex's screen as it thinks: its working row stands.
   const codexThinks = '• Weighing the ask (7s • esc to interrupt)\n';
@@ -470,9 +470,9 @@ void main() {
           final told = await world.toldBack(agent, count: 1);
 
           expect(told, [
-            'You were paused at 18:42, ending the command you had running, '
-                '`sleep 600`: run again what was in flight, and go on from '
-                'there.',
+            'You were paused at 18:42, ending the command you had '
+                'running, `sleep 600`: look at what it had done before you '
+                'run it again, and go on from there.',
           ]);
         },
       );
@@ -667,9 +667,9 @@ void main() {
               final told = await world.toldBack(agent, count: 1);
 
               expect(told, [
-                'hc restarted at 20:05, ending the command you had running, '
-                    '`sleep 25`: run again what was in flight, and go on from '
-                    'there.',
+                'hc restarted at 20:05, ending the command you had '
+                    'running, `sleep 25`: look at what it had done before you '
+                    'run it again, and go on from there.',
               ]);
             },
           );

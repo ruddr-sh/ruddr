@@ -109,8 +109,8 @@ void main() {
         () {
           const line =
               'You were paused at 01:10, ending the command you had running, '
-              '`sleep 300`: run again what was in flight, and go on from '
-              'there.';
+              '`sleep 300`: look at what it had done before you run it again, '
+              'and go on from there.';
           late ResumeWorld world;
           late _Agent agent;
 
@@ -332,9 +332,9 @@ void main() {
           expect(
             [for (final text in world.typedInto(back)) ?resumeLineIn(text)],
             [
-              'You were paused at 21:07, ending the command you had running, '
-                  '`sleep 15; echo probe-done`: run again what was in flight, '
-                  'and go on from there.',
+              'You were paused at 21:07, ending the command you had '
+                  'running, `sleep 15; echo probe-done`: look at what it had '
+                  'done before you run it again, and go on from there.',
             ],
           );
         },
@@ -370,9 +370,9 @@ void main() {
           expect(
             [for (final text in world.typedInto(back)) ?resumeLineIn(text)],
             [
-              'You were paused at 05:17, ending the command you had running, '
-                  '`sleep 600; echo foxtrot`: run again what was in flight, '
-                  'and go on from there.',
+              'You were paused at 05:17, ending the command you had '
+                  'running, `sleep 600; echo foxtrot`: look at what it had '
+                  'done before you run it again, and go on from there.',
             ],
           );
         },
@@ -473,8 +473,9 @@ void main() {
           test('then the first is told of its two commands, once.', () {
             expect(waiting.map(resumeLineIn), [
               'You were paused at 01:10, ending the 2 commands you had '
-                  'running, `sleep 300` and `dart test`: run again what was '
-                  'in flight, and go on from there.',
+                  'running, `sleep 300` and `dart test`: look at what they '
+                  'had done before you run any of them again, and go on from '
+                  'there.',
             ]);
           });
 

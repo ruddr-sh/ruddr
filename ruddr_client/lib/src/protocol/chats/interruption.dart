@@ -27,6 +27,7 @@ abstract class Interruption
     this.cause,
     this.since,
     this.lastAt,
+    this.asleepMs,
     this.attempt,
     this.nextTryAt,
     this.resetsAt,
@@ -45,6 +46,7 @@ abstract class Interruption
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,
+    int? asleepMs,
     int? attempt,
     DateTime? nextTryAt,
     DateTime? resetsAt,
@@ -72,6 +74,7 @@ abstract class Interruption
       lastAt: jsonSerialization['lastAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['lastAt']),
+      asleepMs: jsonSerialization['asleepMs'] as int?,
       attempt: jsonSerialization['attempt'] as int?,
       nextTryAt: jsonSerialization['nextTryAt'] == null
           ? null
@@ -122,6 +125,11 @@ abstract class Interruption
 
   /// When the latest was read.
   DateTime? lastAt;
+
+  /// How long of the time since [since] the computer slept or was off, in
+  /// milliseconds (S866): time asleep isn't time spent trying, so the 6
+  /// hours, and how long it was tried, leave it out. Null for none.
+  int? asleepMs;
 
   /// How many resumes Ruddr typed in since [since]; 0 before the first.
   int? attempt;
@@ -197,6 +205,7 @@ abstract class Interruption
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since = const _isc.$UndefinedDateTime(),
     DateTime? lastAt = const _isc.$UndefinedDateTime(),
+    int? asleepMs,
     int? attempt,
     DateTime? nextTryAt = const _isc.$UndefinedDateTime(),
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
@@ -217,6 +226,7 @@ abstract class Interruption
       if (cause != null) 'cause': cause?.toJson(),
       if (since != null) 'since': since?.toJson(),
       if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (asleepMs != null) 'asleepMs': asleepMs,
       if (attempt != null) 'attempt': attempt,
       if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
@@ -240,6 +250,7 @@ abstract class Interruption
       if (cause != null) 'cause': cause?.toJson(),
       if (since != null) 'since': since?.toJson(),
       if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (asleepMs != null) 'asleepMs': asleepMs,
       if (attempt != null) 'attempt': attempt,
       if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
@@ -269,6 +280,7 @@ class _InterruptionImpl extends Interruption {
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,
+    int? asleepMs,
     int? attempt,
     DateTime? nextTryAt,
     DateTime? resetsAt,
@@ -285,6 +297,7 @@ class _InterruptionImpl extends Interruption {
          cause: cause,
          since: since,
          lastAt: lastAt,
+         asleepMs: asleepMs,
          attempt: attempt,
          nextTryAt: nextTryAt,
          resetsAt: resetsAt,
@@ -307,6 +320,7 @@ class _InterruptionImpl extends Interruption {
     Object? cause = _Undefined,
     DateTime? since = const _isc.$UndefinedDateTime(),
     DateTime? lastAt = const _isc.$UndefinedDateTime(),
+    Object? asleepMs = _Undefined,
     Object? attempt = _Undefined,
     DateTime? nextTryAt = const _isc.$UndefinedDateTime(),
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
@@ -324,6 +338,7 @@ class _InterruptionImpl extends Interruption {
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
       since: since is _isc.UndefinedSentinel ? this.since : since,
       lastAt: lastAt is _isc.UndefinedSentinel ? this.lastAt : lastAt,
+      asleepMs: asleepMs is int? ? asleepMs : this.asleepMs,
       attempt: attempt is int? ? attempt : this.attempt,
       nextTryAt: nextTryAt is _isc.UndefinedSentinel
           ? this.nextTryAt

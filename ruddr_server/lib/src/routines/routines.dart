@@ -9,6 +9,7 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
+import '../said_time.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
@@ -116,7 +117,7 @@ final class Routines implements OwedRuns {
 
   /// How long after its time a run still counts as on it: its line names
   /// when it was due past that.
-  static const late = Duration(minutes: 5);
+  static const late = saysDuePast;
 
   /// How long a deleted one is kept for its Undo.
   static const _keptDeleted = Duration(days: 1);

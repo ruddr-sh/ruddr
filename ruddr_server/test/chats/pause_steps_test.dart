@@ -182,9 +182,9 @@ void main() {
         'Given a Claude chat running `sleep 600` in its turn as Pause all was pulled at 18:42,',
         () {
           const line =
-              'You were paused at 18:43, ending your turn and the command '
-              'you had running, `sleep 600`: run again what was in flight, '
-              'then continue where you stopped.';
+              'You were paused at 18:43, ending your turn and the command you '
+              'had running, `sleep 600`: look at what it had done before you '
+              'run it again, then continue where you stopped.';
           late PulledAgent agent;
 
           setUp(() async {
@@ -451,9 +451,9 @@ void main() {
         'Given a Claude chat whose turn waits on its subagent\'s run "Check the lexer" as Pause all was pulled at 18:42,',
         () {
           const line =
-              'You were paused at 18:43, ending your turn and the command '
-              'you had running, `Check the lexer`: run again what was in '
-              'flight, then continue where you stopped.';
+              'You were paused at 18:43, ending your turn and the command you '
+              'had running, `Check the lexer`: look at what it had done '
+              'before you run it again, then continue where you stopped.';
           late PulledAgent agent;
 
           setUp(() async {
@@ -707,7 +707,8 @@ void main() {
         () {
           const line =
               'You were paused at 18:42, ending the command you had running, '
-              '`sleep 300`: run again what was in flight, and go on from there.';
+              '`sleep 300`: look at what it had done before you run it again, '
+              'and go on from there.';
           late PulledAgent agent;
 
           setUp(() async {
@@ -848,9 +849,10 @@ void main() {
               expect(
                 [told.first, told.last.contains('And the lexer.')],
                 [
-                  'You were paused at 18:43, ending your turn and the command '
-                      'you had running, `sleep 600`: run again what was in '
-                      'flight, then continue where you stopped.',
+                  'You were paused at 18:43, ending your turn and the '
+                      'command you had running, `sleep 600`: look at what it '
+                      'had done before you run it again, then continue where '
+                      'you stopped.',
                   true,
                 ],
               );
@@ -900,9 +902,10 @@ void main() {
               final told = await world.toldBack(agent, count: 2);
 
               expect(told, [
-                'You were paused at 18:43, ending your turn and the command '
-                    'you had running, `sleep 600`: run again what was in '
-                    'flight, then continue where you stopped.',
+                'You were paused at 18:43, ending your turn and the '
+                    'command you had running, `sleep 600`: look at what it '
+                    'had done before you run it again, then continue where '
+                    'you stopped.',
                 'And the lexer.',
               ]);
             },

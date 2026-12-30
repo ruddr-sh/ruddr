@@ -16,6 +16,7 @@ import '../loopback.dart' show fromThisMachine;
 import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 import '../tells_in_order.dart';
 
@@ -675,7 +676,7 @@ final class Pairing {
         shown = id;
         out.add(PhonePairingEvent(kind: PhonePairingEventKind.code, code: qr));
         ends?.cancel();
-        ends = Timer(qr.endsAt.difference(_now().toUtc()), () {
+        ends = serverTimer(qr.endsAt.difference(_now().toUtc()), () {
           if (shown != id) return;
           made = made.then((_) => _end(id));
           next();

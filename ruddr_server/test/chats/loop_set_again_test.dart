@@ -332,8 +332,8 @@ void main() {
                     ],
                     [
                       'WSL restarted at 14:35, ending the command you had '
-                          'running, `sleep 30`: run again what was in '
-                          'flight, and go on from there.',
+                          'running, `sleep 30`: look at what it had done '
+                          'before you run it again, and go on from there.',
                     ],
                   );
                 },

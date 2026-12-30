@@ -33,6 +33,7 @@ import '../refusals.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../state/state_service.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
@@ -203,6 +204,7 @@ final class Units implements OwedLines, TeamUnits {
        _units = held ?? UnitRows(),
        _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
+       _timerAt = timer ?? serverTimer,
        _log = log ?? ((_) {}) {
     this.state = state;
     // A patch built over a sibling's migration that the sibling's land
@@ -286,9 +288,12 @@ final class Units implements OwedLines, TeamUnits {
 
   final DateTime Function() _now;
 
-  /// Makes the units' timers, the gather's and the stall's: [Timer.new]'s
+  /// Makes the timers of the units' waits, as the gather's: [Timer.new]'s
   /// unless given.
   final Timer Function(Duration duration, void Function() callback) _timer;
+
+  /// Makes the stall's, which is due at a time: [serverTimer]'s unless given.
+  final Timer Function(Duration duration, void Function() callback) _timerAt;
   final void Function(String message) _log;
 
   AgentService get agents => team.agents;
@@ -13715,7 +13720,7 @@ final class Units implements OwedLines, TeamUnits {
       if (soonest == null || from.isBefore(soonest)) soonest = from;
     }
     if (soonest != null) {
-      _stallTimer = _timer(soonest.add(stall).difference(now), _timeStalls);
+      _stallTimer = _timerAt(soonest.add(stall).difference(now), _timeStalls);
     }
   }
 

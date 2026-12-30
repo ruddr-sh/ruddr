@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 import '../machine/libc.dart';
 import '../reads_aside.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import 'backup_stage.dart';
 import 'kept_once.dart';
 
@@ -254,7 +255,7 @@ final class Backups {
     if (_closed) return;
     _nextAt = at;
     _timer?.cancel();
-    _timer = Timer(at.difference(_now()), () async {
+    _timer = serverTimer(at.difference(_now()), () async {
       await take();
       _schedule(_now().add(every));
     });

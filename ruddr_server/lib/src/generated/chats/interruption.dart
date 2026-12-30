@@ -27,7 +27,9 @@ abstract class Interruption
     this.cause,
     this.since,
     this.lastAt,
+    this.asleepMs,
     this.attempt,
+    this.triedBeforeSleep,
     this.nextTryAt,
     this.resetsAt,
     this.waitsForYouSince,
@@ -47,7 +49,9 @@ abstract class Interruption
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,
+    int? asleepMs,
     int? attempt,
+    int? triedBeforeSleep,
     DateTime? nextTryAt,
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
@@ -76,7 +80,9 @@ abstract class Interruption
       lastAt: jsonSerialization['lastAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lastAt']),
+      asleepMs: jsonSerialization['asleepMs'] as int?,
       attempt: jsonSerialization['attempt'] as int?,
+      triedBeforeSleep: jsonSerialization['triedBeforeSleep'] as int?,
       nextTryAt: jsonSerialization['nextTryAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['nextTryAt']),
@@ -127,8 +133,18 @@ abstract class Interruption
   /// When the latest was read.
   DateTime? lastAt;
 
+  /// How long of the time since [since] the computer slept or was off, in
+  /// milliseconds (S866): time asleep isn't time spent trying, so the 6
+  /// hours, and how long it was tried, leave it out. Null for none.
+  int? asleepMs;
+
   /// How many resumes Ruddr typed in since [since]; 0 before the first.
   int? attempt;
+
+  /// How many of those the waits between tries leave out, as they begin
+  /// again each time the computer wakes (S866): those that went in before,
+  /// and the one it's tried with as it wakes. Null while it never slept.
+  int? triedBeforeSleep;
 
   /// When Ruddr tries next, "Continue where you stopped."; null while it
   /// waits for your login, or for you.
@@ -213,7 +229,9 @@ abstract class Interruption
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since = const _is.$UndefinedDateTime(),
     DateTime? lastAt = const _is.$UndefinedDateTime(),
+    int? asleepMs,
     int? attempt,
+    int? triedBeforeSleep,
     DateTime? nextTryAt = const _is.$UndefinedDateTime(),
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
@@ -235,7 +253,9 @@ abstract class Interruption
       if (cause != null) 'cause': cause?.toJson(),
       if (since != null) 'since': since?.toJson(),
       if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (asleepMs != null) 'asleepMs': asleepMs,
       if (attempt != null) 'attempt': attempt,
+      if (triedBeforeSleep != null) 'triedBeforeSleep': triedBeforeSleep,
       if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
       if (waitsForYouSince != null)
@@ -260,6 +280,7 @@ abstract class Interruption
       if (cause != null) 'cause': cause?.toJson(),
       if (since != null) 'since': since?.toJson(),
       if (lastAt != null) 'lastAt': lastAt?.toJson(),
+      if (asleepMs != null) 'asleepMs': asleepMs,
       if (attempt != null) 'attempt': attempt,
       if (nextTryAt != null) 'nextTryAt': nextTryAt?.toJson(),
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
@@ -289,7 +310,9 @@ class _InterruptionImpl extends Interruption {
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,
+    int? asleepMs,
     int? attempt,
+    int? triedBeforeSleep,
     DateTime? nextTryAt,
     DateTime? resetsAt,
     DateTime? waitsForYouSince,
@@ -307,7 +330,9 @@ class _InterruptionImpl extends Interruption {
          cause: cause,
          since: since,
          lastAt: lastAt,
+         asleepMs: asleepMs,
          attempt: attempt,
+         triedBeforeSleep: triedBeforeSleep,
          nextTryAt: nextTryAt,
          resetsAt: resetsAt,
          waitsForYouSince: waitsForYouSince,
@@ -331,7 +356,9 @@ class _InterruptionImpl extends Interruption {
     Object? cause = _Undefined,
     DateTime? since = const _is.$UndefinedDateTime(),
     DateTime? lastAt = const _is.$UndefinedDateTime(),
+    Object? asleepMs = _Undefined,
     Object? attempt = _Undefined,
+    Object? triedBeforeSleep = _Undefined,
     DateTime? nextTryAt = const _is.$UndefinedDateTime(),
     DateTime? resetsAt = const _is.$UndefinedDateTime(),
     DateTime? waitsForYouSince = const _is.$UndefinedDateTime(),
@@ -350,7 +377,11 @@ class _InterruptionImpl extends Interruption {
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
       since: since is _is.UndefinedSentinel ? this.since : since,
       lastAt: lastAt is _is.UndefinedSentinel ? this.lastAt : lastAt,
+      asleepMs: asleepMs is int? ? asleepMs : this.asleepMs,
       attempt: attempt is int? ? attempt : this.attempt,
+      triedBeforeSleep: triedBeforeSleep is int?
+          ? triedBeforeSleep
+          : this.triedBeforeSleep,
       nextTryAt: nextTryAt is _is.UndefinedSentinel
           ? this.nextTryAt
           : nextTryAt,

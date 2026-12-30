@@ -11,11 +11,13 @@ import '../agents/limit_questions.dart';
 import '../agents/server_hc.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../machine/late_start.dart' show LateStart;
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
 import '../refusals.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import 'limit_rules.dart';
 import '../transcripts/adapter.dart'
     show TurnEndKind, TurnEnding, isInterrupt, resumeNote;
@@ -32,6 +34,10 @@ typedef TimerOf = Timer Function(Duration after, void Function() callback);
 /// A chat with its interruption as it was read, which what's done with it
 /// reads after its own writes change it (S170).
 typedef _Interrupted = ({Chat chat, Interruption interruption});
+
+/// A try as it goes in (AutoResume._goesIn): its interruption before, and as
+/// it goes, and whether it's the one that comes before any giving up.
+typedef _Tried = ({Interruption before, Interruption going, bool first});
 
 /// What came of a limit question's answer in its turn (S182): its key
 /// pressed; the screen changed since it was chosen, so it's looked at
@@ -54,6 +60,10 @@ enum _Pressed { pressed, changed, not }
 ///   failed try, 1, 2, 5, 10 and 15 minutes, then every 15 minutes, until
 ///   [giveUpAfter], 6 hours, from the first of the run. Then it waits for
 ///   you: the chat goes to Needs you with Resume (ChatList.stopNeedingYou).
+///   Time the computer slept, or was off, isn't time spent trying (S866;
+///   [sleeps]): the 6 hours leave it out, each is tried as it wakes, and the
+///   waits between its tries begin again, as the network comes back with it.
+///   As it wakes, and as the server starts, none is given up before one try.
 /// - **A usage limit** is tried at its reset, [afterReset] past it: the
 ///   reset the agent named, else the one its subscription's windows read
 ///   ([rooms]); with none known, at the hold its limit is given, as
@@ -164,6 +174,7 @@ final class AutoResume {
     this.loginFiles = const {},
     this.loginStatus,
     this.rooms,
+    this.restart,
     this.tries = defaultTries,
     this.apart = const Duration(minutes: 1),
     this.giveUpAfter = const Duration(hours: 6),
@@ -175,11 +186,14 @@ final class AutoResume {
     this.statusEvery = const Duration(days: 1),
     this.aheadOf = const Duration(days: 3),
     this.lossReadWithin = const Duration(seconds: 10),
+    Sleeps? sleeps,
     DateTime Function()? now,
     TimerOf? timer,
     void Function(String message)? log,
-  }) : _now = now ?? serverNow,
+  }) : sleeps = sleeps ?? Sleeps.here,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
+       _timerAt = sleeps?.timer ?? timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   final AgentService agents;
@@ -282,8 +296,19 @@ final class AutoResume {
   /// agents after a restart): one stuck read never holds the others.
   final Duration lossReadWithin;
 
+  /// The computer's sleeps (S866).
+  final Sleeps sleeps;
+
+  /// The server's record of the machine's boots, which tells whether it was
+  /// off since an agent stopped (S866); with none, it never was.
+  final LateStart? restart;
+
   final DateTime Function() _now;
   final TimerOf _timer;
+
+  /// Makes the timers of what's due at a time, a try, a give-up and each
+  /// day's read of the logins ([serverTimer]); [_timer] those of a wait.
+  final TimerOf _timerAt;
   final void Function(String message) _log;
 
   static const defaultTries = [
@@ -302,6 +327,11 @@ final class AutoResume {
 
   /// The chats a resume is going into now.
   final _typing = <int>{};
+
+  /// The chats whose lost connection or capacity isn't given up before one
+  /// more try goes in, however long it was tried (S866): each as the server
+  /// starts, and as the computer wakes.
+  final _triesFirst = <int>{};
 
   /// The chats whose limit's question Ruddr looks for, or answers, now.
   final _answering = <int>{};
@@ -447,6 +477,10 @@ final class AutoResume {
     if (decisions?.serverAnswers case final answered?) {
       follow(answered, (answer) => _checkAnswered(answer.id));
     }
+    follow(
+      sleeps.slept,
+      (slept) => unawaited(_inTurn(() => _wokeAfter(slept))),
+    );
     // A subscription added, removed or given its plan (S391): one added
     // again under a removed one's name takes up its chats, whose login is
     // read again now; one gone with none in its place lets its chats go,
@@ -551,7 +585,32 @@ final class AutoResume {
           interruption.nextTryAt == null &&
           interruption.waitsForYouSince == null &&
           interruption.cause != InterruptionCause.login;
-      if (going) {
+      if (_countsHours(interruption)) _triesFirst.add(chatId);
+      // One whose try came while the server was away, or whose computer was
+      // off since it last failed, is tried now, as after a sleep (S866).
+      // Nobody knows when in the time since its last failure that was, so
+      // none of it counts: its 6 hours have left what they had left then.
+      // What a sleep since that failure left out already is left out once:
+      // no more than all the time since its stop.
+      final last = interruption.lastAt ?? interruption.since ?? now;
+      final counted =
+          now.difference(interruption.since ?? last) -
+          Duration(milliseconds: interruption.asleepMs ?? 0);
+      final away = now.difference(last);
+      final due = interruption.nextTryAt;
+      final wasAway =
+          (due != null && !due.isAfter(now)) ||
+          (restart?.bootedAt?.isAfter(last) ?? false);
+      if (_countsHours(interruption) && wasAway) {
+        await _keep(
+          chatId,
+          _awake(
+            interruption,
+            away < counted ? away : counted,
+            tryAt: _slot(interruption.cause, chatId, now),
+          ),
+        );
+      } else if (going) {
         await _keep(
           chatId,
           interruption.copyWith(
@@ -563,6 +622,63 @@ final class AutoResume {
       }
     }
   }
+
+  /// The computer slept, and woke (S866): each chat's lost connection or
+  /// capacity that isn't given up leaves that out of its 6 hours, and one
+  /// with a try to come is tried now, before it's given up, those of one
+  /// cause a minute apart, in the order a start takes them up.
+  Future<void> _wokeAfter(Slept slept) async {
+    if (_closed) return;
+    final now = _now().toUtc();
+    final counting = [
+      for (final chat in agents.chats.values)
+        if (_interruptionOf(chat.id) case final interruption?
+            when _countsHours(interruption))
+          (chat: chat, interruption: interruption),
+    ]..sort(_inTakeUpOrder);
+    final moving = {for (final (:chat, interruption: _) in counting) chat.id!};
+    for (final (:chat, :interruption) in counting) {
+      final chatId = chat.id!;
+      moving.remove(chatId);
+      // One that stopped as it fell asleep, or since it woke, slept through
+      // no more than it was stopped for.
+      final since = (interruption.since ?? now).toUtc();
+      final stopped = slept.to.toUtc().difference(since);
+      final asleep = stopped < slept.asleep ? stopped : slept.asleep;
+      if (asleep <= Duration.zero) continue;
+      if (interruption.nextTryAt != null) _triesFirst.add(chatId);
+      await _keep(
+        chatId,
+        _awake(
+          interruption,
+          asleep,
+          tryAt: interruption.nextTryAt == null
+              ? null
+              : _slot(interruption.cause, chatId, now, moving: moving),
+        ),
+      );
+    }
+  }
+
+  /// Whether [interruption]'s 6 hours count: a lost connection's or
+  /// capacity's that hasn't given up.
+  static bool _countsHours(Interruption interruption) =>
+      triedCauses.contains(interruption.cause) &&
+      interruption.waitsForYouSince == null;
+
+  /// [interruption] with [asleep] left out of its 6 hours, tried next at
+  /// [tryAt], its waits between tries beginning again (S866): after that try,
+  /// the first of them, as after its stop; with none to come, after the one
+  /// under way.
+  static Interruption _awake(
+    Interruption interruption,
+    Duration asleep, {
+    required DateTime? tryAt,
+  }) => interruption.copyWith(
+    asleepMs: (interruption.asleepMs ?? 0) + asleep.inMilliseconds,
+    triedBeforeSleep: (interruption.attempt ?? 0) + (tryAt == null ? 0 : 1),
+    nextTryAt: tryAt,
+  );
 
   /// [a] before [b] as a start takes them up ([_takeUp]), and as a usage
   /// limit's window back sends its chats on ([_windowsBack]; S539): the
@@ -755,6 +871,8 @@ final class AutoResume {
       interruption.copyWith(
         since: waited ? now : interruption.since,
         attempt: waited ? 0 : interruption.attempt,
+        asleepMs: waited ? null : interruption.asleepMs,
+        triedBeforeSleep: waited ? null : interruption.triedBeforeSleep,
         waitsForYouSince: null,
         nextTryAt: _slot(interruption.cause, chatId, now, moving: moving),
       ),
@@ -1034,11 +1152,20 @@ final class AutoResume {
         (before.cause == cause ||
             (triedCauses.contains(before.cause) &&
                 triedCauses.contains(cause)));
+    if (!goesOn) _triesFirst.remove(chatId);
     var next = Interruption(
       cause: cause,
       since: goesOn ? before.since ?? first : first,
       lastAt: at,
       attempt: goesOn ? before.attempt ?? 0 : 0,
+      // Its agent may have tried it itself over a sleep, before it told.
+      asleepMs: goesOn
+          ? before.asleepMs
+          : switch (sleeps.asleepBetween(first, at)) {
+              Duration.zero => null,
+              final asleep => asleep.inMilliseconds,
+            },
+      triedBeforeSleep: goesOn ? before.triedBeforeSleep : null,
       checkId: cause == InterruptionCause.login ? before?.checkId : null,
     );
     switch (cause) {
@@ -1115,7 +1242,7 @@ final class AutoResume {
         next = next.copyWith(model: failure.model, waitsForYouSince: at);
       default:
         next = next.copyWith(
-          nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
+          nextTryAt: _slot(cause, chatId, at.add(_waitOf(next))),
         );
     }
     next = _ownWeekNamed(chatId, next);
@@ -2161,7 +2288,7 @@ final class AutoResume {
       await _readLogin(login, chats);
     }
     if (_closed) return;
-    _statusTimer = _timer(statusEvery, () => _track(_readLogins()));
+    _statusTimer = _timerAt(statusEvery, () => _track(_readLogins()));
   }
 
   /// Reads the status of each login on a subscription other than Main a
@@ -2488,11 +2615,14 @@ final class AutoResume {
       await _inTurn(() => _dropUnasked(chatId));
       return;
     }
-    if (_givesUp(interruption, now)) {
+    if (_givesUp(chatId, interruption, now)) {
       _due.remove(chatId);
       await _inTurn(() async {
         final current = _interruptionOf(chatId);
         if (current == null || current.nextTryAt == null) return;
+        // Its own timer may be what found that the computer slept: that's
+        // left out by now, and it's tried instead (S866).
+        if (!_givesUp(chatId, current, now)) return _arm(chatId);
         await _keep(
           chatId,
           current.copyWith(nextTryAt: null, waitsForYouSince: now),
@@ -2555,7 +2685,7 @@ final class AutoResume {
     }
     if (!_takesItNow(chatId) || !_typing.add(chatId)) return;
     _due.remove(chatId);
-    ({Interruption before, Interruption going})? tried;
+    _Tried? tried;
     // Whether it found its agent not ready as it went in (S249).
     var unready = false;
     try {
@@ -2683,9 +2813,7 @@ final class AutoResume {
   /// taken back. None either when another of its cause went in less than a
   /// minute ago: it's timed a minute after that one. Returns its
   /// interruption before, and as it goes in.
-  Future<({Interruption before, Interruption going})?> _goesIn(
-    int chatId,
-  ) async {
+  Future<_Tried?> _goesIn(int chatId) async {
     var current = _interruptionOf(chatId);
     final next = current?.nextTryAt;
     final now = _now().toUtc();
@@ -2717,7 +2845,11 @@ final class AutoResume {
       attempt: (current.attempt ?? 0) + 1,
     );
     await _keep(chatId, going);
-    final tried = (before: current, going: going);
+    final tried = (
+      before: current,
+      going: going,
+      first: _triesFirst.remove(chatId),
+    );
     // What came while it was written: from here to its typing, nothing
     // else is awaited.
     if (await _droppedNow(chatId)) return null;
@@ -2803,7 +2935,7 @@ final class AutoResume {
           if (!agents.resyncing) await _restartsFirst();
           return;
         }
-        final after = _wait(math.max(0, (now.attempt ?? 1) - 1));
+        final after = _waitOf(now, missed: 1);
         await _keep(
           chatId,
           now.copyWith(
@@ -2937,24 +3069,36 @@ final class AutoResume {
 
   /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed
   /// it, its interruption is as it was, tried again once something changes.
+  /// A sleep of the computer's meanwhile stays left out of its 6 hours
+  /// (S866).
   Future<void> _notTyped(
     int chatId,
-    ({Interruption before, Interruption going}) tried,
+    _Tried tried,
   ) => _inTurn(() => _takeBack(chatId, tried));
 
   Future<void> _takeBack(
     int chatId,
-    ({Interruption before, Interruption going}) tried,
+    _Tried tried,
   ) async {
     final now = _interruptionOf(chatId);
     if (now == null || !_same(now, tried.going)) return;
-    await _keepRun(chatId, tried.before, run: _runOf(chatId));
-    await agents.setInterruption(chatId, tried.before);
+    final before = tried.before.copyWith(
+      asleepMs: now.asleepMs,
+      triedBeforeSleep: now.triedBeforeSleep,
+    );
+    // It still has the try it was owed, and one since a wake meanwhile.
+    if (tried.first || now.asleepMs != tried.going.asleepMs) {
+      _triesFirst.add(chatId);
+    }
+    await _keepRun(chatId, before, run: _runOf(chatId));
+    await agents.setInterruption(chatId, before);
     _due.add(chatId);
   }
 
   /// Whether [a] and [b] tell the same: a chat's change copies its
-  /// interruption, so neither is the other's object.
+  /// interruption, so neither is the other's object. How long the computer
+  /// slept in it is no change of it (S866): whoever goes on with one goes on
+  /// with that as it is by then.
   static bool _same(Interruption a, Interruption b) =>
       a.cause == b.cause &&
       a.since == b.since &&
@@ -2973,12 +3117,33 @@ final class AutoResume {
       a.waitsWindow == b.waitsWindow &&
       a.model == b.model;
 
-  /// Whether [interruption], a lost connection's or capacity's, has had its
-  /// 6 hours by [now].
-  bool _givesUp(Interruption interruption, DateTime now) =>
-      (interruption.cause == InterruptionCause.connection ||
-          interruption.cause == InterruptionCause.capacity) &&
-      !now.isBefore((interruption.since ?? now).add(giveUpAfter));
+  /// Whether chat [chatId]'s [interruption], a lost connection's or
+  /// capacity's, has had its 6 hours by [now], and the try that comes first
+  /// ([_triesFirst]).
+  bool _givesUp(int chatId, Interruption interruption, DateTime now) =>
+      triedCauses.contains(interruption.cause) &&
+      !_triesFirst.contains(chatId) &&
+      !now.isBefore(_givesUpAt(interruption, now));
+
+  /// When [interruption] has had its 6 hours, the time the computer slept
+  /// in them aside (S866); one that says not when it stopped counts from
+  /// [now].
+  DateTime _givesUpAt(Interruption interruption, DateTime now) =>
+      (interruption.since ?? now)
+          .add(giveUpAfter)
+          .add(Duration(milliseconds: interruption.asleepMs ?? 0));
+
+  /// The wait after [interruption]'s failed try, by how many went in, those
+  /// its waits leave out since the computer woke aside (S866), but for
+  /// [missed] that never did.
+  Duration _waitOf(Interruption interruption, {int missed = 0}) => _wait(
+    math.max(
+      0,
+      (interruption.attempt ?? missed) -
+          (interruption.triedBeforeSleep ?? 0) -
+          missed,
+    ),
+  );
 
   /// The wait after a failed try once [attempt] tries went in.
   Duration _wait(int attempt) => tries[attempt.clamp(0, tries.length - 1)];
@@ -3195,6 +3360,7 @@ final class AutoResume {
     _unasked.remove(chatId);
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
+    _triesFirst.remove(chatId);
     _forced.remove(chatId);
     _answerInMove.remove(chatId);
     final chat = agents.chat(chatId);
@@ -3230,13 +3396,13 @@ final class AutoResume {
     final next = interruption?.nextTryAt;
     if (_closed || interruption == null || next == null) return;
     var at = next;
-    if (interruption.cause == InterruptionCause.connection ||
-        interruption.cause == InterruptionCause.capacity) {
-      final giveUp = (interruption.since ?? next).add(giveUpAfter);
+    if (triedCauses.contains(interruption.cause) &&
+        !_triesFirst.contains(chatId)) {
+      final giveUp = _givesUpAt(interruption, next);
       if (giveUp.isBefore(at)) at = giveUp;
     }
     final after = at.difference(_now().toUtc());
-    _timers[chatId] = _timer(after.isNegative ? Duration.zero : after, () {
+    _timers[chatId] = _timerAt(after.isNegative ? Duration.zero : after, () {
       _timers.remove(chatId);
       _track(_tryDue(chatId));
     });

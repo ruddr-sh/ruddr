@@ -10,6 +10,7 @@ import '../agents/live_terminal.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../refusals.dart';
+import '../server_clock.dart';
 import 'login_folders.dart';
 import 'login_shell.dart';
 import 'provider_accounts.dart' show AccountException, LoginStatus;
@@ -76,8 +77,10 @@ final class SignIns {
     this.signingEvery = const Duration(seconds: 2),
     this.outEvery = const Duration(seconds: 15),
     this.screenEvery = const Duration(milliseconds: 200),
+    DateTime Function()? now,
     void Function(String message)? log,
   }) : stopWait = stopWait ?? const Duration(seconds: 5),
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The hc its terminals run in, the chats' own.
@@ -160,6 +163,7 @@ final class SignIns {
   /// machine's readings send it at once. Set by the server.
   void Function()? onChange;
 
+  final DateTime Function() _now;
   final void Function(String message) _log;
 
   /// The agents signing one in now.
@@ -804,10 +808,12 @@ final class SignIns {
   /// program to end, a cancel, or [ownWait]; then ends it ([_endOwn]) and
   /// reads its agent's login again.
   Future<void> _waitOwn(_OwnSignIn signIn) async {
-    final waited = Stopwatch()..start();
+    // By the wall's clock, as the page it opened ends by its provider's: one
+    // the computer slept over is over as it wakes (S866).
+    final until = _now().add(ownWait);
     while (!signIn.over && !signIn.signedIn) {
       if (!_runs(signIn)) break;
-      if (waited.elapsed >= ownWait) {
+      if (!_now().isBefore(until)) {
         _log(
           '${programOf(signIn.kind)!.name}\'s own sign-in waited '
           '${ownWait.inMinutes} minutes: it stops',

@@ -106,7 +106,7 @@ void main() {
 
     test(
       'when WSL restarted, ending `sleep 300`, '
-      'then its line names both, and asks to run again what was in flight and go on.',
+      'then its line names both, and asks to look at what that command had done before it runs it again.',
       () {
         expect(
           restartLine(
@@ -116,15 +116,16 @@ void main() {
             turn: false,
             commands: const ['sleep 300'],
           ),
-          'WSL restarted at 22:17, ending the command you had running, '
-          '`sleep 300`: run again what was in flight, and go on from there.',
+          'WSL restarted at 22:17, ending the command you had running, `sleep '
+          '300`: look at what it had done before you run it again, and go on '
+          'from there.',
         );
       },
     );
 
     test(
       'when WSL restarted, ending its agent\'s turn and two commands, '
-      'then its line asks to run again what was in flight, then continue where it stopped.',
+      'then its line asks to look at what they had done before it runs any of them again, then continue where it stopped.',
       () {
         expect(
           restartLine(
@@ -135,8 +136,9 @@ void main() {
             commands: const ['sleep 300', 'dart test'],
           ),
           'WSL restarted at 22:17, ending your turn and the 2 commands you '
-          'had running, `sleep 300` and `dart test`: run again what was in '
-          'flight, then continue where you stopped.',
+          'had running, `sleep 300` and `dart test`: look at what they had '
+          'done before you run any of them again, then continue where you '
+          'stopped.',
         );
       },
     );
@@ -154,8 +156,8 @@ void main() {
             commands: const ['sleep 600'],
           ),
           'You were paused at 22:17, ending your turn and the command you had '
-          'running, `sleep 600`: run again what was in flight, then continue '
-          'where you stopped.',
+          'running, `sleep 600`: look at what it had done before you run it '
+          'again, then continue where you stopped.',
         );
       },
     );
@@ -181,7 +183,7 @@ void main() {
 
     test(
       'when a pause took its turn as it waited for `git push` to be allowed, `sleep 600` running beside it, '
-      'then its line names both, and asks to run again what was in flight.',
+      'then its line names both, and asks to look at what `sleep 600` had done before it runs it again.',
       () {
         expect(
           restartLine(
@@ -193,8 +195,9 @@ void main() {
             waited: '`git push`',
           ),
           'You were paused at 22:17, ending the command you had running, '
-          '`sleep 600`, before `git push` was allowed: run again what was in '
-          'flight, then continue where you stopped.',
+          '`sleep 600`, before `git push` was allowed: look at what that '
+          'command had done before you run it again, then continue where you '
+          'stopped.',
         );
       },
     );
@@ -212,8 +215,8 @@ void main() {
             commands: const ['sleep 300'],
           ),
           'Your terminal ended at 22:17, and with it the command you had '
-          'running, `sleep 300`: run again what was in flight, and go on '
-          'from there.',
+          'running, `sleep 300`: look at what it had done before you run it '
+          'again, and go on from there.',
         );
       },
     );
@@ -231,8 +234,8 @@ void main() {
             commands: const ['a', 'b', 'c', 'd', 'e'],
           ),
           'Your terminal ended at 22:17, and with it the 5 commands you had '
-          'running, `a`, `b`, `c` and 2 more: run again what was in flight, '
-          'and go on from there.',
+          'running, `a`, `b`, `c` and 2 more: look at what they had done '
+          'before you run any of them again, and go on from there.',
         );
       },
     );
@@ -250,8 +253,8 @@ void main() {
             commands: const ['', 'dart test'],
           ),
           'Your terminal ended at 22:17, and with it the 2 commands you had '
-          'running, `dart test` and 1 more: run again what was in flight, and '
-          'go on from there.',
+          'running, `dart test` and 1 more: look at what they had done before '
+          'you run any of them again, and go on from there.',
         );
       },
     );
@@ -269,7 +272,8 @@ void main() {
             commands: const [''],
           ),
           'Your terminal ended at 22:17, and with it the command you had '
-          'running: run again what was in flight, and go on from there.',
+          'running: look at what it had done before you run it again, and go '
+          'on from there.',
         );
       },
     );
@@ -287,8 +291,8 @@ void main() {
             commands: const ['sleep 300'],
           ),
           'Your terminal ended at 22:17 on 13 December, and with it the '
-          'command you had running, `sleep 300`: run again what was in '
-          'flight, and go on from there.',
+          'command you had running, `sleep 300`: look at what it had done '
+          'before you run it again, and go on from there.',
         );
       },
     );
@@ -306,8 +310,8 @@ void main() {
             commands: const ['sleep 300'],
           ),
           'Logged out or shut down at 22:17, ending the command you had '
-          'running, `sleep 300`: run again what was in flight, and go on from '
-          'there.',
+          'running, `sleep 300`: look at what it had done before you run it '
+          'again, and go on from there.',
         );
       },
     );
@@ -325,7 +329,8 @@ void main() {
             commands: const ['sleep 300'],
           ),
           "hc's holder stopped at 22:17, ending the command you had running, "
-          '`sleep 300`: run again what was in flight, and go on from there.',
+          "`sleep 300`: look at what it had done before you run it again, and "
+          "go on from there.",
         );
       },
     );
@@ -380,8 +385,9 @@ void main() {
             crons: true,
           ),
           'Your terminal ended at 22:17, and with it the command you had '
-          'running, `sleep 300`: run again what was in flight, and go on from '
-          'there. Your cron jobs came back with your session.',
+          'running, `sleep 300`: look at what it had done before you run it '
+          'again, and go on from there. Your cron jobs came back with your '
+          'session.',
         );
       },
     );
@@ -490,6 +496,57 @@ void main() {
       expect(written, '22:17 on 23 December');
     },
   );
+
+  group('Given a command its restart ended,', () {
+    /// The line of an agent whose [command] a restart of WSL ended at 22:17
+    /// (mechanics only).
+    String lineOf(String command) => restartLine(
+      words: 'WSL restarted',
+      at: DateTime(2026, 12, 23, 22, 17),
+      now: DateTime(2026, 12, 23, 22, 20),
+      turn: false,
+      commands: [command],
+    );
+
+    test(
+      'when it was a script of three lines, '
+      'then its line names it by its first (S866).',
+      () {
+        expect(
+          lineOf("cat > notes.md <<'MD'\nHarbor\nMD"),
+          'WSL restarted at 22:17, ending the command you had running, '
+          "`cat > notes.md <<'MD'`: look at what it had done before you run it "
+          'again, and go on from there.',
+        );
+      },
+    );
+
+    test(
+      'when it was a command of 100 characters, '
+      'then its line names it by its first 79 and an ellipsis (S866).',
+      () {
+        expect(
+          lineOf('echo ${'a' * 95}'),
+          'WSL restarted at 22:17, ending the command you had running, '
+          '`echo ${'a' * 74}…`: look at what it had done before you run it '
+          'again, and go on from there.',
+        );
+      },
+    );
+
+    test(
+      'when it was `API_TOKEN=made-up-1 dart run publish`, '
+      'then its line names it without the token\'s value (S866).',
+      () {
+        expect(
+          lineOf('API_TOKEN=made-up-1 dart run publish'),
+          'WSL restarted at 22:17, ending the command you had running, '
+          '`API_TOKEN=… dart run publish`: look at what it had done before you '
+          'run it again, and go on from there.',
+        );
+      },
+    );
+  });
 
   group('Given what an agent asked you to allow,', () {
     test(
