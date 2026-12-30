@@ -64,55 +64,75 @@ List<PageEntry> noteSaying(List<Said> said) => [
 PageEntry readUpTo(int n) =>
     PageEntry(kind: PageEntryKind.read, at: _at(n), note: 'n1', upTo: n);
 
-/// Your login on GitHub, in a thread told by [gitHubSaying].
+/// Your login on GitHub, in a thread told by [gitHubPartsSaying].
 const yourLogin = 'mkepler';
 
-/// PR #212's review with [said] as the comments of tvaldez's thread on the
-/// picker's lines 42 to 43, yours by [yourLogin] and theirs by tvaldez, and
-/// [here] as your note's thread in it, here only, all sent.
-FakeBackend gitHubSaying(List<Said> said, {List<Said> here = const []}) =>
-    ReviewPage.backend(
-      row: ReviewPage.row.copyWith(sentUpTo: here.length),
-      review: PullReview.reviewOf(
-        github: ReviewGitHub(
-          login: yourLogin,
-          talk: [PullReview.description],
-          threads: [
-            ReviewGitHubThread(
-              id: PullReview.thread.id,
-              path: PullReview.thread.path,
-              line: PullReview.thread.line,
-              startLine: PullReview.thread.startLine,
-              side: PullReview.thread.side,
-              commit: PullReview.thread.commit,
-              comments: [
-                for (final (at, (:yours, :words, pictures: _)) in said.indexed)
-                  ReviewGitHubComment(
-                    id: PullReview.thread.id + at,
-                    who: yours ? yourLogin : 'tvaldez',
-                    at: _at(at),
-                    body: words,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-      view: ReviewPage.viewOf([
-        for (final entry in noteSaying(here))
-          entry.kind == PageEntryKind.note
-              ? PageEntry(
-                  kind: PageEntryKind.note,
-                  at: entry.at,
-                  id: entry.id,
-                  note: entry.note,
-                  words: entry.words,
-                  path: entry.path,
-                  github: PullReview.thread.id,
-                )
-              : entry,
-      ]),
+/// PR #212's own parts, with [said] as the comments of tvaldez's thread on the
+/// picker's lines 42 to 43, yours by [yourLogin] and theirs by tvaldez.
+ReviewGitHub gitHubPartsSaying(List<Said> said) => ReviewGitHub(
+  login: yourLogin,
+  talk: [PullReview.description],
+  threads: [
+    ReviewGitHubThread(
+      id: PullReview.thread.id,
+      path: PullReview.thread.path,
+      line: PullReview.thread.line,
+      startLine: PullReview.thread.startLine,
+      side: PullReview.thread.side,
+      commit: PullReview.thread.commit,
+      comments: [
+        for (final (at, (:yours, :words, pictures: _)) in said.indexed)
+          ReviewGitHubComment(
+            id: PullReview.thread.id + at,
+            who: yours ? yourLogin : 'tvaldez',
+            at: gitHubSaidAt(at + 1),
+            body: words,
+          ),
+      ],
+    ),
+  ],
+);
+
+/// PR #212's review with [said] in tvaldez's thread ([gitHubPartsSaying]), the
+/// first [seen] of them had in front of you, or none said to be, as by a server
+/// from before A763.
+Review gitHubReviewSaying(List<Said> said, {required int? seen}) =>
+    PullReview.reviewOf(
+      gitHubSeenAt: switch (seen) {
+        null => null,
+        0 => DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        final seen => gitHubSaidAt(seen),
+      },
+      github: gitHubPartsSaying(said),
     );
+
+/// When comment [n], from 1, of a thread told by [gitHubPartsSaying] came.
+DateTime gitHubSaidAt(int n) => _at(n - 1);
+
+/// [gitHubReviewSaying], with [here] as your note's thread in it, here only,
+/// all sent.
+FakeBackend gitHubSaying(
+  List<Said> said, {
+  List<Said> here = const [],
+  int? seen,
+}) => ReviewPage.backend(
+  row: ReviewPage.row.copyWith(sentUpTo: here.length),
+  review: gitHubReviewSaying(said, seen: seen),
+  view: ReviewPage.viewOf([
+    for (final entry in noteSaying(here))
+      entry.kind == PageEntryKind.note
+          ? PageEntry(
+              kind: PageEntryKind.note,
+              at: entry.at,
+              id: entry.id,
+              note: entry.note,
+              words: entry.words,
+              path: entry.path,
+              github: PullReview.thread.id,
+            )
+          : entry,
+  ]),
+);
 
 /// Design pages' thread that [said] tells, *The picker's pick*, which waits on
 /// you: read, or up to its first [read] messages.

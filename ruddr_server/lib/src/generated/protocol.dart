@@ -8239,6 +8239,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'bool?',
         ),
+        _isp.ColumnDefinition(
+          name: 'gitHubSeenAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
       ],
       foreignKeys: [],
       indexes: [

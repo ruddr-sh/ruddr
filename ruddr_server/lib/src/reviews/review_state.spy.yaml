@@ -24,6 +24,11 @@ fields:
   ### Null for none written, as the app's box starts from its own words,
   ### and from a server before S567.
   ask: String?
+  ### When the newest of GitHub's comments on its PR's lines that you've had in
+  ### front of you came, on any device (A763): one that came since is new to
+  ### you. The epoch for none yet; null for a review of no PR, and from a server
+  ### before A763, as none new.
+  gitHubSeenAt: DateTime?
   ### The ids of the changes you marked reviewed, of those at the head.
   marked: List<String>
   ### The parts you marked reviewed of changes at the head not marked

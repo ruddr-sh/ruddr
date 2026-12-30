@@ -820,6 +820,45 @@ void main() {
               );
             },
           );
+
+          group(
+            'when you\'ve seen GitHub\'s comments on it up to 09:30,',
+            () {
+              final upTo = DateTime.utc(2026, 12, 10, 9, 30);
+
+              setUp(() async {
+                await harbor.world.reviews.seenGitHub(pageId, upTo);
+                await until(
+                  () =>
+                      wholeState().gitHubSeenAt == upTo &&
+                      statesHeld(moves).last.gitHubSeenAt == upTo,
+                  what: 'both apps told of what you saw',
+                );
+              });
+
+              test(
+                'then the app that reads moves is told a move of that time, no row nor mark.',
+                () {
+                  final told = moves.last.move!;
+
+                  expect(
+                    [told.gitHubSeenAt, told.files, told.commits, told.marked],
+                    [upTo, isEmpty, isEmpty, isEmpty],
+                  );
+                },
+              );
+
+              test(
+                'then the state the app that reads moves holds is the one the app from before was told.',
+                () {
+                  expect(
+                    standingOf(statesHeld(moves).last),
+                    standingOf(wholeState()),
+                  );
+                },
+              );
+            },
+          );
         },
       );
 

@@ -453,9 +453,10 @@ abstract final class ReviewPage {
   /// Where it stands with [marked] reviewed, the picker's row [pickerGroup]
   /// and the commits since your review [since], those GitHub lacks
   /// [notOnGitHub] by their keys (S793), your last review at
-  /// [seenAt] standing where [seen] says on History's line, and each note
-  /// where the server [places] it now (S284): each file and commit to
-  /// review while a change of it is left, else reviewed.
+  /// [seenAt] standing where [seen] says on History's line, each note
+  /// where the server [places] it now (S284), and the newest of GitHub's
+  /// comments you've seen come at [gitHubSeenAt] (A763): each file and commit
+  /// to review while a change of it is left, else reviewed.
   static ReviewState stateOf({
     Set<String> marked = const {},
     ReviewGroup? pickerGroup,
@@ -467,6 +468,7 @@ abstract final class ReviewPage {
     List<ReviewSeen> seen = const [],
     Map<String, ReviewNotePlace> places = const {},
     Set<String> notOnGitHub = const {},
+    DateTime? gitHubSeenAt,
   }) {
     ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
         ? ReviewGroup.reviewed
@@ -488,6 +490,7 @@ abstract final class ReviewPage {
       notOnGitHub: notOnGitHub,
       changed: changed,
       places: places,
+      gitHubSeenAt: gitHubSeenAt,
       files: [
         rowOf(picker, const ['c1', 'c2'], group: pickerGroup),
         rowOf(pickerTest, testChanges),
@@ -750,7 +753,8 @@ abstract final class ReviewPage {
   /// The review once the third commit landed, its head, as [files] say it
   /// changed the branch, or with its files as they were; each note where
   /// the server [places] it there (S284); a PR's, as [source], [url],
-  /// [title] and [github] say it is.
+  /// [title] and [github] say it is, the newest of GitHub's comments you've
+  /// seen come at [gitHubSeenAt] (A763).
   static Review atThird({
     List<ReviewFile>? files,
     Map<String, ReviewNotePlace> places = const {},
@@ -758,6 +762,7 @@ abstract final class ReviewPage {
     String? url,
     String? title,
     ReviewGitHub? github,
+    DateTime? gitHubSeenAt,
   }) {
     final old = reviewOf();
     return Review(
@@ -778,6 +783,7 @@ abstract final class ReviewPage {
         files: old.state.files,
         commits: old.state.commits,
         places: places,
+        gitHubSeenAt: gitHubSeenAt,
       ),
     );
   }

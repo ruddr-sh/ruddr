@@ -16,6 +16,7 @@ fields:
   seenAt: DateTime?
   box: ReviewBox?
   ask: String?
+  gitHubSeenAt: DateTime?
   ### The ids of the changes marked since, and of those no longer marked.
   marked: List<String>
   unmarked: List<String>

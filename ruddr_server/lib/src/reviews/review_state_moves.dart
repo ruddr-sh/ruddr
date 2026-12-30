@@ -32,6 +32,7 @@ ReviewStateMove headStateMoveOf(ReviewState before, ReviewState after) {
     seenAt: after.seenAt,
     box: after.box,
     ask: after.ask,
+    gitHubSeenAt: after.gitHubSeenAt,
     marked: [
       for (final id in isMarked)
         if (!wasMarked.contains(id)) id,
@@ -67,6 +68,7 @@ bool movesNothing(ReviewState before, ReviewStateMove move) =>
     move.seenAt == before.seenAt &&
     move.box == before.box &&
     move.ask == before.ask &&
+    move.gitHubSeenAt == before.gitHubSeenAt &&
     move.marked.isEmpty &&
     move.unmarked.isEmpty &&
     move.parts.isEmpty &&

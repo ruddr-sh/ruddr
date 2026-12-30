@@ -57,6 +57,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.avatarUrl,
     this.association,
     this.byYou,
+    this.gitHubSeenAt,
   }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
   factory Review({
@@ -90,6 +91,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? avatarUrl,
     String? association,
     bool? byYou,
+    DateTime? gitHubSeenAt,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -148,6 +150,11 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       byYou: jsonSerialization['byYou'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
+      gitHubSeenAt: jsonSerialization['gitHubSeenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gitHubSeenAt'],
+            ),
     );
   }
 
@@ -300,6 +307,14 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// and for a PR read last before S961.
   bool? byYou;
 
+  /// When the newest of GitHub's comments on its PR's lines that you've had in
+  /// front of you came, on any device (A763; threads.md, *A long thread, at a
+  /// glance*): one that came since is new to you. It moves on only. Null before
+  /// your first open since A763, which stands at your last open before it
+  /// ([openedAt]), and for a review of no PR. Last, as a migration adds its
+  /// column.
+  DateTime? gitHubSeenAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -337,6 +352,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? avatarUrl,
     String? association,
     bool? byYou,
+    DateTime? gitHubSeenAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -372,6 +388,7 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
       if (association != null) 'association': association,
       if (byYou != null) 'byYou': byYou,
+      if (gitHubSeenAt != null) 'gitHubSeenAt': gitHubSeenAt?.toJson(),
     };
   }
 
@@ -447,6 +464,7 @@ class _ReviewImpl extends Review {
     String? avatarUrl,
     String? association,
     bool? byYou,
+    DateTime? gitHubSeenAt,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -478,6 +496,7 @@ class _ReviewImpl extends Review {
          avatarUrl: avatarUrl,
          association: association,
          byYou: byYou,
+         gitHubSeenAt: gitHubSeenAt,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -515,6 +534,7 @@ class _ReviewImpl extends Review {
     Object? avatarUrl = _Undefined,
     Object? association = _Undefined,
     Object? byYou = _Undefined,
+    DateTime? gitHubSeenAt = const _is.$UndefinedDateTime(),
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -551,6 +571,9 @@ class _ReviewImpl extends Review {
       avatarUrl: avatarUrl is String? ? avatarUrl : this.avatarUrl,
       association: association is String? ? association : this.association,
       byYou: byYou is bool? ? byYou : this.byYou,
+      gitHubSeenAt: gitHubSeenAt is _is.UndefinedSentinel
+          ? this.gitHubSeenAt
+          : gitHubSeenAt,
     );
   }
 }
@@ -714,6 +737,12 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     table.byYou,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> gitHubSeenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.gitHubSeenAt,
+        value,
+      );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -837,6 +866,10 @@ class ReviewTable extends _is.Table<int?> {
     );
     byYou = _is.ColumnBool(
       'byYou',
+      this,
+    );
+    gitHubSeenAt = _is.ColumnDateTime(
+      'gitHubSeenAt',
       this,
     );
   }
@@ -985,6 +1018,14 @@ class ReviewTable extends _is.Table<int?> {
   /// and for a PR read last before S961.
   late final _is.ColumnBool byYou;
 
+  /// When the newest of GitHub's comments on its PR's lines that you've had in
+  /// front of you came, on any device (A763; threads.md, *A long thread, at a
+  /// glance*): one that came since is new to you. It moves on only. Null before
+  /// your first open since A763, which stands at your last open before it
+  /// ([openedAt]), and for a review of no PR. Last, as a migration adds its
+  /// column.
+  late final _is.ColumnDateTime gitHubSeenAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1017,6 +1058,7 @@ class ReviewTable extends _is.Table<int?> {
     avatarUrl,
     association,
     byYou,
+    gitHubSeenAt,
   ];
 }
 

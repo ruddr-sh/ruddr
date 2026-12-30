@@ -1201,6 +1201,7 @@ class ReviewState {
     this.resolvedBases = const {},
     this.box = ReviewBox.note,
     this.ask,
+    this.gitHubSeenAt,
   }) : files = ReviewRows(files),
        commits = ReviewRows(commits);
 
@@ -1260,6 +1261,12 @@ class ReviewState {
   /// starts from its PR's ask ([reviewAskOf]).
   final String? ask;
 
+  /// When the newest of GitHub's comments on its PR's lines that you've had in
+  /// front of you came, on any device (A763; [ReviewGitHub.cameAt]): one that
+  /// came since is new to you. The epoch for none yet; null for a review of no
+  /// PR, and from a server before A763, as none new.
+  final DateTime? gitHubSeenAt;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewState &&
@@ -1277,7 +1284,8 @@ class ReviewState {
       mapEquals(other.places, places) &&
       setEquals(other.resolvedBases, resolvedBases) &&
       other.box == box &&
-      other.ask == ask;
+      other.ask == ask &&
+      other.gitHubSeenAt == gitHubSeenAt;
 
   @override
   int get hashCode => Object.hash(
@@ -1296,6 +1304,7 @@ class ReviewState {
     Object.hashAllUnordered(resolvedBases),
     box,
     ask,
+    gitHubSeenAt,
   );
 
   /// It with the changes [marked] whole and the [parts] marked, and its
@@ -1321,6 +1330,7 @@ class ReviewState {
     resolvedBases: resolvedBases,
     box: box,
     ask: ask,
+    gitHubSeenAt: gitHubSeenAt,
   );
 
   /// Whether [note]'s lines changed since its commit, as its card says:
@@ -1736,6 +1746,7 @@ class Review implements ReviewHead {
       }),
       box: state.box,
       ask: state.ask,
+      gitHubSeenAt: state.gitHubSeenAt,
     ),
     closed: how,
   );
@@ -1889,6 +1900,7 @@ class Review implements ReviewHead {
       resolvedBases: state.resolvedBases,
       box: state.box,
       ask: state.ask,
+      gitHubSeenAt: state.gitHubSeenAt,
     );
     _narrowed[state] = (unit, (listed, commits, narrowed));
     return narrowed;

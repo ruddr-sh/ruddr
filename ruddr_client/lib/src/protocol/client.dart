@@ -5861,6 +5861,22 @@ class EndpointReviews extends _isc.EndpointRef {
     {'pageId': pageId},
   );
 
+  /// You had GitHub's comments on PR review [pageId]'s lines in front of you,
+  /// up to the one that came at [upTo], the newest the app had drawn (A763):
+  /// one that came since is new to you still, on every device
+  /// ([ReviewState.gitHubSeenAt]). Never moved back.
+  _ida.Future<void> seenGitHub(
+    int pageId,
+    DateTime upTo,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'seenGitHub',
+    {
+      'pageId': pageId,
+      'upTo': upTo,
+    },
+  );
+
   /// Marks [changes] of review [pageId] reviewed, or with [marked] false
   /// takes their marks back, by their ids. An agent's process is refused.
   _ida.Future<void> mark(

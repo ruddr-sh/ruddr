@@ -122,6 +122,13 @@ fields:
   ### agent of yours too, which writes there by it (S961). Null before one was,
   ### and for a PR read last before S961.
   byYou: bool?
+  ### When the newest of GitHub's comments on its PR's lines that you've had in
+  ### front of you came, on any device (A763; threads.md, *A long thread, at a
+  ### glance*): one that came since is new to you. It moves on only. Null before
+  ### your first open since A763, which stands at your last open before it
+  ### ([openedAt]), and for a review of no PR. Last, as a migration adds its
+  ### column.
+  gitHubSeenAt: DateTime?
 indexes:
   review_page_idx:
     fields: pageId

@@ -35,6 +35,7 @@ abstract class ReviewStateMove
     this.seenAt,
     this.box,
     this.ask,
+    this.gitHubSeenAt,
     required this.marked,
     required this.unmarked,
     required this.parts,
@@ -56,6 +57,7 @@ abstract class ReviewStateMove
     DateTime? seenAt,
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt,
     required List<String> marked,
     required List<String> unmarked,
     required List<String> parts,
@@ -82,6 +84,11 @@ abstract class ReviewStateMove
           ? null
           : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
       ask: jsonSerialization['ask'] as String?,
+      gitHubSeenAt: jsonSerialization['gitHubSeenAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['gitHubSeenAt'],
+            ),
       marked: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
@@ -146,6 +153,8 @@ abstract class ReviewStateMove
 
   String? ask;
 
+  DateTime? gitHubSeenAt;
+
   /// The ids of the changes marked since, and of those no longer marked.
   List<String> marked;
 
@@ -186,6 +195,7 @@ abstract class ReviewStateMove
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt = const _isc.$UndefinedDateTime(),
     List<String>? marked,
     List<String>? unmarked,
     List<String>? parts,
@@ -211,6 +221,7 @@ abstract class ReviewStateMove
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (box != null) 'box': box?.toJson(),
       if (ask != null) 'ask': ask,
+      if (gitHubSeenAt != null) 'gitHubSeenAt': gitHubSeenAt?.toJson(),
       'marked': marked.toJson(),
       'unmarked': unmarked.toJson(),
       'parts': parts.toJson(),
@@ -236,6 +247,7 @@ abstract class ReviewStateMove
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (box != null) 'box': box?.toJson(),
       if (ask != null) 'ask': ask,
+      if (gitHubSeenAt != null) 'gitHubSeenAt': gitHubSeenAt?.toJson(),
       'marked': marked.toJson(),
       'unmarked': unmarked.toJson(),
       'parts': parts.toJson(),
@@ -269,6 +281,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
     DateTime? seenAt,
     _iag1cq9h.ReviewBox? box,
     String? ask,
+    DateTime? gitHubSeenAt,
     required List<String> marked,
     required List<String> unmarked,
     required List<String> parts,
@@ -288,6 +301,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
          seenAt: seenAt,
          box: box,
          ask: ask,
+         gitHubSeenAt: gitHubSeenAt,
          marked: marked,
          unmarked: unmarked,
          parts: parts,
@@ -313,6 +327,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     Object? box = _Undefined,
     Object? ask = _Undefined,
+    DateTime? gitHubSeenAt = const _isc.$UndefinedDateTime(),
     List<String>? marked,
     List<String>? unmarked,
     List<String>? parts,
@@ -335,6 +350,9 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
       seenAt: seenAt is _isc.UndefinedSentinel ? this.seenAt : seenAt,
       box: box is _iag1cq9h.ReviewBox? ? box : this.box,
       ask: ask is String? ? ask : this.ask,
+      gitHubSeenAt: gitHubSeenAt is _isc.UndefinedSentinel
+          ? this.gitHubSeenAt
+          : gitHubSeenAt,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
       unmarked: unmarked ?? this.unmarked.map((e0) => e0).toList(),
       parts: parts ?? this.parts.map((e0) => e0).toList(),

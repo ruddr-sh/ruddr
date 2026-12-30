@@ -29,6 +29,7 @@ ReviewState movedState(
     seenAt: move.seenAt,
     box: move.box,
     ask: move.ask,
+    gitHubSeenAt: move.gitHubSeenAt,
     marked: [
       for (final id in state.marked)
         if (!move.unmarked.contains(id)) id,

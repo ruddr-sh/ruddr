@@ -4415,6 +4415,10 @@ final class ServerBackend implements Backend {
   Future<void> openedReview(PageId page) => _api.openedReview(page.value);
 
   @override
+  Future<void> seenReviewGitHub(PageId page, DateTime upTo) =>
+      _api.seenReviewGitHub(page.value, upTo);
+
+  @override
   Future<ReviewChangesRead?> reviewChanges(PageId page, String path) async =>
       switch (await _api.reviewChanges(page.value, path)) {
         final read? => reviewChangesReadOf(read),

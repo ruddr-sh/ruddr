@@ -1144,6 +1144,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ({({DateTime? since})? asked, Review? review, bool previewed, bool lost})?
   _told;
 
+  /// When the newest of GitHub's comments came that it told you saw, while
+  /// that's the one told last (A763).
+  DateTime? _toldGitHub;
+
   /// Tells the server what showing it to you does, as it builds, as it comes
   /// on show ([OnShow]) or to be seen ([OnShow.seenNow]), and as you come in
   /// front of it or leave ([appInSightProvider]), which builds nothing else of
@@ -1157,6 +1161,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// as a preview or its card does, isn't your open.
   /// The first look is seen as it shows (A101's answer 3); a closed
   /// review's has no code to have seen (S291).
+  /// GitHub's comments it holds are seen as it is, up to the newest (A763):
+  /// what was new to you of them stays so until you leave the review, at
+  /// another window or not ([GitHubNews.looks]).
   void _tellShown() {
     final told = _told;
     if (told == null || !mounted) return;
@@ -1164,7 +1171,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Seen, with you there as well (A450; S838): what came while you were
     // away is told as you come back.
     final seen = OnShow.seenNow(context);
-    final shows = OnShow.now(context) && ref.read(appInSightProvider);
+    final onShow = OnShow.now(context);
+    final shows = onShow && ref.read(appInSightProvider);
+    ref
+        .read(gitHubNewsProvider(widget.page).notifier)
+        .looks(onShow && review != null && !previewed);
+    if (review != null && seen && !previewed && !lost) _tellGitHubSeen(review);
     final open = (asked: asked);
     if (review == null || !shows || previewed || lost) {
       _toldOpened = null;
@@ -1202,6 +1214,35 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
   }
 
+  /// Tells the server you have GitHub's comments on [review]'s lines in front
+  /// of you, up to the newest, once for each that comes, where one is newer
+  /// than what it knows you've seen; none to a server before A763, which tells
+  /// no such time.
+  void _tellGitHubSeen(Review review) {
+    final known = review.state.gitHubSeenAt;
+    final newest = review.github?.newestAt;
+    if (known == null ||
+        newest == null ||
+        newest == _toldGitHub ||
+        !newest.isAfter(known)) {
+      return;
+    }
+    _toldGitHub = newest;
+    unawaited(
+      quietly(
+        ref
+            .read(backendProvider)
+            .seenReviewGitHub(widget.page, newest)
+            .onError<Object>((error, stack) {
+              // Told again at its next build.
+              if (_toldGitHub == newest) _toldGitHub = null;
+              Error.throwWithStackTrace(error, stack);
+            }),
+        "while saying GitHub's comments were seen",
+      ),
+    );
+  }
+
   /// The rows the code laid out, where each starts (A133), and how wide it
   /// was; and the rows as they come to rest, where a pick scrolls to.
   List<CodeRow> get _rows => _layout.rows;
@@ -1234,6 +1275,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _pages.addListener(_pagesCame);
     if (widget.expanded) _takeKeys();
     ref.listenManual(appInSightProvider, (_, _) => _tellShown());
+    // What's new to you of GitHub's comments lasts as long as this shows the
+    // review, whichever of its threads are drawn (A763).
+    ref.listenManual(gitHubNewsProvider(widget.page), (_, _) {});
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told == 0) return;
       WidgetsBinding.instance
@@ -1577,6 +1621,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     final from = keyIn(was);
     final into = keyIn(now);
+    if (from != into) {
+      if (_threadNamed(from)?.github case final left?) {
+        ref.read(gitHubNewsProvider(widget.page).notifier).leaves(left);
+      }
+    }
     // Leaving the thread whose box has your cursor, as Escape does, takes
     // the cursor out of it, to the code's keys: the thread you're in is the
     // one your cursor holds (review.md, *The thread you're in holds still
