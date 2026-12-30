@@ -121,6 +121,26 @@ void main() {
     },
   );
 
+  test(
+    'Given a release that tells a person on Ubuntu 20.04 that their system is too old, on a system that gives their terminal orders of its own, '
+    'when it is walked there, '
+    'then what they read is there without the orders.',
+    () async {
+      final scene = await _Scene.make();
+      await scene.says(
+        '\x1b]3008;start=ab;hostname=fresh\x1b\\$_tooOld\x1b[0m',
+        exit: 1,
+      );
+
+      await scene.walk(only: ['Ubuntu 20.04, too old']);
+
+      expect(
+        scene.left('Ubuntu 20.04, too old/screen.txt'),
+        contains('\n$_tooOld\n[ended with 1 after '),
+      );
+    },
+  );
+
   group(
     'Given a release that goes in on Ubuntu 20.04, whose C library it can\'t run with, '
     'when it is walked there,',
@@ -259,6 +279,31 @@ void main() {
         );
 
         expect([ended, scene.unheld], [0, isEmpty]);
+      },
+    );
+
+    test(
+      'and the release asking for a library that the one before it went without, '
+      'when its update is walked there, '
+      'then the library is added as it asks, and it holds.',
+      () async {
+        await scene.hasFault('asks_for_more');
+
+        final ended = await scene.walk(
+          only: ['Debian 13, update'],
+          overTheOneBefore: true,
+        );
+
+        expect(
+          [
+            ended,
+            scene.unheld,
+            '\$ sudo apt-get install libgbm1\n'
+                .allMatches(scene.left('Debian 13, update/screen.txt'))
+                .length,
+          ],
+          [0, isEmpty, 1],
+        );
       },
     );
 
