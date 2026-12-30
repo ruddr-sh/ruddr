@@ -1,4 +1,5 @@
 import 'dart:io' show stderr;
+import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
 
@@ -18,6 +19,7 @@ base class OwnServer extends Server {
     String? name,
     EndpointDispatch? endpoints,
     this.pinned = false,
+    this.isPaired,
   }) : super(
          serverpod: over.serverpod,
          serverId: over.serverId,
@@ -43,6 +45,17 @@ base class OwnServer extends Server {
   /// takes that certificate, so a name made to lead here brings it none.
   final bool pinned;
 
+  /// Whether a paired app holds a token. Where it's given, as on the Wi-Fi
+  /// listener, a call of more than [mostUnpaired] bytes needs one that does,
+  /// and is refused with none of its body kept (S960): Serverpod reads a body
+  /// whole, up to 64 MB of it, before its endpoint's gate asks who calls, so
+  /// anybody on your network could fill the server's memory with a few dozen.
+  final Future<bool> Function(String token)? isPaired;
+
+  /// The most a call carries with no paired app's token, where [isPaired] asks
+  /// for one: far more than a claim with a code does.
+  static const mostUnpaired = 16 * 1024;
+
   @override
   Database createDatabase(Session session) => over.createDatabase(session);
 
@@ -62,14 +75,75 @@ base class OwnServer extends Server {
 
   Handler _door(Handler next) => (request) {
     final why = refusalAtDoor(request, anyName: pinned);
-    if (why == null) return next(request);
+    if (why != null) {
+      _say(why);
+      return Response.forbidden(
+        body: Body.fromString('Ruddr answers its own apps, and no web page.'),
+      );
+    }
+    final isPaired = this.isPaired;
+    return isPaired == null || request.method != Method.post
+        ? next(request)
+        : _carried(request, next, isPaired);
+  };
+
+  /// [request], a call, as [next] answers it, where it carries no more than
+  /// [mostUnpaired] bytes or a paired app's token comes with it; else refused,
+  /// its body dropped as it comes, since Dart's server answers no call before
+  /// its body ended. One that doesn't say how much it carries, as sent in
+  /// parts, is kept no further than that ([_upTo]).
+  Future<Result> _carried(
+    Request request,
+    Handler next,
+    Future<bool> Function(String token) isPaired,
+  ) async {
+    final length = request.body.contentLength;
+    if (length != null && length <= mostUnpaired) return next(request);
+    final token = _tokenOf(request);
+    if (token != null && await isPaired(token)) return next(request);
+    if (length == null) {
+      return next(
+        request.copyWith(
+          body: Body.fromDataStream(_upTo(mostUnpaired, request.read())),
+        ),
+      );
+    }
+    _say('a call of more than $mostUnpaired bytes with no paired app\'s token');
+    return Response.unauthorized(
+      body: Body.fromString('A paired app\'s token is needed for so much.'),
+    );
+  }
+
+  /// [body], failing as too large once it ended, where it's of more than
+  /// [most] bytes: what comes past them is dropped. One left before its end, as
+  /// [Request.read]'s bound leaves it, has Dart's server end the connection, and
+  /// whoever called never hears why.
+  static Stream<Uint8List> _upTo(int most, Stream<Uint8List> body) async* {
+    var length = 0;
+    await for (final part in body) {
+      length += part.length;
+      if (length <= most) yield part;
+    }
+    if (length > most) throw MaxBodySizeExceeded(most);
+  }
+
+  /// The token that comes with [request], as Serverpod reads it; null for
+  /// none, or one that can't be read.
+  static String? _tokenOf(Request request) {
+    try {
+      return unwrapAuthHeaderValue(
+        request.headers['authorization']?.firstOrNull,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  void _say(String why) {
     if (_said.length < _saidAtMost && _said.add(why)) {
       stderr.writeln('door: refused $why');
     }
-    return Response.forbidden(
-      body: Body.fromString('Ruddr answers its own apps, and no web page.'),
-    );
-  };
+  }
 }
 
 /// Why [request] is none of Ruddr's own programs', as the log says it after

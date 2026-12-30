@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -179,6 +180,88 @@ void main() {
           );
 
           expect(_of('hc', await hooks.calls()), isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an Antigravity agent Ruddr launched in hc terminal t8 on a Mac, which has no runtime folder,',
+    () {
+      late HookRun hooks;
+      late Map<String, String> agy;
+
+      /// Ruddr's state folder there.
+      late Directory state;
+
+      setUp(() async {
+        hooks = await HookRun.create(commandsOnPath: false, asOnAMac: true);
+        state = Directory('${hooks.root}/home/.local/state/ruddr');
+        agy = {
+          'RUDDR_AGENT': '1',
+          'RUDDR_AGENT_KIND': 'antigravity',
+          'HC_SESSION': hooks.root.split('/').last,
+          'HC_TERMINAL_ID': 't8',
+          'RUDDR_HC': hooks.hc,
+          'RUDDR_CLI': hooks.cli,
+          'XDG_RUNTIME_DIR': '',
+        };
+      });
+
+      group(
+        'when its status line runs twice on agy\'s input naming its conversation,',
+        () {
+          late List<List<String>> labelled;
+
+          setUp(() async {
+            for (var line = 0; line < 2; line++) {
+              await hooks.run(
+                'antigravity/statusline.sh',
+                environment: agy,
+                text: _naming(_conversation),
+              );
+            }
+            labelled = _of('hc', await hooks.calls());
+          });
+
+          test('then hc labels its terminal the first time alone.', () {
+            expect(labelled.length, 1);
+          });
+
+          test(
+            'then what says it was told is in Ruddr\'s state folder, and none of it in /tmp.',
+            () {
+              final name = 'ruddr-agy-session.${agy['HC_SESSION']}.t8';
+
+              expect(
+                (
+                  File('${state.path}/$name').readAsStringSync(),
+                  File('/tmp/$name').existsSync(),
+                ),
+                ('$_conversation\n', false),
+              );
+            },
+          );
+        },
+      );
+
+      test(
+        'when its status line first names its conversation, two months after terminal t3\'s did, '
+        'then what terminal t3 left in Ruddr\'s state folder goes.',
+        () async {
+          final left = File('${state.path}/ruddr-agy-session.before.t3');
+          await left.create(recursive: true);
+          await left.setLastModified(
+            DateTime.now().subtract(const Duration(days: 60)),
+          );
+
+          await hooks.run(
+            'antigravity/statusline.sh',
+            environment: agy,
+            text: _naming(_conversation),
+          );
+
+          expect(left.existsSync(), isFalse);
         },
       );
     },

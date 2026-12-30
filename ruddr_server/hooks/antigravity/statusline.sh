@@ -12,11 +12,13 @@
 # conversation the launch resumes, else `startup`; and `ruddr.started`,
 # which makes it the terminal's own. The server stamps it with the time it
 # took it. A conversation is told once hc took it: one hc refused goes
-# again at the next line. Then `ruddr hook statusline`, the CLI found as
-# cli.sh finds it, runs your own status line, the one agy's settings set,
-# with the same input, so the TUI looks as before. Neither jq nor GNU's
-# date is on every machine: it reads its input's conversation alone, with
-# what POSIX sh has (json.sh).
+# again at the next line. The stamp that says so is kept where no other
+# account writes (S960): in the session's runtime folder, or, as on a Mac,
+# which has none, in Ruddr's state folder. Then `ruddr hook statusline`, the
+# CLI found as cli.sh finds it, runs your own status line, the one agy's
+# settings set, with the same input, so the TUI looks as before. Neither jq
+# nor GNU's date is on every machine: it reads its input's conversation
+# alone, with what POSIX sh has (json.sh).
 # Its input byte for byte: a command substitution drops trailing newlines,
 # so one more character holds them, and goes.
 input=$(cat; printf .)
@@ -28,7 +30,8 @@ resumed=${1:-}
 if [ "${RUDDR_AGENT:-}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] &&
   id=$(field "$input" conversation_id); then
   case $id in '' | *[!A-Za-z0-9_-]*) id= ;; esac
-  stamp="${XDG_RUNTIME_DIR:-/tmp}/ruddr-agy-session.${HC_SESSION:-}.$HC_TERMINAL_ID"
+  kept=${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ruddr}
+  stamp="$kept/ruddr-agy-session.${HC_SESSION:-}.$HC_TERMINAL_ID"
   if [ -n "$id" ] && [ "$id" != "$(cat "$stamp" 2>/dev/null)" ]; then
     path="$HOME/.gemini/antigravity-cli/brain/$id/.system_generated/logs/transcript_full.jsonl"
     source=startup
@@ -38,6 +41,12 @@ if [ "${RUDDR_AGENT:-}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] &&
     told="{\"session_id\":\"$id\",\"transcript_path\":\"$path\",\"source\":\"$source\"}"
     if "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" \
       "ruddr.s.$id=$told" "ruddr.started=$id" >/dev/null 2>&1; then
+      if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+        # No restart clears it: a month later, a terminal's goes.
+        (umask 077 && mkdir -p "$kept") 2>/dev/null
+        find "$kept" -name 'ruddr-agy-session.*' -mtime +30 \
+          -exec rm -f {} + 2>/dev/null
+      fi
       { printf '%s\n' "$id" > "$stamp"; } 2>/dev/null
     fi
   fi
