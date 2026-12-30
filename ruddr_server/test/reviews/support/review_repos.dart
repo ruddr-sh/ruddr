@@ -42,7 +42,10 @@ Future<String> gitIn(
 /// Commits [message] on [branch] of [repository], made from the commit
 /// checked out when it is new, at [at]: each of [files] written with its
 /// text, or removed with null, and each of [moves] renamed, from its key
-/// to its value, first. Returns the commit's hash.
+/// to its value, first. Given [beforeItMoves], [branch] moves to the commit
+/// only once that is done with its hash: a hold it sets on what's read of
+/// the commit stands before a follow of the branch can read it (S969); the
+/// commit checked out is then its parent. Returns the commit's hash.
 Future<String> commitChanges(
   String repository,
   String message, {
@@ -50,6 +53,7 @@ Future<String> commitChanges(
   required String at,
   Map<String, String?> files = const {},
   Map<String, String> moves = const {},
+  Future<void> Function(String commit)? beforeItMoves,
 }) async {
   await gitIn(repository, ['checkout', '-q', '-B', branch]);
   for (final MapEntry(key: from, value: to) in moves.entries) {
@@ -68,6 +72,17 @@ Future<String> commitChanges(
       await gitIn(repository, ['add', path]);
     }
   }
+  if (beforeItMoves != null) {
+    return _commitTree(
+      repository,
+      message,
+      branch: branch,
+      at: at,
+      tree: await gitIn(repository, ['write-tree']),
+      parent: 'HEAD',
+      beforeItMoves: beforeItMoves,
+    );
+  }
   await gitIn(repository, [
     'commit',
     '-q',
@@ -76,6 +91,33 @@ Future<String> commitChanges(
     message,
   ], at: at);
   return gitIn(repository, ['rev-parse', 'HEAD']);
+}
+
+/// Makes [tree] the commit [message] over [parent] in [repository], at
+/// [at], and moves [branch] to it, no folder's files or index with it: only
+/// from [was], when given, and once [beforeItMoves], given the commit's hash,
+/// is done. Returns that hash.
+Future<String> _commitTree(
+  String repository,
+  String message, {
+  required String branch,
+  required String at,
+  required String tree,
+  required String parent,
+  String? was,
+  Future<void> Function(String commit)? beforeItMoves,
+}) async {
+  final commit = await gitIn(repository, [
+    'commit-tree',
+    tree,
+    '-p',
+    parent,
+    '-m',
+    message,
+  ], at: at);
+  await beforeItMoves?.call(commit);
+  await gitIn(repository, ['update-ref', 'refs/heads/$branch', commit, ?was]);
+  return commit;
 }
 
 /// Commits [message] on [branch] of [repository] as a push to it does,
@@ -107,8 +149,6 @@ Future<String> commitOn(
         environment: {
           ...scratchGit,
           ...index,
-          'GIT_AUTHOR_DATE': at,
-          'GIT_COMMITTER_DATE': at,
         },
       );
       if (result.exitCode != 0) {
@@ -124,10 +164,15 @@ Future<String> commitOn(
       final blob = await git(['hash-object', '-w', written.path]);
       await git(['update-index', '--add', '--cacheinfo', '100644,$blob,$path']);
     }
-    final tree = await git(['write-tree']);
-    final commit = await git(['commit-tree', tree, '-p', was, '-m', message]);
-    await git(['update-ref', 'refs/heads/$branch', commit, was]);
-    return commit;
+    return await _commitTree(
+      repository,
+      message,
+      branch: branch,
+      at: at,
+      tree: await git(['write-tree']),
+      parent: was,
+      was: was,
+    );
   } finally {
     await takeAway(folder);
   }
@@ -448,15 +493,14 @@ Future<String> commitBranchFirst(
   required String like,
   required Future<void> Function() read,
 }) async {
-  final commit = await gitIn(repository, [
-    'commit-tree',
-    '$like^{tree}',
-    '-p',
-    parent,
-    '-m',
+  final commit = await _commitTree(
+    repository,
     message,
-  ], at: at);
-  await gitIn(repository, ['update-ref', 'refs/heads/$branch', commit]);
+    branch: branch,
+    at: at,
+    tree: '$like^{tree}',
+    parent: parent,
+  );
   await read();
   await gitIn(repository, ['reset', '-q', '--hard']);
   return commit;
