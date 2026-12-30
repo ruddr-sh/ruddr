@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/decisions/decision_service.dart'
     show DecisionService;
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/numbered_rows.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
@@ -233,7 +234,8 @@ final class CallWorld {
   }
 
   /// Stops the calls and starts them again on the same rows, as a restart
-  /// of the server does; the chats and the decisions go on. The new calls
+  /// of the server does, once it counted the numbers given (S978); the chats
+  /// and the decisions go on. The new calls
   /// reach the database through [withSession] when given; a start that
   /// fails throws, its calls still [calls]. From then on a start waits
   /// [comesBack] for the apps, when given. The new calls follow [decisions]
@@ -245,6 +247,7 @@ final class CallWorld {
   }) async {
     _comesBack = comesBack ?? _comesBack;
     if (_calling) await calls.close();
+    await NumberedRows.hold(_sessionBuilder.build());
     calls = _callsOn(withSession, decisions);
     _calling = true;
     await calls.start();

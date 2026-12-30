@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show tokenOf;
+import 'support/held_sessions.dart';
 import 'support/pause_chats.dart' show holdNoChat;
 import 'support/pause_world.dart';
 
@@ -55,11 +56,14 @@ void main() {
           );
 
       group('Given a paused Claude chat, and Claude removed from the PC since,', () {
+        late HeldSessions sessions;
         late PauseWorld world;
         late AgentView paused;
 
         setUp(() async {
-          world = await PauseWorld.start(builder);
+          sessions = HeldSessions(builder);
+          addTearDown(sessions.release);
+          world = await PauseWorld.start(builder, agentSessions: sessions.call);
           (paused, _) = await world.pausedChat(
             's864-gone-${DateTime.now().microsecondsSinceEpoch}',
           );
@@ -80,6 +84,33 @@ void main() {
                 runs: world.runsOf(paused.chatId).length,
               ),
               (text: 'Fix the parser.', why: gone, runs: 1),
+            );
+          },
+        );
+
+        test(
+          'when you send it "Fix the parser.", its start refused before the server hears that the message is written, '
+          'then your message is Not sent, saying that Claude is gone.',
+          () async {
+            sessions.holdAnswer((answer) => answer is HeldMessage);
+            final sent = world.agents.sendToChat(
+              paused.chatId,
+              'Fix the parser.',
+            );
+            await untilDone(sessions.held, 'its message written');
+            await until(
+              () => world.agents.waitingCount(paused.chatId) == 0,
+              what: 'its start refused',
+            );
+            sessions.release();
+            await sent;
+
+            expect(
+              [
+                for (final item in world.agents.heldOf(paused.chatId))
+                  (item.text, item.notSent),
+              ],
+              [('Fix the parser.', gone)],
             );
           },
         );

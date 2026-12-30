@@ -133,6 +133,7 @@ import 'src/machine/this_machine.dart';
 import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/machine/wsl_hold.dart';
+import 'src/numbered_rows.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/raw_bodies.dart';
 import 'src/reads_aside.dart';
@@ -2217,6 +2218,14 @@ Future<Serverpod> _start(
       // Else its install says so.
       '${wayBack.installing ? '' : ', and stays as it was'}',
     );
+  }
+  // Before anything deletes a row: a number that only that row, or one that
+  // names it, tells was given, as after an update, is counted while it's there
+  // (S978). A disk that takes no writes stops no start.
+  try {
+    await withSession(NumberedRows.hold);
+  } on Object catch (error) {
+    stderr.writeln('numbers: $error');
   }
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // A localhost link opens on the phone through Ruddr (S375; SPEC §14):

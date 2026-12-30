@@ -13,6 +13,7 @@ import '../agents/agent_views.dart' show noStatusWords;
 import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../numbered_rows.dart';
 import '../one_line.dart';
 import '../projects/project_service.dart';
 import '../server_clock.dart';
@@ -244,6 +245,10 @@ final class CallService {
   var _checking = Future<void>.value();
   var _closed = false;
 
+  /// The decisions a call was made for, by their ids: a deleted project's go
+  /// with its decisions ([_letGoOf]).
+  final _calledFor = <int>{};
+
   /// The calls that went out as another, by that one's id, in the order they
   /// were made (S874; [Call.sentAs]).
   final _sentAs = <int, List<Call>>{};
@@ -322,6 +327,7 @@ final class CallService {
         for (final call in made)
           if (call.type == CallType.reply) ?call.decisionId,
       ]);
+      _calledFor.addAll([for (final call in made) ?call.decisionId]);
       for (final call in made) {
         if (call.sentAs case final sent?) (_sentAs[sent] ??= []).add(call);
         if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
@@ -575,14 +581,19 @@ final class CallService {
     final snapshot = event.kind == DecisionEventKind.snapshot;
     final starts = snapshot && !_decided.isCompleted;
     final ids = {for (final row in rows) row.id!};
-    // One after the first says what's left as a project was deleted (S837):
-    // the calls of those gone go.
+    // One after the first says what's left as a project was deleted (S837).
     if (snapshot) {
-      final gone = _decisions.keys.toSet().difference(ids);
-      gone.forEach(_decisions.remove);
-      ids.addAll(gone);
+      _decisions.keys.toSet().difference(ids).forEach(_decisions.remove);
     }
     _queue(() async {
+      // The calls of those gone go, those gone before a start too, as one
+      // stopped before they did (S978).
+      final gone = {
+        if (snapshot)
+          for (final id in _calledFor)
+            if (!_decisions.containsKey(id)) id,
+      };
+      ids.addAll(gone);
       _goneWhere(
         (call) => _standsFor(call).any(
           (each) =>
@@ -598,8 +609,27 @@ final class CallService {
             for (final entry in await decisions.entriesOf(row.id!))
               ?_replyDue(row.id!, entry),
       ]);
+      if (gone.isNotEmpty) _letGoOf(gone);
     });
     if (starts) _decided.complete();
+  }
+
+  /// Lets go of every call for [gone], decisions deleted with their project,
+  /// once the devices each reached are told it's gone.
+  void _letGoOf(Set<int> gone) {
+    _calledFor.removeAll(gone);
+    for (final owed in [..._owed.values]) {
+      if (gone.contains(owed.row.decisionId)) _shown(owed);
+    }
+    _inTurn(
+      'let go of the calls of a deleted project',
+      () => withSession(
+        (session) => Call.db.deleteWhere(
+          session,
+          where: (t) => t.decisionId.inSet(gone),
+        ),
+      ),
+    );
   }
 
   void _onEntry(({int decisionId, DecisionEntry entry}) told) => _queue(
@@ -1031,7 +1061,8 @@ final class CallService {
     final Call row;
     try {
       row = await withSession(
-        (session) => Call.db.insertRow(
+        // The phones and the apps know a call by its id.
+        (session) => NumberedRows.insertRow(
           session,
           Call(
             type: item.type,
@@ -1044,6 +1075,7 @@ final class CallService {
             threadId: thread,
             sentAs: sentAs,
           ),
+          numbered: (row, id) => row.copyWith(id: id),
         ),
       );
     } on Object catch (error) {
@@ -1052,6 +1084,7 @@ final class CallService {
       );
       return null;
     }
+    if (item.decisionId case final id?) _calledFor.add(id);
     if (sentAs != null) (_sentAs[sentAs] ??= []).add(row);
     return row;
   }

@@ -88,6 +88,7 @@ import 'ref_follow.dart';
 import 'thread_file.dart';
 import 'thread_rules.dart';
 import '../keyed_reads.dart';
+import '../numbered_rows.dart';
 import '../one_line.dart';
 import '../refusals.dart';
 import '../serial.dart';
@@ -1393,13 +1394,14 @@ final class DecisionService {
       ).add(note, _now());
     }
     return withSession(
-      (session) => Decision.db.insertRow(
+      (session) => NumberedRows.insertRow(
         session,
         draft.copyWith(
           code: code,
           folder: folder,
           watchedUpTo: copied == null ? 0 : 1,
         ),
+        numbered: (row, id) => row.copyWith(id: id),
       ),
     );
   }

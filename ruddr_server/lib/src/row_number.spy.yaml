@@ -1,0 +1,16 @@
+### The last number given to a table's rows (S978; NumberedRows), which
+### counts those deleted since: SQLite gives a deleted row's number to the
+### next one, and what still names the first by it would reach the second.
+### One row for each table whose rows are named past their own end.
+class: RowNumber
+table: row_number
+serverOnly: true
+fields:
+  ### The table, by its name; a chat's threads, by their chat's id too.
+  name: String
+  ### The last number given: the next is one more.
+  last: int
+indexes:
+  row_number_name_idx:
+    fields: name
+    unique: true

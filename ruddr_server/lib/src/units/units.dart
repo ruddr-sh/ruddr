@@ -30,6 +30,7 @@ import '../github/check_end.dart';
 import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
+import '../numbered_rows.dart';
 import '../raw_columns.dart';
 import '../refusals.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
@@ -7415,7 +7416,7 @@ final class Units implements OwedLines, TeamUnits {
               ),
           ],
           owed: [
-            await UnitLine.db.insertRow(
+            await _insertLine(
               session,
               _lineRow(ended, wake, at),
               transaction: transaction,
@@ -7685,7 +7686,7 @@ final class Units implements OwedLines, TeamUnits {
       (session) => session.db.transaction((transaction) async {
         final row = await _writeByKey(session, ended, transaction: transaction);
         if (row == null) return const <UnitLine>[];
-        return UnitLine.db.insert(session, [
+        return _insertLines(session, [
           for (final line in lines) _lineRow(ended, line, at),
         ], transaction: transaction);
       }),
@@ -7694,6 +7695,32 @@ final class Units implements OwedLines, TeamUnits {
     _uncount(ended.key);
     _keep(owed);
   }
+
+  /// Inserts [lines], owed, each under a number no line had: what gives an
+  /// agent its lines says which went in by it, past the end of a wake that
+  /// another took the place of (S978; [given]).
+  static Future<List<UnitLine>> _insertLines(
+    Session session,
+    List<UnitLine> lines, {
+    Transaction? transaction,
+  }) => NumberedRows.insert(
+    session,
+    lines,
+    numbered: (line, id) => line.copyWith(id: id),
+    transaction: transaction,
+  );
+
+  /// Inserts [line], as [_insertLines] does.
+  static Future<UnitLine> _insertLine(
+    Session session,
+    UnitLine line, {
+    Transaction? transaction,
+  }) => NumberedRows.insertRow(
+    session,
+    line,
+    numbered: (line, id) => line.copyWith(id: id),
+    transaction: transaction,
+  );
 
   /// [line]'s row, owed at [at] as [land] ends, on its first unit.
   UnitLine _lineRow(UnitLand land, _Line line, DateTime at) => UnitLine(
@@ -11920,7 +11947,7 @@ final class Units implements OwedLines, TeamUnits {
         if (row == null) return null;
         return (
           row: row,
-          owed: await UnitLine.db.insert(session, [
+          owed: await _insertLines(session, [
             for (final flake in flakes)
               _lineRow(row, (
                 chatId: land.coordinatorChatId,
@@ -12852,7 +12879,7 @@ final class Units implements OwedLines, TeamUnits {
       (session) => session.db.transaction((transaction) async {
         final row = await _writeByKey(session, land, transaction: transaction);
         if (row == null) return null;
-        final owed = await UnitLine.db.insertRow(
+        final owed = await _insertLine(
           session,
           UnitLine(
             chatId: land.coordinatorChatId,
@@ -13783,7 +13810,7 @@ final class Units implements OwedLines, TeamUnits {
     await _locked(() async {
       if (!idle()) return;
       final line = await withSession(
-        (session) => UnitLine.db.insertRow(
+        (session) => _insertLine(
           session,
           UnitLine(
             chatId: teamId,
@@ -14642,7 +14669,7 @@ final class Units implements OwedLines, TeamUnits {
           transaction: transaction,
           noReturn: true,
         );
-        final owed = await UnitLine.db.insert(
+        final owed = await _insertLines(
           session,
           [
             for (final line in [
@@ -14832,7 +14859,7 @@ final class Units implements OwedLines, TeamUnits {
     final at = _now().toUtc();
     final owed = await withSession(
       (session) => session.db.transaction(
-        (transaction) => UnitLine.db.insert(session, [
+        (transaction) => _insertLines(session, [
           for (final line in lines)
             UnitLine(
               chatId: line.chatId,
@@ -14936,7 +14963,7 @@ final class Units implements OwedLines, TeamUnits {
             transaction: transaction,
           );
         }
-        return UnitLine.db.insertRow(
+        return _insertLine(
           session,
           UnitLine(
             chatId: chatId,

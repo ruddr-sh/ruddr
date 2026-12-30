@@ -472,6 +472,7 @@ import 'routines/routine_move.dart' as _ixypgg50;
 import 'routines/routine_step.dart' as _i4pf9mwz;
 import 'routines/routines_event.dart' as _i5u5ef5q;
 import 'routines/routines_event_kind.dart' as _ifvgpy0l;
+import 'row_number.dart' as _iqhsauip;
 import 'rows/rule_row.dart' as _im7gcnvy;
 import 'rows/rule_row_status.dart' as _i23eiuma;
 import 'star/star_ask.dart' as _ikipbbku;
@@ -963,6 +964,7 @@ export 'routines/routine_move.dart';
 export 'routines/routine_step.dart';
 export 'routines/routines_event.dart';
 export 'routines/routines_event_kind.dart';
+export 'row_number.dart';
 export 'rows/rule_row.dart';
 export 'rows/rule_row_status.dart';
 export 'star/star_ask.dart';
@@ -1469,6 +1471,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4pf9mwz.RoutineStep>,
           _is.getType<_i5u5ef5q.RoutinesEvent>,
           _is.getType<_ifvgpy0l.RoutinesEventKind>,
+          _is.getType<_iqhsauip.RowNumber>,
           _is.getType<_im7gcnvy.RuleRow>,
           _is.getType<_i23eiuma.RuleRowStatus>,
           _is.getType<_ikipbbku.StarAsk>,
@@ -1961,6 +1964,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4pf9mwz.RoutineStep?>,
           _is.getType<_i5u5ef5q.RoutinesEvent?>,
           _is.getType<_ifvgpy0l.RoutinesEventKind?>,
+          _is.getType<_iqhsauip.RowNumber?>,
           _is.getType<_im7gcnvy.RuleRow?>,
           _is.getType<_i23eiuma.RuleRowStatus?>,
           _is.getType<_ikipbbku.StarAsk?>,
@@ -2709,6 +2713,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'RoutineStep',
           'RoutinesEvent',
           'RoutinesEventKind',
+          'RowNumber',
           'RuleRow',
           'RuleRowStatus',
           'StarAsk',
@@ -8725,6 +8730,50 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'row_number',
+      dartName: 'RowNumber',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'last',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'row_number_name_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'name',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'rule_row',
       dartName: 'RuleRow',
       schema: 'public',
@@ -12365,6 +12414,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ifvgpy0l.RoutinesEventKind) {
       return _ifvgpy0l.RoutinesEventKind.fromJson(data) as T;
     }
+    if (t == _iqhsauip.RowNumber) {
+      return _iqhsauip.RowNumber.fromJson(data) as T;
+    }
     if (t == _im7gcnvy.RuleRow) {
       return _im7gcnvy.RuleRow.fromJson(data) as T;
     }
@@ -14056,6 +14108,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ifvgpy0l.RoutinesEventKind?>()) {
       return (data != null ? _ifvgpy0l.RoutinesEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iqhsauip.RowNumber?>()) {
+      return (data != null ? _iqhsauip.RowNumber.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_im7gcnvy.RuleRow?>()) {
       return (data != null ? _im7gcnvy.RuleRow.fromJson(data) : null) as T;
@@ -16407,6 +16462,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i4pf9mwz.RoutineStep => 'RoutineStep',
       _i5u5ef5q.RoutinesEvent => 'RoutinesEvent',
       _ifvgpy0l.RoutinesEventKind => 'RoutinesEventKind',
+      _iqhsauip.RowNumber => 'RowNumber',
       _im7gcnvy.RuleRow => 'RuleRow',
       _i23eiuma.RuleRowStatus => 'RuleRowStatus',
       _ikipbbku.StarAsk => 'StarAsk',
@@ -17329,6 +17385,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RoutinesEvent';
       case _ifvgpy0l.RoutinesEventKind():
         return 'RoutinesEventKind';
+      case _iqhsauip.RowNumber():
+        return 'RowNumber';
       case _im7gcnvy.RuleRow():
         return 'RuleRow';
       case _i23eiuma.RuleRowStatus():
@@ -18747,6 +18805,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'RoutinesEventKind') {
       return deserialize<_ifvgpy0l.RoutinesEventKind>(data['data']);
     }
+    if (dataClassName == 'RowNumber') {
+      return deserialize<_iqhsauip.RowNumber>(data['data']);
+    }
     if (dataClassName == 'RuleRow') {
       return deserialize<_im7gcnvy.RuleRow>(data['data']);
     }
@@ -19131,6 +19192,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i30gpul7.Routine.t;
       case _ixypgg50.RoutineMove:
         return _ixypgg50.RoutineMove.t;
+      case _iqhsauip.RowNumber:
+        return _iqhsauip.RowNumber.t;
       case _im7gcnvy.RuleRow:
         return _im7gcnvy.RuleRow.t;
       case _inzkjam3.StateBlock:

@@ -1456,7 +1456,7 @@ final class _IssueLists {
         if (held != null) {
           await IssueChat.db.deleteRow(session, held);
         }
-        return IssueChat.db.insertRow(
+        return NumberedRows.insertRow(
           session,
           IssueChat(
             projectId: projectId,
@@ -1468,6 +1468,7 @@ final class _IssueLists {
             firstNote: firstNote,
             title: title,
           ),
+          numbered: (row, id) => row.copyWith(id: id),
         );
       },
     );

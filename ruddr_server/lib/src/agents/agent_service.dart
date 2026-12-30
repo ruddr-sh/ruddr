@@ -21,6 +21,7 @@ import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
 import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
+import '../numbered_rows.dart';
 import '../one_line.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
@@ -697,21 +698,11 @@ final class AgentService {
   /// HeldMessage.seq): after every one kept, from the database's on.
   var _nextSeq = 0;
 
-  /// The number the next held message's row takes ([_numbered]): past each that
-  /// a row has, and each that a record names.
-  var _nextHeldId = 1;
-
-  /// Has no held row from here take number [taken], one a row has or a chat's
-  /// record names.
-  void _heldIdTaken(int? taken) {
-    if (taken != null && taken >= _nextHeldId) _nextHeldId = taken + 1;
-  }
-
-  /// [place] as its row is written, under a number no held row had before: a
-  /// record knows a message by it past its row's end ([m.AskRec.held]), and the
-  /// database gives the number of a row that went to the next, whose message
-  /// would go as the first one's line is read.
-  HeldMessage _numbered(HeldMessage place) => place.copyWith(id: _nextHeldId++);
+  /// The greatest number a chat's record named a held message by as the server
+  /// started ([m.AskRec.held]), which it does past its row's end: each held
+  /// since is numbered past it (S857), though a version from before kept no
+  /// count of them ([NumberedRows]).
+  var _heldNamed = 0;
 
   /// When hc's answer to a chat's held message was last lost.
   final _lostAt = <int, DateTime>{};
@@ -1243,7 +1234,6 @@ final class AgentService {
         );
       }
       for (final message in held) {
-        _heldIdTaken(message.id);
         if (stale.contains(message)) continue;
         final kept = message.notSent == null ? _held : _notSent;
         (kept[message.chatId] ??= []).add(message);
@@ -1336,7 +1326,9 @@ final class AgentService {
         );
       } else if (AgentRows.storedOf(chat) case final record?) {
         for (final ask in record.asks) {
-          _heldIdTaken(ask.held);
+          if (ask.held case final held? when held > _heldNamed) {
+            _heldNamed = held;
+          }
         }
         untyped.addAll(_untypedOf(chat.id!, record));
         _moves.keep(
@@ -9379,9 +9371,8 @@ final class AgentService {
   };
 
   /// Forgets [chat], a new one whose first launch never ran: its row, its
-  /// record and what it held go. Nothing of it stays in memory, as the next
-  /// new chat may get its id; and nobody is owed a line of what it held, as
-  /// whoever started it is told so (S766).
+  /// record and what it held go. Nothing of it stays in memory, and nobody is
+  /// owed a line of what it held, as whoever started it is told so (S766).
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
     [...?_held[chat.id]].forEach(_gone);
@@ -11193,21 +11184,34 @@ final class AgentService {
         case final it? when it.queuedAt != null || it.takenAt != null) {
       return false;
     }
+    final holding = ask == null ? null : (chatId, ask.$2);
+    if (holding != null) _holdingAsks[holding] = null;
     // Its write waited for as the server stops ([_write]).
     final kept = () async {
-      final message = await _hold(
-        chatId,
-        text,
-        caller: caller,
-        wakes: wakes,
-        pulledBack: own,
-        sendId: sendId,
-        typed: (state: HeldState.going, since: since),
-      );
+      final HeldMessage message;
+      final String? line;
+      try {
+        message = await _hold(
+          chatId,
+          text,
+          caller: caller,
+          wakes: wakes,
+          pulledBack: own,
+          sendId: sendId,
+          typed: (state: HeldState.going, since: since),
+        );
+      } finally {
+        line = _holdingAsks.remove(holding);
+      }
+      // Its line was read as its row was written: it went in.
+      if (line != null) {
+        await _takenBy(message, line);
+        return message.id;
+      }
       if (ask case (final terminal, final asked)?) {
         _report(chatId, m.HeldAs(terminal, ask: asked, held: message.id!));
       }
-      // Its line may have come before it was kept, which no line lets go.
+      // Its line may stand in the queue, or unread, since before it was kept.
       try {
         await readHeldBack(chatId, after: since.after);
       } on Object catch (error) {
@@ -12627,7 +12631,7 @@ final class AgentService {
     final ChatFresh fresh;
     try {
       fresh = await withSession(
-        (db) => ChatFresh.db.insertRow(
+        (db) => NumberedRows.insertRow(
           db,
           ChatFresh(
             chatId: chatId,
@@ -12635,6 +12639,7 @@ final class AgentService {
             fromSession: chat.freshFrom,
             toldAt: byRole ? at : null,
           ),
+          numbered: (row, id) => row.copyWith(id: id),
         ),
       );
     } on Object catch (error) {
@@ -14490,14 +14495,13 @@ final class AgentService {
     try {
       rows = await withSession(
         (session) => session.db.transaction((transaction) async {
-          final rows = [
-            for (final place in places)
-              await HeldMessage.db.insertRow(
-                session,
-                _numbered(place),
-                transaction: transaction,
-              ),
-          ];
+          final rows = await NumberedRows.insert(
+            session,
+            places,
+            numbered: (place, id) => place.copyWith(id: id),
+            past: _heldNamed,
+            transaction: transaction,
+          );
           await also?.call(session, transaction);
           return rows;
         }),
@@ -16012,9 +16016,10 @@ final class AgentService {
   /// ([_holdUntaken]), which what its end does with all it held waits for.
   final _holdingUntaken = <int, Future<void>>{};
 
-  /// The asks whose messages are being held so, by chat, each until its row names
-  /// it ([m.HeldAs]): with the line that shows its agent took it, once that's read
-  /// meanwhile, as by a tail whose read was under way as its terminal ended.
+  /// The asks whose messages are being held so, or as hc's answer to them was lost
+  /// ([_keepGoing]), by chat, each until its row names it ([m.HeldAs]): with the
+  /// line that shows its agent took it, once that's read meanwhile, as by a tail
+  /// whose read was under way as its terminal ended.
   final _holdingAsks = <(int, int), String?>{};
 
   /// Whether [typed] is yours that chat [chatId]'s agent's box still held as the
@@ -21056,6 +21061,8 @@ final class AgentService {
       );
     }
     final message = await _store(stands);
+    // Not sent as it was written ([_store]): its record holds nothing of it.
+    if (_heldRowOf(chatId, message.id) == null) return message;
     // Its record holds it with the rest (S168), once, unless its move did.
     final kept = (_countedHeld[chatId] ??= {}).add(message.id!);
     if (kept && !counted) {
@@ -21125,24 +21132,28 @@ final class AgentService {
 
   /// Stores [place] on disk, where it stands in its chat's line, and the
   /// send it holds handed on with it (S307; [SendOnce.writesOf]): from
-  /// there it goes in as what's held does, or is refused as it's let go.
+  /// there it goes in as what's held does, or is refused as it's let go. One
+  /// left Not sent as it was written is so from here ([_leftAsWritten]).
   Future<HeldMessage> _store(HeldMessage place) async {
     final chatId = place.chatId;
     final sends = SendOnce.writesOf(handed: place.sendId);
-    final numbered = _numbered(place);
+    Future<HeldMessage> insert(Session db, [Transaction? tx]) =>
+        NumberedRows.insertRow(
+          db,
+          place,
+          numbered: (place, id) => place.copyWith(id: id),
+          past: _heldNamed,
+          transaction: tx,
+        );
     final HeldMessage message;
     try {
       message = await withSession(
-        // One statement for one that no send of the app's waits for, as a
+        // No transaction for one that no send of the app's waits for, as a
         // member's mail (S811).
         (db) => sends == null
-            ? HeldMessage.db.insertRow(db, numbered)
+            ? insert(db)
             : db.db.transaction((tx) async {
-                final row = await HeldMessage.db.insertRow(
-                  db,
-                  numbered,
-                  transaction: tx,
-                );
+                final row = await insert(db, tx);
                 await sends(db, tx);
                 return row;
               }),
@@ -21154,6 +21165,11 @@ final class AgentService {
     final held = _held[chatId];
     final at = held?.indexWhere((each) => identical(each, place)) ?? -1;
     if (at < 0) {
+      if (_leftAsWritten[place] case final why?) {
+        _typeAfterPlace(chatId);
+        await _leftNotSent(message, why);
+        return message;
+      }
       // Dropped while it was written: its chat ended.
       unawaited(_unhold(message));
       throw refusal(
@@ -21168,6 +21184,11 @@ final class AgentService {
     _typeAfterPlace(chatId);
     return written;
   }
+
+  /// Why each place left Not sent while its row was being written was
+  /// ([_leftNotSent]), as where its agent's start is refused at once: its row
+  /// in, [_store] leaves it so, as had its row come first.
+  final _leftAsWritten = Expando<Object>('why a place was left Not sent');
 
   /// Takes [place], a message whose insert failed, out of its chat's line,
   /// and lets what waited behind it go in.
@@ -21388,19 +21409,19 @@ final class AgentService {
   /// told ([notSentOwedTo]), unless that one ended too. What the server
   /// typed itself, and what Up pulled back with no sender to tell
   /// ([WhoseHeld.goesAsTaken]), goes, as nobody waits for it, but
-  /// an ask you sent with no words of your own (S900; [HeldAsks.asksAlone]);
-  /// so does one whose insert hasn't landed, whose send fails ([_store]).
+  /// an ask you sent with no words of your own (S900; [HeldAsks.asksAlone]).
+  /// One whose insert hasn't landed leaves its line now, and is left so once
+  /// it has ([_store]).
   Future<void> _leftNotSent(HeldMessage message, Object why) async {
     final chatId = message.chatId;
+    if (message.id == null) {
+      _leftAsWritten[message] = why;
+      _held[chatId]?.removeWhere((each) => identical(each, message));
+      return;
+    }
     final yours = message.whose == Whose.yours || message.asksAlone;
     final sender = message.caller == null ? null : message.fromChatId;
-    if (message.id == null ||
-        message.goesAsTaken ||
-        !(yours || _hears(sender))) {
-      if (message.id == null) {
-        _held[chatId]?.removeWhere((each) => identical(each, message));
-        return;
-      }
+    if (message.goesAsTaken || !(yours || _hears(sender))) {
       return _unhold(message);
     }
     if (!yours) {
