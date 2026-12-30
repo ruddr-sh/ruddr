@@ -1754,6 +1754,11 @@ $out.Flush()
           pid: chatId,
     };
     final MachineKnown(:unitOf, :lands, :languageServers, :reviews) = known();
+    // As the disk is, at most once a minute: it looks at every open file.
+    final now = _now();
+    final countedAt = _watchersCountedAt;
+    final counts = countedAt == null || now.difference(countedAt) >= diskEvery;
+    if (counts) _watchersCountedAt = now;
     final figures = await processes.read(
       MachineAsk(
         turn: turn || startsOver,
@@ -1776,9 +1781,11 @@ $out.Flush()
                 vm: windows.vm,
                 holders: windows.holders,
               ),
+        countsWatchers: counts,
       ),
     );
     _figures = figures ?? _figures;
+    if (counts && figures != null) _fileWatchers = figures.fileWatchers;
   }
 
   Future<void> _read({required bool turn, _Windows? line}) async {
@@ -1838,6 +1845,14 @@ $out.Flush()
       windowsDrive: windows?.besideMain,
       wslDiskHolds: drive == null ? null : _imageHolds,
       wslDiskUses: inVm ? _diskUsed : null,
+      fileWatchers: switch (_fileWatchers) {
+        (:final held, :final most) when held * 10 >= most * 9 =>
+          AccountWatchers(
+            held: held,
+            most: most,
+          ),
+        _ => null,
+      },
       remaining: [
         for (final AgentProgram(:kind) in agentPrograms)
           for (final window in readings[kind]?.windows ?? <UsageWindow>[])
@@ -2625,6 +2640,11 @@ $out.Flush()
   /// was taken; null before the first, or for a reading that failed.
   int? _diskUsed;
   DateTime? _diskReadAt;
+
+  /// The account's file watchers as last counted (S972), and when; none before
+  /// the first, and where the system gives no number of them.
+  ({int held, int most})? _fileWatchers;
+  DateTime? _watchersCountedAt;
 
   /// The machine's own main disk off a VM, from [mainDisk]'s last reading,
   /// taken when [_diskReadAt] says; null before the first, or for a

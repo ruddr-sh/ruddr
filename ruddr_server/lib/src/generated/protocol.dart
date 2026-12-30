@@ -308,6 +308,7 @@ import 'github/unposted_event_kind.dart' as _io94r724;
 import 'github/unposted_kind.dart' as _ibsrmlfs;
 import 'github/unposted_row.dart' as _i0buhxpv;
 import 'github/unposted_state.dart' as _ixfww8wf;
+import 'machine/account_watchers.dart' as _iexmk4ky;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/agent_sign_in.dart' as _igo6q28x;
 import 'machine/agent_sign_in_way.dart' as _i1urz4px;
@@ -838,6 +839,7 @@ export 'github/unposted_event_kind.dart';
 export 'github/unposted_kind.dart';
 export 'github/unposted_row.dart';
 export 'github/unposted_state.dart';
+export 'machine/account_watchers.dart';
 export 'machine/agent_sessions.dart';
 export 'machine/agent_sign_in.dart';
 export 'machine/agent_sign_in_way.dart';
@@ -1383,6 +1385,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibsrmlfs.UnpostedKind>,
           _is.getType<_i0buhxpv.UnpostedRow>,
           _is.getType<_ixfww8wf.UnpostedState>,
+          _is.getType<_iexmk4ky.AccountWatchers>,
           _is.getType<_i1pfxwxd.AgentSessions>,
           _is.getType<_igo6q28x.AgentSignIn>,
           _is.getType<_i1urz4px.AgentSignInWay>,
@@ -1914,6 +1917,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibsrmlfs.UnpostedKind?>,
           _is.getType<_i0buhxpv.UnpostedRow?>,
           _is.getType<_ixfww8wf.UnpostedState?>,
+          _is.getType<_iexmk4ky.AccountWatchers?>,
           _is.getType<_i1pfxwxd.AgentSessions?>,
           _is.getType<_igo6q28x.AgentSignIn?>,
           _is.getType<_i1urz4px.AgentSignInWay?>,
@@ -2715,6 +2719,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'UnpostedKind',
           'UnpostedRow',
           'UnpostedState',
+          'AccountWatchers',
           'AgentSessions',
           'AgentSignIn',
           'AgentSignInWay',
@@ -12305,6 +12310,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ixfww8wf.UnpostedState) {
       return _ixfww8wf.UnpostedState.fromJson(data) as T;
     }
+    if (t == _iexmk4ky.AccountWatchers) {
+      return _iexmk4ky.AccountWatchers.fromJson(data) as T;
+    }
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
@@ -14020,6 +14028,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ixfww8wf.UnpostedState?>()) {
       return (data != null ? _ixfww8wf.UnpostedState.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iexmk4ky.AccountWatchers?>()) {
+      return (data != null ? _iexmk4ky.AccountWatchers.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i1pfxwxd.AgentSessions?>()) {
@@ -17037,6 +17049,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ibsrmlfs.UnpostedKind => 'UnpostedKind',
       _i0buhxpv.UnpostedRow => 'UnpostedRow',
       _ixfww8wf.UnpostedState => 'UnpostedState',
+      _iexmk4ky.AccountWatchers => 'AccountWatchers',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
       _igo6q28x.AgentSignIn => 'AgentSignIn',
       _i1urz4px.AgentSignInWay => 'AgentSignInWay',
@@ -17830,6 +17843,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'UnpostedRow';
       case _ixfww8wf.UnpostedState():
         return 'UnpostedState';
+      case _iexmk4ky.AccountWatchers():
+        return 'AccountWatchers';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
       case _igo6q28x.AgentSignIn():
@@ -19157,6 +19172,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'UnpostedState') {
       return deserialize<_ixfww8wf.UnpostedState>(data['data']);
+    }
+    if (dataClassName == 'AccountWatchers') {
+      return deserialize<_iexmk4ky.AccountWatchers>(data['data']);
     }
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);

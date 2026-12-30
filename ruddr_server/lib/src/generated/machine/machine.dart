@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../machine/account_watchers.dart' as _ixfiwous;
 import '../machine/agent_sign_in.dart' as _iiiek3cw;
 import '../machine/agent_sign_in_way.dart' as _i5758cut;
 import '../machine/disk_trouble.dart' as _ildqwbkd;
@@ -66,6 +67,7 @@ abstract class Machine
     this.proxyPort,
     this.diskTrouble,
     this.awake,
+    this.fileWatchers,
   });
 
   factory Machine({
@@ -103,6 +105,7 @@ abstract class Machine
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble,
     _iiy8rt1h.MachineAwake? awake,
+    _ixfiwous.AccountWatchers? fileWatchers,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -192,6 +195,11 @@ abstract class Machine
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iiy8rt1h.MachineAwake>(
               jsonSerialization['awake'],
+            ),
+      fileWatchers: jsonSerialization['fileWatchers'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ixfiwous.AccountWatchers>(
+              jsonSerialization['fileWatchers'],
             ),
     );
   }
@@ -374,6 +382,12 @@ abstract class Machine
   /// your agents work), told as it changes. Null from a server before S892.
   _iiy8rt1h.MachineAwake? awake;
 
+  /// The account's file watchers while they're nearly gone (S972; machine.md):
+  /// from nine in ten of those Linux lets it have. Null while there's room, on
+  /// a system that gives no number of them, as a Mac, and from a server before
+  /// S972.
+  _ixfiwous.AccountWatchers? fileWatchers;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -420,6 +434,8 @@ abstract class Machine
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
     _iiy8rt1h.MachineAwake? awake = const _UndefinedMachine$awake(),
+    _ixfiwous.AccountWatchers? fileWatchers =
+        const _UndefinedMachine$fileWatchers(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -466,6 +482,7 @@ abstract class Machine
       if (proxyPort != null) 'proxyPort': proxyPort,
       if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJson(),
       if (awake != null) 'awake': awake?.toJson(),
+      if (fileWatchers != null) 'fileWatchers': fileWatchers?.toJson(),
     };
   }
 
@@ -521,6 +538,8 @@ abstract class Machine
       if (proxyPort != null) 'proxyPort': proxyPort,
       if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJsonForProtocol(),
       if (awake != null) 'awake': awake?.toJsonForProtocol(),
+      if (fileWatchers != null)
+        'fileWatchers': fileWatchers?.toJsonForProtocol(),
     };
   }
 
@@ -550,6 +569,11 @@ class _UndefinedMachine$diskTrouble extends _is.UndefinedSentinel
 class _UndefinedMachine$awake extends _is.UndefinedSentinel
     implements _iiy8rt1h.MachineAwake {
   const _UndefinedMachine$awake();
+}
+
+class _UndefinedMachine$fileWatchers extends _is.UndefinedSentinel
+    implements _ixfiwous.AccountWatchers {
+  const _UndefinedMachine$fileWatchers();
 }
 
 class _MachineImpl extends Machine {
@@ -588,6 +612,7 @@ class _MachineImpl extends Machine {
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble,
     _iiy8rt1h.MachineAwake? awake,
+    _ixfiwous.AccountWatchers? fileWatchers,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -623,6 +648,7 @@ class _MachineImpl extends Machine {
          proxyPort: proxyPort,
          diskTrouble: diskTrouble,
          awake: awake,
+         fileWatchers: fileWatchers,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -672,6 +698,8 @@ class _MachineImpl extends Machine {
     Object? proxyPort = _Undefined,
     _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
     _iiy8rt1h.MachineAwake? awake = const _UndefinedMachine$awake(),
+    _ixfiwous.AccountWatchers? fileWatchers =
+        const _UndefinedMachine$fileWatchers(),
   }) {
     return Machine(
       at: at is _is.UndefinedSentinel ? this.at : at,
@@ -732,6 +760,9 @@ class _MachineImpl extends Machine {
           ? this.diskTrouble?.copyWith()
           : diskTrouble,
       awake: awake is _is.UndefinedSentinel ? this.awake?.copyWith() : awake,
+      fileWatchers: fileWatchers is _is.UndefinedSentinel
+          ? this.fileWatchers?.copyWith()
+          : fileWatchers,
     );
   }
 }

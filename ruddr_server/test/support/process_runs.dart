@@ -130,6 +130,9 @@ base class ReaderOver implements SystemReader {
 
   @override
   int? get userId => system.userId;
+
+  @override
+  ({int held, int most})? get fileWatchers => system.fileWatchers;
 }
 
 /// This machine's processes as [system] reads them, but for the

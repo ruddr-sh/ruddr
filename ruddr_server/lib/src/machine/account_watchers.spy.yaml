@@ -1,0 +1,9 @@
+### The file watchers that the account Ruddr runs as holds on a Linux, all its
+### programs together (S972): Linux's inotify instances. One that asks for
+### another past the [most] is refused, and Linux says "Too many open files".
+class: AccountWatchers
+fields:
+  ### How many it holds.
+  held: int
+  ### How many it may hold at once (`fs.inotify.max_user_instances`).
+  most: int

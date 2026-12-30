@@ -776,6 +776,7 @@ class PhoneFootWords extends StatelessWidget {
   const PhoneFootWords({
     super.key,
     required this.words,
+    this.tip,
     this.detail,
     this.glyph = Glyphs.offline,
     this.glyphInk,
@@ -783,6 +784,10 @@ class PhoneFootWords extends StatelessWidget {
   });
 
   final String words;
+
+  /// What a tap on [words] shows, over them, as the command they ask for.
+  final String? tip;
+
   final String? detail;
 
   /// Its icon: the server out of reach's, unless given.
@@ -797,10 +802,14 @@ class PhoneFootWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
+    final said = Text(
+      words,
+      style: TextStyle(fontSize: 13, color: palette.ink),
+    );
     // What it offers stands under its words where the phone's text is larger,
     // which leaves them a word a line beside it (A496).
     final under = action != null && TextSize.larger(context);
-    final said = ConstrainedBox(
+    final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 40),
       child: Row(
         spacing: 8,
@@ -812,7 +821,16 @@ class PhoneFootWords extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 2,
               children: [
-                Text(words, style: TextStyle(fontSize: 13, color: palette.ink)),
+                if (tip case final tip?)
+                  Tip(
+                    tip: tip,
+                    onPhoneTap: true,
+                    above: true,
+                    widest: FootWords.widestTip,
+                    child: said,
+                  )
+                else
+                  said,
                 if (detail != null)
                   Text(
                     detail,
@@ -834,11 +852,11 @@ class PhoneFootWords extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              said,
+              row,
               Align(alignment: Alignment.centerRight, child: action),
             ],
           )
-        : said;
+        : row;
   }
 }
 

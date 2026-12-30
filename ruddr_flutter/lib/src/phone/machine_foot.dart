@@ -12,7 +12,9 @@ import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
 import '../shell/changes_state.dart';
+import '../shell/copy_button.dart' show CopiesCommand;
 import '../shell/disk_trouble.dart';
+import '../shell/file_watchers.dart';
 import '../shell/feedback.dart'
     show AnswerSheet, FeedbackDoor, feedbackAsksProvider;
 import '../shell/machine_panel.dart';
@@ -132,6 +134,8 @@ class MachineFoot extends HookConsumerWidget {
     // Once something called you here with this phone's notifications off, it
     // says so, till they're on or you close it (A599).
     final calledWhileOff = ref.watch(phoneCalledWhileOffProvider);
+    // Its Linux nearly out of file watchers (S972): nothing is wrong yet.
+    final watchers = ref.watch(phoneFileWatchersProvider);
     final feedback = ref.watch(feedbackAsksProvider);
     final instead = lost || unpaired || coreMissing;
     final paint = sleeps
@@ -201,6 +205,19 @@ class MachineFoot extends HookConsumerWidget {
                             ),
                     ),
                     Fold(
+                      child: watchers == null
+                          ? null
+                          : Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                4,
+                                0,
+                                4,
+                                figures ? 8 : 0,
+                              ),
+                              child: _WatchersSay(watchers),
+                            ),
+                    ),
+                    Fold(
                       child: !calledWhileOff
                           ? null
                           : Padding(
@@ -250,6 +267,36 @@ class _DiskSays extends HookConsumerWidget {
       words: diskTroubleWords(trouble),
       detail: diskTroubleDetail(trouble, now, hours),
       glyph: trouble.keepsNothing ? Glyphs.offline : Glyphs.disk,
+    );
+  }
+}
+
+/// That its Linux is nearly out of file [watchers] (S972), as Home's foot says it
+/// over the machine's figures, in the desktop foot's words, why it matters under
+/// them, with Copy for the command that gives more, which a tap on the words
+/// shows.
+class _WatchersSay extends StatelessWidget {
+  const _WatchersSay(this.watchers);
+
+  final AccountWatchers watchers;
+
+  @override
+  Widget build(BuildContext context) {
+    final command = moreFileWatchers(watchers);
+    return PhoneFootWords(
+      words: fileWatchersWords(watchers),
+      tip:
+          'Run this in a terminal on your computer to give them more:\n$command',
+      detail: '$fileWatchersWhy Run the command on your computer for more.',
+      glyph: Glyphs.alert,
+      action: TouchTarget(
+        child: CopiesCommand(
+          command,
+          label: 'Copy',
+          look: ButtonLook.plain,
+          small: true,
+        ),
+      ),
     );
   }
 }

@@ -141,6 +141,12 @@ abstract interface class SystemReader {
 
   /// The user the server runs as, by its id; null where it can't tell.
   int? get userId;
+
+  /// How many of the file watchers this system gives an account the server's own
+  /// holds now, all its programs together, and how many it may at once (S972):
+  /// on Linux, its inotify instances. Null where the system gives no such
+  /// number, as a Mac, or it can't be read.
+  ({int held, int most})? get fileWatchers;
 }
 
 /// What a [SystemReader] tells of processes, from what it reads of each.
@@ -311,25 +317,15 @@ final class ProcReader implements SystemReader {
     }
   }
 
-  /// Read from `<proc>/<pid>/fd`, each descriptor's link to what it has
-  /// open, `/proc` and each `fd` as [_listedAtOnce] lists them: a process
-  /// that ends, or a descriptor that closes, as its folder is listed takes
-  /// nothing from the others (S320).
-  @override
-  Map<String, List<int>> holding(String folder) {
-    final String resolved;
-    try {
-      resolved = Directory(folder).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return const {};
-    }
-    final folders = {folder, resolved};
-    final held = <String, List<int>>{};
+  /// What each process has open, from `<proc>/<pid>/fd`: each descriptor's link,
+  /// `/proc` and each `fd` as [_listedAtOnce] lists them, so a process that ends,
+  /// or a descriptor that closes, as its folder is listed takes nothing from the
+  /// others (S320). A process of another account shows none.
+  Iterable<({int pid, String target})> _open() sync* {
     for (final process in _listedAtOnce(proc) ?? const <FileSystemEntity>[]) {
       final name = process.path.substring(process.path.lastIndexOf('/') + 1);
       final pid = int.tryParse(name);
       if (pid == null) continue;
-      final files = <String>{};
       for (final fd
           in _listedAtOnce('${process.path}/fd') ??
               const <FileSystemEntity>[]) {
@@ -339,19 +335,54 @@ final class ProcReader implements SystemReader {
         } on FileSystemException {
           continue;
         }
-        final at = target.lastIndexOf('/');
-        if (at > 0 && folders.contains(target.substring(0, at))) {
-          files.add(target.substring(at + 1));
-        }
-      }
-      for (final file in files) {
-        (held[file] ??= []).add(pid);
+        yield (pid: pid, target: target);
       }
     }
-    for (final pids in held.values) {
-      pids.sort();
+  }
+
+  /// Each descriptor that has an inotify instance open ([_open]), of the
+  /// `max_user_instances` that `<proc>/sys/fs/inotify` says an account may have.
+  @override
+  ({int held, int most})? get fileWatchers {
+    final int? most;
+    try {
+      most = int.tryParse(
+        procText('$proc/sys/fs/inotify/max_user_instances').trim(),
+      );
+    } on FileSystemException {
+      return null;
     }
-    return held;
+    if (most == null) return null;
+    return (
+      held: _open().where((each) => each.target == _inotify).length,
+      most: most,
+    );
+  }
+
+  /// What the link of an inotify instance's descriptor reads.
+  static const _inotify = 'anon_inode:inotify';
+
+  /// Read from what each process has open ([_open]).
+  @override
+  Map<String, List<int>> holding(String folder) {
+    final String resolved;
+    try {
+      resolved = Directory(folder).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return const {};
+    }
+    final folders = {folder, resolved};
+    final held = <String, Set<int>>{};
+    for (final (:pid, :target) in _open()) {
+      final at = target.lastIndexOf('/');
+      if (at > 0 && folders.contains(target.substring(0, at))) {
+        (held[target.substring(at + 1)] ??= {}).add(pid);
+      }
+    }
+    return {
+      for (final MapEntry(key: file, value: pids) in held.entries)
+        file: [...pids]..sort(),
+    };
   }
 
   /// From `<proc>/self/status`'s `Uid:`, its real one.

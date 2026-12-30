@@ -129,6 +129,10 @@ final class MacReader implements SystemReader {
   @override
   int? get userId => _darwin.userId();
 
+  /// A Mac gives its accounts no number of them.
+  @override
+  ({int held, int most})? get fileWatchers => null;
+
   /// [output], what `ps -o lstart=` printed of one process, as Claude
   /// keeps it: trimmed, as `ps` pads it with spaces; null for none.
   static String? lstartIn(String output) {
