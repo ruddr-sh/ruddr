@@ -1521,10 +1521,6 @@ abstract interface class Backend {
     bool joins = false,
   });
 
-  /// Discards your reply to project [project]'s issue [number]: it never
-  /// reaches GitHub.
-  Future<void> discardIssueReply(ProjectId project, int number);
-
   /// Post's sheet for your reply to project [project]'s issue [number],
   /// read again as it opens (github.md, *Post shows what leaves*): who it's
   /// sent as, to which repository, whom GitHub notifies, and its words.
@@ -1636,8 +1632,20 @@ abstract interface class Backend {
   /// what [restoreUnposted] brings back.
   Future<String> dropUnposted(String key);
 
-  /// Undo of [dropUnposted], which returned [dropped]: each thing it took
-  /// is back as it stood, but where something newer was written since.
+  /// Delete, on your draft in note [note]'s thread of PR review [page]
+  /// (A670's `unposted.dropDraft`): it alone goes, and never reaches GitHub,
+  /// which the page's thread tells. Returns what [restoreUnposted] brings
+  /// back; null from an older server, which takes it for good.
+  Future<String?> dropDraft(PageId page, String note);
+
+  /// Delete, on your reply to project [project]'s issue [number] (A670's
+  /// `unposted.dropReply`): it alone goes, its box as it is. Returns as
+  /// [dropDraft] does.
+  Future<String?> dropIssueReply(ProjectId project, int number);
+
+  /// Undo of [dropUnposted], [dropDraft] or [dropIssueReply], which returned
+  /// [dropped]: each thing it took is back as it stood, once, however often
+  /// it's asked, but where something newer was written since.
   Future<void> restoreUnposted(String dropped);
 
   /// Keeps what project [project]'s issue [number]'s box holds as your
@@ -1903,11 +1911,6 @@ abstract interface class Backend {
   /// of the thread it's in, the agent still its author. Returns its entry,
   /// which the page's thread gains too.
   Future<PageEntry> makeItTheDraft(PageId page, String answer);
-
-  /// Your discard of the draft in note [note]'s thread of PR review [page]
-  /// (S258's `reviews.discardDraft`): it never reaches GitHub. Returns its
-  /// entry, which the page's thread gains too.
-  Future<PageEntry> discardDraft(PageId page, String note);
 
   /// Resolve on GitHub's thread [thread] of PR review [page], by its first
   /// comment's id (S304's `reviews.resolveHere`): it resolves here your

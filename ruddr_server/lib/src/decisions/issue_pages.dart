@@ -673,10 +673,12 @@ typedef _ReplyTyped = ({
   String words,
   DateTime at,
   int draft,
-  String? extra,
   DateTime? edits,
   bool pictures,
 });
+
+/// What's written with an issue's box, in the same [Transaction].
+typedef _AlsoWrites = Future<void> Function(Session session, Transaction? tx);
 
 /// What's yours in each issue, on every device (S591; github.md, *An
 /// issue, opened*): how far you've read it ([seen]), and the words you left
@@ -847,7 +849,8 @@ final class _IssueBoxes {
   }
 
   /// [setDraft] of issue [key]'s box, its words written now, or [at]; or, with
-  /// [went], what empties it of the draft of that number, a newer one staying.
+  /// [went], what empties it of the draft of that number, a newer one staying;
+  /// or, with [undo], what [undone] puts back in it, what it holds staying.
   Future<ChatDraft> _setDraft(
     _IssueKey key,
     String text, {
@@ -858,6 +861,7 @@ final class _IssueBoxes {
     String? extra,
     DraftTyped? typed,
     int? went,
+    ({String id, _AlsoWrites? also})? undo,
   }) async {
     await of(key);
     IssueYours boxed(IssueYours row, ChatDraft draft) => row.copyWith(
@@ -874,7 +878,9 @@ final class _IssueBoxes {
       key,
       typed: typed,
       held: () => draftOf(key),
-      change: (held, _, _) => went != null && held.version != went
+      change: (held, _, _) =>
+          went != null && held.version != went ||
+              undo != null && _holdsAny(_rows[key])
           ? null
           : BoxHeld.over(
               held,
@@ -892,8 +898,13 @@ final class _IssueBoxes {
       store: (draft) async {
         await _write(
           key,
-          (row) => boxed(row, draft),
+          (row) => switch (undo) {
+            (:final id, also: _) => _taken(boxed(row, draft), id),
+            null => boxed(row, draft),
+          },
+          also: undo?.also,
           (t) => [
+            if (undo != null) t.undone,
             t.draft,
             t.draftAt,
             t.draftVersion,
@@ -946,8 +957,8 @@ final class _IssueBoxes {
   ];
 
   /// The words on issue [key]'s box's Reply side, as a reply takes them, when
-  /// they were written, the number of their [draft], what the app keeps beside
-  /// them, [extra], when the reply they're your edit of was, as that says it
+  /// they were written, the number of their [draft], when the reply they're
+  /// your edit of was, as what the app keeps beside them says it
   /// ([editsBeside]), and whether [pictures] stand among them; null for none,
   /// or words for your agent.
   Future<_ReplyTyped?> replyTyped(_IssueKey key) async {
@@ -959,7 +970,6 @@ final class _IssueBoxes {
             words: words,
             at: row.draftAt!,
             draft: row.draftVersion,
-            extra: row.draftExtra,
             edits: switch (row.draftExtra) {
               final extra? => switch (jsonDecode(extra)) {
                 {editsBeside: final String at} => DateTime.tryParse(at),
@@ -972,23 +982,48 @@ final class _IssueBoxes {
   }
 
   /// Whether issue [key]'s box holds anything of yours, on either side.
-  Future<bool> holds(_IssueKey key) async {
-    final row = await of(key);
-    return row?.draft != null || row?.draftImages != null;
+  Future<bool> holds(_IssueKey key) async => _holdsAny(await of(key));
+
+  static bool _holdsAny(IssueYours? row) =>
+      row?.draft != null || row?.draftImages != null;
+
+  /// Whether Undo [id] of a Delete on issue [key] was taken already.
+  Future<bool> isUndone(_IssueKey key, String id) async =>
+      (await of(key))?.undone?.contains(id) ?? false;
+
+  /// Takes Undo [id] of a Delete on issue [key], in one write with all it
+  /// brings back, so that it's taken whole, and once: what was in its [box],
+  /// on its Reply side, its words with their pictures and chips in their
+  /// places, written when they were, and still your edit of the reply it was;
+  /// and what [also] writes. Where the box holds something again, as written
+  /// on another device by the time it's this write's turn, that stays.
+  Future<void> undone(
+    _IssueKey key,
+    String id, {
+    required ChatDraft? box,
+    required _AlsoWrites? also,
+  }) async {
+    if (box != null) {
+      await _setDraft(
+        key,
+        box.text,
+        note: false,
+        at: box.at,
+        images: box.images,
+        chips: box.chips,
+        extra: box.extra,
+        undo: (id: id, also: also),
+      );
+      if (await isUndone(key, id)) return;
+    }
+    await _write(key, also: also, (row) => _taken(row, id), (t) => [t.undone]);
   }
 
-  /// Puts [typed] back on issue [key]'s box's Reply side, written when it
-  /// was, still your edit of the reply it was, unless the box holds words again.
-  Future<void> putBack(_IssueKey key, _ReplyTyped typed) async {
-    if ((await of(key))?.draft != null) return;
-    await _setDraft(
-      key,
-      typed.words,
-      note: false,
-      at: typed.at,
-      extra: typed.extra,
-    );
-  }
+  static IssueYours _taken(IssueYours row, String undo) => row.copyWith(
+    undone: [
+      ...{...?row.undone, undo},
+    ],
+  );
 
   /// Issue [key]'s row with its title and state, for what waits there, as
   /// what read it from GitHub last gave them. Each read since a row has a
@@ -1166,13 +1201,14 @@ final class _IssueBoxes {
   }
 
   /// Writes [change]'s [columns] on issue [key]'s row, made as it's first
-  /// written, and holds it.
+  /// written, and holds it; with what [also] writes, both or neither.
   Future<void> _write(
     _IssueKey key,
     IssueYours Function(IssueYours row) change,
-    List<Column> Function(IssueYoursTable t) columns,
-  ) async {
-    final row = await _decisions.withSession((session) async {
+    List<Column> Function(IssueYoursTable t) columns, {
+    _AlsoWrites? also,
+  }) async {
+    Future<IssueYours> written(Session session, [Transaction? tx]) async {
       final held =
           _rows[key] ??
           (await IssueYours.db.insert(
@@ -1186,6 +1222,7 @@ final class _IssueBoxes {
               ),
             ],
             ignoreConflicts: true,
+            transaction: tx,
           )).firstOrNull ??
           (await IssueYours.db.findFirstRow(
             session,
@@ -1193,9 +1230,22 @@ final class _IssueBoxes {
                 t.projectId.equals(key.projectId) &
                 t.repository.equals(key.repository) &
                 t.number.equals(key.number),
+            transaction: tx,
           ))!;
-      return IssueYours.db.updateRow(session, change(held), columns: columns);
-    });
+      await also?.call(session, tx);
+      return IssueYours.db.updateRow(
+        session,
+        change(held),
+        columns: columns,
+        transaction: tx,
+      );
+    }
+
+    final row = await _decisions.withSession(
+      (session) => also == null
+          ? written(session)
+          : session.db.transaction((tx) => written(session, tx)),
+    );
     // Only what was written: the other's write may have changed the row
     // meanwhile.
     _rows[key] = change(_rows[key] ?? row);

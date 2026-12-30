@@ -2771,6 +2771,22 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<String> dropDraft(int pageId, String note) async {
+    _has('unposted.dropDraft');
+    calls.add(['dropDraft', pageId, note]);
+    if (unpostedRefusal case final refusal?) throw refusal;
+    return 'dropped $pageId/$note';
+  }
+
+  @override
+  Future<String> dropIssueReply(int projectId, int number) async {
+    _has('unposted.dropReply');
+    calls.add(['dropIssueReply', projectId, number]);
+    if (unpostedRefusal case final refusal?) throw refusal;
+    return 'dropped $projectId#$number';
+  }
+
+  @override
   Future<void> restoreUnposted(String dropped) async {
     calls.add(['restoreUnposted', dropped]);
     if (unpostedRefusal case final refusal?) throw refusal;

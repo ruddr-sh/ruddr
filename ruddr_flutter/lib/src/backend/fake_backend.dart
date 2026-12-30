@@ -11415,10 +11415,6 @@ class FakeBackend implements Backend {
     );
   }
 
-  @override
-  Future<void> discardIssueReply(ProjectId project, int number) async =>
-      tellIssue(project, _issueOf(project, number).replied(null));
-
   /// The issue's agent, chat [by], drafts [words] as your reply, in place
   /// of the one that stands, and each watch of it is told, as the server
   /// tells its agent's `ruddr note draft` (S591's wire).
@@ -11620,9 +11616,96 @@ class FakeBackend implements Backend {
     return dropped;
   }
 
+  /// Takes the draft in note [note]'s thread away as the server's
+  /// `unposted.dropDraft` does (A670): one with no draft is refused, and the
+  /// Post sheet's reply it held goes with it. Its Undo puts it back unless a
+  /// newer one stands there, as whose word its thread stood (A717).
+  @override
+  Future<String?> dropDraft(PageId page, String note) async {
+    await _takesPageAct();
+    await notedAfter;
+    if (unpostedRefusal case final refusal?) throw Refused(refusal);
+    final view = _pageViews[page];
+    final draft = view == null ? null : reviewDraftsOf(view.thread)[note];
+    if (draft == null) throw Refused('$note holds no draft');
+    final yourWord = !view!.notes
+        .firstWhere((each) => each.id == note)
+        .agentsLast;
+    reviewDraftsDiscarded.add((page, note));
+    if (reviewPostSheets[page] case final sheet?) {
+      reviewPostSheets[page] = ReviewPostSheet(
+        login: sheet.login,
+        repository: sheet.repository,
+        number: sheet.number,
+        review: sheet.review,
+        stamp: sheet.stamp,
+        notifies: sheet.notifies,
+        replies: [
+          for (final reply in sheet.replies)
+            if (reply.note != note) reply,
+        ],
+        waiting: sheet.waiting,
+      );
+    }
+    tellPage(
+      page,
+      view.gained(
+        PageEntry(kind: PageEntryKind.discard, at: _clock.now(), note: note),
+      ),
+    );
+    return _dropped(() {
+      final now = _pageViews[page]!;
+      if (reviewDraftsOf(now.thread).containsKey(note)) return;
+      tellPage(
+        page,
+        now.gained(
+          PageEntry(
+            kind: PageEntryKind.draft,
+            at: draft.at,
+            id: 'n${_nextOnPage(page, now)}',
+            note: note,
+            words: draft.words,
+            byYou: draft.byYou,
+            byChat: draft.byChat,
+            yourWord: yourWord,
+          ),
+        ),
+      );
+    });
+  }
+
+  /// Takes your reply to the issue away as the server's `unposted.dropReply`
+  /// does (A670), its box as it is; one with none is refused. Its Undo puts it
+  /// back unless a newer one waits.
+  @override
+  Future<String?> dropIssueReply(ProjectId project, int number) async {
+    if (unpostedRefusal case final refusal?) throw Refused(refusal);
+    final issue = _issueOf(project, number);
+    if (issue.reply == null) throw const Refused('nothing waits there');
+    tellIssue(project, issue.replied(null));
+    return _dropped(() {
+      final now = _issueOf(project, number);
+      if (now.reply == null) tellIssue(project, now.replied(issue.reply));
+    });
+  }
+
+  /// Keeps [back], which brings back what a Delete took, and gives what its
+  /// Undo names it by; none from a server older than the app ([lacks]).
+  String? _dropped(void Function() back) {
+    if (lacks.contains('unposted.dropDraft')) return null;
+    final dropped = 'dropped alone ${_unpostedBack.length + 1}';
+    _unpostedBack[dropped] = back;
+    return dropped;
+  }
+
+  /// What each Undo of what isn't posted brought back, by what its Delete
+  /// returned, in order.
+  final unpostedRestored = <String>[];
+
   @override
   Future<void> restoreUnposted(String dropped) async {
     if (unpostedRefusal case final refusal?) throw Refused(refusal);
+    unpostedRestored.add(dropped);
     _unpostedBack.remove(dropped)?.call();
   }
 
@@ -12755,42 +12838,6 @@ class FakeBackend implements Backend {
       throw Refused('$answer is no reply of its agent\'s');
     }
     return draftInPageNote(page, note, reply.words ?? '', yourWord: true);
-  }
-
-  /// Takes your discard of the draft in note [note]'s thread as the
-  /// server's `reviews.discardDraft` does (S258): one with no draft is
-  /// refused, and the Post sheet's reply it held goes with it.
-  @override
-  Future<PageEntry> discardDraft(PageId page, String note) async {
-    await _takesPageAct();
-    await notedAfter;
-    final view = _pageViews[page];
-    if (view == null || !reviewDraftsOf(view.thread).containsKey(note)) {
-      throw Refused('$note holds no draft');
-    }
-    reviewDraftsDiscarded.add((page, note));
-    if (reviewPostSheets[page] case final sheet?) {
-      reviewPostSheets[page] = ReviewPostSheet(
-        login: sheet.login,
-        repository: sheet.repository,
-        number: sheet.number,
-        review: sheet.review,
-        stamp: sheet.stamp,
-        notifies: sheet.notifies,
-        replies: [
-          for (final reply in sheet.replies)
-            if (reply.note != note) reply,
-        ],
-        waiting: sheet.waiting,
-      );
-    }
-    final entry = PageEntry(
-      kind: PageEntryKind.discard,
-      at: _clock.now(),
-      note: note,
-    );
-    tellPage(page, view.gained(entry));
-    return entry;
   }
 
   /// Resolves GitHub's thread [thread] of PR review [page] here as the

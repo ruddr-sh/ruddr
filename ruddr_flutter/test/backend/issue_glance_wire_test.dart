@@ -11,8 +11,9 @@ import 'server_backend_test.dart' show backendOver;
 
 // An issue's glance on the wire (S569; A397's glance over the server's
 // `issues` endpoint): the glance as the server reads it, every field as
-// the glance draws it; your reply kept and discarded; your place in it
-// (S591); Post's sheet, and Post, taken or refused in the server's words.
+// the glance draws it; your reply kept, deleted and brought back; your
+// place in it (S591); Post's sheet, and Post, taken or refused in the
+// server's words.
 
 /// harbor's id on the server.
 const harbor = 3;
@@ -169,15 +170,41 @@ void main() {
     expect(api.calls.last, ['replyToIssue', harbor, 7, 'And #12.', 'joins']);
   });
 
-  test('Given harbor on the server, '
-      'when you discard your reply to #7, '
-      'then the server is asked to discard it.', () async {
-    final api = FakeApi();
+  test(
+    'Given harbor on the server, '
+    'when you delete your reply to #7, then press Undo, '
+    'then the server drops it, and brings back what it dropped (A670).',
+    () async {
+      final api = FakeApi();
+      final backend = backendOver(api);
 
-    await backendOver(api).discardIssueReply(const ProjectId(harbor), 7);
+      final dropped = await backend.dropIssueReply(const ProjectId(harbor), 7);
+      await backend.restoreUnposted(dropped!);
 
-    expect(api.calls.last, ['discardIssueReply', harbor, 7]);
-  });
+      expect(api.calls, [
+        ['dropIssueReply', harbor, 7],
+        ['restoreUnposted', 'dropped $harbor#7'],
+      ]);
+    },
+  );
+
+  test(
+    'Given harbor on a server older than the app, '
+    'when you delete your reply to #7, '
+    'then its discardReply takes it, with nothing to undo it by (A670).',
+    () async {
+      final api = FakeApi()..lacks.add('unposted.dropReply');
+
+      final dropped = await backendOver(
+        api,
+      ).dropIssueReply(const ProjectId(harbor), 7);
+
+      expect(
+        (dropped: dropped, last: api.calls.last.join(' ')),
+        (dropped: null, last: 'discardIssueReply $harbor 7'),
+      );
+    },
+  );
 
   test('Given harbor on the server, '
       'when you read #7 up to its comment 7002, '

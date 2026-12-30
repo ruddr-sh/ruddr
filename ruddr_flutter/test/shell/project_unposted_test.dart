@@ -426,7 +426,7 @@ void main() {
           'then the tab goes and Community shows again.', (tester) async {
         await show(tester);
 
-        await backend.discardDraft(HarborAsk.page, 'n1');
+        await backend.dropDraft(HarborAsk.page, 'n1');
         await settle(tester);
 
         expect(
@@ -454,7 +454,7 @@ void main() {
         (tester) async {
           await show(tester);
 
-          await backend.discardDraft(HarborAsk.page, 'n1');
+          await backend.dropDraft(HarborAsk.page, 'n1');
           await settle(tester);
           await commentElsewhere(backend, 'One more.');
           await settle(tester);

@@ -244,7 +244,7 @@ void main() {
           await write(tester);
           final stood = topOf(tester, box);
 
-          await backend.discardDraft(ReviewPage.id, 'n1');
+          await backend.dropDraft(ReviewPage.id, 'n1');
           await deliver(tester);
           final tops = await topsOf(tester, box);
 

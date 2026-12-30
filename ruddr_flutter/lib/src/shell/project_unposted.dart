@@ -216,19 +216,14 @@ class UnpostedList extends HookConsumerWidget {
           .open(row.number, from: ProjectPage.issues),
   };
 
-  /// Deletes all that's kept here on [row], its toast bringing it back with
-  /// Undo. One the server refuses says why in the menu's toast.
-  Future<void> _delete(WidgetRef ref, Unposted row) async {
-    // Read first: the last row takes this list with it as it goes.
-    final toast = ref.read(noteToastProvider.notifier);
-    final refused = ref.read(menuToastProvider.notifier);
-    try {
-      final dropped = await ref.read(backendProvider).dropUnposted(row.key);
-      toast.unpostedDeleted(project.id, dropped, row);
-    } on Object catch (error, stack) {
-      _refused(refused, error, stack, "while deleting what isn't posted");
-    }
-  }
+  /// Deletes all that's kept here on [row] ([NoteToast.deleteUnposted]).
+  Future<void> _delete(WidgetRef ref, Unposted row) => ref
+      .read(noteToastProvider.notifier)
+      .deleteUnposted(
+        (backend) => backend.dropUnposted(row.key),
+        said: row.kind.deletedLabel,
+        line: row.titleLabel,
+      );
 }
 
 /// Says [error] in [toast], when the server refused, in its words, and

@@ -3490,10 +3490,46 @@ class EndpointUnposted extends _isc.EndpointRef {
     {'key': key},
   );
 
-  /// Undo of the [drop] that returned [dropped]: each draft back as it
-  /// stood, its words, its author and its time. Where something newer was
-  /// written meanwhile, that stays. Refused once the server forgot it, as
-  /// after its restart. An agent's process is refused.
+  /// Delete, where you wrote it (A670): takes the draft in note [note]'s
+  /// thread of PR review [pageId] alone, for every device. Returns what
+  /// [restore] takes. One posted or deleted meanwhile is refused. An agent's
+  /// process is refused.
+  _ida.Future<String> dropDraft(
+    int pageId,
+    String note,
+  ) => caller.callServerEndpoint<String>(
+    'unposted',
+    'dropDraft',
+    {
+      'pageId': pageId,
+      'note': note,
+    },
+  );
+
+  /// Delete, on an issue's card (A670): takes your reply to project
+  /// [projectId]'s issue [number] alone, the words in its box as they are.
+  /// The issue is [repository]'s, or, with none, of the one the project
+  /// reads. Returns what [restore] takes. One posted or deleted meanwhile is
+  /// refused. An agent's process is refused.
+  _ida.Future<String> dropReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => caller.callServerEndpoint<String>(
+    'unposted',
+    'dropReply',
+    {
+      'projectId': projectId,
+      'number': number,
+      'repository': repository,
+    },
+  );
+
+  /// Undo of the [drop], [dropDraft] or [dropReply] that returned [dropped]:
+  /// each draft back as it stood, its words, its pictures, its author and its
+  /// time, whether or not the server started again since (A670). Asked twice,
+  /// it brings back one. Where something newer was written meanwhile, that
+  /// stays. An agent's process is refused.
   _ida.Future<void> restore(String dropped) => caller.callServerEndpoint<void>(
     'unposted',
     'restore',

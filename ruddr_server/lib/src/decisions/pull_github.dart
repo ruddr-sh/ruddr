@@ -1443,18 +1443,44 @@ query($ids: [ID!]!) {
   /// `invalid` for a review of no PR, a thread with no draft, or a page its
   /// agent dropped.
   Future<PageEntry> discardDraft(int pageId, String note) async {
+    final taken = await discarded(pageId, note: note);
+    if (taken != null) return taken.entries.single;
+    final row = await _pages._pageById(pageId);
+    final starter = _draftThreadOf(row, await _pages._threadOf(row), note);
+    throw DecisionService._invalid('${row.topic}/$starter holds no draft');
+  }
+
+  /// Discards what waits for Post in review [pageId], in one write of its
+  /// thread: every draft, or the one in note [note]'s thread alone. Returns
+  /// the entries written, with the ids of the [drafts] they took, by which
+  /// they come back ([_Unposted.restore]); null with none there.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review or note;
+  /// `invalid` for a review of no PR, or a page its agent dropped.
+  Future<({List<PageEntry> entries, List<String> drafts})?> discarded(
+    int pageId, {
+    String? note,
+  }) async {
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
       final row = PageService._undropped(await _pages._pageById(pageId));
       final thread = await _pages._threadOf(row);
-      final starter = _draftThreadOf(row, thread, note);
-      if (!draftsIn(thread).containsKey(starter)) {
-        throw DecisionService._invalid(
-          '${row.topic}/$starter holds no draft',
-        );
-      }
-      return _pages._addToThread(row, {'kind': 'discard', 'note': starter});
+      final only = note == null ? null : _draftThreadOf(row, thread, note);
+      final taken = {
+        for (final MapEntry(key: starter, value: draft) in draftsIn(
+          thread,
+        ).entries)
+          if (only == null || starter == only) starter: draft['id']! as String,
+      };
+      if (taken.isEmpty) return null;
+      return (
+        entries: await _pages._addAllToThread(row, [
+          for (final starter in taken.keys)
+            {'kind': 'discard', 'note': starter},
+        ]),
+        drafts: [...taken.values],
+      );
     });
   }
 

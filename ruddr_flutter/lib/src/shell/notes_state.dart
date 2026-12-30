@@ -17,7 +17,6 @@ import '../model/project.dart';
 import '../model/review.dart' show ReviewBox;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart';
-import '../model/unposted.dart';
 import 'box_lists.dart' show givenPicksProvider;
 import '../widgets/held_here.dart';
 import '../widgets/reported.dart';
@@ -31,6 +30,7 @@ import 'kept_sends.dart' show KeepsSends, keptSendsProvider;
 import 'menu_toast.dart';
 import 'note_boxes.dart';
 import 'send_to.dart' show KeptSend, ToNewIssue;
+import 'sent_once.dart' show sendOnce;
 import 'thread_state.dart';
 import 'time.dart' show clockProvider;
 
@@ -851,11 +851,13 @@ class NotesNotifier extends Notifier<Notes> {
 /// agent gave (A392), or an issue Start gave (A400), shows its own, with
 /// the review or the issue's number in place of a note; an issue's also
 /// with your first note on it that went with the Start, if one did
-/// ([first]; A429); and so does what you deleted unposted (A398), with what
-/// brings it back. It has Undo while it [undoes], and a posted one's Open in
-/// its place.
+/// ([first]; A429); and so does what you deleted unposted (A398; A670), with
+/// what it says and what brings it back, and no project, as its Undo names it
+/// all, and what you deleted it [within], as an issue's Glance, which a click
+/// on the toast leaves open. It has Undo while it [undoes], and a posted one's
+/// Open in its place.
 typedef NoteToastShown = ({
-  ProjectId project,
+  ProjectId? project,
   String note,
   String line,
   String? sentTo,
@@ -864,7 +866,7 @@ typedef NoteToastShown = ({
   int? issue,
   bool undoes,
   FirstNoteSent? first,
-  ({String dropped, UnpostedKind kind})? unposted,
+  ({String dropped, String said, List<Object> within})? unposted,
   int shown,
 });
 
@@ -986,50 +988,82 @@ class NoteToast extends Notifier<NoteToastShown?> {
     _went(before, '');
   }
 
-  /// Shows the toast of what you hadn't posted on [row], of [project]'s,
-  /// deleted as [dropped]: its title, and Undo, which brings all of it back
-  /// ([undoUnposted]; design page 122; A398).
-  void unpostedDeleted(ProjectId project, String dropped, Unposted row) {
+  /// Deletes what you haven't posted by [drop], wherever you delete it (A670):
+  /// a PR's or an issue's row under Unposted (design page 122; A398), or your
+  /// reply to an issue; one draft in a review goes by its page's act
+  /// (`PageActions.discardDraft`). Once the server took it, its toast says so
+  /// ([unpostedDeleted]). One the server refuses says why in the menu's toast.
+  Future<void> deleteUnposted(
+    Future<String?> Function(Backend backend) drop, {
+    required String said,
+    required String line,
+    List<Object> within = const [],
+  }) async {
+    final String? dropped;
+    try {
+      dropped = await drop(ref.read(backendProvider));
+    } on Object catch (error, stack) {
+      return _refusedUnposted(error, stack, "while deleting what isn't posted");
+    }
+    unpostedDeleted(dropped, said: said, line: line, within: within);
+  }
+
+  /// The server took what you hadn't posted, as [dropped]: the toast says
+  /// [said], as `Reply deleted`, over [line]'s first line, with Undo, which
+  /// brings back all of it ([undoUnposted]). A server older than the app gives
+  /// none to undo it by, and no toast says it can be. What you deleted it
+  /// [within], as `PopoversWithin.of` has it, stays open as you click the toast.
+  void unpostedDeleted(
+    String? dropped, {
+    required String said,
+    required String line,
+    List<Object> within = const [],
+  }) {
+    if (dropped == null) return;
     final before = state;
     state = (
-      project: project,
+      project: null,
       note: '',
-      line: row.titleLabel,
+      line: _firstLineOf(line),
       sentTo: null,
       posted: null,
       review: null,
       issue: null,
       undoes: true,
       first: null,
-      unposted: (dropped: dropped, kind: row.kind),
+      unposted: (dropped: dropped, said: said, within: within),
       shown: ++_shown,
     );
     _went(before, '');
   }
 
   /// Undo of a Delete of what you hadn't posted, [dropped]: it's back where
-  /// it stood (S709). One the server refuses says why in the menu's toast.
+  /// it stood (S709), once the server is in reach (A670), which brings it back
+  /// once, however often it's asked. One the server refuses says why in the
+  /// menu's toast.
   void undoUnposted(String dropped) {
     if (state?.unposted?.dropped != dropped) return;
     state = null;
+    final backend = ref.read(backendProvider);
     unawaited(
-      ref
-          .read(backendProvider)
-          .restoreUnposted(dropped)
-          .then<void>(
-            (_) {},
-            onError: (Object error, StackTrace stack) {
-              if (error case Refused(:final reason)) {
-                ref.read(menuToastProvider.notifier).show(reason);
-              }
-              reportError(
-                error,
-                stack,
-                "while bringing back what isn't posted",
-              );
-            },
-          ),
+      sendOnce(
+        backend.reach,
+        () => backend.restoreUnposted(dropped),
+      ).catchError(
+        (Object error, StackTrace stack) => _refusedUnposted(
+          error,
+          stack,
+          "while bringing back what isn't posted",
+        ),
+      ),
     );
+  }
+
+  void _refusedUnposted(Object error, StackTrace stack, String doing) {
+    if (error case Refused(:final reason)) {
+      ref.read(menuToastProvider.notifier).show(reason);
+    }
+    reportError(error, stack, doing);
   }
 
   /// Undo of Start: [project]'s issue [issue] is linked to no chat, a
@@ -1090,16 +1124,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// The toast [before] went for another's, that of note [note]: the server
   /// forgets its note.
   void _went(NoteToastShown? before, String note) {
-    // A review's toast, or an issue's, has no note for the server to forget.
-    if (before != null &&
-        before.review == null &&
-        before.issue == null &&
-        before.unposted == null &&
-        before.note != note) {
-      ref
-          .read(notesProvider(before.project).notifier)
-          .forgetDeleted(before.note);
-    }
+    if (before != null && before.note != note) _forget(before);
   }
 
   /// The toast of the note [note] went, its time up: the server forgets it.
@@ -1107,17 +1132,23 @@ class NoteToast extends Notifier<NoteToastShown?> {
     final shown = state;
     if (shown == null || shown.note != note) return;
     state = null;
-    if (shown.review != null || shown.issue != null || shown.unposted != null) {
-      return;
-    }
-    ref.read(notesProvider(shown.project).notifier).forgetDeleted(note);
+    _forget(shown);
+  }
+
+  /// Has the server forget the note [shown] is of: a review's toast, an
+  /// issue's and what you hadn't posted's have none.
+  void _forget(NoteToastShown shown) {
+    final project = shown.project;
+    if (project == null || shown.review != null || shown.issue != null) return;
+    ref.read(notesProvider(project).notifier).forgetDeleted(shown.note);
   }
 
   /// Undo brings the note [note] back.
   void undo(String note) {
     final shown = state;
-    if (shown == null || shown.note != note) return;
-    ref.read(notesProvider(shown.project).notifier).undoDelete(note);
+    final project = shown?.project;
+    if (shown == null || project == null || shown.note != note) return;
+    ref.read(notesProvider(project).notifier).undoDelete(note);
   }
 
   /// Takes the toast of the note [note] down, if it shows.
@@ -1128,12 +1159,14 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// [note]'s title, or its words' first line when it has none.
   static String _lineOf(Note note) {
     final title = note.title.trim();
-    if (title.isNotEmpty) return title;
-    return note.lineText
-        .split('\n')
-        .map((line) => line.trim())
-        .firstWhere((line) => line.isNotEmpty, orElse: () => '');
+    return title.isNotEmpty ? title : _firstLineOf(note.lineText);
   }
+
+  /// [words]' first line that says anything.
+  static String _firstLineOf(String words) => words
+      .split('\n')
+      .map((line) => line.trim())
+      .firstWhere((line) => line.isNotEmpty, orElse: () => '');
 }
 
 /// [note]'s words as Copy puts them, and as it goes to an agent (L153): its

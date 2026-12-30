@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:ruddr_client/waits_for_post.dart' show editsBeside;
@@ -7,6 +6,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/held_sessions.dart';
+import '../decisions/support/decision_world.dart' show pngImage;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
@@ -86,10 +87,15 @@ void main() {
       ..putIssue(issue, modified: DateTime.parse('${issue['updated_at']}'));
 
     /// Harbor with issue #5 on GitHub, open, and a device showing its
-    /// glance; your notes typed into its agents with [typesNotes].
+    /// glance; your notes typed into its agents with [typesNotes], and what the
+    /// server keeps written through [sessions], when given.
     Future<({HarborPulls harbor, List<IssueGlance> glances})>
-    harborWithChannel({bool typesNotes = false}) async {
-      final harbor = await harborPulls(sessionBuilder, typesNotes: typesNotes);
+    harborWithChannel({bool typesNotes = false, HeldSessions? sessions}) async {
+      final harbor = await harborPulls(
+        sessionBuilder,
+        typesNotes: typesNotes,
+        decisionSessions: sessions?.call,
+      );
       putChannel(harbor, channel(updated: updated));
       return (harbor: harbor, glances: await harbor.watchIssue(5));
     }
@@ -354,13 +360,104 @@ void main() {
 
         test(
           'when you delete it, the server starts again, and you undo, '
-          'then the undo is refused, as it\'s forgotten.',
+          'then it is back as it stood (A670).',
           () async {
             final dropped = await harbor.world.reviews.dropUnposted(before.key);
             await harbor.restart();
 
+            await harbor.world.reviews.restoreUnposted(dropped);
+            final back = unpostedHeld(await harbor.watchUnposted()).single;
+
+            expect(back.toJson(), before.toJson());
+          },
+        );
+
+        test(
+          'when you undo a Delete that a server from before this one took, '
+          'then the undo is refused, as only that one knew what it took (A670).',
+          () async {
             await expectLater(
-              harbor.world.reviews.restoreUnposted(dropped),
+              harbor.world.reviews.restoreUnposted('mj3k-1'),
+              throwsA(
+                isA<AgentException>().having(
+                  (error) => error.kind,
+                  'kind',
+                  AgentErrorKind.notFound,
+                ),
+              ),
+            );
+          },
+        );
+
+        test(
+          'when you delete the comment in its review, the last it holds, then undo, '
+          'then the row left, and is back as it stood (A670).',
+          () async {
+            final dropped = await harbor.world.reviews.dropDraft(
+              review.id!,
+              comment.note!,
+            );
+            await goneOnce(events);
+            final left = unpostedHeld(events);
+            await harbor.world.reviews.restoreUnposted(dropped);
+            final back = await rowOnce(
+              events,
+              (_) => true,
+              what: 'the row back',
+            );
+
+            expect([left, back.toJson()], [isEmpty, before.toJson()]);
+          },
+        );
+
+        test(
+          'when you write a summary, "Good to go.", and delete the comment alone in its review, '
+          'then the row holds the summary alone (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final summary = await reviews.askSummary(review.id!, '');
+            await reviews.editDraft(review.id!, summary.id!, 'Good to go.');
+            await rowOnce(
+              events,
+              (row) => row.summary,
+              what: 'the summary',
+            );
+
+            await reviews.dropDraft(review.id!, comment.note!);
+            final row = await rowOnce(
+              events,
+              (row) => row.comments == 0,
+              what: 'the comment gone',
+            );
+
+            expect((row.summary, row.words), (true, 'Good to go.'));
+          },
+        );
+
+        test(
+          'when you delete the comment in its review, undo, delete it again, and the first undo is asked again, '
+          'then it stays deleted, as that undo brought back its one (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final first = await reviews.dropDraft(review.id!, comment.note!);
+            await reviews.restoreUnposted(first);
+            await reviews.dropDraft(review.id!, comment.note!);
+
+            await reviews.restoreUnposted(first);
+
+            expect(unpostedHeld(await harbor.watchUnposted()), isEmpty);
+          },
+        );
+
+        test(
+          'when you delete the comment in its review twice, '
+          'then the second is refused, as nothing waits there (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.dropDraft(review.id!, comment.note!);
+
+            await expectLater(
+              reviews.dropDraft(review.id!, comment.note!),
               throwsA(
                 isA<AgentException>().having(
                   (error) => error.kind,
@@ -961,6 +1058,91 @@ void main() {
         );
 
         test(
+          'when you type "Soon." in its box, delete the reply alone on its card, the server starts again, and you undo twice, '
+          'then the reply alone went, and is back once (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Soon.',
+              note: false,
+            );
+            final dropped = await reviews.dropIssueReply(harbor.projectId, 5);
+            await until(
+              () => glances.last.reply == null,
+              what: 'the reply told gone',
+            );
+            final left = (glances.last.reply?.words, glances.last.draft?.text);
+            await harbor.restart();
+
+            await harbor.world.reviews.restoreUnposted(dropped);
+            await harbor.world.reviews.restoreUnposted(dropped);
+
+            final back = (await harbor.watchIssue(5)).last;
+            expect(
+              [left, (back.reply?.words, back.draft?.text)],
+              [(null, 'Soon.'), ('On it.', 'Soon.')],
+            );
+          },
+        );
+
+        test(
+          'when you delete the reply on its card, undo, delete it again, the server starts again, and that first Undo is asked again, '
+          'then the reply stays deleted (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final first = await reviews.dropIssueReply(harbor.projectId, 5);
+            await goneOnce(events);
+            await reviews.restoreUnposted(first);
+            final back = await rowOnce(
+              events,
+              (_) => true,
+              what: 'the row back',
+            );
+            await reviews.dropIssueReply(harbor.projectId, 5);
+            await harbor.restart();
+
+            await harbor.world.reviews.restoreUnposted(first);
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect((back.words, last.reply?.words), ('On it.', null));
+          },
+        );
+
+        test(
+          'when its box holds "Look at " and gauge.png after it, you delete the row, the server starts again, and you undo, '
+          'then the words and the picture are back in their places (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final id = harbor.world.images.putUp(pngImage('gauge.png'));
+            await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Look at ',
+              note: false,
+              images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+            );
+            final typed = await rowOnce(
+              events,
+              (row) => row.inBox,
+              what: 'the box\'s words',
+            );
+            final dropped = await reviews.dropUnposted(typed.key);
+            await harbor.restart();
+
+            await harbor.world.reviews.restoreUnposted(dropped);
+
+            final box = (await harbor.watchIssue(5)).last.draft!;
+            final picture = box.images!.single;
+            expect(
+              (box.text, picture.id, picture.name, picture.at),
+              ('Look at ', id, 'gauge.png', 8),
+            );
+          },
+        );
+
+        test(
           'when its box holds your edit of it, "On it, soon.", you delete the row, undo that, and the edit becomes your reply, for Post, '
           'then it stands in place of "On it." (A620).',
           () async {
@@ -998,9 +1180,12 @@ void main() {
         late List<IssueGlance> glances;
         late List<UnpostedEvent> events;
         late UnpostedRow before;
+        late HeldSessions sessions;
 
         setUp(() async {
-          (:harbor, :glances) = await harborWithChannel();
+          sessions = HeldSessions(sessionBuilder);
+          addTearDown(sessions.release);
+          (:harbor, :glances) = await harborWithChannel(sessions: sessions);
           await harbor.world.reviews.setIssueDraft(
             harbor.projectId,
             5,
@@ -1059,6 +1244,110 @@ void main() {
 
             final last = (await harbor.watchIssue(5)).last;
             expect(last.reply?.words, 'On it, soon.');
+          },
+        );
+
+        test(
+          'when you delete the row, undo, delete it again, the server starts again, and that first Undo is asked again, '
+          'then the box stays empty (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final first = await reviews.dropUnposted(before.key);
+            await goneOnce(events);
+            await reviews.restoreUnposted(first);
+            final back = await rowOnce(
+              events,
+              (_) => true,
+              what: 'the row back',
+            );
+            await reviews.dropUnposted(back.key);
+            await harbor.restart();
+
+            await harbor.world.reviews.restoreUnposted(first);
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect((back.words, last.draft?.text), ('Soon.', ''));
+          },
+        );
+
+        /// Holds the box's next write that leaves [words] in it, once the
+        /// database has them and before the server goes on.
+        void holdOnceBoxKeeps(String words) =>
+            sessions.holdOnceWritten((session) async {
+              final row = await IssueYours.db.findFirstRow(
+                session,
+                where: (t) =>
+                    t.projectId.equals(harbor.projectId) & t.number.equals(5),
+              );
+              return row?.draft == words;
+            });
+
+        test(
+          'when you delete the row, and undo as your note "Ask her first." from another device is being kept in the box, '
+          'then the Undo waits for it, and the note stays there, on its Note side (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final dropped = await reviews.dropUnposted(before.key);
+            holdOnceBoxKeeps('Ask her first.');
+            final noted = reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Ask her first.',
+              note: true,
+              repository: repository,
+            );
+            await untilDone(sessions.held, 'the note in the database');
+
+            var ended = false;
+            final undone = reviews
+                .restoreUnposted(dropped)
+                .whenComplete(() => ended = true);
+            // All the Undo does before the box's turn is in memory.
+            await pumpEventQueue();
+            final waited = !ended;
+            sessions.release();
+            await untilDone((noted, undone).wait, 'the note and the Undo');
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect(
+              (waited, last.draft?.text, last.draftNote),
+              (true, 'Ask her first.', true),
+            );
+          },
+        );
+
+        test(
+          'when you delete the row, and your note "Ask her first." comes from another device as the Undo is being kept, '
+          'then the note waits for it, and stands in the box, on its Note side (A670).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final dropped = await reviews.dropUnposted(before.key);
+            holdOnceBoxKeeps('Soon.');
+            final undone = reviews.restoreUnposted(dropped);
+            await untilDone(sessions.held, 'the Undo in the database');
+
+            var ended = false;
+            final noted = reviews
+                .setIssueDraft(
+                  harbor.projectId,
+                  5,
+                  'Ask her first.',
+                  note: true,
+                  repository: repository,
+                )
+                .whenComplete(() => ended = true);
+            // With its repository named, all the note does before the box's
+            // turn is in memory.
+            await pumpEventQueue();
+            final waited = !ended;
+            sessions.release();
+            await untilDone((undone, noted).wait, 'the Undo and the note');
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect(
+              (waited, last.draft?.text, last.draftNote),
+              (true, 'Ask her first.', true),
+            );
           },
         );
 

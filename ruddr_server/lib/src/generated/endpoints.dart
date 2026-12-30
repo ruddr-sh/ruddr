@@ -5095,6 +5095,62 @@ class Endpoints extends _is.EndpointDispatch {
                     params['key'],
                   ),
         ),
+        'dropDraft': _is.MethodConnector(
+          name: 'dropDraft',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['unposted'] as _ikbjmeez.UnpostedEndpoint)
+                  .dropDraft(
+                    session,
+                    params['pageId'],
+                    params['note'],
+                  ),
+        ),
+        'dropReply': _is.MethodConnector(
+          name: 'dropReply',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['unposted'] as _ikbjmeez.UnpostedEndpoint)
+                  .dropReply(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    repository: params['repository'],
+                  ),
+        ),
         'restore': _is.MethodConnector(
           name: 'restore',
           params: {

@@ -4311,10 +4311,6 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<void> discardIssueReply(ProjectId project, int number) =>
-      _refusedIn(() => _api.discardIssueReply(project.value, number));
-
-  @override
   Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async =>
       issuePostSheetOf(
         await _refusedIn(() => _api.issuePostSheet(project.value, number)),
@@ -4458,6 +4454,28 @@ final class ServerBackend implements Backend {
   @override
   Future<String> dropUnposted(String key) =>
       _refusedIn(() => _api.dropUnposted(key));
+
+  /// A server from before A670 discards it, with nothing to bring it back by.
+  @override
+  Future<String?> dropDraft(PageId page, String note) async {
+    try {
+      return await _refusedIn(() => _api.dropDraft(page.value, note));
+    } on ServerLacks {
+      await _refusedIn(() => _api.discardDraft(page.value, note));
+      return null;
+    }
+  }
+
+  /// As [dropDraft] with a server from before A670.
+  @override
+  Future<String?> dropIssueReply(ProjectId project, int number) async {
+    try {
+      return await _refusedIn(() => _api.dropIssueReply(project.value, number));
+    } on ServerLacks {
+      await _refusedIn(() => _api.discardIssueReply(project.value, number));
+      return null;
+    }
+  }
 
   @override
   Future<void> restoreUnposted(String dropped) =>
@@ -4899,11 +4917,6 @@ final class ServerBackend implements Backend {
       ReviewBox.comment => wire.ReviewBox.comment,
     }),
   );
-
-  /// The server's refusal comes as [Refused], in its words.
-  @override
-  Future<PageEntry> discardDraft(PageId page, String note) =>
-      _takenOnPage(() => _api.discardDraft(page.value, note));
 
   /// The server's refusal, as GitHub off or unread, comes as [Refused], in
   /// its words.

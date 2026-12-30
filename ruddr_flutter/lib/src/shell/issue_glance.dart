@@ -18,6 +18,7 @@ import '../model/pull_request.dart';
 import '../model/review.dart' show ReviewBox;
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import '../model/thread.dart' show YourImage;
+import '../model/unposted.dart' show UnpostedKind;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -28,7 +29,6 @@ import '../widgets/control.dart' show Control, ControlSays;
 import '../widgets/escape_order.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glance.dart';
-import '../widgets/reported.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
@@ -49,6 +49,7 @@ import 'kept_follow.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'notes_state.dart' show noteToastProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
 import 'pages_state.dart' show pageEntryAnsweredBy, pageEntrySent;
@@ -1295,6 +1296,8 @@ class IssueReplyCard extends ConsumerWidget {
     final box = _issueDraftBox(project, repository, number);
     final id = _replyId(reply);
     final editing = ref.watch(draftEditedIn(box)) != null;
+    // At a glance, which its toast's Undo leaves open.
+    final within = PopoversWithin.of(context);
     final saving = switch (ref.watch(
       _repliesSavingProvider.select((all) => all[box]),
     )) {
@@ -1316,10 +1319,14 @@ class IssueReplyCard extends ConsumerWidget {
           .read(draftEditsProvider.notifier)
           .edit(box, id, saving ?? reply.words),
       onDelete: () => unawaited(
-        quietly(
-          ref.read(backendProvider).discardIssueReply(project, number),
-          'while deleting your reply',
-        ),
+        ref
+            .read(noteToastProvider.notifier)
+            .deleteUnposted(
+              (backend) => backend.dropIssueReply(project, issue.number),
+              said: UnpostedKind.reply.deletedLabel,
+              line: reply.words,
+              within: within,
+            ),
       ),
       deleteLabel: deleteLabel,
       body: editing

@@ -1227,9 +1227,7 @@ class ThreadDraft extends ConsumerWidget {
                           firstClickOnly: true,
                           onPressed: !held
                               ? null
-                              : () => ref
-                                    .read(pageActionsProvider)
-                                    .discardDraft(page, draft),
+                              : () => _deleteDraft(ref, page, note, draft),
                         ),
                       ],
                     ),
@@ -1253,6 +1251,20 @@ class ThreadDraft extends ConsumerWidget {
     );
   }
 }
+
+/// Deletes [draft], in [note]'s thread on [page] ([PageActions.discardDraft];
+/// A670).
+void _deleteDraft(WidgetRef ref, PageId page, PageNote note, PageEntry draft) =>
+    ref
+        .read(pageActionsProvider)
+        .discardDraft(
+          page,
+          draft,
+          said:
+              (reviewDraftKindOf(note.first, note.thread) ??
+                      ReviewDraftKind.reply)
+                  .deletedLabel,
+        );
 
 /// Draft comment, in a note's card's foot (page 93's `.kb`; review.md,
 /// *Round 6*'s *A note's card*): your words in the box go with it, asking
@@ -1346,9 +1358,7 @@ class PendingReply extends HookConsumerWidget {
             ? PageDraftInPlace(page: page, note: note, draft: draft)
             : null,
         onEdit: !held ? null : () => _editDraft(ref, box, draft),
-        onDelete: !held
-            ? null
-            : () => ref.read(pageActionsProvider).discardDraft(page, draft),
+        onDelete: !held ? null : () => _deleteDraft(ref, page, note, draft),
       ),
     );
   }

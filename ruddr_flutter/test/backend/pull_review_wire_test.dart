@@ -571,12 +571,40 @@ void main() {
         expect(api.calls.single, ['editDraft', reviewPage, 'n3', 'Kept once.']);
       });
 
-      test("when you discard note n3's draft, "
-          "then the server's discardDraft takes it.", () async {
-        await backend.discardDraft(const PageId(reviewPage), 'n3');
+      test(
+        "when you delete note n3's draft, then press Undo, "
+        'then the server drops it, and brings back what it dropped (A670).',
+        () async {
+          final dropped = await backend.dropDraft(
+            const PageId(reviewPage),
+            'n3',
+          );
+          await backend.restoreUnposted(dropped!);
 
-        expect(api.calls.single, ['discardDraft', reviewPage, 'n3']);
-      });
+          expect(api.calls, [
+            ['dropDraft', reviewPage, 'n3'],
+            ['restoreUnposted', 'dropped $reviewPage/n3'],
+          ]);
+        },
+      );
+
+      test(
+        "when you delete note n3's draft, the server older than the app, "
+        'then its discardDraft takes it, with nothing to undo it by (A670).',
+        () async {
+          api.lacks.add('unposted.dropDraft');
+
+          final dropped = await backend.dropDraft(
+            const PageId(reviewPage),
+            'n3',
+          );
+
+          expect(
+            (dropped: dropped, last: api.calls.last.join(' ')),
+            (dropped: null, last: 'discardDraft $reviewPage n3'),
+          );
+        },
+      );
 
       test("when Make it the draft is clicked on its agent's answer n4, "
           "then the server's makeDraft takes the answer.", () async {
