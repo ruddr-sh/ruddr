@@ -5,9 +5,11 @@ import 'package:ruddr_server/src/chats/chat_finds.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
     show chatItem, resumeNoteOf, typedNote;
 import 'package:ruddr_server/src/transcripts/find_scan.dart' show FindPace;
+import 'package:ruddr_server/src/transcripts/kept_words.dart';
 import 'package:test/test.dart';
 
 import '../codex/support/codex_goals.dart' show codexGoalUpdated;
@@ -18,6 +20,7 @@ import '../support/sessions.dart' show asOwner;
 import '../threads/support/thread_world.dart';
 import '../transcripts/support/agent_moves.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
+import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
     show
         claudeCompaction,
@@ -70,11 +73,13 @@ Future<AgentMoves> chatOf(
 /// told at [pace] (mechanics only).
 ChatFinds findsOf(
   AgentMoves moves, {
+  KeptWords? kept,
   Map<String, CardName> names = const {},
   FindPace pace = const FindPace(),
 }) {
   final finds = ChatFinds(
     transcripts: moves.service,
+    kept: kept,
     nameOf: (card) => names[card.id],
     pace: pace,
   );
@@ -87,14 +92,26 @@ Future<List<ChatFound>> toldBy(Stream<ChatFound> search) =>
     untilDone(search.toList(), 'the search to end');
 
 /// All that a search of [moves]' chat for [words] finds, in the order it's
-/// told (mechanics only).
+/// told, once what was said in it is kept, as a server has it (mechanics
+/// only).
 Future<List<ChatFoundItem>> found(
   AgentMoves moves,
   String words, {
   Map<String, CardName> names = const {},
-}) async => foundIn(
-  await toldBy(findsOf(moves, names: names).find(moves.chat.id!, words)),
-);
+}) async {
+  final kept = KeptWords(
+    folder: '${(await scratchFolder()).path}/words',
+    transcripts: moves.service,
+  );
+  addTearDown(kept.close);
+  await kept.start([moves.chat.id!], moves: const Stream.empty());
+  await untilDone(kept.settled, 'what was said to be kept');
+  return foundIn(
+    await toldBy(
+      findsOf(moves, names: names, kept: kept).find(moves.chat.id!, words),
+    ),
+  );
+}
 
 /// What [told] found, in the order it was told (mechanics only).
 List<ChatFoundItem> foundIn(List<ChatFound> told) => [
@@ -669,6 +686,87 @@ void main() {
       );
 
       group(
+        'Given a Claude chat whose message "Look at both." carried two images, harbor.png and chart.png,',
+        () {
+          late AgentMoves moves;
+
+          setUp(() async {
+            final images = ChatImages(directory: (await scratchFolder()).path);
+            moves = await chatOf(
+              builder,
+              AgentKind.claude,
+              const [],
+              images: images,
+            );
+            final paths = [
+              images.pathOf(moves.chat.id!, '20261223T150100.000Z-harbor.png'),
+              images.pathOf(moves.chat.id!, '20261223T150100.001Z-chart.png'),
+            ];
+            for (final path in paths) {
+              await File(path).create(recursive: true);
+            }
+            await moves.writes('s-1', [
+              claudeImagePrompt(
+                'p1',
+                'Look at both.',
+                at(1),
+                images: 2,
+                prompt: 'prompt-1',
+              ),
+              claudeImageSources('s1', paths, at(1), prompt: 'prompt-1'),
+            ]);
+          });
+
+          test(
+            'when "harbor chart" is looked for, which neither name holds, '
+            'then nothing is found, whether what was said is kept or read back.',
+            () async {
+              final kept = await found(moves, 'harbor chart');
+              final read = foundIn(
+                await toldBy(
+                  findsOf(moves).find(moves.chat.id!, 'harbor chart'),
+                ),
+              );
+
+              expect([...kept, ...read], isEmpty);
+            },
+          );
+
+          test(
+            'when "chart" is looked for, '
+            'then the message is found by that name alone, whether what was said is kept or read back.',
+            () async {
+              final kept = await found(moves, 'chart');
+              final read = foundIn(
+                await toldBy(findsOf(moves).find(moves.chat.id!, 'chart')),
+              );
+
+              expect(
+                [
+                  for (final item in [...kept, ...read]) item.text,
+                ],
+                ['chart.png', 'chart.png'],
+              );
+            },
+          );
+
+          test(
+            'when "png" is looked for, which both names hold, '
+            'then the message is found once by both, alike whether what was said is kept or read back.',
+            () async {
+              final kept = await found(moves, 'png');
+              final read = foundIn(
+                await toldBy(findsOf(moves).find(moves.chat.id!, 'png')),
+              );
+
+              expect(kept.single.text, read.single.text);
+              expect(marked(kept.single), ['png', 'png']);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat whose message "Look at [image 1] this, not at [image 2]." carried one image, diagram-1432.png,',
         () {
           late AgentMoves moves;
@@ -1075,7 +1173,7 @@ void main() {
       test(
         'Given a Claude chat whose thread "Fixed notes" holds your "Which notes?" and its answer "The fixed notes.", and which said "No notes here." in the chat after, '
         'when "notes" is looked for, '
-        'then the chat\'s own words and the thread\'s name are found, and not what was said in the thread.',
+        'then the chat\'s own words are found, and the thread, once, by its newest message that says it (S836).',
         () async {
           final world = await ThreadWorld.start(builder, now: () => at(0));
           final chat = await world.claudeChat();
@@ -1101,6 +1199,7 @@ void main() {
           final finds = ChatFinds(
             transcripts: world.chats.transcripts,
             nameOf: world.threads.nameOf,
+            threads: world.threads,
           );
           addTearDown(finds.close);
 
@@ -1109,12 +1208,103 @@ void main() {
           expect(
             [
               for (final each in told)
-                for (final item in each.items) (item.itemId, item.kind),
+                for (final item in each.items)
+                  (item.itemId, item.kind, item.text),
             ],
             [
-              ('r2', ChatFoundKind.agent),
-              ('thread:${thread.id}', ChatFoundKind.thread),
+              ('r2', ChatFoundKind.agent, 'No notes here.'),
+              (
+                'thread:${thread.id}',
+                ChatFoundKind.thread,
+                'The fixed notes.',
+              ),
             ],
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat that said "The tide is in.", with a thread "Fixed notes", its server started again, which has read neither its chats nor their threads yet,',
+        () {
+          late ThreadChat chat;
+          late ChatThread thread;
+          late Completer<void> reading;
+          late ChatFinds finds;
+          late Future<void> starting;
+
+          setUp(() async {
+            final before = await ThreadWorld.start(builder, now: () => at(0));
+            chat = await before.claudeChat();
+            thread = await before.threads.begin(
+              chat.chatId,
+              'Which moorings?',
+              topic: 'Fixed notes',
+            );
+            await before.write(chat, [
+              claudeReply('r1', 'The tide is in.', at(1), tokens: 9),
+            ], read: () => before.toldItem(chat, 'r1'));
+            await before.close();
+            final read = reading = Completer<void>();
+            final made = Completer<ChatWorld>();
+            ThreadService? threads;
+            // Its services start as `run` starts them, the chats' read held.
+            starting = ChatWorld.start(
+              builder,
+              recordedLines: (chatId) => threads!.chatLinesOf(chatId),
+              agentSessions: <T>(action) async {
+                await untilDone(read.future, 'the chats to be read');
+                return action(builder.build());
+              },
+              beforeHc: made.complete,
+              beforeRows: (_) => threads!.start(),
+            );
+            final world = await untilDone(made.future, 'its services');
+            threads = ThreadService(
+              directory: before.directory.path,
+              withSession: world.withSession,
+              agents: world.agents,
+              transcripts: world.transcripts,
+              team: world.team,
+              list: world.list,
+            );
+            finds = ChatFinds(
+              transcripts: world.transcripts,
+              nameOf: threads.nameOf,
+              threads: threads,
+              list: world.list,
+            );
+            addTearDown(finds.close);
+          });
+
+          test(
+            'when "tide" is looked for in it, and then both are read, '
+            'then what it said is found.',
+            () async {
+              final search = toldBy(finds.find(chat.chatId, 'tide'));
+              reading.complete();
+              await starting;
+
+              final found = foundIn(await search);
+
+              expect(found.map((item) => item.itemId), ['r1']);
+            },
+          );
+
+          test(
+            'when "fixed" is looked for in it, and then both are read, '
+            'then its thread is found by its name.',
+            () async {
+              final search = toldBy(finds.find(chat.chatId, 'fixed'));
+              reading.complete();
+              await starting;
+
+              final found = foundIn(await search);
+
+              expect(
+                found.map((item) => (item.itemId, item.kind)),
+                [('thread:${thread.id}', ChatFoundKind.thread)],
+              );
+            },
           );
         },
       );

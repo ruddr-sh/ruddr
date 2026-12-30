@@ -71,6 +71,7 @@ import 'package:ruddr_server/src/generated/chats/chat_found.dart' as _i9eptmlk;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/chats/chats_found.dart' as _i6j31xwh;
 import 'package:ruddr_server/src/generated/chats/draft_image.dart' as _iqihcwyl;
 import 'package:ruddr_server/src/generated/chats/draft_place.dart' as _i7b1k3mo;
 import 'package:ruddr_server/src/generated/chats/drafts_event.dart'
@@ -3160,6 +3161,39 @@ class _ChatsEndpoint {
                 'holdsNone': holdsNone,
                 'holds': holds,
               },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_i6j31xwh.ChatsFound> findSaid(
+    _ist.TestSessionBuilder sessionBuilder,
+    String words,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i6j31xwh.ChatsFound>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chats',
+              method: 'findSaid',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chats',
+              methodName: 'findSaid',
+              arguments: {'words': words},
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );

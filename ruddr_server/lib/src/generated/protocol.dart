@@ -161,9 +161,11 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/chat_row_read.dart' as _i3s4ensb;
+import 'chats/chat_said.dart' as _i3e20nyr;
 import 'chats/chat_step.dart' as _iwcvrgwu;
 import 'chats/chat_step_kind.dart' as _ituiopa6;
 import 'chats/chat_unit.dart' as _iw0jtppu;
+import 'chats/chats_found.dart' as _ifxh7pdw;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/draft_image.dart' as _i6ydh8df;
 import 'chats/draft_place.dart' as _iab5fkgq;
@@ -635,9 +637,11 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/chat_row_read.dart';
+export 'chats/chat_said.dart';
 export 'chats/chat_step.dart';
 export 'chats/chat_step_kind.dart';
 export 'chats/chat_unit.dart';
+export 'chats/chats_found.dart';
 export 'chats/compaction.dart';
 export 'chats/draft_image.dart';
 export 'chats/draft_place.dart';
@@ -1121,9 +1125,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
           _is.getType<_i3s4ensb.ChatRowRead>,
+          _is.getType<_i3e20nyr.ChatSaid>,
           _is.getType<_iwcvrgwu.ChatStep>,
           _is.getType<_ituiopa6.ChatStepKind>,
           _is.getType<_iw0jtppu.ChatUnit>,
+          _is.getType<_ifxh7pdw.ChatsFound>,
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_i6ydh8df.DraftImage>,
           _is.getType<_iab5fkgq.DraftPlace>,
@@ -1594,9 +1600,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
           _is.getType<_i3s4ensb.ChatRowRead?>,
+          _is.getType<_i3e20nyr.ChatSaid?>,
           _is.getType<_iwcvrgwu.ChatStep?>,
           _is.getType<_ituiopa6.ChatStepKind?>,
           _is.getType<_iw0jtppu.ChatUnit?>,
+          _is.getType<_ifxh7pdw.ChatsFound?>,
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_i6ydh8df.DraftImage?>,
           _is.getType<_iab5fkgq.DraftPlace?>,
@@ -2016,6 +2024,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i2wdaqwy.AnsweredThread>>,
           _is.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _is.getType<List<_ihldb9t7.TranscriptMark>>,
+          _is.getType<List<_i3e20nyr.ChatSaid>>,
           _is.getType<List<_imlcyme6.PlaceDraft>>,
           _is.getType<List<_imlcyme6.PlaceDraft>?>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
@@ -2317,9 +2326,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'ChatRowRead',
+          'ChatSaid',
           'ChatStep',
           'ChatStepKind',
           'ChatUnit',
+          'ChatsFound',
           'Compaction',
           'DraftImage',
           'DraftPlace',
@@ -11138,6 +11149,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i3s4ensb.ChatRowRead) {
       return _i3s4ensb.ChatRowRead.fromJson(data) as T;
     }
+    if (t == _i3e20nyr.ChatSaid) {
+      return _i3e20nyr.ChatSaid.fromJson(data) as T;
+    }
     if (t == _iwcvrgwu.ChatStep) {
       return _iwcvrgwu.ChatStep.fromJson(data) as T;
     }
@@ -11146,6 +11160,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iw0jtppu.ChatUnit) {
       return _iw0jtppu.ChatUnit.fromJson(data) as T;
+    }
+    if (t == _ifxh7pdw.ChatsFound) {
+      return _ifxh7pdw.ChatsFound.fromJson(data) as T;
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
@@ -12594,6 +12611,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i3s4ensb.ChatRowRead?>()) {
       return (data != null ? _i3s4ensb.ChatRowRead.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i3e20nyr.ChatSaid?>()) {
+      return (data != null ? _i3e20nyr.ChatSaid.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_iwcvrgwu.ChatStep?>()) {
       return (data != null ? _iwcvrgwu.ChatStep.fromJson(data) : null) as T;
     }
@@ -12602,6 +12622,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iw0jtppu.ChatUnit?>()) {
       return (data != null ? _iw0jtppu.ChatUnit.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ifxh7pdw.ChatsFound?>()) {
+      return (data != null ? _ifxh7pdw.ChatsFound.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
@@ -14226,6 +14249,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i3e20nyr.ChatSaid>) {
+      return (data as List)
+              .map((e) => deserialize<_i3e20nyr.ChatSaid>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_imlcyme6.PlaceDraft>) {
       return (data as List)
               .map((e) => deserialize<_imlcyme6.PlaceDraft>(e))
@@ -15646,9 +15675,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _i3s4ensb.ChatRowRead => 'ChatRowRead',
+      _i3e20nyr.ChatSaid => 'ChatSaid',
       _iwcvrgwu.ChatStep => 'ChatStep',
       _ituiopa6.ChatStepKind => 'ChatStepKind',
       _iw0jtppu.ChatUnit => 'ChatUnit',
+      _ifxh7pdw.ChatsFound => 'ChatsFound',
       _iyntk669.Compaction => 'Compaction',
       _i6ydh8df.DraftImage => 'DraftImage',
       _iab5fkgq.DraftPlace => 'DraftPlace',
@@ -16236,12 +16267,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListRow';
       case _i3s4ensb.ChatRowRead():
         return 'ChatRowRead';
+      case _i3e20nyr.ChatSaid():
+        return 'ChatSaid';
       case _iwcvrgwu.ChatStep():
         return 'ChatStep';
       case _ituiopa6.ChatStepKind():
         return 'ChatStepKind';
       case _iw0jtppu.ChatUnit():
         return 'ChatUnit';
+      case _ifxh7pdw.ChatsFound():
+        return 'ChatsFound';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _i6ydh8df.DraftImage():
@@ -17303,6 +17338,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ChatRowRead') {
       return deserialize<_i3s4ensb.ChatRowRead>(data['data']);
     }
+    if (dataClassName == 'ChatSaid') {
+      return deserialize<_i3e20nyr.ChatSaid>(data['data']);
+    }
     if (dataClassName == 'ChatStep') {
       return deserialize<_iwcvrgwu.ChatStep>(data['data']);
     }
@@ -17311,6 +17349,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatUnit') {
       return deserialize<_iw0jtppu.ChatUnit>(data['data']);
+    }
+    if (dataClassName == 'ChatsFound') {
+      return deserialize<_ifxh7pdw.ChatsFound>(data['data']);
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);

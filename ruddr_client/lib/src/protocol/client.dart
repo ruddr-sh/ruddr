@@ -60,6 +60,7 @@ import 'package:ruddr_client/src/protocol/chats/chat_found.dart' as _it7i1s75;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/chats/chats_found.dart' as _i785c5gr;
 import 'package:ruddr_client/src/protocol/chats/draft_image.dart' as _i5ew5i9o;
 import 'package:ruddr_client/src/protocol/chats/draft_place.dart' as _isp1h15t;
 import 'package:ruddr_client/src/protocol/chats/drafts_event.dart' as _iy2zgbu6;
@@ -1417,7 +1418,8 @@ class EndpointChat extends _isc.EndpointRef {
   /// agent's, the mails between it and other agents, the images you
   /// attached by their names, and its decisions, pages and threads by
   /// theirs, or by their code typed alone, as `p4` or `t3`. What was said in
-  /// a thread isn't looked through, as no page of the chat's holds it. An
+  /// a side thread is found as the thread, once, by its newest message that
+  /// holds them (S836), as no page of the chat's holds that message. An
   /// item found opens at its time, by its id. It ends with its
   /// last word ([ChatFound.done]); as you stop listening; or, with none, as
   /// the app that calls looks for something else. Nothing of it is kept.
@@ -1609,6 +1611,24 @@ class EndpointChats extends _isc.EndpointRef {
           'holdsNone': holdsNone,
           'holds': holds,
         },
+        {},
+      );
+
+  /// Every chat where [words] were said (S836), as a Find in one finds them
+  /// (`chat.find`), an archived one too: each once, with the newest line that
+  /// says them and how many do, the latest chats first, as they're found. It
+  /// ends with its last word ([ChatsFound.done]); as you stop listening; or,
+  /// with none, as the app that calls looks for something else: a key typed on
+  /// ends the look before it. Nothing of it is kept. Yours alone, as a Find in
+  /// one chat is: an agent's token is refused.
+  _ida.Stream<_i785c5gr.ChatsFound> findSaid(String words) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i785c5gr.ChatsFound>,
+        _i785c5gr.ChatsFound
+      >(
+        'chats',
+        'findSaid',
+        {'words': words},
         {},
       );
 

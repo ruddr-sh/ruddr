@@ -160,7 +160,8 @@ class ChatEndpoint extends Endpoint {
   /// agent's, the mails between it and other agents, the images you
   /// attached by their names, and its decisions, pages and threads by
   /// theirs, or by their code typed alone, as `p4` or `t3`. What was said in
-  /// a thread isn't looked through, as no page of the chat's holds it. An
+  /// a side thread is found as the thread, once, by its newest message that
+  /// holds them (S836), as no page of the chat's holds that message. An
   /// item found opens at its time, by its id. It ends with its
   /// last word ([ChatFound.done]); as you stop listening; or, with none, as
   /// the app that calls looks for something else. Nothing of it is kept.

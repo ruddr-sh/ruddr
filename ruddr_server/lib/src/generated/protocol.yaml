@@ -79,6 +79,7 @@ chat:
 chats:
   - watchList:
   - watchModels:
+  - findSaid:
   - rename:
   - setRole:
   - delete:
