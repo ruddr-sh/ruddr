@@ -25,10 +25,16 @@ abstract final class _Recovery {
       _windowUnproven(s);
     }
     // hc back: a `/compact` it refused goes in at its next chance, as
-    // before (S168).
+    // before (S168), and waits no more for a ready that may never come (S708):
+    // a role's alone keeps its own wait.
     for (final it in s.record.compactions.toList()) {
       if (it.phase == CompactionPhase.owed && it.waitsAfter != 0) {
-        s.compaction(it.copyWith(waitsAfter: 0));
+        s.compaction(
+          it.copyWith(
+            waitsAfter: 0,
+            deadline: it.asked(CompactionFor.role) ? it.deadline : null,
+          ),
+        );
       }
     }
     final live = s.record.liveTerminal;

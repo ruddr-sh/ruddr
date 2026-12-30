@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/killed_server.dart';
 import 'support/routine_world.dart';
 
 /// A routine's runs (S682; routines.md, *A run*): each of its times gives
@@ -130,6 +131,45 @@ void main() {
               await world.runsCome(chat.agentId, 1);
 
               expect(world.times.asked, {routineId: nextSunday});
+            },
+          );
+
+          test(
+            'when Sunday comes to 10:00, the server is killed right after hc typed the run, before it marked it given, and it starts again, its agent takes the run, and its other routine, "The numbers", comes at 11:00, '
+            'then the run went in once, and the next it is typed is "The numbers" (S853).',
+            () async {
+              await world.routines.set(
+                chat.token,
+                'The numbers',
+                '0 11 * * 0',
+                'Read the numbers.',
+              );
+              final killed = KilledServer.atNextTyping(
+                world.chats.core,
+                builder.build,
+                typed: true,
+              );
+              await world.clockAt(sunday);
+              await untilDone(killed.killed, 'the server to be killed');
+              await world.chats.close();
+              await killed.restore();
+              final again = await RoutineWorld.start(
+                builder,
+                now: sunday.add(const Duration(minutes: 1)),
+                after: world,
+              );
+              await until(
+                () => again.chats.agentOf(chat.chatId) != null,
+                what: 'its agent in the new server\'s fleet',
+              );
+              await again.answers(chat, 'The posts are ready to read.');
+              await again.clockAt(DateTime.utc(2026, 12, 27, 11));
+              await again.runsCome(chat.agentId, 2);
+
+              expect(
+                [for (final run in again.runsInto(chat.agentId)) run.name],
+                ['The week\'s posts', 'The numbers'],
+              );
             },
           );
 

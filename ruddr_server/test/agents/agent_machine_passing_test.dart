@@ -1987,4 +1987,31 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given a resting Codex agent on "t1" whose compaction you asked for as it paused met its subscription\'s limit once you called that pause off, and waits for its next rest, two minutes at most, '
+    'when the server starts again, hc saying it works, '
+    'then that compaction waits for its rest however long that takes.',
+    () {
+      final run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+        ..askAll([
+          const Pause(why: PauseCause.weekly, now: true),
+          const CompactNow(),
+          const CancelPause(),
+          const LimitMet(),
+        ])
+        ..restart([
+          HcTerminal(
+            't1',
+            createdAt: machineEpoch,
+            status: AgentState.working,
+          ),
+        ]);
+
+      expect(
+        [for (final it in run.record.compactions) (it.phase, it.deadline)],
+        [(CompactionPhase.owed, null)],
+      );
+    },
+  );
 }

@@ -968,4 +968,26 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given an agent resting on "t1" that the weekly pause takes, '
+    'when a note that isn\'t yours goes in before its check answers, '
+    'then it goes in, its terminal up: nobody pulled that pause (S853).',
+    () {
+      final run = AgentRun.restingOn('t1')
+        ..ask(const Pause(why: PauseCause.weekly));
+
+      run
+        ..ask(const YourNote(goesIn: true, yours: false))
+        ..ask(PauseCompacts(run.attempt, compacts: false));
+
+      expect(
+        [typingsOf(run, 't1'), ends(run, 't1')],
+        [
+          [Typing.message],
+          false,
+        ],
+      );
+    },
+  );
 }

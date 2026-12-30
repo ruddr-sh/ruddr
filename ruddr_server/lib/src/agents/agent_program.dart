@@ -1163,6 +1163,15 @@ base class LostEnter {
         );
   }
 
+  /// Whether [screen] shows its box holding [words] and nothing else, a paste
+  /// over: a command Ruddr typed, with none of yours beside it (S853).
+  bool holdsAlone(String screen, String words) =>
+      !pasting(screen) &&
+      switch (boxOn(screen)) {
+        final box? => lineForm(box) == lineForm(words),
+        null => false,
+      };
+
   /// Whether [box] starts with the marks of [images], then [said], or a paste.
   bool _shows(String box, String said, {required int images}) {
     final marked = marksImages && images > 0;

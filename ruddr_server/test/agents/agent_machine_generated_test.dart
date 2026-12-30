@@ -327,6 +327,8 @@ final class _Generator {
       NotTyped(terminal, ask: id),
       // Its message left in its agent's box (S335).
       LeftInBox(terminal, ask: id),
+      // Held again as its pause ends its terminal (S853).
+      WaitsAgain(terminal, ask: id),
       LaneAnswered(terminal, ask: id, unsure: chance(20)),
       // Taken with no line of it (S752).
       TookUnseen(terminal, ask: id),
@@ -1601,6 +1603,7 @@ abstract final class _Rules {
                 LaneAnswered(:final ask?) ||
                 NotTyped(:final ask) ||
                 LeftInBox(:final ask) ||
+                WaitsAgain(:final ask) ||
                 TookUnseen(:final ask) ||
                 Sending(:final ask))
           for (final it in before.asks)
@@ -1837,6 +1840,7 @@ String _describe(AgentMove move) => switch (move) {
   Typed(:final terminal, :final ask) => 'typed($terminal, ask $ask)',
   NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
   LeftInBox(:final terminal, :final ask) => 'leftInBox($terminal, ask $ask)',
+  WaitsAgain(:final terminal, :final ask) => 'waitsAgain($terminal, ask $ask)',
   TookUnseen(:final terminal, :final ask) => 'tookUnseen($terminal, ask $ask)',
   LaneAnswered(:final terminal, :final ask, :final unsure) =>
     'laneAnswered($terminal, ask $ask${unsure ? ', unsure' : ''})',

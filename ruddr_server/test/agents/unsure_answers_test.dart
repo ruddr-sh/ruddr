@@ -106,10 +106,33 @@ void main() {
         await world.status(agent.id, 'idle');
       }
 
-      /// Lets the server's look go, once it waits for its time (mechanics
-      /// only).
-      Future<void> looks() async {
+      /// Sends [agent] your "Merge it." with the id [sendId], and gives what the
+      /// send fails with, if it does: the app shows it on its way from then
+      /// (mechanics only).
+      Future<AgentErrorKind?> sendsYours(
+        PauseWorld world,
+        AgentView agent, {
+        required String sendId,
+      }) async {
+        try {
+          await look.run(
+            () => world.agents.sendToChat(
+              agent.chatId,
+              'Merge it.',
+              sendId: sendId,
+            ),
+          );
+          return null;
+        } on AgentException catch (error) {
+          return error.kind;
+        }
+      }
+
+      /// Lets the server's look go, once it waits for its time, [later] by the
+      /// clock (mechanics only).
+      Future<void> looks({Duration later = Duration.zero}) async {
         await until(() => look.pending, what: 'its look for the words');
+        clock = clock.add(later);
         look.fire();
       }
 
@@ -313,6 +336,55 @@ void main() {
             await until(() => typed.isNotEmpty, what: 'the mail typed');
 
             expect(typed, [mail]);
+          },
+        );
+
+        test(
+          'when you send it "Merge it.", which fails as hc can\'t tell of it and never typed it, and the server looks for it, '
+          'then it goes in, once.',
+          () async {
+            nextUnsure(world.core, typing, does: false);
+            final failed = await sendsYours(
+              world,
+              agent,
+              sendId: 's853-again-${agent.chatId}',
+            );
+            await looks(later: look.delay);
+            await until(() => typed.isNotEmpty, what: 'your message typed');
+            await takes(world, agent, 'Merge it.');
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(
+              [failed, ...typed],
+              [AgentErrorKind.unavailable, 'Merge it.'],
+            );
+          },
+        );
+
+        test(
+          'when you send it "Merge it.", which fails as hc types it and can\'t tell of it, and Claude works on it and rests, its transcript written only after the server looked, '
+          'then it went in once.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            final failed = await sendsYours(
+              world,
+              agent,
+              sendId: 's853-late-${agent.chatId}',
+            );
+            await worksUnwritten(world, agent);
+            await looks();
+            await until(() => look.pending, what: 'its next look');
+            await writesTurn(world, agent, 'Merge it.');
+            await world.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.every((it) => it.takenAt != null),
+              timeout: hangAfter,
+            );
+
+            expect(
+              [failed, ...typed],
+              [AgentErrorKind.unavailable, 'Merge it.'],
+            );
           },
         );
 
@@ -730,6 +802,26 @@ void main() {
             expect(typed, ['/compact']);
           },
         );
+
+        test(
+          'when you compact it, hc can\'t tell of /compact and never typed it, Claude stops on an error, and the server looks for it, '
+          'then /compact goes in once Claude rests, with no look more.',
+          () async {
+            nextUnsure(world.core, typing, does: false);
+            await look.run(() => world.compactor.compact(agent.chatId));
+            await world.status(agent.id, 'error');
+            await looks();
+            await world.agents.until(
+              agent.chatId,
+              (record) => !record.compactions.any((it) => it.handed),
+              timeout: hangAfter,
+            );
+            await world.status(agent.id, 'idle');
+            await until(() => typed.isNotEmpty, what: '/compact typed');
+
+            expect(typed, ['/compact']);
+          },
+        );
       });
 
       group(
@@ -1049,6 +1141,35 @@ void main() {
               await untilHeld(builder, paused.chatId, []);
 
               expect(typed, ['Merge it.']);
+            },
+          );
+
+          test(
+            'when you send it "Merge it.", which hc types into its box as it\'s back and can\'t tell of, its Enter lost, and the server looks for it, '
+            'then it says Not sent, its Enter yours to press.',
+            () async {
+              nextUnsure(world.core, typing, does: true);
+              await look.run(
+                () => world.agents.sendToChat(
+                  paused.chatId,
+                  'Merge it.',
+                  sendId: 's853-box-${paused.chatId}',
+                ),
+              );
+              final resumed = await backWith('Merge it.');
+              await until(() => typed.isNotEmpty, what: 'your message typed');
+              world.terminals.screens[resumed.id] = claudeScreen('Merge it.');
+              await looks();
+              await untilHeld(builder, paused.chatId, []);
+              final fate = await untilDone(
+                world.agents.sendOnce.fateOf('s853-box-${paused.chatId}'),
+                'its fate',
+              );
+
+              expect(
+                (fate.kind, world.terminals.pressed.length),
+                (SendFateKind.none, 0),
+              );
             },
           );
         },

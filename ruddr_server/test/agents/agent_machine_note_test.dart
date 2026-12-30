@@ -158,4 +158,58 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given an agent at work on "t1" that Ruddr types a note into, which gives your answer on "shell/p1",',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')
+          ..ask(const YourNote(goesIn: true, gives: 'shell/p1'));
+      });
+
+      test(
+        'when its process ends before hc answers, '
+        'then your answer is owed still.',
+        () {
+          run
+            ..answering = {'t1'}
+            ..ask(const ProcessEnded('t1'));
+
+          expect([for (final it in run.record.asks) ?it.gives], <String>[]);
+        },
+      );
+
+      test(
+        'when its process ends with hc\'s answer lost, as with the server before this one, '
+        'then your answer counts as given, by that note.',
+        () {
+          run.ask(const ProcessEnded('t1'));
+
+          expect([for (final it in run.record.asks) ?it.gives], ['shell/p1']);
+        },
+      );
+
+      test(
+        'when its agent is seen without it, and it waits to go in again, '
+        'then your answer counts as given, by that note (S853).',
+        () {
+          run.ask(LeftInBox('t1', ask: run.lastAsk, again: true));
+
+          expect([for (final it in run.record.asks) ?it.gives], ['shell/p1']);
+        },
+      );
+
+      test(
+        'when its agent is seen without it, and nothing has it go in again, '
+        'then your answer is owed still.',
+        () {
+          run.ask(LeftInBox('t1', ask: run.lastAsk));
+
+          expect([for (final it in run.record.asks) ?it.gives], <String>[]);
+        },
+      );
+    },
+  );
 }

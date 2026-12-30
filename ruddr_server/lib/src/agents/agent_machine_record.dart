@@ -1900,6 +1900,10 @@ final class AgentRecord {
       ),
   ];
 
+  /// Whether its live agent's box may be read for what was typed into it, which
+  /// every look at it asks (S853; [TerminalRec.boxStands]).
+  bool get boxMayBeRead => liveTerminal?.boxStands ?? false;
+
   /// Whether its turn has ended and nothing waits for it, as Resting needs
   /// (ruling 8): hc says idle or done, no turn ask is open, Claude's queue
   /// is empty, nothing is held, and no turn a typing began is open.

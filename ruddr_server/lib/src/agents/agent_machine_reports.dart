@@ -272,9 +272,9 @@ abstract final class _Reports {
       Sending(moveNote: true, :final ask, :final form)
           when record.stillMoving != null =>
         _noteSent(record, t, ask, form),
-      Sending(:final ask, :final form, :final send) => _maybe(
+      Sending(:final ask, :final form, :final send, :final said) => _maybe(
         _ask(record, t, ask),
-        (it, _) => it.copyWith(form: form, send: send),
+        (it, _) => it.copyWith(form: form, send: send, said: said),
       ),
       Took(
         :final form,
@@ -310,7 +310,16 @@ abstract final class _Reports {
         waits,
         blocked: blocked,
       ),
-      LeftInBox(:final ask) => _leftInBox(record, t, ask),
+      LeftInBox(:final ask, :final again) => _leftInBox(
+        record,
+        t,
+        ask,
+        again: again,
+      ),
+      WaitsAgain(:final ask) => _maybe(
+        _ask(record, t, ask),
+        (it, _) => _Handle.pulled(it),
+      ),
       TookUnseen(:final ask) => _tookUnseen(record, t, ask, place),
       TurnsRead() => _Own.none,
       AsksRead(:final endedAt) => _asksRead(record, t, (
@@ -999,23 +1008,17 @@ abstract final class _Reports {
     );
   }
 
-  /// Whether a terminal rests as `/compact` takes it ([AgentRecord.restsFor];
-  /// compaction-path/p1 A): hc says [status] idle or done, or working
-  /// beside its turn's background [shells], with no Allow? waiting
-  /// ([asks]) and Claude's queue empty ([queued]). What a start's read of
-  /// its asks waits for (S296, R4), told by whichever report brings it
-  /// last: hc's word ([_reported]) or its queue's ([_queued]).
+  /// Whether what a start's read of its asks waits for has come (S296, R4),
+  /// whichever report brings it last, hc's word ([_reported]) or its queue's
+  /// ([_queued]): its box may be read ([TerminalRec.boxStandsAt]) as hc says
+  /// [status], with no Allow? waiting ([asks]) and at work beside its turn's
+  /// background [shells] at most, and Claude's queue is empty ([queued]).
   static bool _restsEmpty(
     AgentState status, {
     required bool shells,
     required bool asks,
     required bool queued,
-  }) =>
-      (status == AgentState.idle ||
-          status == AgentState.done ||
-          (status == AgentState.working && shells)) &&
-      !asks &&
-      !queued;
+  }) => TerminalRec.boxStandsAt(status, asks: asks, shells: shells) && !queued;
 
   /// Claude's queue on [t] is [queued] or empty, as its transcript reads
   /// it (S220): with it empty and hc's word at rest, a start's read kept
@@ -1057,6 +1060,8 @@ abstract final class _Reports {
           it.takenAt == null &&
           !it.waiting &&
           it.send == null &&
+          // Its look tells of it, as its words are kept (S853).
+          !(it.what == Typing.message && it.said != null) &&
           !(it.what == Typing.held && it.phase == AskPhase.typed) &&
           _askedBefore(it, end))
         it,
@@ -1108,16 +1113,24 @@ abstract final class _Reports {
   }
 
   /// Its ask [id] on [t], typed or not, stayed in its agent's box (S335):
-  /// it closes refused, and the turn its typing began, open on [t] since
-  /// it was asked, ends with it.
-  static _Found _leftInBox(AgentRecord record, TerminalRec t, int id) {
+  /// it closes refused, or, its words to go in [again], as pulled back, and the
+  /// turn its typing began, open on [t] since it was asked, ends with it.
+  static _Found _leftInBox(
+    AgentRecord record,
+    TerminalRec t,
+    int id, {
+    required bool again,
+  }) {
     final ask = _ask(record, t, id);
     if (ask == null) return _Own.none;
     final turns = _turnsOf(record, ask);
     return _Own(
       [ask, ...turns],
       (_) => [
-        ask.copyWith(phase: AskPhase.refused),
+        if (again)
+          _Handle.pulled(ask)
+        else
+          ask.copyWith(phase: AskPhase.refused),
         ..._Handle.turnsEnded(turns),
       ],
     );
@@ -1126,9 +1139,8 @@ abstract final class _Reports {
   /// Turn ask [id] on [t], typed, whose message its agent took with no line of
   /// it by [place] ([TookUnseen]; S752): it closes as taken then, and the
   /// turn its typing began ends with it. Not one hc never said it typed, one
-  /// its transcript shows taken or in Claude's queue, nor while hc says [t]
-  /// works or asks, as its line may be on its way; at work beside its turn's
-  /// background shells alone, it rests.
+  /// its transcript shows taken or in Claude's queue, nor while [t]'s box may not
+  /// be read ([TerminalRec.boxStands]), as its line may be on its way.
   static _Found _tookUnseen(
     AgentRecord record,
     TerminalRec t,
@@ -1142,9 +1154,7 @@ abstract final class _Reports {
         ask.unsure ||
         ask.takenAt != null ||
         ask.waiting ||
-        t.asks ||
-        t.status == AgentState.working && !t.shells ||
-        t.status == AgentState.blocked) {
+        !t.boxStands) {
       return _Own.none;
     }
     final turns = _turnsOf(record, ask);
@@ -1827,7 +1837,8 @@ abstract final class _Handle {
   static AskRec superseded(AskRec ask) =>
       ask.copyWith(phase: AskPhase.superseded);
 
-  /// Its message was pulled back out of Claude's queue untaken (S207).
+  /// Its message was pulled back out of Claude's queue untaken (S207), or
+  /// waits again for its agent's resume ([WaitsAgain]).
   static AskRec pulled(AskRec ask) => ask.copyWith(phase: AskPhase.pulled);
 
   /// A start read its transcript at rest after it, with no line of it

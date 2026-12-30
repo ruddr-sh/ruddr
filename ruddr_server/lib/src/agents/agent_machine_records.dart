@@ -773,6 +773,27 @@ final class TerminalRec extends AgentRec {
   /// hasn't been in yet.
   bool get asksFirst => live && !firstStatus && status == AgentState.blocked;
 
+  /// Whether its agent's box may be read for what was typed into it (S853): its
+  /// agent, as hc says, has no turn under way and asks you nothing. It's at
+  /// rest; stopped on an error, its box there for what's typed next (S750); or
+  /// at work beside its turn's background shells alone, as a server it left
+  /// running (S752).
+  bool get boxStands => live && boxStandsAt(status, asks: asks, shells: shells);
+
+  /// [boxStands] of a live one whose word is [status], asking you something
+  /// ([asks]) or with its turn's background [shells] still running.
+  static bool boxStandsAt(
+    AgentState status, {
+    required bool asks,
+    required bool shells,
+  }) =>
+      !asks &&
+      switch (status) {
+        AgentState.idle || AgentState.done || AgentState.error => true,
+        AgentState.working => shells,
+        _ => false,
+      };
+
   /// Whether its agent has yet to give its first word ([firstStatus]; S899):
   /// nothing of yours, another agent's or the server's is typed into it before,
   /// as its words may stay in its box, their Enter lost, and hc doesn't always
@@ -1354,6 +1375,30 @@ enum AskPhase {
   unproven,
 }
 
+/// The words of an ask that's another agent's or Ruddr's own, kept with it from
+/// before hc types them until its line shows (S853), as nothing else keeps
+/// them: yours stand with their send, a held one's in its row. A restart finds
+/// them here, so its look at the agent tells whether they went in, and types
+/// again what didn't.
+final class Said {
+  const Said(this.text, {this.caller});
+
+  final String text;
+
+  /// The terminal or the chat that sent it; null for Ruddr's own.
+  final String? caller;
+
+  Map<String, Object?> toJson() => {'text': text, 'caller': ?caller};
+
+  static Said? fromJson(Object? json) => switch (json) {
+    {'text': final String text} && final Map<Object?, Object?> said => Said(
+      text,
+      caller: said['caller'] as String?,
+    ),
+    _ => null,
+  };
+}
+
 /// A typing asked of the lane (A1), by its id: asked, typed once the lane
 /// told it went in, closed by its final report or with its terminal. A turn
 /// ask closes once its own turn is proven over (S207, [AgentMachine]'s
@@ -1385,6 +1430,8 @@ final class AskRec extends AgentRec {
     this.reportsAt,
     this.midTurnAt,
     this.unsure = false,
+    this.said,
+    this.gives,
   });
 
   final Typing what;
@@ -1413,6 +1460,17 @@ final class AskRec extends AgentRec {
   /// Whether hc's answer to it was lost, or can't tell (S752; [LaneAnswered]):
   /// only its own line proves it went in.
   final bool unsure;
+
+  /// Its words, another agent's or Ruddr's own, while no line shows it took
+  /// them (S853).
+  final Said? said;
+
+  /// What counts as given once it went in, as who typed it wrote it: the notes
+  /// and lines a chat's agent was owed (S853; AgentService.typeFor). Kept before
+  /// hc types them, so where a server was killed before it marked them given, the
+  /// next one does as it starts, and types none twice. It stays as the ask closes,
+  /// until they're marked ([AgentWorld.marked]).
+  final String? gives;
 
   /// The id the app sent its message with (S307), as its [Sending] named
   /// it: its own line proves that send typed ([SendTyped]).
@@ -1479,6 +1537,23 @@ final class AskRec extends AgentRec {
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
 
+  /// It, giving [what] once it went in ([gives]); as it is with none.
+  AskRec giving(String? what) => what == null
+      ? this
+      : AskRec(
+          id,
+          what: this.what,
+          terminal: terminal,
+          phase: phase,
+          at: at,
+          from: from,
+          form: form,
+          reportsAt: reportsAt,
+          midTurnAt: midTurnAt,
+          said: said,
+          gives: what,
+        );
+
   AskRec copyWith({
     AskPhase? phase,
     bool? superseded,
@@ -1492,6 +1567,9 @@ final class AskRec extends AgentRec {
     String? send,
     String? line,
     bool? unsure,
+    Said? said,
+    bool marked = false,
+    bool owed = false,
   }) => AskRec(
     id,
     what: what,
@@ -1517,6 +1595,17 @@ final class AskRec extends AgentRec {
     reportsAt: reportsAt,
     midTurnAt: midTurnAt,
     unsure: unsure ?? this.unsure,
+    // Its line shows them from there, or nothing waits for it any more.
+    said:
+        (takenAt ?? this.takenAt) == null &&
+            switch (phase ?? this.phase) {
+              AskPhase.asked || AskPhase.typed => true,
+              _ => false,
+            }
+        ? said ?? this.said
+        : null,
+    // hc refused it: nothing of it went in, and it's owed still.
+    gives: marked || owed || phase == AskPhase.refused ? null : gives,
   );
 
   @override
@@ -1546,6 +1635,8 @@ final class AskRec extends AgentRec {
     'reportsAt': ?reportsAt,
     'midTurnAt': ?midTurnAt?.toJson(),
     if (unsure) 'unsure': true,
+    'said': ?said?.toJson(),
+    'gives': ?gives,
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -1579,6 +1670,8 @@ final class AskRec extends AgentRec {
     reportsAt: json['reportsAt'] as int?,
     midTurnAt: Place.fromJson(json['midTurnAt']),
     unsure: json['unsure'] == true,
+    said: Said.fromJson(json['said']),
+    gives: json['gives'] as String?,
   );
 }
 
