@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileCounts;
 
 import '../support/app.dart' show mouseIn;
 import '../support/captures.dart';
+import '../support/code_cursor.dart' show caretIn, pathBarIn;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart'
@@ -552,79 +553,142 @@ void main() {
           );
         },
       );
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held, and its definition\'s Open file clicked, '
+        'then large.dart\'s lines are read, and the cursor stands on model on its first line (A689).',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
+
+          await tester.tap(
+            find.descendant(
+              of: theDefinition,
+              matching: find.bySemanticsLabel('Open file'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              read: backend.reviewChangesRead.join(' '),
+              cursor: caretIn(tester, reviewCode),
+            ),
+            (
+              read: target,
+              cursor: (line: definition, offset: definition.indexOf('model')),
+            ),
+          );
+        },
+      );
     },
   );
 
-  testWidgets(
-    'Given the picker\'s review, its code shown, and lib/large.dart, changed and folded as too long to show whole, whose one change adds "final another = 42;" as its line 501, where the language says model on the picker\'s line 42 is defined on its line 1, above that change, '
-    'when model on line 42 is clicked with Ctrl held, '
-    'then its definition offers to open the file, and not to go to it in this diff.',
-    (tester) async {
+  group(
+    'Given the picker\'s review, its code shown, and lib/large.dart, changed and folded as too long to show whole, whose one change adds "final another = 42;" as its line 501, where the language says model on the picker\'s line 42 is defined on its line 1, above that change,',
+    () {
       const target = 'lib/large.dart';
       const definition = 'final model = 1;';
-      final original = ReviewPage.reviewOf();
-      final backend = ReviewPage.backend(
-        review: Review(
-          page: ReviewPage.id,
-          branch: original.branch,
-          baseBranch: original.baseBranch,
-          base: original.base,
-          head: original.head,
-          files: [
-            ...original.files,
-            const ReviewFile(
-              path: target,
-              folded: true,
-              changes: [
-                ReviewChange(
-                  id: 'large',
-                  commits: [ReviewPage.second],
-                  lines: [
-                    ReviewLine(
-                      kind: ReviewLineKind.added,
-                      newLine: 501,
-                      text: 'final another = 42;',
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-          commits: original.commits,
-          state: original.state,
-        ).withCode(ReviewPage.picker, ReviewPage.pickerCode),
-        files: const {
-          (ReviewPage.id, target, CodeSide.head): [definition],
-        },
-        definitions: {
-          modelAt: [
-            (
-              path: target,
-              side: CodeSide.head,
-              line: 1,
-              start: 6,
-              length: 5,
-              text: definition,
-            ),
-          ],
+      late FakeBackend backend;
+
+      setUp(() {
+        final original = ReviewPage.reviewOf();
+        backend = ReviewPage.backend(
+          review: Review(
+            page: ReviewPage.id,
+            branch: original.branch,
+            baseBranch: original.baseBranch,
+            base: original.base,
+            head: original.head,
+            files: [
+              ...original.files,
+              const ReviewFile(
+                path: target,
+                folded: true,
+                changes: [
+                  ReviewChange(
+                    id: 'large',
+                    commits: [ReviewPage.second],
+                    lines: [
+                      ReviewLine(
+                        kind: ReviewLineKind.added,
+                        newLine: 501,
+                        text: 'final another = 42;',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+            commits: original.commits,
+            state: original.state,
+          ).withCode(ReviewPage.picker, ReviewPage.pickerCode),
+          files: const {
+            (ReviewPage.id, target, CodeSide.head): [definition],
+          },
+          definitions: {
+            modelAt: [
+              (
+                path: target,
+                side: CodeSide.head,
+                line: 1,
+                start: 6,
+                length: 5,
+                text: definition,
+              ),
+            ],
+          },
+        );
+      });
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held, '
+        'then its definition offers to open the file, and not to go to it in this diff.',
+        (tester) async {
+          await openPicker(tester, backend);
+
+          await ctrlClickWord(tester, line42, 'model');
+
+          expect(
+            [
+              for (final label in ['Open file', 'Go to it in this diff'])
+                find
+                    .descendant(
+                      of: theDefinition,
+                      matching: find.bySemanticsLabel(label),
+                    )
+                    .evaluate()
+                    .length,
+            ],
+            [1, 0],
+          );
         },
       );
-      await openPicker(tester, backend);
 
-      await ctrlClickWord(tester, line42, 'model');
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held, and its definition\'s Open file clicked, '
+        'then large.dart opens at its change, still folded, the cursor nowhere in it (A689).',
+        (tester) async {
+          await openPicker(tester, backend);
+          await ctrlClickWord(tester, line42, 'model');
 
-      expect(
-        [
-          for (final label in ['Open file', 'Go to it in this diff'])
-            find
-                .descendant(
-                  of: theDefinition,
-                  matching: find.bySemanticsLabel(label),
-                )
-                .evaluate()
-                .length,
-        ],
-        [1, 0],
+          await tester.tap(
+            find.descendant(
+              of: theDefinition,
+              matching: find.bySemanticsLabel('Open file'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              file: pathBarIn(tester).join('/'),
+              read: backend.reviewChangesRead.join(' '),
+              cursor: caretIn(tester, reviewCode),
+            ),
+            (file: target, read: '', cursor: null),
+          );
+        },
       );
     },
   );

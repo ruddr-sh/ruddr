@@ -284,10 +284,29 @@ Future<void> readLineAt(
   Finder code,
   String text, {
   required double under,
-}) => _scrollTo(tester, code, () {
-  final rows = codeLayoutIn(tester, code).rows;
-  return rows.indexWhere((row) => row is CodeLine && row.line.text == text);
-}, under: under);
+}) => _scrollTo(tester, code, () => _lineIn(tester, code, text), under: under);
+
+int _lineIn(WidgetTester tester, Finder code, String text) => codeLayoutIn(
+  tester,
+  code,
+).rows.indexWhere((row) => row is CodeLine && row.line.text == text);
+
+/// Takes the code [code] finds to its line reading [text] at once, as a drag
+/// of its scroll bar does, to where that line stands [under] its view's top as
+/// far as its rows are known by then.
+Future<void> jumpToLine(
+  WidgetTester tester,
+  Finder code,
+  String text, {
+  required double under,
+}) async {
+  final to = codeLayoutIn(
+    tester,
+    code,
+  ).scrollFor(_lineIn(tester, code, text), under);
+  codeScrollIn(tester, code).jumpTo(to);
+  await settle(tester);
+}
 
 /// How many lines the text that the code [code] finds shows has.
 int linesShownIn(WidgetTester tester, Finder code) =>

@@ -21,18 +21,16 @@ import 'page_web.dart' show PageEvent, PagePlaces;
 final class PageHost {
   /// Hears [life]'s page while [here], as one whose view is lent away doesn't:
   /// each event goes to [hears], and where its notes stand to [onPlaces] once
-  /// it moved. With [shows], whether its pane is on show, the page is told Ctrl
-  /// while it is; with none, as on the phone, whose long press notes, it never
-  /// is.
+  /// it moved. The page is told Ctrl while its pane [shows].
   PageHost(
     this.life, {
     required this.hears,
     this.onPlaces,
     this.here = _always,
-    this.shows,
+    required this.shows,
   }) {
     _heard = life.events.listen(_hear);
-    if (shows != null) HardwareKeyboard.instance.addHandler(_key);
+    HardwareKeyboard.instance.addHandler(_key);
   }
 
   static bool _always() => true;
@@ -41,7 +39,7 @@ final class PageHost {
   final ValueChanged<PageEvent> hears;
   final ValueChanged<PagePlaces>? onPlaces;
   final bool Function() here;
-  final bool Function()? shows;
+  final bool Function() shows;
 
   late final StreamSubscription<PageEvent> _heard;
 
@@ -94,7 +92,7 @@ final class PageHost {
   bool _key(KeyEvent event) {
     if (here()) {
       quietly(
-        life.heardKey(event, shows: shows!()),
+        life.heardKey(event, shows: shows()),
         'while telling the page Ctrl',
       );
     }
@@ -114,7 +112,7 @@ final class PageHost {
 
   /// Lets go of the page, which goes on without it, kept or let go.
   void dispose() {
-    if (shows != null) HardwareKeyboard.instance.removeHandler(_key);
+    HardwareKeyboard.instance.removeHandler(_key);
     unawaited(_heard.cancel());
     scroll.dispose();
     places.dispose();

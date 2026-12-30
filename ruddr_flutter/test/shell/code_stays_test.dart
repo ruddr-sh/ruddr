@@ -22,6 +22,24 @@ import 'review_notes_test.dart' show ctrlClick;
 void main() {
   readsSemantics();
 
+  testWidgets(
+    'Given your note on mooring 70 open in the code, not seen yet, and the code read from mooring 90 on, '
+    'when the code is taken up to mooring 60 at once, 5 px down its view, '
+    'then mooring 60 stands there (A641).',
+    (tester) async {
+      await openMoorings(tester, mooringsBackend(on: {'n1': 70}));
+      await readLineAt(tester, reviewCode, mooring(90), under: 0);
+
+      await jumpToLine(tester, reviewCode, mooring(60), under: 5);
+
+      expect(
+        topOf(tester, codeLine(mooring(60))) -
+            codeViewIn(tester, reviewCode).top,
+        moreOrLessEquals(5, epsilon: 1),
+      );
+    },
+  );
+
   group('Given your note on mooring 60 open in the code,', () {
     late FakeBackend backend;
 

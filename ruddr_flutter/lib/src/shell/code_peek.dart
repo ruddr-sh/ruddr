@@ -6,9 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/keyed_reads.dart';
-import '../model/code_blame.dart';
 import '../model/code_grammar.dart' show linesRead;
-import '../model/code_symbols.dart' show CodePlace;
 import '../model/highlight.dart';
 import '../model/review.dart'
     show CodeSide, CodeUse, CodeUses, ReviewDefinition, placeInRepository;
@@ -16,12 +14,10 @@ import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
 import '../widgets/floating.dart' show FloatSide;
 import '../widgets/hover_rest.dart';
-import 'code_blame.dart' show CodeBlameEnd;
-import 'code_cursor.dart';
 import 'code_layout.dart';
+import 'code_reads.dart';
 import 'on_its_way.dart' show ViewFailed;
 import 'review_code.dart';
-import 'time.dart' show clockProvider;
 import 'vs_code.dart' show openInVsCode;
 
 // The code's popups, as a pane of code holds them, Files' and the review's
@@ -958,12 +954,11 @@ class _Told extends ChangeNotifier {
 
 /// A pane of code's popups ([CodePopups]), the pane building again only as
 /// its definition comes, goes or reads what it shows, never for a frame of
-/// one's motion; and the cursor that reads its code (A152), with the places
-/// of the name it's on and the blame its line ends with (A153). Files' code
-/// and the review's are read by this alone (A672): each says how it reads a
-/// file, and where what it reads leads.
+/// one's motion, over how it reads its files ([CodeReads]). Files' code and
+/// the review's are read by this alone (A672): each says where what it reads
+/// leads.
 mixin CodePeeks<W extends ConsumerStatefulWidget, A>
-    on ConsumerState<W>, TickerProvider {
+    on CodeReads<W>, TickerProvider {
   /// The code's popups, which its code draws.
   late final CodePopups<A> popups = CodePopups<A>(
     this,
@@ -984,7 +979,7 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
   /// Lets them go, and the cursor, as the pane goes.
   void disposePeek() {
     popups.dispose();
-    cursor.dispose();
+    disposeReads();
   }
 
   /// What the pane does as its peek opens, closes, follows a name or goes
@@ -1056,46 +1051,8 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
     void Function(CodeLine row, CodeToken name) open,
   ) => popups.keyed(event, open);
 
-  // ---- How the pane reads its files, its own (A672).
-
-  /// What the file at [path] stands at as the pane holds it, as its text's
-  /// hash, or the base and head it's read at: what's read of it lands, and
-  /// shows, only while it still stands there (SPEC §12.5). Null while the pane
-  /// holds none.
-  Object? codeStandsAt(String path);
-
-  /// What the pane reads its code's names by, as its grammar and its
-  /// language's server do.
-  CodeLanguage get codeLanguage;
-
-  /// Whether the cursor reads anything: not on the phone, where its line's
-  /// edges alone show.
-  bool get cursorReads => true;
-
-  /// Whether the places of a name on [row]'s line can be read: not where the
-  /// language's server has none.
-  bool placesReadOn(CodeLine row);
-
-  /// The places of the name at [start] of line [line] of the file at [path],
-  /// at [side], as its language's server marks them.
-  Future<List<CodePlace>> codePlacesAt(
-    String path,
-    CodeSide side,
-    int line,
-    int start,
-  );
-
-  /// The blame of the file at [path] where it stands now; none for one of
-  /// another text or head, which is read again.
-  Future<CodeBlame?> codeBlameOf(String path);
-
-  /// Opens [commit], which wrote [row]'s line, in History; none where no
-  /// History of the pane's lists it.
-  VoidCallback? codeHistoryOf(CodeLine row, CodeBlameCommit commit);
-
-  /// What the language's server says of the name at [start] of line [line] of
-  /// the file at [path], at [side].
-  Future<String?> codeHoverAt(String path, CodeSide side, int line, int start);
+  // ---- Where a definition's lines are and what they lead to, the pane's own
+  // (A672).
 
   /// Lines [from] to [to] of the file of [place], a definition in the pane's
   /// repository, coloured, none past its end.
@@ -1113,123 +1070,6 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
 
   /// What [row]'s peek is asked over, by which the pane keeps it.
   A peekAskedOn(CodeLine row);
-
-  // ---- The cursor, the places of its name and its line's blame.
-
-  /// The cursor that reads the code (A152), and the places of the symbol at
-  /// it, read as it comes onto a name, only the newest landing.
-  late final cursor = CodeCursor()..addListener(cursorMoved);
-  CodePlaces? cursorPlaces;
-  Object? _placesFor;
-
-  /// The places' read, one at a time, by its file's path.
-  late final _placesRead = KeyedReads<String>(codeStandsAt);
-
-  /// Each file's blame the cursor came onto (A153), by its path, where the file
-  /// stood as it was read; and their reads.
-  final _blames = <String, ({Object at, CodeBlame blame})>{};
-  late final _blameReads = KeyedReads<String>(codeStandsAt);
-
-  /// The cursor moved, or the text it's in: its file's blame is read, and the
-  /// places of the name it's on, as its language's server marks them; those of
-  /// a name it left go.
-  void cursorMoved() {
-    if (!cursorReads) return;
-    final at = cursor.at;
-    final index = at == null ? null : peekLayout.indexOf(at.row);
-    final row = index == null ? null : peekLayout.rows[index];
-    if (at == null || row is! CodeLine) return _placesGone();
-    final stands = codeStandsAt(row.file.path);
-    if (stands == null) return _placesGone();
-    _readBlame(row.file.path, stands);
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    final name = peekLayout.lines
-        .tokensOf(codeLanguage, row)
-        .where(
-          (token) =>
-              token.kind.isName &&
-              token.start <= at.offset &&
-              at.offset <= token.end,
-        )
-        .firstOrNull;
-    if (number == null || name == null || !placesReadOn(row)) {
-      return _placesGone();
-    }
-    final path = pathAt(row.file, side);
-    // In its file as it stands: another text, or a new commit, asks again.
-    final asked = (path, side, number, name.start, stands);
-    if (asked == _placesFor) return;
-    _placesFor = asked;
-    if (cursorPlaces != null) setState(() => cursorPlaces = null);
-    _placesRead.dropAll();
-    final read = _placesRead.begin(row.file.path);
-    unawaited(
-      codePlacesAt(path, side, number, name.start).then((places) {
-        if (!mounted || !read.lands) return;
-        read.end();
-        setState(() => cursorPlaces = (path: path, side: side, places: places));
-      }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// The cursor is on no name: no places show, and none read lands.
-  void _placesGone() {
-    _placesFor = null;
-    _placesRead.dropAll();
-    if (cursorPlaces != null && mounted) setState(() => cursorPlaces = null);
-  }
-
-  /// The blame of the file at [path], which [stands] there, read once for each
-  /// text of it as the cursor comes onto it (S199).
-  void _readBlame(String path, Object stands) {
-    if (_blames[path]?.at == stands || _blameReads.reading(path)) return;
-    final read = _blameReads.begin(path);
-    unawaited(
-      codeBlameOf(path).then((blame) {
-        if (!mounted || !read.lands) return;
-        read.end();
-        if (blame == null) return;
-        setState(() => _blames[path] = (at: stands, blame: blame));
-      }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
-  /// cursor's line*): its commit's, as its file's blame at the head names it,
-  /// its card's button opening it in History ([codeHistoryOf]). None for a
-  /// removed line, which the head doesn't hold, nor before its blame is read.
-  /// Its room is its words' at [scaler].
-  CodeCursorEnd? cursorEndOf(CodeLine row, TextScaler scaler) {
-    final number = row.line.newLine;
-    final kept = _blames[row.file.path];
-    if (number == null ||
-        kept == null ||
-        kept.at != codeStandsAt(row.file.path)) {
-      return null;
-    }
-    final commit = kept.blame.on(number);
-    if (commit == null) return null;
-    final (:room, :lead) = CodeBlameEnd.roomOf(
-      commit,
-      ref.read(clockProvider).now(),
-      scaler,
-    );
-    return (
-      end: CodeBlameEnd(commit: commit, onHistory: codeHistoryOf(row, commit)),
-      room: room,
-      lead: lead,
-    );
-  }
-
-  /// How many lines the code's pane shows, less one: what the page keys move
-  /// the cursor by.
-  int get cursorPage => !peekScroll.hasClients
-      ? 1
-      : math.max(
-          1,
-          (peekScroll.position.viewportDimension / codeLineHeight).floor() - 1,
-        );
 
   // ---- A name's definition, asked on its line.
 
@@ -1276,15 +1116,6 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
       spelledIn(row, name),
       ask,
     );
-  }
-
-  /// What the language's server says of [name], on [row]'s line, as the
-  /// pointer rests on it.
-  Future<String?> hoverOf(CodeLine row, CodeToken name) {
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    if (number == null) return Future.value();
-    return codeHoverAt(pathAt(row.file, side), side, number, name.start);
   }
 
   /// The definition at [place] as the peek shows it, its lines around it as
@@ -1385,12 +1216,7 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
   /// it opens its own places: whether it holds it.
   bool peekGoesTo(CodeUse use);
 
-  /// The code's rows as laid out, and what scrolls it, which the peek
-  /// glides into sight in ([goToCodeRow]).
-  CodeLayout get peekLayout;
-  ScrollController get peekScroll;
-
-  void _revealHere() => revealPeek(peekLayout, peekScroll);
+  void _revealHere() => revealPeek(codeLayout, codeScroll);
 
   /// What the peek shows of [name], at [start] of line [line] of the file at
   /// [path], at [side]: its definition, or, where it's declared, its usages, as

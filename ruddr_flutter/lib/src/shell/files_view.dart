@@ -50,6 +50,7 @@ import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
+import 'code_reads.dart';
 import 'file_held.dart';
 import 'file_threads.dart';
 import 'file_stands.dart';
@@ -1382,6 +1383,7 @@ class FilesCode extends ConsumerStatefulWidget {
 class _FilesCodeState extends ConsumerState<FilesCode>
     with
         TickerProviderStateMixin,
+        CodeReads<FilesCode>,
         CodePeeks<FilesCode, String>,
         MarkdownEditor<FilesCode> {
   final _scroll = WheelGlideController();
@@ -2122,10 +2124,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   String peekAskedOn(CodeLine row) => widget.path;
 
   @override
-  CodeLayout get peekLayout => _layout;
+  CodeLayout get codeLayout => _layout;
 
   @override
-  ScrollController get peekScroll => _scroll;
+  ScrollController get codeScroll => _scroll;
 
   /// The definitions of the name there, in the worktree, which Files reads
   /// at its head alone.

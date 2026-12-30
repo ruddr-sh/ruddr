@@ -69,6 +69,7 @@ import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
+import 'code_reads.dart';
 import 'review_code.dart';
 import 'kept_views.dart' show KeptSwitcher;
 import 'review_threads.dart';
@@ -180,7 +181,10 @@ enum _Kind { alone, conversation, pile, lines, closed }
 typedef _Place = ({_Kind kind, String? file, CodeLines? lines});
 
 class _ReviewPaneState extends ConsumerState<ReviewPane>
-    with TickerProviderStateMixin, CodePeeks<ReviewPane, _PeekAt> {
+    with
+        TickerProviderStateMixin,
+        CodeReads<ReviewPane>,
+        CodePeeks<ReviewPane, _PeekAt> {
   /// How far down the code of what shows is, and its rows as laid out
   /// (A133). Each pick scrolls and lays out its own, as the one before
   /// cross-fades out with its own, so that a row moving in one never
@@ -3009,10 +3013,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   );
 
   @override
-  CodeLayout get peekLayout => _layout;
+  CodeLayout get codeLayout => _layout;
 
   @override
-  ScrollController get peekScroll => _scroll;
+  ScrollController get codeScroll => _scroll;
 
   @override
   Future<List<ReviewDefinition>> peekDefinitionsAt(
@@ -3115,14 +3119,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return true;
   }
 
-  /// Opens the peek's file in the code, closing the peek.
+  /// Opens the peek's file in the code alone, at its definition, the cursor on
+  /// its name ([_standOn]), as Files does (A689); at its first change where the
+  /// code doesn't reach that line ([reachedIn]), nor one of its changes holds it
+  /// behind a fold not read yet ([_inDiff]). It closes the peek.
   @override
   void openPeekFile() {
     final place = peekHeld?.read?.place;
     final file = place == null ? null : _fileOf(place);
-    if (file == null) return;
+    if (place == null || file == null) return;
     closePeek();
     ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+    final lines = _linesOf(place);
+    if (!reachedIn(_heldOf(file), lines) && !_inDiff(file, place)) return;
+    if (!_phone) _codeFocus.requestFocus();
+    void go() => _standOn(lines, again: go, offset: place.start);
+    _onceShown = (again: go, read: _reads.begin(#onceShown), file: true);
   }
 
   /// Takes the code to the peek's definition among the changes, its file
