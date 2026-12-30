@@ -15,12 +15,13 @@ build/unit_test_assets. Ends with 1 and the compiler's words when they
 don't compile, and with 130 on an INT or a TERM.
 
 run: those of the program's files given, one after another in one tester,
-each in an engine of its own, its JIT already warm. It says what flutter test
-says, writes its json report to <path>, and ends as it does: 0, 79 when it
-ran no test, else 1. An INT or a TERM goes on to the tester as an INT, which
-ends it, and run with 130: it has 3 s to, then a KILL. With --chains, a
-failure's stack goes on through each await to what started it, which every
-test pays for, as each callback's stack is taken: 5 to 10% of its CPU.
+each in an engine of its own, its JIT already warm, which ends once the
+file's tests have (A720). It says what flutter test says, writes its json
+report to <path>, and ends as it does: 0, 79 when it ran no test, else 1. An
+INT or a TERM goes on to the tester as an INT, which ends it, and run with
+130: it has 3 s to, then a KILL. With --chains, a failure's stack goes on
+through each await to what started it, which every test pays for, as each
+callback's stack is taken: 5 to 10% of its CPU.
 
 flutter test --experimental-faster-testing runs a batch this way too, and
 compiles the whole app for each: a quarter of what the app's jobs took on
@@ -28,10 +29,11 @@ GitHub was that, the same app compiled 160 times a land. It has no way to
 give one program to several testers, so this writes the two files it
 writes, compiles them as it does, by Flutter's own compiler, and starts
 Flutter's own tester as it does (flutter_tools' lib/src/test/runner.dart,
-runTestsBySpawningLightweightEngines). None of that is Flutter's to keep as
-it is, so this runs on the versions it was proven on alone (_flutters), and
-stops at any other: compare that function there first, then prove it by the
-app's whole suite under both.
+runTestsBySpawningLightweightEngines), but that Flutter's keeps each file's
+engine, with all it holds, until the tester ends. None of that is Flutter's
+to keep as it is, so this runs on the versions it was proven on alone
+(_flutters), and stops at any other: compare that function there first, then
+prove it by the app's whole suite under both.
 """
 import json
 import os
@@ -124,7 +126,21 @@ class _Engines extends PlatformPlugin {
       channel,
       message,
     );
-    return controller.suite;
+    final suite = await controller.suite;
+    // package:test closes a suite once its tests have ended, and only leaves
+    // its channel, which tells the file's engine nothing: the engine would
+    // stay, with all it holds, and each file after it run slower (A720).
+    return RunnerSuite(
+      const PluginEnvironment(),
+      suiteConfig,
+      suite.group,
+      platform,
+      path: path,
+      onClose: () {
+        channel.sink.close();
+        IsolateNameServer.lookupPortByName('end $path')?.send(null);
+      },
+    );
   }
 
   @override
@@ -150,6 +166,11 @@ final _tests = <String, Function>{
 @tests@
 };
 
+/// Lets an engine's own isolate end itself, which Isolate.exit refuses it
+/// otherwise.
+@Native<Void Function()>(symbol: 'ForceShutdownIsolate')
+external void _mayExit();
+
 @Native<Void Function(Pointer<Utf8>, Pointer<Utf8>)>(symbol: 'Spawn')
 external void _spawn(Pointer<Utf8> entrypoint, Pointer<Utf8> route);
 
@@ -168,12 +189,22 @@ void main([dynamic root]) {
   root.send(spawns.sendPort);
 }
 
-/// Runs on a spawned engine: the tests of the file its route names.
+/// Runs on a spawned engine: the tests of the file its route names, until
+/// the root says they've ended, which ends the engine.
 @pragma('vm:entry-point')
 void testMain() {
   final path = PlatformDispatcher.instance.defaultRouteName;
   goldenFileComparator = LocalFileComparator(Uri.file(path));
   autoUpdateGoldenFiles = false;
+  final end = ReceivePort();
+  IsolateNameServer.registerPortWithName(end.sendPort, 'end $path');
+  end.listen((_) {
+    IsolateNameServer.removePortNameMapping('end $path');
+    IsolateNameServer.removePortNameMapping(path);
+    end.close();
+    _mayExit();
+    Isolate.exit();
+  });
   IsolateChannel<dynamic>.connectSend(
     IsolateNameServer.lookupPortByName(path)!,
   ).pipe(RemoteListener.start(() => _tests[path]!));
