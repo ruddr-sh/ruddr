@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show chatItem, resumeNote;
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
@@ -128,6 +130,7 @@ void main() {
         TranscriptPager Function(TranscriptPager pager)? counted,
         MapKeeper? maps,
         ChatWorld? before,
+        List<ChatItem>? recorded,
       }) => ChatWorld.start(
         sessionBuilder,
         core: before?.core,
@@ -142,6 +145,7 @@ void main() {
           return counted?.call(pager) ?? pager;
         },
         maps: maps,
+        recordedLines: recorded == null ? null : (_) => recorded,
       );
 
       /// Launches a Claude chat in [world] whose agent ran [sessions] in
@@ -1242,7 +1246,10 @@ void main() {
                   return pager;
                 },
               );
-              await until(() => after.agents.chat(agent.chatId) != null);
+              await until(
+                () => after.agents.chat(agent.chatId) != null,
+                what: 'the chat on the server started again',
+              );
               pagesRead = 0;
               again = await after.streams.map(agent.chatId);
             });
@@ -1255,6 +1262,97 @@ void main() {
               expect(again.toJson(), first.toJson());
             });
           });
+
+          group(
+            'when the server restarts, and stops as the map is asked for,',
+            () {
+              var pagesRead = 0;
+              late Object? answer;
+
+              setUpAll(() async {
+                await before.close();
+                final aside = ReadsAside();
+                final after = await worldOf(
+                  before: before,
+                  maps: MapKeeper(
+                    directory: folder.path,
+                    readAside: aside.run,
+                  ),
+                  counted: (pager) {
+                    pagesRead++;
+                    return pager;
+                  },
+                );
+                await until(
+                  () => after.agents.chat(agent.chatId) != null,
+                  what: 'the chat on the server started again',
+                );
+                pagesRead = 0;
+                await aside.close();
+                answer = await after.streams
+                    .map(agent.chatId)
+                    .then<Object?>(
+                      (map) => map,
+                      onError: (Object error) => error,
+                    );
+              });
+
+              test('then it is refused.', () {
+                expect(answer, isA<ReadsOver>());
+              });
+
+              test(
+                'then no page of the history is read to cut it anew (S828).',
+                () {
+                  expect(pagesRead, 0);
+                },
+              );
+            },
+          );
+
+          group(
+            'when the server restarts with no map kept, and stops as the first page of the history is read to cut one,',
+            () {
+              var pagesRead = 0;
+              late Object? answer;
+
+              setUpAll(() async {
+                await before.close();
+                final none = await Directory.systemTemp.createTemp('maps.');
+                addTearDown(() => none.delete(recursive: true));
+                void Function()? asFirstRead;
+                final after = await worldOf(
+                  before: before,
+                  maps: MapKeeper(directory: none.path),
+                  counted: (pager) {
+                    pagesRead++;
+                    asFirstRead?.call();
+                    return pager;
+                  },
+                );
+                await until(
+                  () => after.agents.chat(agent.chatId) != null,
+                  what: 'the chat on the server started again',
+                );
+                pagesRead = 0;
+                asFirstRead = after.transcripts.stopReading;
+                answer = await after.streams
+                    .map(agent.chatId)
+                    .then<Object?>(
+                      (map) => map,
+                      onError: (Object error) => error,
+                    );
+              });
+
+              test('then it is refused.', () {
+                expect(answer, isA<ReadsOver>());
+              });
+
+              test('then no page is read after that one (S828).', () {
+                expect(pagesRead, 1);
+              });
+            },
+          );
         },
       );
 
@@ -1426,6 +1524,93 @@ void main() {
       );
 
       group(
+        "Given a Claude chat of three sessions, one a day from the 14th, a usage limit's line of its server's on the 14th, and its map kept in a folder,",
+        () {
+          final limit = chatItem(
+            id: 'limit:1',
+            kind: ChatItemKind.limitReached,
+            at: DateTime.utc(2026, 11, 14, 12, 2),
+          );
+          late ChatWorld before;
+          late AgentView agent;
+          late Directory folder;
+          late ChatMap first;
+
+          setUp(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            before = await worldOf(
+              maps: MapKeeper(directory: folder.path),
+              recorded: [limit],
+            );
+            (agent, _) = await chatOf(before, [
+              ('s-1', fourteenth),
+              ('s-2', fifteenth),
+              ('s-3', sixteenth),
+            ]);
+            first = await before.streams.map(agent.chatId);
+            await before.close();
+          });
+
+          /// The map as a server started again reads it, [recorded] its
+          /// chat's lines then, and how many pages of the history it read.
+          Future<({ChatMap map, int pages})> readAgain({
+            required List<ChatItem> recorded,
+          }) async {
+            var pages = 0;
+            final after = await worldOf(
+              before: before,
+              maps: MapKeeper(directory: folder.path),
+              recorded: recorded,
+              counted: (pager) {
+                pages++;
+                return pager;
+              },
+            );
+            await until(
+              () => after.agents.chat(agent.chatId) != null,
+              what: 'the chat on the server started again',
+            );
+            pages = 0;
+            final map = await after.streams.map(agent.chatId);
+            return (map: map, pages: pages);
+          }
+
+          test(
+            'kept by a version before limits were told in it, '
+            'when the server restarts and the map is read again, '
+            'then it is that map, with no page of the history read for it.',
+            () async {
+              final kept = File('${folder.path}/${agent.chatId}.json');
+              final map = jsonDecode(await kept.readAsString()) as Map;
+              map
+                ..remove('runRules')
+                ..['runs'] = '';
+              await kept.writeAsString(jsonEncode(map));
+
+              final again = await readAgain(recorded: [limit]);
+
+              expect(
+                (again.pages, jsonEncode(again.map.toJson())),
+                (0, jsonEncode(first.toJson())),
+              );
+            },
+          );
+
+          test(
+            'kept by this version, '
+            'when the server restarts, the limit no longer among its lines, and the map is read again, '
+            'then the history is read, and the map cut anew.',
+            () async {
+              final again = await readAgain(recorded: const []);
+
+              expect(again.pages, greaterThan(0));
+            },
+          );
+        },
+      );
+
+      group(
         "Given a Claude chat whose session holds your message, Ruddr's resume and the agent's reply, on a server that keeps maps in a folder, its map kept as the fold before team/p29 A left it: the reply in the resume's run, one bubble,",
         () {
           late ChatWorld before;
@@ -1482,7 +1667,10 @@ void main() {
                 before: before,
                 maps: MapKeeper(directory: folder.path),
               );
-              await until(() => after.agents.chat(agent.chatId) != null);
+              await until(
+                () => after.agents.chat(agent.chatId) != null,
+                what: 'the chat on the server started again',
+              );
               again = await after.streams.map(agent.chatId);
             });
 

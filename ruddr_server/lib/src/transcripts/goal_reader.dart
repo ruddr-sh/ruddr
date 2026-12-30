@@ -111,6 +111,7 @@ final class _GoalTold implements TranscriptReading {
 final class ChatGoalReader {
   ChatGoalReader({
     String? directory,
+    Duration? keepAfter,
     void Function(String message)? log,
     Duration Function(DateTime at) offsetAt = localOffsetAt,
   }) : _readings = TranscriptReadings(
@@ -119,6 +120,7 @@ final class ChatGoalReader {
          fromJson: (json, agent) => _GoalTold.fromJson(json, offsetAt, agent),
          takerOf: _GoalTold.takerOf,
          directory: directory,
+         keepAfter: keepAfter,
          keeps: _GoalTold.keeps,
          log: log,
        );
@@ -227,4 +229,8 @@ final class ChatGoalReader {
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
   Future<void> forget(int chatId) => _readings.forget(chatId);
+
+  /// Keeps what waits to be kept ([TranscriptReadings.keepAfter]): a stop's
+  /// last.
+  Future<void> close() => _readings.close();
 }

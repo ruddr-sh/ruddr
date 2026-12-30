@@ -212,15 +212,19 @@ final class _Requests implements TranscriptReading {
 /// transcripts told kept in [directory], `<chat>.json`, across restarts
 /// too.
 final class ChatTokensReader {
-  ChatTokensReader({String? directory, void Function(String message)? log})
-    : _readings = TranscriptReadings(
-        what: 'tokens',
-        fresh: (_) => _Requests(),
-        fromJson: (json, _) => _Requests.fromJson(json),
-        takerOf: _Requests.takerOf,
-        directory: directory,
-        log: log,
-      );
+  ChatTokensReader({
+    String? directory,
+    Duration? keepAfter,
+    void Function(String message)? log,
+  }) : _readings = TranscriptReadings(
+         what: 'tokens',
+         fresh: (_) => _Requests(),
+         fromJson: (json, _) => _Requests.fromJson(json),
+         takerOf: _Requests.takerOf,
+         directory: directory,
+         keepAfter: keepAfter,
+         log: log,
+       );
 
   final TranscriptReadings<_Requests> _readings;
 
@@ -247,4 +251,8 @@ final class ChatTokensReader {
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
   Future<void> forget(int chatId) => _readings.forget(chatId);
+
+  /// Keeps what waits to be kept ([TranscriptReadings.keepAfter]): a stop's
+  /// last.
+  Future<void> close() => _readings.close();
 }

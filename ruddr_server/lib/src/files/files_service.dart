@@ -1184,19 +1184,27 @@ final class FilesService {
   Future<int?> writer(int projectId, String worktree, String path) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
-    final chats = [
+    final project = await _projectOf(projectId);
+    // Read beside the chats' work, which waits for none of it (S828).
+    final listing = project.gitDir == null
+        ? null
+        : _listing(projectId, project);
+    listing?.ignore();
+    final chats = await Future.wait([
       for (final Chat(:id!, :cwd) in _chatsOf(projectId))
         if (!(agents.recordOf(id)?.archived ?? false))
-          if (await _workOf(id) case ChatWork(:final wrote, :final worked))
-            (id: id, wrote: wrote, folders: {cwd, ...worked.keys}),
+          _workOf(id).then(
+            (work) => (
+              id: id,
+              wrote: work.wrote,
+              folders: {cwd, ...work.worked.keys},
+            ),
+          ),
+    ]);
+    final others = [
+      for (final each in await listing ?? const <Never>[])
+        if (each.path != top) each.path,
     ];
-    final project = await _projectOf(projectId);
-    final others = project.gitDir == null
-        ? const <String>[]
-        : [
-            for (final each in await _listing(projectId, project))
-              if (each.path != top) each.path,
-          ];
     Future<int?> byNames(Set<String> names) async =>
         _latestOf([
           for (final chat in chats)
@@ -2294,7 +2302,11 @@ final class FilesService {
   ) async {
     final latest = <String, Map<int, DateTime>>{};
     final wrote = <String, ({int chatId, DateTime at})>{};
-    for (final chat in _chatsOf(projectId)) {
+    final chats = _chatsOf(projectId);
+    final works = await Future.wait([
+      for (final chat in chats) _workOf(chat.id!),
+    ]);
+    for (final (index, chat) in chats.indexed) {
       final id = chat.id!;
       void worked(String path, DateTime at) {
         final holder = _holderOf(path, paths);
@@ -2305,7 +2317,7 @@ final class FilesService {
       }
 
       worked(chat.cwd, chat.createdAt);
-      final work = await _workOf(id);
+      final work = works[index];
       for (final MapEntry(key: folder, value: at) in work.worked.entries) {
         worked(folder, at);
       }

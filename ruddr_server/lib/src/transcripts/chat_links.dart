@@ -502,16 +502,20 @@ final class _Told implements TranscriptReading {
 /// what went by since, and what each chat's transcripts told kept in
 /// [directory], `<chat>.json`, across restarts too.
 final class ChatLinkReader {
-  ChatLinkReader({String? directory, void Function(String message)? log})
-    : _readings = TranscriptReadings(
-        what: 'links',
-        fresh: (_) => _Told(),
-        fromJson: (json, _) => _Told.fromJson(json),
-        takerOf: _Told.takerOf,
-        directory: directory,
-        keeps: (told) => told.keeps(),
-        log: log,
-      );
+  ChatLinkReader({
+    String? directory,
+    Duration? keepAfter,
+    void Function(String message)? log,
+  }) : _readings = TranscriptReadings(
+         what: 'links',
+         fresh: (_) => _Told(),
+         fromJson: (json, _) => _Told.fromJson(json),
+         takerOf: _Told.takerOf,
+         directory: directory,
+         keepAfter: keepAfter,
+         keeps: (told) => told.keeps(),
+         log: log,
+       );
 
   final TranscriptReadings<_Told> _readings;
 
@@ -555,6 +559,10 @@ final class ChatLinkReader {
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
   Future<void> forget(int chatId) => _readings.forget(chatId);
+
+  /// Keeps what waits to be kept ([TranscriptReadings.keepAfter]): a stop's
+  /// last.
+  Future<void> close() => _readings.close();
 
   /// Chat [chatId]'s transcripts' [readings] together, each link and
   /// artifact once, the newest first, none of those in [removed] unless it

@@ -553,6 +553,11 @@ final class ChatTail {
   var _key = '';
   String? _path;
   var _closed = false;
+
+  /// Whether it reads back no further ([stopReading]), and who waits for what
+  /// it reads till then.
+  var _isOver = false;
+  final _waiters = <Completer<void>>{};
   Future<void> _ready = Future.value();
   Future<void> _switching = Future.value();
 
@@ -698,8 +703,9 @@ final class ChatTail {
   /// Reads its transcript to its end now, once it follows it, and
   /// completes once each line it held is told (S219).
   Future<void> caughtUp() async {
-    await _ready;
-    await _file?.caughtUp();
+    await ready;
+    if (_isOver) return;
+    if (_file case final file?) await _unlessOver(file.caughtUp());
   }
 
   /// Where it started in [path]: what came before, it never told.
@@ -709,8 +715,37 @@ final class ChatTail {
   /// the transcript it follows then to its end ([caughtUp]): where a view
   /// of it starts (S520; TranscriptService.tailOf).
   Future<void> settled() async {
-    await _switching;
+    await _unlessOver(_switching);
     await caughtUp();
+  }
+
+  /// Reads back no further, as the server stops (S828): whoever waits for it to
+  /// be [ready], or [settled], goes on at once, and one that still finds where
+  /// it stands reads no more of its transcript, however long, and tells
+  /// nothing. One that follows it already goes on until [close].
+  void stopReading() {
+    _isOver = true;
+    final waiters = _waiters.toList();
+    _waiters.clear();
+    for (final waiter in waiters) {
+      waiter.complete();
+    }
+  }
+
+  /// Done as [read] is, or once it reads no more ([stopReading]).
+  Future<void> _unlessOver(Future<void> read) {
+    if (_isOver) return Future.value();
+    final waiter = Completer<void>();
+    _waiters.add(waiter);
+    read.then(
+      (_) {
+        if (_waiters.remove(waiter)) waiter.complete();
+      },
+      onError: (Object error, StackTrace stack) {
+        if (_waiters.remove(waiter)) waiter.completeError(error, stack);
+      },
+    );
+    return waiter.future;
   }
 
   /// What its items' ids name its transcript by.
@@ -833,8 +868,9 @@ final class ChatTail {
     return gone;
   }
 
-  /// Resolves once the tail has found where it starts in its transcript.
-  Future<void> get ready => _ready;
+  /// Resolves once the tail has found where it starts in its transcript, or
+  /// reads no more ([stopReading]).
+  Future<void> get ready => _unlessOver(_ready);
 
   /// The calls its transcript runs now, as it read them (S279), oldest
   /// first: once [ready], those of its open turn, then as it reads on.
@@ -988,7 +1024,7 @@ final class ChatTail {
       } on Object catch (error) {
         _log('could not read the commands left running in $path: $error');
       }
-      if (_closed) return;
+      if (_closed || _isOver) return;
       if (start > 0) {
         await _readBack(path, start, workingSince: workingSince?.call());
       } else {
@@ -997,7 +1033,7 @@ final class ChatTail {
     } on FileSystemException catch (error) {
       _log('could not read $path: $error');
     }
-    if (_closed) return;
+    if (_closed || _isOver) return;
     _startedAt = start;
     _starts = true;
     // What its open turn runs, before any line it reads on (S279).
@@ -1062,6 +1098,8 @@ final class ChatTail {
     var above = 0;
     try {
       await for (final line in linesBefore(raf, start)) {
+        // What it read by then is of no use: it tells nothing ([_begin]).
+        if (_closed || _isOver) return;
         final text = line.text;
         if (text == null) {
           told = TurnLines.unread.then(told);

@@ -7,6 +7,13 @@ typedef ReadAside = Future<R> Function<R>(FutureOr<R> Function() read);
 /// [read] made on the loop itself, where nothing reads aside.
 Future<R> readOnLoop<R>(FutureOr<R> Function() read) async => read();
 
+/// A read refused, or let go of midway, as the server stops
+/// ([ReadsAside.close]): what it would have read stands as it was, so who asked
+/// never takes it for gone, nor makes it anew.
+final class ReadsOver extends StateError {
+  ReadsOver() : super('no more is read');
+}
+
 /// The reads you wait for that must be made as you ask, as a page of a
 /// chat's history or a page's picture (S808): each is made whole in an
 /// isolate kept for them, and comes back through the server's busy loop
@@ -14,12 +21,132 @@ Future<R> readOnLoop<R>(FutureOr<R> Function() read) async => read();
 /// each part of it and its close, and what's parsed holds the loop.
 ///
 /// Apart from the long reads of a transcript, which wait for one another two
-/// at a time (readApart): none of these waits behind a gigabyte. The isolate
-/// starts with the first and ends with [close], as [IsolateReads]' does,
-/// whose asks share one reading and may get none: here each has its own
-/// answer, or its own error.
+/// at a time (readApart): none of these waits behind a gigabyte. The first
+/// isolate starts with the first read, and another only for one that comes
+/// while each there has a read in hand, up to [most] (S828): what you open
+/// asks for many at once, as a panel of threads a page of each. They end with
+/// [close], as [IsolateReads]' does, whose asks share one reading and may get
+/// none: here each has its own answer, or its own error.
 final class ReadsAside {
-  ReadsAside({void Function(String message)? log}) : _log = log ?? ((_) {});
+  ReadsAside({this.most = 3, void Function(String message)? log})
+    : _log = log ?? ((_) {});
+
+  /// How many isolates it keeps, at most: each reads on a core of its own,
+  /// and the agents need theirs.
+  final int most;
+
+  final void Function(String message) _log;
+  final _readers = <_Reader>[];
+  var _closed = false;
+
+  /// What [read] gives, made aside: a function that holds nothing but what
+  /// it reads with, which goes there as a copy, as its answer comes back.
+  /// It goes to the isolate with the fewest reads in hand.
+  ///
+  /// Throws what [read] throws; [ArgumentError] when it holds what can't go
+  /// there, as an open file; [ReadsOver] once [close]d, in the middle of it
+  /// too; [StateError] when what makes them ended in the middle of it.
+  /// What it gives is the server's alone once it's here: the isolate keeps
+  /// none of it.
+  Future<R> run<R>(FutureOr<R> Function() read) async {
+    if (_closed) throw ReadsOver();
+    var reader = _readers.isEmpty
+        ? null
+        : _readers.reduce((a, b) => b.inHand < a.inHand ? b : a);
+    if (reader == null || (reader.inHand > 0 && _readers.length < most)) {
+      _readers.add(reader = _Reader(_log));
+    }
+    return reader.run(read);
+  }
+
+  Future<void> close() async {
+    _closed = true;
+    for (final reader in _readers) {
+      reader.close();
+    }
+  }
+}
+
+/// One read made in an isolate of its own, which ends with it: what it reads
+/// with goes there as a copy taken as it's asked, and what it gives comes back
+/// as it is, as `Isolate.run` has it. Unlike that one's, it can be ended midway
+/// ([end]), however long it would take (S828).
+final class ReadAlone<R> {
+  ReadAlone(FutureOr<R> Function() read) {
+    _from.listen(_said);
+    Isolate.spawn(
+      _make,
+      (read, _from.sendPort),
+      onError: _from.sendPort,
+      onExit: _from.sendPort,
+      debugName: 'a read apart',
+    ).then((isolate) {
+      _isolate = isolate;
+      // It was ended as it started.
+      if (_answer.isCompleted) isolate.kill(priority: Isolate.immediate);
+    }, onError: _failed);
+  }
+
+  final _from = ReceivePort('a read apart');
+  final _answer = Completer<R>();
+  Isolate? _isolate;
+
+  /// What the read gives, or throws; [ReadsOver] once it was [end]ed.
+  Future<R> get answer => _answer.future;
+
+  /// Ends it where it stands.
+  void end() {
+    if (_answer.isCompleted) return;
+    _failed(ReadsOver(), StackTrace.current);
+    _isolate?.kill(priority: Isolate.immediate);
+  }
+
+  void _said(Object? said) {
+    switch (said) {
+      case (final Object? value, null):
+        if (_answer.isCompleted) return;
+        _from.close();
+        _answer.complete(value as R);
+      case (_, (final Object error, final StackTrace stack)):
+        _failed(error, stack);
+      // The error that ended it, then its end.
+      case [final Object? error, _]:
+        _failed(StateError('what read it ended: $error'), StackTrace.empty);
+      case null:
+        _failed(StateError('what read it ended'), StackTrace.empty);
+    }
+  }
+
+  void _failed(Object error, StackTrace stack) {
+    if (_answer.isCompleted) return;
+    _from.close();
+    _answer.completeError(error, stack);
+  }
+
+  /// The isolate's own.
+  static Future<void> _make(
+    (FutureOr<Object?> Function() read, SendPort to) asked,
+  ) async {
+    final (read, to) = asked;
+    final Object? value;
+    try {
+      value = await read();
+    } on Object catch (error, stack) {
+      try {
+        to.send((null, (error, stack)));
+      } on ArgumentError {
+        to.send((null, (RemoteError('$error', '$stack'), stack)));
+      }
+      return;
+    }
+    Isolate.exit(to, (value, null));
+  }
+}
+
+/// One isolate of [ReadsAside]'s: it starts with its first read, and again
+/// with the next once it ended.
+final class _Reader {
+  _Reader(this._log);
 
   final void Function(String message) _log;
 
@@ -34,16 +161,11 @@ final class ReadsAside {
   SendPort? _to;
   var _closed = false;
 
-  /// What [read] gives, made aside: a function that holds nothing but what
-  /// it reads with, which goes there as a copy, as its answer comes back.
-  ///
-  /// Throws what [read] throws; [ArgumentError] when it holds what can't go
-  /// there, as an open file; [StateError] once [close]d, or when what makes
-  /// them ended in the middle of it.
-  /// What it gives is the server's alone once it's here: the isolate keeps
-  /// none of it.
+  /// How many reads it was asked and hasn't answered.
+  int get inHand => _asked.length;
+
+  /// What [read] gives, made there ([ReadsAside.run]).
   Future<R> run<R>(FutureOr<R> Function() read) async {
-    if (_closed) throw StateError('no more is read');
     final number = ++_last;
     final asked = _asked[number] = _Asked(read);
     if (_to case final to?) {
@@ -64,7 +186,7 @@ final class ReadsAside {
     }
   }
 
-  Future<void> close() async {
+  void close() {
     _closed = true;
     _ended('no more is read');
   }
@@ -121,7 +243,9 @@ final class ReadsAside {
     final asked = [..._asked.values];
     _asked.clear();
     for (final each in asked) {
-      each.answer.completeError(StateError('what read it ended: $why'));
+      each.answer.completeError(
+        _closed ? ReadsOver() : StateError('what read it ended: $why'),
+      );
     }
   }
 

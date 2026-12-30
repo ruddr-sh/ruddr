@@ -85,6 +85,28 @@ void main() {
     );
 
     test(
+      'when it\'s asked for while a read that holds its isolate is under way, '
+      'then it comes back before that one ends (S828).',
+      () async {
+        // Its read holds the isolate until something is written into it.
+        final pipe = '$plan.pipe';
+        final made = await Process.run('mkfifo', [pipe]);
+        if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+        var ended = false;
+        final long = aside.run(_wordsOf(pipe)).whenComplete(() => ended = true);
+
+        final words = await aside
+            .run(_wordsOf(plan))
+            .timeout(const Duration(seconds: 30))
+            .whenComplete(() => File(pipe).writeAsString('Low water.'));
+        final before = !ended;
+        await long;
+
+        expect((words, before), ('High water at dawn.', true));
+      },
+    );
+
+    test(
       'when it\'s asked for once the server stops, '
       'then it\'s refused, never left waiting.',
       () async {

@@ -447,9 +447,24 @@ final class TranscriptService {
     });
   }
 
+  /// Reads no more of the chats, as the server stops (S828), before it waits
+  /// for the calls under way: a map being cut ends at the page it's at, what
+  /// it was kept as standing, and who waits for a chat's live tail is let go,
+  /// one that catches up too ([ChatTail.stopReading]). [close] does the rest.
+  void stopReading() {
+    _closing = true;
+    for (final tail in _tails.values.expand((tails) => tails).toList()) {
+      tail.stopReading();
+    }
+    unawaited(_changes?.cancel());
+    unawaited(_railMoves.close());
+  }
+
   /// Stops following hc and ends the live tails.
   Future<void> close() async {
-    _closing = true;
+    stopReading();
+    // Asked first: whatever the rest waits for, it's written.
+    final kept = _keepReadings();
     await _changes?.cancel();
     await _railMoves.close();
     await _stale.close();
@@ -462,7 +477,18 @@ final class TranscriptService {
     }
     _tails.clear();
     await _keeper.close();
+    await kept;
   }
+
+  /// Keeps now what the chats' transcripts told of their links, work, tokens
+  /// and goals that isn't kept yet (S828): what's read after it is kept as
+  /// it's read.
+  Future<void> _keepReadings() => Future.wait([
+    _links.close(),
+    _work.close(),
+    _tokens.close(),
+    _goals.close(),
+  ]);
 
   /// The chat's transcripts, oldest first; the last is its newest.
   Future<List<ChatTranscript>> transcriptsOf(int chatId) async {
@@ -1767,7 +1793,7 @@ final class TranscriptService {
         kept.stretches.isNotEmpty &&
         kept.hasLeads &&
         kept.leftOut == _leftOutUpTo(chatId, kept.cutTo) &&
-        kept.runs == _runsInto(kept, lines) &&
+        _holdsRuns(kept, lines) &&
         kept.holdsLines(lines);
     if (_maps[chatId] case final kept?) return current(kept) ? kept : null;
     if (_leadless.contains(chatId)) return null;
@@ -2556,6 +2582,8 @@ final class TranscriptService {
     kept.built = () async {
       try {
         if (tail != null) await tail.ready;
+        // Its tail may not have found where it stands.
+        if (_closing) return false;
         final to = tail?.readTo ?? await _lineEndOf(path);
         if (!build.lands) return false;
         final rows = await _shownOf(chatId);
@@ -3160,7 +3188,7 @@ final class TranscriptService {
         held != null &&
         _stillHolds(held, bySession, ends, writings) &&
         held.leftOut == _leftOutUpTo(chatId, held.cutTo) &&
-        held.runs == _runsInto(held, lines) &&
+        _holdsRuns(held, lines) &&
         held.holdsLines(lines);
     final kept = holds
         ? held
@@ -3201,6 +3229,9 @@ final class TranscriptService {
   var _recutting = false;
 
   var _closing = false;
+
+  /// Whether nothing more is read, as the server stops ([stopReading]).
+  bool get isStopping => _closing;
 
   /// What each map's cut anew in the background waits for before it
   /// begins (A171): a turn of the event loop, else.
@@ -3326,6 +3357,9 @@ final class TranscriptService {
         ? PagesPass()
         : PagesPass(held: await _heldFor(chatId, files, writings));
     while (at != null) {
+      // A long history's pages are read here one after another: a stop
+      // waits for one of them at most (S828).
+      if (_closing) throw ReadsOver();
       final top = at;
       final (:pager, :adapterOf) = _pagerOf(
         chat,
@@ -3519,7 +3553,9 @@ final class TranscriptService {
         if (writings != null) _uncut[chatId]?[file.path]?.letGoTo(offset);
       }
       kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
-      kept.runs = _runsInto(kept, lines);
+      kept
+        ..runs = _runsInto(kept, lines)
+        ..tellsLimits = true;
       // Its read is answered first, and only its next cut waits for the
       // write (S820): one of some megabytes takes seconds on a busy loop.
       if (keeps) unawaited(_keeper.keep(chatId, kept));
@@ -3930,7 +3966,13 @@ final class TranscriptService {
   /// (S244), from their stop to their end, and the usage limits, which stand
   /// for their own refusals (L689), as one text: a map cut while they were
   /// others, as before a run's record was written or its end, is cut anew.
-  static String _runsInto(KeptMap kept, List<ChatItem> lines) {
+  /// Without the [limits], as a map kept before they were among them told it
+  /// ([KeptMap.tellsLimits]).
+  static String _runsInto(
+    KeptMap kept,
+    List<ChatItem> lines, {
+    bool limits = true,
+  }) {
     final to = kept.stretches.lastOrNull?.to;
     if (to == null) return '';
     return ([
@@ -3940,10 +3982,18 @@ final class TranscriptService {
         ) when !since.isAfter(to))
           '${line.id}@${since.toIso8601String()}-'
               '${line.lostConnection?.endedAt?.toIso8601String() ?? ''}'
-        else if (line.kind == ChatItemKind.limitReached && !line.at.isAfter(to))
+        else if (limits &&
+            line.kind == ChatItemKind.limitReached &&
+            !line.at.isAfter(to))
           line.id,
     ]..sort()).join('\n');
   }
+
+  /// Whether the runs and limits among [lines] that reach into [kept]'s
+  /// stretches are those it was cut with, by the rules it was kept by.
+  static bool _holdsRuns(KeptMap kept, List<ChatItem> lines) =>
+      kept.runs == _runsInto(kept, lines) ||
+      !kept.tellsLimits && kept.runs == _runsInto(kept, lines, limits: false);
 
   /// Whether [kept] still holds for a chat whose transcripts are
   /// [bySession], each ending at [ends] now, its lines of the writing
@@ -5089,6 +5139,7 @@ final class TranscriptService {
       if (!_railMoves.isClosed) _railMoves.add(chatId);
     }
     (_tails[chatId] ??= {}).add(tail);
+    if (_closing) tail.stopReading();
     await tail.ready;
     return tail;
   }
@@ -5125,6 +5176,8 @@ final class TranscriptService {
       }
       if (_feeding[chatId] case final rail?) {
         await rail.settled();
+        // It may not have caught up: no one reads what it holds.
+        if (_closing) return null;
         if (identical(_feeding[chatId], rail)) return rail;
         continue;
       }

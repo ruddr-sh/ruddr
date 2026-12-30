@@ -9,6 +9,7 @@ import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../chats/support/link_lines.dart' show claudeToolUse;
 import '../contract/support/kit.dart';
 import '../grok/support/grok_lines.dart' show grokCall;
+import '../hc/support/waits.dart' show until, untilDone;
 import 'support/fixtures.dart';
 
 /// A chat's work as its agent's record tells it (S130; review.md, Round
@@ -531,6 +532,118 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given a Claude record whose agent edited lib/harbor.dart, read by a reader that keeps what it read an hour later,',
+    () {
+      late String folder;
+      late String path;
+      late ChatWorkReader reader;
+
+      setUp(() async {
+        final scratch = (await scratchFolder()).path;
+        folder = '$scratch/work';
+        path = '$scratch/claude.jsonl';
+        await writeLines(path, [_edit('/work/app/lib/harbor.dart', at(1))]);
+        reader = ChatWorkReader(
+          directory: folder,
+          keepAfter: const Duration(hours: 1),
+        );
+        addTearDown(reader.close);
+        await reader.read(17, AgentKind.claude, [path]);
+      });
+
+      test('when its read has answered, '
+          'then nothing of it is kept yet (S828).', () {
+        expect(File('$folder/17.json').existsSync(), isFalse);
+      });
+
+      test(
+        'when the server stops, and a reader started again on that folder reads it with its lines blank since, '
+        'then its work still has lib/harbor.dart (S828).',
+        () async {
+          await reader.close();
+          final read = await File(path).readAsString();
+          await File(path).writeAsString('${' ' * (read.length - 1)}\n');
+          final work = await ChatWorkReader(
+            directory: folder,
+          ).read(17, AgentKind.claude, [path]);
+
+          expect(work.wrote.keys, ['/work/app/lib/harbor.dart']);
+        },
+      );
+
+      test('when its chat is deleted, and the server stops, '
+          'then nothing of it is kept (S828).', () async {
+        await reader.forget(17);
+        await reader.close();
+
+        expect(File('$folder/17.json').existsSync(), isFalse);
+      });
+    },
+  );
+
+  test(
+    'Given a Claude record whose agent edited 2,000 files, read once, and a disk still at taking what it told, '
+    'when it is read again with an edit of lib/tide.dart since, '
+    'then its work has that too, the disk still at it (S828).',
+    () async {
+      final scratch = (await scratchFolder()).path;
+      final path = '$scratch/claude.jsonl';
+      await writeLines(path, [
+        for (var n = 0; n < 2000; n++)
+          _edit('/work/app/lib/harbor_$n.dart', at(1)),
+      ]);
+      // A pipe holds who writes more than 64 KB to it until it's read.
+      final pipe = '$scratch/work/17.json.new';
+      await Directory('$scratch/work').create();
+      final made = await Process.run('mkfifo', [pipe]);
+      if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+      final reader = ChatWorkReader(
+        directory: '$scratch/work',
+        keepAfter: Duration.zero,
+      );
+      addTearDown(reader.close);
+      addTearDown(() async {
+        final held = await File(pipe).open();
+        await File(pipe).delete();
+        while ((await held.read(1 << 16)).isNotEmpty) {}
+        await held.close();
+      });
+      await reader.read(17, AgentKind.claude, [path]);
+      await pumpEventQueue();
+
+      await appendLines(path, [_edit('/work/app/lib/tide.dart', at(2))]);
+      final work = await untilDone(
+        reader.read(17, AgentKind.claude, [path]),
+        'its second read',
+      );
+
+      expect(work.wrote.keys, contains('/work/app/lib/tide.dart'));
+    },
+  );
+
+  test(
+    'Given a Claude record whose agent edited lib/harbor.dart, and a reader that keeps what it read once it answered, '
+    'when it reads the record, '
+    'then it is kept with nothing more asked (S828).',
+    () async {
+      final scratch = (await scratchFolder()).path;
+      final path = '$scratch/claude.jsonl';
+      await writeLines(path, [_edit('/work/app/lib/harbor.dart', at(1))]);
+      final reader = ChatWorkReader(
+        directory: '$scratch/work',
+        keepAfter: Duration.zero,
+      );
+      addTearDown(reader.close);
+
+      await reader.read(17, AgentKind.claude, [path]);
+      final kept = File('$scratch/work/17.json');
+      await until(kept.existsSync, what: 'its reading kept');
+
+      expect(kept.readAsStringSync(), contains('/work/app/lib/harbor.dart'));
     },
   );
 

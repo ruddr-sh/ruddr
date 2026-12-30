@@ -3,10 +3,11 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadsOver;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudeEnqueue, claudePasted, claudePopAll, claudeRemove;
+    show claudeEnqueue, claudePasted, claudePopAll, claudeRemove, claudeReply;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
@@ -70,6 +71,62 @@ void main() {
             expect(world.typed, isEmpty);
           });
         });
+      },
+    );
+
+    group(
+      'Given a working Claude chat with your "Fix the typo." queued, its box empty, and its tail held as it reads the reply it wrote since,',
+      () {
+        late PullWorld world;
+
+        setUpAll(() async {
+          world = await PullWorld.start(
+            sessionBuilder,
+            typedByRuddr: typedThroughHcIn,
+            holdsReads: true,
+          );
+          await appendLines(world.path, [
+            claudeEnqueue('Fix the typo.', second(1)),
+          ]);
+          await world.chats.readThrough(world.agent.chatId, world.path);
+          world.showBox('Press up to edit queued messages');
+          world.reads.hold();
+          await appendLines(world.path, [
+            claudeReply('r1', 'Still running.', second(2), tokens: 1000),
+          ]);
+          await world.reads.held;
+        });
+
+        group(
+          'when you pull its queue, and the server stops before that is read,',
+          () {
+            late Object? answer;
+
+            setUpAll(() async {
+              final pulling = world.pulls
+                  .pull(world.agent.chatId)
+                  .then<Object?>(
+                    (pulled) => pulled,
+                    onError: (Object error) => error,
+                  );
+              // It waits for the tail by then.
+              await pumpEventQueue();
+              world.chats.transcripts.stopReading();
+              answer = await pulling;
+            });
+
+            test(
+              'then it is let go at once, as no more is read (S828).',
+              () {
+                expect(answer, isA<ReadsOver>());
+              },
+            );
+
+            test('then nothing is pressed in its terminal.', () {
+              expect(world.pressed, isEmpty);
+            });
+          },
+        );
       },
     );
 

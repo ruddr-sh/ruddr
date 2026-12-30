@@ -499,6 +499,16 @@ final class KeptMap {
   /// is cut anew.
   String runs = '';
 
+  /// Which rules its [runs] were told by: with the usage limits, whose lines
+  /// stand for their refusals (L689).
+  static const runRules = 1;
+
+  /// Whether its [runs] tell the usage limits too ([runRules]). One kept
+  /// before they did names no rules, and holds by what it was cut with: a
+  /// chat of gigabytes isn't read again for a limit's line. Its next cut
+  /// tells them.
+  var tellsLimits = true;
+
   /// What its file holds of it, as this server wrote or read it (S789):
   /// up to where, the size of its first line, the map whole as it was then,
   /// and the file's. Null until it does, and what's cut is then written
@@ -593,6 +603,7 @@ final class KeptMap {
     'recorded': [...recorded.skip(from.recorded)],
     'leftOut': leftOut,
     'runs': runs,
+    if (tellsLimits) 'runRules': runRules,
   };
 
   /// The map the [lines] of its file tell, as [writeTo] wrote each: whole
@@ -648,7 +659,8 @@ final class KeptMap {
         ..runs = switch (json['runs']) {
           final String runs => runs,
           _ => '',
-        };
+        }
+        ..tellsLimits = json['runRules'] == runRules;
       for (final json in stretches) {
         final stretch = KeptStretch.fromJson(json);
         if (stretch == null) return false;
@@ -766,7 +778,10 @@ final class MapKeeper {
       directory == null ? null : File('$directory/$chatId.json');
 
   /// Chat [chatId]'s kept map, made at [createdAt]; null for none, or one
-  /// that can't be read.
+  /// that can't be read, which is cut anew.
+  ///
+  /// Throws [ReadsOver] as the server stops: its map is kept still, and a stop
+  /// never waits for the chat's transcripts to be read whole (S828).
   Future<KeptMap?> load(int chatId, {DateTime? createdAt}) async {
     final path = _fileOf(chatId)?.path;
     if (path == null) return null;
@@ -777,6 +792,8 @@ final class MapKeeper {
         _log('chat $chatId\'s kept map is no map: cutting anew');
       }
       return map;
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s kept map: $error');
       return null;
