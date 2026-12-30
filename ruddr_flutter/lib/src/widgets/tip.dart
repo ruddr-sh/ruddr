@@ -107,6 +107,7 @@ class Tip extends SingleChildRenderObjectWidget {
     this.onPhone = false,
     this.onPhoneTap = false,
     this.widest,
+    this.onTapped,
     required Widget super.child,
   }) : rich = null,
        padding = tipPadding;
@@ -126,7 +127,8 @@ class Tip extends SingleChildRenderObjectWidget {
   }) : tip = null,
        keys = null,
        onPhone = false,
-       onPhoneTap = false;
+       onPhoneTap = false,
+       onTapped = null;
 
   /// Its words; null for a [rich] one.
   final String? tip;
@@ -137,8 +139,12 @@ class Tip extends SingleChildRenderObjectWidget {
   final bool onPhone;
 
   /// Whether a tap shows it on the phone, as on what has nothing else to
-  /// do on a tap, such as a release's mark.
+  /// do on a tap, such as a release's mark, or [onTapped] alone.
   final bool onPhoneTap;
+
+  /// What a tap that shows it ([onPhoneTap]) does too, as asking for a server
+  /// again; none for one that only shows it.
+  final VoidCallback? onTapped;
 
   /// Whether screen readers leave it out, as where the control says it.
   final bool excludeFromSemantics;
@@ -660,7 +666,10 @@ class _RenderTip extends RenderProxyBox with SaysMoreOfControl {
         debugOwner: this,
         supportedDevices: _touches,
       );
-      tap.onTap = () => layer._tapped(this);
+      tap.onTap = () {
+        layer._tapped(this);
+        tip.onTapped?.call();
+      };
       tap.onTapCancel = () => layer._called(this);
       tap.addPointer(event);
     } else {

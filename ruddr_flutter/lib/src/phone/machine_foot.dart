@@ -92,6 +92,11 @@ class MachineFoot extends HookConsumerWidget {
     final desktop = ref.watch(windowFrameProvider) != null;
     final reach = ref.watch(serverReachProvider);
     final lost = ref.watch(phoneUnreachedProvider);
+    // Its computer's own word that it sleeps says why it's out of reach, on a
+    // calm ground (design page 139), before where a look for it went.
+    final sleeps = ref.watch(
+      phoneAsleepProvider.select((word) => word != null),
+    );
     final pairing = ref.watch(appPairingProvider);
     final unpaired = !desktop && !reach.lost && pairing == AppPairing.held;
     // What's wrong with the disk stands over the figures, which are from
@@ -122,7 +127,7 @@ class MachineFoot extends HookConsumerWidget {
     // server out of reach (A315); one whose look found its PC, though its
     // streams don't open, is out of reach as any.
     final moved = switch (ref.watch(pairedPcProvider)) {
-      final pc? when !ref.watch(pcAnswersProvider) => pc,
+      final pc? when !sleeps && !ref.watch(pcAnswersProvider) => pc,
       _ => null,
     };
     // Once something called you here with this phone's notifications off, it
@@ -130,7 +135,9 @@ class MachineFoot extends HookConsumerWidget {
     final calledWhileOff = ref.watch(phoneCalledWhileOffProvider);
     final feedback = ref.watch(feedbackAsksProvider);
     final instead = lost || unpaired || coreMissing;
-    final paint = instead || keepsNothing
+    final paint = sleeps
+        ? asleepPaint(palette)
+        : instead || keepsNothing
         ? unreachedPaint(palette, palette.page)
         : null;
     // What opens from here stands over the foot, whatever the foot says

@@ -7,11 +7,22 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/asleep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 
 import '../support/android_notifications.dart';
 import '../support/calls.dart';
+
+/// When the phone's computer says that it goes to sleep, and the fields of the
+/// push that says so (S892).
+final _slept = DateTime(2026, 11, 6, 22, 35);
+final _asleep = {
+  'type': 'asleep',
+  'at': '${_slept.millisecondsSinceEpoch}',
+  'name': 'Studio-PC',
+  'pc': 'e1',
+};
 
 /// A push through Anywhere's relay carries its fields as a note sealed to
 /// the phone's note key (SPEC §24), which the phone opens behind the app
@@ -65,6 +76,28 @@ void main() {
         );
 
         expect(android.shown, isEmpty);
+      },
+    );
+
+    test(
+      "when FCM brings the word that the phone's computer went to sleep at 22:35 sealed to that key while the app is behind, "
+      'then the phone keeps the word, and posts nothing (A669).',
+      () async {
+        await onPushBehind(
+          RemoteMessage(
+            data: {'note': PushNote.seal(_asleep, phone.publicKey)},
+          ),
+        );
+        final kept = await KeychainTokens().asleepWord();
+
+        expect(
+          kept,
+          ComputerAsleep(since: _slept, name: 'Studio-PC', pc: 'e1'),
+        );
+        expect(
+          [for (final (_, id) in android.shown.keys) id],
+          [CallsPage.retryPush.id],
+        );
       },
     );
 
@@ -125,6 +158,26 @@ void main() {
 
       expect(gone, CallsPage.searchDecision.item);
     });
+
+    test(
+      "when FCM brings the word that the phone's computer went to sleep at 22:35 sealed to that key, "
+      'then the phone keeps the word (A669).',
+      () async {
+        final told = AsleepBehind.heard().first;
+        inFront.add(
+          RemoteMessage(
+            data: {'note': PushNote.seal(_asleep, phone.publicKey)},
+          ),
+        );
+        await told.timeout(const Duration(seconds: 10));
+        final kept = await KeychainTokens().asleepWord();
+
+        expect(
+          kept,
+          ComputerAsleep(since: _slept, name: 'Studio-PC', pc: 'e1'),
+        );
+      },
+    );
 
     test("when FCM brings Search's decision's gone in the clear, "
         "then the app hears Search's decision gone.", () async {

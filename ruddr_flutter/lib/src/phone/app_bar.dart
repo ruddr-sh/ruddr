@@ -26,6 +26,10 @@ enum HeadTrouble {
   /// The server can't be reached (design page 124, A).
   unreached,
 
+  /// Nor can it, as its computer sleeps, by its own word (design page 139):
+  /// nothing is wrong, and the head says so on a calm ground.
+  asleep,
+
   /// Its PC's disk keeps nothing (design page 128; A536). One nearly full
   /// is Home's foot's to say.
   disk,
@@ -33,7 +37,11 @@ enum HeadTrouble {
 
 /// What the phone's heads say now; null while nothing's wrong.
 final headTroubleProvider = Provider<HeadTrouble?>((ref) {
-  if (ref.watch(phoneUnreachedProvider)) return HeadTrouble.unreached;
+  if (ref.watch(phoneUnreachedProvider)) {
+    return ref.watch(phoneAsleepProvider.select((word) => word != null))
+        ? HeadTrouble.asleep
+        : HeadTrouble.unreached;
+  }
   final keepsNothing = ref.watch(
     phoneDiskTroubleProvider.select((trouble) => trouble?.keepsNothing),
   );
@@ -44,8 +52,9 @@ final headTroubleProvider = Provider<HeadTrouble?>((ref) {
 /// it as one with it, as a chat's doors. While something's wrong
 /// ([HeadTrouble]), all of it is painted as Home's foot is
 /// ([unreachedPaint]; design page 124, A), its line at its foot, inside it,
-/// so that nothing moves as the paint fades in and out. Out of sight, as
-/// [shown] says, it paints nothing.
+/// so that nothing moves as the paint fades in and out; and while its computer
+/// sleeps, in the calm ground of its own ([asleepPaint]), each fading into the
+/// other. Out of sight, as [shown] says, it paints nothing.
 class ScreenHead extends ConsumerWidget {
   const ScreenHead({super.key, this.shown = true, required this.child});
 
@@ -55,31 +64,49 @@ class ScreenHead extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final painted = shown && ref.watch(headTroubleProvider) != null;
-    final paint = unreachedPaint(palette, palette.page);
-    return StateFade(
-      on: painted,
-      builder: (context, t, child) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: t == 0 ? null : Color.lerp(palette.page, paint.ground, t),
-        ),
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
+    final trouble = shown ? ref.watch(headTroubleProvider) : null;
+    final warns = unreachedPaint(palette, palette.page);
+    final calm = asleepPaint(palette);
+    return StateFade.two(
+      on: trouble != null && trouble != HeadTrouble.asleep,
+      also: trouble == HeadTrouble.asleep,
+      builder: (context, warned, slept, child) {
+        // From [bare], by how far each of the two has come.
+        Color painted(Color bare, Color warns, Color calm) =>
+            Color.lerp(Color.lerp(bare, warns, warned), calm, slept)!;
+        final bare = warned == 0 && slept == 0;
+        return DecoratedBox(
           decoration: BoxDecoration(
-            border: t == 0
+            color: bare
                 ? null
-                : PixelBorder.of(
-                    context,
-                    bottom: BorderSide(
-                      color: paint.line.withValues(alpha: paint.line.a * t),
-                    ),
-                  ),
+                : painted(palette.page, warns.ground, calm.ground),
           ),
-          child: child,
-        ),
-      ),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: bare
+                  ? null
+                  : PixelBorder.of(
+                      context,
+                      bottom: BorderSide(
+                        color: painted(
+                          warns.line.withValues(alpha: 0),
+                          warns.line,
+                          calm.line,
+                        ),
+                      ),
+                    ),
+            ),
+            child: child,
+          ),
+        );
+      },
       child: HeadGround(
-        color: painted ? paint.ground : palette.page,
+        color: switch (trouble) {
+          null => palette.page,
+          HeadTrouble.asleep => calm.ground,
+          HeadTrouble.unreached || HeadTrouble.disk => warns.ground,
+        },
         child: child,
       ),
     );
@@ -197,6 +224,10 @@ class _HeadTroubleLine extends HookConsumerWidget {
       alignment: Alignment.centerLeft,
       child: switch (said) {
         HeadTrouble.disk => DiskLine(key: ValueKey(said)),
+        HeadTrouble.asleep => StillUnderSheet(
+          key: ValueKey(said),
+          child: const AsleepLine(),
+        ),
         HeadTrouble.unreached || null => StillUnderSheet(
           key: ValueKey(said),
           child: const UnreachedLine(),

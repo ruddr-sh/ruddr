@@ -191,6 +191,30 @@ String sinceTimeLabel(DateTime at, DateTime now, Hours hours) {
   return '${when == 'Yesterday' ? 'yesterday' : when} $time';
 }
 
+/// When a computer went to sleep, [at], as the phone says it (loading.md,
+/// *Your computer asleep*): the hour alone within a day of it, which can only
+/// be the last one, 22:35, and from then on its day alone, `yesterday` or
+/// `Dec 26`.
+String sleptLabel(DateTime at, DateTime now, Hours hours) {
+  if (now.isBefore(at.add(_aDay))) return hourLabel(at, hours);
+  final day = stampLabel(at, now, hours);
+  return day == 'Yesterday' ? 'yesterday' : day;
+}
+
+/// [sleptLabel] of [at] in the fewest letters: from a day after on, its date
+/// alone, yesterday's too, with no year, `Dec 26`.
+String sleptShortLabel(DateTime at, DateTime now, Hours hours) =>
+    now.isBefore(at.add(_aDay)) ? hourLabel(at, hours) : _dateOf(at);
+
+/// When [sleptLabel] of [at] next changes after [now]: a day after [at], then
+/// as [stampLabel]'s does.
+DateTime? sleptLabelChanges(DateTime at, DateTime now) {
+  final day = at.add(_aDay);
+  return now.isBefore(day) ? day : stampLabelChanges(at, now);
+}
+
+const _aDay = Duration(days: 1);
+
 /// When [sinceTimeLabel] of [at] next changes after [now]: as
 /// [stampLabel]'s does.
 DateTime? sinceTimeLabelChanges(DateTime at, DateTime now) =>

@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/asleep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
 /// A keychain that holds [token] at first, whose reads, while
@@ -142,10 +144,94 @@ final class SlowKeychain implements TokenKeep {
   Future<void> keepLastWay(String host) => _kept.keepLastWay(host);
 
   @override
+  Future<ComputerAsleep?> asleepWord() => _kept.asleepWord();
+
+  @override
+  Future<void> keepAsleepWord(ComputerAsleep word) =>
+      _kept.keepAsleepWord(word);
+
+  @override
+  Future<DateTime?> asleepWordsOver() => _kept.asleepWordsOver();
+
+  @override
+  Future<void> keepAsleepWordsOver(DateTime until) =>
+      _kept.keepAsleepWordsOver(until);
+
+  @override
   Future<bool> owesForgetting() => _kept.owesForgetting();
 
   @override
   Future<void> oweForgetting(bool owed) => _kept.oweForgetting(owed);
+}
+
+/// An iPhone's keychain: while the phone is [locked], it neither reads nor
+/// writes an entry kept for the unlocked phone alone, as the plugin keeps one
+/// unless it's told otherwise.
+final class IPhoneKeychain extends FlutterSecureStorage {
+  IPhoneKeychain();
+
+  /// Whether the phone is locked, unlocked before since it started.
+  var locked = false;
+
+  final _entries =
+      <String, ({String value, KeychainAccessibility? accessibility})>{};
+
+  void _opens(KeychainAccessibility? kept) {
+    const whileLocked = {
+      KeychainAccessibility.first_unlock,
+      KeychainAccessibility.first_unlock_this_device,
+    };
+    if (locked && !whileLocked.contains(kept)) {
+      throw PlatformException(code: 'errSecInteractionNotAllowed');
+    }
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    final entry = _entries[key];
+    if (entry == null) return null;
+    _opens(entry.accessibility);
+    return entry.value;
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    final accessibility = (iOptions ?? this.iOptions).accessibility;
+    _opens(accessibility);
+    if (value == null) {
+      _entries.remove(key);
+    } else {
+      _entries[key] = (value: value, accessibility: accessibility);
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _entries.remove(key);
 }
 
 /// The phone's key whose 32 bytes [seed] names in hex, as RFC 8032's test
