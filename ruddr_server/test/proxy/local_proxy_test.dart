@@ -533,6 +533,9 @@ void main() {
               token: await server.appToken,
             );
             addTearDown(() => phone.close(force: true));
+            // Its post waits for that one connection, which it has back a
+            // moment after the script came.
+            phone.maxConnectionsPerHost = 1;
             final loading = await phone.get(
               'localhost',
               page.port,
