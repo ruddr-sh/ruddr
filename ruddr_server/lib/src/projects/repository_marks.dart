@@ -88,27 +88,28 @@ final class RepositoryMarks {
   /// Whether the repository at [folder] is the one of [mark]: then its [mark]
   /// today, which GitHub may have renamed; null for another. With [told] false,
   /// nothing tells now: git can't read it, or GitHub can't be reached, or, but
-  /// for [asks], wasn't asked in the last minute.
-  Future<({String? mark, bool told})> at(
+  /// for [asks], wasn't asked in the last minute. [awaits] tells GitHub's silence
+  /// from a folder git can't read (S964).
+  Future<({String? mark, bool told, bool awaits})> at(
     String folder,
     String mark, {
     bool asks = true,
   }) async {
-    const another = (mark: null, told: true);
+    const another = (mark: null, told: true, awaits: false);
     final names = await _namesAt(folder);
-    if (names == null) return (mark: null, told: false);
+    if (names == null) return (mark: null, told: false, awaits: false);
     if (!mark.startsWith(onGitHub)) {
       return await repositories.isOn(folder, mark)
-          ? (mark: mark, told: true)
+          ? (mark: mark, told: true, awaits: false)
           : another;
     }
-    if (_isAmong(names, mark)) return (mark: mark, told: true);
+    if (_isAmong(names, mark)) return (mark: mark, told: true, awaits: false);
     // One with nothing on GitHub can't be it, whatever it's called now.
     if (names.isEmpty) return another;
     final (:name, :told) = await _called(mark, asks: asks);
-    if (!told) return (mark: null, told: false);
+    if (!told) return (mark: null, told: false, awaits: true);
     return name != null && _isAmong(names, name)
-        ? (mark: name, told: true)
+        ? (mark: name, told: true, awaits: false)
         : another;
   }
 

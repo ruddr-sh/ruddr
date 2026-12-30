@@ -43,6 +43,10 @@ typedef _Local = ({
   String? ghDefault,
   List<String> remotes,
   bool read,
+
+  /// Whether GitHub alone has yet to tell if it's the project's: none is [read]
+  /// then (S964).
+  bool awaits,
 });
 
 /// The projects and their notes (SPEC §6, §19).
@@ -729,14 +733,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       (await _placeOf(project)).replaced;
 
   /// Whether what stands in [project]'s folder is its own ([_standsThere]), null
-  /// where nothing tells, and whether something else has its place as far as was
-  /// last told: read once for each state of the config there, and again after
-  /// [_seekEvery] while nothing tells.
+  /// where nothing tells, with whether GitHub alone has yet to, and whether
+  /// something else has its place as far as was last told: read once for each
+  /// state of the config there, and again after [_seekEvery] while nothing tells.
   ///
   /// Under the projects' lock it's read with no [asks]: GitHub isn't waited for
   /// there. What only GitHub can tell is asked by the next look then
   /// ([lookAtFolders]), which tells the project anew ([_unasked]).
-  Future<({bool? own, bool replaced})> _placeOf(
+  Future<({bool? own, bool awaits, bool replaced})> _placeOf(
     Project project, {
     bool asks = true,
   }) async {
@@ -750,9 +754,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
             now.difference(last.at).abs() < _seekEvery)) {
       return last.place;
     }
-    final own = await _standsThere(project, asks: asks);
+    final (:own, :awaits) = await _standsThere(project, asks: asks);
     final place = (
       own: own,
+      awaits: awaits,
       replaced: own == null ? last?.place.replaced ?? false : !own,
     );
     if (own == null && !asks) {
@@ -772,7 +777,11 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   final _placeReads =
       <
         int,
-        ({String? stamp, DateTime at, ({bool? own, bool replaced}) place})
+        ({
+          String? stamp,
+          DateTime at,
+          ({bool? own, bool awaits, bool replaced}) place,
+        })
       >{};
 
   /// What tells one repository from another.
@@ -791,53 +800,66 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
 
   /// Whether the repository in [project]'s folder is the project's ([holds]), or
   /// what you said yes to there ([Project.approvedAs]); null where nothing tells
-  /// now.
+  /// now, with whether GitHub alone has yet to ([RepositoryMarks.at]).
   ///
   /// What the project isn't known by yet is taken from there, once. Else nothing
   /// here changes it, but the name GitHub gave the same repository since. A yes to
   /// an empty repository is to its first commit too, as long as it's that one
   /// ([RepositoryMarks.emptyAt]).
-  Future<bool?> _standsThere(Project project, {required bool asks}) async {
+  Future<({bool? own, bool awaits})> _standsThere(
+    Project project, {
+    required bool asks,
+  }) async {
+    const its = (own: true, awaits: false);
+    const untold = (own: null, awaits: false);
+    const another = (own: false, awaits: false);
     final Project(:folder, :gitDir, :knownBy, :approvedAs) = project;
     if (knownBy == null && approvedAs == null) {
       final mark = await marks.of(folder);
-      if (mark == null) return null;
+      if (mark == null) return untold;
       _keepMarks(project, knownBy: mark, approvedAs: null);
-      return true;
+      return its;
     }
-    var told = true;
+    // As far as what it's known by tells.
+    ({bool? own, bool awaits}) known = another;
     if (knownBy != null) {
       final own = await marks.at(folder, knownBy, asks: asks);
       if (own.mark case final mark?) {
         _keepMarks(project, knownBy: mark, approvedAs: approvedAs);
-        return true;
+        return its;
       }
-      told = own.told;
+      if (!own.told) known = (own: null, awaits: own.awaits);
     }
-    if (approvedAs == null) return told ? false : null;
+    if (approvedAs == null) return known;
     if (RepositoryMarks.isEmpty(approvedAs)) {
       final mark = await marks.of(folder);
       final empty = await marks.emptyAt(gitDir!);
       // One made there since, in a folder with none, is that folder's still until
       // it has a commit; one in another's place never is.
-      final another = mark == null
+      final replaced = mark == null
           ? approvedAs != RepositoryMarks.noRepository && approvedAs != empty
           : approvedAs != empty || empty == RepositoryMarks.noCommit;
-      if (another) return told ? false : null;
+      if (replaced) return known;
       _keepMarks(
         project,
         knownBy: knownBy ?? mark,
         approvedAs: mark ?? empty,
       );
       // Looked at again until it has a commit.
-      return mark == null ? null : true;
+      return mark == null ? untold : its;
     }
     final approved = await marks.at(folder, approvedAs, asks: asks);
     if (approved.mark case final mark?) {
       _keepMarks(project, knownBy: knownBy ?? mark, approvedAs: mark);
-      return true;
+      return its;
     }
-    return told && approved.told ? false : null;
+    // One git couldn't read tells nothing, whatever GitHub would.
+    return approved.told
+        ? known
+        : (
+            own: null,
+            awaits: approved.awaits && (known.own != null || known.awaits),
+          );
   }
 
   /// Whether the repository at [folder] is [project]'s (S837), by what the
@@ -850,7 +872,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     final knownBy = project.knownBy;
     if (knownBy == null) return null;
     if (await isYourFork(project, folder)) return true;
-    final (:mark, :told) = await marks.at(folder, knownBy);
+    final (:mark, :told, awaits: _) = await marks.at(folder, knownBy);
     if (mark == null) return told ? false : null;
     return folder == project.folder || !await marks.isFromAnother(folder, mark);
   }
@@ -1462,32 +1484,38 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// reads them, under the projects' lock: its folder alone where git can't read
   /// them now.
   Future<Set<String>> _keysOf(Project project) async =>
-      await _keysRead(project, asks: false) ?? {project.folder};
+      (await _keysRead(project, asks: false)).keys ?? {project.folder};
 
   /// [_keysOf] [project], read again once its git directory's config
   /// changed, as a remote added since changes it (S106); null, with nothing
   /// kept, where git can't read them now, as with its folder away, and where what
   /// stands there isn't known to be the project's ([_placeOf]; S837): another
   /// repository in its place tells nothing of it, and changes nothing it kept.
-  /// GitHub [asks], where only it can tell, but under the projects' lock.
-  Future<Set<String>?> _keysRead(Project project, {required bool asks}) async {
+  /// GitHub [asks], where only it can tell, but under the projects' lock:
+  /// `awaits` while it alone has yet to tell whose the one there is, in no place
+  /// told as another's.
+  Future<({Set<String>? keys, bool awaits})> _keysRead(
+    Project project, {
+    required bool asks,
+  }) async {
     final stamp = await _stampOf(File('${project.gitDir}/config'));
     if (_remotes[project.id!] case (
       stamp: final kept,
       :final keys,
     ) when kept == stamp) {
-      return keys;
+      return (keys: keys, awaits: false);
     }
-    final own = stamp == null
-        ? null
-        : (await _placeOf(project, asks: asks)).own;
+    final place = stamp == null ? null : await _placeOf(project, asks: asks);
     // One known by nothing yet, as with no commit, is as it stands.
-    final reads = own ?? stamp != null && project.knownBy == null;
+    final reads = place?.own ?? stamp != null && project.knownBy == null;
     final remotes = reads ? await repositories.remotesOf(project.folder) : null;
-    if (remotes == null) return null;
+    if (remotes == null) {
+      final awaits = !reads && place != null && place.awaits && !place.replaced;
+      return (keys: null, awaits: awaits);
+    }
     final keys = {project.folder, ...remotes};
     _remotes[project.id!] = (stamp: stamp, keys: keys);
-    return keys;
+    return (keys: keys, awaits: false);
   }
 
   /// When [file] was last changed, and its size; null when it isn't there.
@@ -1628,8 +1656,11 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// as gh would until GitHub answers; with [ask], it's asked then, in the
   /// background, once for each state of its config, when its folder has
   /// more than one remote on GitHub. With [held], what shows the project,
-  /// its config as it was last read ([_heldLocalOf]). With [locked], read under
-  /// the projects' lock, it waits for no answer of GitHub's ([_placeOf]).
+  /// its config as it was last read ([_heldLocalOf]), and while GitHub has yet to
+  /// tell whether the one there is the project's, as under a new name, the one it
+  /// read before (S964): what acts on it, as a post, has none until it's told.
+  /// With [locked], read under the projects' lock, it waits for no answer of
+  /// GitHub's ([_placeOf]).
   Future<({String? gitHub, GitHubFork? fork})> _readOf(
     Project given, {
     bool ask = true,
@@ -1641,6 +1672,9 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     final local = await (held
         ? _heldLocalOf(project)
         : _localOf(project, asks: !locked));
+    if (_locals[project.id!] case final last? when held && local.awaits) {
+      return _repositoriesOf(project, last);
+    }
     if (project.pickedRepository case final picked?
         when local.read && _named(local.remotes, picked) == null) {
       project = await _change(
@@ -1713,13 +1747,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     if (_locals[project.id!] case final kept? when kept.stamp == stamp) {
       return kept;
     }
-    final keys = await _keysRead(project, asks: asks);
+    final (:keys, :awaits) = await _keysRead(project, asks: asks);
     if (keys == null) {
       return (
         stamp: stamp,
         ghDefault: null,
         remotes: const <String>[],
         read: false,
+        awaits: awaits,
       );
     }
     final ghDefault = await repositories.gitHubOf(project.folder);
@@ -1734,6 +1769,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       ghDefault: ghDefault,
       remotes: remotes,
       read: true,
+      awaits: false,
     );
   }
 
@@ -1765,6 +1801,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     required _Local was,
     required _Local now,
   }) async {
+    // It shows as it did until GitHub tells (S964).
+    if (now.awaits) return;
     try {
       await _find(() async {
         final project = _projects
@@ -2581,7 +2619,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   ///
   /// Throws [AgentException]: `notFound` for no such note, or one deleted;
   /// `invalid` for a blank [title], or a project with no repository on
-  /// GitHub; `unavailable` with GitHub off on this server; `failed` with
+  /// GitHub; `unavailable` with GitHub off on this server; `failed` while GitHub
+  /// can't tell whether the repository there is the project's (S964), with
   /// GitHub's reason when it didn't take the issue, or when its answer was
   /// lost, as it may have taken it, which the note's next Post looks for
   /// first ([_unanswered]); the note kept.
@@ -2713,12 +2752,20 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       );
     }
     final project = _project(note.projectId);
-    final repository =
-        (await _answeredReadOf(note.projectId)).gitHub ??
-        (throw AgentException(
-          kind: AgentErrorKind.invalid,
-          message: '${project.name} has no repository on GitHub',
-        ));
+    final repository = (await _answeredReadOf(note.projectId)).gitHub;
+    if (repository == null) {
+      throw (await _localOf(project, asks: false)).awaits
+          ? AgentException(
+              kind: AgentErrorKind.failed,
+              message:
+                  'Ruddr is still asking GitHub which repository '
+                  '${project.name}\'s folder holds. Try again in a minute.',
+            )
+          : AgentException(
+              kind: AgentErrorKind.invalid,
+              message: '${project.name} has no repository on GitHub',
+            );
+    }
     final client =
         gitHub ??
         (throw AgentException(

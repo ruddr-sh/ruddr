@@ -737,7 +737,7 @@ void main() {
 
         test(
           'when its origin takes the new name, and you open the projects while GitHub doesn\'t answer, '
-          'then they show at once, nothing read of its repository.',
+          'then they show at once, atlas on acme/atlas still.',
           () async {
             final answers = Completer<void>();
             addTearDown(answers.complete);
@@ -750,7 +750,7 @@ void main() {
 
             expect(
               [for (final it in shown.projects!) (it.name, it.gitHub)],
-              [('atlas', null)],
+              [('atlas', 'acme/atlas')],
             );
           },
         );
@@ -789,6 +789,88 @@ void main() {
             await until(() => told.length > 1, what: 'the project told again');
 
             expect(told.last.project?.gitHub, 'acme/atlas-engine');
+          },
+        );
+
+        test(
+          'when its origin becomes acme/tide, you open the projects, and the server looks at its folder, '
+          'then it\'s told as gone, reading no repository.',
+          () async {
+            await originAt('acme/tide');
+            final told = <ProjectEvent>[];
+            final watch = projects.watch().listen(told.add);
+            addTearDown(watch.cancel);
+            await until(() => told.isNotEmpty, what: 'the projects shown');
+
+            await projects.lookAtFolders();
+            await until(
+              () => told.any((event) => event.project?.gone != null),
+              what: 'it told as gone',
+            );
+
+            expect(told.last.project?.gitHub, isNull);
+          },
+        );
+
+        test(
+          'when git can\'t read its config any more, and you open the projects, '
+          'then atlas reads no repository.',
+          () async {
+            await File('$parent/atlas/.git/config').writeAsString(
+              '[remote',
+            );
+            await until(
+              () async => (await projects.view(atlas)).gitHub == null,
+              what: 'its config read again',
+            );
+
+            final shown = await projects.watch().first.timeout(
+              const Duration(seconds: 30),
+            );
+
+            expect(
+              [for (final it in shown.projects!) (it.name, it.gitHub)],
+              [('atlas', null)],
+            );
+          },
+        );
+
+        group(
+          'when its origin takes the new name, GitHub fails to say whose it is, and you post a note as an issue,',
+          () {
+            late Object? refused;
+
+            setUp(() async {
+              const note = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f9641';
+              await projects.save(
+                NoteView(
+                  id: note,
+                  projectId: atlas,
+                  title: 'Chip',
+                  text: 'Red',
+                ),
+              );
+              await originAt('acme/atlas-engine');
+              github.answerNext(502, path: '/repos/acme/atlas');
+              refused = await refusalOf(
+                projects.postIssue(note, 'Chip', 'Red'),
+              );
+            });
+
+            test('then it\'s refused, saying that Ruddr is still asking.', () {
+              expect(
+                refused,
+                contains('Ruddr is still asking GitHub'),
+              );
+            });
+
+            test('then no issue is made.', () {
+              expect(github.issues, isEmpty);
+            });
+
+            test('then atlas shows on acme/atlas still.', () async {
+              expect((await projects.view(atlas)).gitHub, 'acme/atlas');
+            });
           },
         );
 
