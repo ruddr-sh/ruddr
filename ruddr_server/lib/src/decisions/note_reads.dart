@@ -233,12 +233,14 @@ final class _NoteReads {
     final (:on, :shows) = PageService._placeOf(row, first);
     // GitHub's comments, read below, are what its thread's line quotes.
     final under = onGitHub != null && first['github'] != null ? '' : shows;
+    final issue = posted == null && first['element'] == _IssuePages.whole
+        ? null
+        : await _issueOf(row);
     final said = [
       ..._saidIn(caller, row, sent, '$starter'),
       if (onGitHub != null) ..._saidOnGitHub(sent, '$starter', onGitHub),
-      ?await _saidOnIssue(row, first, posted),
-      if (posted case (:final at, :final url, comment: _, :final words))
-        (at: at, head: _postedAt(_timeOf(at), url), words: words),
+      ?_saidOnIssue(issue, first, posted),
+      if (posted != null) _saidPosted(issue, posted),
     ];
     final standing = drafts
         .where((draft) => draft.note == null || draft.note == starter)
@@ -485,27 +487,51 @@ final class _NoteReads {
     words: words.trim(),
   );
 
-  /// The words on GitHub that [first], a note on issue [row], is on, its post
-  /// or a comment, as the issue was last read ([_IssueGlances.held]); null for
-  /// a note on the whole issue, for a comment gone since, and for your own
-  /// [posted] reply, which says itself. With GitHub out of reach there are
-  /// none, and the note's thread is printed all the same.
-  Future<_Said?> _saidOnIssue(
-    Page row,
+  /// Issue page [row]'s issue as last read ([_IssueGlances.held]); null for any
+  /// other page, and with GitHub out of reach, where a note's thread is printed
+  /// all the same.
+  Future<_IssueRead?> _issueOf(Page row) async {
+    if (row.kind != PageKind.issue) return null;
+    try {
+      return await _decisions.reviews._glances.held(_IssuePages._keyOf(row));
+    } on AgentException catch (error) {
+      _decisions._log('${row.topic}: its issue not read: ${error.message}');
+      return null;
+    }
+  }
+
+  /// Your [posted] reply as its agent reads it: its words as they stand on
+  /// GitHub by [issue], for you may have changed them there, or that it was
+  /// deleted there since. The words you posted, where [issue] is from before
+  /// them, or none could be read.
+  _Said _saidPosted(_IssueRead? issue, _Posted posted) {
+    final (:at, :url, :comment, :words) = posted;
+    final item = issue == null || comment == null
+        ? null
+        : _IssuePages._itemAt(issue, _IssuePages.commentPlace(comment));
+    final gone =
+        issue != null &&
+        comment != null &&
+        item == null &&
+        // GitHub's update of an issue is no older than what's posted there.
+        !_IssueGlances._updatedOf(issue.issue).isBefore(at);
+    return (
+      at: at,
+      head: _postedAt(_timeOf(at), url, gone: gone),
+      words: item == null ? words : _IssueGlances._commentOf(item).body.trim(),
+    );
+  }
+
+  /// The words on GitHub that [first], a note on [issue], is on, its post or a
+  /// comment; null for a note on the whole issue, for a comment gone since, and
+  /// for your own [posted] reply, which says itself ([_saidPosted]).
+  _Said? _saidOnIssue(
+    _IssueRead? issue,
     Map<String, Object?> first,
     _Posted? posted,
-  ) async {
-    if (row.kind != PageKind.issue || first['element'] == _IssuePages.whole) {
-      return null;
-    }
-    final _IssueRead read;
-    try {
-      read = await _decisions.reviews._glances.held(_IssuePages._keyOf(row));
-    } on AgentException catch (error) {
-      _decisions._log('${row.topic}: what a note is on: ${error.message}');
-      return null;
-    }
-    final item = _IssuePages._itemAt(read, '${first['element']}');
+  ) {
+    if (issue == null || first['element'] == _IssuePages.whole) return null;
+    final item = _IssuePages._itemAt(issue, '${first['element']}');
     if (item == null) return null;
     // By its id: the project's copy of its issues keeps no address of one.
     if (posted?.comment case final comment?

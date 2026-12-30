@@ -68,7 +68,8 @@ Future<String> asWritten(String words) async => words;
 ///   the PR's lists hold what they wrote, as GitHub's do. A comment on an
 ///   issue, `POST …/issues/{n}/comments` (S569), answers 201 with it, taken
 ///   into the issue's comments, the issue's `comments` and `updated_at`
-///   moving with it. [loseNextAnswer] loses one's answer.
+///   moving with it, one put with [putRepoIssue] too (S985).
+///   [loseNextAnswer] loses one's answer.
 /// - A compare put with [putCompare] pages its `commits` as GitHub's
 ///   compare does (S374's probe of a public PR's force pushes): the
 ///   compare's object on every page, `per_page` of its commits on each,
@@ -1297,6 +1298,18 @@ final class FakeGitHub {
             'updated_at': _timeOf(at),
           }),
           modified: at,
+        );
+      }
+      final listed = _repoIssues[comment[1]]?[int.parse(comment[2]!)];
+      if (listed != null) {
+        putRepoIssue(
+          comment[1]!,
+          {
+            ...listed.issue,
+            'comments': listed.comments.length + 1,
+            'updated_at': _timeOf(at),
+          },
+          comments: [...listed.comments, written],
         );
       }
       return (status: HttpStatus.created, body: written);
