@@ -205,9 +205,18 @@ final class NightRuns {
     final kept = Directory('${folder.path}/$agent');
     if (await kept.exists()) await kept.delete(recursive: true);
     await folder.create(recursive: true);
+    // One that a stop cut short leaves its raw recordings too, which hold your
+    // account's own details.
+    final run = Directory('${scratch.path}/run');
+    if (await run.exists()) {
+      await for (final live in run.list()) {
+        final raw = Directory('${live.path}/$agent/raw');
+        if (await raw.exists()) await raw.delete(recursive: true);
+      }
+    }
     final left = await Process.run('cp', [
       '-r',
-      if (code == 0) '$copy/$agent' else '${scratch.path}/run',
+      if (code == 0) '$copy/$agent' else run.path,
       kept.path,
     ]);
     if (left.exitCode != 0) _say('  cp: ${left.stderr}');

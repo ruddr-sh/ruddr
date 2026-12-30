@@ -27,8 +27,8 @@ unsupported:
   subscriptions: "Codex's subscriptions are S572's: a home of its own per ChatGPT login, never a token"
 # The checks its kit holds no recording for, with the reason.
 unrecorded:
-  usage_limit: "a live run can't hit a usage limit on demand"
-  capacity: "a live run can't meet a full service on demand"
+  usage_limit: "a live run can't hit a usage limit on demand: its tests build its line on 0.169.0's own of a refused login (S146's probe)"
+  capacity: "a live run can't meet a full service on demand: its tests build its line on 0.169.0's own of a refused login (S146's probe)"
 recordings:
   events/deny.jsonl: {cli: 0.179.0, sha256: 5c587f33166b657c5dbd4652adc35cc6a0e34e78fbfd40a605349a198b9ce3c7}
   events/image.jsonl: {cli: 0.179.0, sha256: 968774ae841dc95a578e9e7c75d8100ed49b4de5db7217592a4d09bd0c425e23}

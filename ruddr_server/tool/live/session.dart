@@ -213,7 +213,7 @@ Future<void> recordSession(
       await _written(mirrors);
       final path = transcript;
       if (path == null || !File(path).existsSync()) return;
-      await _quiet(File(path));
+      await quiet(File(path));
       marks[phase] = File(path).readAsLinesSync().length;
       await keepHistory(phase, terminal);
     }
@@ -545,7 +545,7 @@ Future<void> recordSession(
       // Allow?'s session, whole, once the server wrote its last rest.
       await _written(mirrors);
       if (await probe.transcriptOf(terminal) case final told?) {
-        await _quiet(File(told));
+        await quiet(File(told));
         await File('$out/permission-transcript.txt').writeAsString(told);
         await keepHistory('permission', terminal);
       }
@@ -712,7 +712,7 @@ Future<void> _keptStore(String folder, String into) async {
 }
 
 /// Until [file] has been the same length for 4 s, or 30 s went by.
-Future<void> _quiet(File file) async {
+Future<void> quiet(File file) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
   var length = file.lengthSync();
   var since = DateTime.now();

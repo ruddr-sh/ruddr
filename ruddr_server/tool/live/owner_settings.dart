@@ -209,9 +209,10 @@ final class OwnerSettings {
   /// Runs [run], which picks, then puts back what its picks wrote, whatever
   /// ends it (S710): its own end, a failure, or a signal that ends this
   /// program, Ctrl-C's, a stop's or its terminal's end. On a signal it
-  /// first ends what [stop] does, the agents that could write them again,
-  /// then the program, with the signal's own exit code. Each line of what
-  /// it put back goes to [note].
+  /// puts them back at once, as what [stop] ends may hang until this program
+  /// is killed; then ends what [stop] does, the agents that could write them
+  /// again, puts them back once more, and ends the program, with the signal's
+  /// own exit code. Each line of what it put back goes to [note].
   Future<void> around(
     Future<void> Function() run, {
     required Future<void> Function() stop,
@@ -228,6 +229,7 @@ final class OwnerSettings {
           if (ending) return;
           ending = true;
           note('$signal: ends the run');
+          restore(last: false).forEach(note);
           try {
             await stop();
           } on Object catch (error) {
@@ -249,8 +251,9 @@ final class OwnerSettings {
   }
 
   /// Puts back each claimed setting that still holds what the run picked;
-  /// what it did, a line each.
-  List<String> restore() {
+  /// what it did, a line each. Not the [last] time, as its agents run still,
+  /// each stays claimed.
+  List<String> restore({bool last = true}) {
     final said = <String>[];
     final text = _read(_claudePath);
     final json = text == null ? null : jsonDecode(text);
@@ -274,9 +277,11 @@ final class OwnerSettings {
           left.add(setting.name);
         }
       }
-      _claims.clear();
-      _unnamed.clear();
-      _menus.clear();
+      if (last) {
+        _claims.clear();
+        _unnamed.clear();
+        _menus.clear();
+      }
       if (put.isNotEmpty) {
         File(_claudePath).writeAsStringSync(_like(text, json.cast()));
         said.add('~/.claude/settings.json: put back ${put.join(', ')}');
@@ -294,7 +299,7 @@ final class OwnerSettings {
         );
       }
     }
-    if (_read('$_home/.codex/config.toml') != _codex) {
+    if (last && _read('$_home/.codex/config.toml') != _codex) {
       said.add('~/.codex/config.toml changed during the run: left as it is');
     }
     return said;

@@ -1964,6 +1964,21 @@ void contract(Kit kit) {
         skip: kit.skipOf('goal', needs: const ['image', 'launch']),
       );
 
+      /// An idle agent of [session] in [world], its live tail following its
+      /// transcript: what plays into it then is told as it's written, with no
+      /// error of hc's to have it read back.
+      Future<({String agentId, int chatId, String path})> followed(
+        ResumeWorld world,
+        String session,
+      ) async {
+        final agent = await world.idleAgent(session, kind: kit.kind);
+        await until(
+          () => world.chats.list.follows(agent.chatId),
+          what: 'its tail following its transcript',
+        );
+        return agent;
+      }
+
       /// How an idle agent's turn stopped once its [session]'s [recording]
       /// played into its transcript, through the line that stopped it, as
       /// the agent had written it then.
@@ -1972,9 +1987,12 @@ void contract(Kit kit) {
           builder,
           clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
         );
-        final agent = await world.idleAgent(session, kind: kit.kind);
+        final agent = await followed(world, session);
         await player.transcript(recording, agent.path, through: stops);
-        await until(() => world.interruptionOf(agent.chatId) != null);
+        await until(
+          () => world.interruptionOf(agent.chatId) != null,
+          what: 'its interruption',
+        );
         return world.interruptionOf(agent.chatId);
       }
 
@@ -1990,7 +2008,7 @@ void contract(Kit kit) {
               clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
               checks: true,
             );
-            agent = await world.idleAgent('contract-login', kind: kit.kind);
+            agent = await followed(world, 'contract-login');
           });
 
           group(

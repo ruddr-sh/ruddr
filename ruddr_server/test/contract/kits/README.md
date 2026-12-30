@@ -295,6 +295,21 @@ call, which comes before you. Its recordings, each by its live run
   proxy of the run's that dies after a first turn, then a second turn,
   until the agent stops it, Claude after the 10 tries its launch allows it
   (`ClaudeRetries`, S716).
+- its work session (S850, `tool/live/work.dart`), Claude's and Codex's: what
+  they write as they work beside a plain turn, each a step of one session, one
+  after another, so that its start is paid once. Each step's lines are
+  `work/<step>.jsonl`: `left_running`, a command left running and its end;
+  `queued`, your words as it runs a command; `stopped`, a turn you cut short;
+  `files`, a file written and changed, Codex's words on the way before its
+  reply too; `pasted`, a long paste, `goal_met`, and
+  `woken`, a wake it set itself, Claude's; `goal_paused`, Codex's;
+  `goal_cleared`; and `compacted`, a compaction with a turn after it. Where
+  Codex's goal stood as a step ended, its row in its home's own database, is
+  `work/<step>.goal.json`. A step that fails is named by its recording, with
+  what never came, and the others are recorded still. The probes below made
+  such lines once each, by hand; what no live run can make on demand, an
+  account's limit reached or no room at the maker's, stays theirs, as each
+  `kit.yaml` says under `unrecorded`.
 
 Each goes through the sanitizers into its kit's path, then holds to its
 kit's shape (`tool/live/shape.dart`): each line's kind and the fields it

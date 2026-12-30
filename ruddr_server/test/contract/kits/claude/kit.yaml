@@ -23,8 +23,8 @@ ways:
 unsupported: {}
 # The checks its kit holds no recording for, with the reason.
 unrecorded:
-  usage_limit: "a live run can't hit a usage limit on demand"
-  capacity: "a live run can't meet a full service on demand"
+  usage_limit: "a live run can't hit a usage limit on demand: its tests build its line on 2.1.330's own of a lost connection (S146's probe), its limits as 2.1.332 writes them (S219), and the notice after it as 2.1.353 does (S549)"
+  capacity: "a live run can't meet a full service on demand: its tests build its line on 2.1.330's own of a lost connection (S146's probe)"
   limit_question: "a live run can't hit a usage limit on demand: S182's tests build its screen from Claude Code 2.1.331's own strings, until an agent's screen read through hc replaces it"
 recordings:
   events/deny.jsonl: {cli: 2.1.358, sha256: f98632788202f5428e6baedaf213504ffc8c6e57531016e65a9d83a19fb13053}

@@ -408,7 +408,7 @@ void main() {
 
       test(
         'when the suite runs on it, '
-        'then every check but the kit\'s own version shows skipped, with the reason its kit gives it, and none fails.',
+        'then every check but the kit\'s own version shows skipped, with the reason its kit gives it or that its work session isn\'t recorded, and none fails.',
         () {
           final checks = ran.where(
             (check) => !check.name.contains('its live run is due'),
@@ -419,6 +419,9 @@ void main() {
             {
               for (final reason in reasons.values)
                 'the agent doesn\'t support it: $reason',
+              // Its work session's steps, and one that Claude's alone has.
+              'its kit holds no recording of it yet: its live run makes one',
+              'its live run has no such step',
             },
           );
           expect([
