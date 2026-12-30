@@ -9,6 +9,8 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart'
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
     show PushData, PushWords;
+import 'package:ruddr_server/src/decisions/decision_service.dart'
+    show DecisionService;
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -183,15 +185,16 @@ final class CallWorld {
     return wait;
   }
 
-  /// New calls, on the database through [withSession] when given, stopped
-  /// after the test or group that made them.
-  CallService _callsOn(WithSession? withSession) {
+  /// New calls, on the database through [withSession] when given, and on
+  /// [read] in place of the world's decisions when given, stopped after the
+  /// test or group that made them.
+  CallService _callsOn(WithSession? withSession, DecisionService? read) {
     final calls = CallService(
       withSession:
           withSession ?? <T>(action) => action(_sessionBuilder.build()),
       agents: chats.agents,
       list: chats.list,
-      decisions: decisions.decisions,
+      decisions: read ?? decisions.decisions,
       transcripts: chats.transcripts,
       projects: decisions.projects,
       asks: chats.asks,
@@ -223,14 +226,16 @@ final class CallWorld {
   /// of the server does; the chats and the decisions go on. The new calls
   /// reach the database through [withSession] when given; a start that
   /// fails throws, its calls still [calls]. From then on a start waits
-  /// [comesBack] for the apps, when given.
+  /// [comesBack] for the apps, when given. The new calls follow [decisions]
+  /// when given, as ones not read yet.
   Future<void> restart({
     WithSession? withSession,
     Duration? comesBack,
+    DecisionService? decisions,
   }) async {
     _comesBack = comesBack ?? _comesBack;
     if (_calling) await calls.close();
-    calls = _callsOn(withSession);
+    calls = _callsOn(withSession, decisions);
     _calling = true;
     await calls.start();
   }

@@ -1142,6 +1142,17 @@ class EndpointCalls extends _isc.EndpointRef {
       'approvalId': approvalId,
     },
   );
+
+  /// Which of [calls], by their rows, wait for you no more (A650): a phone
+  /// asks it of the notifications it shows, and takes those down. One the
+  /// server doesn't know, or can't tell of yet as it starts, isn't among
+  /// them.
+  _ida.Future<List<int>> over(List<int> calls) =>
+      caller.callServerEndpoint<List<int>>(
+        'calls',
+        'over',
+        {'calls': calls},
+      );
 }
 
 /// The phones calls are pushed to (SPEC §12.3, §24). Errors are

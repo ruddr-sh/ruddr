@@ -14658,6 +14658,19 @@ class FakeBackend implements Backend {
   /// Makes [call] to every app watching the calls, as the server routed it.
   void call(Call call) => _calls.add(call);
 
+  /// The calls that wait for you no more, by their rows; one that isn't
+  /// here waits still, or is none the server knows.
+  final over = <int>{};
+
+  @override
+  Future<List<int>> callsOver(List<int> calls) async {
+    if (reach.value.lost) throw const OutOfReach();
+    return [
+      for (final call in calls)
+        if (over.contains(call)) call,
+    ];
+  }
+
   /// Each push token registered, in order.
   final devices = <String>[];
 

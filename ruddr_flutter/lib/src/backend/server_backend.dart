@@ -5455,6 +5455,9 @@ final class ServerBackend implements Backend {
   });
 
   @override
+  Future<List<int>> callsOver(List<int> calls) => _api.callsOver(calls);
+
+  @override
   Future<void> registerDevice(String token) async => _api.registerDevice(
     devicePlatformOf(defaultTargetPlatform),
     token,

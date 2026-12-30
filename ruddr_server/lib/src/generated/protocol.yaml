@@ -54,6 +54,7 @@ approvals:
 calls:
   - watch:
   - read:
+  - over:
 devices:
   - register:
 changes:

@@ -32,6 +32,7 @@ import 'pages_state.dart';
 import 'pairing_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
+import 'sent_once.dart' show askUntilAnswered;
 import 'system_notifications.dart';
 import 'window_frame.dart';
 import '../widgets/glyph.dart' show Glyphs;
@@ -447,8 +448,9 @@ bool _usePairedToast(WidgetRef ref) {
 /// notification you tap opening its item, but the one that started the app,
 /// which its root opens (A614), and, in front, each notification
 /// of a call FCM says stopped waiting on you taken down (S112; L139), and its
-/// toast. Coming to the front takes none down: only a call's gone, your own
-/// swipe or your tap does (the owner, 2026-11-15). A call its push brings in
+/// toast. Only the server's word that a call is over, your own swipe or your
+/// tap takes one down (the owner, 2026-11-15), and the app asks for that word
+/// too ([_useOverTakenDown]). A call its push brings in
 /// front, as [now] says, is its toast unless the app showed it (S834), but
 /// for the chat you're reading and your PC's disk's, which Home says; under
 /// what the phone put over the app, its notification. One that comes after the
@@ -493,6 +495,7 @@ void _usePush(
     final tokens = push.tokens.listen((token) => unawaited(register(token)));
     return () => unawaited(tokens.cancel());
   }, [push, backend, registers]);
+  _useOverTakenDown(registers ? push : null, backend, now);
   // Whether it wasn't paired as the app started, so that it pairs in it.
   final pairs = useRef(false);
   if (!registers && pairing != AppPairing.reading) pairs.value = true;
@@ -591,6 +594,76 @@ void _usePush(
       unawaited(called.cancel());
       unseen.close();
       unawaited(gone.cancel());
+    };
+  }, [push, backend, now]);
+}
+
+/// As the app starts on a paired phone, as it comes in front and as it
+/// connects again, each notification [push] still shows of a call that waits
+/// for you no more goes (A650), as a desktop's do as it starts (A605). The
+/// server says which, by the calls' numbers, as its gone does: that may not
+/// have come, as iOS holds one back, and starts no app you swiped away with
+/// it. The app's own lists don't say: they're as you left them until the
+/// server's changes come, and Android gives back no time a finished turn
+/// called at. One of no number stays, and one the server doesn't know; with
+/// the server out of reach, or from before it told this, all do.
+///
+/// It asks until the server answers ([askUntilAnswered]), while the app is in
+/// front: the phone's network is back before its PC is found, so the first
+/// ask over it may be lost, with every stream open still and no gap to come.
+void _useOverTakenDown(
+  Push? push,
+  Backend backend,
+  ValueListenable<AppPlace> now,
+) {
+  useEffect(() {
+    if (push == null) return null;
+    Future<void> takeDown() async {
+      final shown = await push.showing();
+      final calls = {for (final each in shown) ?each.item.call};
+      if (calls.isEmpty) return;
+      final over = await backend.callsOver([...calls]);
+      for (final each in shown) {
+        if (over.contains(each.item.call)) await push.remove(each);
+      }
+    }
+
+    // The ask with no answer yet, until it has one or the app is left.
+    Completer<void>? asking;
+    void leave() {
+      asking?.complete();
+      asking = null;
+    }
+
+    void ask() {
+      // One under way goes again by itself as a gap ends.
+      if (asking != null || !now.value.front) return;
+      final ended = asking = Completer<void>();
+      askUntilAnswered(
+        backend.reach,
+        takeDown,
+        ended: ended.future,
+        again: () => true,
+      ).whenComplete(() {
+        if (identical(asking, ended)) asking = null;
+      }).ignore();
+    }
+
+    var front = now.value.front;
+    void moved() {
+      if (now.value.front == front) return;
+      front = now.value.front;
+      front ? ask() : leave();
+    }
+
+    final gaps = backend.reach.gaps;
+    now.addListener(moved);
+    gaps.addListener(ask);
+    ask();
+    return () {
+      now.removeListener(moved);
+      gaps.removeListener(ask);
+      leave();
     };
   }, [push, backend, now]);
 }
