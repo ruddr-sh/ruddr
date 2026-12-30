@@ -257,6 +257,14 @@ class LargestChatView {
 
   /// A decision's or a page's card, with its gap.
   final double cardHeight;
+
+  /// The least [entry] takes in a thread, its gap with it: a message as one of
+  /// a line, however long.
+  double leastOf(ThreadEntry entry) => switch (entry) {
+    Bubble() => bubbleExtra + lineHeight,
+    DecisionCardPiece() || PageCardPiece() => cardHeight,
+    _ => rowHeight,
+  };
 }
 
 /// A decision as a chat's thread draws its card or a line of yours on it:

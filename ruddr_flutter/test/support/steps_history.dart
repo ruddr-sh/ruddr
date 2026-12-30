@@ -29,12 +29,13 @@ String answerOf(int turn) => 'Answer $turn.';
 String stepOf(int turn, int step) => 'Check $turn.$step';
 
 /// [turns] turns, from turn 1, each your question, the agent's [steps]
-/// calls of Bash, and its answer, a second apart, the last a minute before
-/// the page's rows were drawn ([ChatState.drawnAt]); [card], made at its
+/// calls of Bash, and its answer, as [answers] has it, a second apart, the last
+/// a minute before the page's rows were drawn ([ChatState.drawnAt]); [card], made at its
 /// time, a second after the answer of turn [cardAfter].
 List<ThreadItem> stepsTurns(
   int turns, {
   int steps = stepsATurn,
+  String Function(int turn) answers = answerOf,
   ThreadItem Function(DateTime at)? card,
   int? cardAfter,
 }) {
@@ -56,7 +57,7 @@ List<ThreadItem> stepsTurns(
       AgentMessage(
         id: 'answer-$turn',
         at: at(turn, steps + 1),
-        text: answerOf(turn),
+        text: answers(turn),
       ),
       if (turn == cardAfter && card != null) card(at(turn, steps + 2)),
     ],
