@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/team_support.dart';
 
@@ -174,35 +175,48 @@ void main() {
     });
 
     group(
-      'Given a coordinator whose implementer, ready with its task typed in, hc refuses as blocked,',
+      'Given a coordinator whose implementer, ready with its task typed in, asks you a question,',
       () {
         late ChatWorld world;
         late Teammate coordinator;
+        late Teammate implementer;
 
         setUp(() async {
           world = await teamWorld(sessionBuilder);
           coordinator = await coordinatorIn(world);
-          await readyIn(
-            world,
-            await startIn(world, coordinator, 'implementer'),
+          implementer = await startIn(world, coordinator, 'implementer');
+          await readyIn(world, implementer);
+          world.terminals.status(
+            implementer.agent.id,
+            'blocked',
+            kind: 'question',
           );
-          world.terminals.refuseSend = 'blocked';
+          await world.agents.until(
+            implementer.chatId,
+            (record) => record.waitsOnYou,
+            timeout: hangAfter,
+          );
         });
 
         test(
-          'when the coordinator sends it a message, '
-          'then it is not sent: the implementer waits on you.',
+          'when the coordinator sends it "Hi", '
+          'then it waits for your answer, and nothing is typed.',
           () async {
-            final failure = await failureOf(
-              () => world.team.send(coordinator.token, 'implementer', 'Hi'),
+            final before = sends(world.core).length;
+
+            final chatId = await world.team.send(
+              coordinator.token,
+              'implementer',
+              'Hi',
             );
 
             expect(
-              failure,
-              agentError(
-                AgentErrorKind.blocked,
-                'implementer is blocked, waiting on you',
-              ),
+              [
+                chatId,
+                world.agents.theirsWaitFor(chatId),
+                sends(world.core).length,
+              ],
+              [implementer.chatId, 'the owner\'s answer', before],
             );
           },
         );

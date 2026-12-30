@@ -33,10 +33,6 @@ final class MemberAnswers {
   final MemberAsks asks;
   final void Function(String message) _log;
 
-  /// How long a reason waits for an agent to leave its own dialog, after
-  /// its deny's keys, before it's typed in.
-  static const reasonWait = Duration(seconds: 10);
-
   /// Denies the caller's member [name]'s Allow? [approvalId] with
   /// [reason], under the answers' gate (SPEC §10): a hook's ask gets the
   /// deny with `Denied by your coordinator: <reason>`, which Claude reads;
@@ -195,29 +191,20 @@ final class MemberAnswers {
     }}';
   }
 
-  /// Types [reason] into [member]'s agent from [from], the coordinator's
-  /// chat's address, once it left its own dialog.
+  /// Sends [member]'s agent [reason] from [from], the coordinator's chat's
+  /// address: it goes in once that agent left its own dialog (S916).
   Future<void> _typeReason(
     Chat member,
     String reason, {
     required String from,
   }) async {
-    final waited = Stopwatch()..start();
-    while (true) {
-      try {
-        await agents.sendToChat(member.id!, reason, caller: from);
-        return;
-      } on AgentException catch (error) {
-        if (error.kind != AgentErrorKind.blocked ||
-            waited.elapsed > reasonWait) {
-          _log(
-            'could not type the deny\'s reason into chat ${member.id}: '
-            '${error.message}',
-          );
-          return;
-        }
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      }
+    try {
+      await agents.sendToChat(member.id!, reason, caller: from);
+    } on AgentException catch (error) {
+      _log(
+        'could not type the deny\'s reason into chat ${member.id}: '
+        '${error.message}',
+      );
     }
   }
 

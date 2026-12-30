@@ -70,6 +70,19 @@ void main() {
     },
   );
 
+  test(
+    'Given the line of a send to chat 5 that waits for the owner\'s answer, '
+    'when its call\'s output is read, '
+    'then it is a message sent to chat 5.',
+    () {
+      final line = sentLine('reviewer', 5, waits: 'the owner\'s answer');
+
+      final printed = printedChatOf(line);
+
+      expect(printed, (kind: ChatItemKind.toAgent, chatId: 5));
+    },
+  );
+
   withServerpod(
     'A team line\'s chat, from its call\'s output',
     (builder, _) {

@@ -599,12 +599,14 @@ final class TeamService {
   /// of any chat named by its number, as `chat:5` (S68), as from the
   /// caller's terminal, named as from there (§9.4), so the agent there reads
   /// whom it's from. A paused one resumes for it, and it waits
-  /// on disk until that one is ready (§21). Returns the chat it went to.
+  /// on disk until that one is ready (§21), as it does while its agent waits
+  /// on you, on an Allow? or a question, until you answered (S916). Returns
+  /// the chat it went to.
   ///
   /// Throws [AgentException]: `unauthorized` as [start]; `notFound` for a
   /// name no one in the team has, or a number no chat has; `invalid` for
   /// no text, or the caller's own name or number; `stopped` for one whose
-  /// agent has ended; `blocked` while it waits on you, as hc refuses.
+  /// agent has ended.
   Future<int> send(String token, String name, String text) async {
     final caller = await _caller(token);
     if (text.trim().isEmpty) {
@@ -629,10 +631,6 @@ final class TeamService {
       return target.id!;
     } on AgentException catch (error) {
       throw switch (error.kind) {
-        AgentErrorKind.blocked => AgentException(
-          kind: AgentErrorKind.blocked,
-          message: '$name is blocked, waiting on you',
-        ),
         AgentErrorKind.stopped => AgentException(
           kind: AgentErrorKind.stopped,
           message: '$name has ended',

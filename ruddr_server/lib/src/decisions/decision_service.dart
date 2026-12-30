@@ -2173,8 +2173,10 @@ final class DecisionService {
   /// does what a paused agent, or one with no terminal, is owed once it's back
   /// and ready: yours wake it as they go ([_yoursCame]; S462), the rest wait
   /// for it. One that pauses takes yours alone, up to its mark, and the rest
-  /// once it's back (S685). What found its agent taking no typing waits for
-  /// that ready, and a later note goes with it then, never before it (S236).
+  /// once it's back (S685). One that waits on you, on an Allow? or a question,
+  /// takes them all once you answered, at work too (S916). What found its agent
+  /// taking no typing waits for that ready, and a later note goes with it then,
+  /// never before it (S236).
   ///
   /// A routine's run goes by itself, a message whole, once nothing else is
   /// owed (S682): one at each of its agent's rests, as each opens a turn;

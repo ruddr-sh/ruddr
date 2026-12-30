@@ -171,8 +171,9 @@ String startedLine(String name, int chatId, {String? besides}) =>
 String _besides(String? besides) => besides == null ? '' : ' · $besides';
 
 /// The one line `ruddr agent send` prints: the name sent to, then its chat,
-/// and what the message [waits] for, where nobody reads it yet (S818):
-/// `sent to reviewer, chat 5 · waits for its usage limit, until 11:01`.
+/// and what the message [waits] for, where nobody reads it yet (S818, S916):
+/// `sent to reviewer, chat 5 · waits for its usage limit, until 11:01`, or
+/// `· waits for the owner's answer`.
 String sentLine(String name, int chatId, {String? waits}) =>
     'sent to $name, chat $chatId${waits == null ? '' : ' · waits for $waits'}';
 
@@ -207,7 +208,7 @@ final _started = RegExp(
   '^started $_name, chat ([1-9][0-9]{0,17})(?: · on [^\n]+)?\$',
 );
 final _sent = RegExp(
-  '^sent to $_sendTo, chat ([1-9][0-9]{0,17})(?: · waits for its [^\n]+)?\$',
+  '^sent to $_sendTo, chat ([1-9][0-9]{0,17})(?: · waits for [^\n]+)?\$',
 );
 final _freshened = RegExp('^started $_name fresh, chat ([1-9][0-9]{0,17})\$');
 

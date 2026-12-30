@@ -5,8 +5,9 @@ import 'package:test/test.dart';
 import 'support/agent_run.dart';
 
 /// What you send an agent that waits on you, on an Allow? or on a question of
-/// its own (S755; SPEC §9.6): it's held, nothing typed over what the agent
-/// asks, and goes in once you answered, whatever your answer did.
+/// its own (S755; SPEC §9.6), and what others send it (S916): it's held,
+/// nothing typed over what the agent asks, and goes in once you answered,
+/// yours first, whatever your answer did.
 void main() {
   /// What [run] was asked to type into its agent, in order.
   List<Typing> typedIn(AgentRun run) => [
@@ -77,14 +78,65 @@ void main() {
     );
 
     test(
-      'when you send it a message, and another agent sends it one, '
-      'then the other\'s is asked of hc, which refuses it, and never held.',
+      'when another agent sends it a message, '
+      'then it\'s held, and nothing is typed (S916).',
       () {
-        run.askAll([const YourMessage(), const TheirMessage()]);
+        run.ask(const TheirMessage());
 
         expect(
-          (run.effects.last, run.record.held),
-          (TypeIn('t1', Typing.message, ask: run.lastAsk), 1),
+          [run.effects.last, run.record.held, typedIn(run)],
+          [const Hold(), 1, isEmpty],
+        );
+      },
+    );
+
+    test(
+      'when another agent sends it a message, and you allow what it asks, '
+      'then the message goes in, its turn going on (S916).',
+      () {
+        run.askAll([
+          const TheirMessage(),
+          const Reported('t1', AgentState.working),
+        ]);
+
+        expect(
+          run.effects.last,
+          TypeIn('t1', Typing.held, ask: run.lastAsk, batch: run.lastBatch),
+        );
+      },
+    );
+
+    test(
+      'when another agent sends it a message, you send it one, and you allow what it asks, '
+      'then both are held still, yours marked to go in first (S916).',
+      () {
+        run.askAll([
+          const TheirMessage(),
+          const YourMessage(),
+          const Reported('t1', AgentState.working),
+        ]);
+
+        expect(
+          [run.record.held, run.record.yoursFirst],
+          [2, true],
+        );
+      },
+    );
+
+    test(
+      'when another agent sends it a message, you allow what it asks, and the message is in, '
+      'then what comes next goes in as it comes (S916).',
+      () {
+        run
+          ..askAll([
+            const TheirMessage(),
+            const Reported('t1', AgentState.working),
+          ])
+          ..ask(HeldGone(run.lastBatch));
+
+        expect(
+          [run.record.held, run.record.yoursFirst],
+          [0, false],
         );
       },
     );

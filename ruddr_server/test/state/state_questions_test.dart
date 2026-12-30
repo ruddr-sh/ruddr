@@ -439,7 +439,7 @@ void main() {
     );
 
     group(
-      'Given a coordinator whose s24 is at v1, its agent blocked on a card, and hc refusing what is typed into it,',
+      'Given a coordinator whose s24 is at v1, its agent blocked on a card,',
       () {
         late StateWorld world;
         late Teammate coordinator;
@@ -458,22 +458,16 @@ void main() {
           );
           world.chats.terminals
             ..status(coordinator.agent.id, 'idle')
-            ..status(coordinator.agent.id, 'blocked')
-            ..refuseSend = 'blocked';
-          await until(
-            () =>
-                world
-                    .chats
-                    .agents
-                    .agents[coordinator.agent.id]
-                    ?.status
-                    ?.state ==
-                AgentState.blocked,
+            ..status(coordinator.agent.id, 'blocked');
+          await world.chats.agents.until(
+            coordinator.chatId,
+            (record) => record.waitsOnYou,
+            timeout: hangAfter,
           );
         });
 
         group(
-          'when you ask "How far is the review?" on s24, and its agent is ready again after hc refused it,',
+          'when you ask "How far is the review?" on s24, and answer the card, which ends its turn,',
           () {
             late List<String> typed;
 
@@ -483,18 +477,13 @@ void main() {
                 's24',
                 'How far is the review?',
               );
-              await until(
-                () => world.typedInto(coordinator.agent.id).isNotEmpty,
-              );
-              world.chats.terminals
-                ..refuseSend = null
-                ..status(coordinator.agent.id, 'idle');
+              world.chats.terminals.status(coordinator.agent.id, 'idle');
               await world.typedUpTo(coordinator, 's24', 1);
               typed = world.typedInto(coordinator.agent.id);
             });
 
-            test('then it is typed in again.', () {
-              expect(typed, [howFar, howFar]);
+            test('then it is typed in once (S916).', () {
+              expect(typed, [howFar]);
             });
           },
         );

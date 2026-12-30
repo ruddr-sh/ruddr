@@ -30,6 +30,7 @@ abstract final class _Rules {
       _turnEnded(s);
       _limitPast(s);
       _limitLetGo(s);
+      _yoursFirst(s);
       if (!s.record.endsForGood) {
         _held(s);
         _pending(s);
@@ -2162,6 +2163,22 @@ abstract final class _Rules {
         (record.liveTerminal?.id ?? 0) > open.id;
     if (moved || limitLetGo(open.interruption, s.now)) {
       s.interruption(open.copyWith(wentOn: true));
+    }
+  }
+
+  /// What you sent an agent that waits on you goes in ahead of what others
+  /// did (S916; [AgentRecord.yoursFirst]): from the first of theirs held for
+  /// your answer until nothing is held for it. One that asks as it starts
+  /// keeps its line as it came, its first task ahead.
+  static void _yoursFirst(_Step s) {
+    final record = s.record;
+    final asks =
+        record.waitsOnYou &&
+        record.liveTerminal!.readies > 0 &&
+        record.held > record.heldYours;
+    final first = record.held > 0 && (record.yoursFirst || asks);
+    if (first != record.yoursFirst) {
+      s.record = record.copyWith(yoursFirst: first);
     }
   }
 

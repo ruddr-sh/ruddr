@@ -1,7 +1,8 @@
 ### A message waiting for a chat's agent that isn't ready (SPEC §6, §21): a
 ### new chat's first message, its launch's task (§8.3), one for a paused
-### agent, which resumes it, or yours for one that waits on you, on an Allow?
-### or a question, which goes in once you answered (S755); each alike.
+### agent, which resumes it, or one for an agent that waits on you, on an
+### Allow? or a question, which goes in once you answered (S755, S916); each
+### alike.
 ### Typed in once, in order, when the agent is ready, and deleted once the
 ### transcript holds it: the one row with a message's text the database
 ### keeps. One whose agent ended first stays, [notSent] (S766).

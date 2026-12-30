@@ -18,7 +18,7 @@ enum AgentErrorKind implements _isc.SerializableModel {
   notFound,
 
   /// The agent is blocked: hc refuses input until the card is answered. A
-  /// message of yours waits for that instead (S755).
+  /// message, yours or another agent's, waits for that instead (S755, S916).
   blocked,
 
   /// The agent's terminal has finished.
