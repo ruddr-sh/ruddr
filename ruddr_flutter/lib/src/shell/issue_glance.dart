@@ -38,6 +38,7 @@ import '../widgets/in_view.dart';
 import '../widgets/keys_ask.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import 'ask_agent.dart' show AskSheet, FirstNoteOn, StartIssueSheet;
 import 'composer.dart';
 import 'composer_images.dart' show noImagesOnGitHub;
@@ -797,6 +798,7 @@ class _NoteWith extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final went = IssueGlanceOver.noteWith(ref.watch(agentNameProvider(chat)));
     return Padding(
       padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
       child: DefaultTextStyle.merge(
@@ -808,11 +810,10 @@ class _NoteWith extends ConsumerWidget {
         child: Row(
           children: [
             Flexible(
-              child: Semantics(
-                container: true,
-                liveRegion: true,
+              child: SaidAloud(
+                words: went,
                 child: Text(
-                  IssueGlanceOver.noteWith(ref.watch(agentNameProvider(chat))),
+                  went,
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,

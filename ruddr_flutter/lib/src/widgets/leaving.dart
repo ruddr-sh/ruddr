@@ -23,6 +23,11 @@ class Leaving extends StatelessWidget {
     return leaves;
   }
 
+  /// Whether what builds at [context] leaves, which it's built again for as it begins
+  /// to and as it comes back, for what does something once for each time it's there.
+  static bool follow(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Leaves>()?.leaves ?? false;
+
   @override
   Widget build(BuildContext context) {
     final over = context.dependOnInheritedWidgetOfExactType<_Leaves>();

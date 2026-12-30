@@ -19,6 +19,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/reported.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/share_bar.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -1526,11 +1527,6 @@ class ReviewStepsSaid extends ConsumerWidget {
     );
     return said == null
         ? const SizedBox.shrink()
-        : Semantics(
-            container: true,
-            liveRegion: true,
-            label: said,
-            child: const SizedBox.square(dimension: 1),
-          );
+        : SaidAloud(words: said, child: const SizedBox.square(dimension: 1));
   }
 }

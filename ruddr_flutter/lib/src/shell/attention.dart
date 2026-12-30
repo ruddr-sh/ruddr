@@ -15,6 +15,7 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'card_comes.dart' show CardSwap;
@@ -391,9 +392,9 @@ class _AskCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Semantics(
-                      container: true,
-                      liveRegion: true,
+                    SaidAloud(
+                      words: 'Allow?',
+                      asks: true,
                       child: KindTag(label: 'Allow?', dot: palette.kind3),
                     ),
                     if (approval.tool case final tool?) ...[

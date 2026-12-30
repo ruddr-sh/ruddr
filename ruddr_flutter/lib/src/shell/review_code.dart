@@ -73,6 +73,7 @@ import 'page_selection.dart';
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
 
@@ -12005,9 +12006,8 @@ class ReviewPill extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: sizes.words),
               // Heard again as you go on, your focus still on the button
               // that took you.
-              child: Semantics(
-                container: true,
-                liveRegion: true,
+              child: SaidAloud(
+                words: '$place of $left',
                 child: Text.rich(
                   TextSpan(
                     children: [

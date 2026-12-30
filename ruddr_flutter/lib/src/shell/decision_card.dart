@@ -20,6 +20,7 @@ import '../widgets/fold.dart';
 import '../widgets/found_words.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
@@ -220,6 +221,10 @@ class DecisionCardView extends ConsumerWidget {
       ),
     };
 
+    final topic =
+        'topic: ${topicCalled(ref.watch, decision)} · '
+        '${decision.codeLabel}'
+        '${decision.kind == DecisionKind.several ? ' · several' : ''}';
     final head = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
@@ -236,13 +241,11 @@ class DecisionCardView extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Semantics(
-              container: !check && decision.onYou,
-              liveRegion: !check && decision.onYou,
+            child: SaidAloud(
+              words: !check && decision.onYou ? topic : null,
+              asks: true,
               child: Text(
-                'topic: ${topicCalled(ref.watch, decision)} · '
-                '${decision.codeLabel}'
-                '${decision.kind == DecisionKind.several ? ' · several' : ''}',
+                topic,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: meta,
@@ -447,9 +450,9 @@ class CardRefusal extends StatelessWidget {
       child: switch (words) {
         final words? => Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          child: Semantics(
-            container: true,
-            liveRegion: true,
+          child: SaidAloud(
+            words: words,
+            asks: true,
             child: Text(
               words,
               style: TextStyle(

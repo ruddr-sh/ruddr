@@ -31,6 +31,7 @@ import '../widgets/key_stops.dart' show NoKeyStop;
 import '../widgets/least_height.dart';
 import '../widgets/own_menu.dart' show phoneWordsToolbar;
 import '../widgets/primary_key.dart';
+import '../widgets/said_aloud.dart' show sayAloud;
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
 import '../widgets/selection_lens.dart' show phoneReadingLens;
 import '../widgets/sentence_input.dart' show sentenceCapitalization;
@@ -1057,14 +1058,7 @@ class _PageFieldState extends State<PageField>
       did,
       kind: _heardOf(row).kinds.elementAtOrNull(each) ?? '',
     );
-    if (said == null || said.isEmpty) return;
-    unawaited(
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        said,
-        Directionality.of(context),
-      ),
-    );
+    if (said != null) sayAloud(View.of(context), said);
   }
 
   /// Tells [config] of the words [each] of the row [name], as a field's.
