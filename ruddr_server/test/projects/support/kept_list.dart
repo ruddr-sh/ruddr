@@ -112,6 +112,8 @@ PageStanding pageCounts(
         stands[entry.note]?.replied();
       case PageEntryKind.resolve:
         stands[entry.note]?.closed(entry.upTo ?? 0);
+      case PageEntryKind.reopen:
+        stands[entry.note]?.openedAgain();
       case PageEntryKind.version:
         for (final note in entry.answers ?? const <String>[]) {
           stands[note]?.closed(entry.upTo ?? 0);

@@ -124,8 +124,16 @@ import 'package:ruddr_client/src/protocol/github/issue_post_sheet.dart'
 import 'package:ruddr_client/src/protocol/github/issue_tab.dart' as _ilailpt1;
 import 'package:ruddr_client/src/protocol/github/issues_event.dart'
     as _ige1axim;
+import 'package:ruddr_client/src/protocol/github/pull_request_act.dart'
+    as _ixju5tl7;
 import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
     as _ihf7niqy;
+import 'package:ruddr_client/src/protocol/github/pull_request_person.dart'
+    as _ij8jmunr;
+import 'package:ruddr_client/src/protocol/github/pull_request_place.dart'
+    as _ifea1c7n;
+import 'package:ruddr_client/src/protocol/github/pull_request_standing.dart'
+    as _ia8ok8mc;
 import 'package:ruddr_client/src/protocol/github/unposted_event.dart'
     as _it8cem5w;
 import 'package:ruddr_client/src/protocol/machine/awake_held.dart' as _iyzx61f5;
@@ -202,6 +210,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
     as _ishh68tx;
 import 'package:ruddr_client/src/protocol/reviews/review_found_symbol.dart'
     as _i7xydf8l;
+import 'package:ruddr_client/src/protocol/reviews/review_github_thread.dart'
+    as _ibrtnyrs;
 import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
     as _iysc3k2w;
 import 'package:ruddr_client/src/protocol/reviews/review_linked.dart'
@@ -3553,8 +3563,9 @@ class EndpointIssues extends _isc.EndpointRef {
 
 /// A project's open pull requests, as its PRs view lists them in their
 /// Collaborators and Community lanes (S556; github.md, *PR lanes and a
-/// project's PRs*), read from GitHub as your gh login, which nothing here
-/// writes to. Errors are [AgentException]s.
+/// project's PRs*), read from GitHub as your gh login; and what you do to one
+/// there, by your click alone (S1006; review.md, *A pull request's own actions
+/// stand where each shows*). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointPullRequests extends _isc.EndpointRef {
   EndpointPullRequests(_isc.EndpointCaller caller) : super(caller);
@@ -3612,6 +3623,88 @@ class EndpointPullRequests extends _isc.EndpointRef {
       'projectId': projectId,
       'number': number,
       'ignored': ignored,
+    },
+  );
+
+  /// Does [act] to the pull request at [on] on GitHub, as you (S1006): its
+  /// draft marked ready, or it's turned back into one, it's closed, or opened
+  /// again. A close's [word] goes first, as your comment: where GitHub doesn't
+  /// take it, nothing is closed. Returns how it stands then, which its review
+  /// and its project's list are told too: a closed one leaves the list, and
+  /// closes its review as its close on GitHub does; one opened again brings
+  /// both back. One that stands so already is done.
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review or project,
+  /// or a pull request GitHub doesn't find; `invalid` for a review of no PR, a
+  /// project with no repository there, an [act] GitHub doesn't let you do, or
+  /// isn't one of these; `failed` with GitHub's
+  /// own words for what it refused, and for one it didn't answer; and
+  /// `unavailable` with GitHub off on this server. An agent's process is
+  /// refused before GitHub is asked anything.
+  _ida.Future<_ia8ok8mc.PullRequestStanding> act(
+    _ifea1c7n.PullRequestPlace on,
+    _ixju5tl7.PullRequestAct act, {
+    String? word,
+  }) => caller.callServerEndpoint<_ia8ok8mc.PullRequestStanding>(
+    'pullRequests',
+    'act',
+    {
+      'on': on,
+      'act': act,
+      'word': word,
+    },
+  );
+
+  /// Asks [people], by their GitHub logins, and [teams], by their slugs, for
+  /// their review of the pull request at [on], as you (S1006): someone who
+  /// reviewed it already is asked again. Who was asked stays asked. Returns,
+  /// tells and fails as [act] does. An agent's process is refused.
+  _ida.Future<_ia8ok8mc.PullRequestStanding> ask(
+    _ifea1c7n.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => caller.callServerEndpoint<_ia8ok8mc.PullRequestStanding>(
+    'pullRequests',
+    'ask',
+    {
+      'on': on,
+      'people': people,
+      'teams': teams,
+    },
+  );
+
+  /// Takes back the ask for a review of the pull request at [on] from
+  /// [people] and [teams], named as [ask] takes them (S1006). Returns, tells
+  /// and fails as [act] does. An agent's process is refused.
+  _ida.Future<_ia8ok8mc.PullRequestStanding> takeBack(
+    _ifea1c7n.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => caller.callServerEndpoint<_ia8ok8mc.PullRequestStanding>(
+    'pullRequests',
+    'takeBack',
+    {
+      'on': on,
+      'people': people,
+      'teams': teams,
+    },
+  );
+
+  /// Whose review of the pull request at [on] you can ask for (S1006): with
+  /// [find] blank, whom GitHub suggests, by who changed or commented on its
+  /// files before; else who its words find among those with access to its
+  /// repository, then its organization's teams, 20 of each at most. Its author
+  /// is never among them. Read from GitHub as you ask. Fails as [act] does.
+  /// An agent's process is refused.
+  _ida.Future<List<_ij8jmunr.PullRequestPerson>> people(
+    _ifea1c7n.PullRequestPlace on,
+    String find,
+  ) => caller.callServerEndpoint<List<_ij8jmunr.PullRequestPerson>>(
+    'pullRequests',
+    'people',
+    {
+      'on': on,
+      'find': find,
     },
   );
 
@@ -6811,6 +6904,37 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'thread': thread,
       'sendId': sendId,
+    },
+  );
+
+  /// ✓ on GitHub's thread [thread] of PR review [pageId], by its first
+  /// comment's id, or with [resolved] false its opening again, on GitHub, as
+  /// you, with no comment (S1006; review.md, *✓ on a GitHub thread resolves it
+  /// on GitHub too*). Your talk with your agent in it is resolved with it
+  /// here, and opens again with it; no agent is told. Returns the thread as it
+  /// stands then, which the review's devices are told too. One that stands so
+  /// on GitHub already is done.
+  ///
+  /// An app from before it calls [resolveHere], which stays here alone, and so
+  /// does this one for a thread GitHub doesn't let you resolve
+  /// ([ReviewGitHubThread.canMove]).
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review, or no
+  /// such thread as last read; `invalid` for a review of no PR; `failed` with
+  /// GitHub's own words for what it refused, and for one it didn't answer; and
+  /// `unavailable` with GitHub off on this server. An agent's process is
+  /// refused before GitHub is asked anything.
+  _ida.Future<_ibrtnyrs.ReviewGitHubThread> resolveThread(
+    int pageId,
+    int thread,
+    bool resolved,
+  ) => caller.callServerEndpoint<_ibrtnyrs.ReviewGitHubThread>(
+    'reviews',
+    'resolveThread',
+    {
+      'pageId': pageId,
+      'thread': thread,
+      'resolved': resolved,
     },
   );
 

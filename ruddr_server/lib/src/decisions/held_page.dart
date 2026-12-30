@@ -126,7 +126,8 @@ final class HeldPage {
               'draft' ||
               'discard' ||
               'posted' ||
-              'resolve',
+              'resolve' ||
+              'reopen',
           'note': final String note,
         } => threads.contains(note),
         {'kind': 'version', 'answers': final List<Object?> answers} =>

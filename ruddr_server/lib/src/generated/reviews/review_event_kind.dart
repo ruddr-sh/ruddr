@@ -57,6 +57,11 @@ enum ReviewEventKind implements _is.SerializableModel {
   /// The issues a PR closes, whole ([ReviewEvent.closes]; S980): as they move
   /// from those told last, none to begin with, before its snapshot too.
   closes,
+
+  /// How its PR stands on GitHub, whole ([ReviewEvent.standing]; S1006): its
+  /// state, its reviewers or what you can do to it moved, by your click or on
+  /// GitHub, before its snapshot too.
+  standing,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -83,6 +88,8 @@ enum ReviewEventKind implements _is.SerializableModel {
         return ReviewEventKind.coming;
       case 'closes':
         return ReviewEventKind.closes;
+      case 'standing':
+        return ReviewEventKind.standing;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

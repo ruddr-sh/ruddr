@@ -69,3 +69,7 @@ fields:
   ### review of it, whether a chat holds that review or not (S567;
   ### github.md: "Left unposted, the row reads 'your review, pending'").
   reviewPending: bool
+  ### How it stands on GitHub, who's in its review and what GitHub lets you do
+  ### to it (S1006), which its menu offers. Null before the server read it so,
+  ### and from a server before S1006: its menu offers none of it.
+  standing: PullRequestStanding?

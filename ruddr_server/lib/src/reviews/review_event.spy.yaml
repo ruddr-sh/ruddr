@@ -31,3 +31,7 @@ fields:
   ### before its description is known, for a review of no PR, for a closed one,
   ### and from a server before S980.
   closes: List<PullRequestIssue>?
+  ### How its PR stands on GitHub (S1006): a snapshot's, as last known, a
+  ### closed review's among them, and a `standing` event's, whole. Null before
+  ### it's read, for a review of no PR, and from a server before S1006.
+  standing: PullRequestStanding?

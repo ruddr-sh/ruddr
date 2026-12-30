@@ -1,0 +1,15 @@
+### How a pull request stands on GitHub, who's in its review, and what GitHub
+### lets you do to it (S1006; review.md, *A pull request's own actions stand
+### where each shows*): the same in its review ([ReviewEvent.standing]) and in
+### its project's list ([PullRequestRow.standing]).
+class: PullRequestStanding
+fields:
+  state: PullRequestState
+  ### What GitHub lets you do to it as it stands: what isn't here isn't
+  ### offered. An app passes by one it doesn't know.
+  may: List<PullRequestAct>
+  ### In the order each came into it, by an ask or a review.
+  reviewers: List<PullRequestReviewer>
+  ### Your login on GitHub, as whom you do any of it; null while GitHub hadn't
+  ### told it.
+  login: String?

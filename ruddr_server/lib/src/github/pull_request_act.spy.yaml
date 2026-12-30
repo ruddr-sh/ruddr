@@ -1,0 +1,18 @@
+### What you can do to a pull request on GitHub, by your click (S1006;
+### review.md, *A pull request's own actions stand where each shows*).
+enum: PullRequestAct
+serialized: byName
+default: unknown
+values:
+  ### Its draft marked ready for review.
+  - ready
+  ### Turned back into a draft.
+  - draft
+  ### Closed, with a word as your comment first, where you wrote one.
+  - close
+  ### Opened again, once closed.
+  - reopen
+  ### A review asked of someone, or an ask taken back (`pullRequests.ask`,
+  ### `pullRequests.takeBack`): never one that `pullRequests.act` takes.
+  - ask
+  - unknown

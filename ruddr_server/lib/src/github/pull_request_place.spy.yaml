@@ -1,0 +1,7 @@
+### Which pull request a click is on (S1006): a review's, by its page's id; or
+### one of a project's list, by its project and its number. One or the other.
+class: PullRequestPlace
+fields:
+  pageId: int?
+  projectId: int?
+  number: int?

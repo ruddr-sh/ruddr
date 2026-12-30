@@ -32,8 +32,15 @@ fields:
   ### file's foot.
   outdated: bool
   ### Whether it's resolved on GitHub, as GitHub's GraphQL reads it.
-  ### Ruddr's own Resolve stays in its page's thread and never reaches
-  ### GitHub.
+  ### Ruddr's own Resolve (`reviews.resolveHere`) stays in its page's thread
+  ### and never reaches GitHub; `reviews.resolveThread` resolves it there.
   resolved: bool
+  ### Who resolved it there, by their login (S1006); null while it isn't, for
+  ### an account that's gone, and from a server before S1006.
+  resolvedBy: String?
+  ### Whether GitHub lets you resolve it, or open it again once it's resolved
+  ### (S1006; `reviews.resolveThread`). Where it isn't true, ✓ resolves it here
+  ### alone. Null before GitHub said, and from a server before S1006.
+  canMove: bool?
   ### Its comments, oldest first.
   comments: List<ReviewGitHubComment>

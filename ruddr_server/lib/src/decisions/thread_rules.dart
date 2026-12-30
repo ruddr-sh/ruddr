@@ -109,6 +109,9 @@ Map<String, ThreadStanding> standsIn(
         });
       case {'kind': 'resolve', 'note': final String note}:
         stands[note]?.closed(upTo);
+      // As you opened GitHub's thread again (S1006).
+      case {'kind': 'reopen', 'note': final String note}:
+        stands[note]?.openedAgain();
       case {'kind': 'version', 'answers': final List<Object?> answers}:
         for (final note in answers) {
           stands[note]?.closed(upTo);

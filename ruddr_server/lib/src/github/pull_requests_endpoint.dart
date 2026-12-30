@@ -5,8 +5,9 @@ import '../services.dart';
 
 /// A project's open pull requests, as its PRs view lists them in their
 /// Collaborators and Community lanes (S556; github.md, *PR lanes and a
-/// project's PRs*), read from GitHub as your gh login, which nothing here
-/// writes to. Errors are [AgentException]s.
+/// project's PRs*), read from GitHub as your gh login; and what you do to one
+/// there, by your click alone (S1006; review.md, *A pull request's own actions
+/// stand where each shows*). Errors are [AgentException]s.
 class PullRequestsEndpoint extends Endpoint {
   /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
   /// checks it: yours, a paired app's, which each call checks
@@ -54,6 +55,77 @@ class PullRequestsEndpoint extends Endpoint {
       number,
       ignored: ignored,
     );
+  });
+
+  /// Does [act] to the pull request at [on] on GitHub, as you (S1006): its
+  /// draft marked ready, or it's turned back into one, it's closed, or opened
+  /// again. A close's [word] goes first, as your comment: where GitHub doesn't
+  /// take it, nothing is closed. Returns how it stands then, which its review
+  /// and its project's list are told too: a closed one leaves the list, and
+  /// closes its review as its close on GitHub does; one opened again brings
+  /// both back. One that stands so already is done.
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review or project,
+  /// or a pull request GitHub doesn't find; `invalid` for a review of no PR, a
+  /// project with no repository there, an [act] GitHub doesn't let you do, or
+  /// isn't one of these; `failed` with GitHub's
+  /// own words for what it refused, and for one it didn't answer; and
+  /// `unavailable` with GitHub off on this server. An agent's process is
+  /// refused before GitHub is asked anything.
+  Future<PullRequestStanding> act(
+    Session session,
+    PullRequestPlace on,
+    PullRequestAct act, {
+    String? word,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.pullAct(on, act, word: word);
+  });
+
+  /// Asks [people], by their GitHub logins, and [teams], by their slugs, for
+  /// their review of the pull request at [on], as you (S1006): someone who
+  /// reviewed it already is asked again. Who was asked stays asked. Returns,
+  /// tells and fails as [act] does. An agent's process is refused.
+  Future<PullRequestStanding> ask(
+    Session session,
+    PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.askForReview(
+      on,
+      people: people,
+      teams: teams,
+    );
+  });
+
+  /// Takes back the ask for a review of the pull request at [on] from
+  /// [people] and [teams], named as [ask] takes them (S1006). Returns, tells
+  /// and fails as [act] does. An agent's process is refused.
+  Future<PullRequestStanding> takeBack(
+    Session session,
+    PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.takeAskBack(
+      on,
+      people: people,
+      teams: teams,
+    );
+  });
+
+  /// Whose review of the pull request at [on] you can ask for (S1006): with
+  /// [find] blank, whom GitHub suggests, by who changed or commented on its
+  /// files before; else who its words find among those with access to its
+  /// repository, then its organization's teams, 20 of each at most. Its author
+  /// is never among them. Read from GitHub as you ask. Fails as [act] does.
+  /// An agent's process is refused.
+  Future<List<PullRequestPerson>> people(
+    Session session,
+    PullRequestPlace on,
+    String find,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.pullPeople(on, find);
   });
 
   /// Project [projectId]'s Collaborators list (A385's sheet): the list

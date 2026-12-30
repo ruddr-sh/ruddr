@@ -6,7 +6,8 @@ import 'graphql_answers.dart';
 /// their numbers; what [list] gives at a path under the repository, as
 /// `issues/7/timeline`; a head's check [runs] and commit [statuses]; and the
 /// commits of a [branch], by its full name, the newest first, each with its
-/// parents (S970).
+/// parents (S970). What GitHub lets you do there is [lets], and how each PR's
+/// review [threads] stand, by its number (S1006).
 Map<String, Object?> graphqlRepository({
   required Map<int, Map<String, Object?>> pulls,
   required Map<String, Object?>? Function(int number) issue,
@@ -15,10 +16,20 @@ Map<String, Object?> graphqlRepository({
   required List<Object?> Function(String head) statuses,
   required List<({String sha, List<String> parents})>? Function(String name)
   branch,
+  GitHubLets lets = const GitHubLets(),
+  List<Map<String, Object?>> Function(int number)? threads,
 }) {
   final asked = <int, Map<String, Object?>>{
     for (final MapEntry(key: number, value: pull) in pulls.entries)
-      number: _pull(number, pull, list: list, runs: runs, statuses: statuses),
+      number: graphqlPull(
+        number,
+        pull,
+        list: list,
+        runs: runs,
+        statuses: statuses,
+        lets: lets,
+        threads: () => threads?.call(number) ?? const [],
+      ),
   };
   final open = [
     for (final number in pulls.keys.toList()..sort((a, b) => b - a))
@@ -55,13 +66,38 @@ Map<String, Object?> graphqlRepository({
   };
 }
 
-Map<String, Object?> _pull(
+/// What GitHub lets a login do in a repository (S1006): its [permission] there,
+/// as GraphQL names it, and whether it may change a PR, close one, open one
+/// again, and resolve its threads, each true unless given.
+final class GitHubLets {
+  const GitHubLets({
+    this.permission = 'WRITE',
+    this.update = true,
+    this.close = true,
+    this.reopen = true,
+    this.resolve = true,
+  });
+
+  final String permission;
+  final bool update;
+  final bool close;
+  final bool reopen;
+  final bool resolve;
+}
+
+/// PR [number] as GraphQL holds it, from its shape in REST, [pull], and what
+/// [graphqlRepository] takes: its node's id is `PR_<number>`.
+Map<String, Object?> graphqlPull(
   int number,
   Map<String, Object?> pull, {
   required List<Object?> Function(String path) list,
   required List<Object?> Function(String head) runs,
   required List<Object?> Function(String head) statuses,
+  required GitHubLets lets,
+  required List<Map<String, Object?>> Function() threads,
 }) {
+  final closed = pull['state'] == 'closed';
+  final merged = pull['merged_at'] != null || pull['merged'] == true;
   final head = (pull['head']! as Map)['sha']! as String;
   final base = pull['base']! as Map<String, Object?>;
   final requests = [
@@ -76,13 +112,33 @@ Map<String, Object?> _pull(
         'requestedReviewer': {
           '__typename': 'Team',
           'slug': (team as Map)['slug'],
+          'avatarUrl': team['avatar_url'],
         },
       },
   ];
   return {
     '__typename': 'PullRequest',
+    'id': 'PR_$number',
     'number': number,
-    'state': pull['state'] == 'closed' ? 'CLOSED' : 'OPEN',
+    'state': merged
+        ? 'MERGED'
+        : closed
+        ? 'CLOSED'
+        : 'OPEN',
+    'closedAt': pull['closed_at'],
+    'viewerCanUpdate': lets.update,
+    'viewerCanClose': lets.close && !closed,
+    'viewerCanReopen': lets.reopen && closed && !merged,
+    'repository': {
+      '__typename': 'Repository',
+      'viewerPermission': lets.permission,
+    },
+    'suggestedReviewers': [
+      for (final suggested in pull['suggested'] as List? ?? const [])
+        {'__typename': 'SuggestedReviewer', ...suggested as Map},
+    ],
+    'reviewThreads': (Map<String, Object?> args) =>
+        connectionOf(threads(), args),
     'title': pull['title'],
     'body': pull['body'] ?? '',
     'isDraft': pull['draft'] ?? false,
@@ -225,6 +281,7 @@ Map<String, Object?>? _actor(Object? user, String type) => switch (user) {
             : {
                 '__typename': 'Team',
                 'slug': (event['requested_team']! as Map)['slug'],
+                'avatarUrl': (event['requested_team']! as Map)['avatar_url'],
               },
       },
     ),

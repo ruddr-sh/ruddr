@@ -1,0 +1,21 @@
+### Someone in a pull request's review (S1006; review.md, *Its reviewers stand
+### at the Conversation's head*): a person, a bot or a team whose review is
+### asked for, or who reviewed it, its author aside.
+class: PullRequestReviewer
+fields:
+  ### Their GitHub login, or a team's slug.
+  name: String
+  team: bool
+  ### Their face on GitHub; null for none given.
+  avatarUrl: String?
+  ### Whether their review is asked for now, which they haven't given yet: a
+  ### ring, whatever they [said] before it.
+  asked: bool
+  ### When it was asked, in UTC; null while it isn't, and where GitHub doesn't
+  ### say.
+  askedAt: DateTime?
+  ### What they last said, and when, in UTC; null before their first review.
+  ### An approval, or changes requested, stands over a comment of theirs after
+  ### it, as on GitHub.
+  said: ReviewTalkState?
+  saidAt: DateTime?

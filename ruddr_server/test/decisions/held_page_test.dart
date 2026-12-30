@@ -198,6 +198,35 @@ void main() {
   );
 
   test(
+    'Given a page whose note n1 its agent answered and you resolved, '
+    'when you open n1 again (S1006), '
+    'then an app that holds the card is sent it anew, n1 counted as with its thread whole.',
+    () {
+      final row = design(sentUpTo: 1, watchedUpTo: 1);
+      final before = held(row, [
+        {'kind': 'note', 'id': 'n1', 'text': 'Fewer?'},
+        {'kind': 'reply', 'id': 'n2', 'note': 'n1', 'text': 'Fewer now.'},
+        {'kind': 'resolve', 'note': 'n1', 'upTo': 1},
+      ]);
+      final after = held(row, [
+        ...before.lines,
+        {'kind': 'reopen', 'note': 'n1'},
+      ]);
+
+      final app = after.since(before).card!;
+
+      expect(
+        [
+          pageCounts(before.card, []).threads,
+          pageCounts(app, []).threads,
+          pageCounts(app, []),
+        ],
+        [0, 1, pageCounts(after.whole!, [])],
+      );
+    },
+  );
+
+  test(
     'Given a page whose note n1 its agent resolved, given to it and sent, '
     'when its agent leaves it and your words on it are owed to the next, '
     'then an app that holds the card is sent it anew, n1 counted as waiting to be sent.',
@@ -291,7 +320,7 @@ void main() {
                   id,
           ];
           final note = oneOf(notes);
-          final line = switch (random.nextInt(11)) {
+          final line = switch (random.nextInt(12)) {
             0 || 1 => {'kind': 'note', 'id': 'n${++number}', 'text': 'Note.'},
             2 => {'kind': 'agentNote', 'id': 'n${++number}', 'text': 'Look.'},
             3 when note != null => {
@@ -322,6 +351,7 @@ void main() {
               'deletes': oneOf(waiting),
             },
             9 => null,
+            10 when note != null => {'kind': 'reopen', 'note': note},
             _ => {'kind': 'read', 'note': note, 'upTo': number},
           };
           if (line == null) {

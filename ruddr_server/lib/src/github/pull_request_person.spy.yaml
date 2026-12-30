@@ -1,0 +1,14 @@
+### Someone whose review of a pull request you can ask for (S1006;
+### `pullRequests.people`): whom GitHub suggests, or who your words find.
+class: PullRequestPerson
+fields:
+  ### Their GitHub login, or a team's slug, as `pullRequests.ask` takes it.
+  name: String
+  team: bool
+  ### Their name, or the team's; null for none.
+  called: String?
+  avatarUrl: String?
+  ### Why GitHub suggests them: they changed these files before, or they
+  ### commented on them; neither for one your words found.
+  changedFiles: bool
+  commented: bool
