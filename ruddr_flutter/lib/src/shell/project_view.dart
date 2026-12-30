@@ -47,6 +47,7 @@ import 'composer.dart';
 import 'composer_images.dart';
 import 'copy_button.dart';
 import 'find_field.dart';
+import 'github_tabs.dart';
 import 'input_while_shown.dart';
 import 'interrupted.dart';
 import 'issue_view.dart';
@@ -65,7 +66,7 @@ import 'project_choice_menu.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'project_gone.dart';
-import 'project_issues.dart' show IssueTabSwitch, IssuesFind, ProjectIssuesList;
+import 'project_issues.dart' show IssuesFind, ProjectIssuesList, issueTabs;
 import 'project_prs.dart';
 import 'project_rename.dart';
 import 'project_routines.dart';
@@ -195,12 +196,13 @@ class ProjectPageView extends HookConsumerWidget {
                             named: false,
                           ),
                           beside: switchBeside.value
-                              ? IssueTabSwitch(
+                              ? GitHubTabSwitch(
+                                  tabs: issueTabs,
                                   project: project.id,
                                   unposted: unposted,
                                 )
                               : const SizedBox.shrink(),
-                          widths: IssueTabSwitch.widthsIn(
+                          widths: issueTabs.widthsIn(
                             context,
                             ref,
                             project.id,
@@ -240,12 +242,13 @@ class ProjectPageView extends HookConsumerWidget {
                           detailed: (style) =>
                               ProjectRepository(project: project, style: style),
                           beside: switchBeside.value
-                              ? PullRequestLaneSwitch(
+                              ? GitHubTabSwitch(
+                                  tabs: pullRequestTabs,
                                   project: project.id,
                                   unposted: unposted,
                                 )
                               : const SizedBox.shrink(),
-                          widths: PullRequestLaneSwitch.widthsIn(
+                          widths: pullRequestTabs.widthsIn(
                             context,
                             ref,
                             project.id,

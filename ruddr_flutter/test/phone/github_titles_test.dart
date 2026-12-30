@@ -8,11 +8,15 @@ import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/semantics.dart';
 
 // A pull request's title draws its code as code on the phone too (L587): in
-// the lane's rows, in a row's sheet and on a review's bar.
+// the lane's rows, in a row's sheet and on a review's bar. What reads it aloud
+// has its words alone.
 
 void main() {
+  readsSemantics();
+
   group(
     "Given harbor's open PRs on the phone, #5602 titled \"Accept `BerthUri` in readers\",",
     () {
@@ -33,6 +37,23 @@ void main() {
           ('BerthUri', code: true),
           (' in readers', code: false),
         ]);
+      });
+
+      testWidgets('when the lane is read aloud, '
+          "then #5602's row is named as a pull request's, with no backticks.", (
+        tester,
+      ) async {
+        await startOnHarborPhone(tester, backend);
+
+        expect(
+          find.descendant(
+            of: prRow(5602),
+            matching: find.bySemanticsLabel(
+              RegExp('^Pull request #5602, Accept BerthUri in readers'),
+            ),
+          ),
+          findsOneWidget,
+        );
       });
 
       testWidgets("when #5602's row is pressed long, "

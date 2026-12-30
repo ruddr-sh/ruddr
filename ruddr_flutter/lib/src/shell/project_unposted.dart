@@ -14,12 +14,10 @@ import '../theme/palette.dart';
 import '../widgets/buttons.dart';
 import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
-import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/none_found.dart';
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
-import '../widgets/wheel_glide.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu;
 import 'chat_avatar.dart' show ChatAvatar;
@@ -30,13 +28,11 @@ import 'issue_glance.dart' show PostReplySheet, issueGlanceProvider;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'issues_state.dart' show projectIssuesProvider;
 import 'list_groups.dart';
-import 'list_spots.dart';
 import 'menu_toast.dart';
-import 'message_text.dart' show gitHubTitleSpans, messageLineSpans;
+import 'message_text.dart' show messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
 import 'phone_line.dart' show PanelHereOf;
-import 'project_prs.dart'
-    show ColumnName, PullRequestTile, pullRequestsToldProvider;
+import 'project_prs.dart' show pullRequestsToldProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart' show PostReviewSheet;
 import 'time.dart';
@@ -49,23 +45,20 @@ import 'unposted_state.dart';
 // Delete on its hover.
 
 /// The columns of a row of what you haven't posted (page 122's `.np`): its
-/// author's face, [face] wide, its pull request or its issue, the rest,
-/// what waits, [waits] wide, and when it was written, [written] wide,
-/// [gap] apart, [side] in from the row's sides. Short of room, what waits
-/// narrows until its pull request or its issue is as wide; narrower than
-/// [least], as the list gives way to a review taking the window, the row is
-/// cut at its end rather than pressed.
+/// author's face, its pull request or its issue, the rest, what waits,
+/// [waits] wide, and when it was written, [written] wide, [gap] apart. Short
+/// of room, what waits narrows until its pull request or its issue is as
+/// wide; narrower than [least], as the list gives way to a review taking the
+/// window, the row is cut at its end rather than pressed.
 abstract final class UnpostedColumns {
-  static const face = 24.0;
   static const waits = 268.0;
   static const written = 62.0;
-  static const gap = 12.0;
-  static const side = 8.0;
+  static const gap = GitHubRows.gap;
 
   /// How tall a row stands.
   static const height = 50.0;
 
-  static const _fixed = face + written + 3 * gap;
+  static const _fixed = GitHubRows.face + written + 3 * gap;
   static const least = _fixed + waits;
 
   /// [face], [on], [waits] and [written] in their columns.
@@ -81,7 +74,7 @@ abstract final class UnpostedColumns {
       final row = Row(
         spacing: gap,
         children: [
-          SizedBox(width: UnpostedColumns.face, child: face),
+          SizedBox(width: GitHubRows.face, child: face),
           Expanded(child: on),
           SizedBox(
             width: half < UnpostedColumns.waits ? half : UnpostedColumns.waits,
@@ -120,7 +113,6 @@ class UnpostedList extends HookConsumerWidget {
     super.key,
     required this.project,
     required this.kind,
-    required this.sides,
     required this.onPost,
     this.find = '',
   });
@@ -128,8 +120,6 @@ class UnpostedList extends HookConsumerWidget {
   final Project project;
   final UnpostedKind kind;
 
-  /// The room at the list's sides, its view's lists' own.
-  final double sides;
   final void Function(WidgetRef ref, Unposted row) onPost;
 
   /// What its view's Find holds.
@@ -161,54 +151,45 @@ class UnpostedList extends HookConsumerWidget {
       (now) => ageLabelsChange([for (final row in rows) ?row.writtenAt], now),
     );
     final finding = find.trim().isNotEmpty;
-    final spots = ref.read(listSpotsProvider);
     // The PR whose review stands beside the list, its row marked (A659).
     final shown = ref.pullBeside();
-    return Semantics(
-      container: true,
+    return GitHubList(
+      project: project,
+      tab: kind,
+      narrowed: finding,
       label: label,
-      child: GlideScrollView.slivers(
-        // It stands where you left it, what Find finds from its top (A344,
-        // L713).
-        spot: finding ? null : spots.projectScrollOf(project.id, kind),
-        // Under the phone's tabs, which keep their own room.
-        padding: EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24),
-        slivers: [
-          // No column is named on the phone, whose rows stand in lines.
-          if (!phone) SliverToBoxAdapter(child: _ColumnsHead(kind: kind)),
-          GlideList(
-            rows: finding ? null : spots.projectRowsOf(project.id, kind),
-            children: [
-              if (since != null)
-                GitHubOutOfReach(
-                  key: const ValueKey(#outOfReach),
-                  since: since,
-                ),
-              if (rows.isEmpty && waiting.isNotEmpty)
-                const NoneFound(
-                  nothingFoundLabel,
-                  key: ValueKey(#nothingFound),
-                ),
-              for (final row in rows)
-                UnpostedTile(
-                  key: ValueKey(row.key),
-                  row: row,
-                  selected: phone
-                      ? null
-                      : row.kind == UnpostedKind.review && row.number == shown,
-                  now: now,
-                  onOpen: (at, {required atGlance}) =>
-                      _open(ref, row, at, atGlance: atGlance),
-                  onPost: row.posts ? (ref) => onPost(ref, row) : null,
-                  // A review begun on GitHub alone is dropped there.
-                  onDelete: row.kept > 0
-                      ? (ref) => unawaited(_delete(ref, row))
-                      : null,
-                ),
-            ],
+      names: phone
+          ? null
+          : UnpostedColumns.row(
+              face: const SizedBox.shrink(),
+              on: ColumnName(switch (kind) {
+                UnpostedKind.review => 'Pull request',
+                UnpostedKind.reply => 'Issue',
+              }),
+              waits: const ColumnName('What waits'),
+              written: const ColumnName('Written'),
+            ),
+      since: since,
+      rows: [
+        if (rows.isEmpty && waiting.isNotEmpty)
+          const NoneFound(nothingFoundLabel, key: ValueKey(#nothingFound)),
+        for (final row in rows)
+          UnpostedTile(
+            key: ValueKey(row.key),
+            row: row,
+            selected: phone
+                ? null
+                : row.kind == UnpostedKind.review && row.number == shown,
+            now: now,
+            onOpen: (at, {required atGlance}) =>
+                _open(ref, row, at, atGlance: atGlance),
+            onPost: row.posts ? (ref) => onPost(ref, row) : null,
+            // A review begun on GitHub alone is dropped there.
+            onDelete: row.kept > 0
+                ? (ref) => unawaited(_delete(ref, row))
+                : null,
           ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -256,33 +237,6 @@ void _refused(MenuToast toast, Object error, StackTrace stack, String doing) {
   reportError(error, stack, doing);
 }
 
-/// The names of the columns over the rows (page 122's `.col-h`), as a PRs'
-/// lane names its own ([ColumnName]), the last at its column's end.
-class _ColumnsHead extends StatelessWidget {
-  const _ColumnsHead({required this.kind});
-
-  final UnpostedKind kind;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      UnpostedColumns.side,
-      10,
-      UnpostedColumns.side,
-      6,
-    ),
-    child: UnpostedColumns.row(
-      face: const SizedBox.shrink(),
-      on: ColumnName(switch (kind) {
-        UnpostedKind.review => 'Pull request',
-        UnpostedKind.reply => 'Issue',
-      }),
-      waits: const ColumnName('What waits'),
-      written: const ColumnName('Written'),
-    ),
-  );
-}
-
 /// What you haven't posted on a pull request, or an issue (page 122's
 /// `.ir`): its author's face; its title over its number and its author;
 /// what waits ([unpostedLabel]), with its agent's face and name where one
@@ -321,19 +275,11 @@ class UnpostedTile extends HookConsumerWidget {
   /// What takes it away.
   static const deleteLabel = 'Delete';
 
-  /// A row's label, as its semantics say it: what it's on, and its title.
-  static String labelOf(Unposted row) => switch (row.kind) {
-    UnpostedKind.review => 'Pull request #${row.number}, ${row.titleLabel}',
-    UnpostedKind.reply => 'Issue #${row.number}, ${row.titleLabel}',
-  };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final hovered = useState(false);
     final tapped = useRef(Offset.zero);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final title = GitHubRowTitle(row.titleLabel);
     final byline = GitHubRowByline(number: row.number, by: row.authorLabel);
     final time = switch (row.writtenAt) {
       final at? => GitHubRowTime(ageLabel(at, now)),
@@ -343,21 +289,28 @@ class UnpostedTile extends HookConsumerWidget {
       tapped.value,
       atGlance: !phone && HardwareKeyboard.instance.isShiftPressed,
     );
+    final label = gitHubRowLabel(
+      switch (row.kind) {
+        UnpostedKind.review => 'Pull request',
+        UnpostedKind.reply => 'Issue',
+      },
+      row.number,
+      row.title,
+    );
     if (phone) {
-      final under = _Under.of(row);
       return Semantics(
-        label: labelOf(row),
-        child: RightClickMenu(
-          menu: (context, ref, asked) => AskRowMenu(
-            openOn: asked,
-            title: ['#${row.number}', ?row.authorLabel].join(' · '),
-            under: TextSpan(
-              children: gitHubTitleSpans(
-                row.titleLabel,
-                palette: palette,
-                fontSize: SheetTitle.underSize,
-              ),
-            ),
+        label: label,
+        child: GitHubPhoneRow(
+          number: row.number,
+          title: row.titleLabel,
+          by: row.authorLabel,
+          login: row.author,
+          avatarUrl: row.avatarUrl,
+          time: time,
+          menu: (ref, asked) => AskRowMenu(
+            openOn: asked.openOn,
+            title: asked.title,
+            under: asked.under,
             items: [
               if (onPost case final onPost?)
                 (
@@ -377,54 +330,21 @@ class UnpostedTile extends HookConsumerWidget {
                 ),
             ],
           ),
-          child: ListRowGround(
-            padding: const EdgeInsets.symmetric(
-              horizontal: UnpostedColumns.side,
-              vertical: 9,
-            ),
-            onTap: opened,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: UnpostedColumns.gap,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: GitHubFace(
-                    login: row.author,
-                    url: row.avatarUrl,
-                    size: PullRequestTile.phoneFace,
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 5,
-                    children: [
-                      Row(
-                        spacing: 10,
-                        children: [
-                          Expanded(child: title),
-                          time,
-                        ],
-                      ),
-                      byline,
-                      _Waits(row: row),
-                      ?under,
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          onOpen: opened,
+          lines: [
+            byline,
+            _Waits(row: row),
+            ?_Under.of(row),
+          ],
         ),
       );
     }
     return Semantics(
-      label: labelOf(row),
+      label: label,
       child: Listener(
         onPointerDown: (event) => tapped.value = event.position,
         child: ListRowGround(
-          padding: const EdgeInsets.symmetric(horizontal: UnpostedColumns.side),
+          padding: const EdgeInsets.symmetric(horizontal: GitHubRows.side),
           minHeight: UnpostedColumns.height,
           selected: selected,
           onHover: (over) => hovered.value = over,
@@ -434,7 +354,7 @@ class UnpostedTile extends HookConsumerWidget {
               child: GitHubFace(
                 login: row.author,
                 url: row.avatarUrl,
-                size: UnpostedColumns.face,
+                size: GitHubRows.face,
               ),
             ),
             // Its actions over its title's end, clear of what waits and of
@@ -461,7 +381,7 @@ class UnpostedTile extends HookConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 3.5,
-                children: [title, byline],
+                children: [GitHubRowTitle(row.titleLabel), byline],
               ),
             ),
             waits: Column(
