@@ -258,7 +258,7 @@
 <!-- at fea3f350 -->
 
 - feat: Moves a chat to another agent: pick Codex on a chat Claude had, and your next message goes to it, told where to read what was said. <!-- 20261224032627-S656.md -->
-- fix: Signed in with no plan, the R says whose account it is <!-- 20261224105356-S678.md -->
+- fix: Signed in with no plan, the R says whose account it is <!-- on desktop --> <!-- 20261224105356-S678.md -->
 
 ## 1.1.0-25
 <!-- at e942f51c -->
@@ -331,9 +331,9 @@
 - fix: Prevents a new message from joining one still in Claude's box after a Send again was refused. <!-- 20261223190115-S660.md -->
 - perf: Makes going to Projects smooth from the first time, on a project with hundreds of pages. <!-- 20261223214610-A440.md -->
 - feat: Installs WSL for you on a PC that has none, behind one permission of Windows'. <!-- on windows --> <!-- 20261223224024-A465.md -->
-- feat: Your ended plan says the day it ended. <!-- 20261224011655-A457.md -->
-- fix: R's menu shows the plan you bought, which it had stopped reading. <!-- 20261224011655-A457.md -->
-- fix: A declined card's toast says the charge will be tried again, and names no seller. <!-- 20261224011655-A457.md -->
+- feat: Your ended plan says the day it ended. <!-- on desktop --> <!-- 20261224011655-A457.md -->
+- fix: R's menu shows the plan you bought, which it had stopped reading. <!-- on desktop --> <!-- 20261224011655-A457.md -->
+- fix: A declined card's toast says the charge will be tried again, and names no seller. <!-- on desktop --> <!-- 20261224011655-A457.md -->
 
 ## 1.1.0-19
 <!-- at 1fbd6439 -->
@@ -387,8 +387,8 @@
 ## 1.1.0-13
 <!-- at 31bbea6a -->
 
-- feat: Anywhere is offered behind the R, with its price and 7 days free. <!-- 20261223103205-A438.md -->
-- fix: A declined card's toast says Creem tries it again, as Creem sells Ruddr now. <!-- 20261223103205-A438.md -->
+- feat: Anywhere is offered behind the R, with its price and 7 days free. <!-- on desktop --> <!-- 20261223103205-A438.md -->
+- fix: A declined card's toast says Creem tries it again, as Creem sells Ruddr now. <!-- on desktop --> <!-- 20261223103205-A438.md -->
 - fix: A role that turns off a Codex feature that's gone still starts its agent. <!-- 20261223180256-S631.md -->
 - fix: A project's empty Decisions, Pages, Notes and Terminals say so in the middle, where a line stood at the top. <!-- 20261224014652-A474.md -->
 
