@@ -43,7 +43,7 @@ void main() {
             before.terminals.refuseRun = 'spawn_failed';
             armed = true;
             final first = before.agents.sendToChat(paused.chatId, 'First');
-            await writing.future;
+            await untilDone(writing.future, 'the first message\'s write begun');
             await before.agents.sendToChat(paused.chatId, 'Second');
             release.complete();
             await first;

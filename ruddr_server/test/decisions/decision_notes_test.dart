@@ -857,9 +857,12 @@ void main() {
             late DecisionViewEvent snapshot;
 
             setUpAll(() async {
-              snapshot = await endpoints.decisions
-                  .get(asOwner(sessionBuilder), decisionId, null)
-                  .first;
+              snapshot = await untilDone(
+                endpoints.decisions
+                    .get(asOwner(sessionBuilder), decisionId, null)
+                    .first,
+                'the read of shell/p1',
+              );
             });
 
             test('then its snapshot is of v2.', () {

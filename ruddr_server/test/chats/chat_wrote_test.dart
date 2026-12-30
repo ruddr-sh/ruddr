@@ -377,9 +377,10 @@ void main() {
                 hcTerminals: terminals,
               );
               addTearDown(after.close);
-              restarted = (await after.list.watchList().first).rows!
-                  .singleWhere((row) => row.chatId == agent.chatId)
-                  .wroteAt;
+              restarted = (await untilDone(
+                after.list.watchList().first,
+                'the list after the restart',
+              )).rows!.singleWhere((row) => row.chatId == agent.chatId).wroteAt;
             });
 
             test(

@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/services.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/folders.dart';
@@ -326,7 +327,7 @@ void main() {
           RuddrServices.projects = projects;
           addTearDown(() => RuddrServices.projects = null);
           starting = projects.start();
-          await reading.future;
+          await untilDone(reading.future, 'the server\'s read of its projects');
         });
 
         group('when the app lists its notes before that read ends,', () {

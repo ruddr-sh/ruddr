@@ -61,7 +61,7 @@ void main() {
             'plan',
             markdown: 'Implemented',
           );
-          await writing.future;
+          await untilDone(writing.future, 'v2\'s write begun');
         });
 
         group(
@@ -226,7 +226,10 @@ void main() {
             title: 'Parser work',
             markdown: 'Planned',
           );
-          final shown = await world.state.watch(caller.chatId).first;
+          final shown = await untilDone(
+            world.state.watch(caller.chatId).first,
+            'the device\'s read of its state',
+          );
           shownAt = shown.blocks!.single.changedAt;
           world.clock = DateTime(2026, 11, 9, 12, 1);
           await world.state.set(
@@ -244,9 +247,15 @@ void main() {
 
             setUpAll(() async {
               await world.state.seen(caller.chatId, shownAt);
-              before = await world.state.watch(caller.chatId).first;
+              before = await untilDone(
+                world.state.watch(caller.chatId).first,
+                'its state read before the restart',
+              );
               await world.restart(at: DateTime(2026, 11, 9, 12, 2));
-              after = await world.state.watch(caller.chatId).first;
+              after = await untilDone(
+                world.state.watch(caller.chatId).first,
+                'its state read after the restart',
+              );
             });
 
             test('then v2 stays changed when the delayed call lands.', () {

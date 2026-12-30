@@ -55,7 +55,7 @@ void main() {
               await earlierWork.future;
             }),
           );
-          await running.future;
+          await untilDone(running.future, 'the earlier work to start');
         });
 
         group(
@@ -89,7 +89,10 @@ void main() {
                 () => OwnerVoice.afterReply(drained.complete),
               );
               earlierWork.complete();
-              await drained.future;
+              await untilDone(
+                drained.future,
+                'the work behind the earlier one',
+              );
               await pumpEventQueue();
               kept = world.decisions.decisionIn(
                 world.projectOf(coordinator),
@@ -173,7 +176,7 @@ void main() {
             stored.complete();
             await reply.future;
           });
-          await stored.future;
+          await untilDone(stored.future, 'your note stored');
         });
 
         group(

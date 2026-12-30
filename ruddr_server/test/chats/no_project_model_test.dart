@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
@@ -73,9 +74,14 @@ void main() {
 
             setUpAll(() async {
               model = await world.watch().modelOf(porto.chatId);
-              decisions =
-                  (await world.world.decisions.watch().first).decisions!;
-              pages = (await world.world.decisions.pages.watch().first).pages!;
+              decisions = (await untilDone(
+                world.world.decisions.watch().first,
+                'the decisions read',
+              )).decisions!;
+              pages = (await untilDone(
+                world.world.decisions.pages.watch().first,
+                'the pages read',
+              )).pages!;
               projectsAfter = await projectIds(world);
             });
 

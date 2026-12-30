@@ -289,6 +289,36 @@ void main() {
   );
 
   group(
+    'Given a server\'s build holding the build lock, and no build of the spawner yet,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.file('bin/starts.dart').writeAsString('void main() {}\n');
+        await project.gateCompiler(target: 'bin/main.dart');
+        final server = project.build(target: 'bin/main.dart');
+        addTearDown(() async {
+          await project.releaseCompiler();
+          await server;
+        });
+        await project.atCompiler();
+      });
+
+      test(
+        'when a test\'s first git run requests the spawner, '
+        'then it gets it while that build still runs.',
+        () async {
+          final path = await untilDone(
+            project.build(target: 'bin/starts.dart'),
+            'the spawner while a server builds',
+          );
+
+          expect(await project.run(path), 'first|sdk-one');
+        },
+      );
+    },
+  );
+
+  group(
     'Given a server and a fixture of it that servers.dart holds in one program,',
     () {
       setUp(() async {

@@ -1429,7 +1429,7 @@ void main() {
                   model: 'Opus',
                   effort: 'high',
                 );
-                await modelTyped.future;
+                await untilDone(modelTyped.future, 'the first /model typed');
                 await world.picks!.pick(
                   agent.chatId,
                   model: 'Haiku',
@@ -1544,7 +1544,7 @@ void main() {
                   model: 'Opus',
                   effort: 'high',
                 );
-                await modelTyped.future;
+                await untilDone(modelTyped.future, 'the first /model typed');
                 await world.picks!.pick(
                   agent.chatId,
                   model: 'Opus',
@@ -1555,7 +1555,10 @@ void main() {
                   'Review the patch',
                 );
                 answer.complete();
-                taskOn = await taskTyped.future;
+                taskOn = await untilDone(
+                  taskTyped.future,
+                  '"Review the patch" typed',
+                );
               });
 
               test(

@@ -708,7 +708,7 @@ void main() {
               waits: true,
               markdown: window,
             );
-            await reached.future;
+            await untilDone(reached.future, 'its row\'s write begun');
           });
 
           group('when the app starts watching and the row is written,', () {

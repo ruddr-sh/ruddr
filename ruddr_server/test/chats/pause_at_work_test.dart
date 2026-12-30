@@ -213,7 +213,7 @@ void main() {
                   task: 'Write the parser docs',
                 )
                 .then<Object?>((value) => value, onError: (Object e) => e);
-            await launching.future;
+            await untilDone(launching.future, 'hc asked to run "second"');
           });
 
           tearDown(() async {

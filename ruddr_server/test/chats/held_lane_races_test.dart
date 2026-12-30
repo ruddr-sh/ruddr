@@ -40,7 +40,7 @@ void main() {
         (paused, _) = await world.pausedChat('review-held-order');
         armed = true;
         first = world.agents.sendToChat(paused.chatId, 'First');
-        await writing.future;
+        await untilDone(writing.future, 'the first message\'s write begun');
       });
 
       group(

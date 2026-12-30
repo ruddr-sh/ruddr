@@ -8,6 +8,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
+
 void main() {
   group(
     'Given a chat watch and page waiting for the initial database read,',
@@ -83,8 +85,8 @@ void main() {
 
         setUpAll(() async {
           releaseRead.complete();
-          await startFailed.future;
-          await pageFailed.future;
+          await untilDone(startFailed.future, 'the start to fail');
+          await untilDone(pageFailed.future, 'the page to fail');
           await pumpEventQueue();
           delivered = List.of(streamErrors);
           escaped = List.of(escapedErrors);

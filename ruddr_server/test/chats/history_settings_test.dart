@@ -271,7 +271,7 @@ void main() {
         };
         await settings.writeAsString('{"cleanupPeriodDays": 60}');
         changes.add(FileSystemModifyEvent(settings.path, false, true));
-        await captured.future;
+        await untilDone(captured.future, 'the 60-day read');
       });
 
       test(

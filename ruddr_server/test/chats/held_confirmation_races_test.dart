@@ -423,10 +423,16 @@ void main() {
                 at.add(const Duration(milliseconds: 1)),
               ),
             ]);
-            await firstWriting.future;
+            await untilDone(
+              firstWriting.future,
+              'the first confirmation\'s write begun',
+            );
             await pumpEventQueue();
             release.complete();
-            await secondFailed.future;
+            await untilDone(
+              secondFailed.future,
+              'the second confirmation\'s write to fail',
+            );
             await before.agents.until(
               paused.chatId,
               (record) => record.liveAsks.every((ask) => ask.takenAt != null),

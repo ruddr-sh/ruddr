@@ -163,7 +163,10 @@ void main() {
           await shell.exitCode;
         });
         sleeper = int.parse(
-          (await shell.stdout.transform(utf8.decoder).first).trim(),
+          (await untilDone(
+            shell.stdout.transform(utf8.decoder).first,
+            'the sleep\'s pid',
+          )).trim(),
         );
       });
 

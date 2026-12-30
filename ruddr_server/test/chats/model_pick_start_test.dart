@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/pause_world.dart';
@@ -62,7 +63,10 @@ void main() {
           );
           addTearDown(after.close);
           starting = after.start();
-          await reading.future;
+          await untilDone(
+            reading.future,
+            'the restarted server\'s read of its rows',
+          );
         });
 
         group('when the app picks Opus high and the row read finishes,', () {

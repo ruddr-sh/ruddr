@@ -3198,7 +3198,7 @@ projects:
             await world.units.land(first.token, [
               'S80',
             ], message: 'feat: Add S80');
-            await held.future;
+            await untilDone(held.future, 'S80\'s landed row written');
           });
 
           group(
@@ -3274,7 +3274,7 @@ projects:
               held.complete();
               await release.future;
             });
-            await held.future;
+            await untilDone(held.future, 'the read of the lands');
           });
 
           group(

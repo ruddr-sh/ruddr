@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
@@ -71,7 +72,10 @@ void main() {
               topic: 'threads',
             );
             row = (await world.pageRowsOf(coordinator)).single;
-            listed = (await world.pages.watch().first).pages!.single;
+            listed = (await untilDone(
+              world.pages.watch().first,
+              'the pages read',
+            )).pages!.single;
             version = (await world.pageViewing(row.id!)).first.version!;
             drawn = textOf(await world.pages.file(row.id!, 1, version.file));
           });

@@ -78,7 +78,7 @@ void main() {
               await transcripts.close();
               await agents.close();
             });
-            await reading.future;
+            await untilDone(reading.future, 'the start\'s read of its chats');
             chatWatch = streams.watch(chat.id!).listen((_) {});
             listWatch = list.watchList().listen((_) {});
             // Let both listeners reach their startup wait before cancelling.

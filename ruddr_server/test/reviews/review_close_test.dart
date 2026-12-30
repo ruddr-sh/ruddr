@@ -1496,7 +1496,10 @@ void main() {
             await endpoints.reviews.reopen(asOwner(sessionBuilder), pageId);
             row = await _openRowIn(work, 'chat:${first.chatId}');
             thread = world.pageThreadOf(first, 'review-picker');
-            snapshot = await world.reviews.get(pageId).first;
+            snapshot = await untilDone(
+              world.reviews.get(pageId).first,
+              'the read of the review',
+            );
           });
 
           test('then its row stands in Work, with no close.', () {
@@ -1689,7 +1692,10 @@ void main() {
                 ),
                 zoneValues: {agentsCall: true},
               );
-              await held.future;
+              await untilDone(
+                held.future,
+                'the agent\'s open held in its write',
+              );
               final yours = endpoints.reviews.reopen(
                 asOwner(sessionBuilder),
                 pageId,

@@ -46,7 +46,7 @@ void main() {
             // Unavailable: the call had no answer.
           }
         });
-        await taken.future;
+        await untilDone(taken.future, 'hc to take the reply');
         await until(() => callTimeout.pending);
         callTimeout.fire();
         await answering;

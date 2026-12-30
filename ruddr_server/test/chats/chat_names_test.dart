@@ -394,7 +394,7 @@ void main() {
           await until(() => world.agents.agents.containsKey(agent.id));
           world.holdWhen = () => true;
           first = world.agents.rename(chatId, 'First');
-          await world.entered.future;
+          await untilDone(world.entered.future, 'the write of "First" begun');
           addTearDown(() => _releaseHeld(world));
         });
 
@@ -472,7 +472,7 @@ void main() {
               session: session,
             ),
           );
-          await world.entered.future;
+          await untilDone(world.entered.future, 'its revival\'s write begun');
           addTearDown(() => _releaseHeld(world));
         });
 
@@ -558,7 +558,10 @@ void main() {
                   (_) => null,
                   onError: (Object error) => error,
                 );
-            await world.entered.future;
+            await untilDone(
+              world.entered.future,
+              'the write of "Rejected" begun',
+            );
             final accepted = world.agents.rename(chatId, 'Accepted');
             _releaseHeld(world);
             failure = await rejected;

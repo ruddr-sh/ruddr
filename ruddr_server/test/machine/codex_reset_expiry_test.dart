@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/codex/codex_usage.dart';
 import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import 'support/given_accounts.dart';
 import 'support/machine_world.dart';
 import 'support/processes.dart';
@@ -146,7 +147,7 @@ void main() {
           await world.machine.readProviders();
           providers = [
             for (final provider in onTheWire(
-              await world.machine.watch().first,
+              await untilDone(world.machine.watch().first, 'the machine read'),
             ).providers!)
               (
                 provider.vendor,

@@ -171,7 +171,7 @@ void main() {
             coordinator.chatId,
             'Ask @reviewer for a second pass',
           );
-          await writing.future;
+          await untilDone(writing.future, 'the reviewer\'s row\'s write begun');
           await until(() => world.agents.agents.containsKey(resumed));
         });
 

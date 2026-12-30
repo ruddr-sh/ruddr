@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
@@ -45,7 +46,10 @@ void main() {
               await landIn(repository, 'preview');
               await world.restart();
 
-              snapshot = await world.decisions.watch().first;
+              snapshot = await untilDone(
+                world.decisions.watch().first,
+                'the decisions read',
+              );
               shown = await world.decisions.show(caller.token, 'editor/p1');
             });
 

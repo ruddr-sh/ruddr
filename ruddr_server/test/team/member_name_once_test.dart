@@ -660,7 +660,10 @@ void main() {
                     coordinatorChatId: coordinator.chatId,
                   ),
                 )).chatId;
-                final params = await asked.future;
+                final params = await untilDone(
+                  asked.future,
+                  'hc asked to run it',
+                );
                 await until(
                   () => world.agents.rowOf(brought)?.launchUnanswered ?? false,
                   what: 'its launch unanswered',

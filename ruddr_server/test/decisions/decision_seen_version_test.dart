@@ -265,7 +265,10 @@ void main() {
             late DecisionViewEvent snapshot;
 
             setUpAll(() async {
-              snapshot = await world.decisions.get(decisionId).first;
+              snapshot = await untilDone(
+                world.decisions.get(decisionId).first,
+                'the read of shell/p1',
+              );
             });
 
             test('then the snapshot gives v1 as the version you saw.', () {
@@ -318,7 +321,10 @@ void main() {
                 sessionBuilder.build(),
                 where: (t) => t.id.equals(decisionId),
               );
-              snapshot = await world.decisions.get(decisionId).first;
+              snapshot = await untilDone(
+                world.decisions.get(decisionId).first,
+                'the read of shell/p1',
+              );
             });
 
             test('then its row still keeps v1 as the version you saw.', () {

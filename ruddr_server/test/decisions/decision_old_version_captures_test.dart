@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
@@ -51,8 +52,10 @@ void main() {
                 await pngNamed('b.preview.1280.light.png', body: 'first B'),
               ]);
 
-              first = (await world.decisions.get(decisionId, version: 1).first)
-                  .version!;
+              first = (await untilDone(
+                world.decisions.get(decisionId, version: 1).first,
+                'the read of editor/p1 at v1',
+              )).version!;
               capture = (await world.decisions.capture(
                 decisionId,
                 'a.preview.1280.light.png',

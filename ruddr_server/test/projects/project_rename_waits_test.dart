@@ -415,7 +415,10 @@ void main() {
 
               setUpAll(() async {
                 final first = world.renames.rename(world.projectId, 'ruddlet');
-                await asked.future;
+                await untilDone(
+                  asked.future,
+                  'hc asked to run its agent in ruddlet',
+                );
                 final second = world.renames.rename(garden, 'meadow');
                 await until(
                   () => world.events.any(
@@ -530,7 +533,10 @@ void main() {
               setUpAll(() async {
                 meadow = '${world.parent}/meadow';
                 final first = world.renames.rename(world.projectId, 'ruddlet');
-                await asked.future;
+                await untilDone(
+                  asked.future,
+                  'hc asked to run its agent in ruddlet',
+                );
                 final second = world.renames.rename(garden, 'meadow');
                 await until(
                   () => world.events.any(
@@ -618,7 +624,7 @@ void main() {
               role: 'implementer',
               task: 'Fix the parser',
             );
-            await asked.future;
+            await untilDone(asked.future, 'hc asked to run the member');
           });
 
           group(

@@ -249,7 +249,10 @@ void main() {
                   DateTime(2026, 11, 12, 15, 2),
                 );
                 opens = await world.opens();
-                mark = (await world.state.watch(sync.chatId).first).seenAt;
+                mark = (await untilDone(
+                  world.state.watch(sync.chatId).first,
+                  'the read of its state',
+                )).seenAt;
               });
 
               test(
@@ -306,7 +309,10 @@ void main() {
                   DateTime(2026, 11, 12, 13, 30),
                 );
                 opens = await world.opens();
-                mark = (await world.state.watch(sync.chatId).first).seenAt;
+                mark = (await untilDone(
+                  world.state.watch(sync.chatId).first,
+                  'the read of its state',
+                )).seenAt;
               });
 
               test('then no open is logged.', () {

@@ -7,7 +7,7 @@ import '../chats/support/chat_world.dart';
 import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../chats/support/sends.dart' show fateOnce, writeLines;
 import '../hc/support/fake_core.dart';
-import '../hc/support/waits.dart' show until;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/agent_chat.dart';
 import 'support/pull_world.dart' show claudeScreen;
@@ -461,7 +461,10 @@ void main() {
                   'Fix the parser.',
                   sendId: 'app-15',
                 );
-                await pasted.future;
+                await untilDone(
+                  pasted.future,
+                  '"Fix the parser." typed in its box',
+                );
                 final second = world.chats.agents.sendToChat(
                   world.agent.chatId,
                   'Check the tests.',

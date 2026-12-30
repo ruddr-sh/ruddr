@@ -65,7 +65,7 @@ void main() {
                 final allowing = replyTimeout.run(
                   () => outcome(world.approvals.answer(request, allow: true)),
                 );
-                await written.future;
+                await untilDone(written.future, 'hc to write the reply');
                 await until(() => replyTimeout.pending);
                 replyTimeout.fire();
                 first = await allowing;
@@ -149,7 +149,10 @@ void main() {
                   'dialog:${agent.id}:5',
                   allow: true,
                 );
-                await written.future;
+                await untilDone(
+                  written.future,
+                  'hc asked to write the answer\'s label',
+                );
                 world.terminals.label(agent.id, {'ruddr.chat': '-123'});
                 await until(() => world.agents.agentOf(agent.chatId) == null);
                 release.complete();

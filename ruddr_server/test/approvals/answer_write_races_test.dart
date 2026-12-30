@@ -136,7 +136,7 @@ void main() {
               'dialog:${agent.id}:5',
               allow: true,
             );
-            await written.future;
+            await untilDone(written.future, 'hc asked to write Allow\'s label');
             world.terminals.status(agent.id, 'working', turn: 6);
             world.block(agent.id, turn: 7, what: 'a different command');
             await hcHolds(

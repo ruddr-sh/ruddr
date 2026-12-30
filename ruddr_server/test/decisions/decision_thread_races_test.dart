@@ -59,7 +59,7 @@ void main() {
             if (!release.isCompleted) release.complete();
             await patching;
           });
-          await writing.future;
+          await untilDone(writing.future, 'the patch\'s write begun');
         });
 
         group(
@@ -202,7 +202,10 @@ void main() {
 
             setUpAll(() async {
               await world.restart();
-              snapshot = await world.decisions.get(decisionId).first;
+              snapshot = await untilDone(
+                world.decisions.get(decisionId).first,
+                'a read of its decision',
+              );
               row = (await world.rowsOf(caller)).single;
               added = await world.decisions.note(
                 decisionId,

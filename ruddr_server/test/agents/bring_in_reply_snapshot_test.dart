@@ -115,7 +115,7 @@ void main() {
               ),
             );
             // This write is reached only after terminal.run's answer arrived.
-            await entered.future;
+            await untilDone(entered.future, 'its revival\'s write begun');
             inMirrorBeforeSnapshot = agents.gateway.terminals.containsKey(
               address,
             );

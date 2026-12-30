@@ -73,7 +73,10 @@ void main() {
             await world.statusOf(coordinator.agent, 'idle');
             await world.made();
             // Let readiness and its delivery queue finish before counting.
-            await world.decisions.decisions.get(decisionId).first;
+            await untilDone(
+              world.decisions.decisions.get(decisionId).first,
+              'a read of its decision',
+            );
             await world.chats.agents.gateway.call('terminal.get', {
               'terminal': coordinator.agent.id,
             });

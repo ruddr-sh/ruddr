@@ -34,7 +34,8 @@
 # none comes. RUDDR_BUILDS_LOG, a file, takes a line for each build that
 # wasn't here, once it is: where it came from, and how long after it was
 # asked for. With RUDDR_BUILDS_APART, two targets' builds go side by side, on
-# a machine with nothing else to do; those of one target never do.
+# a machine with nothing else to do; those of one target never do. The
+# server's spawner, bin/starts.dart, never waits for another target's.
 set -eu
 
 tools=$(cd "$(dirname "$0")" && pwd)
@@ -214,7 +215,12 @@ if handed; then
   why=", as ${why:-what was handed over held no program}"
 fi
 
-exec 9>"$cache/lock${RUDDR_BUILDS_APART:+-$name}"
+# The spawner's builds wait for each other alone: a test's first git run asks
+# for it inside that test's limit, and it compiles in seconds, where a whole
+# server ahead of it takes minutes.
+apart=${RUDDR_BUILDS_APART:-}
+if [ "$target" = bin/starts.dart ]; then apart=1; fi
+exec 9>"$cache/lock${apart:+-$name}"
 flock 9
 
 # Read again once the lock is held: a request queued behind a build gets

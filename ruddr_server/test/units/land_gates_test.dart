@@ -33,10 +33,13 @@ void main() {
           runner.kill(ProcessSignal.sigkill);
           await runner.exitCode;
         });
-        final group = await runner.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .first;
+        final group = await untilDone(
+          runner.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .first,
+          'the runner\'s group',
+        );
         noted = '${await scratchFolder('land')}/check.pgid';
         await File(noted).writeAsString('$group\n');
         proc = ListingAfterOneWent(

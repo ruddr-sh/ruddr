@@ -109,11 +109,17 @@ void main() {
               persisted = (await Chat.db.findById(builder.build(), chat.id!))!;
               remembered = agents.rowOf(chat.id!)!;
               failureLogs = List.of(logs);
-              reopened = await ChatStreams(
-                agents: agents,
-                transcripts: transcripts,
-              ).watch(chat.id!).first;
-              final snapshot = await list.watchList().first;
+              reopened = await untilDone(
+                ChatStreams(
+                  agents: agents,
+                  transcripts: transcripts,
+                ).watch(chat.id!).first,
+                'the reopened chat\'s first event',
+              );
+              final snapshot = await untilDone(
+                list.watchList().first,
+                'the list after the restart',
+              );
               rail = snapshot.rows!.singleWhere((row) => row.chatId == chat.id);
 
               await list.close();

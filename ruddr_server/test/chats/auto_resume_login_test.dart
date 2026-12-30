@@ -490,7 +490,10 @@ void main() {
               );
               // The note's own typing, were it to go in now, began before
               // its decision's next read, and ends with hc's answer.
-              await decisions.get(check).first;
+              await untilDone(
+                decisions.get(check).first,
+                'a read of its check',
+              );
               await until(() => !decisions.typingInto(coordinator.chatId));
               asItWorked = world.typedInto(coordinator.agent.id);
               await world.status(coordinator.agent.id, 'idle');

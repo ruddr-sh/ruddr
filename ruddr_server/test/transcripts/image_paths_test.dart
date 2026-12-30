@@ -411,7 +411,10 @@ void main() {
           late ChatEvent first;
 
           setUpAll(() async {
-            first = await world.streams.watch(agent.chatId).first;
+            first = await untilDone(
+              world.streams.watch(agent.chatId).first,
+              'the chat\'s first event',
+            );
           });
 
           test(
@@ -835,7 +838,7 @@ void main() {
                   DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
                 ),
               ]);
-              await waiting.future;
+              await untilDone(waiting.future, 'the second tail\'s read');
               await until(
                 () => firstTail.any((item) => item.id == 'first-taken'),
               );
@@ -1440,7 +1443,10 @@ void main() {
           late ChatEvent first;
 
           setUpAll(() async {
-            first = await world.streams.watch(agent.chatId).first;
+            first = await untilDone(
+              world.streams.watch(agent.chatId).first,
+              'the chat\'s first event',
+            );
           });
 
           test(

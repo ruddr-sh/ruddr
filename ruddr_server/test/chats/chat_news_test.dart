@@ -466,9 +466,10 @@ void main() {
                 hcTerminals: terminals,
               );
               addTearDown(after.close);
-              restarted = (await after.list.watchList().first).rows!
-                  .singleWhere((row) => row.chatId == agent.chatId)
-                  .newsAt!;
+              restarted = (await untilDone(
+                after.list.watchList().first,
+                'the list after the restart',
+              )).rows!.singleWhere((row) => row.chatId == agent.chatId).newsAt!;
             });
 
             test(
@@ -531,9 +532,13 @@ void main() {
 
             setUpAll(() async {
               world = await ChatWorld.start(sessionBuilder);
-              first = (await world.list.watchList().first).rows!.singleWhere(
-                (row) => row.chatId == chatId,
-              );
+              first =
+                  (await untilDone(
+                    world.list.watchList().first,
+                    'the list after the restart',
+                  )).rows!.singleWhere(
+                    (row) => row.chatId == chatId,
+                  );
             });
 
             tearDownAll(() => world.close());
@@ -593,9 +598,13 @@ void main() {
                 sessionBuilder,
                 hcTerminals: terminals,
               );
-              first = (await world.list.watchList().first).rows!.singleWhere(
-                (row) => row.chatId == chatId,
-              );
+              first =
+                  (await untilDone(
+                    world.list.watchList().first,
+                    'the list after the restart',
+                  )).rows!.singleWhere(
+                    (row) => row.chatId == chatId,
+                  );
               await until(
                 () =>
                     world.agents.recordOf(chatId)?.liveTerminal?.status ==

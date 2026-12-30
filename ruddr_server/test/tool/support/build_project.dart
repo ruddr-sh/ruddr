@@ -249,7 +249,9 @@ cp -R '${away.path}' "\$3"
     if (await file('hold-lock').exists()) await file('hold-lock').delete();
   }
 
-  Future<void> gateCompiler() => file('hold-compiler').writeAsString('hold');
+  /// Holds each compilation from now, or [target]'s alone.
+  Future<void> gateCompiler({String? target}) =>
+      file('hold-compiler').writeAsString(target ?? 'any');
 
   Future<void> atCompiler() => _waitFor('at-compiler');
 
@@ -313,9 +315,10 @@ if (root / 'fail').exists():
     executable.write_text('incomplete')
     sys.exit(1)
 
-if (root / 'hold-compiler').exists():
+hold = root / 'hold-compiler'
+if hold.exists() and hold.read_text() in ('any', target):
     (root / 'at-compiler').touch()
-    while (root / 'hold-compiler').exists():
+    while hold.exists():
         time.sleep(0.005)
 
 source = (root / 'lib/src/generated/marker.dart').read_text()
