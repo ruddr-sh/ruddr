@@ -8,8 +8,10 @@
 // its turns take, `agentHost:turnModel`; its `meta.json` the session's
 // folders and title. The SDK reads them through its own store interface,
 // LocalAgentStore, which is how it's told where they are. Nothing here
-// decodes a blob, but the goal its latest root holds, which the SDK keeps
-// to itself (S531, from S530's probe; goalIn).
+// decodes a blob, but its latest root's goal, which the SDK keeps to
+// itself (S531, from S530's probe; goalIn), and the ids of its turns and of
+// what each is made of (S880; rootIn, partsOf): the SDK reads every blob
+// it's given a list of, so to read the newest turns it's given theirs alone.
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,8 +39,12 @@ export class NoManifest extends Error {}
 
 // The session in [folder] as it stands now: its id, its folder of work, its
 // title, the model its turns take and the context it gives them, the value
-// of its `context` setting, `272k` (S348), and a store the SDK reads it from,
-// closed by [close]. The store's file is opened afresh for each read, so
+// of its `context` setting, `272k` (S348), the ids of its turns, in order
+// ([rootIn]), each its content's hash, so a turn that changed has another
+// (S880), none where its root lists none it can read; [store], which the SDK
+// reads it from as Grok wrote it; and [from], one of its turns from the nth on
+// alone, with how many [steps] each has, null where one isn't of the form known
+// ([partsOf]); closed by [close]. The store's file is opened afresh for each read, so
 // one Grok wrote anew reads as it is now. The blobs whose ids are
 // [withheld] read as none, as the kit's sanitizer asks which the
 // conversation's turns need (kit_store.mjs). A store busy as Grok writes
@@ -82,11 +88,25 @@ export function openSession(folder, { withheld = new Set() } = {}) {
       },
       sdkMetadata: {},
     };
-    const blob = db.prepare('SELECT value FROM cursorDiskKV WHERE key = ?');
+    const row = db.prepare('SELECT value FROM cursorDiskKV WHERE key = ?');
+    // Blob [id]'s bytes; null for one it doesn't hold.
+    const blob = (id) => {
+      if (withheld.has(id)) return null;
+      const found = row.get(blobKey(id));
+      if (!found) return null;
+      return typeof found.value === 'string'
+        ? Buffer.from(found.value, 'utf8')
+        : Buffer.from(found.value);
+    };
+    const rootId = manifest.latestRootBlobIdHex;
+    const root = blob(rootId);
+    const { turns, goal } = rootIn(root);
     const refused = (what) => async () => {
       throw new Error(`Grok's store is read only here: ${what}`);
     };
-    const store = composeLocalAgentStore({
+    // The store as the SDK reads it, its root the bytes [as] and its blobs
+    // those [listed].
+    const storeOf = (as, listed) => composeLocalAgentStore({
       agents: {
         get: async ({ agentId }) => (agentId === agent.agentId ? agent : null),
         list: async () => ({ items: [agent] }),
@@ -96,16 +116,12 @@ export function openSession(folder, { withheld = new Set() } = {}) {
       },
       checkpoints: {
         get: async ({ blobId }) => {
-          if (withheld.has(blobId)) return null;
-          const found = blob.get(blobKey(blobId));
-          if (!found) return null;
-          return typeof found.value === 'string'
-            ? new Uint8Array(Buffer.from(found.value, 'utf8'))
-            : new Uint8Array(found.value);
+          const found = blobId === rootId ? as : blob(blobId);
+          return found && new Uint8Array(found);
         },
-        // Every blob's id, as the SDK reads a conversation's turns only
-        // through the ids it lists (S317's probe).
-        list: async () => ({ items: blobIdsOf(db) }),
+        // The SDK reads a conversation's turns only through the ids it
+        // lists (S317's probe), and each blob it lists.
+        list: async () => ({ items: listed() }),
         create: refused('checkpoints.create'),
         update: refused('checkpoints.update'),
         delete: refused('checkpoints.delete'),
@@ -123,11 +139,6 @@ export function openSession(folder, { withheld = new Set() } = {}) {
         delete: refused('runEvents.delete'),
       },
     });
-    let goal = null;
-    if (!withheld.has(manifest.latestRootBlobIdHex)) {
-      const root = blob.get(blobKey(manifest.latestRootBlobIdHex));
-      if (root) goal = goalIn(root.value);
-    }
     return {
       id: agent.agentId,
       cwd: agent.cwd,
@@ -135,7 +146,20 @@ export function openSession(folder, { withheld = new Set() } = {}) {
       model: turnModel?.modelId ?? null,
       context: contextOf(turnModel),
       goal,
-      store,
+      turns: turns ?? [],
+      store: storeOf(root, () => blobIdsOf(db)),
+      from: (place) => {
+        const wanted = (turns ?? []).slice(place);
+        const made = wanted.map((turn) => partsOf(blob(turn), (id) => blob(id) !== null));
+        if (!made.every(Boolean)) return null;
+        return {
+          store: storeOf(rootOf(wanted), () => [
+            rootId,
+            ...wanted.flatMap((turn, at) => [turn, made[at].message, ...made[at].steps]),
+          ]),
+          steps: made.map(({ steps }) => steps.length),
+        };
+      },
       close: () => db.close(),
     };
   } catch (error) {
@@ -161,21 +185,80 @@ export function blobIdsOf(db) {
     .map((found) => found.key.slice(blobKey('').length));
 }
 
-// The goal a conversation's root, the blob [value], holds (S531, from
-// S530's probe of Grok 2.0.25): its ConversationStateStructure's
-// `goal_state`, field 32, a GoalState, which Cursor's SDK reads but
-// doesn't export, read here from its wire format: its id (2), objective
-// (3), status (4), the rounds in a row with no call (5), its time
+// The fields of a ConversationStateStructure's that list its turns and hold
+// its goal, and an id's length.
+const turnsField = 8;
+const goalField = 32;
+const idLength = 32;
+
+// What a conversation's root, the blob [bytes], holds: the ids of its [turns],
+// in order (S880), each the hash of its turn's blob, so one that stands stands
+// for all of its turn, null where it can't be read; and its [goal] ([goalIn]).
+export function rootIn(bytes) {
+  if (!bytes) return { turns: null, goal: null };
+  let fields;
+  try {
+    fields = fieldsOf(bytes, (number) => number === turnsField || number === goalField);
+  } catch {
+    return { turns: null, goal: null };
+  }
+  const listed = fields.filter(({ number }) => number === turnsField);
+  return {
+    turns: listed.every(({ value }) => isId(value))
+      ? listed.map(({ value }) => value.toString('hex'))
+      : null,
+    goal: goalIn(fields.filter(({ number }) => number === goalField).at(-1)?.value),
+  };
+}
+
+// A conversation's root that lists [turns] alone.
+const rootOf = (turns) =>
+  Buffer.concat(
+    turns.map((turn) =>
+      Buffer.concat([
+        Buffer.from([turnsField * 8 + 2, idLength]),
+        Buffer.from(turn, 'hex'),
+      ]),
+    ),
+  );
+
+// The ids a turn's blob [bytes] names its message and its steps by, of the one
+// form Grok's recorded stores hold (S880): an agent's turn, field 1, its message
+// its field 1 and each step its field 2. Null for any other, whose parts may be
+// elsewhere: a shell's turn, one that isn't there, one that names a part the
+// store doesn't hold ([holds]), or a blob of its by a field unknown here.
+function partsOf(bytes, holds) {
+  if (!bytes) return null;
+  try {
+    const [turn, ...others] = fieldsOf(bytes);
+    if (others.length > 0 || turn?.number !== 1 || !Buffer.isBuffer(turn.value)) return null;
+    const messages = [];
+    const steps = [];
+    for (const { number, value } of fieldsOf(turn.value)) {
+      const held = isId(value) && holds(value.toString('hex'));
+      const part = { 1: messages, 2: steps }[number];
+      if (Boolean(part) !== held) return null;
+      if (held) part.push(value.toString('hex'));
+    }
+    return messages.length === 1 ? { message: messages[0], steps } : null;
+  } catch {
+    return null;
+  }
+}
+
+const isId = (value) => Buffer.isBuffer(value) && value.length === idLength;
+
+// The goal a conversation's root holds in its `goal_state`, field 32, a
+// GoalState, [bytes] (S531, from S530's probe of Grok 2.0.25), which Cursor's
+// SDK reads but doesn't export, read here from its wire format: its id (2),
+// objective (3), status (4), the rounds in a row with no call (5), its time
 // active in milliseconds (6), its goal turns (8) and the tokens it added
 // (11). Null for a root that holds none, or one it can't read.
-export function goalIn(value) {
-  const bytes =
-    typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value);
+function goalIn(bytes) {
+  if (!Buffer.isBuffer(bytes)) return null;
   try {
-    const goal = fieldsOf(bytes).filter((field) => field.number === 32).at(-1);
-    if (!goal || !Buffer.isBuffer(goal.value)) return null;
     const read = {};
-    for (const field of fieldsOf(goal.value)) read[field.number] = field.value;
+    for (const field of fieldsOf(bytes)) read[field.number] = field.value;
     const text = (number) =>
       Buffer.isBuffer(read[number]) ? read[number].toString('utf8') : null;
     const count = (number) => (typeof read[number] === 'number' ? read[number] : null);
@@ -198,9 +281,12 @@ const goalStatuses = ['unknown', 'active', 'paused', 'complete', 'cleared'];
 
 // The fields of a protocol buffer message, [bytes], in order: each its
 // number and its value, a varint's as a number, a length's bytes as a
-// Buffer, a fixed one's bytes.
-function fieldsOf(bytes) {
+// Buffer, a fixed one's bytes; with [wanted], those whose number it takes.
+function fieldsOf(bytes, wanted = () => true) {
   const fields = [];
+  const take = (number, value) => {
+    if (wanted(number)) fields.push({ number, value });
+  };
   let at = 0;
   const varint = () => {
     let value = 0;
@@ -219,21 +305,22 @@ function fieldsOf(bytes) {
     const number = Math.floor(tag / 8);
     switch (tag % 8) {
       case 0:
-        fields.push({ number, value: varint() });
+        take(number, varint());
         break;
       case 1:
-        fields.push({ number, value: bytes.subarray(at, at + 8) });
+        take(number, bytes.subarray(at, at + 8));
         at += 8;
         break;
       case 2: {
         const length = varint();
         if (at + length > bytes.length) throw new Error('a field cut short');
-        fields.push({ number, value: bytes.subarray(at, at + length) });
+        // Made only where it's wanted: a root lists thousands.
+        if (wanted(number)) fields.push({ number, value: bytes.subarray(at, at + length) });
         at += length;
         break;
       }
       case 5:
-        fields.push({ number, value: bytes.subarray(at, at + 4) });
+        take(number, bytes.subarray(at, at + 4));
         at += 4;
         break;
       default:

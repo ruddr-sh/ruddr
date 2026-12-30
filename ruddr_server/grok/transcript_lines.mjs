@@ -66,7 +66,6 @@
 // call read. Only the ids its own labelled fields give of work left
 // running go in, as `background` and `ends`.
 
-// The lines of [chat], whose turns, as the SDK reads them, are [turns].
 // The line of [held], a [reader]'s, by [id], whose one name none here reads.
 function unread(id, reader, held) {
   const name = Object.keys(held ?? {})[0] ?? '';
@@ -74,7 +73,11 @@ function unread(id, reader, held) {
   return { type: 'unread', id, reader, name: /^[A-Za-z0-9_.:-]{1,60}$/.test(name) ? name : '' };
 }
 
-export function linesOf(chat, turns) {
+// The lines of [chat], whose turns, as the SDK reads them, are [turns]: all
+// of them, or those from the [from]th on, [told] what the ones before told.
+// All but the last tell it more, for the next read to go on with: the last
+// may have grown by then, and is told aside.
+export function linesOf(chat, turns, { from = 0, told = new Told() } = {}) {
   const lines = [];
   if (chat.title) lines.push({ type: 'title', id: 'title', title: chat.title });
   if (chat.model) {
@@ -85,14 +88,11 @@ export function linesOf(chat, turns) {
       ...(chat.context ? { context: chat.context } : {}),
     });
   }
-  // Each call's line, by the call's id in the store, each loop's words, by
-  // its command's call's id, and the loops standing ([Standing]).
-  const calls = new Map();
-  const loops = new Map();
-  const standing = new Standing();
-  turns.forEach((turn, index) => {
+  turns.forEach((turn, place) => {
     const json = typeof turn?.toJson === 'function' ? turn.toJson() : turn;
-    const last = index === turns.length - 1;
+    const index = from + place;
+    const last = place === turns.length - 1;
+    const { calls, loops, standing } = last ? told.aside() : told;
     if (json?.agentConversationTurn) {
       lines.push(
         ...agentTurn(json.agentConversationTurn, index, last, calls, loops, standing),
@@ -124,14 +124,46 @@ function loopOf(tool, args) {
   return typeof args.description === 'string' ? args.description : null;
 }
 
+// What a conversation's turns told so far that later ones are read by: each
+// call's line, by the call's id in the store, each loop's words, by its
+// command's call's id, and the loops standing ([Standing]).
+export class Told {
+  constructor(before) {
+    this.calls = new Over(before?.calls);
+    this.loops = new Over(before?.loops);
+    this.standing = new Standing(before?.standing);
+  }
+
+  // What was told so far, to go on from with nothing of it changed.
+  aside() {
+    return new Told(this);
+  }
+}
+
+// Values by their keys, over those [before] it holds, which stay as they are.
+class Over {
+  constructor(before) {
+    this.before = before;
+    this.own = new Map();
+  }
+
+  get(key) {
+    return this.own.has(key) ? this.own.get(key) : this.before?.get(key);
+  }
+
+  set(key, value) {
+    this.own.set(key, value);
+  }
+}
+
 // The loops standing as a conversation's turns are read (S541): each by
 // the task its command left running, from that call until an await saw
 // it end, or the notice of its end, or the reminder that names it killed
 // as its process ended; a wake's until the next wake is set, as each
 // self-paced wake's turn sets the next.
 class Standing {
-  constructor() {
-    this.tasks = new Map();
+  constructor(before) {
+    this.tasks = new Map(before?.tasks);
   }
 
   // [task], a loop's, at an interval or a wake ([wake]), stands.

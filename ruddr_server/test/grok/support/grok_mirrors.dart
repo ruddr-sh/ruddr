@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 import 'package:test/test.dart';
 
 import '../../contract/support/kit.dart';
+import '../../support/executables.dart' show writeExecutable;
 import '../../support/scratch_files.dart' show takeAway;
 import '../../transcripts/support/mirror_lists.dart';
 import 'grok_kit.dart';
@@ -136,6 +137,41 @@ exec "$0.real" "$@" < <(
         Kit.named('grok').bytes('history/$phase/${recorded ?? id}/$name'),
       );
     }
+  }
+
+  /// Has the next reader the server starts be one the returned call stops, by a
+  /// signal, so it reads and gives nothing more, until the test's end (S880;
+  /// mechanics only). Its Node, its runtime's, starts through a script that
+  /// tells its pid.
+  Future<void Function()> stopsReader() async {
+    final node = '$home/runtime/test/node/bin/node';
+    await Link(node).rename('$node.real');
+    writeExecutable(node, r'''#!/bin/bash
+# The reader's Node, its pid told first.
+echo $$ > "$0.pid"
+exec "$0.real" "$@"
+''');
+    int? stopped;
+    // Before the server's stop, which ends it.
+    addTearDown(() {
+      if (stopped case final pid?) Process.killPid(pid, ProcessSignal.sigcont);
+    });
+    return () {
+      stopped = int.parse(File('$node.pid').readAsStringSync().trim());
+      Process.killPid(stopped!, ProcessSignal.sigstop);
+    };
+  }
+
+  /// Has session [id] hold a store with no turn yet, as Grok makes one before
+  /// your first message (S880): its kit's, moved there whole.
+  Future<void> storesEmpty(String id) async {
+    final sessions = await sessionsAt('turn', grokRecordedSession);
+    RunningGrok(sessions, grokRecordedSession)
+      ..goesBackTo(0)
+      ..end();
+    final folder = Directory(grokSessionFolder(home, id));
+    await folder.parent.create(recursive: true);
+    await Directory('$sessions/$grokRecordedSession').rename(folder.path);
   }
 
   /// Has session [id]'s store, as [storesAsAt] wrote it, hold its goal

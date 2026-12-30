@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:ruddr_server/src/grok/grok_reader.dart';
 import 'package:ruddr_server/src/grok/grok_sdk.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -190,6 +191,126 @@ final class RunningGrok {
     await meta.rename('$sessions/$id/meta.json');
   }
 
+  /// Takes [message], its id [id], sent at [sent], and answers it with [reply]
+  /// (S880): its conversation holds a turn more, as Grok writes one, each part
+  /// a blob by its hash, then a new root.
+  void takes(
+    String message, {
+    required String id,
+    required DateTime sent,
+    required String reply,
+  }) {
+    final at = sent.millisecondsSinceEpoch;
+    final user = _puts([
+      ..._bytesField(1, utf8.encode(message)),
+      ..._bytesField(2, utf8.encode(id)),
+      ..._varintField(25, at),
+      ..._varintField(26, at),
+    ]);
+    final step = _puts(
+      _bytesField(1, [
+        ..._bytesField(1, utf8.encode(reply)),
+        ..._varintField(2, at),
+        ..._varintField(3, at),
+      ]),
+    );
+    _holds([
+      ..._turns,
+      _puts(
+        _bytesField(1, [..._bytesField(1, user), ..._bytesField(2, step)]),
+      ),
+    ]);
+  }
+
+  /// Puts a blob in its store that none of its turns names, holding [text]
+  /// (S880); returns its id.
+  String holdsApart(String text) => _hex(_puts(utf8.encode(text)));
+
+  /// Has its conversation hold its first [count] turns alone, as a rewind
+  /// leaves it (S880).
+  void goesBackTo(int count) => _holds(_turns.sublist(0, count));
+
+  /// Has its conversation hold the turns of its store after the first [count]
+  /// one at a time, from [count] on, as it grew: each call one more, until it
+  /// holds them all, returning whether it does (S880).
+  bool Function() growsFrom(int count) {
+    final all = _turns;
+    var held = count;
+    _holds(all.sublist(0, held));
+    return () {
+      if (held < all.length) _holds(all.sublist(0, ++held));
+      return held == all.length;
+    };
+  }
+
+  /// Loses the blob of its [index]th turn, its conversation still naming it
+  /// (S880): a read of that turn finds none.
+  void losesTurn(int index) => _store.execute(
+    'DELETE FROM cursorDiskKV WHERE key = ?',
+    ['$_blobKey${_hex(_turns[index])}'],
+  );
+
+  static const _blobKey = 'agentKv:blob:';
+  static const _manifestKey = 'agentHost:sessionManifest';
+
+  Map<String, Object?> get _manifest => switch (_store.select(
+    'SELECT value FROM ItemTable WHERE key = ?',
+    [_manifestKey],
+  ).single['value']) {
+    final String text => jsonDecode(text) as Map<String, Object?>,
+    final value =>
+      jsonDecode(utf8.decode(value! as List<int>)) as Map<String, Object?>,
+  };
+
+  /// The fields of its conversation's root as it stands.
+  List<(int, int, List<int>)> get _root => _protoFields(
+    _store.select('SELECT value FROM cursorDiskKV WHERE key = ?', [
+          '$_blobKey${_manifest['latestRootBlobIdHex']}',
+        ]).single['value']
+        as List<int>,
+  );
+
+  /// The ids of its conversation's turns, its root's field 8.
+  List<List<int>> get _turns => [
+    for (final (field, _, raw) in _root)
+      if (field == 8) _payloadOf(raw),
+  ];
+
+  /// Writes a new root, its turns [turns] and its other fields as they were,
+  /// and its manifest naming it, in one transaction.
+  void _holds(List<List<int>> turns) {
+    final rest = [
+      for (final (field, _, raw) in _root)
+        if (field != 8) ...raw,
+    ];
+    final manifest = _manifest;
+    _store.execute('BEGIN IMMEDIATE');
+    final root = _puts([
+      ...rest,
+      for (final turn in turns) ..._bytesField(8, turn),
+    ]);
+    _store
+      ..execute('INSERT OR REPLACE INTO ItemTable (key, value) VALUES (?, ?)', [
+        _manifestKey,
+        jsonEncode({...manifest, 'latestRootBlobIdHex': _hex(root)}),
+      ])
+      ..execute('COMMIT');
+  }
+
+  /// Puts blob [bytes] in its store; its id, its hash.
+  List<int> _puts(List<int> bytes) {
+    final id = sha256.convert(bytes).bytes;
+    _store.execute(
+      'INSERT OR REPLACE INTO cursorDiskKV (key, value) VALUES (?, ?)',
+      ['$_blobKey${_hex(id)}', Uint8List.fromList(bytes)],
+    );
+    return id;
+  }
+
+  static String _hex(List<int> bytes) => [
+    for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0'),
+  ].join();
+
   /// Holds its store for itself until [letsGo], as Grok's connection
   /// does as it ends its session, its log checkpointed into the store: no
   /// other connection reads it meanwhile; its own writes go on. Read as it
@@ -281,6 +402,62 @@ final class HeldMeta {
     }
     await File(_handle).delete();
   }
+}
+
+/// A start of a reader's Node, for [GrokReader]'s `start`, on an SDK that reads
+/// as this machine's does, but gives the turn of message [of] without its last
+/// step where the store it reads doesn't list blob [needed] (S880): as it would
+/// one of a Grok to come that names a part where no reader here looks for it
+/// (mechanics only).
+Future<Future<Process> Function(String executable, List<String> arguments)>
+sdkNeeding(String needed, {required String of}) => _onSdk('''
+      const messages = await Own.messages.list(id, options);
+      return messages.map(({ message }) => {
+        const read = message.toJson?.() ?? message;
+        const turn = read.agentConversationTurn;
+        if (turn?.userMessage?.text === ${jsonEncode(of)} && !items.includes(${jsonEncode(needed)})) {
+          turn.steps = turn.steps.slice(0, -1);
+        }
+        return { message: read };
+      });
+''');
+
+/// As [sdkNeeding]'s, on an SDK that throws on a store that doesn't list blob
+/// [needed], whichever of its turns it's read for (mechanics only).
+Future<Future<Process> Function(String executable, List<String> arguments)>
+sdkRefusingWithout(String needed) => _onSdk('''
+      if (!items.includes(${jsonEncode(needed)})) {
+        throw new Error('Blob not found: ' + ${jsonEncode(needed)});
+      }
+      return Own.messages.list(id, options);
+''');
+
+/// A start of a reader's Node on an SDK whose `Agent.messages.list(id, options)`
+/// is [list], JavaScript that finds this machine's in `Own` and the ids of the
+/// blobs its store lists in `items`.
+Future<Future<Process> Function(String executable, List<String> arguments)>
+_onSdk(String list) async {
+  final folder = await Directory.systemTemp.createTemp('grok-sdk.');
+  addTearDown(() => folder.delete(recursive: true));
+  return (String executable, List<String> arguments) async {
+    final own = [...arguments];
+    final place = own.indexOf('--sdk') + 1;
+    final sdk = jsonEncode('${File('${own[place]}/sdk.mjs').uri}');
+    await File('${folder.path}/sdk.mjs').writeAsString('''
+import { Agent as Own } from $sdk;
+export { composeLocalAgentStore } from $sdk;
+
+export const Agent = {
+  messages: {
+    async list(id, options) {
+      const { items } = await options.store.checkpoints.list({});
+$list    },
+  },
+};
+''');
+    own[place] = folder.path;
+    return Process.start(executable, own);
+  };
 }
 
 /// A reader's Node, started as [GrokReader]'s own start does ([start]),
@@ -555,6 +732,19 @@ List<int> _payloadOf(List<int> field) {
   while (field[at++] & 0x80 != 0) {}
   return field.sublist(at);
 }
+
+/// Field [number] of a protocol buffer message, holding [bytes].
+List<int> _bytesField(int number, List<int> bytes) => [
+  ..._varint(number << 3 | 2),
+  ..._varint(bytes.length),
+  ...bytes,
+];
+
+/// Field [number] of a protocol buffer message, the number [value].
+List<int> _varintField(int number, int value) => [
+  ..._varint(number << 3),
+  ..._varint(value),
+];
 
 /// [value] as a protocol buffer varint.
 List<int> _varint(int value) {

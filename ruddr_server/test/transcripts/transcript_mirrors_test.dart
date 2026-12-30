@@ -766,7 +766,7 @@ void main() {
 
       test(
         'when the server restarts, following it anew, and Grok writes its second turn, '
-        'then its transcript holds each line once: the first turn\'s, then the second\'s.',
+        'then its transcript holds each line once: the first turn\'s, its end and what it runs on, which its Grok kept (S880), then the second\'s.',
         () async {
           await until(
             () => grok.linesOf(session).length == 8,
@@ -789,10 +789,7 @@ void main() {
           );
 
           expect(
-            [
-              for (final line in again.linesOf(session))
-                if ((jsonDecode(line) as Map)['type'] != 'title') line,
-            ].map((line) => (jsonDecode(line) as Map)['type']),
+            kinds(again.linesOf(session)).where((kind) => kind != 'title'),
             [
               'runsOn',
               'userText',
@@ -801,6 +798,8 @@ void main() {
               'toolCall',
               'thinking',
               'assistantText',
+              'grok:turn',
+              'grok:runs_on',
               'userText',
               'thinking',
               'toolCall',
@@ -812,6 +811,46 @@ void main() {
       );
     },
   );
+  group(
+    'Given a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, at work, its recorded first turn\'s reply in its transcript, whose reader stops as soon as its next rest is read,',
+    () {
+      late GrokMirrors grok;
+      late String address;
+
+      setUp(() async {
+        late void Function() stops;
+        grok = await GrokMirrors.follow(gateway, onRead: (_, _) => stops());
+        stops = await grok.stopsReader();
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        terminals.status(address, 'working');
+        await until(
+          () => kinds(grok.wholeLinesOf(session)).contains('assistantText'),
+          what: 'its reply',
+        );
+      });
+
+      test(
+        'when hc reports it done, '
+        'then its transcript ends with its turn\'s end and what it runs on, which no reader gave (S880).',
+        () async {
+          terminals.status(address, 'done');
+          await until(
+            () => kinds(grok.wholeLinesOf(session)).contains('grok:runs_on'),
+            what: 'its rest\'s lines',
+          );
+
+          expect(kinds(grok.linesOf(session)).skip(8), [
+            'grok:turn',
+            'grok:runs_on',
+          ]);
+        },
+      );
+    },
+  );
+
   group(
     'Given a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, whose transcript holds two thousand lines of before and its recorded first turn\'s, that turn\'s rest read (S868),',
     () {

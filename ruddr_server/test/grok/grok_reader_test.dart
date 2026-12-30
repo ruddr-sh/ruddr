@@ -622,6 +622,254 @@ void main() {
     },
   );
 
+  group(
+    'Given a reader following the session as its second turn left it, that turn\'s reply given, whose store has lost its first turn since,',
+    () {
+      late RunningGrok grok;
+      late Following following;
+
+      setUp(() async {
+        final sessions = await sessionsAt('image', id);
+        grok = RunningGrok(sessions, id);
+        addTearDown(grok.end);
+        following = Following(
+          GrokReader(node: grokNode(), sessions: sessions),
+          id,
+        );
+        await following.until(
+          () => following.lines.any((line) => line['text'] == 'blue'),
+          what: 'its second turn\'s reply',
+        );
+        grok.losesTurn(0);
+        await following.caughtUp();
+      });
+
+      test(
+        'when Grok answers your third message, "Now the docs.", with "Done.", '
+        'then the reader gives that turn\'s lines alone, reading no turn before the last (S880).',
+        () async {
+          final before = following.lines.length;
+
+          grok.takes(
+            'Now the docs.',
+            id: 'c0ffee00-0000-4000-8000-000000000003',
+            sent: DateTime.utc(2026, 12, 17, 6, 10),
+            reply: 'Done.',
+          );
+          final given = await following.caughtUp();
+
+          expect(said(given.sublist(before)), [
+            'turnEnded',
+            'userText: Now the docs.',
+            'assistantText: Done.',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a reader following the session as its second turn left it, that turn\'s reply given,',
+    () {
+      late RunningGrok grok;
+      late Following following;
+
+      setUp(() async {
+        final sessions = await sessionsAt('image', id);
+        grok = RunningGrok(sessions, id);
+        addTearDown(grok.end);
+        following = Following(
+          GrokReader(node: grokNode(), sessions: sessions),
+          id,
+        );
+        await following.until(
+          () => following.lines.any((line) => line['text'] == 'blue'),
+          what: 'its second turn\'s reply',
+        );
+      });
+
+      test(
+        'when you take Grok back to its first turn, and it answers "Now the docs." with "Done.", '
+        'then the reader gives that turn\'s lines, after all it gave (S880).',
+        () async {
+          final before = following.lines.length;
+
+          grok.goesBackTo(1);
+          await following.caughtUp();
+          grok.takes(
+            'Now the docs.',
+            id: 'c0ffee00-0000-4000-8000-000000000003',
+            sent: DateTime.utc(2026, 12, 17, 6, 10),
+            reply: 'Done.',
+          );
+          final given = await following.caughtUp();
+
+          expect(said(given.sublist(before)), [
+            'userText: Now the docs.',
+            'assistantText: Done.',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a reader following the session as its second turn left it, that turn\'s reply given, on an SDK that gives the answer to "Now the docs." only from a store that lists a blob no turn names,',
+    () {
+      late RunningGrok grok;
+      late Following following;
+
+      setUp(() async {
+        final sessions = await sessionsAt('image', id);
+        grok = RunningGrok(sessions, id);
+        addTearDown(grok.end);
+        final apart = grok.holdsApart('named by none');
+        following = Following(
+          GrokReader(
+            node: grokNode(),
+            sessions: sessions,
+            start: await sdkNeeding(apart, of: 'Now the docs.'),
+          ),
+          id,
+        );
+        await following.until(
+          () => following.lines.any((line) => line['text'] == 'blue'),
+          what: 'its second turn\'s reply',
+        );
+      });
+
+      test(
+        'when Grok answers "Now the docs." with "Done.", and the reader is asked to catch up, '
+        'then what it gave by its answer holds "Done.", read from the whole store (S880).',
+        () async {
+          final before = (await following.caughtUp()).length;
+
+          grok.takes(
+            'Now the docs.',
+            id: 'c0ffee00-0000-4000-8000-000000000003',
+            sent: DateTime.utc(2026, 12, 17, 6, 10),
+            reply: 'Done.',
+          );
+          final given = await following.caughtUp();
+
+          expect(said(given.sublist(before)), [
+            'turnEnded',
+            'userText: Now the docs.',
+            'assistantText: Done.',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a reader started on the session as its second turn left it, on an SDK that throws on a store that doesn\'t list a blob no turn names,',
+    () {
+      late RunningGrok grok;
+      late Following following;
+
+      setUp(() async {
+        final sessions = await sessionsAt('image', id);
+        grok = RunningGrok(sessions, id);
+        addTearDown(grok.end);
+        final apart = grok.holdsApart('named by none');
+        following = Following(
+          GrokReader(
+            node: grokNode(),
+            sessions: sessions,
+            start: await sdkRefusingWithout(apart),
+          ),
+          id,
+        );
+      });
+
+      test(
+        'when it is asked to catch up, '
+        'then what it gave by its answer holds all that Grok said, to its second turn\'s reply, "blue" (S880).',
+        () async {
+          final given = await following.caughtUp();
+
+          expect(
+            [
+              for (final line in given)
+                if (line['type'] == 'assistantText') line['text'],
+            ],
+            [
+              'I\'ll list the workspace and count the entries.',
+              '0',
+              'blue',
+            ],
+          );
+        },
+      );
+
+      test(
+        'when it caught up, Grok answers "Now the docs." with "Done.", and it is asked to catch up again, '
+        'then what it gave by that answer holds "Done.", read from the whole store (S880).',
+        () async {
+          final before = (await following.caughtUp()).length;
+
+          grok.takes(
+            'Now the docs.',
+            id: 'c0ffee00-0000-4000-8000-000000000003',
+            sent: DateTime.utc(2026, 12, 17, 6, 10),
+            reply: 'Done.',
+          );
+          final given = await following.caughtUp();
+
+          expect(said(given.sublist(before)), [
+            'turnEnded',
+            'userText: Now the docs.',
+            'assistantText: Done.',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a reader following S453\'s probe session (history/background) from its first turn, where Grok\'s notices name calls of turns before theirs,',
+    () {
+      const probe = '4e1ea49c-4373-483e-bef7-ff6a089c8101';
+      late String sessions;
+      late bool Function() grows;
+      late Following following;
+
+      setUp(() async {
+        sessions = await sessionsAt('background', probe);
+        final grok = RunningGrok(sessions, probe);
+        addTearDown(grok.end);
+        grows = grok.growsFrom(1);
+        following = Following(
+          GrokReader(node: grokNode(), sessions: sessions),
+          probe,
+        );
+        await following.caughtUp();
+      });
+
+      test(
+        'when Grok goes on through its nine turns more, read after each, '
+        'then the reader\'s last line of each id is the one a read of the whole session gives (S880).',
+        () async {
+          var whole = false;
+          while (!whole) {
+            whole = grows();
+            await following.caughtUp();
+          }
+          final read = await GrokReader(
+            node: grokNode(),
+            sessions: sessions,
+          ).read(probe);
+
+          expect(
+            {for (final line in following.lines) line['id']: line},
+            {for (final line in read) line['id']: line},
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given a Grok home with two runtimes, each with its Node, the second unpacked after the first, '
     'when Grok\'s Node is looked for, '

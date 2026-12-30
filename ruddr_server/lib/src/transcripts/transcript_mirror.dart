@@ -54,6 +54,17 @@ abstract interface class TranscriptMirror {
   /// in; null for any other line.
   DateTime? sentAt(String line);
 
+  /// When the turn before [message], a line of a session's that tells one that
+  /// went in ([sentAt]), ended, as [files], what its agent keeps beside its
+  /// conversation ([read]), tell it (S880): the turn of the messages before it,
+  /// [sent]. Null for one that went in as that turn went on, where they tell no
+  /// end, or for a message its agent wrote itself, as it goes on with its work.
+  DateTime? endBefore(
+    String message,
+    Map<String, String> files, {
+    required List<DateTime> sent,
+  });
+
   /// What a session's turns ran on, as [line], one of its transcript, tells
   /// it: the model, and the context it gave them, its reader read in its
   /// store (S499); null for any other line.
