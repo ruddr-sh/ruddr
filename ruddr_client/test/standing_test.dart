@@ -92,6 +92,118 @@ void main() {
         );
       },
     );
+
+    test(
+      'when its agent drafts n4 for GitHub in it, '
+      'then it waits on you (A717).',
+      () {
+        thread.drafted(4, byYou: false);
+
+        expect(thread.standing, Standing.waiting);
+      },
+    );
+  });
+
+  group('Given a thread your note n3 starts, its agent\'s draft n4 in it,', () {
+    late ThreadStanding thread;
+
+    setUp(() {
+      thread = ThreadStanding(3)..drafted(4, byYou: false);
+    });
+
+    test(
+      'when you edit the draft, '
+      'then the thread is answered (A717).',
+      () {
+        thread.drafted(5, byYou: true);
+
+        expect(thread.standing, Standing.answered);
+      },
+    );
+
+    test(
+      'when you edit the draft and its agent drafts again, '
+      'then the thread waits on you (A717).',
+      () {
+        thread
+          ..drafted(5, byYou: true)
+          ..drafted(6, byYou: false);
+
+        expect(thread.standing, Standing.waiting);
+      },
+    );
+
+    test(
+      'when you discard the draft, '
+      'then the thread is answered (A717).',
+      () {
+        thread.discarded();
+
+        expect(thread.standing, Standing.answered);
+      },
+    );
+
+    test(
+      'when you post the draft, '
+      'then the thread is answered (A717).',
+      () {
+        thread.posted(4);
+
+        expect(thread.standing, Standing.answered);
+      },
+    );
+
+    test(
+      'when its agent replies after the draft and you post it, '
+      'then the thread is answered (A717).',
+      () {
+        thread
+          ..replied()
+          ..posted(4);
+
+        expect(thread.standing, Standing.answered);
+      },
+    );
+
+    test(
+      'when its agent drafts n5 while you post n4, '
+      'then the thread waits on you for n5 (A717).',
+      () {
+        thread
+          ..drafted(5, byYou: false)
+          ..posted(4);
+
+        expect(thread.standing, Standing.waiting);
+      },
+    );
+  });
+
+  group('Given a thread your note n3 starts, resolved,', () {
+    late ThreadStanding thread;
+
+    setUp(() {
+      thread = ThreadStanding(3)..closed(3);
+    });
+
+    test(
+      'when its agent drafts n4 for GitHub in it, '
+      'then it stays settled (A717).',
+      () {
+        thread.drafted(4, byYou: false);
+
+        expect(thread.standing, Standing.settled);
+      },
+    );
+
+    test(
+      'when you draft n4 for GitHub in it, '
+      'then it stays settled (A717).',
+      () {
+        thread.drafted(4, byYou: true);
+
+        expect(thread.standing, Standing.settled);
+      },
+    );
   });
 
   test(

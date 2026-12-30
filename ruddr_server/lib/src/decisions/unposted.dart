@@ -405,7 +405,8 @@ final class _Unposted {
   }
 
   /// Discards every draft of review row [row], in one write of its thread.
-  /// Returns its Undo.
+  /// Returns its Undo, which puts each back as the last word its thread had,
+  /// yours or its agent's (A717).
   Future<Future<void> Function()> _dropReview(UnpostedRow row) async {
     final pageId = row.pageId;
     if (pageId == null) {
@@ -416,7 +417,17 @@ final class _Unposted {
     }
     final drafts = await _decisions._write(() async {
       final page = PageService._undropped(await _pages._pageById(pageId));
-      final drafts = _PullGitHub.draftsIn(await _pages._threadOf(page));
+      final thread = await _pages._threadOf(page);
+      final stands = PageService._standsIn(thread);
+      final drafts = {
+        for (final MapEntry(key: note, value: draft) in _PullGitHub.draftsIn(
+          thread,
+        ).entries)
+          note: {
+            ...draft,
+            'yourWord': !(stands[note]?.agentsLast ?? false),
+          },
+      };
       if (drafts.isEmpty) throw _gone();
       await _pages._addAllToThread(page, [
         for (final note in drafts.keys) {'kind': 'discard', 'note': note},
@@ -427,7 +438,8 @@ final class _Unposted {
   }
 
   /// Puts [drafts], discarded together, back in review [pageId]'s thread,
-  /// by their notes: each as it was written, by whom and when. Never one
+  /// by their notes: each as it was written, by whom and when, and as whose
+  /// word its thread stood ([_dropReview]). Never one
   /// whose note was deleted or holds a newer draft, nor one a Post under way
   /// as it was discarded sent.
   Future<void> _restoreReview(

@@ -992,14 +992,9 @@ class ThreadDraft extends ConsumerWidget {
                           firstClickOnly: true,
                           onPressed: !held
                               ? null
-                              : () => unawaited(
-                                  _reported(
-                                    ref
-                                        .read(backendProvider)
-                                        .discardDraft(page, note.id),
-                                    'while discarding a draft',
-                                  ),
-                                ),
+                              : () => ref
+                                    .read(pageActionsProvider)
+                                    .discardDraft(page, draft),
                         ),
                       ],
                     ),
@@ -1118,12 +1113,7 @@ class PendingReply extends HookConsumerWidget {
         onEdit: !held ? null : () => _editDraft(ref, box, draft),
         onDelete: !held
             ? null
-            : () => unawaited(
-                _reported(
-                  ref.read(backendProvider).discardDraft(page, note.id),
-                  'while deleting your reply',
-                ),
-              ),
+            : () => ref.read(pageActionsProvider).discardDraft(page, draft),
       ),
     );
   }

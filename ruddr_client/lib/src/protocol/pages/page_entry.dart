@@ -50,6 +50,7 @@ abstract class PageEntry
     this.github,
     this.url,
     this.sent,
+    this.yourWord,
     this.changes,
     this.sendId,
     this.movedTo,
@@ -85,6 +86,7 @@ abstract class PageEntry
     int? github,
     String? url,
     String? sent,
+    bool? yourWord,
     List<_i721k7ri.MarkdownChange>? changes,
     String? sendId,
     int? movedTo,
@@ -151,6 +153,9 @@ abstract class PageEntry
       github: jsonSerialization['github'] as int?,
       url: jsonSerialization['url'] as String?,
       sent: jsonSerialization['sent'] as String?,
+      yourWord: jsonSerialization['yourWord'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['yourWord']),
       changes: jsonSerialization['changes'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_i721k7ri.MarkdownChange>>(
@@ -287,6 +292,14 @@ abstract class PageEntry
   /// in its note's thread while it went stays the thread's draft.
   String? sent;
 
+  /// Whose word a draft is in its note's thread, where its writer doesn't
+  /// say it (A717), true for yours: one you made of its agent's reply, Make
+  /// it the draft (S304), which is yours while its agent stays its author;
+  /// and one your Undo put back (S709), as its thread stood before you
+  /// discarded it. Neither is a new word to read. Null for its writer's, as
+  /// any other entry is.
+  bool? yourWord;
+
   /// A version's that you saved where you read it, the version you edited
   /// taking your changes (S408; docs.md, Read, Edit, Markdown): each change
   /// that saved, with the lines it took the place of and where its lines
@@ -343,6 +356,7 @@ abstract class PageEntry
     int? github,
     String? url,
     String? sent,
+    bool? yourWord,
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
     String? sendId,
@@ -381,6 +395,7 @@ abstract class PageEntry
       if (github != null) 'github': github,
       if (url != null) 'url': url,
       if (sent != null) 'sent': sent,
+      if (yourWord != null) 'yourWord': yourWord,
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJson()),
       if (sendId != null) 'sendId': sendId,
@@ -422,6 +437,7 @@ abstract class PageEntry
       if (github != null) 'github': github,
       if (url != null) 'url': url,
       if (sent != null) 'sent': sent,
+      if (yourWord != null) 'yourWord': yourWord,
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (sendId != null) 'sendId': sendId,
@@ -473,6 +489,7 @@ class _PageEntryImpl extends PageEntry {
     int? github,
     String? url,
     String? sent,
+    bool? yourWord,
     List<_i721k7ri.MarkdownChange>? changes,
     String? sendId,
     int? movedTo,
@@ -506,6 +523,7 @@ class _PageEntryImpl extends PageEntry {
          github: github,
          url: url,
          sent: sent,
+         yourWord: yourWord,
          changes: changes,
          sendId: sendId,
          movedTo: movedTo,
@@ -546,6 +564,7 @@ class _PageEntryImpl extends PageEntry {
     Object? github = _Undefined,
     Object? url = _Undefined,
     Object? sent = _Undefined,
+    Object? yourWord = _Undefined,
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
     Object? sendId = _Undefined,
@@ -591,6 +610,7 @@ class _PageEntryImpl extends PageEntry {
       github: github is int? ? github : this.github,
       url: url is String? ? url : this.url,
       sent: sent is String? ? sent : this.sent,
+      yourWord: yourWord is bool? ? yourWord : this.yourWord,
       changes: changes is _isc.UndefinedSentinel
           ? this.changes?.map((e0) => e0.copyWith()).toList()
           : changes,

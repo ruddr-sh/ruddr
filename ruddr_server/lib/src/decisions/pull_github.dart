@@ -1386,9 +1386,10 @@ query($ids: [ID!]!) {
   /// the agent's, Make it the draft"): the words of its agent's reply
   /// [answer], as `n4`, as they stand in review [pageId]'s thread, become
   /// the draft of the thread it's in, one that holds a draft for GitHub.
-  /// Its agent stays the draft's author, as with a draft it writes, and the
-  /// draft marks no new word of its ([PageService._agentSaid]); your edit
-  /// after it is yours ([editDraft]). Returns its entry.
+  /// Its agent stays the draft's author, as with a draft it writes, but
+  /// making it is your word in the thread (A717), and the draft marks no new
+  /// word of its ([PageService._agentSaid]); your edit after it is yours
+  /// ([editDraft]). Returns its entry.
   ///
   /// Throws [AgentException]: `notFound` for no such review or entry;
   /// `invalid` for a review of no PR, an entry that isn't its agent's
@@ -1413,6 +1414,7 @@ query($ids: [ID!]!) {
         'note': starter,
         'text': reply['text'],
         'answer': answer,
+        'yourWord': true,
         'byChatId': ?PageService._writerOf(row, thread, reply),
       });
     });

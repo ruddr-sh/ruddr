@@ -628,4 +628,24 @@ void main() {
       ),
     );
   });
+
+  test("Given the draft you made of its agent's reply in note n3's thread, "
+      'when the app reads its entry, '
+      "then it keeps it as its agent's, and your word there (A717).", () {
+    final entry = pageEntryOf(
+      wire.PageEntry(
+        id: 'n9',
+        kind: wire.PageEntryKind.draft,
+        at: DateTime.utc(2026, 12, 1),
+        note: 'n3',
+        text: 'Return before keeping it.',
+        yourWord: true,
+      ),
+    );
+
+    expect(
+      (byYou: entry?.byYou, yourWord: entry?.yourWord),
+      (byYou: false, yourWord: true),
+    );
+  });
 }

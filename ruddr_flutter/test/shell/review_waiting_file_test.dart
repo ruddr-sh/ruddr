@@ -490,7 +490,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the review given the window, your note on the picker's lines 42 to 43, the picker's test then shown, and its agent's draft for GitHub in its thread, which you haven't read, and your edit of the draft after it, which put the picker under Waiting on you, "
+    "Given the review given the window, your note on the picker's lines 42 to 43, the picker's test then shown, and its agent's draft for GitHub in its thread, which you haven't read and which put the picker under Waiting on you (A717), "
     'when its row under Waiting on you is clicked, '
     "then your note's card opens.",
     (tester) async {
@@ -502,14 +502,6 @@ void main() {
           id: 'n2',
           note: 'n1',
           words: 'Return before keeping it.',
-        ),
-        PageEntry(
-          kind: PageEntryKind.draft,
-          at: DateTime(2026, 11, 6, 14, 2),
-          id: 'n3',
-          note: 'n1',
-          words: 'Return before keeping it, so a second pick keeps nothing.',
-          byYou: true,
         ),
       ];
       final backend = ReviewPage.backend(

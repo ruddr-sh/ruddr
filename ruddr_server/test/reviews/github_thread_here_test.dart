@@ -422,6 +422,10 @@ void main() {
               },
             );
 
+            test('then the draft made is your word in the thread (A717).', () {
+              expect(made.yourWord, isTrue);
+            });
+
             test(
               'then the draft made marks no reply you haven\'t read, its agent having said nothing new.',
               () {
