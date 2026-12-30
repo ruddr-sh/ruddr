@@ -65,7 +65,8 @@ String glanceBoxWords(WidgetTester tester) => tester
     .controller
     .text;
 
-/// Writes [words] in the glance's box and presses Enter, which keeps them.
+/// Writes [words] in the glance's box, or the draft edited there, and presses
+/// Enter, which keeps them, and in the box opens Post's sheet.
 Future<void> sendInGlance(WidgetTester tester, String words) async {
   await tester.enterText(inGlance(find.byType(EditableText)), words);
   await tester.pump();
@@ -380,7 +381,7 @@ void main() {
 
       testWidgets(
         'when you write a reply in its box and press Enter, '
-        'then it stands under its comments as Your reply, Draft, and nothing reaches GitHub (A397, its answer 1; A432).',
+        "then Post's sheet opens on it, and it stands under its comments as Your reply, Draft, nothing reaching GitHub (A397, its answer 1; A432; A701).",
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -389,11 +390,13 @@ void main() {
 
           expect(
             (
+              sheet: postSheet.evaluate().length,
               thread: glanceThreadRead(tester).last,
               words: pendingWords(tester),
               posted: backend.issueRepliesPosted.length,
             ),
             (
+              sheet: 1,
               thread: (IssueReplyCard.title, 'Draft'),
               words: 'Thanks, a first cut is in #5690.',
               posted: 0,
@@ -628,7 +631,7 @@ void main() {
 
   testWidgets(
     "Given #3410 at a glance with twenty comments, scrolled to its foot, "
-    'when you write a reply in its box and press Enter, '
+    "when you write a reply in its box, press Enter and cancel Post's sheet, "
     'then the thread keeps its foot in view, your reply in sight (motion.md, *The thread*).',
     (tester) async {
       final base = HarborPulls.glances[3410]!;
@@ -665,6 +668,10 @@ void main() {
       ).hitTestable().evaluate().length;
 
       await sendInGlance(tester, 'Thanks, a first cut is in #5690.');
+      await tester.tap(
+        find.descendant(of: postSheet, matching: find.text('Cancel')),
+      );
+      await waitOutMotion(tester);
 
       expect(
         (

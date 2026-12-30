@@ -2,12 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueBox;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/pull_asks.dart' show HarborAsk;
+import '../support/pull_requests.dart' show inIssue;
 import '../support/system.dart';
 import '../support/issue_threads.dart';
 import '../support/motion.dart';
@@ -22,7 +24,8 @@ import '../support/selection.dart' show dragOver;
 // Release notes on it, a thread on those words open in the margin, its
 // answer in it, and the box on Note under its draft of your reply. Its `a`
 // is issue_view_captures_test's. With its thread open, in a wide window too
-// (L612).
+// (L612). And what no page draws (A701): the line of a note sent at a glance,
+// and the box folded over your words by Cancel.
 
 /// Release notes' draft of your reply to #6150, waiting.
 final releaseNotesDraft = IssueReply(
@@ -212,6 +215,59 @@ void main() {
       await noteUnderDraft(tester, backendOn());
 
       final size = await captureWindow(tester, 'issue-draft-note.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 at a glance, Release notes on it, and the light theme, "
+    'when a note is sent from its box and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await glanceLocalDatabase(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+      );
+      await sendNoteInGlance(tester, 'Say the fix needs a test of its own.');
+
+      final size = await captureWindow(tester, 'issue-glance-noted');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 at a glance, Release notes on it, and the dark theme, "
+    'when a note is sent from its box and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await glanceLocalDatabase(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+      );
+      await sendNoteInGlance(tester, 'Say the fix needs a test of its own.');
+
+      final size = await captureWindow(tester, 'issue-glance-noted.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened, no chat on it, and the light theme, "
+    'when your reply is written in its box, Cancel clicked and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openLocalDatabase(tester, backendOn());
+      await writeInBox(tester, 'Thanks! A shorter path fixes it here.');
+      await tester.tap(inIssue(find.text(IssueBox.cancelLabel)));
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'issue-cancelled');
 
       expect(size, desktopDrawing);
     },

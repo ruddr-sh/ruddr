@@ -2027,6 +2027,7 @@ class NewNoteCard extends StatelessWidget {
     this.choice,
     this.foot,
     this.footAtRest = true,
+    this.footGone = false,
     this.preview,
     this.takesImages = true,
     this.typeIn,
@@ -2078,6 +2079,11 @@ class NewNoteCard extends StatelessWidget {
   /// ([MessageBox.footAtRest]), as in a card you opened to write; else its
   /// box is one line at rest, as at an issue's foot.
   final bool footAtRest;
+
+  /// Whether its [foot] is put away, whatever it holds
+  /// ([MessageBox.footGone]), as an issue's Cancel folds it over the words
+  /// it keeps.
+  final bool footGone;
 
   /// What stands in its words' place as Preview shows them
   /// ([MessageBox.preview]).
@@ -2244,6 +2250,7 @@ class NewNoteCard extends StatelessWidget {
                     onEnter: onEnter,
                     foot: foot,
                     footAtRest: footAtRest,
+                    footGone: footGone,
                     preview: preview,
                     takesImages: takesImages,
                     chips: takesImages,
