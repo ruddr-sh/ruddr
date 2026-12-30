@@ -354,19 +354,29 @@ class SendsOnDevice extends KeptSendsFile {
 
   /// Twenty-five hours go by with the app closed: each it holds was sent
   /// that much earlier.
-  void waitADay() {
+  void waitADay() => _keeps(
+    (send) => (at: send.at.subtract(const Duration(hours: 25)), box: send.box),
+  );
+
+  /// Each send it holds was written in the box at [place], as a version before
+  /// this one named it.
+  void namesBox(DraftPlace place) =>
+      _keeps((send) => (at: send.at, box: place));
+
+  /// Each send it holds is as [now] says, the rest of it as it was.
+  void _keeps(({DateTime at, DraftPlace? box}) Function(KeptSend send) now) {
     final kept = KeptSendsFile.decode(holds!);
     holds = KeptSendsFile.encode(
       KeptSends(kept.pairing, [
         for (final send in kept.sends)
           KeptSend(
             sendId: send.sendId,
-            at: send.at.subtract(const Duration(hours: 25)),
+            at: now(send).at,
             to: send.to,
             words: send.words,
             images: send.images,
             chips: send.chips,
-            box: send.box,
+            box: now(send).box,
             draft: send.draft,
             beside: send.beside,
             notSent: send.notSent,

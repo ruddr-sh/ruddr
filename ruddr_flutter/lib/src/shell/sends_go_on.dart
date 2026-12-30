@@ -20,6 +20,7 @@ import '../model/pull_request.dart' show issueNotePath;
 import '../model/review.dart' show ReviewBox, reviewDraftsOf;
 import '../model/state.dart' show StateEntry;
 import '../widgets/reported.dart';
+import 'begun_notes.dart' show NotesOn;
 import 'box_lists.dart' show givenPicksProvider;
 import 'changes_state.dart' show changesProvider;
 import 'chat_threads.dart' show threadGoesOn;
@@ -336,7 +337,8 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
 /// gave a chat.
 bool _notesIssue(Object? box) => switch (box) {
   IssueReplyBox() => true,
-  KeptBox(place: DraftPlace(kind: DraftPlaceKind.page, key: '')) => true,
+  KeptBox(place: DraftPlace(kind: DraftPlaceKind.page, :final id)) =>
+    NotesOn.page(PageId(id)).has(box),
   _ => false,
 };
 
