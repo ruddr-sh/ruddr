@@ -4092,6 +4092,42 @@ class Endpoints extends _is.EndpointDispatch {
                     params['last'],
                   ),
         ),
+        'linked': _is.MethodConnector(
+          name: 'linked',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).linked(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['from'],
+                params['address'],
+              ),
+        ),
         'watchFilesTree': _is.MethodStreamConnector(
           name: 'watchFilesTree',
           params: {

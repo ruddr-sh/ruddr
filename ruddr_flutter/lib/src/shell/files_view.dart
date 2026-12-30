@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/line_marks.dart' show LinesSince;
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
@@ -65,11 +66,15 @@ import 'note_on.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
 import 'message_text.dart' show openPageLink;
+import 'page_links.dart' show openFileLink;
 import 'on_show.dart' show OnShow, OnShowHeard;
+import 'live_glance.dart' show LiveGlanceOver;
+import 'live_pages.dart' show GlanceOver;
+import 'open_chat.dart' show openChatIdProvider;
 import 'vs_code.dart';
 import 'composer_text.dart' show ComposerMarks;
 import 'files_page.dart';
-import 'decision_view.dart' show trailBackOf;
+import 'decision_view.dart' show BackButtonGhost, trailBackOf;
 import 'page_edit.dart';
 import 'page_host.dart';
 import 'page_life.dart' show AgentPageLife;
@@ -95,6 +100,7 @@ import 'page_web.dart'
         PageBlockClosed,
         PageBlockTyped,
         PageEvent,
+        PageFileLink,
         PageKey,
         PageLayer,
         PageLink,
@@ -271,7 +277,7 @@ class FilesHeadActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final files = FilesOf(project);
+    final files = ref.watch(filesFrontProvider(FilesOf(project)));
     // They fade with Files' view.
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
@@ -545,12 +551,15 @@ class ProjectFiles extends ConsumerWidget {
   /// [project], rather than the door's own (A529); null for none.
   final FilesOf? named;
 
-  /// Whose Files it shows.
-  FilesOf get files => named ?? FilesOf(project.id, chat: chat);
+  /// Whose Files it shows, or what a link opened in their place (A731), which on
+  /// the phone is a screen of its own.
+  FilesOf get _first => named ?? FilesOf(project.id, chat: chat);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final files = phone ? _first : ref.watch(filesFrontProvider(_first));
+    final chatOpen = phone ? null : ref.watch(openChatIdProvider);
     final worktrees = ref.watch(filesWorktreesProvider(project.id));
     final worktree = ref.watch(filesWorktreeProvider(files));
     // Until its worktrees are in, Ruddr's face in its middle once they've
@@ -587,16 +596,18 @@ class ProjectFiles extends ConsumerWidget {
               ],
             )
           : null,
-      builder: (context) => _view(context, ref, worktree, switchRow),
+      builder: (context) =>
+          _view(context, files, worktree, switchRow, chatOpen: chatOpen),
     );
   }
 
   Widget _view(
     BuildContext context,
-    WidgetRef ref,
+    FilesOf files,
     FilesWorktree? worktree,
-    Widget? switchRow,
-  ) {
+    Widget? switchRow, {
+    required ChatId? chatOpen,
+  }) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final column = worktree == null
         ? const SizedBox.shrink()
@@ -617,11 +628,20 @@ class ProjectFiles extends ConsumerWidget {
     return Semantics(
       container: true,
       label: "The project's files",
-      child: _FilesBeside(
-        key: ValueKey(files),
-        files: files,
-        worktree: worktree,
-        column: column,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _FilesBeside(
+            // One tree, whichever file a link opened.
+            key: ValueKey(files.first),
+            files: files,
+            worktree: worktree,
+            column: column,
+          ),
+          // A link to the web Shift+clicked on a Markdown file's page, over
+          // them, as over a page (live.md, *Round 2*; A731).
+          LiveGlanceOver(chat: chatOpen, over: GlanceOver.files),
+        ],
       ),
     );
   }
@@ -769,7 +789,7 @@ class _FilesBesideState extends ConsumerState<_FilesBeside>
                       FacePlace(
                         child: switch ((worktree, path)) {
                           (final worktree?, final path?) => FilesCode(
-                            key: ValueKey((worktree.path, path)),
+                            key: ValueKey((files, worktree.path, path)),
                             files: files,
                             worktree: worktree,
                             path: path,
@@ -1647,8 +1667,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       // It opens as it reads (#files-b), but in its lines when Files goes
       // to a line of it with no thread's card focused, as a found line's
       // (A269's answer 4); a thread's go stays in Read, at its block
-      // (A301's answer); and as you left it, your changes waiting.
-      if (!editing.holds && place.line != null && place.focused == null) {
+      // (A301's answer), and so does a link's to a heading (A731); and as you
+      // left it, your changes waiting.
+      if (!editing.holds &&
+          place.line != null &&
+          place.focused == null &&
+          !place.asPage) {
         editing.mode = PageMode.markdown;
       }
       _comeBack(place);
@@ -1683,6 +1707,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     }
   }
 
+  /// Where a link on its page leads, from its click until that opens: the
+  /// newest alone.
+  final _links = KeyedReads<Symbol>();
+
   /// What the page's view tells: your edit of it, and the window's keys,
   /// pressed in it, which do what they do anywhere, as a page's pane has
   /// them (navigation.md, *Doors, menus and keys*, rule 5).
@@ -1695,10 +1723,29 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         editHeard(event);
       case PageKey(:final key):
         windowKey(ref, key);
-      // A link in it, beside it as a page's own opens; a Shift+click as a
-      // click, since a Glance stands over the side panel's Pages alone.
+      // A link in it, beside it as a page's own opens, a Glance over these
+      // Files.
       case PageLink(:final link):
-        openPageLink(context, ref, link, glances: false);
+        openPageLink(
+          context,
+          ref,
+          link,
+          at: _page?.life.pointerUp,
+          glances: true,
+        );
+      // One to a file of its repository opens in its place, whichever way it's
+      // clicked (A731).
+      case PageFileLink(:final address):
+        final read = _links.begin(#link);
+        unawaited(
+          openFileLink(
+            ref,
+            files: widget.files,
+            from: _at,
+            address: address,
+            lands: () => mounted && _shows() && read.lands,
+          ),
+        );
       // A Ctrl+click on a block, or the Note chip on words, notes the lines
       // of the blocks it's on, its card opening level with them (A301).
       // Its lines are those of the text the page shows, your changes waiting
@@ -2020,7 +2067,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Escape, while Files shows: the tree in the code's place folds into its
   /// button, as a review's list does; then the peek closes, then the note
-  /// being written, then the card focused lets go.
+  /// being written, then the card focused lets go, then the file with the link
+  /// that opened this one comes back (A731).
   bool _escape() {
     if (!mounted || !_shows()) return false;
     if (widget.under != null) {
@@ -2040,12 +2088,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       places.focus(null);
       return true;
     }
+    if (ref.read(filesUnderProvider(widget.files)) != null) {
+      places.goBack();
+      return true;
+    }
     return false;
   }
 
   /// Whether the window shows these Files: the project's Code's, or the
   /// chat's Code door's.
-  bool _shows() => switch (widget.files) {
+  bool _shows() => switch (widget.files.first) {
     FilesOf(:final project, chat: null) =>
       switch (ref.read(openPageProvider)) {
             (final open, ProjectPage.code) => open.id == project,
@@ -2411,7 +2463,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // Read, its margin standing (A301's answer), and the code to where they
     // stand now (A617); a found line's takes the code there, once its lines
     // are here, a Markdown file's first into its lines, the code view (A269's
-    // answer 4). Before the margin is placed, which a thread's go brings back.
+    // answer 4); and a link's to a heading takes its page there, in Read (A731).
+    // Before the margin is placed, which a thread's go brings back.
     if (read != null &&
         goes != _wentFor &&
         (placeFocused == null || notesRead.hasValue || notesRead.hasError)) {
@@ -2419,25 +2472,33 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       final note = notes
           .where((each) => each.thread.id == placeFocused)
           .firstOrNull;
-      if (note != null && _page != null) {
-        final (:first, :last, file: _, side: _) = note.lines;
-        _goingTo = (first: first, last: last);
+      final place = ref.read(filesPlaceProvider(widget.files));
+      final block = switch ((note?.lines, place)) {
+        ((:final first, :final last, file: _, side: _), _) => (
+          first: first,
+          last: last,
+        ),
+        (_, FilesPlace(asPage: true, :final line?)) => (
+          first: line,
+          last: line,
+        ),
+        _ => null,
+      };
+      if (block != null && _page != null) {
+        _goingTo = block;
         // Its card stands, the margin put away or not, and it reads, from
         // Edit too, your changes waiting as they were (A301's answer 2;
         // round 3).
-        _putAway = false;
+        if (note != null) _putAway = false;
         if (_page?.life.editing.mode != PageMode.read) {
           unawaited(
-            quietly(chooseNow(PageMode.read), 'while going to a thread'),
+            quietly(chooseNow(PageMode.read), 'while going to a block'),
           );
         }
         WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
-      } else if (ref.read(filesPlaceProvider(widget.files)).line
-          case final asked?) {
+      } else if (place.line case final asked?) {
         final line = note?.lines.first ?? asked;
-        final again = ref
-            .read(filesShownProvider(_at).notifier)
-            .readFor(ref.read(filesPlaceProvider(widget.files)));
+        final again = ref.read(filesShownProvider(_at).notifier).readFor(place);
         final known = placeFocused == null && read.file.text != null;
         void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _goToLine(line, again: again, known: known);
@@ -2576,10 +2637,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           child: Row(
             spacing: 6,
             children: [
-              if (widget.files.named)
+              if (ref.watch(filesUnderProvider(widget.files)) case final from?)
+                BackButtonGhost(
+                  label: ref.watch(backToProvider((PlaceKind.file, from))),
+                  onPressed: places.goBack,
+                )
+              else if (widget.files.first.named)
                 trailBackOf(ref, ref.watch(panelOwnerProvider), (
                   PlaceKind.file,
-                  widget.files,
+                  widget.files.first,
                 )),
               ListToggle(
                 label: filesTreeTip,

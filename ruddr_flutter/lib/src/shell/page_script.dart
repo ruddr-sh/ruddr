@@ -90,7 +90,11 @@ import '../widgets/primary_key.dart';
 ///   leave it; a link to a part of the page stays the page's (`part`). A click
 ///   a script makes is none of yours, and goes on as any other move, a
 ///   script's, a form's or one a handler of the page's kept: the browser asks
-///   the app of it, naming the press that began it, if any. A form that sends
+///   the app of it, naming the press that began it, if any. On a Markdown
+///   file's page in Files (`onLines`; docs.md, *A Markdown file in Files*;
+///   A731), a link's address goes as the file has it too (`written`), and one
+///   to a heading of the file itself, which the page has no id for, goes to the
+///   app. A form that sends
 ///   elsewhere asks for a window, which carries what it sends, where the app
 ///   gives windows ([_windows]); on the phone, it's a move like the others, but
 ///   for one that posts, which goes nowhere, as Android asks the app of none.
@@ -935,9 +939,18 @@ const _script = r'''
   // ---- Its links (live.md, A link on a page): the page never leaves its
   // view, and what it would go to opens beside it.
 
-  // Whether [href] is a part of the page, or the page itself.
+  // Whether [href] is a part of the page, or the page itself; but a heading of
+  // a Markdown file in Files is the app's to go to, where nothing here has its
+  // id.
   const bare = (href) => href.split('#')[0];
-  const part = (href) => bare(href) === bare(location.href);
+  const part = (href) => bare(href) === bare(location.href) && !(lined.on && lacks(href));
+  const lacks = (href) => {
+    let id = href.split('#')[1] || '';
+    try { id = decodeURIComponent(id); } catch (_) {}
+    return id !== '' && !/^top$/i.test(id) && !document.getElementById(id);
+  };
+  // The address of [link] as its Markdown file has it, in Files.
+  const written = (link) => lined.on ? [link.getAttribute('href')] : null;
   // The files of the version the app serves the page from, /p<page>/v<version>/.
   const files = location.origin + location.pathname.split('/').slice(0, 3).join('/') + '/';
   // Whether [form], sent by its button [by] or by a script, goes on as it is:
@@ -1809,8 +1822,9 @@ const _script = r'''
 
   window.__ruddr = {
     textScale,
-    // Whether an address is a part of the page (A727).
-    part,
+    // Whether an address is a part of the page (A727), and a link's as its
+    // file has it (A731).
+    part, written,
     // Note mode, which the bar's toggle sets.
     noting(on) {
       state.noting = !!on;

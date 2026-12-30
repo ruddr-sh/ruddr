@@ -1,21 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'blob_text.dart';
 import 'docusaurus_site.dart';
 import 'review_git.dart';
 
 // Where an address written in a Markdown file leads in its repository, as it was
-// at a commit (S946; review.md, *A Markdown file reads as its page*): the one
-// reading of it, for its pictures and for its links. What's on the web, or out of
-// the repository, leads nowhere.
+// at a commit (S946; review.md, *A Markdown file reads as its page*), or in its
+// folder as it stands now, as Files reads it (A731): the one reading of it, for
+// its pictures and for its links. What's on the web, or out of the repository,
+// leads nowhere.
 
 /// Where an address leads: a file's path, from its repository's top, and the
 /// heading of it that it names.
 typedef LinkedFile = ({String path, String? heading});
 
-/// What [LinkedFiles] reads of its commit, beside its list of files.
-abstract interface class CommitReads {
+/// What [LinkedFiles] reads of its files, beside their list.
+abstract interface class LinkReads {
   /// [blob]'s bytes, and how many they are: their count alone past [most].
   Future<BlobBytes?> bytes(String blob, {required int most});
 
@@ -32,7 +34,7 @@ abstract interface class CommitReads {
 }
 
 /// A commit's, by [git], in [folder].
-final class GitCommitReads implements CommitReads {
+final class GitCommitReads implements LinkReads {
   GitCommitReads(this.git, this.folder, this.commit);
 
   final ReviewGit git;
@@ -55,12 +57,74 @@ final class GitCommitReads implements CommitReads {
   }) => git.headedAt(folder, commit, paths, pattern: pattern, within: within);
 }
 
-/// Where the addresses in the Markdown of a commit's [files] lead.
-final class LinkedFiles {
-  LinkedFiles(this.files, this._reads);
+/// A folder's as it stands now, each of its files the blob its path names.
+final class FolderReads implements LinkReads {
+  FolderReads(this.git, this.folder, {required this.holds});
 
-  final CommitFiles files;
-  final CommitReads _reads;
+  final ReviewGit git;
+  final String folder;
+
+  /// Whether it holds a file at a path, one its list hasn't among them.
+  final Future<bool> Function(String path) holds;
+
+  Future<bool> isLink(String path) => FileSystemEntity.isLink('$folder/$path');
+
+  /// Of a link alone, as git keeps one: the path it leads to.
+  @override
+  Future<BlobBytes?> bytes(String blob, {required int most}) async {
+    try {
+      final to = utf8.encode(await Link('$folder/$blob').target());
+      return (size: to.length, bytes: to.length > most ? null : to);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  Future<Map<String, BlobText>> texts(List<String> blobs) async => {
+    for (final path in blobs) path: ?await _textAt(path),
+  };
+
+  /// Null for one gone since it was listed.
+  Future<BlobText?> _textAt(String path) async {
+    try {
+      return await BlobText.on(File('$folder/$path'));
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  Future<Set<String>> headed(
+    List<String> paths, {
+    required String pattern,
+    required int within,
+  }) => git.headedAt(folder, null, paths, pattern: pattern, within: within);
+}
+
+/// Where the addresses in the Markdown of some files lead.
+final class LinkedFiles {
+  /// In a commit's [files].
+  LinkedFiles(CommitFiles files, this._reads)
+    : blobs = files.blobs,
+      _isLink = files.links.contains,
+      _holds = files.blobs.containsKey;
+
+  /// In a folder as it stands now, whose files are at [paths].
+  LinkedFiles.standing(Iterable<String> paths, FolderReads reads)
+    : blobs = {for (final path in paths) path: path},
+      _reads = reads,
+      _isLink = reads.isLink,
+      _holds = reads.holds;
+
+  /// The blob of each file listed, by its path from the repository's top.
+  final Map<String, String> blobs;
+  final LinkReads _reads;
+
+  /// Whether there's a link at a path, whose blob is the path it leads to; and
+  /// whether there's a file.
+  final FutureOr<bool> Function(String path) _isLink;
+  final FutureOr<bool> Function(String path) _holds;
 
   /// The pages of each site a link was followed in, by its folder.
   final _sites = <String, Future<SitePages>>{};
@@ -196,8 +260,9 @@ final class LinkedFiles {
       }
       at.add(name);
       final path = at.join('/');
-      if (!files.links.contains(path)) continue;
-      final to = await _targetOf(files.blobs[path]!);
+      if (!await _isLink(path)) continue;
+      // One a folder holds and its list hasn't is still its path's.
+      final to = await _targetOf(blobs[path] ?? path);
       if (to == null || to.startsWith('/') || ++followed > _mostLinks) {
         return null;
       }
@@ -205,7 +270,7 @@ final class LinkedFiles {
       ahead = [...to.split('/'), ...ahead];
     }
     final path = at.join('/');
-    return files.blobs.containsKey(path) ? path : null;
+    return await _holds(path) ? path : null;
   }
 
   /// As many as Linux follows, so that two that lead to each other end.
@@ -229,8 +294,7 @@ final class LinkedFiles {
     while (true) {
       final prefix = folder.isEmpty ? '' : '${folder.join('/')}/';
       for (final ending in const ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs']) {
-        if (files.blobs['${prefix}docusaurus.config.$ending']
-            case final settings?) {
+        if (blobs['${prefix}docusaurus.config.$ending'] case final settings?) {
           return (folder: folder, settings: settings);
         }
       }
@@ -265,7 +329,7 @@ final class LinkedFiles {
           (prefix: names.map((name) => '$name/').join(), route: route),
     ]..sort((a, b) => b.prefix.length.compareTo(a.prefix.length));
     final pages = {
-      for (final path in files.blobs.keys)
+      for (final path in blobs.keys)
         if (SitePages.endingOf(path) != null)
           path: ?folders
               .where((folder) => path.startsWith(folder.prefix))
@@ -278,7 +342,7 @@ final class LinkedFiles {
       within: _longestFrontMatter,
     );
     final texts = await _reads.texts([
-      for (final path in slugged) files.blobs[path]!,
+      for (final path in slugged) blobs[path]!,
     ]);
     final read = SitePages(settings);
     for (final MapEntry(key: path, value: folder) in pages.entries) {
@@ -287,7 +351,7 @@ final class LinkedFiles {
         path.substring(folder.prefix.length).split('/'),
         route: folder.route,
         slug: slugged.contains(path)
-            ? slugIn(await topOf(texts, files.blobs[path]!))
+            ? slugIn(await topOf(texts, blobs[path]!))
             : null,
       );
     }
@@ -304,7 +368,7 @@ final class LinkedFiles {
     if (wanted == null) return null;
     final prefix = folder.map((name) => '$name/').join();
     List<String>? found;
-    for (final path in files.blobs.keys) {
+    for (final path in blobs.keys) {
       if (!path.startsWith(prefix)) continue;
       final ending = SitePages.endingOf(path);
       if (ending == null) continue;

@@ -1215,18 +1215,19 @@ final class ReviewGit {
   /// Which of [paths], each from the repository's top, [commit] holds with
   /// a line that [pattern], an extended regular expression, matches among
   /// their first [within] lines, as `git grep` finds them, binary files
-  /// left out (S160). On one thread: git reads a commit's files one at a
+  /// left out (S160); or, with no commit, which stand so in [folder] now, one
+  /// in no repository too. On one thread: git reads a commit's files one at a
   /// time, however many threads search them (S868).
   ///
   /// Throws [ReviewGitException] with what git said.
   Future<Set<String>> headedAt(
     String folder,
-    String commit,
+    String? commit,
     List<String> paths, {
     required String pattern,
     required int within,
   }) async {
-    final prefix = '$commit:';
+    final prefix = commit == null ? '' : '$commit:';
     final headed = <String>{};
     // So many at a time that their arguments stay well within the system's
     // room for them.
@@ -1240,9 +1241,11 @@ final class ReviewGit {
         '-n',
         '-I',
         '-E',
+        // The files of these paths, whatever git tracks of them.
+        if (commit == null) '--no-index',
         '-e',
         pattern,
-        commit,
+        ?commit,
         '--',
         for (final path in paths.skip(start).take(_pathsAtOnce))
           ':(top,literal)$path',
@@ -1252,7 +1255,8 @@ final class ReviewGit {
       if (result.exitCode != 0) {
         throw ReviewGitException('git grep: ${'${result.stderr}'.trim()}');
       }
-      // Each line found: <commit>:<path>, NUL, its number, NUL, its text.
+      // Each line found: <commit>:<path>, or its path alone with none, NUL,
+      // its number, NUL, its text.
       for (final line in '${result.stdout}'.split('\n')) {
         final parts = line.split('\x00');
         if (parts.length < 3 || !parts[0].startsWith(prefix)) continue;

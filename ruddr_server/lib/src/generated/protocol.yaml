@@ -144,6 +144,7 @@ files:
   - page:
   - pageFile:
   - pageFilePart:
+  - linked:
   - notes:
 issues:
   - watch:

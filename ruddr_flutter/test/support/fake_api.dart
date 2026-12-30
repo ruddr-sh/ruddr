@@ -4114,6 +4114,22 @@ class FakeApi implements ServerApi {
         (throw _notThere('no $path in $worktree'));
   }
 
+  /// Where the links of Files' Markdown files lead, as `files.linked` says
+  /// (A731), by their project, their worktree, the file they're in and their
+  /// address: none for one not given.
+  final filesLinks = <(int, String, String, String), wire.FilesLinked>{};
+
+  @override
+  Future<wire.FilesLinked?> filesLinked(
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) async {
+    calls.add(['filesLinked', projectId, worktree, from, address]);
+    return filesLinks[(projectId, worktree, from, address)];
+  }
+
   /// What [filesSave] answers, unless it throws [filesSaveRefusal].
   wire.MarkdownSaved filesSaved = wire.MarkdownSaved(saved: [], refused: []);
   wire.AgentException? filesSaveRefusal;

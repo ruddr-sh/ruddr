@@ -5306,6 +5306,21 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
+  Future<FilesLinked?> filesLinked(
+    ProjectId project,
+    String worktree,
+    String from,
+    String address,
+  ) async =>
+      switch (await _api.filesLinked(project.value, worktree, from, address)) {
+        wire.FilesLinked(:final path, :final heading) => (
+          path: path,
+          heading: heading,
+        ),
+        null => null,
+      };
+
+  @override
   Future<MarkdownSaved> filesSave(
     ProjectId project,
     String worktree,

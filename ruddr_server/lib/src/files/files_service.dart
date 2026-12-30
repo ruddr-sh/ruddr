@@ -24,6 +24,7 @@ import '../pages/save_lines.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
 import '../refusals.dart';
+import '../reviews/linked_files.dart';
 import '../reviews/review_blame.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
@@ -1400,6 +1401,51 @@ final class FilesService {
   ) async {
     final top = await _worktreeOf(projectId, worktree);
     return pageFilePartOf(File(await _reached(top, _local(path))), range);
+  }
+
+  /// Where a link to [address], written in the Markdown file at [from] of
+  /// [worktree], leads as the worktree stands now (A731), as a review reads one
+  /// at its commit ([LinkedFiles.linkOf]; S946): one of its files, any Files
+  /// reads ([_reached]), and the heading it names. Null for none.
+  ///
+  /// Throws [AgentException]: as [tree] does for its worktree, `invalid` for a
+  /// [from] that's no path in one, and `unavailable` when its files can't be
+  /// read for it.
+  Future<FilesLinked?> linked(
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(from);
+    final reads = FolderReads(
+      _git,
+      top,
+      holds: (path) async {
+        try {
+          await _reached(top, path);
+          return true;
+        } on AgentException {
+          return false;
+        }
+      },
+    );
+    try {
+      final found = await LinkedFiles.standing(
+        (await _keptOf(top)).files,
+        reads,
+      ).linkOf(address, from: local);
+      return found == null
+          ? null
+          : FilesLinked(path: found.path, heading: found.heading);
+    } on ReviewGitException catch (error) {
+      throw refusal(
+        AgentErrorKind.unavailable,
+        'a link in $local of $top can\'t be followed: $error',
+        says: 'The link couldn\'t be followed. Try again.',
+      );
+    }
   }
 
   /// The threads on lines of [worktree]'s files, each chat's (Files'

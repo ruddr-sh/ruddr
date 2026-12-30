@@ -7,13 +7,19 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NewNoteCard;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/shell/project_work.dart'
+    show CodeShows, codeShowsProvider;
 
 import '../support/calls.dart' show containerOf;
+import '../support/file_links.dart' show docOnScreen, linkedDocs;
 import '../support/files_fixtures.dart';
+import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/work_fixtures.dart';
+import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'files_markdown_test.dart' show filesBackend, threadsDoc;
 import 'head_beside_page_test.dart'
     show clickPageTitle, headButtonPiece, pageTitle, siteOnScreen;
@@ -366,6 +372,191 @@ void main() {
       {'on screen': drift, 'views': 1},
     );
   });
+
+  testWidgets(
+    "Given kestrel's Files on threads.md, read as its page, "
+    'when its link to drift is clicked with Shift, '
+    'then a Glance stands over Files with drift loaded in it, no tab added, the page still under it (A731).',
+    (tester) async {
+      final web = await startOnThreadsDoc(tester);
+
+      web.shown.asks(SiteLink(drift, LinkWay.glance));
+      await letPageSettle(tester);
+
+      expect(
+        {
+          'glance': glanceBox.hitTestable().evaluate().length,
+          'loads': web.shownSite.loads,
+          'tabs': livePagesOf(tester),
+          'page': viewOf(web.shown).evaluate().length,
+        },
+        {
+          'glance': 1,
+          'loads': [drift],
+          'tabs': <Uri>[],
+          'page': 1,
+        },
+      );
+    },
+  );
+
+  group(
+    "Given kestrel's Files on threads.md, read as its page, a Glance of its link to drift open over them,",
+    () {
+      testWidgets(
+        'when Escape is pressed, '
+        'then the Glance closes, its view let go, threads.md still on screen.',
+        (tester) async {
+          final web = await startOnThreadsDoc(tester);
+          web.shown.asks(SiteLink(drift, LinkWay.glance));
+          await letPageSettle(tester);
+
+          await pressEscape(tester);
+
+          expect(
+            {
+              'glance': glanceBox.evaluate().length,
+              'gone': web.shownSite.disposed,
+              'doc': docOnScreen(tester),
+            },
+            {'glance': 0, 'gone': true, 'doc': 'threads.md'},
+          );
+        },
+      );
+
+      testWidgets(
+        'when Open as a tab is clicked, '
+        "then drift is a tab in front in the Glance's own view, never loaded again, threads.md still on screen beside it.",
+        (tester) async {
+          final web = await startOnThreadsDoc(tester);
+          web.shown.asks(SiteLink(drift, LinkWay.glance));
+          await letPageSettle(tester);
+          await restOnGlanceEdge(tester);
+
+          await tester.tap(glanceButton('Open as a tab'));
+          await letPageSettle(tester);
+
+          expect(
+            {
+              'glance': glanceBox.evaluate().length,
+              'on screen': siteOnScreen(tester),
+              'loads': [for (final site in web.sites) site.loads],
+              'doc': docOnScreen(tester),
+            },
+            {
+              'glance': 0,
+              'on screen': drift,
+              'loads': [
+                [drift],
+              ],
+              'doc': 'threads.md',
+            },
+          );
+        },
+      );
+
+      testWidgets("when Code's Work is shown in Files' place, "
+          'then the Glance goes with them, its view let go.', (tester) async {
+        final web = await startOnThreadsDoc(tester);
+        web.shown.asks(SiteLink(drift, LinkWay.glance));
+        await letPageSettle(tester);
+
+        containerOf(tester)
+            .read(codeShowsProvider(Projects.kestrel.id).notifier)
+            .show(CodeShows.work);
+        await letPageSettle(tester);
+
+        expect(
+          {
+            'glance': glanceBox.evaluate().length,
+            'gone': web.shownSite.disposed,
+          },
+          {'glance': 0, 'gone': true},
+        );
+      });
+    },
+  );
+
+  group(
+    "Given threads.md read as its page in Brief's Code door, a Glance of its link to drift open over it,",
+    () {
+      Future<FakePageWeb> glanceInDoor(WidgetTester tester) async {
+        final web = siteWeb();
+        await startOnKestrel(tester, linkedDocs(files: [threadsDoc]), web: web);
+        await openCodeDoor(tester, CodeWork.brief.id);
+        await showDoorsFiles(tester);
+        await openInTree(tester, ['docs', 'features', 'threads.md']);
+        web.shown.asks(SiteLink(drift, LinkWay.glance));
+        await letPageSettle(tester);
+        return web;
+      }
+
+      testWidgets('when Escape is pressed, '
+          'then the Glance closes, threads.md still on screen in the door.', (
+        tester,
+      ) async {
+        final web = await glanceInDoor(tester);
+        final stood = glanceBox.hitTestable().evaluate().length;
+
+        await pressEscape(tester);
+
+        expect(
+          {
+            'stood': stood,
+            'glance': glanceBox.evaluate().length,
+            'gone': web.shownSite.disposed,
+            'doc': docOnScreen(tester),
+          },
+          {'stood': 1, 'glance': 0, 'gone': true, 'doc': 'threads.md'},
+        );
+      });
+
+      testWidgets(
+        'when Open as a tab is clicked, '
+        "then drift is a tab in front in the Glance's own view, never loaded again.",
+        (tester) async {
+          final web = await glanceInDoor(tester);
+          await restOnGlanceEdge(tester);
+
+          await tester.tap(glanceButton('Open as a tab'));
+          await letPageSettle(tester);
+
+          expect(
+            {
+              'glance': glanceBox.evaluate().length,
+              'on screen': siteOnScreen(tester),
+              'loads': [for (final site in web.sites) site.loads],
+            },
+            {
+              'glance': 0,
+              'on screen': drift,
+              'loads': [
+                [drift],
+              ],
+            },
+          );
+        },
+      );
+
+      testWidgets("when Brief's decisions are listed in the door's place, "
+          'then the Glance goes with it, its view let go.', (tester) async {
+        final web = await glanceInDoor(tester);
+
+        containerOf(
+          tester,
+        ).read(sidePanelProvider.notifier).listDecisions(CodeWork.brief.id);
+        await letPageSettle(tester);
+
+        expect(
+          {
+            'glance': glanceBox.evaluate().length,
+            'gone': web.shownSite.disposed,
+          },
+          {'glance': 0, 'gone': true},
+        );
+      });
+    },
+  );
 
   group(
     'Given the demo, which opens no web pages, a page docked beside its chat,',

@@ -80,6 +80,19 @@ class PhoneStep {
     );
   }
 
+  /// Whether it's the place [other] is: the same one, or the same file, which
+  /// two links of the same Files opened (A731).
+  bool stands(PhoneStep other) =>
+      place == other.place ||
+      switch ((place, other.place)) {
+        (
+          (PlaceKind.file, final FilesOf files),
+          (PlaceKind.file, final FilesOf others),
+        ) =>
+          files.first == others.first && file == other.file,
+        _ => false,
+      };
+
   @override
   bool operator ==(Object other) =>
       other is PhoneStep &&
@@ -99,8 +112,14 @@ class PhoneStep {
 typedef _Read = T Function<T>(ProviderListenable<T> provider);
 
 /// The project's Files or the chat's that shows, [owner]'s or its [panel]'s,
-/// or the file a name opened there (A529); null while none does.
+/// or the file a name opened there (A529), and what a link opened in the place
+/// of any of them (A731); null while none does.
 FilesOf? _filesShown(_Read read, Object? owner, SidePanel panel) {
+  final files = _filesIn(read, owner, panel);
+  return files == null ? null : read(filesFrontProvider(files));
+}
+
+FilesOf? _filesIn(_Read read, Object? owner, SidePanel panel) {
   if (panel.namedShown case final named?) return named;
   if (panel.codeFilesShown case final chat?) {
     final project = read(
@@ -162,7 +181,11 @@ final phoneTopProvider = Provider<PhoneStep>((ref) {
     ),
     _ => null,
   };
-  final over = _panelPlace(panel, owner);
+  final over = switch (_panelPlace(panel, owner)) {
+    // The file a link opened in its place, if one did (A731).
+    (PlaceKind.file, _) => (PlaceKind.file, files),
+    final place => place,
+  };
   final Place place = switch (owner) {
     _ when over != null && (over.$1 != PlaceKind.code || file == null) => over,
     _ when file != null => (PlaceKind.file, files),
@@ -291,18 +314,15 @@ class _Coordinator extends Notifier<ChatId?> {
 
 /// [steps] with each place once, as it last stood, and none at [top], Home
 /// first: a place opened again moves to the top.
-List<PhoneStep> _once(List<PhoneStep> steps, Place top) {
-  final last = {for (final (at, step) in steps.indexed) step.place: at};
-  return [
-    steps.first,
-    for (final (at, step) in steps.indexed)
-      if (at > 0 &&
-          step.place != homePlace &&
-          step.place != top &&
-          last[step.place] == at)
-        step,
-  ];
-}
+List<PhoneStep> _once(List<PhoneStep> steps, PhoneStep top) => [
+  steps.first,
+  for (final (at, step) in steps.indexed)
+    if (at > 0 &&
+        step.place != homePlace &&
+        !step.stands(top) &&
+        !steps.skip(at + 1).any(step.stands))
+      step,
+];
 
 /// Whether what [step] shows has gone for good, so that Back goes past it: a
 /// chat deleted, a page dropped, a decision or a project no longer there.
@@ -354,7 +374,7 @@ final phoneUnderProvider = Provider.autoDispose<PhoneSteps>((ref) {
 PhoneSteps _held(_Read read, PhoneSteps line, PhoneStep top) {
   if (top.place == homePlace) return PhoneSteps.none;
   final PhoneSteps(:all, :began) = line.all.isEmpty ? _standing(top) : line;
-  final steps = _once(all, top.place);
+  final steps = _once(all, top);
   return PhoneSteps([
     for (final (at, step) in steps.indexed)
       if (at == 0 || !_gone(read, step)) step,
@@ -528,10 +548,7 @@ class PhoneLine extends Notifier<PhoneSteps> {
     // Opened again, the coordinator's chat it began over goes to the top, as
     // any place does.
     final again = _beganOver(ref.read, line, left)?.place == now.place;
-    state = PhoneSteps(
-      _once(steps, now.place),
-      began: again ? null : line.began,
-    );
+    state = PhoneSteps(_once(steps, now), began: again ? null : line.began);
   }
 
   /// Does [open], as a notification does, which starts the line afresh: what
@@ -543,7 +560,7 @@ class PhoneLine extends Notifier<PhoneSteps> {
     final now = _top;
     if (now.place == homePlace) return forget();
     final PhoneSteps(:all, :began) = _standing(now);
-    state = PhoneSteps(_once([home, ...all.skip(1)], now.place), began: began);
+    state = PhoneSteps(_once([home, ...all.skip(1)], now), began: began);
   }
 
   /// Whether Back goes to [place] from the screen that shows.
@@ -657,6 +674,10 @@ class PhoneLine extends Notifier<PhoneSteps> {
     }
     panel.giveBack(step.owner, step.panel);
     ref.read(trailProvider.notifier).giveBack(step.owner, step.opened);
+    // The file with the link that led on from it stands in front again (A731).
+    if (step.place case (PlaceKind.file, final FilesOf files)) {
+      ref.read(filesOverProvider(files.first).notifier).backTo(files);
+    }
     if (step.file case final file?) {
       final places = _file(step);
       if (places != null && places.state.file != file) places.openFile(file);

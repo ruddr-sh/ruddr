@@ -554,9 +554,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       ..clear()
       ..add(
         _surface.events.listen((event) {
-          // A file's page in Files goes on as it is: what a relative link does
-          // in one is A706's to bring.
-          if (event case PageAside() || PageReady(aside: true) when !onLines) {
+          if (event case PageAside() || PageReady(aside: true)) {
             _aside = true;
             return _told();
           }

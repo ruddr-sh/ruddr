@@ -38,23 +38,40 @@ import 'sent_once.dart' show goingProvider, sendOnce;
 /// project holds it: each stands where it was left, the worktree it reads,
 /// its file and its folders, so that opening one never moves another. Those
 /// a name opened keep their [name] as a pick in their tree takes them to
-/// another file: the next at that name is the [nth].
+/// another file: the next at that name is the [nth]. Those that links in any of
+/// these open, one over another in its place, are told apart by the [nth] too
+/// (A731).
 @immutable
 class FilesOf {
-  const FilesOf(this.project, {this.chat}) : name = null, nth = 0;
+  const FilesOf(this.project, {this.chat}) : name = null, nth = 0, _over = null;
 
   /// Those a name opens beside [chat] at [file].
   FilesOf.named(FileIn file, {required ChatId this.chat, this.nth = 0})
     : project = file.project,
-      name = file;
+      name = file,
+      _over = null;
+
+  /// Those a link opens in the place of [over], which no link opened.
+  FilesOf.linked(FilesOf over, this.nth)
+    : project = over.project,
+      chat = over.chat,
+      name = null,
+      _over = over;
 
   final ProjectId project;
   final ChatId? chat;
   final FileIn? name;
   final int nth;
+  final FilesOf? _over;
 
   /// Whether a name opened them.
   bool get named => name != null;
+
+  /// Whether a link did, in the place of [first].
+  bool get linked => _over != null;
+
+  /// Those whose place they stand in: their own, where no link opened them.
+  FilesOf get first => _over ?? this;
 
   @override
   bool operator ==(Object other) =>
@@ -62,10 +79,11 @@ class FilesOf {
       other.project == project &&
       other.chat == chat &&
       other.name == name &&
-      other.nth == nth;
+      other.nth == nth &&
+      other._over == _over;
 
   @override
-  int get hashCode => Object.hash(project, chat, name, nth);
+  int get hashCode => Object.hash(project, chat, name, nth, _over);
 }
 
 /// Where a Files stands ([FilesOf]; A118's answer 10): the worktree
@@ -78,7 +96,9 @@ class FilesOf {
 /// noted or found, which Open in VS Code opens; how many times something
 /// asked the code to go there, as a found line does, and how many reads of
 /// files the window had begun as it last did, by which a file read before then
-/// is read again for it ([FilesShowing.readFor]; A625); how far into the line
+/// is read again for it ([FilesShowing.readFor]; A625); whether that go leaves a
+/// Markdown file read as its page, going to the line's block there, as a link's
+/// to a heading does (A731), rather than into its lines; how far into the line
 /// the cursor stands there, as at a definition's name; and the thread whose
 /// card is focused in the margin. The window keeps it while it runs.
 @immutable
@@ -91,6 +111,7 @@ class FilesPlace {
     this.line,
     this.goes = 0,
     this.asked = 0,
+    this.asPage = false,
     this.offset = 0,
     this.focused,
   });
@@ -102,6 +123,7 @@ class FilesPlace {
   final int? line;
   final int goes;
   final int asked;
+  final bool asPage;
   final int offset;
   final ChatThreadId? focused;
 
@@ -121,6 +143,7 @@ class FilesPlace {
     bool noLine = false,
     int? goes,
     int? asked,
+    bool asPage = false,
     int? offset,
     ChatThreadId? focused,
     bool noFocus = false,
@@ -132,6 +155,7 @@ class FilesPlace {
     line: noLine ? null : line ?? this.line,
     goes: goes ?? this.goes,
     asked: asked ?? this.asked,
+    asPage: goes == null ? this.asPage : asPage,
     offset: goes == null ? this.offset : offset ?? 0,
     focused: noFocus ? null : focused ?? this.focused,
   );
@@ -145,6 +169,7 @@ class FilesPlace {
       setEquals(other.open, open) &&
       other.line == line &&
       other.goes == goes &&
+      other.asPage == asPage &&
       other.offset == offset &&
       other.focused == focused;
 
@@ -156,6 +181,7 @@ class FilesPlace {
     Object.hashAllUnordered(open),
     line,
     goes,
+    asPage,
     offset,
     focused,
   );
@@ -262,6 +288,7 @@ final startFilesSpotsProvider = Provider<FilesSpots>(
 final filesLeftProvider = Provider.family<FilesLeft, FilesOf>((ref, files) {
   final start = ref.read(startFilesSpotsProvider);
   return FilesLeft(switch (files.chat) {
+    _ when files.linked => null,
     _ when files.named => start.named[files],
     final chat? => start.doors[chat],
     null => start.code[files.project],
@@ -298,6 +325,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// opens it, since a tree lists none that git ignores.
   @override
   FilesPlace build() {
+    if (files.linked) return const FilesPlace();
     final start = ref.read(startFilesPlacesProvider);
     if (files.named) return start.named[files] ?? const FilesPlace();
     final handed = switch (files.chat) {
@@ -363,7 +391,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
             following.close();
           } else if (dropped) {
             following.close();
-            closeFile();
+            _close();
           }
         });
       });
@@ -392,20 +420,45 @@ class FilesPlaces extends Notifier<FilesPlace> {
     if (done) listening.close();
   }
 
+  /// What links opened in the place of these goes, as something else opens in
+  /// them (A731).
+  void _standsAlone() {
+    if (files.linked) return;
+    ref.read(filesOverProvider(files).notifier).backTo(files);
+  }
+
   /// Reads worktree [path]: its tree closed, no file open.
   void pick(String path) {
     if (path == state.worktree) return;
+    if (files.linked) return _first.pick(path);
+    _standsAlone();
     state = FilesPlace(worktree: path);
   }
+
+  /// What moves the Files these stand in the place of.
+  FilesPlaces get _first => ref.read(filesPlaceProvider(files.first).notifier);
 
   /// Opens the file at [path], its folders open in the tree so that its
   /// row shows; at [line], the code going there, as a found line does, no
   /// thread's card focused, as a go to a line is no thread's (A269's
-  /// answer 4; A301's).
-  void openFile(String path, {int? line, int offset = 0}) =>
-      ref.opening(() => _openFile(path, line: line, offset: offset));
+  /// answer 4; A301's); [asPage], a Markdown file's page going there
+  /// ([FilesPlace.asPage]).
+  void openFile(
+    String path, {
+    int? line,
+    int offset = 0,
+    bool asPage = false,
+  }) => ref.opening(
+    () => _openFile(path, line: line, offset: offset, asPage: asPage),
+  );
 
-  void _openFile(String path, {required int? line, required int offset}) {
+  void _openFile(
+    String path, {
+    required int? line,
+    required int offset,
+    required bool asPage,
+  }) {
+    _standsAlone();
     state = state._with(
       file: path,
       open: {...state.open, ..._foldersOf(path)},
@@ -413,6 +466,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       noLine: line == null && path != state.file,
       goes: line == null ? null : state.goes + 1,
       asked: ref.read(filesKeptProvider).began,
+      asPage: asPage,
       offset: offset,
       noFocus: line != null || path != state.file,
     );
@@ -427,17 +481,65 @@ class FilesPlaces extends Notifier<FilesPlace> {
     };
   }
 
+  /// Opens [file], which a link in the file open leads to (A731), in these
+  /// Files' place, the tree as it stands here: at [line], where the heading it
+  /// names is, read as its page still, or from its start. Back comes back here,
+  /// as you left it ([goBack]). A link to the file open only goes to its line.
+  void openLinked(FileIn file, {int? line}) {
+    if (file.path == state.file) {
+      if (line != null) openFile(file.path, line: line, asPage: true);
+      return;
+    }
+    ref.opening(() {
+      final next = ref
+          .read(filesOverProvider(files.first).notifier)
+          .opens(file);
+      ref
+          .read(filesPlaceProvider(next).notifier)
+          ._opensLinked(file, line: line, open: state.open);
+    });
+  }
+
+  void _opensLinked(
+    FileIn file, {
+    required int? line,
+    required Set<String> open,
+  }) {
+    state = FilesPlace(
+      worktree: file.worktree,
+      file: file.path,
+      open: {...open, ..._foldersOf(file.path)},
+      line: line,
+      goes: line == null ? state.goes : state.goes + 1,
+      asked: ref.read(filesKeptProvider).began,
+      asPage: true,
+    );
+    ref.read(filesOpensProvider(files).notifier).opened();
+  }
+
+  /// Goes back to the file with the link that opened these ([openLinked]), as
+  /// its ‹ and Escape do on the desktop.
+  void goBack() =>
+      ref.read(filesOverProvider(files.first).notifier).goBack(files);
+
   /// Opens [file], as a name in a chat's words does (A529), at the lines it
   /// gives, [first] to [last], which light up for a moment; the tree's
-  /// folders open as in [from], the file it was named over, if one was. In a
-  /// worktree come since they were listed, as the folder of a team's first
-  /// report (S794), they're listed again.
-  void openNamed(FileIn file, {int? line, FilesPlace? from}) {
+  /// folders open as in [from], the file it was named over, if one was; or, as
+  /// a link in a review does, at its heading, [asPage]. In a worktree come since
+  /// they were listed, as the folder of a team's first report (S794), they're
+  /// listed again.
+  void openNamed(
+    FileIn file, {
+    int? line,
+    FilesPlace? from,
+    bool asPage = false,
+  }) {
     final worktrees = filesWorktreesProvider(file.project);
     final listed = ref.read(worktrees).value;
     if (listed != null && !listed.any((each) => each.path == file.worktree)) {
       ref.invalidate(worktrees);
     }
+    _standsAlone();
     state = FilesPlace(
       worktree: file.worktree,
       file: file.path,
@@ -449,6 +551,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       line: line,
       goes: line == null ? state.goes : state.goes + 1,
       asked: ref.read(filesKeptProvider).began,
+      asPage: asPage,
     );
     ref.read(filesOpensProvider(files).notifier).opened();
   }
@@ -458,6 +561,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// card focused, as Expand gives a chat's Code door's Files the window in
   /// the project's Code (A156), read once the worktrees are.
   void take(FilesPlace place, {required ChatId worksIn, FilesSpot? left}) {
+    _standsAlone();
     // Never where a file of its own was left.
     ref.read(filesLeftProvider(files)).spot = left?.openedAt(
       ref.read(filesOpensProvider(files)),
@@ -470,13 +574,21 @@ class FilesPlaces extends Notifier<FilesPlace> {
       line: place.line,
       goes: place.goes,
       asked: place.asked,
+      asPage: place.asPage,
       offset: place.offset,
       focused: place.focused,
     );
   }
 
-  /// Closes the file open, as Back does on the phone.
-  void closeFile() =>
+  /// Closes the file open, as Back does on the phone, and with it each a link
+  /// led to from it.
+  void closeFile() {
+    if (files.linked) return _first.closeFile();
+    _standsAlone();
+    _close();
+  }
+
+  void _close() =>
       state = state._with(noFile: true, noLine: true, noFocus: true);
 
   /// Opens folder [path] in the tree, or closes it.
@@ -499,6 +611,98 @@ class FilesPlaces extends Notifier<FilesPlace> {
 /// ([FilesOf]), for the window's life.
 final filesPlaceProvider =
     NotifierProvider.family<FilesPlaces, FilesPlace, FilesOf>(FilesPlaces.new);
+
+/// The Files that stand in the place of those at [first], one over another
+/// (A731): [first], then those that links opened, each its own
+/// ([FilesOf.linked]), so that the file the link was in stays as you left it,
+/// for Back to bring. The last is the one that shows ([filesFrontProvider]).
+/// Each file stands once, on top, as any place you open again does, so [first]
+/// goes once a link leads back to its file; and it stands alone again as
+/// something else opens in it.
+class FilesOver extends Notifier<List<FilesOf>> {
+  FilesOver(this.first);
+
+  final FilesOf first;
+
+  @override
+  List<FilesOf> build() => [first];
+
+  /// The one [file] opens in, in front: one of these a link opened that shows
+  /// it already, else a new one; any other that shows it goes.
+  FilesOf opens(FileIn file) {
+    bool shows(FilesOf each) =>
+        ref.read(filesPlaceProvider(each)).file == file.path &&
+        ref.read(filesWorktreeProvider(each))?.path == file.worktree;
+    final next =
+        state.where((each) => each.linked && shows(each)).lastOrNull ?? _free;
+    state = [
+      for (final each in state)
+        if (each != next && !shows(each)) each,
+      next,
+    ];
+    return next;
+  }
+
+  FilesOf get _free {
+    for (var nth = 0; ; nth++) {
+      final next = FilesOf.linked(first, nth);
+      if (!state.contains(next)) return next;
+    }
+  }
+
+  /// Puts [files] in front again, what links opened over it gone: one of these,
+  /// or, alone, one that was, as the phone's Back may come to.
+  void backTo(FilesOf files) {
+    final at = state.indexOf(files);
+    if (at == state.length - 1) return;
+    state = at < 0 ? [files] : state.sublist(0, at + 1);
+  }
+
+  /// Puts the one with the link that opened [files] in front again, if there's
+  /// one ([filesUnderProvider]).
+  void goBack(FilesOf files) {
+    final under = _under(
+      state,
+      files,
+      (each) => ref.read(filesPlaceProvider(each)).file,
+    );
+    if (under != null) backTo(under);
+  }
+
+  /// The one of [line], the Files in one place, that [files] was opened from,
+  /// past those under it that show the same file ([fileIn]); null for none.
+  static FilesOf? _under(
+    List<FilesOf> line,
+    FilesOf files,
+    String? Function(FilesOf files) fileIn,
+  ) {
+    for (var at = line.indexOf(files) - 1; at >= 0; at--) {
+      if (fileIn(line[at]) != fileIn(files)) return line[at];
+    }
+    return null;
+  }
+}
+
+/// By the [FilesOf] no link opened.
+final filesOverProvider =
+    NotifierProvider.family<FilesOver, List<FilesOf>, FilesOf>(FilesOver.new);
+
+/// The Files that show where a [FilesOf] stands: those a link opened last in its
+/// place, else its own.
+final filesFrontProvider = Provider.family<FilesOf, FilesOf>(
+  (ref, files) => ref.watch(filesOverProvider(files.first)).last,
+);
+
+/// The Files with the link that opened a [FilesOf], which Back returns to, past
+/// those under it that show the same file, as a pick in its tree can take it to
+/// one; null for none.
+final filesUnderProvider = Provider.autoDispose.family<FilesOf?, FilesOf>(
+  (ref, files) => FilesOver._under(
+    ref.watch(filesOverProvider(files.first)),
+    files,
+    (each) => ref.watch(filesPlaceProvider(each).select((place) => place.file)),
+  ),
+);
 
 /// How many times a file was opened in each Files, by its row, Find, a
 /// thread's lines or a link, the one open again included: its tree, shown

@@ -183,6 +183,16 @@ final class PageLink extends PageEvent {
   final SiteLink link;
 }
 
+/// A link to a file of its repository, on a Markdown file's page in Files,
+/// clicked in any way (docs.md, *A Markdown file in Files*; A731): its [address]
+/// as the file has it, or, of a window or a script of its page's, by the file's
+/// path from the repository's top. Its view stays where it is.
+final class PageFileLink extends PageEvent {
+  const PageFileLink(this.address);
+
+  final String address;
+}
+
 /// A press of yours on the page takes its view to another file its version
 /// keeps, in the page's place, told as it starts, whether or not it loads
 /// (A727).
@@ -1468,7 +1478,7 @@ class WebPageWeb implements PageWeb {
         return;
       }
       final segments = request.uri.pathSegments;
-      if (segments.isNotEmpty && segments[0].startsWith('f')) {
+      if (_FileRoot.serves(request.uri)) {
         return await _answerFile(request, segments);
       }
       final page = segments.isNotEmpty && segments[0].startsWith('p')
@@ -2249,9 +2259,30 @@ class _WebSurface implements PageSurface {
       _loaded == null ||
       listEquals(Uri.tryParse(path)?.pathSegments, _loaded!.pathSegments);
 
-  /// A link on its page, clicked: another file of the page's opens in its
-  /// place ([_beside]), and any other beside it, as the app hears.
-  void _linked(SiteLink link) {
+  /// The address of the file of its repository that a link to [url] leads to, on
+  /// a Markdown file's page in Files: as the file has it, [written], or else its
+  /// path from the repository's top. Null for any other, and on an agent's page.
+  String? _fileLinked(Uri url, {String? written}) {
+    final loaded = _loaded;
+    if (loaded == null ||
+        !_FileRoot.serves(loaded) ||
+        url.scheme != loaded.scheme ||
+        url.authority != loaded.authority) {
+      return null;
+    }
+    if (written != null) return written;
+    if (_isItsFile(url.path)) return '#${url.fragment}';
+    return '/${'$url'.split('/').skip(_isOwn(url) ? 5 : 3).join('/')}';
+  }
+
+  /// A link on its page, clicked: another file of an agent's page opens in its
+  /// place ([_beside]); a file of a Markdown file's repository in Files, whose
+  /// address is as the file has [written] it; and any other beside it, as the
+  /// app hears.
+  void _linked(SiteLink link, {String? written}) {
+    if (_fileLinked(link.url, written: written) case final address?) {
+      return _tells(PageFileLink(address));
+    }
     if (!_isOwn(link.url)) return _tells(PageLink(link));
     unawaited(_goes(link.url));
   }
@@ -2317,6 +2348,11 @@ class _WebSurface implements PageSurface {
     int window, {
     required bool pressed,
   }) async {
+    if (_fileLinked(url) case final address? when pressed) {
+      _tells(PageFileLink(address));
+      _refused = url;
+      return false;
+    }
     if (pressed && _isOwn(url)) {
       if (!await _beside(url)) _refused = url;
       return false;
@@ -2440,7 +2476,15 @@ class _WebSurface implements PageSurface {
     controller.addJavaScriptHandler(
       handlerName: siteLinksHandler,
       callback: (args) {
-        if (_linkOf(args) case final link?) _linked(link);
+        if (_linkOf(args) case final link?) {
+          _linked(
+            link,
+            written: switch (args) {
+              [_, _, final String written] => written,
+              _ => null,
+            },
+          );
+        }
         return null;
       },
     );
@@ -3301,7 +3345,8 @@ const siteKeysHandler = 'ruddrKey';
 
 /// The handler a page's links come to, a site's from [siteKeys] and a page of
 /// Ruddr's from its script: the way each asks to open, `behind`, `glance` or,
-/// from a page of Ruddr's, `front`, and its address.
+/// from a page of Ruddr's, `front`, and its address, then, from a Markdown
+/// file's in Files, that address as the file has it.
 const siteLinksHandler = 'ruddrLink';
 
 /// Whether [url] is one on the web.
@@ -3310,7 +3355,7 @@ bool _onTheWeb(Uri url) => url.isScheme('http') || url.isScheme('https');
 /// The link a page's lines handed the app as [arguments], its way
 /// and its address; null for what isn't one, or a link off the web.
 SiteLink? _linkOf(List<Object?> arguments) {
-  if (arguments case [final String way, final String address]) {
+  if (arguments case [final String way, final String address, ...]) {
     final url = Uri.tryParse(address);
     final kind = switch (way) {
       'behind' => LinkWay.behind,
@@ -3581,7 +3626,8 @@ bool get _namesPress => switch (defaultTargetPlatform) {
 /// The lines of [handedKeys] that hand the app a page's links' middle
 /// clicks and Shift+clicks, and, where it [stays], its plain ones, but on a
 /// link to a window of its own where the app gives [windows], and on one a
-/// script clicks, stopped unless the browser [namesPress].
+/// script clicks, stopped unless the browser [namesPress]; each with its
+/// address, and, where it stays, as its Markdown file has it in Files.
 String _handedLinks({
   required bool stays,
   required bool windows,
@@ -3595,27 +3641,30 @@ String _handedLinks({
       if ((node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement)
           && node.hasAttribute('href') && !node.hasAttribute('download')
           && (node.protocol === 'http:' || node.protocol === 'https:')) {
-        return ${stays ? 'window.__ruddr?.part(node.href) ? null : node.href' : 'node.href'};
+        return ${stays ? 'window.__ruddr?.part(node.href) ? null : [node.href, ...(window.__ruddr?.written(node) ?? [])]' : '[node.href]'};
       }
     }
     return null;
   };
   const handLinks = (type, wayOf) => addEventListener(type, (e) => {
     const way = wayOf(e);
-    const href = way === null ? null : linkIn(e);
-    if (href === null) return;
+    const link = way === null ? null : linkIn(e);
+    if (link === null) return;
 ${stays ? '''    if (!e.isTrusted) ${namesPress ? 'return' : 'return ifLeft(e, () => {})'};
 ''' : ''}    ifLeft(e, () => {
-      try { window.flutter_inappwebview.callHandler('$siteLinksHandler', way, href); } catch (_) {}
+      try { window.flutter_inappwebview.callHandler('$siteLinksHandler', way, ...link); } catch (_) {}
     });
   }, true);
   handLinks('auxclick', (e) => e.button === 1 ? 'behind' : null);
   handLinks('click', (e) => e.button === 0 && e.shiftKey && !e.ctrlKey
       && !e.altKey && !e.metaKey ? 'glance' : null);
 ${stays ? '''
-  // Whether the link clicked asks for a window, which the browser asks for.
+  // Whether the link clicked asks for a window, which the browser asks for; but
+  // one to a file of its Markdown file's repository, in Files, opens there.
   const asksWindow = (e) => e.composedPath().some((node) =>
-      node.target && !/^_(self|top|parent)\$/i.test(node.target) && node.href);
+      node.target && !/^_(self|top|parent)\$/i.test(node.target) && node.href)
+      && !toFile(linkIn(e));
+  const toFile = (link) => link?.length > 1 && link[0].startsWith(location.origin + '/');
   handLinks('click', (e) => e.button === 0 && !e.shiftKey && !e.ctrlKey
       && !e.altKey && !e.metaKey${windows ? ' && !asksWindow(e)' : ''} ? 'front' : null);
 ''' : ''}''';
@@ -4059,6 +4108,10 @@ class _FileRoot implements FilePageRoot {
   final String worktree;
   final String path;
   final String? Function(int version) drawn;
+
+  /// Whether [url] is one of these, as [urlOf] makes them.
+  static bool serves(Uri url) =>
+      url.pathSegments.firstOrNull?.startsWith('f') ?? false;
 
   @override
   Future<Uri> urlOf(int version, String file, {String address = ''}) async {

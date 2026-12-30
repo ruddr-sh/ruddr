@@ -988,6 +988,9 @@ class _PagePaneState extends ConsumerState<PagePane>
       // Its host keeps them ([_placesMoved]).
       case PagePlaces() || PageDepth():
         break;
+      // Files' alone (A731).
+      case PageFileLink():
+        break;
     }
   }
 

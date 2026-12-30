@@ -107,6 +107,8 @@ import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
 import 'package:ruddr_server/src/generated/files/files_file_event.dart'
     as _irdnhdi6;
+import 'package:ruddr_server/src/generated/files/files_linked.dart'
+    as _iq1k10v9;
 import 'package:ruddr_server/src/generated/files/files_matches.dart'
     as _iuu1zl65;
 import 'package:ruddr_server/src/generated/files/files_names.dart' as _iiyy9j30;
@@ -5482,6 +5484,45 @@ class _FilesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_id683qcd.PageFilePart>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iq1k10v9.FilesLinked?> linked(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'linked',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'linked',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'from': from,
+            'address': address,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iq1k10v9.FilesLinked?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

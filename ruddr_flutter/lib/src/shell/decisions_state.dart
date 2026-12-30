@@ -45,6 +45,7 @@ import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart' show draftSyncProvider, sentFromHere;
 import 'files_state.dart'
     show
+        filesFrontProvider,
         filesLeftProvider,
         filesOpensProvider,
         filesPlaceProvider,
@@ -2408,21 +2409,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// go back to what the panel showed ([wayBackProvider]), as wide as it was,
   /// but for a name of the file in front of you, which only goes to its lines.
   /// The chat's Find over the panel closes, as when anything else shows, so
-  /// what it stood over is what the panel showed.
-  void openNamed(ChatId said, FileIn file, {int? line}) {
+  /// what it stood over is what the panel showed. A heading's line, [asPage],
+  /// is gone to on the file's page ([FilesPlaces.openNamed]).
+  void openNamed(ChatId said, FileIn file, {int? line, bool asPage = false}) {
     final chat = switch (_owner) {
       final ChatId open => open,
       _ => said,
     };
     final under = state.underFind;
     final shown = under.namedShown;
-    final over = shown == null ? null : ref.read(filesPlaceProvider(shown));
+    final front = shown == null ? null : ref.read(filesFrontProvider(shown));
+    final over = front == null ? null : ref.read(filesPlaceProvider(front));
     void go(FilesOf files) => ref
         .read(filesPlaceProvider(files).notifier)
-        .openNamed(file, line: line, from: over);
+        .openNamed(file, line: line, from: over, asPage: asPage);
     final here =
         shown != null && shown.project == file.project && over!.shows(file);
-    if (here && state.find == null && !state._laneCovers) return go(shown);
+    if (here && state.find == null && !state._laneCovers) return go(front!);
     ref.opening(() {
       final files = here ? shown : _filesNaming(file, chat);
       if (!here) {
@@ -2435,7 +2438,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           ),
         );
       }
-      go(files);
+      go(here ? front! : files);
       _panel = _inFront()._showing(
         kind: PanelKind.code,
         expanded: false,
@@ -2584,9 +2587,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Opens [file], which a link on a page of project [file]'s review leads to
   /// (A706): as a name in chat [chat]'s words does ([openNamed]), or, of a review
-  /// of no chat's, in the project's own Files; at [line], none for its start.
+  /// of no chat's, in the project's own Files; at [line], its heading's on its
+  /// page, none for its start.
   void openLinkedFile(ChatId? chat, FileIn file, {int? line}) {
-    if (chat != null) return openNamed(chat, file, line: line);
+    if (chat != null) return openNamed(chat, file, line: line, asPage: true);
     ref.opening(() {
       final opened = ref
           .read(railProvider.notifier)
@@ -2594,7 +2598,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       if (!opened) return;
       ref
           .read(filesPlaceProvider(FilesOf(file.project)).notifier)
-          .openNamed(file, line: line);
+          .openNamed(file, line: line, asPage: true);
       ref.read(codeShowsProvider(file.project).notifier).show(CodeShows.files);
     }, straight: true);
   }
@@ -2637,10 +2641,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// thread's block (A301's answer 2): the window wraps its words anew, so
   /// how far down it was says nothing there.
   void _filesGivenWindow(FilesOf door, {required ChatId worksIn}) {
-    final place = ref.read(filesPlaceProvider(door));
+    final front = ref.read(filesFrontProvider(door));
+    final place = ref.read(filesPlaceProvider(front));
     final left = ref
-        .read(filesLeftProvider(door))
-        .at(place.file, ref.read(filesOpensProvider(door)));
+        .read(filesLeftProvider(front))
+        .at(place.file, ref.read(filesOpensProvider(front)));
     final toThread = place.focused != null && left?.line == null;
     ref
         .read(filesPlaceProvider(FilesOf(door.project)).notifier)
@@ -2755,14 +2760,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// they show the one it does ([wayBackProvider]).
   SidePanel _withoutPassed(Place thing) {
     if (thing case (PlaceKind.file, final FilesOf files)) {
-      final place = ref.read(filesPlaceProvider(files));
+      FilesPlace placeOf(FilesOf files) =>
+          ref.read(filesPlaceProvider(ref.read(filesFrontProvider(files))));
+      final place = placeOf(files);
       return state._showing(
         code: state.code._with(
           named: [
             for (final each in state.code.named)
               if (each == files ||
                   each.project != files.project ||
-                  !ref.read(filesPlaceProvider(each)).showsSame(place))
+                  !placeOf(each).showsSame(place))
                 each,
           ],
         ),
