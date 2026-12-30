@@ -13,6 +13,7 @@
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../projects/project_palette.dart' as _icg83g0k;
+import '../projects/project_step.dart' as _i9hqswy0;
 
 /// A project (SPEC §6, §19): a folder its chats run in, made by the first
 /// chat in a folder outside every project, named after it, or by New
@@ -31,6 +32,11 @@ abstract class Project
     this.sourceRepository,
     this.forkRepository,
     this.pickedRepository,
+    this.archivedAt,
+    this.step,
+    this.deletedAt,
+    this.knownBy,
+    this.approvedAs,
   });
 
   factory Project({
@@ -45,6 +51,11 @@ abstract class Project
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt,
+    _i9hqswy0.ProjectStep? step,
+    DateTime? deletedAt,
+    String? knownBy,
+    String? approvedAs,
   }) = _ProjectImpl;
 
   factory Project.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -68,6 +79,19 @@ abstract class Project
       sourceRepository: jsonSerialization['sourceRepository'] as String?,
       forkRepository: jsonSerialization['forkRepository'] as String?,
       pickedRepository: jsonSerialization['pickedRepository'] as String?,
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
+      step: jsonSerialization['step'] == null
+          ? null
+          : _i9hqswy0.ProjectStep.fromJson(
+              (jsonSerialization['step'] as String),
+            ),
+      deletedAt: jsonSerialization['deletedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['deletedAt']),
+      knownBy: jsonSerialization['knownBy'] as String?,
+      approvedAs: jsonSerialization['approvedAs'] as String?,
     );
   }
 
@@ -118,6 +142,31 @@ abstract class Project
   /// for none.
   String? pickedRepository;
 
+  /// When you archived it (S837); null for one that stands in your list. The
+  /// chats it put away keep this same time as theirs, which tells its Reopen
+  /// them from those you had archived before.
+  DateTime? archivedAt;
+
+  /// What's under way with it, which a start of the server goes on with;
+  /// null for nothing.
+  _i9hqswy0.ProjectStep? step;
+
+  /// When you deleted it (S837): its row stays as its id's alone, so that no
+  /// later project takes the id what named it still holds. Null for one you
+  /// have.
+  DateTime? deletedAt;
+
+  /// What its repository is known by (S837), taken once, while its folder is
+  /// in place: its source on GitHub, as `github.com/owner/name`, or with none
+  /// there, its first commit. Only GitHub's own new name for it changes it. Null
+  /// for none yet, as for a folder in no repository.
+  String? knownBy;
+
+  /// What its folder held as you said yes to it, though it isn't what the
+  /// project is known by (S837; ProjectFit.holds): it's the project's there, and
+  /// nowhere else. Null for a folder that needed no yes.
+  String? approvedAs;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -136,6 +185,11 @@ abstract class Project
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    _i9hqswy0.ProjectStep? step,
+    DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    String? knownBy,
+    String? approvedAs,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -152,6 +206,11 @@ abstract class Project
       if (sourceRepository != null) 'sourceRepository': sourceRepository,
       if (forkRepository != null) 'forkRepository': forkRepository,
       if (pickedRepository != null) 'pickedRepository': pickedRepository,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (step != null) 'step': step?.toJson(),
+      if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
+      if (knownBy != null) 'knownBy': knownBy,
+      if (approvedAs != null) 'approvedAs': approvedAs,
     };
   }
 
@@ -170,6 +229,7 @@ abstract class Project
       if (sourceRepository != null) 'sourceRepository': sourceRepository,
       if (forkRepository != null) 'forkRepository': forkRepository,
       if (pickedRepository != null) 'pickedRepository': pickedRepository,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -216,6 +276,11 @@ class _ProjectImpl extends Project {
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt,
+    _i9hqswy0.ProjectStep? step,
+    DateTime? deletedAt,
+    String? knownBy,
+    String? approvedAs,
   }) : super._(
          id: id,
          name: name,
@@ -228,6 +293,11 @@ class _ProjectImpl extends Project {
          sourceRepository: sourceRepository,
          forkRepository: forkRepository,
          pickedRepository: pickedRepository,
+         archivedAt: archivedAt,
+         step: step,
+         deletedAt: deletedAt,
+         knownBy: knownBy,
+         approvedAs: approvedAs,
        );
 
   /// Returns a shallow copy of this [Project]
@@ -246,6 +316,11 @@ class _ProjectImpl extends Project {
     Object? sourceRepository = _Undefined,
     Object? forkRepository = _Undefined,
     Object? pickedRepository = _Undefined,
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    Object? step = _Undefined,
+    DateTime? deletedAt = const _is.$UndefinedDateTime(),
+    Object? knownBy = _Undefined,
+    Object? approvedAs = _Undefined,
   }) {
     return Project(
       id: id is int? ? id : this.id,
@@ -267,6 +342,15 @@ class _ProjectImpl extends Project {
       pickedRepository: pickedRepository is String?
           ? pickedRepository
           : this.pickedRepository,
+      archivedAt: archivedAt is _is.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
+      step: step is _i9hqswy0.ProjectStep? ? step : this.step,
+      deletedAt: deletedAt is _is.UndefinedSentinel
+          ? this.deletedAt
+          : deletedAt,
+      knownBy: knownBy is String? ? knownBy : this.knownBy,
+      approvedAs: approvedAs is String? ? approvedAs : this.approvedAs,
     );
   }
 }
@@ -330,6 +414,35 @@ class ProjectUpdateTable extends _is.UpdateTable<ProjectTable> {
         table.pickedRepository,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> archivedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.archivedAt,
+        value,
+      );
+
+  _is.ColumnValue<_i9hqswy0.ProjectStep, _i9hqswy0.ProjectStep> step(
+    _i9hqswy0.ProjectStep? value,
+  ) => _is.ColumnValue(
+    table.step,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> deletedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.deletedAt,
+        value,
+      );
+
+  _is.ColumnValue<String, String> knownBy(String? value) => _is.ColumnValue(
+    table.knownBy,
+    value,
+  );
+
+  _is.ColumnValue<String, String> approvedAs(String? value) => _is.ColumnValue(
+    table.approvedAs,
+    value,
+  );
 }
 
 class ProjectTable extends _is.Table<int?> {
@@ -376,6 +489,27 @@ class ProjectTable extends _is.Table<int?> {
       'pickedRepository',
       this,
     );
+    archivedAt = _is.ColumnDateTime(
+      'archivedAt',
+      this,
+    );
+    step = _is.ColumnEnum(
+      'step',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    deletedAt = _is.ColumnDateTime(
+      'deletedAt',
+      this,
+    );
+    knownBy = _is.ColumnString(
+      'knownBy',
+      this,
+    );
+    approvedAs = _is.ColumnString(
+      'approvedAs',
+      this,
+    );
   }
 
   late final ProjectUpdateTable updateTable;
@@ -420,6 +554,31 @@ class ProjectTable extends _is.Table<int?> {
   /// for none.
   late final _is.ColumnString pickedRepository;
 
+  /// When you archived it (S837); null for one that stands in your list. The
+  /// chats it put away keep this same time as theirs, which tells its Reopen
+  /// them from those you had archived before.
+  late final _is.ColumnDateTime archivedAt;
+
+  /// What's under way with it, which a start of the server goes on with;
+  /// null for nothing.
+  late final _is.ColumnEnum<_i9hqswy0.ProjectStep> step;
+
+  /// When you deleted it (S837): its row stays as its id's alone, so that no
+  /// later project takes the id what named it still holds. Null for one you
+  /// have.
+  late final _is.ColumnDateTime deletedAt;
+
+  /// What its repository is known by (S837), taken once, while its folder is
+  /// in place: its source on GitHub, as `github.com/owner/name`, or with none
+  /// there, its first commit. Only GitHub's own new name for it changes it. Null
+  /// for none yet, as for a folder in no repository.
+  late final _is.ColumnString knownBy;
+
+  /// What its folder held as you said yes to it, though it isn't what the
+  /// project is known by (S837; ProjectFit.holds): it's the project's there, and
+  /// nowhere else. Null for a folder that needed no yes.
+  late final _is.ColumnString approvedAs;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -433,6 +592,11 @@ class ProjectTable extends _is.Table<int?> {
     sourceRepository,
     forkRepository,
     pickedRepository,
+    archivedAt,
+    step,
+    deletedAt,
+    knownBy,
+    approvedAs,
   ];
 }
 

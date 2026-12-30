@@ -34,8 +34,9 @@ final class GrokKeeps extends FolderKeeps {
   Future<List<FolderMove>> movesFor(
     String from,
     String to,
-    Iterable<String> folders,
-  ) async => const [];
+    Iterable<String> folders, {
+    bool joins = false,
+  }) async => const [];
 
   @override
   Future<void> carry(String from, String to, Undos undos) async {}

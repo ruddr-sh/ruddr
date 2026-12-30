@@ -815,6 +815,48 @@ final class ReviewService {
     }
   }
 
+  /// Lets go of what's held of review [pageId], whose project was deleted
+  /// (S837).
+  void _forgetPage(int pageId) {
+    for (final Map<int, Object?> held in [
+      _rows,
+      _read,
+      _askedBy,
+      _carried,
+      _olderBases,
+      _viewers,
+      _openedBy,
+      _folders,
+      _away,
+      _leftOut,
+      _seenWork,
+      _units,
+      _waitsCounted,
+    ]) {
+      held.remove(pageId);
+    }
+    _noteCommits.remove(pageId)?.ignore();
+    _pushes.remove(pageId)?.ignore();
+    _issuePages._places.remove(pageId);
+  }
+
+  /// Lets go of what's held of project [projectId]'s work, PRs and issues, and
+  /// reads them no more, as it's deleted (S837).
+  void _forgetProject(int projectId) {
+    _work._rows.remove(projectId);
+    _lanes._polls.remove(projectId)?.cancel();
+    _lanes._projects.remove(projectId);
+    _issueLists._polls.remove(projectId)?.cancel();
+    _issueLists._links.remove(projectId);
+    _issueLists._shown.remove(projectId);
+    _issueLists._repositories.remove(projectId);
+    _issueLists._names.remove(projectId);
+    _glances._replies.removeWhere((key, _) => key.projectId == projectId);
+    _glances._read.removeWhere((key, _) => key.projectId == projectId);
+    _issueBoxes._rows.removeWhere((key, _) => key.projectId == projectId);
+    _unposted._forgetProject(projectId);
+  }
+
   /// [folders], review [pageId]'s, in its order: the one its chat started
   /// in first, its row's, then by when each joined.
   List<ReviewFolder> _ordered(int pageId, List<ReviewFolder> folders) {

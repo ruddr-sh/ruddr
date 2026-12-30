@@ -203,6 +203,16 @@ final class RuleRows {
         '${first == last ? '#$first' : '#$first to #$last'}';
   }
 
+  /// Forgets the rows of project [projectId], deleted (S837).
+  Future<void> forgetProject(int projectId) => _writes.run(
+    () => withSession(
+      (session) => RuleRow.db.deleteWhere(
+        session,
+        where: (t) => t.projectId.equals(projectId),
+      ),
+    ),
+  );
+
   /// Marks row [row] of the caller's team's place [status], built, a gap
   /// or changed on purpose, with its [evidence], as `ruddr rows mark`
   /// does. Its coordinator hears of a gap once, at once ([_look]).

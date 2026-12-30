@@ -37,3 +37,11 @@ fields:
   ### A device that shows its Notes reads them again as it changes, though its
   ### count stays.
   notesMovedAt: DateTime?
+  ### When you archived it (S837); null for one that stands in your list, and
+  ### from a server before S837. The chats it put away, which its Reopen
+  ### brings back, were archived at this same time.
+  archivedAt: DateTime?
+  ### Its folder is gone from where it was (S837), and where its repository
+  ### stands now, once found; null while its folder stands, and from a server
+  ### before S837.
+  gone: ProjectGone?

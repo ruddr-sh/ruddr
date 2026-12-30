@@ -161,6 +161,101 @@ class ProjectsEndpoint extends Endpoint {
     return RuddrServices.renames.rename(projectId, name);
   });
 
+  /// Archives project [projectId] with its chats (S837; agents.md, A project
+  /// you're done with): each as its own Archive does, its agent pausing at its
+  /// turn's end. [watch] tells it with its `archivedAt`. One archived already
+  /// stays so. Refused while a chat of it is on its way, or it's being
+  /// renamed. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  Future<void> archive(Session session, int projectId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.archives.archive(projectId);
+      });
+
+  /// Reopens project [projectId] (S837), with the chats its [archive] put
+  /// away, each as its own Reopen has it; one archived before it stays so.
+  /// Answers once they're back. An agent's process is refused, as by
+  /// [archive].
+  Future<void> reopen(Session session, int projectId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.archives.reopen(projectId);
+      });
+
+  /// What goes with project [projectId] as it's deleted (S837), for its
+  /// question: its chats, their members aside, decisions, pages and notes,
+  /// counted.
+  Future<ProjectDeletion> deletion(Session session, int projectId) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.projectDeletes.deletion(projectId),
+      );
+
+  /// Deletes project [projectId] (S837; agents.md, A project you're done
+  /// with): Ruddr forgets it, with its chats, one at work stopped first, its
+  /// decisions, pages, reviews, notes and drafts. No file of yours is
+  /// touched, nor any agent's session. [watch] tells those left as a snapshot
+  /// at once; this answers once all of it is gone. Refused, with nothing gone,
+  /// as [archive] is, and so is an agent's process.
+  Future<void> delete(Session session, int projectId) => RuddrServices
+      .ownerVoice
+      .speak(session, () => RuddrServices.projectDeletes.delete(projectId));
+
+  /// How [folder], absolute or under `~`, fits project [projectId], its own
+  /// gone (S837), as you type it or pick one: whether it's there, whether
+  /// Ruddr knows it to be the same repository, what it asks you once where it
+  /// isn't, and in words why it can't take it, as for another project's folder.
+  Future<ProjectFit> folderFits(
+    Session session,
+    int projectId,
+    String folder,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.places.fits(projectId, folder),
+  );
+
+  /// Points project [projectId], whose folder you moved, at [folder], where it
+  /// is now (S837), with your [yes], the [ProjectFit.holds] of what [folderFits]
+  /// asked, where it did, its agents pausing and resuming there, and answers it as
+  /// it ends, which [watch] tells too: not as `renaming` meanwhile, as nothing
+  /// is renamed. Refused as by [folderFits], and a step that fails takes back
+  /// what moved. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  Future<ProjectView> pointAt(
+    Session session,
+    int projectId,
+    String folder, {
+    String? yes,
+  }) => RuddrServices.ownerVoice.speak(
+    session,
+    () => RuddrServices.renames.pointAt(projectId, folder, yes: yes),
+  );
+
+  /// `ruddr project archive <project>` (S837): archives [project], by its name
+  /// or its folder, as [archive] does. Returns the CLI's line, as
+  /// `project 3 · archived`.
+  Future<String> archiveByAgent(
+    Session session,
+    String token,
+    String project,
+  ) => RuddrServices.housekeeping.archiveProject(token, project);
+
+  /// `ruddr project reopen <project>` (S837): reopens [project], as [reopen]
+  /// does. Returns the CLI's line, as `project 3 · reopened`.
+  Future<String> reopenByAgent(
+    Session session,
+    String token,
+    String project,
+  ) => RuddrServices.housekeeping.reopenProject(token, project);
+
+  /// `ruddr project delete <project>` (S837): deletes [project], as [delete]
+  /// does, but never the caller's own. Returns the CLI's line, as
+  /// `project 3 · deleted`.
+  Future<String> deleteByAgent(
+    Session session,
+    String token,
+    String project,
+  ) => RuddrServices.housekeeping.deleteProject(token, project);
+
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
   Future<List<ProjectFolder>> folders(Session session) =>

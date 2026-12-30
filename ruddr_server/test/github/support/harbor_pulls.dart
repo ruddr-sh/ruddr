@@ -483,13 +483,21 @@ final class HarborPulls {
   }) => github.putRepoIssue(repository, issue, comments: comments);
 
   /// The project's folder names [repository] as its remote on GitHub from
-  /// now on, in place of the one it named.
-  Future<void> remoteNames(String repository) => gitIn(checkout, [
-    'remote',
-    'set-url',
-    'origin',
-    'https://github.com/$repository.git',
-  ]);
+  /// now on, in place of the one it named. Harbor's own stays beside it, which
+  /// says the folder is the project's still: with [other] alone there, another
+  /// repository has its place, and it waits for your yes (S837).
+  Future<void> remoteNames(String repository) async {
+    for (final (name, named) in [
+      ('home', HarborPulls.repository),
+      ('origin', repository),
+    ]) {
+      await gitIn(checkout, [
+        'config',
+        'remote.$name.url',
+        'https://github.com/$named.git',
+      ]);
+    }
+  }
 
   /// What a device watching the project's open issues is told (S579),
   /// followed until the test or group ends, once the read of GitHub its

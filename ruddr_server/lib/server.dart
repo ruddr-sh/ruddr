@@ -83,6 +83,9 @@ import 'src/github/github_client.dart';
 import 'src/grok/grok_sdk.dart';
 import 'src/grok/grok_sdk_here.dart';
 import 'src/projects/agent_keeps.dart';
+import 'src/projects/project_archives.dart';
+import 'src/projects/project_deletes.dart';
+import 'src/projects/project_places.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/projects/rail_numbers.dart';
@@ -1847,9 +1850,17 @@ Future<Serverpod> _start(
     askIn: (chatId) => agents.chat(chatId)?.coordinatorChatId ?? chatId,
     log: (message) => stderr.writeln('plans: $message'),
   );
+  // Where a project whose folder you moved could point (S837): among the
+  // folders New project offers.
+  final places = RuddrServices.places = ProjectPlaces(
+    projects: projects,
+    folders: () async => await found?.folders() ?? const [],
+  );
+  projects.placeOf = places.find;
   // A project's rename (S129): its folder, what its agents keep by its
   // path, and its agents with it.
   RuddrServices.renames = ProjectRenames(
+    places: places,
     projects: projects,
     agents: agents,
     pauses: pauses,
@@ -1895,6 +1906,23 @@ Future<Serverpod> _start(
     metGoals: metGoals,
     decisions: decisions,
   );
+  // A project put away with its chats, and forgotten with all it kept (S837).
+  final archives = RuddrServices.archives = ProjectArchives(
+    projects: projects,
+    agents: agents,
+    pauses: pauses,
+    log: (message) => stderr.writeln('projects: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Project archives', archives.close);
+  final projectDeletes = RuddrServices.projectDeletes = ProjectDeletes(
+    projects: projects,
+    agents: agents,
+    chats: RuddrServices.deletes,
+    decisions: decisions,
+    drafts: drafts,
+    forgotten: () => unawaited(found?.readFolders()),
+    log: (message) => stderr.writeln('projects: $message'),
+  );
   // Undo of New reviewer deletes the chat it started (S567).
   decisions.deleteChat = RuddrServices.deletes.delete;
   // Your housekeeping, done by an agent on your ask (S358): the app's own
@@ -1907,6 +1935,8 @@ Future<Serverpod> _start(
     list: chatList,
     projects: projects,
     renames: RuddrServices.renames,
+    archives: archives,
+    projectDeletes: projectDeletes,
     // A member's rename renames its units (S525).
     units: units,
     log: (message) => stderr.writeln('housekeeping: $message'),
@@ -1959,6 +1989,7 @@ Future<Serverpod> _start(
     decisions: decisions.rowChanges,
     log: (message) => stderr.writeln('rows: $message'),
   );
+  projectDeletes.rules = rows;
   // Its timer and its follow of the decisions end with the server.
   pod.experimental.shutdownTasks.addTask('Rows', rows.close);
   // A note an agent left names its chat as the rail does (S150).
@@ -2306,6 +2337,9 @@ Future<Serverpod> _start(
   // What the calls' start throws meanwhile is thrown where it's awaited.
   final calling = calls.start()..ignore();
   unawaited(pauses.start());
+  // A project's archive or delete that a stop left midway goes on (S837).
+  unawaited(archives.start());
+  unawaited(projectDeletes.start());
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());
   chatList.start();
@@ -2370,6 +2404,8 @@ Future<Serverpod> _start(
       // The projects' mains, the decisions' linked commits and the
       // reviews' heads.
       unawaited(decisions.follow());
+      // The projects' folders, for one you moved (S837).
+      unawaited(projects.followFolders());
       found
         ?..readWorktrees().ignore()
         ..readFolders().ignore();

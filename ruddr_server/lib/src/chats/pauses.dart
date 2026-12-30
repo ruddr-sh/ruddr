@@ -964,13 +964,15 @@ final class Pauses {
   /// first, and each that runs pauses for it, a coordinator once its
   /// members have. One paused or ended already stays so. Completes once
   /// the marks are kept and the pauses are under way: true when chat
-  /// [chatId] took its mark now, false for one archived already (S358).
+  /// [chatId] took its mark now, false for one archived already (S358). Its
+  /// marks are now's, or [at], its project's as it goes with it (S837).
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `running` for one on its way, which takes no mark yet.
-  Future<bool> archive(int chatId) async {
+  Future<bool> archive(int chatId, {DateTime? at}) async {
     final team = await _teamOf(chatId);
-    if (agents.refusalOf(chatId, const m.Archive()) case final refused?
+    final move = m.Archive(at: at);
+    if (agents.refusalOf(chatId, move) case final refused?
         when refused.kind != m.Refusal.shares) {
       throw refusal(
         AgentErrorKind.running,
@@ -983,9 +985,9 @@ final class Pauses {
     try {
       await Future.wait([
         for (final each in team)
-          if (each != chatId) _ask(each, const m.Archive()),
+          if (each != chatId) _ask(each, move),
       ]);
-      return await _ask(chatId, const m.Archive()) is m.Moved;
+      return await _ask(chatId, move) is m.Moved;
     } finally {
       if (lead) this.team.openStarts(chatId);
     }
@@ -998,13 +1000,18 @@ final class Pauses {
   /// whose pause is still under way goes back where it was, or comes back
   /// after its stop (rule 4). Completes once each is back; one that can't
   /// come back is logged, and stays as it is. Those still to come as you pull
-  /// Pause all are reopened held by it, for its Resume all (S776).
+  /// Pause all are reopened held by it, for its Resume all (S776). With
+  /// [only], as a project's Reopen has it (S837), a member not among them
+  /// stays archived, as you had it before.
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
-  Future<void> reopen(int chatId) async {
+  Future<void> reopen(int chatId, {Set<int>? only}) async {
     final pull = agents.pullOfAll;
-    final team = await _teamOf(chatId);
+    final team = [
+      for (final each in await _teamOf(chatId))
+        if (each == chatId || (only?.contains(each) ?? true)) each,
+    ];
     Future<void> back(int each) async {
       await _ask(each, m.Reopen(pull: pull));
       final stand = agents.recordOf(each)?.stand;

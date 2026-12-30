@@ -201,27 +201,47 @@ void main() {
     );
 
     group(
-      'Given a project read with its origin on acme/rocket-sled,',
+      'Given a project made of a repository with no remote, whose origin is on acme/rocket-sled since, and the app following the projects,',
       () {
         late ProjectService projects;
         late String repository;
         late int projectId;
+        final told = <ProjectEvent>[];
+
+        /// Whether the app was told this project with [gitHub].
+        bool toldWith(String gitHub) => told.any(
+          (event) => [
+            ...?event.projects,
+            ?event.project,
+          ].any((view) => view.id == projectId && view.gitHub == gitHub),
+        );
 
         setUpAll(() async {
           repository = await gitRepository(name: 'sled-moved');
-          await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn(builder);
+          // Known by its first commit, so a remote's new name leaves it the same
+          // one with no GitHub to ask (S837).
           projectId = (await projects.projectFor(repository))!;
-          await projects.view(projectId);
+          await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
+          final watch = projects.watch().listen(told.add);
+          addTearDown(watch.cancel);
+          await until(
+            () => toldWith('acme/rocket-sled'),
+            what: 'the project told with its first origin',
+          );
         });
 
         test(
-          'when its origin moves to acme/rocket-sled-2 and the app reads it again, '
+          'when its origin moves to acme/rocket-sled-2 and the app is told, '
           'then it names the new one.',
           () async {
             await gitOrigin(
               repository,
               'git@github.com:acme/rocket-sled-2.git',
+            );
+            await until(
+              () => toldWith('acme/rocket-sled-2'),
+              what: 'the project told with its new origin',
             );
             final view = await projects.view(projectId);
 

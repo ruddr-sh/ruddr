@@ -1,0 +1,9 @@
+### What a project's delete takes along (S837), counted for its question.
+class: ProjectDeletion
+fields:
+  ### Its chats, archived ones too, without their members, which go with their
+  ### coordinator's.
+  chats: int
+  decisions: int
+  pages: int
+  notes: int

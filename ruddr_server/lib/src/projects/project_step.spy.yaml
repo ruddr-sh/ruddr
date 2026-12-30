@@ -1,0 +1,12 @@
+### What's under way with a project (S837), kept with it, so that a stop of
+### the server or the PC midway goes on to its end at the next start.
+enum: ProjectStep
+serverOnly: true
+serialized: byName
+values:
+  ### Its chats are being archived.
+  - archiving
+  ### Its chats come back.
+  - reopening
+  ### It's being forgotten.
+  - deleting

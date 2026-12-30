@@ -1794,7 +1794,11 @@ final class PageService {
       );
       changes = _changes.stream.listen((event) {
         if (event.page case final row? when !sent(row)) return;
-        controller.add(event);
+        // What's left as a project was deleted (S837): its own, as the first.
+        controller.add(switch (event.pages) {
+          final pages? => event.copyWith(pages: [...pages.where(sent)]),
+          null => event,
+        });
       }, onDone: controller.close);
     }
 

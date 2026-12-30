@@ -322,9 +322,12 @@ import 'projects/note_place.dart' as _iu8v5227;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/posted_issue.dart' as _ibn6w34i;
 import 'projects/project.dart' as _il77500d;
+import 'projects/project_deletion.dart' as _iwzf5evk;
 import 'projects/project_event.dart' as _iei4gihb;
 import 'projects/project_event_kind.dart' as _isay0ulr;
+import 'projects/project_fit.dart' as _i4a693ae;
 import 'projects/project_folder.dart' as _iv2p20wl;
+import 'projects/project_gone.dart' as _i7jarf71;
 import 'projects/project_numbers.dart' as _ipfvovj2;
 import 'projects/project_numbers_event.dart' as _i2hgiy3s;
 import 'projects/project_numbers_event_kind.dart' as _iaf5tbg4;
@@ -734,9 +737,12 @@ export 'projects/note_place.dart';
 export 'projects/note_view.dart';
 export 'projects/posted_issue.dart';
 export 'projects/project.dart';
+export 'projects/project_deletion.dart';
 export 'projects/project_event.dart';
 export 'projects/project_event_kind.dart';
+export 'projects/project_fit.dart';
 export 'projects/project_folder.dart';
+export 'projects/project_gone.dart';
 export 'projects/project_numbers.dart';
 export 'projects/project_numbers_event.dart';
 export 'projects/project_numbers_event_kind.dart';
@@ -1161,9 +1167,12 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ihroa95k.NoteView>,
           _isc.getType<_ibn6w34i.PostedIssue>,
           _isc.getType<_il77500d.Project>,
+          _isc.getType<_iwzf5evk.ProjectDeletion>,
           _isc.getType<_iei4gihb.ProjectEvent>,
           _isc.getType<_isay0ulr.ProjectEventKind>,
+          _isc.getType<_i4a693ae.ProjectFit>,
           _isc.getType<_iv2p20wl.ProjectFolder>,
+          _isc.getType<_i7jarf71.ProjectGone>,
           _isc.getType<_ipfvovj2.ProjectNumbers>,
           _isc.getType<_i2hgiy3s.ProjectNumbersEvent>,
           _isc.getType<_iaf5tbg4.ProjectNumbersEventKind>,
@@ -1573,9 +1582,12 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ihroa95k.NoteView?>,
           _isc.getType<_ibn6w34i.PostedIssue?>,
           _isc.getType<_il77500d.Project?>,
+          _isc.getType<_iwzf5evk.ProjectDeletion?>,
           _isc.getType<_iei4gihb.ProjectEvent?>,
           _isc.getType<_isay0ulr.ProjectEventKind?>,
+          _isc.getType<_i4a693ae.ProjectFit?>,
           _isc.getType<_iv2p20wl.ProjectFolder?>,
+          _isc.getType<_i7jarf71.ProjectGone?>,
           _isc.getType<_ipfvovj2.ProjectNumbers?>,
           _isc.getType<_i2hgiy3s.ProjectNumbersEvent?>,
           _isc.getType<_iaf5tbg4.ProjectNumbersEventKind?>,
@@ -2219,9 +2231,12 @@ class Protocol extends _isc.SerializationManager
           'NoteView',
           'PostedIssue',
           'Project',
+          'ProjectDeletion',
           'ProjectEvent',
           'ProjectEventKind',
+          'ProjectFit',
           'ProjectFolder',
+          'ProjectGone',
           'ProjectNumbers',
           'ProjectNumbersEvent',
           'ProjectNumbersEventKind',
@@ -3176,14 +3191,23 @@ class Protocol extends _isc.SerializationManager
     if (t == _il77500d.Project) {
       return _il77500d.Project.fromJson(data) as T;
     }
+    if (t == _iwzf5evk.ProjectDeletion) {
+      return _iwzf5evk.ProjectDeletion.fromJson(data) as T;
+    }
     if (t == _iei4gihb.ProjectEvent) {
       return _iei4gihb.ProjectEvent.fromJson(data) as T;
     }
     if (t == _isay0ulr.ProjectEventKind) {
       return _isay0ulr.ProjectEventKind.fromJson(data) as T;
     }
+    if (t == _i4a693ae.ProjectFit) {
+      return _i4a693ae.ProjectFit.fromJson(data) as T;
+    }
     if (t == _iv2p20wl.ProjectFolder) {
       return _iv2p20wl.ProjectFolder.fromJson(data) as T;
+    }
+    if (t == _i7jarf71.ProjectGone) {
+      return _i7jarf71.ProjectGone.fromJson(data) as T;
     }
     if (t == _ipfvovj2.ProjectNumbers) {
       return _ipfvovj2.ProjectNumbers.fromJson(data) as T;
@@ -4534,6 +4558,10 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_il77500d.Project?>()) {
       return (data != null ? _il77500d.Project.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iwzf5evk.ProjectDeletion?>()) {
+      return (data != null ? _iwzf5evk.ProjectDeletion.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_iei4gihb.ProjectEvent?>()) {
       return (data != null ? _iei4gihb.ProjectEvent.fromJson(data) : null) as T;
     }
@@ -4541,9 +4569,15 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _isay0ulr.ProjectEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i4a693ae.ProjectFit?>()) {
+      return (data != null ? _i4a693ae.ProjectFit.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iv2p20wl.ProjectFolder?>()) {
       return (data != null ? _iv2p20wl.ProjectFolder.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i7jarf71.ProjectGone?>()) {
+      return (data != null ? _i7jarf71.ProjectGone.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ipfvovj2.ProjectNumbers?>()) {
       return (data != null ? _ipfvovj2.ProjectNumbers.fromJson(data) : null)
@@ -6824,9 +6858,12 @@ class Protocol extends _isc.SerializationManager
       _ihroa95k.NoteView => 'NoteView',
       _ibn6w34i.PostedIssue => 'PostedIssue',
       _il77500d.Project => 'Project',
+      _iwzf5evk.ProjectDeletion => 'ProjectDeletion',
       _iei4gihb.ProjectEvent => 'ProjectEvent',
       _isay0ulr.ProjectEventKind => 'ProjectEventKind',
+      _i4a693ae.ProjectFit => 'ProjectFit',
       _iv2p20wl.ProjectFolder => 'ProjectFolder',
+      _i7jarf71.ProjectGone => 'ProjectGone',
       _ipfvovj2.ProjectNumbers => 'ProjectNumbers',
       _i2hgiy3s.ProjectNumbersEvent => 'ProjectNumbersEvent',
       _iaf5tbg4.ProjectNumbersEventKind => 'ProjectNumbersEventKind',
@@ -7517,12 +7554,18 @@ class Protocol extends _isc.SerializationManager
         return 'PostedIssue';
       case _il77500d.Project():
         return 'Project';
+      case _iwzf5evk.ProjectDeletion():
+        return 'ProjectDeletion';
       case _iei4gihb.ProjectEvent():
         return 'ProjectEvent';
       case _isay0ulr.ProjectEventKind():
         return 'ProjectEventKind';
+      case _i4a693ae.ProjectFit():
+        return 'ProjectFit';
       case _iv2p20wl.ProjectFolder():
         return 'ProjectFolder';
+      case _i7jarf71.ProjectGone():
+        return 'ProjectGone';
       case _ipfvovj2.ProjectNumbers():
         return 'ProjectNumbers';
       case _i2hgiy3s.ProjectNumbersEvent():
@@ -8622,14 +8665,23 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'Project') {
       return deserialize<_il77500d.Project>(data['data']);
     }
+    if (dataClassName == 'ProjectDeletion') {
+      return deserialize<_iwzf5evk.ProjectDeletion>(data['data']);
+    }
     if (dataClassName == 'ProjectEvent') {
       return deserialize<_iei4gihb.ProjectEvent>(data['data']);
     }
     if (dataClassName == 'ProjectEventKind') {
       return deserialize<_isay0ulr.ProjectEventKind>(data['data']);
     }
+    if (dataClassName == 'ProjectFit') {
+      return deserialize<_i4a693ae.ProjectFit>(data['data']);
+    }
     if (dataClassName == 'ProjectFolder') {
       return deserialize<_iv2p20wl.ProjectFolder>(data['data']);
+    }
+    if (dataClassName == 'ProjectGone') {
+      return deserialize<_i7jarf71.ProjectGone>(data['data']);
     }
     if (dataClassName == 'ProjectNumbers') {
       return deserialize<_ipfvovj2.ProjectNumbers>(data['data']);

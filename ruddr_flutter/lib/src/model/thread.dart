@@ -1511,6 +1511,15 @@ enum HouseKind {
   /// `ruddr project colour`.
   recolouredProject,
 
+  /// `ruddr project archive`.
+  archivedProject,
+
+  /// `ruddr project reopen`.
+  reopenedProject,
+
+  /// `ruddr project delete`.
+  deletedProject,
+
   /// `ruddr project note`.
   wroteNote,
 }

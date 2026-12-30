@@ -159,8 +159,12 @@ import 'package:ruddr_client/src/protocol/projects/note_place.dart'
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/posted_issue.dart'
     as _i85zhc66;
+import 'package:ruddr_client/src/protocol/projects/project_deletion.dart'
+    as _iwoa0we3;
 import 'package:ruddr_client/src/protocol/projects/project_event.dart'
     as _iwurw57w;
+import 'package:ruddr_client/src/protocol/projects/project_fit.dart'
+    as _i8d8879c;
 import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_numbers_event.dart'
@@ -5260,6 +5264,131 @@ class EndpointProjects extends _isc.EndpointRef {
     {
       'projectId': projectId,
       'name': name,
+    },
+  );
+
+  /// Archives project [projectId] with its chats (S837; agents.md, A project
+  /// you're done with): each as its own Archive does, its agent pausing at its
+  /// turn's end. [watch] tells it with its `archivedAt`. One archived already
+  /// stays so. Refused while a chat of it is on its way, or it's being
+  /// renamed. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  _ida.Future<void> archive(int projectId) => caller.callServerEndpoint<void>(
+    'projects',
+    'archive',
+    {'projectId': projectId},
+  );
+
+  /// Reopens project [projectId] (S837), with the chats its [archive] put
+  /// away, each as its own Reopen has it; one archived before it stays so.
+  /// Answers once they're back. An agent's process is refused, as by
+  /// [archive].
+  _ida.Future<void> reopen(int projectId) => caller.callServerEndpoint<void>(
+    'projects',
+    'reopen',
+    {'projectId': projectId},
+  );
+
+  /// What goes with project [projectId] as it's deleted (S837), for its
+  /// question: its chats, their members aside, decisions, pages and notes,
+  /// counted.
+  _ida.Future<_iwoa0we3.ProjectDeletion> deletion(int projectId) =>
+      caller.callServerEndpoint<_iwoa0we3.ProjectDeletion>(
+        'projects',
+        'deletion',
+        {'projectId': projectId},
+      );
+
+  /// Deletes project [projectId] (S837; agents.md, A project you're done
+  /// with): Ruddr forgets it, with its chats, one at work stopped first, its
+  /// decisions, pages, reviews, notes and drafts. No file of yours is
+  /// touched, nor any agent's session. [watch] tells those left as a snapshot
+  /// at once; this answers once all of it is gone. Refused, with nothing gone,
+  /// as [archive] is, and so is an agent's process.
+  _ida.Future<void> delete(int projectId) => caller.callServerEndpoint<void>(
+    'projects',
+    'delete',
+    {'projectId': projectId},
+  );
+
+  /// How [folder], absolute or under `~`, fits project [projectId], its own
+  /// gone (S837), as you type it or pick one: whether it's there, whether
+  /// Ruddr knows it to be the same repository, what it asks you once where it
+  /// isn't, and in words why it can't take it, as for another project's folder.
+  _ida.Future<_i8d8879c.ProjectFit> folderFits(
+    int projectId,
+    String folder,
+  ) => caller.callServerEndpoint<_i8d8879c.ProjectFit>(
+    'projects',
+    'folderFits',
+    {
+      'projectId': projectId,
+      'folder': folder,
+    },
+  );
+
+  /// Points project [projectId], whose folder you moved, at [folder], where it
+  /// is now (S837), with your [yes], the [ProjectFit.holds] of what [folderFits]
+  /// asked, where it did, its agents pausing and resuming there, and answers it as
+  /// it ends, which [watch] tells too: not as `renaming` meanwhile, as nothing
+  /// is renamed. Refused as by [folderFits], and a step that fails takes back
+  /// what moved. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  _ida.Future<_ijf67sg8.ProjectView> pointAt(
+    int projectId,
+    String folder, {
+    String? yes,
+  }) => caller.callServerEndpoint<_ijf67sg8.ProjectView>(
+    'projects',
+    'pointAt',
+    {
+      'projectId': projectId,
+      'folder': folder,
+      'yes': yes,
+    },
+  );
+
+  /// `ruddr project archive <project>` (S837): archives [project], by its name
+  /// or its folder, as [archive] does. Returns the CLI's line, as
+  /// `project 3 · archived`.
+  _ida.Future<String> archiveByAgent(
+    String token,
+    String project,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'archiveByAgent',
+    {
+      'token': token,
+      'project': project,
+    },
+  );
+
+  /// `ruddr project reopen <project>` (S837): reopens [project], as [reopen]
+  /// does. Returns the CLI's line, as `project 3 · reopened`.
+  _ida.Future<String> reopenByAgent(
+    String token,
+    String project,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'reopenByAgent',
+    {
+      'token': token,
+      'project': project,
+    },
+  );
+
+  /// `ruddr project delete <project>` (S837): deletes [project], as [delete]
+  /// does, but never the caller's own. Returns the CLI's line, as
+  /// `project 3 · deleted`.
+  _ida.Future<String> deleteByAgent(
+    String token,
+    String project,
+  ) => caller.callServerEndpoint<String>(
+    'projects',
+    'deleteByAgent',
+    {
+      'token': token,
+      'project': project,
     },
   );
 

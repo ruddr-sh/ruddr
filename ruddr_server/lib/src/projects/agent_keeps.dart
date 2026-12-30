@@ -10,7 +10,7 @@ import 'repositories.dart';
 
 /// A folder an agent keeps by a folder's path, from where it is to where a
 /// rename moves it (S129).
-typedef FolderMove = ({String from, String to});
+typedef FolderMove = ({String from, String to, bool joins});
 
 /// What a rename of [from] to [to] moves of the agents' (S129): each
 /// agent's folders for a folder inside [from], as Claude's sessions' and
@@ -70,16 +70,20 @@ final class AgentKeeps {
   /// moves yet.
   ///
   /// Throws [AgentException] `invalid` when what it would move to is
-  /// taken: an agent's folder for a new path is there already.
+  /// taken: an agent's folder for a new path is there already. With [joins],
+  /// as for a folder you moved yourself and may have run an agent in since
+  /// (S837), what's kept for the old path joins it.
   Future<KeepsPlan> plan(
     String from,
     String to,
-    Iterable<String> folders,
-  ) async => (
+    Iterable<String> folders, {
+    bool joins = false,
+  }) async => (
     from: from,
     to: to,
     moves: [
-      for (final agent in agents) ...await agent.movesFor(from, to, folders),
+      for (final agent in agents)
+        ...await agent.movesFor(from, to, folders, joins: joins),
     ],
   );
 
@@ -88,7 +92,7 @@ final class AgentKeeps {
   /// trust of the folders, in its own files, Claude's then Codex's.
   Future<void> apply(KeepsPlan plan, Undos undos) async {
     for (final move in plan.moves) {
-      await moveLinked(move.from, move.to, undos);
+      await (move.joins ? joinLinked : moveLinked)(move.from, move.to, undos);
     }
     for (final agent in agents) {
       await agent.carry(plan.from, plan.to, undos);
@@ -162,12 +166,14 @@ abstract base class FolderKeeps {
   /// The moves of its folders a rename of [from] to [to] makes, for each of
   /// [folders] inside [from] and [from] itself.
   ///
-  /// Throws [AgentException] `invalid` when what it would move to is taken.
+  /// Throws [AgentException] `invalid` when what it would move to is taken,
+  /// unless it [joins] it.
   Future<List<FolderMove>> movesFor(
     String from,
     String to,
-    Iterable<String> folders,
-  );
+    Iterable<String> folders, {
+    bool joins = false,
+  });
 
   /// Carries its entries of each folder inside [from] to its path under
   /// [to], each step kept in [undos].

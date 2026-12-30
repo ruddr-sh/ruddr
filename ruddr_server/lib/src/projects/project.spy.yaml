@@ -34,6 +34,26 @@ fields:
   ### the rule until you pick again or its folder loses that remote. Null
   ### for none.
   pickedRepository: String?
+  ### When you archived it (S837); null for one that stands in your list. The
+  ### chats it put away keep this same time as theirs, which tells its Reopen
+  ### them from those you had archived before.
+  archivedAt: DateTime?
+  ### What's under way with it, which a start of the server goes on with;
+  ### null for nothing.
+  step: ProjectStep?, scope=serverOnly
+  ### When you deleted it (S837): its row stays as its id's alone, so that no
+  ### later project takes the id what named it still holds. Null for one you
+  ### have.
+  deletedAt: DateTime?, scope=serverOnly
+  ### What its repository is known by (S837), taken once, while its folder is
+  ### in place: its source on GitHub, as `github.com/owner/name`, or with none
+  ### there, its first commit. Only GitHub's own new name for it changes it. Null
+  ### for none yet, as for a folder in no repository.
+  knownBy: String?, scope=serverOnly
+  ### What its folder held as you said yes to it, though it isn't what the
+  ### project is known by (S837; ProjectFit.holds): it's the project's there, and
+  ### nowhere else. Null for a folder that needed no yes.
+  approvedAs: String?, scope=serverOnly
 indexes:
   project_folder_idx:
     fields: folder

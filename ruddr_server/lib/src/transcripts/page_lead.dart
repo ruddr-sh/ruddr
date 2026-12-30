@@ -299,6 +299,9 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.madeProject ||
   ChatItemKind.renamedProject ||
   ChatItemKind.recolouredProject ||
+  ChatItemKind.archivedProject ||
+  ChatItemKind.reopenedProject ||
+  ChatItemKind.deletedProject ||
   ChatItemKind.wroteNote ||
   // A routine set, changed, turned off or on, or deleted is the server's
   // record too (S682), and so is when your PC's disk took no writes (S749).
@@ -631,6 +634,9 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.madeProject ||
   ChatItemKind.renamedProject ||
   ChatItemKind.recolouredProject ||
+  ChatItemKind.archivedProject ||
+  ChatItemKind.reopenedProject ||
+  ChatItemKind.deletedProject ||
   ChatItemKind.wroteNote ||
   ChatItemKind.progressNote => _Drawn.line,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>

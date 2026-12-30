@@ -3865,6 +3865,18 @@ ThreadItem? itemOf(wire.ChatItem item) {
       item,
       HouseKind.recolouredProject,
     ),
+    wire.ChatItemKind.archivedProject => houseChangeOf(
+      item,
+      HouseKind.archivedProject,
+    ),
+    wire.ChatItemKind.reopenedProject => houseChangeOf(
+      item,
+      HouseKind.reopenedProject,
+    ),
+    wire.ChatItemKind.deletedProject => houseChangeOf(
+      item,
+      HouseKind.deletedProject,
+    ),
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.routine => routineLineOf(item),
     wire.ChatItemKind.routineRun => routineRunOf(item),

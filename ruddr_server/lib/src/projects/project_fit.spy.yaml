@@ -1,0 +1,16 @@
+### How a folder fits a project whose own is gone (S837), as you name it.
+class: ProjectFit
+fields:
+  ### Whether a folder is there.
+  there: bool
+  ### Whether it's known to hold the project's repository.
+  same: bool
+  ### What it holds instead, as a sentence, asked once before the project points
+  ### there: `~/code/atlas is them/atlas, not acme/atlas.`; null for one that needs
+  ### no yes.
+  asks: String?
+  ### What pointing it there takes back as your yes to [asks]: the folder is
+  ### checked against it again; null with it.
+  holds: String?
+  ### Why the project can't point there, in words; null for one that can.
+  refusal: String?

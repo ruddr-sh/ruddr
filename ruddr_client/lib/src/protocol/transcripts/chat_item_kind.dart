@@ -80,6 +80,12 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// colour, `#rrggbb`, in text.
   recolouredProject,
 
+  /// A project's archive, its reopening and its delete (S837): the project's
+  /// name as a rename's, no text.
+  archivedProject,
+  reopenedProject,
+  deletedProject,
+
   /// A note written on a project: the project's name as a rename's, and
   /// the note's title, its first line, in text.
   wroteNote,
@@ -305,6 +311,12 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.renamedProject;
       case 'recolouredProject':
         return ChatItemKind.recolouredProject;
+      case 'archivedProject':
+        return ChatItemKind.archivedProject;
+      case 'reopenedProject':
+        return ChatItemKind.reopenedProject;
+      case 'deletedProject':
+        return ChatItemKind.deletedProject;
       case 'wroteNote':
         return ChatItemKind.wroteNote;
       case 'paused':

@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../projects/github_fork.dart' as _ie7za58f;
+import '../projects/project_gone.dart' as _imydnojq;
 import '../projects/project_palette.dart' as _icg83g0k;
 import '../projects/project_renaming.dart' as _i51mxicm;
 
@@ -33,6 +34,8 @@ abstract class ProjectView
     bool? repository,
     this.flagsSeenAt,
     this.notesMovedAt,
+    this.archivedAt,
+    this.gone,
   }) : repository = repository ?? true;
 
   factory ProjectView({
@@ -48,6 +51,8 @@ abstract class ProjectView
     bool? repository,
     DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
+    DateTime? archivedAt,
+    _imydnojq.ProjectGone? gone,
   }) = _ProjectViewImpl;
 
   factory ProjectView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -83,6 +88,14 @@ abstract class ProjectView
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['notesMovedAt'],
+            ),
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['archivedAt']),
+      gone: jsonSerialization['gone'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_imydnojq.ProjectGone>(
+              jsonSerialization['gone'],
             ),
     );
   }
@@ -134,6 +147,16 @@ abstract class ProjectView
   /// count stays.
   DateTime? notesMovedAt;
 
+  /// When you archived it (S837); null for one that stands in your list, and
+  /// from a server before S837. The chats it put away, which its Reopen
+  /// brings back, were archived at this same time.
+  DateTime? archivedAt;
+
+  /// Its folder is gone from where it was (S837), and where its repository
+  /// stands now, once found; null while its folder stands, and from a server
+  /// before S837.
+  _imydnojq.ProjectGone? gone;
+
   /// Returns a shallow copy of this [ProjectView]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -151,6 +174,8 @@ abstract class ProjectView
     bool? repository,
     DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _is.$UndefinedDateTime(),
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    _imydnojq.ProjectGone? gone = const _UndefinedProjectView$gone(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -168,6 +193,8 @@ abstract class ProjectView
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (gone != null) 'gone': gone?.toJson(),
     };
   }
 
@@ -187,6 +214,8 @@ abstract class ProjectView
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
+      if (gone != null) 'gone': gone?.toJsonForProtocol(),
     };
   }
 
@@ -208,6 +237,11 @@ class _UndefinedProjectView$gitHubFork extends _is.UndefinedSentinel
   const _UndefinedProjectView$gitHubFork();
 }
 
+class _UndefinedProjectView$gone extends _is.UndefinedSentinel
+    implements _imydnojq.ProjectGone {
+  const _UndefinedProjectView$gone();
+}
+
 class _ProjectViewImpl extends ProjectView {
   _ProjectViewImpl({
     required int id,
@@ -222,6 +256,8 @@ class _ProjectViewImpl extends ProjectView {
     bool? repository,
     DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
+    DateTime? archivedAt,
+    _imydnojq.ProjectGone? gone,
   }) : super._(
          id: id,
          name: name,
@@ -235,6 +271,8 @@ class _ProjectViewImpl extends ProjectView {
          repository: repository,
          flagsSeenAt: flagsSeenAt,
          notesMovedAt: notesMovedAt,
+         archivedAt: archivedAt,
+         gone: gone,
        );
 
   /// Returns a shallow copy of this [ProjectView]
@@ -255,6 +293,8 @@ class _ProjectViewImpl extends ProjectView {
     bool? repository,
     DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _is.$UndefinedDateTime(),
+    DateTime? archivedAt = const _is.$UndefinedDateTime(),
+    _imydnojq.ProjectGone? gone = const _UndefinedProjectView$gone(),
   }) {
     return ProjectView(
       id: id ?? this.id,
@@ -277,6 +317,10 @@ class _ProjectViewImpl extends ProjectView {
       notesMovedAt: notesMovedAt is _is.UndefinedSentinel
           ? this.notesMovedAt
           : notesMovedAt,
+      archivedAt: archivedAt is _is.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
+      gone: gone is _is.UndefinedSentinel ? this.gone?.copyWith() : gone,
     );
   }
 }

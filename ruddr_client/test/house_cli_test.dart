@@ -270,6 +270,75 @@ void main() {
   );
 
   test(
+    'Given a project you\'re done with, when project archive names it, '
+    'then its request carries it and the server\'s line is printed.',
+    () async {
+      final result = await cli.run(
+        ['project', 'archive', 'payments'],
+        replies: ['project 3 · archived'],
+      );
+
+      expect(result, {
+        'code': 0,
+        'out': 'project 3 · archived\n',
+        'err': '',
+        'requests': [
+          {
+            'path': '/projects/archiveByAgent',
+            'body': {'token': 'test-token', 'project': 'payments'},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    'Given a project you\'re done with, when project reopen names it, '
+    'then its request carries it and the server\'s line is printed.',
+    () async {
+      final result = await cli.run(
+        ['project', 'reopen', 'payments'],
+        replies: ['project 3 · reopened'],
+      );
+
+      expect(result, {
+        'code': 0,
+        'out': 'project 3 · reopened\n',
+        'err': '',
+        'requests': [
+          {
+            'path': '/projects/reopenByAgent',
+            'body': {'token': 'test-token', 'project': 'payments'},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    'Given a project you\'re done with, when project delete names it, '
+    'then its request carries it and the server\'s line is printed.',
+    () async {
+      final result = await cli.run(
+        ['project', 'delete', 'payments'],
+        replies: ['project 3 · deleted'],
+      );
+
+      expect(result, {
+        'code': 0,
+        'out': 'project 3 · deleted\n',
+        'err': '',
+        'requests': [
+          {
+            'path': '/projects/deleteByAgent',
+            'body': {'token': 'test-token', 'project': 'payments'},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     'Given a note piped in, when project note names the project, '
     'then its request carries both and the server\'s line is printed.',
     () async {

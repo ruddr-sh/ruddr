@@ -46,20 +46,20 @@ in their threads.
   when a run needs nothing said before; a command left running keeps the session. A member's
   coordinator sets it. Do what a `<ruddr-routine>` message says.
 - A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: the turn
-  it starts answers there. One that comes mid-work: finish it, then answer with
+  it starts answers there. One mid-work: finish it, then answer with
   `ruddr thread reply t4 <<'MD'`. Never write the tag yourself.
 - The owner's housekeeping, only when they ask for it: `ruddr chat ls`, `rename`, `archive`,
-  `delete`; `ruddr project new`, `rename`, `colour`, `note`.
+  `delete`; `ruddr project new`, `rename`, `colour`, `note`, `archive`, `reopen`, `delete`.
 
 ## Each unit's calls
 
 A member's:
 
 - `ruddr unit next` prints your queue, then your unit, the one in hand (its findings first) or your
-  next, which you start; or it says to end your turn first. After a compaction, run it again.
-- `ruddr unit done <unit> --patch <file> <<'MD'` hands on any finished unit of yours, in
-  hand or not: its patch, which must apply on the coordinator's HEAD, or `--report <file>`, and
-  your note, its flags too. It prints, last:
+  next, which you start; or says to end your turn first. After a compaction, run it again.
+- `ruddr unit done <unit> --patch <file> <<'MD'` hands on any finished unit, in hand or
+  not, or `--report <file>`, and your note, its flags too. Its patch must apply on the
+  coordinator's HEAD. It prints, last:
   - `go on with S80 · ruddr unit next` for a unit still in hand: go on with it;
   - else `end your turn: your next comes as a line`;
   - else that nothing waits.

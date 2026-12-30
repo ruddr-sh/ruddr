@@ -24,6 +24,7 @@ import '../server_clock.dart';
 import '../tells_in_order.dart';
 import 'note_parts.dart';
 import 'repositories.dart';
+import 'repository_marks.dart';
 import 'ruddr_folder.dart';
 import '../serial.dart';
 
@@ -190,6 +191,10 @@ final class ProjectService {
   /// Each rename while it runs, by its project's id (S129).
   final _renaming = <int, ProjectRenaming>{};
 
+  /// Those of [_renaming] pointed at the folder you moved them to, which are
+  /// told to no one as renaming (S837).
+  final _pointing = <int>{};
+
   /// The finding, making and colouring of projects, one at a time: two
   /// chats in one new folder make one project, and [watch]'s snapshot falls
   /// between two of them.
@@ -222,8 +227,23 @@ final class ProjectService {
       );
       _projects
         ..clear()
-        ..addAll(rows);
+        ..addAll([
+          for (final row in rows)
+            if (row.deletedAt == null) row,
+        ]);
       await _sweepImages();
+      // A project from before is known by its source on GitHub, before a read of
+      // GitHub names that anew (S837).
+      for (final Project(:id, :knownBy, :sourceRepository) in [..._projects]) {
+        if (knownBy != null || sourceRepository == null) continue;
+        await _change(
+          id!,
+          (project) => project.copyWith(
+            knownBy: '${RepositoryMarks.onGitHub}$sourceRepository',
+          ),
+          (t) => [t.knownBy],
+        );
+      }
       _notes
         ..clear()
         ..addAll(notes);
@@ -386,9 +406,19 @@ final class ProjectService {
       _log('made the folder $path for a new project');
     }
     final before = {for (final project in _projects) project.id};
-    final id = await _projectFor(path, name: name, color: colour);
+    final id = (await _projectFor(path, name: name, color: colour))!;
     if (!before.contains(id)) made?.call();
-    return _view(_project(id!));
+    // One you had archived is back, its chats each with its own Reopen
+    // (S837).
+    if (_project(id) case Project(archivedAt: _?, step: null)) {
+      final back = await _change(
+        id,
+        (project) => project.copyWith(archivedAt: null),
+        (t) => [t.archivedAt],
+      );
+      await _tell(back);
+    }
+    return _view(_project(id));
   });
 
   /// Gives project [projectId] [color], `#rrggbb` in any case (S106; its
@@ -606,7 +636,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       _find(() async {
         await _read.future;
         final project = _project(projectId);
-        final fork = (await _readOf(project)).fork;
+        final fork = (await _readOf(project, locked: true)).fork;
         final picked = fork == null
             ? null
             : _named([fork.source, fork.fork], repository);
@@ -645,33 +675,494 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     return _projects.any((project) => project.folder == folder);
   }
 
+  /// The project whose folder is [folder] (S837); null for none.
+  Future<Project?> projectAt(String folder) async {
+    await _read.future;
+    return _projects.where((project) => project.folder == folder).firstOrNull;
+  }
+
   /// Whether project [projectId] renames now, or waits to (S129): its
   /// rename holds it (S156, ruling 4).
   bool isRenaming(int projectId) => _renaming.containsKey(projectId);
 
-  /// Project [projectId]'s rename while it runs, as [watch]'s listeners
-  /// see it, or with null, no longer (S129).
-  Future<void> renaming(int projectId, ProjectRenaming? renaming) =>
+  /// Whether project [projectId] is archived, with nothing of that under way
+  /// (S837).
+  bool isArchived(int projectId) => _projects.any(
+    (each) =>
+        each.id == projectId && each.archivedAt != null && each.step == null,
+  );
+
+  /// Where project `projectId`'s repository stands now, its folder gone from
+  /// where it was (S837; ProjectPlaces.find): set as the server starts; none,
+  /// and none is found.
+  Future<String?> Function(int projectId)? placeOf;
+
+  /// The projects whose folder is gone, as last looked at, by their ids, each
+  /// with where it stands now once found (S837).
+  final _gone = <int, ProjectGone>{};
+
+  /// When each of them was last looked for.
+  final _soughtAt = <int, DateTime>{};
+
+  /// How often a gone folder is looked for where New project looks.
+  static const _seekEvery = Duration(minutes: 1);
+
+  Timer? _looks;
+
+  /// Whether project [projectId]'s folder is gone (S837): none there, none of
+  /// its repository's, or another repository's in its place ([_isReplaced]).
+  Future<bool> isGone(int projectId) async {
+    await _read.future;
+    return _isGone(_project(projectId));
+  }
+
+  Future<bool> _isGone(Project project) async {
+    if (!await Directory(project.folder).exists()) return true;
+    final gitDir = project.gitDir;
+    if (gitDir == null) return false;
+    return await Directory(gitDir).exists()
+        ? await _isReplaced(project)
+        : project.approvedAs != RepositoryMarks.noRepository;
+  }
+
+  /// Whether something else has [project]'s place ([_placeOf]): while nothing
+  /// tells, it's as it was last told.
+  Future<bool> _isReplaced(Project project) async =>
+      (await _placeOf(project)).replaced;
+
+  /// Whether what stands in [project]'s folder is its own ([_standsThere]), null
+  /// where nothing tells, and whether something else has its place as far as was
+  /// last told: read once for each state of the config there, and again after
+  /// [_seekEvery] while nothing tells.
+  ///
+  /// Under the projects' lock it's read with no [asks]: GitHub isn't waited for
+  /// there. What only GitHub can tell is asked by the next look then
+  /// ([lookAtFolders]), which tells the project anew ([_unasked]).
+  Future<({bool? own, bool replaced})> _placeOf(
+    Project project, {
+    bool asks = true,
+  }) async {
+    final id = project.id!;
+    final stamp = await _stampOf(File('${project.gitDir}/config'));
+    final now = _now();
+    final last = _placeReads[id];
+    if (last != null &&
+        last.stamp == stamp &&
+        (last.place.own != null ||
+            now.difference(last.at).abs() < _seekEvery)) {
+      return last.place;
+    }
+    final own = await _standsThere(project, asks: asks);
+    final place = (
+      own: own,
+      replaced: own == null ? last?.place.replaced ?? false : !own,
+    );
+    if (own == null && !asks) {
+      _unasked.add(id);
+    } else {
+      _placeReads[id] = (stamp: stamp, at: now, place: place);
+    }
+    return place;
+  }
+
+  /// The projects whose place was read with nothing to tell it, GitHub not asked
+  /// ([_placeOf]), by their ids, until a look tells that it's their own.
+  final _unasked = <int>{};
+
+  /// What [_placeOf] last read of each project's place, with its config's stamp
+  /// then, and when.
+  final _placeReads =
+      <
+        int,
+        ({String? stamp, DateTime at, ({bool? own, bool replaced}) place})
+      >{};
+
+  /// What tells one repository from another.
+  late final marks = RepositoryMarks(
+    repositories: repositories,
+    nameNow: switch (gitHub) {
+      final client? => (repository) async => (await _repositoryAt(
+        client,
+        repository,
+      ))?.name,
+      null => null,
+    },
+    now: _now,
+    log: _log,
+  );
+
+  /// Whether the repository in [project]'s folder is the project's ([holds]), or
+  /// what you said yes to there ([Project.approvedAs]); null where nothing tells
+  /// now.
+  ///
+  /// What the project isn't known by yet is taken from there, once. Else nothing
+  /// here changes it, but the name GitHub gave the same repository since. A yes to
+  /// an empty repository is to its first commit too, as long as it's that one
+  /// ([RepositoryMarks.emptyAt]).
+  Future<bool?> _standsThere(Project project, {required bool asks}) async {
+    final Project(:folder, :gitDir, :knownBy, :approvedAs) = project;
+    if (knownBy == null && approvedAs == null) {
+      final mark = await marks.of(folder);
+      if (mark == null) return null;
+      _keepMarks(project, knownBy: mark, approvedAs: null);
+      return true;
+    }
+    var told = true;
+    if (knownBy != null) {
+      final own = await marks.at(folder, knownBy, asks: asks);
+      if (own.mark case final mark?) {
+        _keepMarks(project, knownBy: mark, approvedAs: approvedAs);
+        return true;
+      }
+      told = own.told;
+    }
+    if (approvedAs == null) return told ? false : null;
+    if (RepositoryMarks.isEmpty(approvedAs)) {
+      final mark = await marks.of(folder);
+      final empty = await marks.emptyAt(gitDir!);
+      // One made there since, in a folder with none, is that folder's still until
+      // it has a commit; one in another's place never is.
+      final another = mark == null
+          ? approvedAs != RepositoryMarks.noRepository && approvedAs != empty
+          : approvedAs != empty || empty == RepositoryMarks.noCommit;
+      if (another) return told ? false : null;
+      _keepMarks(
+        project,
+        knownBy: knownBy ?? mark,
+        approvedAs: mark ?? empty,
+      );
+      // Looked at again until it has a commit.
+      return mark == null ? null : true;
+    }
+    final approved = await marks.at(folder, approvedAs, asks: asks);
+    if (approved.mark case final mark?) {
+      _keepMarks(project, knownBy: knownBy ?? mark, approvedAs: mark);
+      return true;
+    }
+    return told && approved.told ? false : null;
+  }
+
+  /// Whether the repository at [folder] is [project]'s (S837), by what the
+  /// project is known by, wherever it stands ([RepositoryMarks.at]), or your own
+  /// fork of it ([isYourFork]). Another's fork isn't, whatever it pulls from
+  /// ([RepositoryMarks.isFromAnother]), but where the project stands on one
+  /// already. Null for a project known by nothing yet, and where nothing tells
+  /// now.
+  Future<bool?> holds(Project project, String folder) async {
+    final knownBy = project.knownBy;
+    if (knownBy == null) return null;
+    if (await isYourFork(project, folder)) return true;
+    final (:mark, :told) = await marks.at(folder, knownBy);
+    if (mark == null) return told ? false : null;
+    return folder == project.folder || !await marks.isFromAnother(folder, mark);
+  }
+
+  /// Whether the repository at [folder] was cloned from your own fork of
+  /// [project]'s, as its row has it ([Project.forkRepository]), for one known by
+  /// its source on GitHub: one known by its first commit is known by that alone.
+  Future<bool> isYourFork(Project project, String folder) async =>
+      switch (project) {
+        Project(:final knownBy?, :final forkRepository?)
+            when knownBy.startsWith(_onGitHub) =>
+          await marks.isFrom(folder, forkRepository),
+        _ => false,
+      };
+
+  /// Keeps what tells [project], and what tells the folder you said yes to for
+  /// it, unless it was pointed elsewhere, or told anew, since it was read: in its
+  /// turn under the projects' lock, which nobody waits for, as whoever read it
+  /// may hold that lock. One that fails is read again.
+  void _keepMarks(
+    Project project, {
+    required String? knownBy,
+    required String? approvedAs,
+  }) {
+    bool isAsRead(Project each) =>
+        each.id == project.id &&
+        each.folder == project.folder &&
+        each.knownBy == project.knownBy &&
+        each.approvedAs == project.approvedAs;
+    if (knownBy == project.knownBy && approvedAs == project.approvedAs) return;
+    unawaited(
       _find(() async {
-        await _read.future;
-        final project = _project(projectId);
-        if (renaming == null) {
-          if (_renaming.remove(projectId) == null) return;
-        } else {
-          _renaming[projectId] = renaming;
+        if (!_projects.any(isAsRead)) return;
+        await _change(
+          project.id!,
+          (project) =>
+              project.copyWith(knownBy: knownBy, approvedAs: approvedAs),
+          (t) => [t.knownBy, t.approvedAs],
+        );
+        _log('project ${project.id} is known by $knownBy');
+      }).catchError((Object error) {
+        _placeReads.remove(project.id);
+        _log('what project ${project.id} is known by wasn\'t kept: $error');
+      }),
+    );
+  }
+
+  /// Keeps your yes to what project [projectId]'s own folder holds, [seen]
+  /// (S837; ProjectPlaces): its approval alone changes, and it stands there
+  /// again, as [watch]'s listeners are told.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<ProjectView> approve(int projectId, String seen) => _find(() async {
+    await _read.future;
+    final kept = await _change(
+      projectId,
+      (project) => project.copyWith(approvedAs: seen),
+      (t) => [t.approvedAs],
+    );
+    _gone.remove(projectId);
+    _placeReads.remove(projectId);
+    _log('project $projectId stands at ${kept.folder}, as you said, by $seen');
+    final view = await _view(kept);
+    _changes.add(ProjectEvent(kind: ProjectEventKind.changed, project: view));
+    return view;
+  });
+
+  /// Whether nothing stands at [folder], a project's old place, so that a link
+  /// to its new one can.
+  static Future<bool> _isFree(String folder) async =>
+      await FileSystemEntity.type(folder, followLinks: false) ==
+      FileSystemEntityType.notFound;
+
+  /// Looks at the projects' folders now and every [every], for one that goes or
+  /// comes back ([lookAtFolders]; S837).
+  Future<void> followFolders() async {
+    await _read.future;
+    await lookAtFolders();
+    _looks ??= Timer.periodic(every, (_) => unawaited(lookAtFolders()));
+  }
+
+  /// Looks at each project's folder: one that went from where it was, or came
+  /// back, is told to [watch]'s listeners, and one that's gone is looked for
+  /// ([placeOf]). Done once what it learned is kept.
+  Future<void> lookAtFolders() async {
+    for (final project in [..._projects]) {
+      final id = project.id!;
+      try {
+        // A rename moves it itself.
+        if (isRenaming(id)) continue;
+        final gone = await _isGone(project);
+        if (gone != _gone.containsKey(id)) {
+          await _find(() async {
+            final now = _projects.where((each) => each.id == id).firstOrNull;
+            if (now == null || now.folder != project.folder) return;
+            gone
+                ? _gone[id] = ProjectGone(leavesLink: await _isFree(now.folder))
+                : _gone.remove(id);
+            _soughtAt.remove(id);
+            _log(
+              'project $id\'s folder ${gone ? 'is gone from' : 'is back at'} '
+              '${now.folder}',
+            );
+            await _tell(now);
+          });
         }
-        _changes.add(
-          ProjectEvent(
-            kind: ProjectEventKind.changed,
-            project: await _view(project),
+        if (gone) await _seek(id);
+        // Shown with nothing read of its repository, until GitHub answered.
+        if ((_placeReads[id]?.place.own ?? false) && _unasked.remove(id)) {
+          await _find(() async {
+            final now = _projects.where((each) => each.id == id).firstOrNull;
+            if (now != null) await _tell(now);
+          });
+        }
+      } on Object catch (error) {
+        _log('could not look at project $id\'s folder: $error');
+      }
+    }
+    await _finding.idle;
+  }
+
+  /// Looks for where project [projectId]'s repository stands now, once every
+  /// [_seekEvery], and tells what it finds.
+  Future<void> _seek(int projectId) async {
+    final placeOf = this.placeOf;
+    final last = _soughtAt[projectId];
+    final now = _now();
+    if (placeOf == null ||
+        last != null && now.difference(last).abs() < _seekEvery) {
+      return;
+    }
+    _soughtAt[projectId] = now;
+    final found = await placeOf(projectId);
+    await _find(() async {
+      final held = _gone[projectId];
+      if (held == null) return;
+      final project = _project(projectId);
+      final free = await _isFree(project.folder);
+      if (held.foundAt == found && held.leavesLink == free) return;
+      _gone[projectId] = ProjectGone(foundAt: found, leavesLink: free);
+      await _tell(project);
+    });
+  }
+
+  /// The projects something is under way with, as a stop of the server left
+  /// them (S837; [Project.step]), one being deleted among them, which no
+  /// other read lists.
+  Future<List<Project>> underWay() async {
+    await _read.future;
+    return withSession(
+      (session) => Project.db.find(
+        session,
+        where: (t) => t.step.notEquals(null),
+        orderBy: (t) => t.id,
+      ),
+    );
+  }
+
+  /// Keeps how project [projectId]'s archive stands (S837; ProjectArchives):
+  /// when it was archived, [at], null for one in your list, and the [step]
+  /// under way, null at rest: one reopening keeps its time until its chats are
+  /// back, though it stands in your list. [watch]'s listeners are told as it
+  /// moves between the two lists.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<void> keepArchive(
+    int projectId, {
+    DateTime? at,
+    ProjectStep? step,
+  }) => _find(() async {
+    await _read.future;
+    final was = _awaySince(_project(projectId));
+    final kept = await _change(
+      projectId,
+      (project) => project.copyWith(archivedAt: at, step: step),
+      (t) => [t.archivedAt, t.step],
+    );
+    if (was != _awaySince(kept)) await _tell(kept);
+  });
+
+  /// When [project] was archived, as the app has it: null for one in your list,
+  /// and for one whose chats are coming back.
+  static DateTime? _awaySince(Project project) =>
+      project.step == ProjectStep.reopening ? null : project.archivedAt;
+
+  /// Takes project [projectId] out of the projects for good (S837;
+  /// ProjectDeletes): its row is marked deleted, a delete under way, and gives
+  /// its folder up, so that a new chat there makes a project anew. [watch]'s
+  /// listeners are told those left. What's kept of it goes next, by
+  /// [forgetKept].
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<void> leaves(int projectId) => _find(() async {
+    await _read.future;
+    final was = await _change(
+      projectId,
+      (project) => project.copyWith(
+        folder: 'deleted/$projectId',
+        gitDir: null,
+        step: ProjectStep.deleting,
+        deletedAt: _now().toUtc(),
+      ),
+      (t) => [t.folder, t.gitDir, t.step, t.deletedAt],
+    );
+    _projects.removeWhere((each) => each.id == projectId);
+    _gone.remove(projectId);
+    _placeReads.remove(projectId);
+    _remotes.remove(projectId);
+    _locals.remove(projectId);
+    _letGoFolder(projectId);
+    _log('project $projectId, ${was.name}, is deleted');
+    _changes.add(
+      ProjectEvent(
+        kind: ProjectEventKind.snapshot,
+        projects: await Future.wait([
+          for (final project in [..._projects]) _view(project),
+        ]),
+      ),
+    );
+  });
+
+  /// Forgets what's kept of project [projectId], which [leaves] took out: its
+  /// notes with their images, each one's id staying as a deleted note's does,
+  /// and its name and its colour. Its row stays as its id's alone, so that no
+  /// later project takes the id.
+  Future<void> forgetKept(int projectId) async {
+    await _write(() async {
+      final notes = await withSession(
+        (session) => Note.db.find(
+          session,
+          where: (t) =>
+              t.projectId.equals(projectId) & t.deletedAt.equals(null),
+        ),
+      );
+      for (final note in notes) {
+        await _deleted(note.uuid);
+      }
+      await withSession((session) async {
+        final row = await Project.db.findById(session, projectId);
+        if (row == null) return;
+        await Project.db.updateRow(
+          session,
+          Project(
+            id: projectId,
+            name: '',
+            folder: row.folder,
+            palette: row.palette,
+            createdAt: row.createdAt,
+            deletedAt: row.deletedAt,
           ),
         );
       });
+    });
+    _notes.remove(projectId);
+    _notesMovedAt.remove(projectId);
+  }
+
+  /// How many notes project [projectId] has.
+  int notesIn(int projectId) => _notes[projectId] ?? 0;
+
+  /// Tells [watch]'s listeners [project] as it is now.
+  Future<void> _tell(Project project) async => _changes.add(
+    ProjectEvent(kind: ProjectEventKind.changed, project: await _view(project)),
+  );
+
+  /// Throws [AgentException] `running` while [project] is being renamed, or
+  /// pointed at another folder: its agents are paused for that, and come back
+  /// as it ends (S837).
+  void refuseRenaming(Project project) {
+    if (isRenaming(project.id!)) {
+      throw AgentException(
+        kind: AgentErrorKind.running,
+        message: _pointing.contains(project.id)
+            ? '${project.name} is on its way to its new folder: wait until '
+                  'it\'s there'
+            : '${project.name} is being renamed: wait until that ends',
+      );
+    }
+  }
+
+  /// Project [projectId]'s rename while it runs, as [watch]'s listeners
+  /// see it, or with null, no longer (S129). With [told] false, as one pointed
+  /// at the folder you moved it to, whose name nothing changes (S837), it's
+  /// held as a rename holds it and no listener sees it.
+  Future<void> renaming(
+    int projectId,
+    ProjectRenaming? renaming, {
+    bool told = true,
+  }) => _find(() async {
+    await _read.future;
+    final project = _project(projectId);
+    final wasTold = !_pointing.contains(projectId);
+    if (renaming == null) {
+      _pointing.remove(projectId);
+      if (_renaming.remove(projectId) == null || !wasTold) return;
+    } else {
+      _renaming[projectId] = renaming;
+      if (!told) {
+        _pointing.add(projectId);
+        return;
+      }
+    }
+    await _tell(project);
+  });
 
   /// Points project [projectId] at [folder], its repository's git
   /// directory at [gitDir], named [name] (S129: its rename moved its
-  /// folder): kept, and told to [watch]'s listeners. Its remotes are read
-  /// again from its new folder. Returns it as kept.
+  /// folder), what it holds [approvedAs] you said yes to it, null for one that
+  /// needed no yes (S837): kept, and told to [watch]'s listeners. Its remotes
+  /// are read again from its new folder. Returns it as kept.
   ///
   /// Throws [AgentException] `notFound` for no such project.
   Future<Project> moved(
@@ -679,15 +1170,23 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     required String folder,
     required String? gitDir,
     required String name,
+    required String? approvedAs,
   }) => _find(() async {
     await _read.future;
     final was = _project(projectId).folder;
     final kept = await _change(
       projectId,
-      (project) => project.copyWith(folder: folder, gitDir: gitDir, name: name),
-      (t) => [t.folder, t.gitDir, t.name],
+      (project) => project.copyWith(
+        folder: folder,
+        gitDir: gitDir,
+        name: name,
+        approvedAs: approvedAs,
+      ),
+      (t) => [t.folder, t.gitDir, t.name, t.approvedAs],
     );
     if (was != folder) _left.add(was);
+    _gone.remove(projectId);
+    _placeReads.remove(projectId);
     _remotes.remove(projectId);
     _locals.remove(projectId);
     _letGoFolder(projectId);
@@ -875,6 +1374,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
 
   /// Follows the projects' folders no more.
   Future<void> close() async {
+    _looks?.cancel();
     final held = [..._configs.values];
     _configs.clear();
     await Future.wait([for (final each in held) each.close()]);
@@ -935,14 +1435,18 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   }
 
   /// [project]'s folder and its repository's remotes (S100), as [_cloneOf]
-  /// reads them: its folder alone where git can't read them now.
+  /// reads them, under the projects' lock: its folder alone where git can't read
+  /// them now.
   Future<Set<String>> _keysOf(Project project) async =>
-      await _keysRead(project) ?? {project.folder};
+      await _keysRead(project, asks: false) ?? {project.folder};
 
   /// [_keysOf] [project], read again once its git directory's config
   /// changed, as a remote added since changes it (S106); null, with nothing
-  /// kept, where git can't read them now, as with its folder away.
-  Future<Set<String>?> _keysRead(Project project) async {
+  /// kept, where git can't read them now, as with its folder away, and where what
+  /// stands there isn't known to be the project's ([_placeOf]; S837): another
+  /// repository in its place tells nothing of it, and changes nothing it kept.
+  /// GitHub [asks], where only it can tell, but under the projects' lock.
+  Future<Set<String>?> _keysRead(Project project, {required bool asks}) async {
     final stamp = await _stampOf(File('${project.gitDir}/config'));
     if (_remotes[project.id!] case (
       stamp: final kept,
@@ -950,9 +1454,12 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     ) when kept == stamp) {
       return keys;
     }
-    final remotes = stamp == null
+    final own = stamp == null
         ? null
-        : await repositories.remotesOf(project.folder);
+        : (await _placeOf(project, asks: asks)).own;
+    // One known by nothing yet, as with no commit, is as it stands.
+    final reads = own ?? stamp != null && project.knownBy == null;
+    final remotes = reads ? await repositories.remotesOf(project.folder) : null;
     if (remotes == null) return null;
     final keys = {project.folder, ...remotes};
     _remotes[project.id!] = (stamp: stamp, keys: keys);
@@ -980,6 +1487,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     String? name,
     String? color,
   }) async {
+    final knownBy = gitDir == null ? null : await marks.of(folder);
     final given = name?.trim() ?? '';
     final named = given.isNotEmpty
         ? given
@@ -998,6 +1506,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           ]),
           color: color,
           createdAt: _now().toUtc(),
+          knownBy: knownBy,
         ),
       ),
     );
@@ -1055,12 +1564,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       palette: now.palette,
       color: now.color,
       notes: _notes[now.id] ?? 0,
-      renaming: _renaming[now.id],
+      renaming: _pointing.contains(now.id) ? null : _renaming[now.id],
       gitHub: read.gitHub,
       gitHubFork: read.fork,
       repository: now.gitDir != null,
       flagsSeenAt: now.flagsSeenAt,
       notesMovedAt: _notesMovedAt[now.id],
+      archivedAt: _awaySince(now),
+      gone: _gone[now.id],
     );
   }
 
@@ -1094,15 +1605,19 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// as gh would until GitHub answers; with [ask], it's asked then, in the
   /// background, once for each state of its config, when its folder has
   /// more than one remote on GitHub. With [held], what shows the project,
-  /// its config as it was last read ([_heldLocalOf]).
+  /// its config as it was last read ([_heldLocalOf]). With [locked], read under
+  /// the projects' lock, it waits for no answer of GitHub's ([_placeOf]).
   Future<({String? gitHub, GitHubFork? fork})> _readOf(
     Project given, {
     bool ask = true,
     bool held = false,
+    bool locked = false,
   }) async {
     var project = await _repositoryOf(given);
     if (project.gitDir == null) return (gitHub: null, fork: null);
-    final local = await (held ? _heldLocalOf(project) : _localOf(project));
+    final local = await (held
+        ? _heldLocalOf(project)
+        : _localOf(project, asks: !locked));
     if (project.pickedRepository case final picked?
         when local.read && _named(local.remotes, picked) == null) {
       project = await _change(
@@ -1168,13 +1683,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// again once that config changed (S150, S673): the one gh would read
   /// ([Repositories.gitHubOf]), and each remote's on github.com, as
   /// `owner/name` as the remote writes it, by name. None of them, and
-  /// nothing kept, where git can't read it now ([_keysRead]).
-  Future<_Local> _localOf(Project project) async {
+  /// nothing kept, where git can't read it now ([_keysRead]), GitHub [asks] or
+  /// not.
+  Future<_Local> _localOf(Project project, {bool asks = true}) async {
     final stamp = await _stampOf(File('${project.gitDir}/config'));
     if (_locals[project.id!] case final kept? when kept.stamp == stamp) {
       return kept;
     }
-    final keys = await _keysRead(project);
+    final keys = await _keysRead(project, asks: asks);
     if (keys == null) {
       return (
         stamp: stamp,
@@ -1205,7 +1721,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   Future<_Local> _heldLocalOf(Project project) =>
       (_configs[project.id!] ??= HeldRead(
         follow: (moved) => _followOf('${project.gitDir}/config', moved),
-        read: () => _localOf(project),
+        read: () => _localOf(project, asks: false),
         holds: (local) => local.read,
         changed: (was, now) =>
             unawaited(_folderMoved(project.id!, was: was, now: now)),
@@ -1249,7 +1765,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// them, with its config's stamp then.
   final _locals = <int, _Local>{};
 
-  static const _onGitHub = 'github.com/';
+  static const _onGitHub = RepositoryMarks.onGitHub;
   static final _ownerName = RegExp(r'^[^/\s]+/[^/\s]+$');
 
   /// [project]'s fork and its source, as GitHub last named them (S673),
@@ -1344,7 +1860,12 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     await _find(() async {
       if (!_projects.any((project) => project.id == projectId)) return;
       final project = _project(projectId);
-      final before = await _readOf(project, ask: false);
+      // Something else has its folder since GitHub was asked (S837).
+      if (project.gitDir != null &&
+          !(await _localOf(project, asks: false)).read) {
+        return;
+      }
+      final before = await _readOf(project, ask: false, locked: true);
       final kept =
           project.sourceRepository == found?.source &&
               project.forkRepository == found?.fork
@@ -1358,7 +1879,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
               (t) => [t.sourceRepository, t.forkRepository],
             );
       _answered[projectId] = local.stamp;
-      final after = await _readOf(kept, ask: false);
+      final after = await _readOf(kept, ask: false, locked: true);
       if (_sameRepositories(before, after)) return;
       _log(
         'project $projectId reads ${after.gitHub} on GitHub'

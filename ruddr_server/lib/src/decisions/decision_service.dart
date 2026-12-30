@@ -91,6 +91,7 @@ import '../units/unit_rows.dart';
 import '../reviews/blob_text.dart';
 
 part 'answers.dart';
+part 'forgets.dart';
 part 'head_folders.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
@@ -216,6 +217,45 @@ final class DecisionService {
   /// them are linked to none (S579), their rows told.
   Future<void> forgetChats(List<int> chatIds) =>
       reviews._issueLists.forgetChats(chatIds);
+
+  /// Forgets project [projectId], deleted (S837): its decisions, its pages
+  /// and its reviews, their threads and pictures with them, and what it kept
+  /// of GitHub's. Every watcher is told what's left.
+  Future<void> forgetProject(int projectId) =>
+      _Forgets(this).project(projectId);
+
+  /// The ids of project [projectId]'s decisions and of its pages, its reviews'
+  /// among them.
+  Future<({Set<int> decisions, Set<int> pages})> idsOf(int projectId) async {
+    await _read.future;
+    return (
+      decisions: {
+        for (final row in _rows.values)
+          if (row.projectId == projectId) row.id!,
+      },
+      pages: {
+        for (final page in pages._rows.values)
+          if (page.projectId == projectId) page.id!,
+      },
+    );
+  }
+
+  /// How many decisions and pages of project [projectId] a delete of it takes
+  /// along (S837): those its lists hold, a dropped page and a review aside.
+  Future<({int decisions, int pages})> countOf(int projectId) async {
+    await _read.future;
+    return (
+      decisions: _rows.values.where((row) => row.projectId == projectId).length,
+      pages: pages._rows.values
+          .where(
+            (page) =>
+                page.projectId == projectId &&
+                page.kind == PageKind.file &&
+                page.droppedAt == null,
+          )
+          .length,
+    );
+  }
 
   /// Tells the chats' list that chat [chatId]'s issues moved, as Start
   /// links one to it or Undo takes the link back (S579;

@@ -12,6 +12,7 @@ import '../worktree_turns.dart';
 import 'agent_keeps.dart';
 import 'folder_moves.dart';
 import 'folder_work.dart';
+import 'project_places.dart';
 import 'project_service.dart';
 
 /// A project's rename (S129; projects/p1 A; agents.md, Rename): its name
@@ -52,6 +53,9 @@ import 'project_service.dart';
 /// the agents resume where they were: when one doesn't resume in the new
 /// folder, those that did pause again first. Units, decisions, pages
 /// and threads are kept by the project's id, and stay as they are.
+///
+/// A project whose folder you moved yourself is pointed at where it is now by
+/// the same steps but the third (S837; [pointAt]).
 final class ProjectRenames {
   ProjectRenames({
     required this.projects,
@@ -61,6 +65,7 @@ final class ProjectRenames {
     FolderWork? work,
     this.teamSettings,
     this.threads,
+    this.places,
     this.git = 'git',
     this.environment,
     this.folderMoved,
@@ -89,6 +94,10 @@ final class ProjectRenames {
   /// (S132); none, and none move.
   final ThreadService? threads;
 
+  /// Where a project whose folder is gone could point; none, and none is
+  /// pointed anywhere.
+  final ProjectPlaces? places;
+
   /// The git to run, and what its environment adds to the server's.
   final String git;
   final Map<String, String>? environment;
@@ -106,8 +115,15 @@ final class ProjectRenames {
 
   final void Function(String message) _log;
 
-  /// The projects renaming now.
+  /// The projects renaming now, and those among them pointed at the folder you
+  /// moved them to ([pointAt]).
   final _running = <int>{};
+  final _pointing = <int>{};
+
+  /// Holds project [projectId] as [renaming], or no longer, and tells its view,
+  /// but for one that's pointed: nothing is renamed there (S837).
+  Future<void> _told(int projectId, ProjectRenaming? renaming) => projects
+      .renaming(projectId, renaming, told: !_pointing.contains(projectId));
 
   /// The moves of the renames, one at a time ([_alone]): the latest's
   /// end, and how many move or wait to.
@@ -153,6 +169,71 @@ final class ProjectRenames {
     final parent = from.substring(0, from.lastIndexOf('/'));
     final to = '$parent/$named';
     if (to == from) return projects.view(projectId);
+    return _move(project, to, named, underWay: underWay);
+  }
+
+  /// Points project [projectId], whose folder is gone from where it was, at
+  /// [folder], where you moved it (S837; agents.md, A project whose folder is
+  /// gone), by a rename's steps, the folder's own move but: its agents pause,
+  /// what they keep by its path follows, with what they kept at the new one
+  /// since, the project, its chats and its worktrees point there, and its
+  /// agents resume. A link to it stays at the old place, unless something new
+  /// stands there. Its name stays, but one that was its folder's is its new
+  /// folder's. No listener is told it renames: nothing does. Returns the
+  /// project as it ends.
+  ///
+  /// [yes] is yours to what the folder holds, where it needs one: it's checked
+  /// again once its agents rest, before anything is written. For the folder the
+  /// project has already, that's all that changes.
+  ///
+  /// Throws [AgentException] as [ProjectPlaces.placeFor] and [rename].
+  Future<ProjectView> pointAt(
+    int projectId,
+    String folder, {
+    String? yes,
+  }) async {
+    final places = this.places;
+    if (places == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'this server points no project at another folder',
+      );
+    }
+    final place = await places.placeFor(projectId, folder, yes: yes);
+    final to = place.folder;
+    final project = await projects.project(projectId);
+    if (to == project.folder) {
+      projects.refuseRenaming(project);
+      return switch (place.mark) {
+        final seen? => projects.approve(projectId, seen),
+        null => projects.view(projectId),
+      };
+    }
+    String last(String path) => path.substring(path.lastIndexOf('/') + 1);
+    final named = project.name == last(project.folder)
+        ? last(to)
+        : project.name;
+    return _move(
+      project,
+      to,
+      named,
+      stillThere: () => places.placeFor(projectId, to, yes: yes),
+    );
+  }
+
+  /// Moves [project] to [to], named [named], as [rename] says, or as
+  /// [pointAt] does when you moved its folder there yourself: [stillThere] then
+  /// answers its place, or throws, once nothing more is waited for.
+  Future<ProjectView> _move(
+    Project project,
+    String to,
+    String named, {
+    Future<ProjectPlace> Function()? stillThere,
+    void Function()? underWay,
+  }) async {
+    final byHand = stillThere != null;
+    final projectId = project.id!;
+    final from = project.folder;
     if (!_running.add(projectId)) {
       throw refusal(
         AgentErrorKind.invalid,
@@ -160,16 +241,22 @@ final class ProjectRenames {
         says: 'This project is being renamed already.',
       );
     }
+    if (byHand) _pointing.add(projectId);
     try {
-      await _checkFree(from, to);
+      if (!byHand) await _checkFree(from, to);
       await agents.untilRead();
       // Claude's folder for a new path, taken, refuses it before anything
       // pauses.
-      await keeps.plan(from, to, await _foldersOf(project));
+      await keeps.plan(
+        from,
+        to,
+        await _foldersOf(project, byHand ? to : from),
+        joins: byHand,
+      );
       // An agent of it blocked now refuses it before it says it renames,
       // as its pause would (S358).
       pauses.refuseBlocked([for (final chat in _chatsOf(projectId)) chat.id!]);
-      await projects.renaming(
+      await _told(
         projectId,
         ProjectRenaming(name: named, waiting: false),
       );
@@ -178,7 +265,7 @@ final class ProjectRenames {
         // The agents it paused that haven't resumed yet.
         final paused = <int>[];
         try {
-          await _moved(project, to, named, paused);
+          await _moved(project, to, named, paused, stillThere: stillThere);
         } finally {
           // Those it paused, where the project is, when it stopped
           // before 6.
@@ -187,7 +274,8 @@ final class ProjectRenames {
       });
     } finally {
       _running.remove(projectId);
-      await projects.renaming(projectId, null);
+      await _told(projectId, null);
+      _pointing.remove(projectId);
     }
     return projects.view(projectId);
   }
@@ -199,14 +287,18 @@ final class ProjectRenames {
     Project project,
     String to,
     String name,
-    List<int> paused,
-  ) async {
+    List<int> paused, {
+    required Future<ProjectPlace> Function()? stillThere,
+  }) async {
+    final byHand = stillThere != null;
     final projectId = project.id!;
     final from = project.folder;
+    // Where it stands until its own move.
+    final stands = byHand ? to : from;
     // 1 and 2. A land or a review in it ends, then every agent of it
     // pauses; and again, for one started meanwhile, until none more runs.
     while (true) {
-      await _untilQuiet(projectId, name, await _foldersOf(project));
+      await _untilQuiet(projectId, name, await _foldersOf(project, stands));
       final more = await pauses.pauseEach([
         for (final chat in _chatsOf(projectId))
           if (!paused.contains(chat.id)) chat.id!,
@@ -214,17 +306,32 @@ final class ProjectRenames {
       if (more.isEmpty) break;
       paused.addAll(more);
     }
-    // A name taken while it waited.
-    await _checkFree(from, to);
-    final plan = await keeps.plan(from, to, await _foldersOf(project));
+    // A name taken while it waited, or something else in the folder you moved.
+    if (!byHand) await _checkFree(from, to);
+    await stillThere?.call();
+    final plan = await keeps.plan(
+      from,
+      to,
+      await _foldersOf(project, stands),
+      joins: byHand,
+    );
     final undos = Undos();
     try {
-      // 3. The folder.
-      await moveLinked(from, to, undos);
+      // 3. The folder, with a link in its place.
+      if (!byHand) await moveLinked(from, to, undos);
       // 4. What the agents keep by its path.
       await keeps.apply(plan, undos);
+      // One you moved leaves its link alone, once what you moved it to is seen
+      // to stand there still: through that link, it stands in both.
+      final place = await stillThere?.call();
+      if (byHand &&
+          await FileSystemEntity.type(from, followLinks: false) ==
+              FileSystemEntityType.notFound) {
+        await Link(from).create(to, recursive: true);
+        undos.add('the link $from', () => Link(from).delete());
+      }
       // 5. The project, its chats, its land and its worktrees.
-      await _point(project, to, name, undos);
+      await _point(project, to, name, undos, place: place);
     } on Object catch (error) {
       _log('project $projectId\'s rename to $name failed: $error');
       await undos.run(_log);
@@ -272,10 +379,10 @@ final class ProjectRenames {
   ];
 
   /// [project]'s folders as they are now: its own, its repository's
-  /// linked worktrees, and its chats'.
-  Future<Set<String>> _foldersOf(Project project) async => {
+  /// linked worktrees, asked of git where it [stands], and its chats'.
+  Future<Set<String>> _foldersOf(Project project, String stands) async => {
     project.folder,
-    if (project.gitDir != null) ...await _worktreesOf(project.folder),
+    if (project.gitDir != null) ...await _worktreesOf(stands),
     for (final chat in _chatsOf(project.id!)) chat.cwd,
   };
 
@@ -296,13 +403,13 @@ final class ProjectRenames {
     _moves = mine.future;
     try {
       if (waits) {
-        await projects.renaming(
+        await _told(
           projectId,
           ProjectRenaming(name: name, waiting: true),
         );
         _log('project $projectId\'s rename waits for another\'s moves');
         await before;
-        await projects.renaming(
+        await _told(
           projectId,
           ProjectRenaming(name: name, waiting: false),
         );
@@ -401,7 +508,7 @@ final class ProjectRenames {
       if (told == null ||
           what.kind != told.kind ||
           !_same(what.units, told.units)) {
-        await projects.renaming(
+        await _told(
           projectId,
           ProjectRenaming(name: name, waiting: true, waitsFor: what),
         );
@@ -413,7 +520,7 @@ final class ProjectRenames {
       }
       await running.ended;
     }
-    await projects.renaming(
+    await _told(
       projectId,
       ProjectRenaming(name: name, waiting: false),
     );
@@ -440,16 +547,21 @@ final class ProjectRenames {
   /// Step 5: [project], its folder moved to [to], points there, named
   /// [name], and so do its chats in it, Files' notes on lines in it (S132)
   /// and its repository's worktrees, each step kept in [undos]. A
-  /// worktree beside the folder, with its notes, stays as it is.
+  /// worktree beside the folder, with its notes, stays as it is. One you moved
+  /// yourself has its git directory as its [place] has it, and what you said yes
+  /// to there.
   Future<void> _point(
     Project project,
     String to,
     String name,
-    Undos undos,
-  ) async {
+    Undos undos, {
+    required ProjectPlace? place,
+  }) async {
     final from = project.folder;
     final gitDir = project.gitDir;
-    final movedGit = gitDir != null && holds(from, gitDir)
+    final movedGit = place != null
+        ? place.gitDir
+        : gitDir != null && holds(from, gitDir)
         ? movedTo(gitDir, from, to)
         : gitDir;
     await projects.moved(
@@ -457,6 +569,7 @@ final class ProjectRenames {
       folder: to,
       gitDir: movedGit,
       name: name,
+      approvedAs: place == null ? project.approvedAs : place.mark,
     );
     folderMoved?.call(project.id!);
     undos.add('project ${project.id}\'s folder', () async {
@@ -465,6 +578,7 @@ final class ProjectRenames {
         folder: from,
         gitDir: gitDir,
         name: project.name,
+        approvedAs: project.approvedAs,
       );
       folderMoved?.call(project.id!);
     });

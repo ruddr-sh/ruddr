@@ -89,8 +89,9 @@ final class ClaudeKeeps extends FolderKeeps {
   Future<List<FolderMove>> movesFor(
     String from,
     String to,
-    Iterable<String> folders,
-  ) async {
+    Iterable<String> folders, {
+    bool joins = false,
+  }) async {
     final inside = {
       from,
       for (final folder in folders)
@@ -119,7 +120,15 @@ final class ClaudeKeeps extends FolderKeeps {
         final type = await FileSystemEntity.type(source, followLinks: false);
         if (type != FileSystemEntityType.directory) continue;
         final target = '$base/$value';
-        if (!await freeFor(target, source)) {
+        final free = await freeFor(target, source);
+        if (!free &&
+            joins &&
+            await FileSystemEntity.type(target, followLinks: false) ==
+                FileSystemEntityType.directory) {
+          moves.add((from: source, to: target, joins: true));
+          continue;
+        }
+        if (!free) {
           throw refusal(
             AgentErrorKind.invalid,
             'nothing moved: $target, Claude\'s folder for a path under '
@@ -128,7 +137,7 @@ final class ClaudeKeeps extends FolderKeeps {
                 'Claude Code already keeps a folder for that name, so the project keeps its own.',
           );
         }
-        moves.add((from: source, to: target));
+        moves.add((from: source, to: target, joins: false));
       }
     }
     return moves;

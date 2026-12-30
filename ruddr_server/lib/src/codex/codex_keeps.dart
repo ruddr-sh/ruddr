@@ -52,8 +52,9 @@ final class CodexKeeps extends FolderKeeps {
   Future<List<FolderMove>> movesFor(
     String from,
     String to,
-    Iterable<String> folders,
-  ) async => const [];
+    Iterable<String> folders, {
+    bool joins = false,
+  }) async => const [];
 
   /// Codex's trust in its `config.toml`.
   @override

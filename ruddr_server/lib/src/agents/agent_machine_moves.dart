@@ -1803,9 +1803,12 @@ final class Resume extends AgentMove {
   String get name => 'resume';
 }
 
-/// Archive.
+/// Archive: [at] its project's, for a chat that goes with it (S837); now for
+/// one by itself.
 final class Archive extends AgentMove {
-  const Archive();
+  const Archive({this.at});
+
+  final DateTime? at;
 
   @override
   Cause get cause => const Cause(Asker.you, 'Archive');
