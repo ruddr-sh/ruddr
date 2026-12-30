@@ -228,6 +228,16 @@ void main() {
       });
 
       test(
+        'then your ask on a pull request or an issue is a message of yours, to answer as one (L734).',
+        () {
+          expect(
+            skill,
+            contains('Answer a `<ruddr-ask>` as the owner\'s message.'),
+          );
+        },
+      );
+
+      test(
         'then a thread\'s message comes tagged, and its tag is never written.',
         () {
           expect(
