@@ -229,3 +229,45 @@ String startCut(String text, bool Function(String text) fits) {
   }
   return keeping(low);
 }
+
+/// Where [text] starts on a row's one line, so that the words found at [first]
+/// show in it, as what a Find found does: at its start, or, where they'd stand
+/// too far along, at the first word that starts near enough before them.
+int _startNear(String text, int first) {
+  // How many characters stay before them, at the most.
+  const before = 12;
+  if (first <= before) return 0;
+  final from = first - before;
+  // None starts there in a long word, which it cuts.
+  final word = text.substring(from - 1, first).indexOf(' ');
+  return word < 0 ? from : from + word;
+}
+
+/// What of [text] a line shows, a … ending it where it doesn't fit, so that the
+/// words found in it, from [first] to [end], show; and where they stand in it.
+/// It starts where [text] does while they show from there; else near them
+/// ([_startNear]), after a …, and nearer still in a row too narrow for that; and
+/// with no room for a … beside them, it's the words themselves. [fits] says
+/// whether a line has the room for a text whose found words, and the … after
+/// them, stand from a place in it to its end.
+({String text, int at}) showingFound(
+  String text,
+  int first,
+  int end,
+  bool Function(String text, int at) fits,
+) {
+  final found = text.substring(first, end);
+  final after = end == text.length ? '' : '…';
+  if (fits(text, first) || fits('${text.substring(0, end)}$after', first)) {
+    return (text: text, at: first);
+  }
+  for (var start = _startNear(text, first); start <= first; start++) {
+    // Between the two halves of a character, as an emoji's, none starts.
+    if (text.codeUnitAt(start) & 0xFC00 == 0xDC00) continue;
+    final before = '…${text.substring(start, first)}';
+    if (fits('$before$found$after', before.length)) {
+      return (text: '…${text.substring(start)}', at: before.length);
+    }
+  }
+  return (text: fits('$found$after', 0) ? text.substring(first) : found, at: 0);
+}

@@ -37,15 +37,20 @@ Future<void> typeInGoTo(WidgetTester tester, String words) async {
 /// the letters it marks strong in the app's gold in brackets, as
 /// `Model[Pick]er | class | model_picker.dart · 3`; the row chosen with
 /// `> ` first.
-List<String> goToShown(WidgetTester tester) {
-  final shown = inGoTo(
-    find.byWidgetPredicate(
+List<String> goToShown(WidgetTester tester) => foundShown(tester, goTo);
+
+/// What a review's Find lists in [place], as [goToShown] reads Go to's: the
+/// desktop's sheet, or the phone's list (A658).
+List<String> foundShown(WidgetTester tester, Finder place) {
+  final shown = descendant(
+    of: place,
+    matching: find.byWidgetPredicate(
       (widget) => widget is GoToRow || widget is SectionLabel,
     ),
   );
   // n38's `--hl`: the accent mixed with a third of the ink on light, the
   // accent itself on dark.
-  final at = tester.element(goTo);
+  final at = tester.element(place);
   final palette = Palette.of(at);
   final gold = Theme.of(at).brightness == Brightness.dark
       ? palette.accent

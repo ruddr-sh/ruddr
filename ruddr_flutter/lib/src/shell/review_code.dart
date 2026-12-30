@@ -30,6 +30,7 @@ import '../widgets/buttons.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/middle_cut.dart' show StartCut;
 import '../widgets/shown_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
@@ -7668,6 +7669,10 @@ const codeTypeSize = 12.5;
 /// bars as they fade out, as [settle] goes. Once its reading failed, what
 /// failed and why stands where its lines will come; once it read none, that
 /// [name] has none ([none]; A251).
+///
+/// On the phone, whose code draws none, it comes up in the page's sheet
+/// ([inSheet]; A658), which is its card and closes it: its head and its lines
+/// alone, a long path cut at its start, so that its file and its line show.
 class ReviewPeek extends StatelessWidget {
   const ReviewPeek(
     this.read, {
@@ -7689,9 +7694,13 @@ class ReviewPeek extends StatelessWidget {
     this.rowsOf,
     this.readLines,
     this.wraps = true,
+    this.inSheet = false,
   });
 
   final CodePeekRead? read;
+
+  /// Whether it stands in the phone's sheet.
+  final bool inSheet;
 
   /// The rows a line it reads as it scrolls stands in, as its pane wraps
   /// its lines ([CodeLayout.peekLineRowsOf]); one each without.
@@ -7770,6 +7779,195 @@ class ReviewPeek extends StatelessWidget {
       rowHeight: codeLineHeight,
       start: _peekTextStart * codeScale,
     );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: _peekHead,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: 8,
+              children: [
+                Text(
+                  switch ((uses, read == null ? finding : null)) {
+                    (final uses?, _) => usesLabel(
+                      uses.kind,
+                      uses.places.length,
+                    ),
+                    (null, final finding?) => usesLabel(finding, null),
+                    _ => 'Definition',
+                  },
+                  style: TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+                if (uses != null) ...[
+                  faded(
+                    Text(
+                      'of',
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: faded(
+                      Text(
+                        uses.name,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono,
+                      ),
+                    ),
+                  ),
+                ] else if (place != null) ...[
+                  Flexible(
+                    child: faded(
+                      inSheet
+                          ? StartCut('${place.path}:${place.line}', style: mono)
+                          : Text(
+                              '${place.path}:${place.line}',
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: mono,
+                            ),
+                    ),
+                  ),
+                  if (placeInRepository(place) && !inSheet)
+                    faded(
+                      Text(
+                        'this repo',
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (!inSheet)
+          SizedBox(
+            height: _peekActions,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+              child: Row(
+                spacing: 4,
+                children: [
+                  if (onBack != null) action('Back', onBack),
+                  if (read != null && uses == null) ...[
+                    if (onVsCode != null)
+                      faded(action('Open in VS Code', onVsCode, plain: true)),
+                    if (onOpenFile != null)
+                      faded(action('Open file', onOpenFile)),
+                    if (onImplementations != null)
+                      faded(action('Implementations', onImplementations)),
+                  ],
+                  action('Close', onClose),
+                ],
+              ),
+            ),
+          ),
+        if (read == null)
+          switch (failed) {
+            final failed? => _PeekFace(failed),
+            null when none => _PeekFace(ViewNone(peekNoneOf(name, finding))),
+            null => Semantics(
+              label: switch (finding) {
+                null => "Reading $name's definition",
+                CodeUses.usages => "Finding $name's usages",
+                CodeUses.implementations => "Finding $name's implementations",
+              },
+              child: bars,
+            ),
+          }
+        else
+          // Its lines fade in where the bars stood, as they fade
+          // out under them.
+          Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                child: FadeTransition(
+                  opacity: ReverseAnimation(settle),
+                  child: bars,
+                ),
+              ),
+              faded(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (uses != null)
+                      _PeekUses(read, uses, onUse: onUse)
+                    else
+                      _PeekLines(
+                        read,
+                        // A new definition's lines scroll anew.
+                        key: ValueKey((
+                          read.place.path,
+                          read.place.side,
+                          read.place.line,
+                          read.first,
+                        )),
+                        rows: rows,
+                        rowsOf: rowsOf,
+                        readLines: readLines,
+                        wraps: wraps,
+                        onName: onName,
+                      ),
+                    const SizedBox(height: _peekLinesFoot),
+                    if (uses == null && read.inDiff && onGoTo != null)
+                      Container(
+                        height: _peekFoot,
+                        padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          border: PixelBorder.of(
+                            context,
+                            top: BorderSide(color: palette.line),
+                          ),
+                        ),
+                        child: HeadLink(
+                          label: 'Go to it in this diff',
+                          onPressed: onGoTo,
+                          child: Text(
+                            'Go to it in this diff',
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: palette.ink2,
+                              decoration: TextDecoration.underline,
+                              decorationColor: palette.accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+    if (inSheet) {
+      return Semantics(
+        container: true,
+        label: 'Definition',
+        explicitChildNodes: true,
+        child: body,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(_boxEnd, _peekTop, 12, _peekBottom),
       child: Semantics(
@@ -7785,199 +7983,69 @@ class ReviewPeek extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(Radii.card),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: _peekHead,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      spacing: 8,
-                      children: [
-                        Text(
-                          switch ((uses, read == null ? finding : null)) {
-                            (final uses?, _) => usesLabel(
-                              uses.kind,
-                              uses.places.length,
-                            ),
-                            (null, final finding?) => usesLabel(finding, null),
-                            _ => 'Definition',
-                          },
-                          style: TextStyle(
-                            fontSize: FontSizes.s,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                        if (uses != null) ...[
-                          faded(
-                            Text(
-                              'of',
-                              style: TextStyle(
-                                fontSize: FontSizes.s,
-                                color: palette.ink3,
-                              ),
-                            ),
-                          ),
-                          Flexible(
-                            child: faded(
-                              Text(
-                                uses.name,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: mono,
-                              ),
-                            ),
-                          ),
-                        ] else if (place != null) ...[
-                          Flexible(
-                            child: faded(
-                              Text(
-                                '${place.path}:${place.line}',
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: mono,
-                              ),
-                            ),
-                          ),
-                          if (placeInRepository(place))
-                            faded(
-                              Text(
-                                'this repo',
-                                style: TextStyle(
-                                  fontSize: FontSizes.s,
-                                  color: palette.ink3,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  height: _peekActions,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-                    child: Row(
-                      spacing: 4,
-                      children: [
-                        if (onBack != null) action('Back', onBack),
-                        if (read != null && uses == null) ...[
-                          if (onVsCode != null)
-                            faded(
-                              action('Open in VS Code', onVsCode, plain: true),
-                            ),
-                          if (onOpenFile != null)
-                            faded(action('Open file', onOpenFile)),
-                          if (onImplementations != null)
-                            faded(action('Implementations', onImplementations)),
-                        ],
-                        action('Close', onClose),
-                      ],
-                    ),
-                  ),
-                ),
-                if (read == null)
-                  switch (failed) {
-                    final failed? => _PeekFace(failed),
-                    null when none => _PeekFace(
-                      ViewNone(peekNoneOf(name, finding)),
-                    ),
-                    null => Semantics(
-                      label: switch (finding) {
-                        null => "Reading $name's definition",
-                        CodeUses.usages => "Finding $name's usages",
-                        CodeUses.implementations =>
-                          "Finding $name's implementations",
-                      },
-                      child: bars,
-                    ),
-                  }
-                else
-                  // Its lines fade in where the bars stood, as they fade
-                  // out under them.
-                  Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        right: 0,
-                        child: FadeTransition(
-                          opacity: ReverseAnimation(settle),
-                          child: bars,
-                        ),
-                      ),
-                      faded(
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (uses != null)
-                              _PeekUses(read, uses, onUse: onUse)
-                            else
-                              _PeekLines(
-                                read,
-                                // A new definition's lines scroll anew.
-                                key: ValueKey((
-                                  read.place.path,
-                                  read.place.side,
-                                  read.place.line,
-                                  read.first,
-                                )),
-                                rows: rows,
-                                rowsOf: rowsOf,
-                                readLines: readLines,
-                                wraps: wraps,
-                                onName: onName,
-                              ),
-                            const SizedBox(height: _peekLinesFoot),
-                            if (uses == null && read.inDiff && onGoTo != null)
-                              Container(
-                                height: _peekFoot,
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  7,
-                                  12,
-                                  10,
-                                ),
-                                alignment: Alignment.centerLeft,
-                                decoration: BoxDecoration(
-                                  border: PixelBorder.of(
-                                    context,
-                                    top: BorderSide(color: palette.line),
-                                  ),
-                                ),
-                                child: HeadLink(
-                                  label: 'Go to it in this diff',
-                                  onPressed: onGoTo,
-                                  child: Text(
-                                    'Go to it in this diff',
-                                    style: TextStyle(
-                                      fontSize: FontSizes.s,
-                                      color: palette.ink2,
-                                      decoration: TextDecoration.underline,
-                                      decorationColor: palette.accent,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+            child: body,
           ),
         ),
       ),
     );
   }
+}
+
+/// [ReviewPeek] in the phone's sheet (A658), its lines wrapped at the sheet's
+/// width, or while [wraps] is off as wide as they are, scrolling sideways, as
+/// the phone's code does; [settle] as its lines come in place of its bars.
+class ReviewSheetPeek extends StatelessWidget {
+  const ReviewSheetPeek({
+    super.key,
+    required this.read,
+    required this.name,
+    required this.settle,
+    required this.failed,
+    required this.wraps,
+    required this.readLines,
+    required this.onClose,
+  });
+
+  final CodePeekRead? read;
+  final String name;
+  final Animation<double> settle;
+  final ViewFailed? failed;
+  final bool wraps;
+  final Future<CodePeekLines> Function(int from, int to)? readLines;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final wrap = CodeWrap(
+        wraps: wraps,
+        width: math.max(
+          0,
+          room.maxWidth / codeScale - _peekTextStart - _peekTextEnd,
+        ),
+        advance: codeAdvanceOf(codeMeasureStyle, scaler),
+        style: codeMeasureStyle,
+        scaler: scaler,
+        zoom: codeScale,
+      );
+      final read = this.read;
+      return ReviewPeek(
+        read,
+        inSheet: true,
+        name: name,
+        settle: settle,
+        failed: failed,
+        onClose: onClose,
+        rows: read == null
+            ? null
+            : [for (final line in read.lines) lineRowsOf(line, wrap)],
+        rowsOf: (line) => lineRowsOf(line, wrap),
+        readLines: readLines,
+        wraps: wraps,
+      );
+    },
+  );
 }
 
 /// What a peek's list of [kind] says of how many it holds, [count], as its

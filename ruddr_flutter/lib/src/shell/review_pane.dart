@@ -74,6 +74,7 @@ import '../phone/app_bar.dart';
 import 'kept_boxes.dart';
 import 'review_checks.dart';
 import 'review_conversation.dart';
+import 'review_find.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_left.dart';
@@ -1224,7 +1225,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// On the phone, which has no caret, the line takes the cursor's line's two
   /// edges ([ReviewPhoneCode.cursor]).
   void _goToWhere(CodeWhere where) {
-    _codeFocus.requestFocus();
+    if (!_phone) _codeFocus.requestFocus();
     final lines = (
       file: pathAt(where.file, where.side),
       first: where.line,
@@ -1232,6 +1233,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       side: where.side,
     );
     if (!reachedIn(_heldOf(where.file), lines)) return _peekWhere(where);
+    _foldOverCode();
     void go() => _standOn(lines, again: go, offset: where.offset ?? 0);
     go();
   }
@@ -1265,8 +1267,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// from ([CodeCursor.where]), the cursor's or the top's, its lines read as
   /// a definition's are: one of a review's file the code doesn't show, or
   /// of a file of the repository the review doesn't change, as Go to finds
-  /// them (A155). None while the code shows no line.
+  /// them (A155). None while the code shows no line. On the phone, whose
+  /// code draws none, it comes up in the page's sheet (A658).
   void _peekPlace(ReviewDefinition place, String name) {
+    if (_phone) {
+      return setState(() => _foundOutside = (place: place, name: name));
+    }
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     final from = _cursor.where.value;
     if (review == null || from == null) return;
@@ -1300,9 +1306,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// a line of one holding your words, the code going to it, the cursor on
   /// its name or the words; one of a file the review doesn't change in the
   /// peek, as a definition there opens; a file shown in the code; a thread
-  /// inline at its lines, as Threads' row opens it.
+  /// inline at its lines, as Threads' row opens it. On the phone, what its
+  /// list's Find found (A658), a thread in the sheet, the keyboard going.
   void _goTo(GoToPick pick) {
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    if (_phone) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      final place = ref.read(reviewPlaceProvider(widget.page));
+      _foundOver = _listOver(place) ? place.shows : null;
+    }
     void goToPlace(ReviewDefinition place, String name) {
       if (_fileOf(place) case final file?) {
         return _goToWhere((
@@ -1326,7 +1338,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       case GoToFile(:final path):
         final review = ref.read(reviewScopedProvider(widget.page)).value;
         if (review?.files.any((file) => file.path == path) ?? false) {
-          _codeFocus.requestFocus();
+          if (!_phone) _codeFocus.requestFocus();
           places.showFile(path);
         } else {
           // A file the review doesn't change, from its first line (S209).
@@ -1340,6 +1352,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ), path.split('/').last);
         }
       case GoToThread(:final thread):
+        if (_phone) _foundThread = thread;
         ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(thread));
     }
   }
@@ -2575,10 +2588,52 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool _listOver(ReviewPlace place) =>
       _phone && place.shows != null && _listOverAt == place.goes;
 
+  /// The thread the phone's Find opened last (A658), whose Back goes to what
+  /// it found.
+  String? _foundThread;
+
+  /// What the code showed under the list as the phone's Find opened what it
+  /// found there; null while the list stood alone. While it shows that still,
+  /// Back brings the list over it again ([_upFromCode]).
+  ReviewShows? _foundOver;
+
+  /// What the phone's Find found outside what the review's code shows, whose
+  /// peek stands in the sheet (A658).
+  ({ReviewDefinition place, String name})? _foundOutside;
+
+  /// Looks for [words] in the phone's Find, none to clear it.
+  void _find(String words) =>
+      ref.read(reviewFindProvider(widget.page).notifier).look(words);
+
+  /// Back from the thread the phone's Find opened: to the list, as you left
+  /// it, your words in it.
+  void _backToFound() {
+    _putSheetAway();
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    if (place.shows == null || _listOver(place)) return;
+    _upFromCode();
+  }
+
+  /// Goes up from what the code shows, on the phone: to what Find found, over
+  /// it, where it opened from there (A658), whatever a lens took the place of;
+  /// else as its place does ([ReviewPlaceNotifier.back]).
+  void _upFromCode() {
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    final over = _foundOver;
+    _foundOver = null;
+    if (over != null && over == place.shows && !_listOver(place)) {
+      return setState(() => _listOverAt = place.goes);
+    }
+    ref.read(reviewPlaceProvider(widget.page).notifier).back();
+  }
+
   /// Threads, on the phone, and ‹ Threads on a thread in the sheet: the
   /// list on its Threads, the one list of them, over the code where that
-  /// shows (A500). A note being written closes, its words kept (A213).
+  /// shows (A500). A note being written closes, its words kept (A213), and
+  /// Find clears, as what it found stands in the list's place (A658).
   void _toThreads() {
+    _find('');
+    _foundOver = null;
     _closeComposer();
     _putThreadAway();
     _showListOnThreads();
@@ -2593,6 +2648,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Puts the thread in the sheet away.
   void _putThreadAway() {
+    _foundThread = null;
     if (widget.shows is PageList) return;
     ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
   }
@@ -2600,6 +2656,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Puts the sheet away whatever it holds, as a swipe down of it or a tap
   /// above it does: a note being written, or a thread.
   void _putSheetAway() {
+    if (_foundOutside != null) setState(() => _foundOutside = null);
     _closeComposer();
     _putThreadAway();
   }
@@ -2718,20 +2775,35 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The system's Back, on the phone, steps down before it leaves: the note
-  /// being written, the thread back to the list, as ‹ Threads does, the list
+  /// being written, the thread back to the list, as ‹ Threads does, or to what
+  /// Find found, where that opened it (A658), Find's words, the list
   /// back to the code it stands over, the code back to the review's list,
   /// then a team's narrowed to a unit back whole (A297), as Escape does.
   void _phoneBack() {
     if (_composing) return _closeComposer();
-    if (_threadUp) return _toThreads();
+    if (_foundOutside != null) return _putSheetAway();
+    if (_threadUp) {
+      return switch (widget.shows) {
+        PageNoteShows(:final note) when note == _foundThread => _backToFound(),
+        _ => _toThreads(),
+      };
+    }
     final place = ref.read(reviewPlaceProvider(widget.page));
-    if (_listOver(place)) return setState(() => _listOverAt = null);
+    final over = _listOver(place);
+    if ((over || place.shows == null) &&
+        ref.read(reviewFindProvider(widget.page)).isNotEmpty) {
+      return _find('');
+    }
+    if (over) {
+      _foundOver = null;
+      return setState(() => _listOverAt = null);
+    }
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     if (place.shows == null &&
         ref.read(reviewScopedProvider(widget.page)).value?.scope != null) {
       return places.unscope();
     }
-    places.back();
+    _upFromCode();
   }
 
   @override
@@ -2804,6 +2876,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A peek the code draws, not one over what it no longer shows.
     if (peekCloses(_rows)) {
       closePeek();
+      return true;
+    }
+    if (_foundOutside != null) {
+      _putSheetAway();
       return true;
     }
     final threads = _phone && widget.threads;
@@ -2932,8 +3008,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewDefinition place,
     PeekAsk ask,
   ) async {
+    if (!ask.still) return null;
+    return _definitionRead(place);
+  }
+
+  Future<CodePeekRead?> _definitionRead(ReviewDefinition place) async {
     final review = ref.read(reviewScopedProvider(widget.page)).value;
-    if (review == null || !ask.still) return null;
+    if (review == null) return null;
     final file = review.files
         .where((file) => pathAt(file, place.side) == place.path)
         .firstOrNull;
@@ -5883,7 +5964,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ? null
             : () {
                 _putSheetAway();
-                ref.read(reviewPlaceProvider(widget.page).notifier).back();
+                _upFromCode();
               },
         onTitle: null,
         title: review == null ? null : reviewTitleRunsOf(review),
@@ -6073,7 +6154,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   child: ReviewPhonePill(
                     place: standing.place,
                     left: review == null ? 0 : standing.left,
-                    aside: _threadUp || (_composing && _new != null),
+                    aside:
+                        _threadUp ||
+                        _foundOutside != null ||
+                        (_composing && _new != null),
                     onStep: stepBy,
                     onMarkAndGo: review == null || front == null
                         ? null
@@ -6087,7 +6171,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ],
     );
     final newLines = _new;
+    final outside = _foundOutside;
     final Widget? sheet = switch (widget.shows) {
+      _ when outside != null => ReviewFoundPeek(
+        key: ValueKey(outside.place),
+        place: outside.place,
+        name: outside.name,
+        read: () => _definitionRead(outside.place),
+        readLines: _peekLinesOf,
+        onClose: _putSheetAway,
+      ),
       _ when _composing && newLines != null => _newNoteCard(
         key: const ValueKey('note'),
         agent: agent,
@@ -6108,6 +6201,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       },
       PageList() || PageQuestionShows() => null,
     };
+    // Find first (A658), over what the list holds.
+    final found = review == null
+        ? list
+        : ReviewListFind(
+            page: widget.page,
+            list: list,
+            onPick: _goTo,
+            footRoom: review.ofPull || review.closed != null
+                ? _phoneFootRoom
+                : 0,
+          );
     final listed = KeyedSubtree(
       key: const ValueKey('list'),
       // A PR's Post review over its foot (round 2's `pfoot`), Ask an agent
@@ -6117,7 +6221,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ? Stack(
               fit: StackFit.expand,
               children: [
-                list,
+                found,
                 Positioned(
                   left: 12,
                   right: 12,
@@ -6126,7 +6230,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ),
               ],
             )
-          : list,
+          : found,
     );
     // The list or the code, built here once for the wait over them, which
     // builds again alone as its chat's agent writes (A211); and the list
@@ -6164,7 +6268,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return PopScope(
       // Back steps down before it leaves ([_phoneBack]).
       canPop:
-          !_threadUp && !_composing && shows == null && review?.scope == null,
+          !_threadUp &&
+          !_composing &&
+          _foundOutside == null &&
+          shows == null &&
+          review?.scope == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _phoneBack();
       },
@@ -6206,7 +6314,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       WaitsFor(
                         wait: wait,
                         chat: ofChat,
-                        builder: (_) => phoneBody,
+                        builder: (_) => review == null
+                            ? phoneBody
+                            : ReviewFinds(review: review, child: phoneBody),
                       ),
                       Positioned.fill(
                         child: PageSheet(

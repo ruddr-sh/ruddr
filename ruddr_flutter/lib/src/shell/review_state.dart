@@ -1600,6 +1600,18 @@ class ReviewListPlaces {
 
   ({ScrollSpot spot, GlideRows rows}) of(ReviewKey key, String? scope) =>
       _places[(key, scope)] ??= (spot: ScrollSpot(), rows: GlideRows());
+
+  /// Where what the phone's Find found for [words] stands (A658), in place of
+  /// what it found for the words before, which goes: from its top, then where
+  /// you left it as you come back from what it opened.
+  ScrollSpot foundFor(String words) {
+    if (_found case (words: final of, :final spot) when of == words) {
+      return spot;
+    }
+    return (_found = (words: words, spot: ScrollSpot())).spot;
+  }
+
+  ({String words, ScrollSpot spot})? _found;
 }
 
 /// [shows] in [review], a file by its name there now, as a commit may have
