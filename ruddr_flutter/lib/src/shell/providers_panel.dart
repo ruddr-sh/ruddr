@@ -22,6 +22,7 @@ import '../widgets/ask_once.dart';
 import '../widgets/asking_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -1920,21 +1921,23 @@ class _AddToken extends HookConsumerWidget {
         ]),
         field(
           'Its name',
-          TextField(
-            controller: name,
-            readOnly: still,
-            selectionWidthStyle: BoxWidthStyle.tight,
-            contextMenuBuilder: fieldMenu,
-            autofocus: again == null,
-            maxLines: 1,
-            cursorColor: palette.ink,
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              letterSpacing: 0,
-              height: 1.2,
-              color: palette.ink,
+          FieldDrag(
+            child: TextField(
+              controller: name,
+              readOnly: still,
+              selectionWidthStyle: BoxWidthStyle.tight,
+              contextMenuBuilder: fieldMenu,
+              autofocus: again == null,
+              maxLines: 1,
+              cursorColor: palette.ink,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                letterSpacing: 0,
+                height: 1.2,
+                color: palette.ink,
+              ),
+              decoration: hint('Second'),
             ),
-            decoration: hint('Second'),
           ),
         ),
         Column(
@@ -1944,24 +1947,26 @@ class _AddToken extends HookConsumerWidget {
             field(
               'Its token',
               glyph: Glyphs.key,
-              TextField(
-                controller: token,
-                readOnly: still,
-                autofocus: again != null,
-                selectionWidthStyle: BoxWidthStyle.tight,
-                contextMenuBuilder: fieldMenu,
-                obscureText: true,
-                maxLines: 1,
-                onSubmitted: (_) => unawaited(add()),
-                cursorColor: palette.ink,
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 12,
-                  letterSpacing: 0,
-                  height: 1.2,
-                  color: palette.ink2,
+              FieldDrag(
+                child: TextField(
+                  controller: token,
+                  readOnly: still,
+                  autofocus: again != null,
+                  selectionWidthStyle: BoxWidthStyle.tight,
+                  contextMenuBuilder: fieldMenu,
+                  obscureText: true,
+                  maxLines: 1,
+                  onSubmitted: (_) => unawaited(add()),
+                  cursorColor: palette.ink,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 12,
+                    letterSpacing: 0,
+                    height: 1.2,
+                    color: palette.ink2,
+                  ),
+                  decoration: hint('sk-ant-oat01-…'),
                 ),
-                decoration: hint('sk-ant-oat01-…'),
               ),
             ),
             if (unconfirmed)

@@ -23,6 +23,7 @@ import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show BoxSends;
 import '../widgets/glide_size.dart';
@@ -3081,66 +3082,72 @@ class MessageBox extends HookConsumerWidget {
               past: look.wordsWhole ? _caretRoom : 0,
               child: LabeledField(
                 label: label ?? (typing ? hint : null),
-                child: TextField(
-                  textCapitalization: sentenceCapitalization,
-                  controller: controller,
-                  focusNode: focus,
-                  readOnly: still,
-                  autofocus: autofocus,
-                  // A key, a paste or a cut of yours, never a write of the
-                  // app's to the controller.
-                  onChanged: (_) => edited(),
-                  contextMenuBuilder: fieldMenu,
-                  scrollController: scroll,
-                  minLines: 1,
-                  // As many as its room holds ([_FieldRoom]).
-                  maxLines: null,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  contentInsertionConfiguration: takesImages
-                      ? ContentInsertionConfiguration(
-                          onContentInserted: inserted,
-                          allowedMimeTypes: keyboardImageTypes,
-                        )
-                      : null,
-                  cursorColor: palette.ink,
-                  cursorWidth: _caretWidth,
-                  scrollPadding:
-                      _caretInSight + EdgeInsets.only(bottom: look.foot),
-                  // A selection paints the text it holds on each line, its
-                  // line's end included, as a bubble's does, never on to the
-                  // widest line or the box's edge: Flutter's own on the
-                  // desktop paints a line out to the widest (L367).
-                  selectionWidthStyle: BoxWidthStyle.tight,
-                  cursorHeight: look.cursorHeight,
-                  mouseCursor: cursor,
-                  // Material's field starts from its own type, so the window's
-                  // is set again in full.
-                  style: wordsStyle,
-                  // No label, so nothing floats as it takes the focus, and the
-                  // hint goes as a page's placeholder does, at the first key.
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    contentPadding: look.words,
-                    border: InputBorder.none,
-                    floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hint: switch (shortHint) {
-                      final short? => WholeOrElse(
-                        between: false,
-                        whole: Text(hint, maxLines: 1, style: hintStyle),
-                        instead: Text(
-                          short,
-                          maxLines: hintLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: hintStyle,
+                child: FieldDrag(
+                  child: TextField(
+                    textCapitalization: sentenceCapitalization,
+                    controller: controller,
+                    focusNode: focus,
+                    readOnly: still,
+                    autofocus: autofocus,
+                    // A key, a paste or a cut of yours, never a write of the
+                    // app's to the controller.
+                    onChanged: (_) => edited(),
+                    contextMenuBuilder: fieldMenu,
+                    scrollController: scroll,
+                    minLines: 1,
+                    // As many as its room holds ([_FieldRoom]).
+                    maxLines: null,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
+                    contentInsertionConfiguration: takesImages
+                        ? ContentInsertionConfiguration(
+                            onContentInserted: inserted,
+                            allowedMimeTypes: keyboardImageTypes,
+                          )
+                        : null,
+                    cursorColor: palette.ink,
+                    cursorWidth: _caretWidth,
+                    scrollPadding:
+                        _caretInSight + EdgeInsets.only(bottom: look.foot),
+                    // A selection paints the text it holds on each line, its
+                    // line's end included, as a bubble's does, never on to the
+                    // widest line or the box's edge: Flutter's own on the
+                    // desktop paints a line out to the widest (L367).
+                    selectionWidthStyle: BoxWidthStyle.tight,
+                    cursorHeight: look.cursorHeight,
+                    mouseCursor: cursor,
+                    // Material's field starts from its own type, so the window's
+                    // is set again in full.
+                    style: wordsStyle,
+                    // No label, so nothing floats as it takes the focus, and the
+                    // hint goes as a page's placeholder does, at the first key.
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      contentPadding: look.words,
+                      border: InputBorder.none,
+                      floatingLabelBehavior: FloatingLabelBehavior.never,
+                      hint: switch (shortHint) {
+                        final short? => WholeOrElse(
+                          between: false,
+                          whole: Text(hint, maxLines: 1, style: hintStyle),
+                          instead: Text(
+                            short,
+                            maxLines: hintLines,
+                            // With no limit of lines, an … would cut it on
+                            // its first, where its words can wrap.
+                            overflow: hintLines == null
+                                ? null
+                                : TextOverflow.ellipsis,
+                            style: hintStyle,
+                          ),
                         ),
-                      ),
-                      null => null,
-                    },
-                    hintText: shortHint == null ? hint : null,
-                    hintMaxLines: hintLines,
-                    hintStyle: hintStyle,
-                    hintFadeDuration: Duration.zero,
+                        null => null,
+                      },
+                      hintText: shortHint == null ? hint : null,
+                      hintMaxLines: hintLines,
+                      hintStyle: hintStyle,
+                      hintFadeDuration: Duration.zero,
+                    ),
                   ),
                 ),
               ),

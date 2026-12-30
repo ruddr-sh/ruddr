@@ -12,6 +12,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/labeled_field.dart';
@@ -146,16 +147,12 @@ class _FieldWords implements BoxWords {
   };
 }
 
-/// The field of the Title that keeps [words], the two in step: what you type in
-/// it is kept, and what another device made of it comes into it.
+/// The field of the Title, which [words] keeps: what it starts as comes into it
+/// once the server said it, and what another device made of it. What you type in
+/// it is kept as you type ([_TitleField.onTyped]), never as its caret moves, as
+/// the sheet's opening moves it, maybe as its words come.
 TextEditingController _useField(WidgetRef ref, _FieldWords words) {
   final field = useTextEditingController(text: words.read(ref));
-  final now = useRef(words)..value = words;
-  useEffect(() {
-    void typed() => now.value.write(ref, field.text);
-    field.addListener(typed);
-    return () => field.removeListener(typed);
-  }, [field]);
   ref.listen(words.kept, (_, text) {
     if (text != field.text) field.text = text;
   });
@@ -418,6 +415,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 controller: titleField,
                 focus: titleFocus,
                 still: posting.value,
+                onTyped: (text) => titleWords.write(ref, text),
               ),
             ),
           ],
@@ -505,6 +503,7 @@ class _TitleField extends StatelessWidget {
     required this.controller,
     required this.focus,
     required this.still,
+    required this.onTyped,
   });
 
   final TextEditingController controller;
@@ -512,6 +511,9 @@ class _TitleField extends StatelessWidget {
 
   /// Whether it takes no words, as what it holds is on its way.
   final bool still;
+
+  /// You changed its words to these.
+  final ValueChanged<String> onTyped;
 
   @override
   Widget build(BuildContext context) {
@@ -523,21 +525,24 @@ class _TitleField extends StatelessWidget {
         decoration: ControlDecoration(color: palette.well),
         child: Material(
           type: MaterialType.transparency,
-          child: TextField(
-            textCapitalization: sentenceCapitalization,
-            controller: controller,
-            readOnly: still,
-            focusNode: focus,
-            selectionWidthStyle: BoxWidthStyle.tight,
-            contextMenuBuilder: fieldMenu,
-            maxLines: 1,
-            keyboardType: TextInputType.text,
-            cursorColor: palette.ink,
-            style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
-            decoration: const InputDecoration(
-              isCollapsed: true,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
+          child: FieldDrag(
+            child: TextField(
+              textCapitalization: sentenceCapitalization,
+              controller: controller,
+              readOnly: still,
+              onChanged: onTyped,
+              focusNode: focus,
+              selectionWidthStyle: BoxWidthStyle.tight,
+              contextMenuBuilder: fieldMenu,
+              maxLines: 1,
+              keyboardType: TextInputType.text,
+              cursorColor: palette.ink,
+              style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+              ),
             ),
           ),
         ),

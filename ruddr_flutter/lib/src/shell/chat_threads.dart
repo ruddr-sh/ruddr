@@ -33,6 +33,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart' show Fold, RestsOnFoot;
 import '../widgets/follows_foot.dart';
 import '../widgets/found_words.dart';
@@ -3223,29 +3224,31 @@ class _TitleField extends HookWidget {
       type: MaterialType.transparency,
       child: LabeledField(
         label: typed ? hint : null,
-        child: TextField(
-          textCapitalization: sentenceCapitalization,
-          controller: controller,
-          focusNode: focus,
-          selectionWidthStyle: BoxWidthStyle.tight,
-          contextMenuBuilder: fieldMenu,
-          maxLines: 1,
-          onSubmitted: (_) => onSubmitted(),
-          onTapOutside: (_) => focus.unfocus(),
-          cursorColor: palette.ink,
-          style: style.copyWith(letterSpacing: 0, height: 1.3),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            contentPadding: EdgeInsets.zero,
-            border: InputBorder.none,
-            hintText: hint,
-            hintStyle: TextStyle(
-              fontSize: 12.5,
-              fontStyle: FontStyle.italic,
-              fontWeight: FontWeight.w400,
-              letterSpacing: 0,
-              height: 1.3,
-              color: palette.ink4,
+        child: FieldDrag(
+          child: TextField(
+            textCapitalization: sentenceCapitalization,
+            controller: controller,
+            focusNode: focus,
+            selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
+            maxLines: 1,
+            onSubmitted: (_) => onSubmitted(),
+            onTapOutside: (_) => focus.unfocus(),
+            cursorColor: palette.ink,
+            style: style.copyWith(letterSpacing: 0, height: 1.3),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              hintText: hint,
+              hintStyle: TextStyle(
+                fontSize: 12.5,
+                fontStyle: FontStyle.italic,
+                fontWeight: FontWeight.w400,
+                letterSpacing: 0,
+                height: 1.3,
+                color: palette.ink4,
+              ),
             ),
           ),
         ),

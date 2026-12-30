@@ -10,7 +10,9 @@ import '../backend/keyed_reads.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/glyph.dart';
+import '../widgets/menu_keys.dart' show KeepsKeys;
 import '../widgets/own_menu.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -339,11 +341,15 @@ class FolderPathField extends HookWidget {
     final field = useTextEditingController(text: path.typed);
     final focus = useFocusNode(debugLabel: 'Folder path');
     // It takes the keys as it opens, from what has them under the sheet too,
-    // as the composer: autofocus would leave them there.
+    // as the composer: autofocus would leave them there. They come a frame
+    // after it, and its ring opens with it.
+    final opens = useState(takesKeys);
     useEffect(() {
       if (!takesKeys) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) focus.requestFocus();
+        if (!context.mounted) return;
+        focus.requestFocus();
+        opens.value = false;
       });
       return null;
     }, const []);
@@ -366,71 +372,79 @@ class FolderPathField extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
       children: [
-        CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                onMove(1),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () => onMove(-1),
-            const SingleActivator(LogicalKeyboardKey.tab): onTab,
-            const SingleActivator(LogicalKeyboardKey.enter): onEnter,
-            const SingleActivator(LogicalKeyboardKey.numpadEnter): onEnter,
-            const SingleActivator(LogicalKeyboardKey.escape): ?onEscape,
-          },
-          child: StateFade(
-            on: focused,
-            builder: (context, t, child) => Container(
-              height: tall,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  corner ?? Radii.control(tall),
+        // In a menu, its list has ↑, ↓ and Tab before the menu's items.
+        KeepsKeys(
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                  onMove(1),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                  onMove(-1),
+              const SingleActivator(LogicalKeyboardKey.tab): onTab,
+              const SingleActivator(LogicalKeyboardKey.enter): onEnter,
+              const SingleActivator(LogicalKeyboardKey.numpadEnter): onEnter,
+              const SingleActivator(LogicalKeyboardKey.escape): ?onEscape,
+            },
+            child: StateFade(
+              on: focused || opens.value,
+              builder: (context, t, child) => Container(
+                height: tall,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(
+                    corner ?? Radii.control(tall),
+                  ),
+                  border: Border.all(
+                    color: Color.lerp(palette.line2, palette.accent, t)!,
+                    width: 1 + .5 * t,
+                  ),
                 ),
-                border: Border.all(
-                  color: Color.lerp(palette.line2, palette.accent, t)!,
-                  width: 1 + .5 * t,
-                ),
+                child: child,
               ),
-              child: child,
-            ),
-            child: Row(
-              children: [
-                Glyph(Glyphs.folder, size: 16, color: palette.ink3),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: TextField(
-                      controller: field,
-                      focusNode: focus,
-                      selectionWidthStyle: BoxWidthStyle.tight,
-                      contextMenuBuilder: fieldMenu,
-                      maxLines: 1,
-                      onChanged: onType,
-                      onSubmitted: (_) => onEnter(),
-                      cursorColor: palette.ink,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: FontSizes.xs,
-                        letterSpacing: 0,
-                        height: 1.2,
-                        color: palette.ink,
-                      ),
-                      decoration: InputDecoration(
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
-                        hintText: "A folder's path, ~ for your home",
-                        hintStyle: TextStyle(
-                          fontFamily: Fonts.ui,
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
+              child: Row(
+                children: [
+                  Glyph(Glyphs.folder, size: 16, color: palette.ink3),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: FieldDrag(
+                        child: TextField(
+                          controller: field,
+                          focusNode: focus,
+                          selectionWidthStyle: BoxWidthStyle.tight,
+                          contextMenuBuilder: fieldMenu,
+                          maxLines: 1,
+                          onChanged: onType,
+                          onSubmitted: (_) => onEnter(),
+                          cursorColor: palette.ink,
+                          style: TextStyle(
+                            fontFamily: Fonts.mono,
+                            fontSize: FontSizes.xs,
+                            letterSpacing: 0,
+                            height: 1.2,
+                            color: palette.ink,
+                          ),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            contentPadding: EdgeInsets.zero,
+                            border: InputBorder.none,
+                            // It has no label to move as the keys come.
+                            floatingLabelBehavior: FloatingLabelBehavior.never,
+                            hintText: "A folder's path, ~ for your home",
+                            hintStyle: TextStyle(
+                              fontFamily: Fonts.ui,
+                              fontSize: FontSizes.s,
+                              color: palette.ink3,
+                            ),
+                            hintFadeDuration: Duration.zero,
+                          ),
                         ),
-                        hintFadeDuration: Duration.zero,
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

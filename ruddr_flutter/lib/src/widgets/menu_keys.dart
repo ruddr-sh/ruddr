@@ -27,7 +27,8 @@ import 'wheel_glide.dart' show KeptInSight;
 ///   has the focus.
 /// - What you write in while it's open, a field in it or the search it drops
 ///   from, keeps its own keys: ↑ and ↓ alone go to the items, and Enter to the
-///   one they're on.
+///   one they're on. One that completes what you type in a list of its own, as
+///   a folder's path, keeps those too, and Tab ([KeepsKeys]; L732).
 ///
 /// What has the focus keeps it all along: a box its cursor, a message the
 /// words you selected in it. The menu open last over the window takes its keys
@@ -127,6 +128,10 @@ class MenuKeys {
     }
     final items = _inOrder();
     if (items.isEmpty) return KeyEventResult.ignored;
+    if (_writes && KeepsKeys.has(FocusManager.instance.primaryFocus)) {
+      _keyOn(null);
+      return KeyEventResult.ignored;
+    }
     final on = _keyed ?? _pointed;
     final at = on == null ? -1 : items.indexOf(on);
     void go(int to) => _keyOn(items[to % items.length], among: items);
@@ -435,6 +440,22 @@ class _Menu extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_Menu oldWidget) => !identical(keys, oldWidget.keys);
+}
+
+/// Over a field in a menu that completes what you type in a list of its own
+/// under it, as a folder's path: while you write in it, every key is the
+/// field's, ↑, ↓ and Tab too, which go through that list and not the menu's
+/// items ([MenuKeys]). Outside a menu it's [child] alone.
+class KeepsKeys extends InheritedWidget {
+  const KeepsKeys({super.key, required super.child});
+
+  /// Whether what [node] is on stands under one.
+  static bool has(FocusNode? node) =>
+      node?.context?.getElementForInheritedWidgetOfExactType<KeepsKeys>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(KeepsKeys oldWidget) => false;
 }
 
 /// An item of a menu for the keyboard ([MenuKeys]): [child], which it calls by

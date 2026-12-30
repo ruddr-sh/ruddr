@@ -13,6 +13,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/floating.dart';
 import '../widgets/held_here.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
@@ -695,31 +696,33 @@ class NameField extends HookWidget {
     // The name you're typing, until it's kept or left.
     final opened = useMemoized(() => field.text, [field]);
     useHeldHere(() => field.text != opened);
-    final text = TextField(
-      controller: field,
-      focusNode: focus,
-      selectionWidthStyle: BoxWidthStyle.tight,
-      contextMenuBuilder: fieldMenu,
-      autofocus: autofocus,
-      maxLines: 1,
-      onSubmitted: (_) => onKeep(),
-      // A touch elsewhere keeps it, as a click does: a field keeps
-      // its focus through a touch outside it.
-      onTapOutside: (_) => focus.unfocus(),
-      cursorColor: palette.ink,
-      // The name's own type, not the field's from the theme.
-      style: style.copyWith(letterSpacing: 0, height: 1.2),
-      decoration: InputDecoration(
-        isCollapsed: true,
-        contentPadding: EdgeInsets.zero,
-        border: InputBorder.none,
-        hintText: hint,
-        hintStyle: style.copyWith(
-          letterSpacing: 0,
-          height: 1.2,
-          color: palette.ink3,
+    final text = FieldDrag(
+      child: TextField(
+        controller: field,
+        focusNode: focus,
+        selectionWidthStyle: BoxWidthStyle.tight,
+        contextMenuBuilder: fieldMenu,
+        autofocus: autofocus,
+        maxLines: 1,
+        onSubmitted: (_) => onKeep(),
+        // A touch elsewhere keeps it, as a click does: a field keeps
+        // its focus through a touch outside it.
+        onTapOutside: (_) => focus.unfocus(),
+        cursorColor: palette.ink,
+        // The name's own type, not the field's from the theme.
+        style: style.copyWith(letterSpacing: 0, height: 1.2),
+        decoration: InputDecoration(
+          isCollapsed: true,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          hintText: hint,
+          hintStyle: style.copyWith(
+            letterSpacing: 0,
+            height: 1.2,
+            color: palette.ink3,
+          ),
+          hintFadeDuration: Duration.zero,
         ),
-        hintFadeDuration: Duration.zero,
       ),
     );
     final boxed = look == NameFieldLook.boxed || look == NameFieldLook.inWell;
