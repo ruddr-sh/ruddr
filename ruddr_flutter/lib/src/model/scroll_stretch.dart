@@ -30,6 +30,10 @@ enum ScrolledView {
   projectList,
   state,
 
+  /// A phone's screen that Android's swipe back moves, from the finger's start
+  /// until it's gone or back in its place (A789).
+  swipeBack,
+
   /// Any other that scrolls, so that a slow one with no name here shows too.
   other,
 }
@@ -45,7 +49,8 @@ enum SheetOver {
 }
 
 /// One stretch of scrolling on this device, from your finger, your wheel or a
-/// fling's start to its rest, and what its frames took (A746).
+/// fling's start to its rest, or of a swipe back, and what its frames took
+/// (A746).
 @immutable
 class ScrollStretch {
   const ScrollStretch({

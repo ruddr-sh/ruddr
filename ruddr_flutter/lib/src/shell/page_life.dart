@@ -14,6 +14,7 @@ import '../theme/palette.dart';
 import '../widgets/held_here.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/reported.dart';
+import '../widgets/stays_live.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
@@ -1589,7 +1590,11 @@ class _LifeViewState extends State<_LifeView> {
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerUp: (event) => life._pointerUp = event.position,
-                      child: view.build(context),
+                      child: switch (view) {
+                        // The app's own drawing, which a picture holds.
+                        DrawnSurface() => view.build(context),
+                        _ => StaysLive(child: view.build(context)),
+                      },
                     ),
                   ),
                 ),

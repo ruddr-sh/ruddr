@@ -45,12 +45,31 @@ Future<void> holdBack(
   double down = 0,
 }) async {
   await _tell(tester, 'startBackGesture', left: left);
+  await _goOn(tester, left: left, across: (0, across), down: down);
+}
+
+/// Moves the finger that [holdBack] holds [from] so far across on, or back,
+/// [to] there, frame by frame, and holds there.
+Future<void> goOnBack(
+  WidgetTester tester, {
+  required bool left,
+  required double from,
+  required double to,
+}) => _goOn(tester, left: left, across: (from, to));
+
+Future<void> _goOn(
+  WidgetTester tester, {
+  required bool left,
+  required (double, double) across,
+  double down = 0,
+}) async {
+  final (from, to) = across;
   for (var step = 1; step <= 4; step++) {
     await _tell(
       tester,
       'updateBackGestureProgress',
       left: left,
-      across: across * step / 4,
+      across: from + (to - from) * step / 4,
       down: down * step / 4,
     );
     await tester.pump(const Duration(milliseconds: 16));

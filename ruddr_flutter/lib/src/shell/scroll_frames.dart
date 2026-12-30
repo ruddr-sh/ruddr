@@ -12,6 +12,7 @@ import '../model/scroll_stretch.dart';
 import '../phone/phone_page.dart' show PhoneRoute;
 import '../widgets/quiet_scrollbar.dart' show ThumbHoldNotification;
 import '../widgets/scrolled_in.dart';
+import '../widgets/swiped_back.dart' show ScreenSwiped;
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'changes_state.dart' show installedVersionProvider;
 import 'page_web.dart' show PageDrew;
@@ -47,9 +48,10 @@ class PageScrolled extends Notification {
 }
 
 /// Counts the late frames of each scroll of yours in [child], the whole app,
-/// and tells the server, for us to see which view is slow on which device
-/// (A746): once a minute at most, and only when there's something. It drops
-/// what it can't tell then. With nothing scrolling it hears no frame.
+/// and of each swipe back on Android ([ScreenSwiped]; A789), and tells the
+/// server, for us to see which view is slow on which device (A746): once a
+/// minute at most, and only when there's something. It drops what it can't tell
+/// then. With nothing moving it hears no frame.
 class ScrollFrames extends ConsumerStatefulWidget {
   const ScrollFrames({super.key, required this.child});
 
@@ -143,6 +145,10 @@ class _ScrollCount {
   final _yours = <BuildContext>{};
   final _held = <BuildContext>{};
 
+  /// The screens that Android's swipe back has until they've settled, however
+  /// long the finger rests.
+  final _swiped = <BuildContext>{};
+
   final _going = <BuildContext, _Stretch>{};
   final _over = <_Stretch>[];
 
@@ -170,6 +176,14 @@ class _ScrollCount {
       // Held, the thumb moves its scroll by jumps, each of which ends at once.
       case ScrollEndNotification(context: final at?) when !_held.contains(at):
         _end([at]);
+      case ScreenSwiped(:final at, :final settled):
+        if (settled) {
+          _swiped.remove(at);
+          _end([at]);
+        } else {
+          _swiped.add(at);
+          _moves(at, as: ScrolledView.swipeBack);
+        }
       case PageScrolled(:final at, :final drew):
         onStretch(
           ScrollStretch.ofPage(
@@ -184,8 +198,8 @@ class _ScrollCount {
     return false;
   }
 
-  void _moves(BuildContext at) {
-    final stretch = _going[at] ??= _Stretch(_viewAt(at), _sheetBy(at));
+  void _moves(BuildContext at, {ScrolledView? as}) {
+    final stretch = _going[at] ??= _Stretch(as ?? _viewAt(at), _sheetBy(at));
     stretch.moves();
     if (!_hears) {
       _hears = true;
@@ -244,9 +258,11 @@ class _ScrollCount {
     _look = null;
     _yours.removeWhere((at) => !at.mounted);
     _held.removeWhere((at) => !at.mounted);
+    _swiped.removeWhere((at) => !at.mounted);
     _end([
       for (final MapEntry(key: at, value: stretch) in _going.entries)
-        if (!at.mounted || stretch.stands >= _stands) at,
+        if (!at.mounted || stretch.stands >= _stands && !_swiped.contains(at))
+          at,
     ]);
     _tellThoseIn(late: true);
     if (_hears) _look = Timer(_stands, _looks);

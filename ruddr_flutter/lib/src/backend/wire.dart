@@ -5290,6 +5290,7 @@ wire.ScrollStretch scrollStretchFrom(ScrollStretch stretch) =>
         ScrolledView.home => wire.ScrolledView.home,
         ScrolledView.projectList => wire.ScrolledView.projectList,
         ScrolledView.state => wire.ScrolledView.state,
+        ScrolledView.swipeBack => wire.ScrolledView.swipeBack,
         ScrolledView.other => wire.ScrolledView.other,
       },
       sheet: switch (stretch.sheet) {
