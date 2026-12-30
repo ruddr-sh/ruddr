@@ -958,7 +958,7 @@ void main() {
       await deliver(tester);
       await settle(tester);
 
-      expect(read, contains('goes on with this one'));
+      expect(read, contains('goes on with this one until you answer'));
       expect(wordsShown(tester), read);
     },
   );

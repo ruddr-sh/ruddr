@@ -22,8 +22,10 @@ Usage:
       tables and `mermaid` code blocks draw too. With --waits it waits for
       the answer, in Needs you, when you can't go on without it; with
       --goes-on-with you go on with that option meanwhile, usually the one
-      you recommend, and it waits under Not blocking. Prints its id and
-      state: `<topic>/p<n> · waiting · v1`. Codes are per topic and never
+      you recommend, and it waits under Not blocking. When it's another,
+      as when the one you recommend needs their word first, the context
+      says what goes on meanwhile and why. Prints its id and state:
+      `<topic>/p<n> · waiting · v1`. Codes are per topic and never
       reused. When your answer ends in a choice, the decision is the
       answer, its context holding the why, the numbers and the options:
       end your turn with `·` alone, its code unsaid. For example:
