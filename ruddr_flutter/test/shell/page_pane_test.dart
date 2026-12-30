@@ -24,13 +24,14 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
-import '../support/keys.dart' show findTip;
 import '../support/app.dart';
+import '../support/captures.dart' show desktopDrawing;
 import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/side_lines.dart' show drawnWideIn;
 import '../support/system.dart';
 import '../support/selection.dart' show paragraphOf;
 import 'page_margin_test.dart' show newNoteCard, onScreen;
@@ -145,7 +146,7 @@ void main() {
 
         expect(
           tester.getRect(find.byType(SidePanelView)).width,
-          SideWidths.drawnPanel,
+          drawnWideIn(desktopDrawing.width),
         );
         expect(
           {
@@ -645,7 +646,7 @@ void main() {
           inPageBar(find.text('3 changes since you looked')),
           findsOneWidget,
         );
-        expect(inPageBar(findTip('Seen')), findsOneWidget);
+        expect(inPageBar(find.bySemanticsLabel('Seen')), findsOneWidget);
       });
 
       testWidgets('when v2 is published, '
@@ -663,7 +664,7 @@ void main() {
           'then the server is told you saw v2.', (tester) async {
         await publishV2(tester);
 
-        await tester.tap(inPageBar(findTip('Seen')));
+        await tester.tap(inPageBar(find.bySemanticsLabel('Seen')));
         await letPageSettle(tester);
 
         expect(backend.pagesSeen.last, (PagesPage.id, 2));
@@ -675,7 +676,7 @@ void main() {
       ) async {
         await publishV2(tester);
 
-        await tester.tap(inPageBar(findTip('Seen')));
+        await tester.tap(inPageBar(find.bySemanticsLabel('Seen')));
         await letPageSettle(tester);
 
         expect(web.shown.layers.last.changes, isEmpty);
@@ -1160,7 +1161,7 @@ void main() {
 
       expect(
         tester.getRect(find.byType(SidePanelView)).width,
-        SideWidths.drawnPanel,
+        drawnWideIn(desktopDrawing.width),
       );
       expect((web.surfaces.length, web.shown.disposed), (1, false));
     });
@@ -1303,7 +1304,7 @@ void main() {
 
       expect(
         tester.getRect(find.byType(SidePanelView)).width,
-        SideWidths.drawnPanel,
+        drawnWideIn(wideWindow.width),
       );
       expect(
         tester.getTopLeft(threadOn(PagesPage.ruleText)).dx,
@@ -1642,7 +1643,7 @@ void main() {
     );
     expect(
       tester.getRect(find.byType(SidePanelView)).width,
-      SideWidths.drawnPanel,
+      drawnWideIn(wideWindow.width),
     );
     final pane = find.byType(DecisionPane);
     expect(tester.widget<DecisionPane>(pane).onPage, isTrue);

@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart'
     show sideWidthsProvider;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show PanelSize;
 
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
@@ -626,7 +627,9 @@ void main() {
     'then the terminal stands beside the chat again, the keys in your message.',
     (tester) async {
       await startTerminal(tester, withAllDoors());
-      containerOf(tester).read(sideWidthsProvider.notifier).leavePanel(640);
+      containerOf(
+        tester,
+      ).read(sideWidthsProvider.notifier).leavePanel(PanelSize.wide, 640);
       await settle(tester);
       await tester.tap(chatField);
       await writeIn(tester, chatField, 'Draw the rail', cursor: 4);

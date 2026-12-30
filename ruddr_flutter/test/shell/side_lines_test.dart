@@ -221,8 +221,12 @@ void main() {
             near(
               onScreen(
                 SideWidths.panelMost(
+                  PanelSize.narrow,
                   rail: SideWidths.drawnRail,
-                  room: desktopDrawing.width,
+                  room: (
+                    pixels: desktopDrawing.width,
+                    points: desktopDrawing.width / Shell.zoom,
+                  ),
                 ),
               ),
             ),
@@ -320,8 +324,8 @@ void main() {
 
   testWidgets(
     'Given P8 in the side panel beside Design pages in a window as wide as a drawing, its panel dragged 60 px wider, '
-    'when the window narrows to 1250 px, still as wide as the rail, the panel and the chat need as drawn, '
-    "then the panel takes the chat's place, from the rail's edge to the window's.",
+    'when the window narrows to 1250 px, which leaves the panel less than that beside the chat, '
+    'then the panel stands beside the chat as wide as there is (threads-lane/p1 A).',
     (tester) async {
       await openDesignPages(tester);
       await showP8(tester);
@@ -331,8 +335,19 @@ void main() {
       await tester.pump();
 
       expect(
-        [panelOf(tester).left, panelOf(tester).right],
-        [near(railOf(tester).right), near(bodyOf(tester).right)],
+        [panelOf(tester).width, panelOf(tester).left],
+        [
+          near(
+            onScreen(
+              SideWidths.panelMost(
+                PanelSize.narrow,
+                rail: SideWidths.drawnRail,
+                room: (pixels: 1250, points: 1250 / Shell.zoom),
+              ),
+            ),
+          ),
+          near(chatOf(tester).right),
+        ],
       );
     },
   );

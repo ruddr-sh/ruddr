@@ -17,18 +17,19 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/page_web.dart'
     show PageAt, PageKey, SiteKey;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
-import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show SiteIcon;
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart' show desktopDrawing;
 import '../support/decision_fixtures.dart';
 import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/side_lines.dart' show drawnWideIn;
 import '../support/system.dart';
 import 'copy_test.dart' show selectWithMouse;
 import '../support/threads.dart' show restOn;
@@ -161,7 +162,7 @@ String fieldWords(WidgetTester tester) =>
 
 /// How wide the panel stands docked as drawn, in a window with no frame,
 /// which draws at its own size.
-const dockedWidth = SideWidths.drawnPanel;
+final dockedWidth = drawnWideIn(desktopDrawing.width);
 
 /// A live page's own view under the panel's head, the site's still.
 Finder get siteUnder => inWebPage(find.byType(Image));

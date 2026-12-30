@@ -11,7 +11,6 @@ import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/folding_row.dart' show FoldingRow;
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import 'fixtures.dart';
 import 'keys.dart' show findTip;
@@ -196,18 +195,11 @@ Finder get _reviewTools => find.descendant(
   ),
 );
 
-/// Ask an agent among the review's own tools: with its words, or by its icon
-/// alone where the panel is too narrow for them, as beside the lane, where a
-/// card in place of its tip lists the notes that go with it (A710).
-Finder get askInHead => find.descendant(
-  of: _reviewTools,
-  matching: find.ancestor(
-    of: find.byWidgetPredicate(
-      (widget) => widget is Glyph && widget.data == Glyphs.agent,
-    ),
-    matching: find.byType(AskAgentButton),
-  ),
-);
+/// Ask an agent among the review's own tools: its words, or its icon alone
+/// where the panel is too narrow for them, as beside the lane, with how many
+/// notes wait.
+Finder get askInHead =>
+    find.descendant(of: _reviewTools, matching: find.byType(AskAgentButton));
 
 /// Clicks Ask an agent in the review's head, or its item in ⋯ where the head
 /// has no room for its icon, letting its sheet open.

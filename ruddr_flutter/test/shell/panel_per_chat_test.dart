@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/pages_state.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
 import '../support/app.dart';
@@ -249,8 +250,8 @@ void main() {
 
   testWidgets(
     "Given Search's decision beside Search and the decisions page beside Design pages, Design pages open in a desktop window, "
-    "when the line beside Design pages' panel is dragged 80 px wider and Search opens, "
-    "then Search's decision stands as wide as the page stood.",
+    "when the line beside Design pages' panel is dragged 80 px wider, Search opens and Design pages again, "
+    "then Search's decision stands as wide as a decision is drawn, and Design pages' page as wide as it was left (threads-lane/p1 A).",
     (tester) async {
       await decisionThenPage(
         tester,
@@ -264,9 +265,17 @@ void main() {
       final wide = tester.getSize(find.byType(SidePanelView)).width;
       await showChat(tester, ChatState.search.id);
       await letPageSettle(tester);
+      final decision = tester.getSize(find.byType(SidePanelView)).width;
+      await showChat(tester, PagesPage.chat.id);
+      await letPageSettle(tester);
 
-      expect(decisionShownOf(DecisionsPage.search.id), findsOneWidget);
-      expect(tester.getSize(find.byType(SidePanelView)).width, wide);
+      expect(
+        [decision, tester.getSize(find.byType(SidePanelView)).width],
+        [
+          moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
+          moreOrLessEquals(wide),
+        ],
+      );
     },
   );
 
@@ -329,7 +338,7 @@ void main() {
   testWidgets(
     "Given Search's decision beside Search and the decisions page beside Design pages, Design pages open, "
     'when Search opens, '
-    "then midway the panel stands where it stood, the page fading out as Search's decision fades in.",
+    "then midway the page stands where it stood, fading out, as Search's decision fades in at the window's end, as wide as a decision is drawn (threads-lane/p1 A).",
     (tester) async {
       await decisionThenPage(tester, KestrelPages.backend(), FakePageWeb());
       final stood = tester.getRect(find.byType(SidePanelView));
@@ -338,7 +347,12 @@ void main() {
       await tester.pump();
       await tester.pump(midMotion);
 
-      expect(panelsOf(tester), everyElement(stood));
+      final [page, decision] = panelsOf(tester);
+      expect(page, stood);
+      expect(
+        (decision.width, decision.right),
+        (SideWidths.drawnPanel, stood.right),
+      );
       expect(opacityOf(tester, find.byType(PagePane)), inExclusiveRange(0, 1));
       expect(
         opacityOf(tester, find.byType(DecisionPane)),

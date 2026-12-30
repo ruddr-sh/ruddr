@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewCode;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 
 import '../support/builds.dart';
 import '../support/code_cursor.dart';
@@ -18,6 +19,7 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/side_lines.dart' show leaveWide;
 import '../support/threads.dart' show iconNamed;
 import 'projects_rail_test.dart' show showView;
 import 'review_fold_test.dart' show allOfTheFold, theFold;
@@ -459,7 +461,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the review docked in a window 1680 wide, its lines wider than its code there and narrower than the window, '
+    'Given the review docked 472 wide in a window 1680 wide, its lines wider than its code there and narrower than the window, '
     'and Wrap clicked off, the code scrolled 80 across, '
     'when Expand and then Collapse are clicked, '
     'then the code stands as far across as it stood.',
@@ -472,6 +474,7 @@ void main() {
         ]),
         size: const Size(1680, 800),
       );
+      leaveWide(tester, SideWidths.drawnPanel);
       await openReviewDocked(tester);
       await tester.tap(inReview(wrapButton));
       await letPageSettle(tester);
@@ -490,7 +493,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the review docked in a window 1680 by 800, a file of 24 lines of 17 words each, wrapping there into more rows than the code holds and into fewer in the window, '
+    'Given the review docked 472 wide in a window 1680 by 800, a file of 24 lines of 17 words each, wrapping there into more rows than the code holds and into fewer in the window, '
     'and the code scrolled 14 notches down, '
     'when Expand and then Collapse are clicked, '
     'then the first line in sight is the one that was.',
@@ -503,6 +506,7 @@ void main() {
         ]),
         size: const Size(1680, 800),
       );
+      leaveWide(tester, SideWidths.drawnPanel);
       await openReviewDocked(tester);
       await scrollNotches(tester, tester.getCenter(reviewCode), 14);
       final first = linesInSight(tester, reviewCode).first;
@@ -524,7 +528,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the review docked in a window 1680 by 800, a file of 24 lines of 17 words each, '
+    'Given the review docked 472 wide in a window 1680 by 800, a file of 24 lines of 17 words each, '
     'and its view\'s top standing 0.6 of the way down the code\'s 6th row, a line in three rows there, '
     'when Expand and then Collapse are clicked, '
     'then that row stands at the top as far down as it stood, in the window too.',
@@ -537,6 +541,7 @@ void main() {
         ]),
         size: const Size(1680, 800),
       );
+      leaveWide(tester, SideWidths.drawnPanel);
       await openReviewDocked(tester);
       final layout = codeLayoutIn(tester, reviewCode);
       const row = 6;

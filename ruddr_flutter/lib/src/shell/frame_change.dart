@@ -4,16 +4,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../shell.dart' show Shell;
 import '../theme/form_factor.dart';
 import 'chat_area.dart' show ChatArea;
 import 'decisions_state.dart';
 import 'keys_place.dart';
 import 'pages_state.dart' show pageSpotsProvider;
 import 'side_panel.dart' show sideWidthsProvider;
-import 'side_widths.dart';
 import 'trail.dart';
-import 'window_frame.dart' show windowFrameProvider;
 
 /// The window as wide and as tall as it is: the frame it takes, and how wide
 /// it is between Android's bars, in its own pixels.
@@ -56,24 +53,11 @@ class FrameChange {
     }
   }
 
-  /// Whether a window of [room] holds the chat and what its panel shows, or
-  /// what waits behind the chat, side by side, as the window's body lays them
-  /// out.
+  /// Whether a window of [room] holds a chat and its panel side by side, as
+  /// the window's body lays them out.
   bool _holdsBoth(WindowRoom room) {
     if (room.frame == FormFactor.phone) return false;
-    final widths = _ref.read(sideWidthsProvider);
-    final zoom = _ref.read(windowFrameProvider) == null ? 1 : Shell.zoom;
-    final SidePanel panel = _waits?.panel ?? _ref.read(sidePanelProvider);
-    return switch (panel.shows) {
-      PanelKind.terminals => widths.copyWith(
-        panel: SideWidths.panelWithin(
-          widths.panel,
-          rail: widths.rail,
-          room: room.width / zoom,
-        ),
-      ),
-      _ => widths,
-    }.fitIn(room.width);
+    return _ref.read(sideWidthsProvider).fitIn(room.width);
   }
 
   /// With the keys in the chat, its panel waits behind it: closed, it stands

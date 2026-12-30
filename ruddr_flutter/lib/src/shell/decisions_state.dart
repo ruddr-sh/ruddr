@@ -61,6 +61,7 @@ import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
 import 'review_steps.dart' show reviewAskedAtProvider;
+import 'side_widths.dart' show PanelSize;
 import 'time.dart' show clockProvider;
 import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
 import 'send_to.dart';
@@ -254,29 +255,33 @@ enum PanelPage { decision, history, version }
 /// review.md, *Round 4*, Where a review opens).
 enum PanelKind {
   pages('Pages'),
-  decisions('Decisions'),
-  threads('Threads'),
+  decisions('Decisions', PanelSize.narrow),
+  threads('Threads', PanelSize.narrow),
   code('Code'),
 
   /// A chat's terminals of yours, its team's (S378; terminal.md, *A chat's
   /// own terminals*): its door stands last, before ⋯.
-  terminals('Terminals'),
+  terminals('Terminals', PanelSize.terminals),
 
   /// What a chat's agent does by itself (S682; routines.md, *In its chat*):
   /// its door, the clock, stands after the others.
-  routines('Routines'),
+  routines('Routines', PanelSize.narrow),
 
   /// What was said in a chat (A550; design page 129): from Ctrl+F or the
   /// chat's menu, over what the panel holds, with no door.
-  find('Find');
+  find('Find', PanelSize.narrow);
 
-  const PanelKind(this.label);
+  const PanelKind(this.label, [this.size = PanelSize.wide]);
 
   /// Those with a door in the chat's header, in their order.
   static const doors = [pages, decisions, threads, code, terminals, routines];
 
   /// Its name, as its door and the panel's head say it.
   final String label;
+
+  /// Which of its widths the panel takes as it shows (shell.md, *The panel
+  /// keeps two widths*). A list takes that of what it opens.
+  final PanelSize size;
 }
 
 /// What a page's column shows beside it (the decisions page's *A page in the

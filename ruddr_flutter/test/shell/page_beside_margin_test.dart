@@ -237,13 +237,13 @@ void main() {
         final page = tester.getRect(thePage);
         final turned = web.shown.wheels.single;
         // Where it was handed, in the window: the view's points from the
-        // page's top left, drawn at the app's zoom.
+        // page's top left, drawn at the app's zoom, the page's last point.
         final at = page.topLeft + turned.at * Shell.zoom;
         expect(
           (
             notch: turned.scrollDelta,
             ratio: turned.ratio,
-            onThePage: at.dx < page.right && at.dx >= page.right - Shell.zoom,
+            onThePage: (at.dx - (page.right - Shell.zoom)).abs() < 1e-3,
             level: (at.dy - pointer.dy).abs() < 1e-3,
             glided: web.shown.scrolledDown.length,
           ),
@@ -429,52 +429,58 @@ void main() {
     });
   });
 
-  group('Given v1 given the window in a full-HD desktop window, P9 and your '
-      'two open notes, its threads beside it,', () {
-    Future<void> showWhole(WidgetTester tester) async {
-      await startWithPage(
-        tester,
-        twoNotesBackend(),
-        webWith(n4: n4Docked),
-        frame: FakeFrame(),
-        size: wideWindow,
-      );
-      await openPageIn(tester);
-      await openThreads(tester);
-      await tester.tap(find.bySemanticsLabel('Expand'));
-      await letPageSettle(tester);
-    }
-
-    testWidgets('when Collapse is clicked, '
-        "then at each frame of the panel's way the margin is as wide as it "
-        'is drawn or as leaves the page its least, whichever is less.', (
-      tester,
-    ) async {
-      await showWhole(tester);
-
-      await tester.tap(find.bySemanticsLabel('Collapse'));
-      final frames = await marginFrames(tester);
-
-      for (final frame in frames) {
-        expect(frame.margin, besideItsPage(frame.pane));
+  group(
+    'Given v1 given the window in a full-HD desktop window, P9 and your two open notes, its threads beside it, its panel left 472 wide,',
+    () {
+      Future<void> showWhole(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          twoNotesBackend(),
+          webWith(n4: n4Docked),
+          frame: FakeFrame(
+            sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+          ),
+          size: wideWindow,
+        );
+        await openPageIn(tester);
+        await openThreads(tester);
+        await tester.tap(find.bySemanticsLabel('Expand'));
+        await letPageSettle(tester);
       }
-    });
 
-    testWidgets('when Collapse is clicked, '
-        "then within motion.md's limit the page beside the margin keeps "
-        'its least.', (tester) async {
-      await showWhole(tester);
+      testWidgets(
+        'when Collapse is clicked, '
+        "then at each frame of the panel's way the margin is as wide as it is drawn or as leaves the page its least, whichever is less.",
+        (tester) async {
+          await showWhole(tester);
 
-      await tester.tap(find.bySemanticsLabel('Collapse'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+          await tester.tap(find.bySemanticsLabel('Collapse'));
+          final frames = await marginFrames(tester);
 
-      expect(
-        tester.getRect(theMargin).left - tester.getRect(thePage).left,
-        moreOrLessEquals(drawn(SideWidths.pageLeast)),
+          for (final frame in frames) {
+            expect(frame.margin, besideItsPage(frame.pane));
+          }
+        },
       );
-    });
-  });
+
+      testWidgets(
+        'when Collapse is clicked, '
+        "then within motion.md's limit the page beside the margin keeps its least.",
+        (tester) async {
+          await showWhole(tester);
+
+          await tester.tap(find.bySemanticsLabel('Collapse'));
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(
+            tester.getRect(theMargin).left - tester.getRect(thePage).left,
+            moreOrLessEquals(drawn(SideWidths.pageLeast)),
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given v1 given the window in a full-HD desktop window, its threads beside it, P9 and your two open notes,',
@@ -587,99 +593,109 @@ void main() {
     });
   });
 
-  group("Given v2 docked beside the chat in the drawing's 1,280 px window, "
-      'P9 on it answered with A, waiting on its agent,', () {
-    Future<void> openP9(WidgetTester tester) async {
-      await startWithPage(
-        tester,
-        PagesPage.backend(
-          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
-          view: PagesPage.v2,
-          questions: [
-            PagesPage.p9.copyWith(
-              waitsOn: () => WaitsOn.agent,
-              answered: () => const [
-                TitledOption('A', 'An overlay with its own instance'),
-              ],
+  group(
+    "Given v2 docked beside the chat in the drawing's 1,280 px window, its panel left 472 wide, P9 on it answered with A, waiting on its agent,",
+    () {
+      Future<void> openP9(WidgetTester tester) async {
+        await startWithPage(
+          tester,
+          PagesPage.backend(
+            row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
+            view: PagesPage.v2,
+            questions: [
+              PagesPage.p9.copyWith(
+                waitsOn: () => WaitsOn.agent,
+                answered: () => const [
+                  TitledOption('A', 'An overlay with its own instance'),
+                ],
+              ),
+            ],
+          ),
+          FakePageWeb(),
+        );
+        leaveWide(tester, SideWidths.drawnPanel);
+        openDecision(tester, PagesPage.p9.id);
+        await letPageSettle(tester);
+      }
+
+      /// The pill in the head of the question in the margin.
+      Finder headPill() => find
+          .descendant(of: theMargin, matching: find.byType(DecisionPill))
+          .first;
+
+      testWidgets(
+        'when P9 opens, '
+        "then P9's head, in the margin, folds its pill to its dot, narrower than its words.",
+        (tester) async {
+          await openP9(tester);
+
+          final pill = tester.widget<DecisionPill>(headPill());
+          expect(
+            tester.getSize(headPill()).width,
+            lessThan(
+              tester
+                  .getSize(
+                    find.descendant(
+                      of: headPill(),
+                      matching: find.text(pill.words),
+                    ),
+                  )
+                  .width,
             ),
-          ],
-        ),
-        FakePageWeb(),
+          );
+        },
       );
-      openDecision(tester, PagesPage.p9.id);
-      await letPageSettle(tester);
-    }
 
-    /// The pill in the head of the question in the margin.
-    Finder headPill() => find
-        .descendant(of: theMargin, matching: find.byType(DecisionPill))
-        .first;
+      testWidgets('when P9 opens, '
+          "then its pill's words are in its tip.", (tester) async {
+        await openP9(tester);
 
-    testWidgets('when P9 opens, '
-        "then P9's head, in the margin at its least, folds its pill to its "
-        'dot, narrower than its words.', (tester) async {
-      await openP9(tester);
-
-      final pill = tester.widget<DecisionPill>(headPill());
-      expect(
-        tester.getSize(headPill()).width,
-        lessThan(
+        final pill = tester.widget<DecisionPill>(headPill());
+        expect(
+          find.descendant(
+            of: theMargin,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Tip && widget.tip == pill.words,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
           tester
-              .getSize(
+              .widget<TooltipVisibility>(
                 find.descendant(
                   of: headPill(),
-                  matching: find.text(pill.words),
+                  matching: find.byType(TooltipVisibility),
                 ),
               )
-              .width,
-        ),
-      );
-    });
-
-    testWidgets('when P9 opens, '
-        "then its pill's words are in its tip.", (tester) async {
-      await openP9(tester);
-
-      final pill = tester.widget<DecisionPill>(headPill());
-      expect(
-        find.descendant(
-          of: theMargin,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is Tip && widget.tip == pill.words,
-          ),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester
-            .widget<TooltipVisibility>(
-              find.descendant(
-                of: headPill(),
-                matching: find.byType(TooltipVisibility),
-              ),
-            )
-            .visible,
-        isTrue,
-      );
-    });
-
-    testWidgets('when P9 opens, '
-        "then its head keeps its code and its version whole.", (tester) async {
-      await openP9(tester);
-
-      for (final text in [
-        PagesPage.p9.codeLabel,
-        'v${PagesPage.p9.latestVersion}',
-      ]) {
-        final shown = find.descendant(of: theMargin, matching: find.text(text));
-        expect(
-          tester.getSize(shown.first).width,
-          paragraphOf(
-            tester,
-            shown.first,
-          ).getMaxIntrinsicWidth(double.infinity),
+              .visible,
+          isTrue,
         );
-      }
-    });
-  });
+      });
+
+      testWidgets('when P9 opens, '
+          "then its head keeps its code and its version whole.", (
+        tester,
+      ) async {
+        await openP9(tester);
+
+        for (final text in [
+          PagesPage.p9.codeLabel,
+          'v${PagesPage.p9.latestVersion}',
+        ]) {
+          final shown = find.descendant(
+            of: theMargin,
+            matching: find.text(text),
+          );
+          expect(
+            tester.getSize(shown.first).width,
+            paragraphOf(
+              tester,
+              shown.first,
+            ).getMaxIntrinsicWidth(double.infinity),
+          );
+        }
+      });
+    },
+  );
 }

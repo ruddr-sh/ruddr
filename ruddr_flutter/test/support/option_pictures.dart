@@ -176,8 +176,8 @@ FakeBackend picturedOnPage(List<PicturedOption> options) => FakeBackend(
 );
 
 /// Opens the decision on [backend] in a window [size] large, in a panel
-/// [panel] wide, else in one too wide to stand beside the chat, which so
-/// takes the chat's place, or given the whole window when [expanded].
+/// [panel] wide, else one dragged as wide as it goes beside the chat, or
+/// given the whole window when [expanded].
 Future<void> showPictured(
   WidgetTester tester,
   FakeBackend backend, {
@@ -189,7 +189,7 @@ Future<void> showPictured(
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(sideWidths: SideWidths(panel: panel ?? size.width)),
+    frame: FakeFrame(sideWidths: SideWidths(decision: panel ?? size.width)),
   );
   await readDecisions(tester);
   openDecision(tester, pictured().id, expanded: expanded);

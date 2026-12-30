@@ -149,14 +149,16 @@ void main() {
   );
 
   group(
-    'Given the decisions page in Design pages, its title too long to stand whole beside its tools at the drawn docked width of a full-HD window,',
+    'Given the decisions page in Design pages, its title too long to stand whole beside its tools in a panel as narrow as it is drawn at the least, in a full-HD window,',
     () {
       Future<void> openDocked(WidgetTester tester) async {
         await startWithPage(
           tester,
           PagesPage.backend(),
           FakePageWeb(),
-          frame: FakeFrame(),
+          frame: FakeFrame(
+            sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+          ),
           size: wideWindow,
         );
         await openPageIn(tester);

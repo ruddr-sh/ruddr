@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell.dart' show Shell;
 import 'package:ruddr_flutter/src/shell/bar_panel.dart' show PanelBack;
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -10,7 +11,6 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart' show startViewOf;
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
-import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart';
 
@@ -20,6 +20,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/semantics.dart';
+import '../support/side_lines.dart' show drawnWideIn;
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
 import 'reopen_test.dart' show reopen;
@@ -196,7 +197,10 @@ void main() {
       // The docked width comes back as its share of the window, to a pixel.
       expect(
         tester.getSize(find.byType(SidePanelView)).width,
-        moreOrLessEquals(SideWidths.drawnPanel, epsilon: 1),
+        moreOrLessEquals(
+          drawnWideIn(wideWindow.width / Shell.zoom),
+          epsilon: 1,
+        ),
       );
       expect(
         inMargin(find.bySemanticsLabel('Back to the page')),
