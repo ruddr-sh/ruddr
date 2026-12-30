@@ -967,7 +967,8 @@ void main() {
 /// Takes the backup of [at] in a process of its own, as the server does,
 /// and cuts it off as it writes: kills it, with the tar it runs, once the
 /// archive in the data folder holds its first bytes, and waits until both
-/// are gone.
+/// are gone. Its tar stops some 2 MB in, so that it's still there however late
+/// a busy PC looks.
 Future<void> cutOff({
   required String data,
   required String database,
@@ -977,14 +978,20 @@ Future<void> cutOff({
   final program = await compiledServer(
     target: 'test/backups/support/take_backup.dart',
   );
+  final waits = writeExecutable(
+    '${await scratchFolder('waits')}/waits.sh',
+    '#!/bin/sh\nexec sleep 1d\n',
+  );
   // Detached, in a session and a group of its own, so the kill takes its
-  // tar too.
-  final process = await Process.start(program, [
-    data,
-    database,
-    folder,
-    at,
-  ], mode: ProcessStartMode.detachedWithStdio);
+  // tar too, and what that waits for.
+  final process = await Process.start(
+    program,
+    [data, database, folder, at],
+    environment: {
+      'TAR_OPTIONS': '--checkpoint=200 --checkpoint-action=exec=${waits.path}',
+    },
+    mode: ProcessStartMode.detachedWithStdio,
+  );
   unawaited(process.stdout.drain<void>());
   unawaited(process.stderr.drain<void>());
   final processGroup =

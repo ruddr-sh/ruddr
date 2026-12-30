@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../support/cut_reads.dart';
 import '../support/scratch_files.dart';
 
 /// A read of a transcript on the server's loop ends as it stops, however much
@@ -38,7 +39,7 @@ void main() {
         late Object? onEnded;
 
         setUpAll(() async {
-          stopReadsApart();
+          endsReadsHere(stopReadsApart);
           backEnded = await _toItsEnd(back);
           onEnded = await _toItsEnd(on);
         });

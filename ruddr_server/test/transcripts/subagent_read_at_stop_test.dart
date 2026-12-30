@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/transcripts/subagent_runs.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart' show until;
+import '../support/cut_reads.dart';
 import 'support/subagent_sessions.dart';
 
 /// A stop ends the long reads under way and those that wait, and says so once for
@@ -57,7 +58,7 @@ void main() {
         what: 'the subagent\'s record to wait for its turn',
       );
 
-      stopReadsApart();
+      endsReadsHere(stopReadsApart);
       await pumpEventQueue();
 
       expect(said, isEmpty);
