@@ -14,7 +14,6 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
 import '../model/count_label.dart';
-import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/pull_request.dart' show PullRequest;
@@ -62,7 +61,6 @@ import 'note_on.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
-import 'code_blame.dart';
 import 'composer.dart' show boxHolds, composerNotSentProvider;
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -199,30 +197,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ScrollController _scrollOf(CodeLayout layout) =>
       CodeScrollController(layout)..addListener(_moves.moved);
 
-  /// The cursor that reads the code (A152), on the view that shows: a new
-  /// pick leaves it nowhere. The places of the symbol at it, read as it
-  /// comes onto a name, only the newest landing; and the files' whole texts
-  /// at their ends, which their brackets and their kept scopes read.
-  final _cursor = CodeCursor();
-  CodePlaces? _places;
-  Object? _placesFor;
+  /// The files' whole texts at their ends, which their brackets and their kept
+  /// scopes read.
   final _texts = CodeTexts();
-
-  /// The places' read, one at a time, by its file's path: landing only
-  /// while that file is still at the base and head it was asked at (SPEC
-  /// §12.5), as the code's reads do.
-  late final _placesRead = KeyedReads<String>(
-    (path) => ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
-  );
-
-  /// Each file's blame the cursor came onto (A153), by its path, at the
-  /// ends it was read at; and their reads, each landing only while its file
-  /// is still at them.
-  final _blames =
-      <String, ({({String base, String head}) ends, CodeBlame blame})>{};
-  late final _blameReads = KeyedReads<String>(
-    (path) => ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
-  );
 
   /// Says that the code moved, for the window to keep where it stands
   /// (L630).
@@ -249,7 +226,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _stands = _standsOf();
     _phoneAcross = ScrollController();
     _laidFor = null;
-    _cursor.clear();
+    // On the view that shows: a new pick leaves it nowhere.
+    cursor.clear();
   }
 
   /// Where you left the review's code, whichever pane showed it.
@@ -266,7 +244,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     kept: () => _left.at(_laid.review, _laid.shows, _laid.goes),
     spotAt: _spotAt,
     now: _standsNow,
-    under: () => _layout.metrics.top + _cursor.keptOver,
+    under: () => _layout.metrics.top + cursor.keptOver,
     stood: _showBox,
   );
 
@@ -450,7 +428,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (at == null) return _followCard(null, null);
     final position = _scroll.position;
     final view = position.viewportDimension;
-    final under = _layout.metrics.top + _cursor.keptOver;
+    final under = _layout.metrics.top + cursor.keptOver;
     final top = _layout.inView(at, position.pixels);
     final height = _layout.heightAt(at);
     if (top >= under && top + height <= view) return;
@@ -1086,7 +1064,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _leaveEscapes;
     _leaveFinds;
     _leaveHold = _hold.shownIn(_cardOnScreen);
-    _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
     if (widget.expanded) _takeKeys();
     ref.listenManual(appInSightProvider, (_, _) => _tellShown());
@@ -1159,133 +1136,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// A file's text came: its brackets and kept scopes draw.
   void _textsCame() {
     if (mounted) setState(() {});
-  }
-
-  /// The cursor moved: the places of the name it's on are read, as its
-  /// language's server marks them, and those of a name it left go. On the
-  /// phone it reads nothing: its line's edges alone show there.
-  void _cursorMoved() {
-    if (_phone) return;
-    final at = _cursor.at;
-    final index = at == null ? null : _layout.indexOf(at.row);
-    final row = index == null ? null : _layout.rows[index];
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    if (at == null || row is! CodeLine || review == null) {
-      return _placesGone();
-    }
-    _readBlame(row.file, review);
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    final name = _layout.lines
-        .tokensOf(_language, row)
-        .where(
-          (token) =>
-              token.kind.isName &&
-              token.start <= at.offset &&
-              at.offset <= token.end,
-        )
-        .firstOrNull;
-    final lacks =
-        review.code[row.file.path]?.lacks.contains(CodePart.places) ?? false;
-    if (number == null || name == null || row.file.generated || lacks) {
-      return _placesGone();
-    }
-    final path = pathAt(row.file, side);
-    // At its file's ends as they stand: a new commit asks again.
-    final asked = (
-      path,
-      side,
-      number,
-      name.start,
-      review.endsOf(row.file.path),
-    );
-    if (asked == _placesFor) return;
-    _placesFor = asked;
-    if (_places != null) setState(() => _places = null);
-    _placesRead.dropAll();
-    final read = _placesRead.begin(row.file.path);
-    unawaited(
-      ref
-          .read(backendProvider)
-          .reviewPlaces(widget.page, path, side, number, name.start)
-          .then((places) {
-            if (!mounted || !read.lands) return;
-            read.end();
-            setState(() => _places = (path: path, side: side, places: places));
-          }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// [file]'s blame at its folder's head, read once for each head it's at
-  /// as the cursor comes onto it (S199). One read as its folder moved comes
-  /// as none, and one of a head the review hasn't come to yet, as git moved
-  /// on before the review's stream told it, is of another head (SPEC
-  /// §12.5): neither is kept, and it's read again once the review comes at
-  /// the new head.
-  void _readBlame(ReviewFile file, Review review) {
-    final ends = review.endsOf(file.path);
-    if (_blames[file.path]?.ends == ends || _blameReads.reading(file.path)) {
-      return;
-    }
-    final read = _blameReads.begin(file.path);
-    unawaited(
-      ref.read(backendProvider).reviewBlame(widget.page, file.path).then((
-        blame,
-      ) {
-        if (!mounted || !read.lands) return;
-        read.end();
-        if (blame == null || blame.head != ends.head) return;
-        setState(() => _blames[file.path] = (ends: ends, blame: blame));
-      }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
-  /// cursor's line*): its commit's, as its file's blame at the head names
-  /// it, its card's button opening it as a row of History does where the
-  /// review lists it. None for a removed line, which the head doesn't hold,
-  /// nor before its blame is read. Its room is its words' at [scaler].
-  CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
-    final number = row.line.newLine;
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    final kept = _blames[row.file.path];
-    if (number == null ||
-        review == null ||
-        kept == null ||
-        kept.ends != review.endsOf(row.file.path)) {
-      return null;
-    }
-    final commit = kept.blame.on(number);
-    if (commit == null) return null;
-    final listed = commit.uncommitted
-        ? null
-        : review.commitOf(row.file.commitKey(commit.sha));
-    final (:room, :lead) = CodeBlameEnd.roomOf(
-      commit,
-      ref.read(clockProvider).now(),
-      scaler,
-    );
-    return (
-      end: CodeBlameEnd(
-        commit: commit,
-        onHistory: switch (listed) {
-          final listed? =>
-            () => ref
-                .read(reviewPlaceProvider(widget.page).notifier)
-                .showHistory(commit: listed.id),
-          null => null,
-        },
-      ),
-      room: room,
-      lead: lead,
-    );
-  }
-
-  /// The cursor is on no name: no places show, and none read lands.
-  void _placesGone() {
-    _placesFor = null;
-    _placesRead.dropAll();
-    if (_places != null && mounted) setState(() => _places = null);
   }
 
   /// [file]'s whole text at [side], once read; its read begun once its
@@ -1365,7 +1215,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return setState(() => _foundOutside = (place: place, name: name));
     }
     final review = ref.read(reviewScopedProvider(widget.page)).value;
-    final from = _cursor.where.value;
+    final from = cursor.where.value;
     if (review == null || from == null) return;
     final fromLines = (
       file: pathAt(from.file, from.side),
@@ -1473,8 +1323,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// it has one, else the cursor's line; with no cursor, on the first line
   /// of [front], the change in front of you (A155's answer 8).
   void _noteAtCursor(String? front) {
-    if (_cursor.at != null) {
-      if (_cursor.linesIn(_layout) case final lines?) _startNote(lines);
+    if (cursor.at != null) {
+      if (cursor.linesIn(_layout) case final lines?) _startNote(lines);
       return;
     }
     final rows = _layout.rows;
@@ -2977,8 +2827,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _codeFocus.dispose();
     _paneFocus.dispose();
     _goToAsks.dispose();
-    _cursor.removeListener(_cursorMoved);
-    _cursor.dispose();
     _texts.removeListener(_textsCame);
     _texts.dispose();
     super.dispose();
@@ -3044,34 +2892,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return false;
   }
 
-  /// Opens the definition of [name], on [row]'s line, in a peek under the
-  /// line, as its language's server says where it is (A102): its lines
-  /// around it, its own marked, or, for one outside the review's
-  /// repository, as the SDK's are, its one line. One for a name with no
-  /// definition says so (A251).
-  Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
-    row,
-    spelledIn(row, name),
-    (
-      asked: row.file.path,
-      head:
-          ref
-              .read(reviewScopedProvider(widget.page))
-              .value
-              ?.endsOf(row.file.path)
-              .head ??
-          '',
-      shows: _shown,
-    ),
-    (ask) => _peekOf(row, name, ask),
-    key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll),
-  );
-
-  /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
-  void _readPeekAhead(CodeLine row, CodeToken name) =>
-      readPeekAhead(_peekKeyOf(row, name), (ask) => _peekOf(row, name, ask));
-
   /// The review's file the definition at [place] is in; none for one
   /// outside its files.
   ReviewFile? _fileOf(ReviewDefinition place) => ref
@@ -3081,36 +2901,112 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       .where((file) => pathAt(file, place.side) == place.path)
       .firstOrNull;
 
-  /// What [name]'s peek on [row]'s line is read for: where the name stands
-  /// on its line, whatever kind it reads as, at its file's head, over what
-  /// the code shows, so that a peek read ahead at another head, or over
-  /// another lens, is read again.
-  Object _peekKeyOf(CodeLine row, CodeToken name) => (
-    row.id,
-    name.start,
-    name.length,
-    ref
+  // How the review's files are read (A672): at the base and the head each
+  // stands at, its folder's in a chat's work ([Review.endsOf]).
+
+  @override
+  Object? codeStandsAt(String path) =>
+      ref.read(reviewScopedProvider(widget.page)).value?.endsOf(path);
+
+  @override
+  CodeLanguage get codeLanguage => _language;
+
+  @override
+  bool get cursorReads => !_phone;
+
+  @override
+  bool placesReadOn(CodeLine row) {
+    final code = ref
         .read(reviewScopedProvider(widget.page))
         .value
-        ?.endsOf(row.file.path)
-        .head,
-    _shown,
-  );
+        ?.code[row.file.path];
+    return !row.file.generated &&
+        !(code?.lacks.contains(CodePart.places) ?? false);
+  }
 
-  /// What the peek shows of [name], on [row]'s line ([peekReadAt]).
-  Future<CodePeekRead?> _peekOf(CodeLine row, CodeToken name, PeekAsk ask) {
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    if (number == null) return Future.value();
-    return peekReadAt(
-      pathAt(row.file, side),
-      side,
-      number,
-      name.start,
-      spelledIn(row, name),
-      ask,
+  @override
+  Future<List<CodePlace>> codePlacesAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .reviewPlaces(widget.page, path, side, line, start);
+
+  /// At its folder's head. One read as its folder moved comes as none, and one
+  /// of a head the review hasn't come to yet, as git moved on before the
+  /// review's stream told it, is of another head (SPEC §12.5): neither is kept,
+  /// and it's read again once the review comes at the new head.
+  @override
+  Future<CodeBlame?> codeBlameOf(String path) async {
+    final head = ref
+        .read(reviewScopedProvider(widget.page))
+        .value
+        ?.endsOf(path)
+        .head;
+    final blame = await ref
+        .read(backendProvider)
+        .reviewBlame(widget.page, path);
+    return blame?.head == head ? blame : null;
+  }
+
+  /// As a row of History does, where the review lists it.
+  @override
+  VoidCallback? codeHistoryOf(CodeLine row, CodeBlameCommit commit) {
+    final listed = commit.uncommitted
+        ? null
+        : ref
+              .read(reviewScopedProvider(widget.page))
+              .value
+              ?.commitOf(row.file.commitKey(commit.sha));
+    if (listed == null) return null;
+    return () => ref
+        .read(reviewPlaceProvider(widget.page).notifier)
+        .showHistory(commit: listed.id);
+  }
+
+  @override
+  Future<String?> codeHoverAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .reviewHover(widget.page, path, side, line, start);
+
+  @override
+  ({bool inReview, bool inDiff}) codeHolds(ReviewDefinition place) {
+    final file = _fileOf(place);
+    return (
+      inReview: file != null,
+      inDiff: file != null && _inDiff(file, place),
     );
   }
+
+  /// For a definition at the head, or one of the SDK's, in the folder the
+  /// review reads (A136); none else.
+  @override
+  Uri? codeLinkOf(ReviewDefinition place) {
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    if (review == null) return null;
+    if (placeInRepository(place) && place.side != CodeSide.head) return null;
+    return reviewVsCodeLink(review, place.path, place.line);
+  }
+
+  @override
+  _PeekAt peekAskedOn(CodeLine row) => (
+    asked: row.file.path,
+    head:
+        ref
+            .read(reviewScopedProvider(widget.page))
+            .value
+            ?.endsOf(row.file.path)
+            .head ??
+        '',
+    shows: _shown,
+  );
 
   @override
   CodeLayout get peekLayout => _layout;
@@ -3133,54 +3029,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       .read(backendProvider)
       .reviewUses(kind, widget.page, at.path, at.side, at.line, at.start);
 
-  /// The definition at [place] as its peek shows it, its lines coloured by
-  /// their grammar and their language's server: from its file's text once
-  /// the review holds it, else read from the server; one outside the
-  /// review's repository, as the SDK's are, its one line.
+  /// Coloured by their grammar and their language's server: from its file's text
+  /// once the review holds it (S172), its language's server's tokens from the
+  /// file's code; else read from the server (S117), as its peek opens and as
+  /// its lines scroll (L382).
   @override
-  Future<CodePeekRead?> peekDefinitionOf(
-    ReviewDefinition place,
-    PeekAsk ask,
-  ) async {
-    if (!ask.still) return null;
-    return _definitionRead(place);
-  }
-
-  Future<CodePeekRead?> _definitionRead(ReviewDefinition place) async {
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    if (review == null) return null;
-    final file = review.files
-        .where((file) => pathAt(file, place.side) == place.path)
-        .firstOrNull;
-    final CodePeekLines shown = placeInRepository(place)
-        ? await _peekLinesAt(
-            place,
-            place.line - peekAbove,
-            place.line + peekBelow,
-          )
-        : (
-            first: place.line,
-            lines: [place.text],
-            tokens: await linesRead(place.path, place.line, [place.text]),
-          );
-    return (
-      place: place,
-      first: shown.first,
-      lines: shown.lines,
-      tokens: shown.tokens,
-      inReview: file != null,
-      inDiff: file != null && _inDiff(file, place),
-      uses: null,
-    );
-  }
-
-  /// Lines [from] to [to] of the file of [place], a definition in the
-  /// review's repository, coloured by their grammar and their language's
-  /// server, none past its end: from its file's text once the review holds
-  /// it (S172), its language's server's tokens from the file's code; else
-  /// read from the server (S117), as its peek opens and as its lines scroll
-  /// (L382).
-  Future<CodePeekLines> _peekLinesAt(
+  Future<CodePeekLines> codeLinesAt(
     ReviewDefinition place,
     int from,
     int to,
@@ -3226,18 +3080,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// What reads the lines of [read]'s file as its peek scrolls (L382): a
-  /// definition's in the review's repository; none for a list's, or one
-  /// with no file behind it, as the SDK's.
-  Future<CodePeekLines> Function(int from, int to)? _peekLinesOf(
-    CodePeekRead? read,
-  ) {
-    if (read == null || read.uses != null) return null;
-    final place = read.place;
-    if (!placeInRepository(place)) return null;
-    return (from, to) => _peekLinesAt(place, from, to);
-  }
-
   /// Whether [place]'s line is one of [file]'s changes' lines: a folded
   /// file's as its fold read them (S202). Before its fold is read, one too
   /// long to show whole holds the line only when it holds every line at
@@ -3273,20 +3115,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return true;
   }
 
-  /// Open in VS Code, for a definition the peek shows at the head, or one
-  /// of the SDK's, in the folder the review reads (A136); none else.
-  VoidCallback? _vsCodeOf(CodePeekRead? read) {
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    if (review == null || read == null || read.uses != null) return null;
-    final place = read.place;
-    if (placeInRepository(place) && place.side != CodeSide.head) return null;
-    final link = reviewVsCodeLink(review, place.path, place.line);
-    if (link == null) return null;
-    return () => openInVsCode(ref, link);
-  }
-
   /// Opens the peek's file in the code, closing the peek.
-  void _openPeekFile() {
+  @override
+  void openPeekFile() {
     final place = peekHeld?.read?.place;
     final file = place == null ? null : _fileOf(place);
     if (file == null) return;
@@ -3314,23 +3145,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// [place]'s line, as the code finds lines.
   static CodeLines _linesOf(ReviewDefinition place) =>
       (file: place.path, first: place.line, last: place.line, side: place.side);
-
-  /// What the language's server says of [name], on [row]'s line, as the
-  /// pointer rests on it.
-  Future<String?> _hoverOf(CodeLine row, CodeToken name) {
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    if (number == null) return Future.value();
-    return ref
-        .read(backendProvider)
-        .reviewHover(
-          widget.page,
-          pathAt(row.file, side),
-          side,
-          number,
-          name.start,
-        );
-  }
 
   /// Starts a note on [lines], its card opening level with them, the box
   /// focused, the margin coming in for it; written [at] that commit, whose
@@ -3610,7 +3424,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     double? Function(int index)? lands,
   }) {
     // The phone's cursor marks the line gone to last alone ([_standOn]).
-    if (_phone) _cursor.clear();
+    if (_phone) cursor.clear();
     unawaited(_landOn(key, under: under, lands: lands));
   }
 
@@ -3679,7 +3493,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// first of [sections] ([_stepsOf]); [marked], the changes reviewed.
   Widget _stepsIn(List<ReviewSection> sections, Set<String> marked) =>
       ValueListenableBuilder(
-        valueListenable: _cursor.where,
+        valueListenable: cursor.where,
         builder: (context, where, _) {
           final path = (where?.file ?? sections.firstOrNull?.file)?.path;
           final section = sections
@@ -3751,7 +3565,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .firstOrNull;
     if (line == null) return;
     _codeFocus.requestFocus();
-    _cursor.put((row: line.id, offset: 0));
+    cursor.put((row: line.id, offset: 0));
   }
 
   /// What scrolls the phone's code sideways while its lines don't wrap.
@@ -4421,7 +4235,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!_scroll.hasClients) return null;
     final pixels = _scroll.position.pixels;
     final index = _layout.rowInView(
-      _layout.metrics.top + _cursor.keptOver,
+      _layout.metrics.top + cursor.keptOver,
       pixels,
     );
     if (index == null) return null;
@@ -4454,7 +4268,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final position = _scroll.position;
     final rows = _layout.rows;
     final first = _layout.rowInView(
-      _layout.metrics.top + _cursor.keptOver,
+      _layout.metrics.top + cursor.keptOver,
       position.pixels,
     );
     for (var at = first ?? rows.length; at < rows.length; at++) {
@@ -5018,7 +4832,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.listen(reviewScopedProvider(widget.page), (_, now) {
       WidgetsBinding.instance
         ..addPostFrameCallback((_) {
-          if (mounted) _cursorMoved();
+          if (mounted) cursorMoved();
         })
         ..ensureVisualUpdate();
       _foldedMoved(now.value);
@@ -5159,7 +4973,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // the places at it are read again once the code is laid out, only
       // once what they're for changed.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cursorMoved();
+        if (mounted) cursorMoved();
       });
     }
     // The definition's peek, while it stands at its file's head over what
@@ -5469,7 +5283,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         path: review == null
             ? null
             : ValueListenableBuilder(
-                valueListenable: _cursor.where,
+                valueListenable: cursor.where,
                 builder: (context, where, _) =>
                     _pathBarOf(review, where, counted),
               ),
@@ -5484,7 +5298,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (!_codeFocus.hasPrimaryFocus) return KeyEventResult.ignored;
           // The arrows, Home, End and the page keys move the cursor, Shift
           // selecting, and Ctrl C copies (A152).
-          if (_cursor.keyed(event, layout, page: _pageLines)) {
+          if (cursor.keyed(event, layout, page: cursorPage)) {
             return KeyEventResult.handled;
           }
           if (event is KeyDownEvent &&
@@ -5517,7 +5331,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           }
           // F12 opens the definition of the name the pointer rests on, as
           // Ctrl+click on it does (A102).
-          if (peekKey(event, (row, name) => unawaited(_openPeek(row, name)))) {
+          if (peekKey(event, (row, name) => unawaited(openPeek(row, name)))) {
             return KeyEventResult.handled;
           }
           // Alt+Z wraps its long lines, or no longer does.
@@ -5560,10 +5374,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             takenKind: _kindOf(review),
             threadOf: (thread) => _inlineOf(thread, agent: agent),
             onPile: _togglePile,
-            cursor: _cursor,
-            cursorEndOf: _blameOf,
+            cursor: cursor,
+            cursorEndOf: cursorEndOf,
             focus: _codeFocus,
-            places: _places,
+            places: cursorPlaces,
             textOf: _textOf,
             symbolsOf: _symbolsOf,
             onScope: _goToWhere,
@@ -5587,34 +5401,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onOpen: (fold) => unawaited(_open(fold)),
             onName: (row, name) {
               _codeFocus.requestFocus();
-              unawaited(_openPeek(row, name));
+              unawaited(openPeek(row, name));
             },
-            onLink: _readPeekAhead,
-            hoverOf: _hoverOf,
+            onLink: linkPeek,
+            hoverOf: hoverOf,
             comingOf: (path) =>
                 (shown: _shownOf(path), failed: _comingFailedOf(review, path)),
             onFold: (fold, how) => unawaited(_openFold(fold, how)),
             riseOf: _riseOf,
-            peekOf: (peek) => ReviewPeek(
-              peek.read,
-              name: peek.name,
-              settle: peek.settle,
-              failed: peek.failed,
-              none: peek.none,
-              finding: peek.finding,
-              onClose: closePeek,
-              onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
-              onGoTo: peek.read?.inDiff ?? false ? _goToPeek : null,
-              onVsCode: _vsCodeOf(peek.read),
-              onImplementations: peekImplementations(peek.read),
-              onBack: peekBack,
-              onName: followPeekName,
-              onUse: goToPeekUse,
-              rows: layout.peekRowsOf(peek),
-              rowsOf: layout.peekLineRowsOf,
-              readLines: _peekLinesOf(peek.read),
-              wraps: layout.wrap.wraps,
-            ),
+            peekOf: (peek) => peekDrawn(peek, layout, onGoTo: _goToPeek),
             onRinged: (lines) {
               final note = lines == linesOf(rested)
                   ? rested
@@ -6335,7 +6130,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           riseOf: _riseOf,
                           textOf: _textOf,
                           layout: _layout,
-                          cursor: _cursor,
+                          cursor: cursor,
                           wraps: ref.watch(codeWrapsProvider),
                           across: _phoneAcross,
                           scroll: _scroll,
@@ -6412,8 +6207,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         key: ValueKey(outside.place),
         place: outside.place,
         name: outside.name,
-        read: () => _definitionRead(outside.place),
-        readLines: _peekLinesOf,
+        read: () => definitionRead(outside.place),
+        readLines: peekLinesOf,
         onClose: _putSheetAway,
       ),
       _ when _composing && newLines != null => _newNoteCard(
@@ -6595,15 +6390,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// How many lines the code's pane shows, less one: what the page keys
-  /// move the cursor by.
-  int get _pageLines => !_scroll.hasClients
-      ? 1
-      : math.max(
-          1,
-          (_scroll.position.viewportDimension / codeLineHeight).floor() - 1,
-        );
-
   /// The path bar over the code: the file [where] reads from, else the
   /// first [sections] shows, by its path at that end, and the symbols
   /// around [where]'s line there. Its folders and files list the review's,
@@ -6676,7 +6462,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Whole file for the file in view, where the cursor stands, else the
   /// first of [sections] ([_wholeOf]).
   Widget _wholeIn(List<ReviewSection> sections) => ValueListenableBuilder(
-    valueListenable: _cursor.where,
+    valueListenable: cursor.where,
     builder: (context, where, _) =>
         _wholeOf(where?.file ?? sections.firstOrNull?.file),
   );
@@ -6786,7 +6572,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return threadLandsAt(
             whole,
             tall: _scroll.position.viewportDimension,
-            under: _layout.metrics.top + _cursor.keptOver,
+            under: _layout.metrics.top + cursor.keptOver,
             metrics: _layout.metrics,
             over: over,
             head: card.headTall,
@@ -7004,7 +6790,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     _goToLines(lines, again: again);
     final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
-    if (row != null) _cursor.put((row: row.id, offset: offset));
+    if (row != null) cursor.put((row: row.id, offset: offset));
   }
 
   /// What the code's head says of the review's tests while [shows] is

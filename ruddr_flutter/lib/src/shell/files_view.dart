@@ -2,14 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/line_marks.dart' show LinesSince;
 
 import '../backend/backend.dart';
-import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
@@ -45,7 +43,6 @@ import '../widgets/width_builder.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_menu.dart' show chatActionsProvider;
-import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_left.dart';
@@ -67,12 +64,13 @@ import 'note_on.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
 import 'message_text.dart' show openPageLink;
-import 'on_show.dart' show OnShow;
+import 'on_show.dart' show OnShow, OnShowHeard;
 import 'vs_code.dart';
 import 'composer_text.dart' show ComposerMarks;
 import 'files_page.dart';
 import 'decision_view.dart' show trailBackOf;
 import 'page_edit.dart';
+import 'page_host.dart';
 import 'page_life.dart' show AgentPageLife;
 import 'page_pane.dart'
     show
@@ -82,14 +80,11 @@ import 'page_pane.dart'
         MarkdownEditor,
         MarkdownSend,
         PageEditsBar,
-        PageMarginScroll,
         PageModeTabs,
         PageOrMarkdown,
-        PageScroll,
         SavedToast,
         ThreadsToggle,
-        marginHead,
-        pageLayerColors;
+        marginHead;
 import 'page_web.dart'
     show
         BlockLines,
@@ -116,7 +111,6 @@ import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 import 'review_state.dart' show linesMoved;
-import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
 import 'trail.dart';
@@ -1399,23 +1393,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   final _codeFocus = FocusNode();
   final _noteFocus = FocusNode();
 
-  /// The cursor that reads the file (A152), the places of the symbol at it,
-  /// read as it comes onto a name, only the newest landing, and the file's
-  /// brackets, read from its grammar's tokens of it whole, which its kept
-  /// scopes read too.
-  final _cursor = CodeCursor();
-  CodePlaces? _places;
-  Object? _placesFor;
+  /// The file's brackets and kept scopes, read from its grammar's tokens of it
+  /// whole.
   final _texts = CodeTexts();
-
-  /// The places' read, landing only while the file's text is still the one
-  /// it was asked in (SPEC §12.5).
-  late final _placesRead = KeyedReads<Object>((_) => _readFor?.file.hash);
-
-  /// The file's blame (A153) as its text stood when read, by its hash, and
-  /// its read, landing only while the text is still the one it's for.
-  ({String hash, CodeBlame blame})? _blame;
-  late final _blameRead = KeyedReads<Object>((_) => _readFor?.file.hash);
 
   /// The lines a new note takes, and whether it's being written.
   NoteOn? _new;
@@ -1480,7 +1460,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       return (row: row, same: true);
     }
 
-    _cursor.textComes(rowNow);
+    cursor.textComes(rowNow);
     popups.textComes(rowNow);
   }
 
@@ -1505,7 +1485,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       // the cursor stands on: the places at the cursor are read again,
       // once its rows are laid out, and only once what they're for changed.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cursorMoved();
+        if (mounted) cursorMoved();
       });
       _head = read == null ? null : fileHeadOf(read.file);
       _language = filesLanguageOf(widget.path, read);
@@ -1587,7 +1567,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// What covers the code's top, its first line in view under it.
-  double get _under => _layout.metrics.top + _cursor.keptOver;
+  double get _under => _layout.metrics.top + cursor.keptOver;
 
   /// The line [read] of the file as its rows are, and how far down the view it
   /// stands.
@@ -1613,21 +1593,17 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// wait ([FilesPages]); none for code, which stays VS Code's to edit
   /// (BRIEF §3).
   FilesPage? _page;
-  StreamSubscription<PageEvent>? _heard;
+
+  /// Its page's life in this pane, as a page's own pane has its page's; null
+  /// for code.
+  PageHost? _host;
 
   /// Where its page comes from, kept or new, and goes.
   late final FilesPages _pages = ref.read(filesPagesProvider);
 
-  /// Where its page tells the block of each note on its lines stands, in
-  /// Read and Edit (A301), as it scrolls; and where the block a new note
-  /// is on last showed, first where you clicked it.
-  final _pagePlaces = ValueNotifier<PagePlaces?>(null);
+  /// Where the block a new note is on last showed on its page, first where
+  /// you clicked it (A301).
   Rect? _clickedAt;
-
-  /// How far down its page is, and how tall, as it last told, for the
-  /// page's one scrollbar at its margin's end (L95), as a page's pane has
-  /// it.
-  final _pageScroll = ValueNotifier<PageScroll>(const PageScroll());
 
   /// Whether its margin stood beside its page as it last built, its page's
   /// own scrollbar hidden while it does.
@@ -1647,13 +1623,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ..addListener(_colourInView)
       ..addListener(_moves.moved);
     _layout.addListener(_moves.moved);
-    _pageScroll.addListener(_moves.moved);
     // This one opened again; another's opening is that one's.
     ref.listenManual(filesOpensProvider(widget.files), (_, opens) {
       final open = ref.read(filesPlaceProvider(widget.files)).file;
       if (open == widget.path) _opens = opens;
     });
-    _cursor.addListener(_cursorMoved);
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told == 0) return;
       WidgetsBinding.instance
@@ -1674,7 +1648,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _comeBack(place);
       _modeWas = editing.mode;
       _rested.addListener(_putLayerSoon);
-      HardwareKeyboard.instance.addHandler(_key);
       editing
         ..actions = this
         ..addListener(_editingMoved);
@@ -1684,7 +1657,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         // A text that moved as its page drew it is Files' to read again,
         // its Markdown showing the text its page draws.
         ..onMoved = () => ref.invalidate(filesShownProvider(_at));
-      _heard = page.life.events.listen(_hearPage);
+      _host = PageHost(
+        page.life,
+        hears: _hearPage,
+        onPlaces: _pagePlaced,
+        here: () => mounted,
+        shows: () => !_inCode && _shows(),
+      )..scroll.addListener(_moves.moved);
       ref.listenManual(filesShownProvider(_at), (_, shown) {
         if (shown.value case final shown?) unawaited(page.read(shown.file));
       }, fireImmediately: true);
@@ -1697,7 +1676,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// pressed in it, which do what they do anywhere, as a page's pane has
   /// them (navigation.md, *Doors, menus and keys*, rule 5).
   void _hearPage(PageEvent event) {
-    if (!mounted) return;
     switch (event) {
       case PageBlockClick() ||
           PageBlockTyped() ||
@@ -1724,31 +1702,17 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           last: last,
           side: CodeSide.head,
         ), of: page.fileShown);
-      case PagePlaces(:final notes):
-        // A new note's card follows its block as the page scrolls, and stays
-        // where the block last showed as it scrolls out of sight, as a
-        // page's does.
-        if (notes[_newNoteKey] case final rect? when rect != _clickedAt) {
-          setState(() => _clickedAt = rect);
-        }
-        _pagePlaces.value = event;
-        _pageScroll.value = PageScroll(
-          y: event.y,
-          height: event.height,
-          viewport: event.viewport,
-        );
       default:
     }
   }
 
-  /// Tells its page Ctrl is held alone, or not, while it shows in Read or
-  /// Edit, as a page's pane tells its own ([AgentPageLife.heardKey]).
-  bool _key(KeyEvent event) {
-    final page = _page;
-    if (!mounted || page == null) return false;
-    final told = page.life.heardKey(event, shows: !_inCode && _shows());
-    if (told != null) unawaited(quietly(told, 'while telling the page Ctrl'));
-    return false;
+  /// Where the blocks of its notes stand on its page moved, to [places]: a new
+  /// note's card follows its block as the page scrolls, and stays where the
+  /// block last showed as it scrolls out of sight, as a page's does.
+  void _pagePlaced(PagePlaces places) {
+    if (places.notes[_newNoteKey] case final rect? when rect != _clickedAt) {
+      setState(() => _clickedAt = rect);
+    }
   }
 
   /// The file's threads on its lines, as Files reads them now.
@@ -1919,123 +1883,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   bool get _inCode =>
       _page == null || _page!.life.editing.mode == PageMode.markdown;
 
-  /// The cursor moved: the places of the name it's on are read, as its
-  /// language's server marks them, and those of a name it left go.
-  void _cursorMoved() {
-    final at = _cursor.at;
-    final index = at == null ? null : _layout.indexOf(at.row);
-    final row = index == null ? null : _layout.rows[index];
-    final number = row is CodeLine ? row.line.newLine : null;
-    if (number != null) _readBlame();
-    final name = at == null || row is! CodeLine
-        ? null
-        : _layout.lines
-              .tokensOf(_language, row)
-              .where(
-                (token) =>
-                    token.kind.isName &&
-                    token.start <= at.offset &&
-                    at.offset <= token.end,
-              )
-              .firstOrNull;
-    final lacks = _readFor?.lacks.contains(CodePart.places) ?? false;
-    if (number == null || name == null || lacks) {
-      _placesFor = null;
-      _placesRead.drop(#places);
-      if (_places != null && mounted) setState(() => _places = null);
-      return;
-    }
-    // In its text as it stands: another asks again.
-    final asked = (widget.path, number, name.start, _readFor?.file.hash);
-    if (asked == _placesFor) return;
-    _placesFor = asked;
-    if (_places != null) setState(() => _places = null);
-    final read = _placesRead.begin(#places);
-    unawaited(
-      ref
-          .read(backendProvider)
-          .filesPlaces(
-            widget.project,
-            widget.worktree.path,
-            widget.path,
-            number,
-            name.start,
-          )
-          .then((places) {
-            if (!mounted || !read.lands) return;
-            read.end();
-            setState(
-              () => _places = (
-                path: widget.path,
-                side: CodeSide.head,
-                places: places,
-              ),
-            );
-          }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// The file's blame as its text stands (S199), read once for each text as
-  /// the cursor comes into it; none for a text no longer its own.
-  void _readBlame() {
-    final hash = _readFor?.file.hash;
-    if (hash == null || _blame?.hash == hash || _blameRead.reading(#blame)) {
-      return;
-    }
-    final read = _blameRead.begin(#blame);
-    unawaited(
-      ref
-          .read(backendProvider)
-          .filesBlame(widget.project, widget.worktree.path, widget.path, hash)
-          .then((blame) {
-            if (!mounted || !read.lands) return;
-            read.end();
-            if (blame == null) return;
-            setState(() => _blame = (hash: hash, blame: blame));
-          }, onError: (Object _) => read.end()),
-    );
-  }
-
-  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
-  /// cursor's line*), its card's button opening its commit in History in
-  /// the review of the team that landed it, where that review holds it
-  /// (L364): Files has no History of its own. None before the blame of its
-  /// text is read. Its room is its words' at [scaler].
-  CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
-    final number = row.line.newLine;
-    final blame = _blame;
-    if (number == null || blame == null || blame.hash != _readFor?.file.hash) {
-      return null;
-    }
-    final commit = blame.blame.on(number);
-    if (commit == null) return null;
-    final (:room, :lead) = CodeBlameEnd.roomOf(
-      commit,
-      ref.read(clockProvider).now(),
-      scaler,
-    );
-    final team = commit.landed.firstOrNull?.coordinator;
-    return (
-      end: CodeBlameEnd(
-        commit: commit,
-        onHistory: switch (team) {
-          final team? when commit.held =>
-            () => ref
-                .read(chatActionsProvider)
-                .reviewWork(
-                  team,
-                  expand: widget.files.chat == null,
-                  commit: commit.sha,
-                  from: PlaceHere.of(context, ref),
-                ),
-          _ => null,
-        },
-      ),
-      room: room,
-      lead: lead,
-    );
-  }
-
   /// The file's whole text, its brackets read from its grammar's tokens
   /// once that has read it whole, as it colours it (A134); a file of no
   /// grammar's at once, plain, its kept scopes standing as its language's
@@ -2066,29 +1913,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         .openFile(widget.path, line: where.line, offset: where.offset ?? 0);
   }
 
-  /// How many lines the code's pane shows, less one: what the page keys
-  /// move the cursor by.
-  int get _pageLines => !_scroll.hasClients
-      ? 1
-      : math.max(
-          1,
-          (_scroll.position.viewportDimension / codeLineHeight).floor() - 1,
-        );
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     pacePeek();
     _marginIn.duration = Motion.of(context).medium;
     // A Markdown file's page takes the app's colours, as they change.
-    if (_page case final page?) {
-      unawaited(
-        quietly(
-          page.life.theme(pageLayerColors(Palette.of(context))),
-          "while giving a page the app's colours",
-        ),
-      );
-    }
+    _host?.colour(Palette.of(context));
   }
 
   /// While a long file's colours are on their way (A134), those of the
@@ -2108,8 +1939,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void dispose() {
     _stands.dispose();
     if (_page case final page?) {
-      HardwareKeyboard.instance.removeHandler(_key);
-      unawaited(_heard?.cancel());
+      _host?.dispose();
       page.life.removeListener(_lifeMoved);
       page
         ..removeListener(_editingMoved)
@@ -2126,15 +1956,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     _rested
       ..removeListener(_putLayerSoon)
       ..dispose();
-    _pagePlaces.dispose();
-    _pageScroll.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
     disposePeek();
     _codeFocus.dispose();
     _noteFocus.dispose();
-    _cursor.removeListener(_cursorMoved);
-    _cursor.dispose();
     _texts.dispose();
     super.dispose();
   }
@@ -2217,42 +2043,83 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final files => ref.read(sidePanelProvider).showsFiles(files),
   };
 
-  /// Opens the definition of [name], on [row]'s line, in a peek under it
-  /// (A102): at once when Ctrl+hover read it ahead (A129).
-  Future<void> _openPeek(CodeLine row, CodeToken name) => askPeek(
-    row,
-    spelledIn(row, name),
-    widget.path,
-    (ask) => _peekOf(row, name, ask),
-    key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll),
+  // How the file is read (A672): in the worktree, at its head, as its text
+  // stood when read.
+
+  @override
+  Object? codeStandsAt(String path) => switch (_readFor) {
+    final read? => (hash: read.file.hash),
+    null => null,
+  };
+
+  @override
+  CodeLanguage get codeLanguage => _language;
+
+  @override
+  bool placesReadOn(CodeLine row) =>
+      !(_readFor?.lacks.contains(CodePart.places) ?? false);
+
+  @override
+  Future<List<CodePlace>> codePlacesAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .filesPlaces(widget.project, widget.worktree.path, path, line, start);
+
+  @override
+  Future<CodeBlame?> codeBlameOf(String path) => switch (_readFor?.file.hash) {
+    final hash? =>
+      ref
+          .read(backendProvider)
+          .filesBlame(widget.project, widget.worktree.path, path, hash),
+    null => Future.value(),
+  };
+
+  /// In the review of the team that landed it, where that review holds it
+  /// (L364): Files has no History of its own.
+  @override
+  VoidCallback? codeHistoryOf(CodeLine row, CodeBlameCommit commit) =>
+      switch (commit.landed.firstOrNull?.coordinator) {
+        final team? when commit.held =>
+          () => ref
+              .read(chatActionsProvider)
+              .reviewWork(
+                team,
+                expand: widget.files.chat == null,
+                commit: commit.sha,
+                from: PlaceHere.of(context, ref),
+              ),
+        _ => null,
+      };
+
+  @override
+  Future<String?> codeHoverAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => ref
+      .read(backendProvider)
+      .filesHover(widget.project, widget.worktree.path, path, line, start);
+
+  /// Any file of the worktree opens in Files, which shows no changes.
+  @override
+  ({bool inReview, bool inDiff}) codeHolds(ReviewDefinition place) =>
+      (inReview: placeInRepository(place), inDiff: false);
+
+  /// In the worktree, or one of the SDK's at its full path (A136).
+  @override
+  Uri? codeLinkOf(ReviewDefinition place) => vsCodeLink(
+    fullPathOf(widget.worktree.path, place.path),
+    place.line,
+    distro: _readFor?.file.wslDistro,
   );
 
-  /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
-  /// its definition, and the file it's in, which Files keeps.
-  void _readPeekAhead(CodeLine row, CodeToken name) =>
-      readPeekAhead(_peekKeyOf(row, name), (ask) => _peekOf(row, name, ask));
-
-  /// What [name]'s peek on [row]'s line is read for: where the name stands
-  /// on its line, whatever kind it reads as, in the file's text as it
-  /// shows, so that one read ahead before the file changed is read again.
-  Object _peekKeyOf(CodeLine row, CodeToken name) =>
-      (row.id, name.start, name.length, _readFor?.file.hash);
-
-  /// What the peek shows of [name], on [row]'s line, at the worktree's
-  /// head ([peekReadAt]).
-  Future<CodePeekRead?> _peekOf(CodeLine row, CodeToken name, PeekAsk ask) {
-    final number = row.line.newLine;
-    if (number == null) return Future.value();
-    return peekReadAt(
-      widget.path,
-      CodeSide.head,
-      number,
-      name.start,
-      spelledIn(row, name),
-      ask,
-    );
-  }
+  @override
+  String peekAskedOn(CodeLine row) => widget.path;
 
   @override
   CodeLayout get peekLayout => _layout;
@@ -2284,10 +2151,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         at.start,
       );
 
-  /// Lines [from] to [to] of the file of [place], a definition in the
-  /// worktree, coloured, none past its end: from its file read as Files
-  /// keeps it, as its peek opens and as its lines scroll (L382).
-  Future<CodePeekLines> _peekLinesAt(
+  /// From its file read as Files keeps it, as its peek opens and as its lines
+  /// scroll (L382).
+  @override
+  Future<CodePeekLines> codeLinesAt(
     ReviewDefinition place,
     int from,
     int to,
@@ -2322,50 +2189,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
   }
 
-  /// What reads the lines of [read]'s file as its peek scrolls (L382): a
-  /// definition's in the worktree; none for a list's, or one with no file
-  /// behind it, as the SDK's.
-  Future<CodePeekLines> Function(int from, int to)? _peekLinesOf(
-    CodePeekRead? read,
-  ) {
-    if (read == null || read.uses != null) return null;
-    final place = read.place;
-    if (!placeInRepository(place)) return null;
-    return (from, to) => _peekLinesAt(place, from, to);
-  }
-
-  /// The definition at [place] as its peek shows it: its lines around it,
-  /// coloured, when it's in the worktree, its file read as Files keeps it;
-  /// one of the SDK's its one line.
-  @override
-  Future<CodePeekRead?> peekDefinitionOf(
-    ReviewDefinition place,
-    PeekAsk ask,
-  ) async {
-    if (!ask.still) return null;
-    final inWorktree = placeInRepository(place);
-    final CodePeekLines shown = inWorktree
-        ? await _peekLinesAt(
-            place,
-            place.line - peekAbove,
-            place.line + peekBelow,
-          )
-        : (
-            first: place.line,
-            lines: [place.text],
-            tokens: await linesRead(place.path, place.line, [place.text]),
-          );
-    return (
-      place: place,
-      first: shown.first,
-      lines: shown.lines,
-      tokens: shown.tokens,
-      inReview: inWorktree,
-      inDiff: false,
-      uses: null,
-    );
-  }
-
   /// A place in the worktree opens its file in Files, at its line, as Open
   /// file does; one outside it opens in the peek.
   @override
@@ -2375,21 +2198,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return true;
   }
 
-  /// Open in VS Code, for the definition the peek shows: in the worktree,
-  /// or one of the SDK's at its full path (A136).
-  VoidCallback? _vsCodeOf(CodePeekRead? read) {
-    if (read == null || read.uses != null) return null;
-    final place = read.place;
-    final link = vsCodeLink(
-      fullPathOf(widget.worktree.path, place.path),
-      place.line,
-      distro: _readFor?.file.wslDistro,
-    );
-    return () => openInVsCode(ref, link);
-  }
-
   /// Opens the peek's file in Files, at its definition, closing the peek.
-  void _openPeekFile() {
+  @override
+  void openPeekFile() {
     if (peekHeld?.read?.place case final place?) _openFileAt(place);
   }
 
@@ -2400,21 +2211,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     ref
         .read(filesPlaceProvider(widget.files).notifier)
         .openFile(place.path, line: place.line, offset: place.start);
-  }
-
-  /// What the language's server says of [name], on [row]'s line.
-  Future<String?> _hoverOf(CodeLine row, CodeToken name) {
-    final number = row.line.newLine;
-    if (number == null) return Future.value();
-    return ref
-        .read(backendProvider)
-        .filesHover(
-          widget.project,
-          widget.worktree.path,
-          widget.path,
-          number,
-          name.start,
-        );
   }
 
   /// Starts a note on [lines] of the file as it shows, its card opening level
@@ -2483,19 +2279,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// as the page tells it in its own; a new note's where it last showed,
   /// first where you clicked it.
   Rect? _pagePlaceOf(String key, {required double width}) {
-    final placed = _pagePlaces.value;
-    final rect = key == _newNoteKey ? _clickedAt : placed?.notes[key];
+    final host = _host!;
+    final rect = key == _newNoteKey
+        ? _clickedAt
+        : host.places.value?.notes[key];
     if (rect == null) return null;
-    final scale = _pageScale(width);
+    final scale = host.scaleAt(width);
     return Rect.fromLTWH(0, rect.top * scale, 0, rect.height * scale);
-  }
-
-  /// How many of the app's points a pixel of a Markdown file's page takes,
-  /// the page [width] wide in them: the page draws at 100%, outside the
-  /// app's zoom (pages.md, *A page at 100%*), as its viewport tells it.
-  double _pageScale(double width) {
-    final viewport = _pagePlaces.value?.viewport.width ?? 0;
-    return viewport > 0 ? width / viewport : 1.0;
   }
 
   /// Takes the code to [line], one of the text it shows, else of the one that
@@ -2515,7 +2305,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         if (known && mounted) sayNoLine(ref, widget.path, line);
       },
       there: (row) {
-        if (stands && mounted) _cursor.put((row: row, offset: place.offset));
+        if (stands && mounted) cursor.put((row: row, offset: place.offset));
       },
     );
   }
@@ -2705,7 +2495,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             .value ??
         FilesTree.ofPaths([widget.path]);
     final pathBar = ValueListenableBuilder(
-      valueListenable: _cursor.where,
+      valueListenable: cursor.where,
       builder: (context, where, _) => CodePathBar(
         path: widget.path,
         tree: tree,
@@ -2880,10 +2670,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         // no longer does.
         onKeyEvent: (_, event) =>
             _codeFocus.hasPrimaryFocus &&
-                (_cursor.keyed(event, _layout, page: _pageLines) ||
+                (cursor.keyed(event, _layout, page: cursorPage) ||
                     peekKey(
                       event,
-                      (row, name) => unawaited(_openPeek(row, name)),
+                      (row, name) => unawaited(openPeek(row, name)),
                     ) ||
                     codeWrapKey(ref, event))
             ? KeyEventResult.handled
@@ -2906,10 +2696,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             ],
             taken: _composing ? _newLines : null,
             composing: _composing,
-            cursor: _cursor,
-            cursorEndOf: _blameOf,
+            cursor: cursor,
+            cursorEndOf: cursorEndOf,
             focus: _codeFocus,
-            places: _places,
+            places: cursorPlaces,
             textOf: (_, _) => _textOf(),
             symbolsOf: (_, _) => read.symbols,
             onScope: _goToWhere,
@@ -2927,29 +2717,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             },
             onName: (row, name) {
               _codeFocus.requestFocus();
-              unawaited(_openPeek(row, name));
+              unawaited(openPeek(row, name));
             },
-            onLink: _readPeekAhead,
-            hoverOf: _hoverOf,
-            peekOf: (peek) => ReviewPeek(
-              peek.read,
-              name: peek.name,
-              settle: peek.settle,
-              failed: peek.failed,
-              none: peek.none,
-              finding: peek.finding,
-              onClose: closePeek,
-              onOpenFile: peek.read?.inReview ?? false ? _openPeekFile : null,
-              onVsCode: _vsCodeOf(peek.read),
-              onImplementations: peekImplementations(peek.read),
-              onBack: peekBack,
-              onName: followPeekName,
-              onUse: goToPeekUse,
-              rows: _layout.peekRowsOf(peek),
-              rowsOf: _layout.peekLineRowsOf,
-              readLines: _peekLinesOf(peek.read),
-              wraps: _layout.wrap.wraps,
-            ),
+            onLink: linkPeek,
+            hoverOf: hoverOf,
+            peekOf: (peek) => peekDrawn(peek, _layout),
             onRinged: (_) {
               final key = linesOf(rested) != null ? rested : focusedKey;
               if (key == null) return;
@@ -2988,58 +2760,22 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // gone; a code file's over its code alone, the margin beside it with
     // its own.
     final spans = _page != null;
-    // Beside a Markdown file's page, the page's one scrollbar at the
-    // margin's end, and the wheel and a touchpad over the margin scroll the
-    // page, as beside a page (threads.md, *The margin has no scroll of its
-    // own*; L95, L371).
+    // Beside a Markdown file's page, the margin scrolls the page, as beside a
+    // page (threads.md, *The margin has no scroll of its own*).
     Widget margin(
       Widget margin, {
       required double pageWidth,
       required double marginLeft,
-    }) => switch (_page) {
-      final page? when !_inCode => PageMarginScroll(
-        scroll: _pageScroll,
+    }) => switch (_host) {
+      final host? when !_inCode => PageBeside(
+        host: host,
         pageWidth: pageWidth,
-        atPage: false,
-        onScrollTo: (y) => unawaited(
-          quietly(
-            page.life.surface.scrollTo(y),
-            'while scrolling a page from its scrollbar',
-          ),
-        ),
-        onScrollDown: (by, {required glides}) => unawaited(
-          quietly(
-            page.life.surface.scrollDown(by, glides: glides),
-            'while scrolling a page from its margin',
-          ),
-        ),
-        onFlick: (by, {required speed}) => unawaited(
-          quietly(
-            page.life.surface.flyOn(by, speed: speed),
-            'while flying a page on from its margin',
-          ),
-        ),
-        onTouch: () => unawaited(
-          quietly(
-            page.life.surface.land(),
-            'while standing a page from its margin',
-          ),
-        ),
-        onWheel: (by, {required y}) => unawaited(
-          quietly(
-            page.life.surface.wheel(
-              Offset(0, by),
-              at: Offset(math.max(0, math.min(marginLeft, pageWidth) - 1), y),
-              ratio: View.of(context).devicePixelRatio,
-            ),
-            "while turning a page's wheel from its margin",
-          ),
-        ),
+        marginLeft: marginLeft,
         child: margin,
       ),
       _ => margin,
     };
-    return LayoutBuilder(
+    final pane = LayoutBuilder(
       builder: (context, room) => ListenableBuilder(
         listenable: Listenable.merge([_marginIn, ?under]),
         builder: (context, _) {
@@ -3101,7 +2837,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       inCode: _inCode,
                       relayout: _inCode
                           ? Listenable.merge([_scroll, _layout.moved])
-                          : _pagePlaces,
+                          : _host!.places,
                       placeOf: _inCode
                           ? _codePlaceOf
                           : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
@@ -3117,19 +2853,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                         null => null,
                       },
                       onClose: () => _toggleThreads(shows: true),
-                      // In the page's pixels, as a page's pane levels its page
-                      // (page_margin.dart), gliding as the card does, at once
-                      // under reduced motion (motion.md).
-                      onLevel: switch (_page) {
-                        final page? when !_inCode => (by) => unawaited(
-                          quietly(
-                            page.life.surface.scrollDown(
-                              by / _pageScale(codeWidth),
-                              glides:
-                                  Motion.of(context).medium != Duration.zero,
-                            ),
-                            'while levelling a page with its thread',
-                          ),
+                      // In the page's pixels, as a page's margin levels its page
+                      // (page_margin.dart).
+                      onLevel: switch (_host) {
+                        final host? when !_inCode => (by) => host.level(
+                          by / host.scaleAt(codeWidth),
+                          Motion.of(context),
                         ),
                         _ => null,
                       },
@@ -3155,6 +2884,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         },
       ),
     );
+    // Its page hears Ctrl while Files is on show alone, as a page's does.
+    return switch (_host) {
+      final host? => OnShowHeard(
+        onChanged: (active) {
+          if (!active) host.hides();
+        },
+        child: pane,
+      ),
+      null => pane,
+    };
   }
 }
 

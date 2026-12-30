@@ -1,6 +1,7 @@
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
@@ -9,7 +10,8 @@ import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
-import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show PanelKind, sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show FilesOf, FilesPlaces, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/page_edit.dart';
@@ -1105,6 +1107,59 @@ void main() {
       );
     },
   );
+
+  group("Given threads.md in Brief's Code door's Files, as it reads,", () {
+    late FakeBackend backend;
+    late FakePageWeb web;
+
+    setUp(() {
+      // kestrel's work, Brief's among it, for its Code door.
+      backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: [...CodeFiles.files, threadsDoc],
+        work: CodeWork.rows,
+      );
+      web = FakePageWeb();
+    });
+
+    Future<void> openThreadsDoc(WidgetTester tester) async {
+      await startOnKestrel(tester, backend, web: web);
+      await openCodeDoor(tester, CodeWork.brief.id);
+      await showDoorsFiles(tester);
+      containerOf(
+        tester,
+      ).read(doorsFilesPlace.notifier).openFile(CodeFiles.threadsDoc);
+      await letPageSettle(tester);
+    }
+
+    testWidgets('when Ctrl is held and let go, '
+        'then its page is told both, as a page is.', (tester) async {
+      await openThreadsDoc(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      expect(web.shown.ctrls, [true, false]);
+    });
+
+    testWidgets(
+      "when Ctrl is held and the panel goes to Brief's Find, "
+      'then its page is told that Ctrl was let go as it hides, as a page is (A672).',
+      (tester) async {
+        await openThreadsDoc(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        containerOf(
+          tester,
+        ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
+        await letPageSettle(tester);
+
+        expect(web.shown.ctrls, [true, false]);
+      },
+    );
+  });
 
   group(
     "Given threads.md in Brief's Code door's Files, as it reads, your note on its line 3 focused in its margin,",

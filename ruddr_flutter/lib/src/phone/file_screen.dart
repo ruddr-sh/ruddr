@@ -29,14 +29,9 @@ import '../shell/kept_boxes.dart';
 import '../shell/keys_place.dart' show keysPlaceProvider;
 import '../shell/note_on.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
+import '../shell/page_host.dart';
 import '../shell/page_pane.dart'
-    show
-        PagePhoneBar,
-        PageSheet,
-        SheetTop,
-        heldInSheet,
-        pageLayerColors,
-        sheetShareIn;
+    show PagePhoneBar, PageSheet, SheetTop, heldInSheet, sheetShareIn;
 import '../shell/message_text.dart' show openPageLink;
 import '../shell/page_web.dart'
     show BlockLines, PageLayer, PageLink, PageNoteClick;
@@ -649,30 +644,33 @@ class _FileAsPage extends HookConsumerWidget {
       return null;
     }, [page, file]);
     final noting = useRef(onNote)..value = onNote;
-    useEffect(() {
-      final heard = page.life.events.listen((event) {
-        if (event case PageNoteClick(:final lines?)) {
-          final (:first, :last) = page.linesInFile(lines);
-          noting.value((
-            file: at.path,
-            first: first,
-            last: last,
-            side: CodeSide.head,
-          ), of: page.fileShown);
-        } else if (event case PageLink(:final link) when context.mounted) {
-          openPageLink(context, ref, link, glances: false);
-        }
-      });
-      return () => unawaited(heard.cancel());
-    }, [page]);
+    // Its page's life, as the desktop's panes hold theirs, but for the margin
+    // and Ctrl: the phone has a sheet, and a long press.
+    final host = useMemoized(
+      () => PageHost(
+        page.life,
+        hears: (event) {
+          if (event case PageNoteClick(:final lines?)) {
+            final (:first, :last) = page.linesInFile(lines);
+            noting.value((
+              file: at.path,
+              first: first,
+              last: last,
+              side: CodeSide.head,
+            ), of: page.fileShown);
+          } else if (event case PageLink(:final link) when context.mounted) {
+            openPageLink(context, ref, link, glances: false);
+          }
+        },
+      ),
+      [page],
+    );
+    useEffect(() => host.dispose, [host]);
     final palette = Palette.of(context);
     useEffect(() {
-      quietly(
-        page.life.theme(pageLayerColors(palette)),
-        "while giving a page the app's colours",
-      );
+      host.colour(palette);
       return null;
-    }, [page, palette]);
+    }, [host, palette]);
     // The ring on the block of the thread focused, as the desktop's Files
     // puts it (A301), put once its page shows and as it moves, on the text
     // the page shows (A617).
