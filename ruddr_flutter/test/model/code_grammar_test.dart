@@ -449,4 +449,129 @@ void main() {
       ]);
     },
   );
+
+  group('Given the app, which reads code on other threads,', () {
+    setUp(() => CodeGrammar.shared.readsHere = false);
+
+    tearDown(() => CodeGrammar.shared.readsHere = true);
+
+    test('when a Dart text of 10 KB is read soon, '
+        'then each of its lines reads as it does alone, now.', () async {
+      final text = [
+        for (var line = 1; line <= 240; line++)
+          "  final short$line = 'line $line'; // Its line.",
+      ].join('\n');
+
+      final soon = await CodeGrammar.shared.readSoon(text, 'dart');
+
+      expect(soon, {
+        for (var line = 1; line <= 240; line++)
+          line: CodeGrammar.shared.read(
+            "  final short$line = 'line $line'; // Its line.",
+            'dart',
+          )[1],
+      });
+    });
+
+    test(
+      'when the last of five long Dart texts asked for in turn is waited for, '
+      'then it comes before the second (A691).',
+      () async {
+        final texts = [for (var text = 1; text <= 5; text++) _longDart()];
+        final came = <int>[];
+
+        await Future.wait([
+          for (final (at, text) in texts.indexed)
+            CodeGrammar.shared
+                .readAllSoon([(text, 'dart')])
+                .then((_) => came.add(at + 1)),
+          CodeGrammar.shared.readSoon(texts.last, 'dart'),
+        ]);
+
+        expect(came.indexOf(5), lessThan(came.indexOf(2)));
+      },
+    );
+
+    test('when the system ends the thread that reads a short Dart text, '
+        'then its colours still come (A691).', () async {
+      // Its thread stands before the text is asked for.
+      await CodeGrammar.shared.readSoon("final before = 'it';", 'dart');
+      final reading = CodeGrammar.shared.readSoon(
+        [
+          for (var line = 1; line <= 240; line++) 'final ended$line = 1;',
+        ].join('\n'),
+        'dart',
+      );
+      CodeGrammar.shared.endReading();
+
+      expect(await reading, hasLength(240));
+    });
+  });
+
+  group(
+    'Given the thread of the long Dart texts held at one, and a short text among those that wait their turn there,',
+    () {
+      late String short;
+      late void Function() goesOn;
+      late Future<List<CodeTokens>> among;
+
+      setUp(() async {
+        CodeGrammar.shared.readsHere = false;
+        await CodeGrammar.shared.readSoon(_longDart(), 'dart');
+        goesOn = CodeGrammar.shared.holdReading();
+        short = "final waits${_files++} = 'its turn';";
+        among = CodeGrammar.shared.readAllSoon([
+          (_longDart(), 'dart'),
+          (short, 'dart'),
+        ]);
+        await pumpEventQueue();
+      });
+
+      tearDown(() async {
+        goesOn();
+        await among;
+        CodeGrammar.shared.readsHere = true;
+      });
+
+      test('when the short one is waited for, '
+          'then it comes while the long one is still read (A691).', () async {
+        final soon = await CodeGrammar.shared.readSoon(short, 'dart');
+
+        expect(soon, hasLength(1));
+      });
+
+      test('when the short one is waited for, and the others come, '
+          'then it was read once, for both (A691).', () async {
+        final soon = await CodeGrammar.shared.readSoon(short, 'dart');
+        goesOn();
+
+        expect(identical((await among).last, soon), isTrue);
+      });
+    },
+  );
+
+  test(
+    'Given a short Dart text that the thread of the long ones was sent among others, '
+    'when it is waited for, and the system ends that thread, '
+    'then its colours still come (A691).',
+    () async {
+      CodeGrammar.shared.readsHere = false;
+      addTearDown(() => CodeGrammar.shared.readsHere = true);
+      await CodeGrammar.shared.readSoon(_longDart(), 'dart');
+      CodeGrammar.shared.holdReading();
+      final text = "final sent = 'among others';";
+      final among = CodeGrammar.shared
+          .readAllSoon([(text, 'dart'), (_longDart(), 'dart')])
+          .then<Object?>((_) => null, onError: (Object error) => error);
+      await pumpEventQueue();
+
+      final soon = CodeGrammar.shared.readSoon(text, 'dart');
+      CodeGrammar.shared.endReading();
+
+      expect(
+        (lines: (await soon).length, amongFailed: await among is StateError),
+        (lines: 1, amongFailed: true),
+      );
+    },
+  );
 }

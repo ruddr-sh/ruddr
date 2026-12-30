@@ -799,9 +799,8 @@ class FilesKept {
 
   /// Reads [at] from [backend], coloured by its grammar, and keeps it: the
   /// one kept, with its tokens, while its text is the same, its threads where
-  /// this read has them; one being read is read once. A text longer than the
-  /// window's thread reads at once
-  /// ([CodeGrammar.readsNow]) comes before its colours ([coloured]).
+  /// this read has them; one being read is read once. A text comes with its
+  /// colours, a long one ([CodeGrammar.readsNow]) before them ([coloured]).
   Future<FilesShown> read(Backend backend, FilesAt at) {
     if (_reading[at] case final under?) return under;
     _lastBegan[at] = ++_began;
@@ -832,7 +831,10 @@ class FilesKept {
         ? FilesShown(file, coloured: false)
         : FilesShown(
             file,
-            colours: CodeGrammar.shared.read(text, grammarOf(at.path)),
+            colours: await CodeGrammar.shared.readSoon(
+              text,
+              grammarOf(at.path),
+            ),
           );
     keep(at, shown);
     return shown;

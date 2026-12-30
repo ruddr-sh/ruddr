@@ -150,10 +150,12 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
 
   Future<void> _colour(String text) async {
     if (text == _colouredFrom) return;
-    final tokens = await CodeGrammar.shared.readSoon(
-      text,
-      grammarOf(widget.path),
-    );
+    final grammar = grammarOf(widget.path);
+    // What you type takes its colours in the next frame.
+    final FutureOr<CodeTokens> read =
+        CodeGrammar.shared.readNow(text, grammar) ??
+        CodeGrammar.shared.readSoon(text, grammar);
+    final tokens = await read;
     if (!mounted || _field.text != text) return;
     setState(() {
       _colouredFrom = text;

@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/routine.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
@@ -14,10 +15,13 @@ import 'package:ruddr_flutter/src/theme/form_factor.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/chat_menu.dart' show overviewArchivedFoot, overviewRowOf;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/overview.dart';
 import '../support/phone.dart' show setWindowSize;
+import '../support/routines.dart' show letRoutines, overviewRoutine;
+import '../support/thread_news.dart' show workAtLine;
 import '../support/wire_fixtures.dart';
 
 /// The names in the Overview's tree, top to bottom: each chat's, and each
@@ -713,6 +717,132 @@ void main() {
           ),
           findsOneWidget,
         );
+      });
+
+      testWidgets("when a line of Cadernos's agent comes, "
+          "then Contagens's row builds nothing (A691).", (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = FakeBackend(chats: ProjectState.chats);
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: FakeFrame(),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        final work = await workAtLine(
+          tester,
+          treeRow('Contagens'),
+          backend,
+          ProjectState.cadernos.id,
+          'Runs the tests',
+        );
+
+        expect(
+          (
+            built: work.built,
+            told: rowTexts(tester, 'Cadernos').contains('Runs the tests'),
+          ),
+          (built: 0, told: true),
+        );
+      });
+
+      testWidgets("when a line of Contagens's agent comes, "
+          "then its implementer's row builds nothing (A691).", (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = FakeBackend(chats: ProjectState.chats);
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: FakeFrame(),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        final work = await workAtLine(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is TreeRow &&
+                widget.chat.id == ProjectState.implementer.id,
+          ),
+          backend,
+          ProjectState.contagens.id,
+          'Runs the tests',
+        );
+
+        expect(work.built, 0);
+      });
+
+      testWidgets("and a routine of Contagens's, "
+          "when a line of Cadernos's agent comes, "
+          "then the routine's row builds nothing (A691).", (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = FakeBackend(
+          chats: ProjectState.chats,
+          routines: [
+            Routine(
+              id: const RoutineId(1),
+              chat: ProjectState.contagens.id,
+              name: 'The slow tests',
+              instructions: 'Runs the slow tests.',
+              runs: 'Every day at 02:00',
+              nextAt: DateTime(2026, 11, 7, 2),
+            ),
+          ],
+        );
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: FakeFrame(),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+        await letRoutines(tester);
+
+        final work = await workAtLine(
+          tester,
+          overviewRoutine('The slow tests'),
+          backend,
+          ProjectState.cadernos.id,
+          'Runs the tests',
+        );
+
+        expect(work.built, 0);
+      });
+
+      testWidgets('and Contagens archived, its Archived opened, '
+          "when a line of Cadernos's agent comes, "
+          "then Contagens's row there builds nothing (A691).", (tester) async {
+        setDesktopDrawingSize(tester);
+        final backend = FakeBackend(
+          chats: [
+            for (final chat in ProjectState.chats)
+              chat.id == ProjectState.contagens.id
+                  ? chat.copyWith(archivedAt: ProjectState.drawnAt)
+                  : chat,
+          ],
+        );
+        await pumpApp(
+          tester,
+          backend: backend,
+          frame: FakeFrame(),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
+
+        final work = await workAtLine(
+          tester,
+          overviewRowOf('Contagens'),
+          backend,
+          ProjectState.cadernos.id,
+          'Runs the tests',
+        );
+
+        expect(work.built, 0);
       });
 
       testWidgets('when a new chat of field_notebook comes, '
