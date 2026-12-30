@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show MessageWords;
@@ -7,6 +8,7 @@ import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stack_trace/stack_trace.dart' show Chain;
 
 import 'captures.dart' show PaintedWindow;
 import 'drawn_type.dart';
@@ -32,10 +34,23 @@ const motionLimit = Duration(milliseconds: 300);
 ///
 /// It reads the type of every word of the app a test draws, and fails the
 /// test on one the app gave no style ([DrawnType]).
+///
+/// It keeps no chain of stacks while a test runs, but where [chainsAsked]:
+/// `flutter test` asks for one always, which reads a whole stack for every
+/// callback a future or a stream takes, 5 to 10% of a test's CPU (A581,
+/// L695). A failure's stack then stops at the first await it crosses. To
+/// read its whole way, run its file again so:
+///
+///     RUDDR_TEST_CHAINS=1 flutter test test/shell/chat_list_test.dart
+///
+/// tool/ci/app.sh asks for it itself where it runs again what failed.
 class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
   MotionBinding._();
 
   static MotionBinding? _instance;
+
+  /// Whether a failure's stack goes on through each await to what started it.
+  static final chainsAsked = Platform.environment['RUDDR_TEST_CHAINS'] == '1';
 
   /// The binding, made once.
   static MotionBinding ensureInitialized() => _instance ??= MotionBinding._();
@@ -65,17 +80,20 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
     Future<void> Function() testBody,
     VoidCallback invariantTester, {
     String description = '',
-  }) => super.runTest(
-    () async {
-      _type = DrawnType();
-      try {
-        await testBody();
-      } finally {
-        _type = null;
-      }
-    },
-    invariantTester,
-    description: description,
+  }) => Chain.disable(
+    when: !chainsAsked,
+    () => super.runTest(
+      () async {
+        _type = DrawnType();
+        try {
+          await testBody();
+        } finally {
+          _type = null;
+        }
+      },
+      invariantTester,
+      description: description,
+    ),
   );
 
   @override

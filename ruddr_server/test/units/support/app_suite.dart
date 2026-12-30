@@ -262,7 +262,8 @@ print("\n".join(json.loads(os.environ["APP_PROGRAM_RUN"])))')
 for each in "${given[@]}"; do
   case $each in
     --file-reporter=json:*) report=${each#--file-reporter=json:} ;;
-    --chain-stack-traces) chains=kept ;;
+    # The app's tests keep them only where they're told to as well (L695).
+    --chain-stack-traces) if [ "${RUDDR_TEST_CHAINS-}" = 1 ]; then chains=kept; fi ;;
     -*) ;;
     *) files+=("${each#"$PWD/"}") ;;
   esac
