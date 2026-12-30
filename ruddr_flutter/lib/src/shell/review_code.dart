@@ -4697,8 +4697,9 @@ class _ReviewCodeState extends State<ReviewCode>
                   ]),
                   builder: (context, _) => _kept(palette),
                 ),
-                // The name the tip is on, which it floats under (A102),
-                // following it as the rows above it move.
+                // The name the tip is on, which it floats under (A102), or
+                // over where there's more room (L714), following it as the
+                // rows above it move.
                 ListenableBuilder(
                   listenable: layout.moved,
                   builder: (context, _) {
@@ -4712,7 +4713,12 @@ class _ReviewCodeState extends State<ReviewCode>
                           : _tipAt.translate(widget.indent.left, 0),
                       child: Floating(
                         controller: _tipPortal,
-                        place: (_) => const FloatBelow(gap: 4),
+                        place: (_) => FloatBelow(
+                          gap: 0,
+                          orAbove: true,
+                          needs: ReviewHover.needs,
+                          side: popups.tipSide,
+                        ),
                         growth: popups.tipGrowing,
                         floating: (context) => MouseRegion(
                           onEnter: (_) => popups.keepTip(),
@@ -4722,13 +4728,20 @@ class _ReviewCodeState extends State<ReviewCode>
                           child: TapRegion(
                             groupId: popups,
                             onTapOutside: (_) => popups.putTipAway(),
-                            child: ReviewHover(
-                              popups.tip?.text,
-                              name: popups.tip?.spelled ?? '',
-                              failed: popups.tip?.failed,
-                              grammar: at == null
-                                  ? null
-                                  : grammarOf(layout.rows[at].file.path),
+                            // The room between it and its name is its own,
+                            // on either side, so that the pointer crosses
+                            // it without coming onto a name of the line
+                            // there, which would put it away.
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: ReviewHover(
+                                popups.tip?.text,
+                                name: popups.tip?.spelled ?? '',
+                                failed: popups.tip?.failed,
+                                grammar: at == null
+                                    ? null
+                                    : grammarOf(layout.rows[at].file.path),
+                              ),
                             ),
                           ),
                         ),
@@ -8610,14 +8623,15 @@ class _NameTapsState extends State<_NameTaps> {
 }
 
 /// What a name's language says of it, under it as the pointer rests on it
-/// (A102): its Markdown drawn as a message's is, its code in its file's
-/// colours ([grammar]), on a card like the peek's, no wider than [_widest],
-/// and no taller than the room under its name, scrolling what's longer. While [text] is on its way, still bars
-/// stand where its words will be, which a screen reader reads as reading
-/// [name] (A133; loading.md, *Motion*), and the words fade in as they come,
-/// as the bars go; once its reading failed, Ruddr's face, still, over what
-/// failed and why, the words reading it again (loading.md, *A reading that
-/// fails says why*).
+/// (A102), or over it where there's more room (L714): its Markdown drawn as a
+/// message's is, its code in its file's colours ([grammar]), on a card like
+/// the peek's, no wider than [_widest], and no taller than the room on its
+/// side of its name, scrolling what's longer. While [text] is on its way,
+/// still bars stand where its words will be, which a screen reader reads as
+/// reading [name] (A133; loading.md, *Motion*), and the words fade in as they
+/// come, as the bars go; once its reading failed, Ruddr's face, still, over
+/// what failed and why, the words reading it again (loading.md, *A reading
+/// that fails says why*).
 class ReviewHover extends StatelessWidget {
   const ReviewHover(
     this.text, {
@@ -8639,6 +8653,11 @@ class ReviewHover extends StatelessWidget {
   final String name;
 
   static const _widest = 480.0;
+
+  /// The room it takes its side of its name by, as it opens before its words
+  /// have come: that of a signature, a few lines on it and its definition's
+  /// key.
+  static const needs = 240.0;
 
   /// Its still bars while its words are on their way: as many as what a
   /// name's language says most often takes, its signature and a line of
@@ -8665,10 +8684,10 @@ class ReviewHover extends StatelessWidget {
             border: Border.all(color: palette.line),
             boxShadow: Shadows.float(Theme.of(context).brightness),
           ),
-          // As long as the room under its name lets it be, what's longer
-          // scrolling inside its room, which keeps its words off the box's
-          // edges however far it's scrolled; its wheel gliding, as every
-          // list's does (the owner, 2026-12-16; L431).
+          // As long as the room on its side of its name lets it be, what's
+          // longer scrolling inside its room, which keeps its words off the
+          // box's edges however far it's scrolled; its wheel gliding, as
+          // every list's does (the owner, 2026-12-16; L431).
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: GlideScrollView(

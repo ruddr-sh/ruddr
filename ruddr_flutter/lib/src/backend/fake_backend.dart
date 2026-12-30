@@ -12757,6 +12757,10 @@ class FakeBackend implements Backend {
   final filesAsked = <(String, String)>[];
   final filesTokensAsked = <(String, String)>[];
   final filesHoversAsked = <FilesPosition>[];
+
+  /// What a hover's answer at a position waits for, while it's set, as a
+  /// slow language server's does.
+  final filesHoversHeld = <FilesPosition, Future<void>>{};
   final filesDefinitionsAsked = <FilesPosition>[];
   final filesFindsAsked = <(String, String)>[];
   final filesNotes =
@@ -13132,6 +13136,7 @@ class FakeBackend implements Backend {
   ) async {
     final at = (worktree: worktree, path: path, line: line, start: start);
     filesHoversAsked.add(at);
+    await filesHoversHeld[at];
     return _filesHovers[at];
   }
 
