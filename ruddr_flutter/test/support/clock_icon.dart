@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:ruddr_flutter/src/shell/clock_icon.dart';
 import 'package:ruddr_flutter/src/shell/goes_on_closed.dart';
+import 'package:ruddr_flutter/src/shell/reopen.dart' show NotStarted;
 
 import 'app.dart' show FakeFrame;
 
@@ -75,7 +76,8 @@ class FakeClockIcon implements ClockIcon {
   void pick(ClockPick pick) => _picked.add(pick);
 }
 
-/// The notification that says Ruddr goes on.
+/// The notifications that say Ruddr goes on, and that a new version didn't
+/// start.
 class FakeClosedNote implements ClosedNote {
   /// How many times it was shown.
   var times = 0;
@@ -92,12 +94,26 @@ class FakeClosedNote implements ClosedNote {
   @override
   Future<void> takeClosedDown() async => there = false;
 
+  /// What each that says a new version didn't start says over its line, while
+  /// it's there; and how many showed.
+  final notStarted = <String>[];
+  var notStartedTimes = 0;
+
+  @override
+  Future<void> showNotStarted(String? version) async {
+    notStartedTimes++;
+    notStarted.add(NotStarted.title(version));
+  }
+
+  @override
+  Future<void> takeNotStartedDown() async => notStarted.clear();
+
   final _picked = StreamController<ClockPick>.broadcast();
 
   @override
   Stream<ClockPick> get closedPicked => _picked.stream;
 
-  /// You pick [pick] on it.
+  /// You pick [pick] on either.
   void pick(ClockPick pick) => _picked.add(pick);
 }
 

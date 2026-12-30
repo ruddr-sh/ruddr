@@ -348,10 +348,14 @@ Future<void> main(List<String> given) async {
     folder: cacheFolderHere('pictures'),
     seal: phone ? () async => Seal(await keep.copyKey()) : null,
   );
+  // Reopen's new version starts while the one it takes the place of is there
+  // still, which ends once this one is up (A665).
+  final beforeGone = Completer<void>();
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
   final kept = KeptAtStart(
+    before: InstalledApp.takesPlace(given) ? beforeGone.future : null,
     livePages: livePages,
     searchEngine: searchEngine,
     codeWrap: codeWrap,
@@ -583,5 +587,12 @@ Future<void> main(List<String> given) async {
   if (frame != null) {
     await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
     await (closed ? frame.startClosed() : frame.show());
+    // The Ruddr it takes the place of goes now, and leaves this one what waits
+    // for the server, and the port it had your Wi-Fi's phones on.
+    if (InstalledApp.takesPlace(given)) {
+      await InstalledApp.tellUp(given);
+      beforeGone.complete();
+      await forward?.listenNow();
+    }
   }
 }

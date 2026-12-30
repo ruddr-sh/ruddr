@@ -23,6 +23,12 @@ struct _MyApplication {
   GtkWindow* window;
   // What closing it does (closed_window.h).
   ClosedWindow* closed;
+  // Who has the app's place on the session's bus, once another took it; and
+  // what takes it back for this one, where that one went and this one is here
+  // still.
+  guint place_watch;
+  guint place_left;
+  GtkApplication* place;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -91,6 +97,7 @@ static gboolean delete_event_cb(MyApplication* self) {
 // Opens the window in front, shown again where it was closed: one not drawn
 // yet shows by itself, once it is.
 static void open_window(MyApplication* self) {
+  if (self->window == nullptr) return;
   if (self->closed->Opens()) gtk_window_present(self->window);
 }
 
@@ -312,10 +319,57 @@ static gboolean my_application_local_command_line(GApplication* application,
   return TRUE;
 }
 
+// GLib would end an application that loses its place at once.
+static gboolean stays_cb() { return TRUE; }
+
+// The new version that took this one's place has gone, having not started
+// (reopen.dart): this one takes it back, for the next start of Ruddr to find
+// it. GLib takes a place for an application only as it registers, so another
+// has it for this one, and hands on each start.
+static gboolean take_back_cb(gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  self->place_left = 0;
+  g_clear_object(&self->place);
+  g_autoptr(GtkApplication) place = gtk_application_new(
+      g_application_get_application_id(G_APPLICATION(self)),
+      G_APPLICATION_ALLOW_REPLACEMENT);
+  g_signal_connect_swapped(place, "activate", G_CALLBACK(open_window), self);
+  g_signal_connect(place, "name-lost", G_CALLBACK(stays_cb), nullptr);
+  g_autoptr(GError) error = nullptr;
+  if (!g_application_register(G_APPLICATION(place), nullptr, &error)) {
+    g_warning("Failed to take its place back: %s", error->message);
+  } else if (!g_application_get_is_remote(G_APPLICATION(place))) {
+    self->place = GTK_APPLICATION(g_steal_pointer(&place));
+  }
+  return G_SOURCE_REMOVE;
+}
+
+// GLib says that the place was left where another takes it from this one too,
+// and at once who has it then. Registering would wait for that one, which may
+// hang.
+static void place_left_cb(GDBusConnection* connection, const gchar* id,
+                          gpointer user_data) {
+  MyApplication* self = MY_APPLICATION(user_data);
+  if (self->place_left == 0) self->place_left = g_idle_add(take_back_cb, self);
+}
+
+static void place_taken_cb(GDBusConnection* connection, const gchar* id,
+                           const gchar* owner, gpointer user_data) {
+  g_clear_handle_id(&MY_APPLICATION(user_data)->place_left, g_source_remove);
+}
+
 // Implements GApplication::name_lost: Reopen's new app has taken this one's
-// place. This one closes itself, having kept its view (reopen.dart), where
-// GLib would end it at once.
+// place. This one ends itself once that one is up, having kept its view, or
+// goes on where it doesn't start (reopen.dart).
 static gboolean my_application_name_lost(GApplication* application) {
+  MyApplication* self = MY_APPLICATION(application);
+  if (self->place_watch == 0) {
+    self->place_watch = g_bus_watch_name_on_connection(
+        g_application_get_dbus_connection(application),
+        g_application_get_application_id(application),
+        G_BUS_NAME_WATCHER_FLAGS_NONE, place_taken_cb, place_left_cb, self,
+        nullptr);
+  }
   return TRUE;
 }
 
@@ -344,6 +398,9 @@ static void my_application_dispose(GObject* object) {
   g_clear_object(&self->notifications);
   g_clear_object(&self->closed_channel);
   g_clear_object(&self->clipboard);
+  g_clear_handle_id(&self->place_watch, g_bus_unwatch_name);
+  g_clear_handle_id(&self->place_left, g_source_remove);
+  g_clear_object(&self->place);
   g_clear_weak_pointer(&self->window);
   delete self->closed;
   self->closed = nullptr;

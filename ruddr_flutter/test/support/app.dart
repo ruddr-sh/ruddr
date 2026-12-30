@@ -509,10 +509,20 @@ class FakeFrame implements WindowFrame {
 
 /// An install whose `ruddr.build` names [build], or none, until [install]
 /// names another, and that records what it is asked to start the app with,
-/// failing each start with [failure] when given.
+/// failing each start with [failure] when given. Each it starts is up at once,
+/// or, with [comesUp] false, stands as its test says ([starting]).
 class FakeInstall implements Install {
-  FakeInstall({String? build, this.failure, this.carries = const []})
-    : _first = build;
+  FakeInstall({
+    String? build,
+    this.failure,
+    this.carries = const [],
+    this.comesUp = true,
+  }) : _first = build;
+
+  final bool comesUp;
+
+  /// Each version it started, the last of them last.
+  final starting = <FakeStartingApp>[];
 
   final String? _first;
   final Object? failure;
@@ -542,10 +552,36 @@ class FakeInstall implements Install {
   }
 
   @override
-  Future<bool> start(List<String> args, {bool closed = false}) async {
+  Future<StartingApp?> start(List<String> args, {bool closed = false}) async {
     if (failure case final failure?) throw failure;
     starts.add([if (closed) InstalledApp.startsClosed, ...args]);
-    return true;
+    final app = FakeStartingApp();
+    if (comesUp) app.saysUp();
+    starting.add(app);
+    return app;
+  }
+}
+
+/// A new version that [FakeInstall] started.
+class FakeStartingApp implements StartingApp {
+  final _up = Completer<void>();
+  final _ended = Completer<void>();
+
+  /// Its window is drawn, which it says.
+  void saysUp() => _up.complete();
+
+  /// Whether it runs: it hasn't ended, and nobody ended it.
+  bool get runs => !_ended.isCompleted;
+
+  @override
+  Future<void> get up => _up.future;
+
+  @override
+  Future<void> get ended => _ended.future;
+
+  @override
+  void end() {
+    if (runs) _ended.complete();
   }
 }
 

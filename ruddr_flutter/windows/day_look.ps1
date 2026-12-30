@@ -2921,6 +2921,103 @@ function Invoke-ByItself {
     (Wait-Shown 'words before it' 20) -and $now -eq $was
   }
   Save-Step 'opened-in-the-new-one'
+  # Opened again, by either way that Windows doesn't tell of by WM_SHOWWINDOW,
+  # its window is one you have open, which no new version closes (A664).
+  Test-Held 'Minimized, closed from the taskbar and opened again, it stays open as a new version comes.' -Needs 'renewed' {
+    if (Test-Closed) { Open-ByRun $exe; Wait-Until 15 { -not (Test-Closed) } | Out-Null }
+    Set-Front | Out-Null
+    Clear-Box
+    Invoke-Bar 'Minimize' | Out-Null
+    $window = Get-Handle
+    if (-not (Wait-Until 10 { [Desk]::IsIconic($window) })) { throw "it isn't minimized" }
+    # WM_SYSCOMMAND with SC_CLOSE, as the taskbar's Close window sends it.
+    [Desk]::PostMessageW($window, 0x0112, [IntPtr] 0xF060, [IntPtr]::Zero) | Out-Null
+    if (-not (Wait-Until 10 { Test-Closed })) { throw "its window didn't go" }
+    Open-ByRun $exe
+    if (-not (Wait-Until 15 { -not (Test-Closed) })) { throw "it didn't open" }
+    Test-StaysOpen $copy
+  }
+  Save-Step 'open-after-the-taskbar'
+  Test-Held 'Left maximized, it takes a new version closed, opens maximized, and stays open as the next one comes.' -Needs 'renewed' {
+    if (Test-Closed) { Open-ByRun $exe; Wait-Until 15 { -not (Test-Closed) } | Out-Null }
+    [Desk]::ShowWindow((Get-Handle), 3) | Out-Null
+    Start-Sleep -Seconds 2
+    if (-not (Close-ByX)) { throw "its window didn't go" }
+    $before = Get-Ids
+    $own = [System.IO.File]::ReadAllText("$copy\ruddr.build")
+    [System.IO.File]::WriteAllText("$copy\ruddr.build", 'another-build')
+    $came = Wait-Until 150 { (Get-Ids) -ne $before -and @(Get-Ruddr).Count -eq 1 }
+    [System.IO.File]::WriteAllText("$copy\ruddr.build", $own)
+    if (-not $came) { throw 'no new version came in' }
+    Start-Sleep -Seconds 10
+    Open-ByRun $exe
+    if (-not (Wait-Until 15 { -not (Test-Closed) })) { throw "it didn't open" }
+    if (-not [Desk]::IsZoomed((Get-Handle))) { throw "it isn't maximized" }
+    Test-StaysOpen $copy
+  }
+  Save-Step 'open-maximized'
+  # A new version that can't start leaves the one you had on, which says so
+  # (A665): here one whose engine is away, of which Windows makes no window.
+  $script:before = ''
+  $script:own = [System.IO.File]::ReadAllText("$copy\ruddr.build")
+  Test-Held "One that can't start, as you press Reopen, leaves the one you had, which says so." -As 'not started' -Needs 'renewed' {
+    if (Test-Closed) { Open-ByRun $exe; Wait-Until 15 { -not (Test-Closed) } | Out-Null }
+    Set-Front | Out-Null
+    $script:before = Get-Ids
+    Rename-Item "$copy\flutter_windows.dll" 'flutter_windows.away'
+    try {
+      [System.IO.File]::WriteAllText("$copy\ruddr.build", 'another-build')
+      if (-not (Wait-Until 20 { Find-Shown (Get-AppWindow) 'Reopen' })) { throw 'no Reopen came' }
+      Invoke-Button 'Reopen' | Out-Null
+      $said = Wait-Shown "didn't start" 60
+      Save-Step 'not-started'
+    } finally {
+      Rename-Item "$copy\flutter_windows.away" 'flutter_windows.dll'
+    }
+    Note 'note' "It said so after $($script:took) s: $said. $($script:before) ran, and $(Get-Ids) after."
+    $said -and (Get-Ids) -eq $script:before -and -not (Test-Closed)
+  }
+  Test-Held 'The same with its window closed: a notification says so, and it goes on by the clock.' -Needs 'not started' {
+    Rename-Item "$copy\flutter_windows.dll" 'flutter_windows.away'
+    try {
+      [System.IO.File]::WriteAllText("$copy\ruddr.build", 'a-third-build')
+      if (-not (Close-ByX)) { throw "its window didn't go" }
+      $said = Wait-Until 150 { (Get-Toast).Heading -like "*didn't start" }
+      Save-Step 'not-started-closed'
+    } finally {
+      Rename-Item "$copy\flutter_windows.away" 'flutter_windows.dll'
+    }
+    Note 'note' "The notification says '$((Get-Toast).Heading)'. $($script:before) ran, and $(Get-Ids) after."
+    $said -and (Get-Ids) -eq $script:before -and (Test-Closed)
+  }
+  Test-Held 'Once it can start, Reopen puts it in the place of the old.' -Needs 'not started' {
+    if (Test-Closed) { Open-ByRun $exe; Wait-Until 15 { -not (Test-Closed) } | Out-Null }
+    Set-Front | Out-Null
+    Invoke-Button 'Reopen' | Out-Null
+    $came = Wait-Until 60 { (Get-Ids) -ne $script:before -and @(Get-Ruddr).Count -eq 1 }
+    [System.IO.File]::WriteAllText("$copy\ruddr.build", $script:own)
+    Note 'note' "$($script:before) ran, and $(Get-Ids) after."
+    $came -and (Wait-Until 15 { -not (Test-Closed) })
+  }
+  Save-Step 'started-after-all'
+}
+
+# Has another build beside the Ruddr in $copy, its window open, for half as long
+# again as it waits before it takes one by itself: whether that one stays, its
+# window shown, and no icon of its is by the clock.
+function Test-StaysOpen([string] $copy) {
+  $before = Get-Ids
+  $own = [System.IO.File]::ReadAllText("$copy\ruddr.build")
+  [System.IO.File]::WriteAllText("$copy\ruddr.build", 'another-build')
+  Start-Sleep -Seconds 90
+  [System.IO.File]::WriteAllText("$copy\ruddr.build", $own)
+  $after = Get-Ids
+  $shown = -not (Test-Closed)
+  # A taskbar with no icon to hide has no ^.
+  $many = try { Open-Corner | Out-Null; Measure-Icons } catch { 0 }
+  Close-Corner
+  Note 'note' "$before ran, and $after after, its window shown: $shown; its icons by the clock: $many."
+  $after -eq $before -and $shown -and $many -eq 0
 }
 
 # What Ruddr takes, its window open and at rest and then closed, for ten

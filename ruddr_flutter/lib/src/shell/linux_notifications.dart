@@ -9,6 +9,7 @@ import '../model/call.dart';
 import 'clock_icon.dart';
 import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
+import 'reopen.dart' show NotStarted;
 import 'system_notifications.dart';
 
 /// The runner's one method for them: GTK's token for the window it next brings
@@ -138,10 +139,10 @@ final class LinuxNotifications
   void _hear(DBusSignal signal) {
     switch ((signal.name, signal.values)) {
       case ('ActivationToken', [DBusUint32(value: final id), final token])
-          when id == _closed || _shown.containsKey(id):
+          when _own(id) || _shown.containsKey(id):
         _token = token.asString();
       case ('ActionInvoked', [DBusUint32(value: final id), final action])
-          when id == _closed:
+          when _own(id):
         unawaited(_pick(action.asString()));
       case ('ActionInvoked', [DBusUint32(value: final id), _]):
         if (_shown[id] case final call?) {
@@ -155,6 +156,7 @@ final class LinuxNotifications
           )
           when why != _timeWasUp:
         if (id == _closed) _closed = null;
+        if (id == _notStarted) _notStarted = null;
         _shown.remove(id);
     }
   }
@@ -169,6 +171,12 @@ final class LinuxNotifications
 
   /// The first closing's notification, by the desktop's id, while it has it.
   int? _closed;
+
+  /// The same, of the one that says a new version didn't start.
+  int? _notStarted;
+
+  /// Whether notification [id] is one of Ruddr's own, which no call has.
+  bool _own(int id) => id == _closed || id == _notStarted;
 
   final _closedPicked = StreamController<ClockPick>.broadcast();
 
@@ -201,6 +209,28 @@ final class LinuxNotifications
     (service) async {
       final id = _closed;
       _closed = null;
+      if (id != null) await _takeDown(service, id);
+    },
+  );
+
+  @override
+  Future<void> showNotStarted(String? version) => _inTurn(
+    "as the desktop was to say a new version didn't start",
+    (service) async {
+      _notStarted = await _notify(
+        service,
+        title: NotStarted.title(version),
+        body: NotStarted.line,
+      );
+    },
+  );
+
+  @override
+  Future<void> takeNotStartedDown() => _inTurn(
+    "as the desktop was to take down that a new version didn't start",
+    (service) async {
+      final id = _notStarted;
+      _notStarted = null;
       if (id != null) await _takeDown(service, id);
     },
   );

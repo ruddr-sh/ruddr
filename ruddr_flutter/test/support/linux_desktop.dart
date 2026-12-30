@@ -292,6 +292,13 @@ class _RealTimeNotifications
   Future<void> takeClosedDown() => _time.ask(_of.takeClosedDown);
 
   @override
+  Future<void> showNotStarted(String? version) =>
+      _time.ask(() => _of.showNotStarted(version));
+
+  @override
+  Future<void> takeNotStartedDown() => _time.ask(_of.takeNotStartedDown);
+
+  @override
   Stream<ClockPick> get closedPicked => _of.closedPicked;
 
   @override

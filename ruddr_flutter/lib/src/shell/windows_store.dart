@@ -149,12 +149,12 @@ final class StoreInstall implements Install {
   /// where every window keeps it ([HandedView]). It asks you first where it
   /// won't do it by itself, or couldn't.
   @override
-  Future<bool> start(List<String> args, {bool closed = false}) async {
+  Future<StartingApp?> start(List<String> args, {bool closed = false}) async {
     if (!await _installsQuietly(closed: closed) && !closed) {
       await store.install(asking: true);
     }
     // Windows would have ended this app.
-    return false;
+    return null;
   }
 
   /// Whether the next version went in with no window: not when Windows

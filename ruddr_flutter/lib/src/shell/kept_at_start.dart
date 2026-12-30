@@ -23,7 +23,8 @@ import 'write_count.dart';
 /// (payments.md, *Your plan, in the app*), the windows taken off the status
 /// bar (other-agents.md, *Usage, read alike*), and what the build brought
 /// that the device hadn't shown ([changes]; design page 13); what you sent
-/// that waited for the server ([sends]; A515); what it says of its
+/// that waited for the server ([sends]; A515), once the Ruddr whose place this
+/// one takes has ended, where there's one ([before]; A665); what it says of its
 /// notifications being off ([notificationsOff]; A599); its count of what it
 /// writes in your boxes ([counts]; S832), the launch's one over all its roots;
 /// and, on a computer, where the window keeps its view ([handedView]; A490), which
@@ -55,6 +56,7 @@ final class KeptAtStart {
     this.notificationsOff,
     this.counts,
     this.changes,
+    this.before,
   });
 
   final LivePagesFile? livePages;
@@ -66,6 +68,9 @@ final class KeptAtStart {
   final BuildsFile? builds;
   final HandedView? handedView;
   final KeptSendsFile? sends;
+
+  /// Once the Ruddr whose place this one takes has ended; null with none.
+  final Future<void>? before;
 
   /// Where each kind of the system's dialogs last took a file from, on a
   /// computer (L643), read as one opens.
@@ -136,7 +141,11 @@ final class KeptAtStart {
     final choices = await now(railChoices);
     final told = await now(planTold);
     final hidden = await now(barWindows);
-    final unsent = await now(sends);
+    Future<KeptSends> waits() async => await now(sends) ?? KeptSends.none;
+    final unsent = switch (before) {
+      final before? => keptSendsOnce(before, waits),
+      null => keptSendsAtStartProvider.overrideWithValue(await waits()),
+    };
     final off = await now(notificationsOff);
     final count = await (_count ??= switch (counts) {
       final file? => file.read().then(
@@ -173,7 +182,7 @@ final class KeptAtStart {
         told ?? PlanToldFile.nothingTold,
       ),
       barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
-      keptSendsAtStartProvider.overrideWithValue(unsent ?? KeptSends.none),
+      unsent,
       offKeptAtStartProvider.overrideWithValue(off ?? const OffKept()),
       writeCountProvider.overrideWithValue(count),
     ];

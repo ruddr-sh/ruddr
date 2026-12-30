@@ -2847,6 +2847,59 @@ def closed():
                 and ruddr.says("slow 10 before the new version", 20) and ruddr.says("words before it", 10))
     check("Opened in the next version, it's on its chat, with what you began writing.", there, None, "renewed")
 
+    # A new version that can't start leaves the one you had on, which says so
+    # (A665): here one with no engine, which ends at once, then one with nothing
+    # to run on it, which hangs.
+
+    own = (APP / "ruddr.build").read_text(encoding="utf-8")
+
+    def without(library, build, does):
+        """What `does` gives with `library` away and `build` installed."""
+        there = APP / "lib" / library
+        there.rename(there.with_suffix(".away"))
+        try:
+            (APP / "ruddr.build").write_text(build + "\n", encoding="utf-8")
+            return does()
+        finally:
+            there.with_suffix(".away").rename(there)
+
+    def not_started():
+        def pressed():
+            ruddr.reopen()
+            return ruddr.says("didn't start", 50)
+        said = without("libflutter_linux_gtk.so", "another-build", pressed)
+        gnome.picture("not-started")
+        note(f"{began} ran, and {ruddr.runs()} after.")
+        return said and ruddr.runs() == began and ruddr.window()
+    check("One that can't start, as you press Reopen, leaves the one you had, which says so.",
+          not_started, "not started", "renewed")
+
+    def not_started_closed():
+        def waits():
+            if not by_x():
+                raise RuntimeError("its window stayed")
+            return until(150, lambda: any("didn't start" in each for each in gnome.kept()))
+        said = without("libapp.so", "a-third-build", waits)
+        gnome.picture("not-started-closed", tree=False)
+        note(f"GNOME keeps {gnome.kept()}. {began} ran, and {ruddr.runs()} after.")
+        return said and ruddr.runs() == began and icon()
+    check("The same with its window closed: a notification says so, and it goes on by the clock.",
+          not_started_closed, None, "not started")
+    check("A second start finds the one that stayed, and brings its window back.",
+          lambda: back(start, "found-after-all", behind=True), None, "not started")
+
+    def started():
+        nonlocal began
+        before = ruddr.runs()
+        ruddr.reopen()
+        came = until(60, lambda: ruddr.runs() and not set(ruddr.runs()) & set(before))
+        # Its own again, as after an install: the one that came is of that build.
+        (APP / "ruddr.build").write_text(own, encoding="utf-8")
+        began = ruddr.runs()
+        return came and until(30, ruddr.window)
+    check("Once it can start, Reopen puts it in the place of the old.", started, None, "not started")
+    gnome.picture("started-after-all")
+
     # Closed for longer, to see whether what it takes goes on growing.
     if ruddr.window() and by_x():
         rests("closed again", 40)
