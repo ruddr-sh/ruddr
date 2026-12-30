@@ -6081,6 +6081,56 @@ class Endpoints extends _is.EndpointDispatch {
                     at: params['at'],
                   ),
         ),
+        'showNote': _is.MethodConnector(
+          name: 'showNote',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).showNote(
+                    session,
+                    params['token'],
+                    params['note'],
+                  ),
+        ),
+        'listNotes': _is.MethodConnector(
+          name: 'listNotes',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).listNotes(
+                    session,
+                    params['token'],
+                    params['topic'],
+                  ),
+        ),
         'resolve': _is.MethodConnector(
           name: 'resolve',
           params: {

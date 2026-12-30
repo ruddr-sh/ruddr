@@ -37,6 +37,7 @@ final class KilledServer {
   late final List<Chat> _chats;
   late final List<HeldMessage> _held;
   late final List<Decision> _decisions;
+  late final List<Page> _pages;
   late final List<Routine> _routines;
 
   /// Completes once hc was asked to type, as the server was killed.
@@ -47,6 +48,7 @@ final class KilledServer {
     _chats = await Chat.db.find(session);
     _held = await HeldMessage.db.find(session);
     _decisions = await Decision.db.find(session);
+    _pages = await Page.db.find(session);
     _routines = await Routine.db.find(session);
     _killed.complete();
   }
@@ -61,6 +63,7 @@ final class KilledServer {
     await HeldMessage.db.insert(session, _held);
     await Chat.db.update(session, _chats);
     await Decision.db.update(session, _decisions);
+    await Page.db.update(session, _pages);
     await Routine.db.update(session, _routines);
   }
 }

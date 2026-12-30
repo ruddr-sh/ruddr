@@ -152,21 +152,24 @@ final class ChatImages {
   /// order, numbered by what its session took before, so their place tells
   /// its agent whose each is; a watch's output and Codex keep the paths
   /// where they stand. [line] alone with none. The command that answers
-  /// it, [then], ends its line, after its images' names (L332).
+  /// it, [then], ends its line, after its images' names (L332). What stands
+  /// [below] it, as the draft for GitHub you edited there (S979), comes last.
   static String watchLineWith(
     String line,
     List<String> paths,
     int first, {
     String? then,
+    String? below,
   }) {
     final answers = then == null ? '' : ' · $then';
-    if (paths.isEmpty) return '$line$answers';
+    final under = below == null ? '' : '\n$below';
+    if (paths.isEmpty) return '$line$answers$under';
     final own = [for (var n = 1; n <= paths.length; n++) '[image $n]'];
     final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
     final named = paths.length == 1
         ? "${own.single} is this message's image ${places.single}"
         : "${wordList(own)} are this message's images ${wordList(places)}";
-    return messageWith('$line · $named$answers', paths);
+    return '${messageWith('$line · $named$answers', paths)}$under';
   }
 
   /// Refuses [images], those of your words on a decision, a page or a

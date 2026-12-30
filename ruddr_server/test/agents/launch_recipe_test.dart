@@ -393,7 +393,7 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          55,
+          56,
           [
             'RUDDR_AGENT',
             'RUDDR_HOOKS',
@@ -425,7 +425,7 @@ void main() {
           ],
           '2edd82049235a57a0de749253e58282d5421d4284afd221594a3e030c4817df0',
           'e4346694bfd641dd3482bb50994d72bc6cc05acecef3c4374655813897c6c1d7',
-          '5f84ca77f70cbd89341d9d3802d7bc4df4a9b4f2eabae00ec31d6fdcbee5dc7c',
+          'c70e7e328aba37c1b416c2bb742f3c8b3ef032f923c28ac256c3f1a92a670224',
           'd4e074bd37cd0a2f9a6fcdb00d3accb33722fe02150bf93ed97d4c02cebc0ba5',
           '39f1590eccbf6f383c0aec4dfdbffb2200c3f195656ff25aea8980b2c7f65968',
         ],

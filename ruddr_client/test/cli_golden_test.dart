@@ -3008,6 +3008,108 @@ void main() {
   );
 
   test(
+    "Given a page note to read back, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "show", "team/n3"],
+        replies: ["team/n3 · on you · on #rules"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team/n3 · on you · on #rules\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/showNote",
+            "body": {"token": "test-token", "note": "team/n3"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page note to read back, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "show", "team/n3"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/showNote",
+            "body": {"token": "test-token", "note": "team/n3"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page's threads to list, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "ls", "team"],
+        replies: ["team/n3 · on #rules · on you"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "team/n3 · on #rules · on you\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/listNotes",
+            "body": {"token": "test-token", "topic": "team"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a page's threads to list, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "ls", "team"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/listNotes",
+            "body": {"token": "test-token", "topic": "team"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a reply to a page note, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(
@@ -4567,6 +4669,34 @@ void main() {
         "code": 2,
         "out": "",
         "err": help.command("page", "drop"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given note show, when the command line is invalid, then the help of note show is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["note", "show"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("note", "show"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given note ls, when the command line is invalid, then the help of note ls is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["note", "ls"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("note", "ls"),
         "requests": [],
       });
     },

@@ -913,6 +913,26 @@ query($ids: [ID!]!) {
         'the review has no GitHub thread $thread',
       ));
 
+  /// GitHub's thread [thread] of review [pageId], for its agent to read
+  /// (S979): as last read, or read now where none was since the server
+  /// started. Null for one GitHub doesn't give, as a closed PR's.
+  Future<ReviewGitHubThread?> threadFor(int pageId, int thread) async {
+    final review = _pullReviewOf(pageId);
+    if (_read[pageId] == null && review.closed == null) {
+      final address = ReviewService._addressOf(review.url!)!;
+      try {
+        _pulls[pageId] ??= await _reviews._pullOf(address);
+        read(pageId);
+        await _reads[pageId];
+      } on AgentException catch (error) {
+        _decisions._log('review $pageId: ${error.message}');
+      }
+    }
+    return _read[pageId]?.threads
+        .where((each) => each.id == thread)
+        .firstOrNull;
+  }
+
   /// The id of your note that stands in GitHub's thread [github], of a
   /// review's [thread]: the one whose own comment made it ([threadOnGitHub];
   /// A724), else the one your first words there began; null for none, or one
@@ -1711,6 +1731,41 @@ query($ids: [ID!]!) {
     final gone = deletedIn(thread);
     drafts.removeWhere((note, _) => gone.contains(note));
     return drafts;
+  }
+
+  /// The draft its agent wrote that [draft], yours, took the place of in a
+  /// review's [thread] (S979), whichever of your edits came between; null for
+  /// one of your own from its start. One your Undo put back is where it was.
+  static Map<String, Object?>? agentsBefore(
+    List<Map<String, Object?>> thread,
+    Map<String, Object?> draft,
+  ) {
+    for (var at = thread.indexOf(draft); at >= 0; at--) {
+      final entry = thread[at];
+      if (entry['note'] != draft['note']) continue;
+      switch (entry['kind']) {
+        case 'discard' || 'posted':
+          return null;
+        case 'draft' when entry['yours'] != true:
+          return entry;
+        case 'draft' when entry['restores'] != null:
+          at = thread.indexWhere((each) => each['id'] == entry['restores']) + 1;
+      }
+    }
+    return null;
+  }
+
+  /// The id [draft], of a review's [thread], was first written under, which
+  /// each Undo that put it back gave another (S709).
+  static String firstIdOf(
+    List<Map<String, Object?>> thread,
+    Map<String, Object?> draft,
+  ) {
+    final restored = draft['restores'];
+    final from = restored == null
+        ? null
+        : thread.where((entry) => entry['id'] == restored).firstOrNull;
+    return from == null ? '${draft['id']}' : firstIdOf(thread, from);
   }
 
   /// The note of your review's summary in a review's [thread], by id; null

@@ -216,6 +216,8 @@ pages:
   - reply:
   - draft:
   - openNote:
+  - showNote:
+  - listNotes:
   - resolve:
   - resolveNote:
   - watch:

@@ -122,6 +122,7 @@ part 'head_folders.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
 part 'issue_pages.dart';
+part 'note_reads.dart';
 part 'on_github.dart';
 part 'opened_checks.dart';
 part 'pages.dart';
@@ -1577,6 +1578,13 @@ final class DecisionService implements YoursOwed {
     );
     final number = version ?? row.latestVersion;
     final markdown = await _versionOf(row, number);
+    return '${await _standingLineOf(caller, row)} · v$number\n$markdown';
+  }
+
+  /// Where [row] stands, as `ruddr decision show` starts, and `ruddr note
+  /// show` of one of its notes (S979): its id, its state, and whom it waits on,
+  /// as [show] says.
+  Future<String> _standingLineOf(_Caller caller, Decision row) async {
     final whom = switch (row.waitsOn) {
       DecisionWaitsOn.you => ' · on the owner',
       // Its own chat's agent is you; another chat's reads whose it is.
@@ -1593,8 +1601,7 @@ final class DecisionService implements YoursOwed {
                 row.state == DecisionState.notBlocking)
         ? ' · answer ${_answerWordOf(row)}'
         : '';
-    return '${_idOf(row)} · ${await _stateOf(row)}$whom$answers · v$number\n'
-        '$markdown';
+    return '${_idOf(row)} · ${await _stateOf(row)}$whom$answers';
   }
 
   /// The caller's settled decision [id] as a ruling (L205), as `ruddr
@@ -2316,13 +2323,14 @@ final class DecisionService implements YoursOwed {
     gives: _Gives(
       upTo: owed.upTo,
       pagesUpTo: owed.pagesUpTo,
+      drafts: owed.drafts,
       questionsUpTo: owed.questionsUpTo,
       lines: {
         for (final MapEntry(key: name, value: source) in _keptSources.entries)
           name: ?owed.asked[source],
       },
     ),
-    given: () => _given(owed.upTo, owed.pagesUpTo),
+    given: () => _given(owed.upTo, owed.pagesUpTo, owed.drafts),
     linesGiven: () async {
       await questions?.given(owed.questionsUpTo);
       for (final MapEntry(key: source, value: ids) in owed.asked.entries) {
@@ -2431,6 +2439,7 @@ final class DecisionService implements YoursOwed {
           {...gives.upTo}..removeWhere((id, _) => !_rows.containsKey(id)),
           {...gives.pagesUpTo}
             ..removeWhere((id, _) => !pages._rows.containsKey(id)),
+          gives.drafts,
         );
         linesGiven = _linesGiven.run(() async {
           await questions?.given(gives.questionsUpTo);
@@ -3770,6 +3779,7 @@ final class DecisionService implements YoursOwed {
             line: ask.line,
             paths: const <String>[],
             then: null,
+            below: null,
           ),
     ];
     final upTo = <int, int>{};
@@ -3795,6 +3805,7 @@ final class DecisionService implements YoursOwed {
             line: _watchedLineOf(row, _asGiven(chatId, yours.entry)),
             paths: _pathsOf(row.chatId, yours.entry),
             then: _settleOf(row, yours.entry),
+            below: null,
           ));
         }
       }
@@ -3807,7 +3818,13 @@ final class DecisionService implements YoursOwed {
     var first = 1;
     for (final note in _inGivenOrder(owed, (note) => note.stand)) {
       lines.add(
-        ChatImages.watchLineWith(note.line, note.paths, first, then: note.then),
+        ChatImages.watchLineWith(
+          note.line,
+          note.paths,
+          first,
+          then: note.then,
+          below: note.below,
+        ),
       );
       first += note.paths.length;
     }
@@ -3815,6 +3832,7 @@ final class DecisionService implements YoursOwed {
       lines: lines,
       upTo: upTo,
       pagesUpTo: onPages.upTo,
+      drafts: onPages.drafts,
       questionsUpTo: onState?.upTo ?? const {},
       asked: {
         for (final MapEntry(key: source, value: lines) in asked.entries)
@@ -3825,12 +3843,17 @@ final class DecisionService implements YoursOwed {
 
   /// Keeps in each row [upTo] names the latest of your notes and answers
   /// its agent had, by its id, and in each page's row [pagesUpTo] names,
-  /// the latest of your notes and writes.
-  Future<void> _given(Map<int, int> upTo, Map<int, int> pagesUpTo) async {
+  /// the latest of your notes and writes, with the [drafts] that went in
+  /// under them (S979).
+  Future<void> _given(
+    Map<int, int> upTo,
+    Map<int, int> pagesUpTo, [
+    Map<int, List<DraftGiven>> drafts = const {},
+  ]) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       await _wentIn(_rows[id]!, [last]);
     }
-    await pages._given(pagesUpTo);
+    await pages._given(pagesUpTo, drafts);
   }
 
   /// The number of each of [yours], as 3 for n3.
@@ -4223,27 +4246,35 @@ final class DecisionService implements YoursOwed {
   /// #d-anew · “…”`, and on words in it (S409), `…, at the words “Flags”
   /// in #flags > div “Flags 2” in #d-anew · “…”`.
   static String _watchedLineOf(Decision row, Map<String, Object?> entry) {
-    final version = entry['version'] as int;
-    final seen = version < row.latestVersion ? ' at v$version' : '';
     final said = switch (entry['text']) {
       final String text when text.isNotEmpty => ' · “$text”',
       _ => '',
     };
-    if (entry['kind'] == 'note') {
-      final pin = entry['pin'] as String;
-      final clicked = entry['path'] == null
-          ? ''
-          : ', at ${PageService._clickedOf(entry)}';
-      return '${_idOf(row)} note ${entry['id']} on '
-          '${pin == 'q' ? 'the question' : pin}$seen$clicked$said';
-    }
-    final options = (entry['options'] as List).cast<String>();
-    final picked = row.kind == DecisionKind.check
-        ? _answerWordOf(row)
-        : options.isEmpty
-        ? 'none'
-        : options.join(', ');
-    return '${_idOf(row)} answer ${entry['id']}: $picked$seen$said';
+    return entry['kind'] == 'note'
+        ? '${_idOf(row)} note ${entry['id']} ${_pinnedOf(row, entry)}$said'
+        : '${_idOf(row)} answer ${entry['id']}: ${_pickedOf(row, entry)}$said';
+  }
+
+  /// What [entry], your note on [row], is on, as its line says it: `on the
+  /// question at v1`.
+  static String _pinnedOf(Decision row, Map<String, Object?> entry) {
+    final clicked = entry['path'] == null
+        ? ''
+        : ', at ${PageService._clickedOf(entry)}';
+    return 'on ${_pinWordOf(entry['pin'] as String)}${_seenOf(row, entry)}'
+        '$clicked';
+  }
+
+  /// What [entry], your answer to [row], picked, as its line says it: `A`.
+  static String _pickedOf(Decision row, Map<String, Object?> entry) =>
+      '${_answeredWordOf(row, (entry['options'] as List).cast<String>())}'
+      '${_seenOf(row, entry)}';
+
+  /// The version of [row] you saw as you wrote [entry], ` at v1`, when it
+  /// isn't its latest.
+  static String _seenOf(Decision row, Map<String, Object?> entry) {
+    final version = entry['version'] as int;
+    return version < row.latestVersion ? ' at v$version' : '';
   }
 
   /// The command that settles [row] on [entry], your answer, as its watch
@@ -5855,6 +5886,7 @@ typedef _Owed = ({
   List<String> lines,
   Map<int, int> upTo,
   Map<int, int> pagesUpTo,
+  Map<int, List<DraftGiven>> drafts,
   Map<int, int> questionsUpTo,
   Map<OwedLines, List<int>> asked,
 });
@@ -5862,12 +5894,14 @@ typedef _Owed = ({
 /// What a chat's agent is given as its notes go in ([DecisionService._typeOwed]),
 /// as its record keeps it until it's marked given (S853; AgentService.typeFor):
 /// by each decision's, each page's and each block's row, the latest of yours;
+/// by each page's, the drafts for GitHub under them (S979);
 /// the ids of each source's other lines, by its name; or the routine's run that
 /// goes by itself.
 final class _Gives {
   const _Gives({
     this.upTo = const {},
     this.pagesUpTo = const {},
+    this.drafts = const {},
     this.questionsUpTo = const {},
     this.lines = const {},
     this.run,
@@ -5875,6 +5909,7 @@ final class _Gives {
 
   final Map<int, int> upTo;
   final Map<int, int> pagesUpTo;
+  final Map<int, List<DraftGiven>> drafts;
   final Map<int, int> questionsUpTo;
   final Map<String, List<int>> lines;
   final ({int id, DateTime due})? run;
@@ -5885,6 +5920,10 @@ final class _Gives {
     'by': _by,
     if (upTo.isNotEmpty) 'upTo': _named(upTo),
     if (pagesUpTo.isNotEmpty) 'pagesUpTo': _named(pagesUpTo),
+    if (drafts.isNotEmpty)
+      'drafts': {
+        for (final MapEntry(:key, :value) in drafts.entries) '$key': value,
+      },
     if (questionsUpTo.isNotEmpty) 'questionsUpTo': _named(questionsUpTo),
     if (lines.isNotEmpty) 'lines': lines,
     if (run case (:final id, :final due))
@@ -5896,6 +5935,14 @@ final class _Gives {
     {'by': _by} && final Map<String, Object?> json => _Gives(
       upTo: _numbered(json['upTo']),
       pagesUpTo: _numbered(json['pagesUpTo']),
+      drafts: {
+        if (json['drafts'] case final Map<String, Object?> drafts)
+          for (final MapEntry(:key, :value) in drafts.entries)
+            int.parse(key): [
+              for (final given in value! as List)
+                DraftGiven.fromJson(given as Map<String, dynamic>),
+            ],
+      },
       questionsUpTo: _numbered(json['questionsUpTo']),
       lines: {
         if (json['lines'] case final Map<String, Object?> lines)

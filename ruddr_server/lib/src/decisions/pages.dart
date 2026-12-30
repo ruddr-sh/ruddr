@@ -115,6 +115,9 @@ final class PageService {
   /// row, its thread, its questions or its review's card moved (S1007).
   final _held = <int, HeldPage>{};
 
+  /// The threads as their agent reads them back (S979).
+  late final _reads = _NoteReads(this);
+
   /// Whether the rows kept were read.
   var _isRead = false;
 
@@ -2950,11 +2953,32 @@ final class PageService {
         : null,
   );
 
-  /// Keeps that yours numbered [wentIn] on [row] went into its agent.
-  Future<void> _wentIn(Page row, Iterable<int> wentIn) async {
-    if (_givenOf(row).movedBy(wentIn) case final last?) {
-      await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
-    }
+  /// Keeps that yours numbered [wentIn] on [row] went into its agent, with
+  /// the [drafts] under them, each in place of the one kept of its thread
+  /// (S979).
+  Future<void> _wentIn(
+    Page row,
+    Iterable<int> wentIn, [
+    List<DraftGiven> drafts = const [],
+  ]) async {
+    final last = _givenOf(row).movedBy(wentIn);
+    if (last == null && drafts.isEmpty) return;
+    final threads = {for (final draft in drafts) draft.note};
+    await _update(
+      row.copyWith(
+        watchedUpTo: last ?? row.watchedUpTo,
+        draftsGiven: drafts.isEmpty
+            ? row.draftsGiven
+            : [
+                for (final before in row.draftsGiven ?? const <DraftGiven>[])
+                  if (before.chatId == row.holder &&
+                      !threads.contains(before.note))
+                    before,
+                ...drafts,
+              ],
+      ),
+      (t) => [t.watchedUpTo, t.draftsGiven],
+    );
   }
 
   /// Puts back how far [row]'s agent was given yours to where it stood
@@ -3154,6 +3178,16 @@ final class PageService {
     }
     return 0;
   }
+
+  /// [note]'s thread, on the caller's page, as `ruddr note show` prints it
+  /// (S979; [_NoteReads.show]).
+  Future<String> showNote(String token, String note) =>
+      _reads.show(token, note);
+
+  /// The threads of the caller's page on [topic], as `ruddr note ls` prints
+  /// them (S979; [_NoteReads.list]).
+  Future<String> listNotes(String token, String topic) =>
+      _reads.list(token, topic);
 
   /// Your notes on [row] that wait for its agent's answer, by id, in
   /// [thread]'s order (S83): open ([_isOpen]), with your latest words in
@@ -3394,18 +3428,24 @@ final class PageService {
   /// wasn't given, and that don't wait to be sent (S81): each with where it
   /// stands among all of yours ([DecisionService._standOf]), its line, as
   /// a watch prints it before its images, and their paths (S84), in its
-  /// thread's order;
-  /// and by page, the latest of them. One that gives its agent nothing
-  /// ([_givesNothing]) has no line. Only the threads of pages whose latest
-  /// of yours is past what their agent was given are read ([_lastYours];
+  /// thread's order, the draft for GitHub you edited there under them
+  /// (S979; [_NoteReads.under]);
+  /// and by page, the latest of them, and those drafts. One that gives its
+  /// agent nothing ([_givesNothing]) has no line. Only the threads of pages whose
+  /// latest of yours is past what their agent was given are read ([_lastYours];
   /// S491), as [DecisionService._owedTo]'s, and with [before], those before then
   /// alone ([DecisionService._owesBefore]).
-  Future<({List<OwedOfYours> lines, Map<int, int> upTo})> _owedTo(
-    int chatId, {
-    required DateTime? before,
-  }) async {
+  Future<
+    ({
+      List<OwedOfYours> lines,
+      Map<int, int> upTo,
+      Map<int, List<DraftGiven>> drafts,
+    })
+  >
+  _owedTo(int chatId, {required DateTime? before}) async {
     final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
+    final drafts = <int, List<DraftGiven>>{};
     for (final row in _rows.inChat(chatId)) {
       final given = _givenOf(row);
       if (!given.owesAny) continue;
@@ -3420,47 +3460,71 @@ final class PageService {
           before,
         ),
       );
+      final under = await _reads.under(row, thread, owes);
       for (final yours in owes) {
+        final (:line, :below) = _lineWith(row, thread, yours, under);
         lines.add((
           stand: yours.stand,
-          line: _watchedLineOf(
-            row,
-            _asGiven(row, _givenAs(thread, yours.entry)),
-          ),
+          line: line,
           paths: _decisions._pagePathsOf(row, yours.entry),
           then: null,
+          below: below,
         ));
       }
       if (given.movedBy(DecisionService._numbersOf(owes)) case final last?) {
         upTo[row.id!] = last;
       }
+      if (under.goes.isNotEmpty) drafts[row.id!] = _reads.givenOf(row, under);
     }
-    return (lines: lines, upTo: upTo);
+    return (lines: lines, upTo: upTo, drafts: drafts);
+  }
+
+  /// The line of [yours], one of [row]'s [thread], as its agent is given it,
+  /// and what stands below it: the draft that goes in [under] it, if any, but
+  /// where it's a Draft reply, which quotes the one that waits itself (S979).
+  ({String line, String? below}) _lineWith(
+    Page row,
+    List<Map<String, Object?>> thread,
+    _Yours yours,
+    _Under under,
+  ) {
+    final entry = _asGiven(row, _givenAs(thread, yours.entry));
+    final quoted = switch (under.waiting) {
+      final waiting? when _IssuePages._quotes(entry, waiting) => waiting,
+      _ => null,
+    };
+    final goes = under.goes[yours.entry['id']];
+    return (
+      line: _watchedLineOf(row, entry, quoted: quoted),
+      below: goes == null || quoted != null ? null : _reads.belowOf(goes),
+    );
   }
 
   /// Your notes and writes on [row] no agent was given yet, waiting or
   /// not, as a give takes them with its ask (S567): their lines as a watch
   /// prints them, each with its images' paths where [row] keeps them, a
-  /// review's notes on itself first ([_itselfFirst]); and their numbers, for
-  /// the give to keep once they went in ([_wentIn]).
-  Future<({List<String> lines, List<int> wentIn})> _toGive(Page row) async {
+  /// review's notes on itself first ([_itselfFirst]), and the draft for GitHub
+  /// you edited there under them (S979); and their numbers, and those drafts,
+  /// for the give to keep once they went in ([_wentIn]).
+  Future<({List<String> lines, List<int> wentIn, List<DraftGiven> drafts})>
+  _toGive(Page row) async {
     final thread = await _threadOf(row);
     final given = _givenOf(row);
     final gives = _itselfFirst(row, _yoursIn(row, thread, given.isNew));
+    final under = await _reads.under(row, thread, gives);
     final lines = <String>[];
     var first = 1;
     for (final yours in gives) {
       final paths = _decisions._pagePathsOf(row, yours.entry);
-      lines.add(
-        ChatImages.watchLineWith(
-          _watchedLineOf(row, _asGiven(row, _givenAs(thread, yours.entry))),
-          paths,
-          first,
-        ),
-      );
+      final (:line, :below) = _lineWith(row, thread, yours, under);
+      lines.add(ChatImages.watchLineWith(line, paths, first, below: below));
       first += paths.length;
     }
-    return (lines: lines, wentIn: DecisionService._numbersOf(gives));
+    return (
+      lines: lines,
+      wentIn: DecisionService._numbersOf(gives),
+      drafts: _reads.givenOf(row, under),
+    );
   }
 
   /// Your notes and writes on [row] its [thread] holds whose numbers
@@ -3522,10 +3586,13 @@ final class PageService {
       entry['path'] == reviewItselfPath;
 
   /// Keeps in each row [upTo] names the latest of your notes and writes
-  /// its agent was given, by its id.
-  Future<void> _given(Map<int, int> upTo) async {
+  /// its agent was given, by its id, with its [drafts] (S979).
+  Future<void> _given(
+    Map<int, int> upTo, [
+    Map<int, List<DraftGiven>> drafts = const {},
+  ]) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
-      await _wentIn(_rows[id]!, [last]);
+      await _wentIn(_rows[id]!, [last], drafts[id] ?? const []);
     }
   }
 
@@ -3541,13 +3608,19 @@ final class PageService {
   /// at 74271bd · “…”`, then those lines' text there, a line each, the words
   /// you selected first here too (S949); one on
   /// the review itself (S206), the review, `review-picker page note n4 on
-  /// the review · “…”`.
-  static String _watchedLineOf(Page row, Map<String, Object?> entry) {
+  /// the review · “…”`. An issue's Draft reply says when you edited the reply
+  /// that waits, [quoted], where it quotes one of yours (S979).
+  String _watchedLineOf(
+    Page row,
+    Map<String, Object?> entry, {
+    _Draft? quoted,
+  }) {
     final line = _noteLineOf(row, entry);
     if (entry['draft'] != true) return line;
-    final thread = entry['kind'] == 'write' ? entry['note'] : entry['id'];
+    final thread = _threadIdOf(entry);
     if (row.kind == PageKind.issue) {
-      return '$line${_IssuePages._draftAskOf(row, entry, thread)}';
+      final edited = quoted == null ? '' : ', ${_reads.asEdited(quoted)}';
+      return '$line${_IssuePages._draftAskOf(row, entry, thread, edited)}';
     }
     // Draft comment (S258): the call that answers it, on its own line.
     return '$line\n  Draft comment: draft it for GitHub with `ruddr note '
@@ -3563,37 +3636,52 @@ final class PageService {
       final String text when text.isNotEmpty => ' · “$text”',
       _ => '',
     };
-    if (entry['kind'] == 'write') {
-      return '${row.topic} page note ${entry['id']} in ${entry['note']}$said';
-    }
-    if (row.kind == PageKind.review && _onItself(entry)) {
-      return '${row.topic} page note ${entry['id']} on the review$said';
-    }
-    if (row.kind == PageKind.review && entry['path'] == reviewSummaryPath) {
-      return '${row.topic} page note ${entry['id']} on your review\'s '
-          'summary$said';
-    }
-    if (row.kind == PageKind.review && entry['github'] != null) {
-      final quoted = '${entry['element'] ?? ''}';
-      return '${row.topic} page note ${entry['id']} in GitHub\'s thread on '
-          '${entry['path']}$said'
-          '${quoted.isEmpty ? '' : '\n${quoted.split('\n').map((line) => '  $line').join('\n')}'}';
-    }
+    final (:on, :shows) = entry['kind'] == 'write'
+        ? (on: 'in ${entry['note']}', shows: '')
+        : _placeOf(row, entry);
+    return '${row.topic} page note ${entry['id']} $on$said$shows';
+  }
+
+  /// What [entry], your note on [row] or its agent's own, is on, as its line
+  /// says it: `on lib/picker.dart:58-60 at 74271bd`; and what [shows] under
+  /// it, a line each: those lines, or the comments of GitHub's thread.
+  static ({String on, String shows}) _placeOf(
+    Page row,
+    Map<String, Object?> entry,
+  ) {
     if (row.kind == PageKind.review) {
-      return '${row.topic} page note ${entry['id']} on '
-          '${_onWordsOf(entry)}${entry['path']} at '
-          '${ReviewService._short('${entry['address']}')}$said'
-          '${ReviewService._linesShown(entry)}';
+      if (_onItself(entry)) return (on: 'on the review', shows: '');
+      if (entry['path'] == reviewSummaryPath) {
+        return (on: 'on your review\'s summary', shows: '');
+      }
+      if (entry['github'] != null) {
+        final quoted = '${entry['element'] ?? ''}';
+        return (
+          on: 'in GitHub\'s thread on ${entry['path']}',
+          shows: quoted.isEmpty
+              ? ''
+              : '\n${quoted.split('\n').map((line) => '  $line').join('\n')}',
+        );
+      }
+      return (
+        on:
+            'on ${_onWordsOf(entry)}${entry['path']} at '
+            '${ReviewService._short('${entry['address']}')}',
+        shows: ReviewService._linesShown(entry),
+      );
     }
     if (row.kind == PageKind.issue) {
-      return '${row.topic} page note ${entry['id']} on '
-          '${_IssuePages._onOf(entry)}$said';
+      return (on: 'on ${_IssuePages._onOf(entry)}', shows: '');
     }
     final version = entry['version'] as int? ?? row.latestVersion;
     final seen = version < row.latestVersion ? ' at v$version' : '';
-    return '${row.topic} page note ${entry['id']} on ${_clickedOf(entry)}'
-        '$seen$said';
+    return (on: 'on ${_clickedOf(entry)}$seen', shows: '');
   }
+
+  /// The id of the note whose thread [entry], one of yours, is in: its own,
+  /// a note's; that of its note, a write's.
+  static Object? _threadIdOf(Map<String, Object?> entry) =>
+      entry['kind'] == 'write' ? entry['note'] : entry['id'];
 
   /// The element a note in [entry] was clicked on, as a watch prints it:
   /// its path, its text, at most 60 characters, and its page's address, as

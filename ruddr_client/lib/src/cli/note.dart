@@ -22,6 +22,17 @@ final class NoteCommand extends RuddrFamily {
         at: args.value('at'),
       ),
     );
+    // A thread as it stands, and a page's threads (S979).
+    action(
+      'show',
+      const ArgumentShape(positional: ['note']),
+      (client, token, args) => client.pages.showNote(token, args[0]),
+    );
+    action(
+      'ls',
+      const ArgumentShape(positional: ['topic']),
+      (client, token, args) => client.pages.listNotes(token, args[0]),
+    );
     action(
       'reply',
       const ArgumentShape(positional: ['note'], text: true),

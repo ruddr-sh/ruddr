@@ -74,9 +74,8 @@ void main() {
     }
 
     /// The GitHub parts [events] last told.
-    ReviewGitHub lastToldIn(List<ReviewEvent> events) => events
-        .lastWhere((event) => event.kind == ReviewEventKind.github)
-        .github!;
+    ReviewGitHub lastToldIn(List<ReviewEvent> events) =>
+        events.lastWhere((event) => event.github != null).github!;
 
     group(
       'Given PR acme/rocket-sled#7 by sled-maker, "Softer brakes for the hill.", whose commits "feat: Tune the brakes" and "feat: Add grip" were pushed, then octo commented "Looks solid.", rider asked for changes with "Why 2?" on lib/sled.dart:2, which sled-maker answered "For the hill.", sled-maker force pushed, and rider\'s thread on lib/sled.dart:4 went outdated, the first thread resolved on GitHub,',

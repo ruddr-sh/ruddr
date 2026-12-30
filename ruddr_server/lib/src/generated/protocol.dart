@@ -326,6 +326,7 @@ import 'machine/subscription_plan.dart' as _im21a5qh;
 import 'machine/usage_window.dart' as _i8oxjd3o;
 import 'machine/usage_window_kind.dart' as _ipmz32v8;
 import 'machine/worktree_disk.dart' as _izod2o0p;
+import 'pages/draft_given.dart' as _ilvl13mb;
 import 'pages/markdown_change.dart' as _i5h3fpey;
 import 'pages/markdown_saved.dart' as _i4cbbxtw;
 import 'pages/page.dart' as _ig0e5iww;
@@ -836,6 +837,7 @@ export 'machine/subscription_plan.dart';
 export 'machine/usage_window.dart';
 export 'machine/usage_window_kind.dart';
 export 'machine/worktree_disk.dart';
+export 'pages/draft_given.dart';
 export 'pages/markdown_change.dart';
 export 'pages/markdown_saved.dart';
 export 'pages/page.dart';
@@ -1361,6 +1363,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8oxjd3o.UsageWindow>,
           _is.getType<_ipmz32v8.UsageWindowKind>,
           _is.getType<_izod2o0p.WorktreeDisk>,
+          _is.getType<_ilvl13mb.DraftGiven>,
           _is.getType<_i5h3fpey.MarkdownChange>,
           _is.getType<_i4cbbxtw.MarkdownSaved>,
           _is.getType<_ig0e5iww.Page>,
@@ -1872,6 +1875,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8oxjd3o.UsageWindow?>,
           _is.getType<_ipmz32v8.UsageWindowKind?>,
           _is.getType<_izod2o0p.WorktreeDisk?>,
+          _is.getType<_ilvl13mb.DraftGiven?>,
           _is.getType<_i5h3fpey.MarkdownChange?>,
           _is.getType<_i4cbbxtw.MarkdownSaved?>,
           _is.getType<_ig0e5iww.Page?>,
@@ -2243,6 +2247,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i1vr4tis.ProviderSubscription>>,
           _is.getType<List<_i1vr4tis.ProviderSubscription>?>,
           _is.getType<List<_i5h3fpey.MarkdownChange>>,
+          _is.getType<List<_ilvl13mb.DraftGiven>>,
+          _is.getType<List<_ilvl13mb.DraftGiven>?>,
           _is.getType<List<_i5h3fpey.MarkdownChange>?>,
           _is.getType<List<_ig0e5iww.Page>>,
           _is.getType<List<_ig0e5iww.Page>?>,
@@ -2644,6 +2650,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'UsageWindow',
           'UsageWindowKind',
           'WorktreeDisk',
+          'DraftGiven',
           'MarkdownChange',
           'MarkdownSaved',
           'Page',
@@ -6323,6 +6330,24 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'int?',
         ),
+        _isp.ColumnDefinition(
+          name: 'agentWords',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentWroteAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -6472,6 +6497,30 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.json,
           isNullable: true,
           dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repliedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repliedUrl',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repliedWords',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repliedComment',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
       ],
       foreignKeys: [],
@@ -7285,6 +7334,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftsGiven',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:DraftGiven>?',
         ),
       ],
       foreignKeys: [],
@@ -12194,6 +12249,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izod2o0p.WorktreeDisk) {
       return _izod2o0p.WorktreeDisk.fromJson(data) as T;
     }
+    if (t == _ilvl13mb.DraftGiven) {
+      return _ilvl13mb.DraftGiven.fromJson(data) as T;
+    }
     if (t == _i5h3fpey.MarkdownChange) {
       return _i5h3fpey.MarkdownChange.fromJson(data) as T;
     }
@@ -13854,6 +13912,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_izod2o0p.WorktreeDisk?>()) {
       return (data != null ? _izod2o0p.WorktreeDisk.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ilvl13mb.DraftGiven?>()) {
+      return (data != null ? _ilvl13mb.DraftGiven.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i5h3fpey.MarkdownChange?>()) {
       return (data != null ? _i5h3fpey.MarkdownChange.fromJson(data) : null)
@@ -15554,6 +15615,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ilvl13mb.DraftGiven>) {
+      return (data as List)
+              .map((e) => deserialize<_ilvl13mb.DraftGiven>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ilvl13mb.DraftGiven>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ilvl13mb.DraftGiven>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == _is.getType<List<_i5h3fpey.MarkdownChange>?>()) {
       return (data != null
               ? (data as List)
@@ -16694,6 +16769,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i8oxjd3o.UsageWindow => 'UsageWindow',
       _ipmz32v8.UsageWindowKind => 'UsageWindowKind',
       _izod2o0p.WorktreeDisk => 'WorktreeDisk',
+      _ilvl13mb.DraftGiven => 'DraftGiven',
       _i5h3fpey.MarkdownChange => 'MarkdownChange',
       _i4cbbxtw.MarkdownSaved => 'MarkdownSaved',
       _ig0e5iww.Page => 'Page',
@@ -17487,6 +17563,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'UsageWindowKind';
       case _izod2o0p.WorktreeDisk():
         return 'WorktreeDisk';
+      case _ilvl13mb.DraftGiven():
+        return 'DraftGiven';
       case _i5h3fpey.MarkdownChange():
         return 'MarkdownChange';
       case _i4cbbxtw.MarkdownSaved():
@@ -18794,6 +18872,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'WorktreeDisk') {
       return deserialize<_izod2o0p.WorktreeDisk>(data['data']);
+    }
+    if (dataClassName == 'DraftGiven') {
+      return deserialize<_ilvl13mb.DraftGiven>(data['data']);
     }
     if (dataClassName == 'MarkdownChange') {
       return deserialize<_i5h3fpey.MarkdownChange>(data['data']);

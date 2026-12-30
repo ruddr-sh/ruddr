@@ -43,6 +43,10 @@ abstract class IssueYours
     this.draftExtra,
     this.draftWrite,
     this.undone,
+    this.repliedAt,
+    this.repliedUrl,
+    this.repliedWords,
+    this.repliedComment,
   }) : draftVersion = draftVersion ?? 0,
        draftNote = draftNote ?? false;
 
@@ -66,6 +70,10 @@ abstract class IssueYours
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite,
     List<String>? undone,
+    DateTime? repliedAt,
+    String? repliedUrl,
+    String? repliedWords,
+    int? repliedComment,
   }) = _IssueYoursImpl;
 
   factory IssueYours.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -113,6 +121,12 @@ abstract class IssueYours
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['undone'],
             ),
+      repliedAt: jsonSerialization['repliedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['repliedAt']),
+      repliedUrl: jsonSerialization['repliedUrl'] as String?,
+      repliedWords: jsonSerialization['repliedWords'] as String?,
+      repliedComment: jsonSerialization['repliedComment'] as int?,
     );
   }
 
@@ -181,8 +195,20 @@ abstract class IssueYours
   /// The Undos of a Delete here that were taken (A670), each by the id its
   /// Delete gave it, kept with what it brought back: one asked again, as
   /// after its answer was lost, brings back nothing, even once you deleted
-  /// that again. Null for none. Last, as a migration adds its column.
+  /// that again. Null for none.
   List<String>? undone;
+
+  /// When your last Post reply here went to GitHub, its address and its
+  /// comment's id there, and its words (S979), which your agent reads in its
+  /// note's thread. Null for none, and the address and the id for one GitHub
+  /// gave none of. Last, as a migration adds its column.
+  DateTime? repliedAt;
+
+  String? repliedUrl;
+
+  String? repliedWords;
+
+  int? repliedComment;
 
   @override
   _is.Table<int?> get table => t;
@@ -212,6 +238,10 @@ abstract class IssueYours
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
     List<String>? undone = const _is.$UndefinedList<String>(),
+    DateTime? repliedAt = const _is.$UndefinedDateTime(),
+    String? repliedUrl,
+    String? repliedWords,
+    int? repliedComment,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -238,6 +268,10 @@ abstract class IssueYours
       if (draftExtra != null) 'draftExtra': draftExtra,
       if (draftWrite != null) 'draftWrite': draftWrite?.toJson(),
       if (undone != null) 'undone': undone?.toJson(),
+      if (repliedAt != null) 'repliedAt': repliedAt?.toJson(),
+      if (repliedUrl != null) 'repliedUrl': repliedUrl,
+      if (repliedWords != null) 'repliedWords': repliedWords,
+      if (repliedComment != null) 'repliedComment': repliedComment,
     };
   }
 
@@ -302,6 +336,10 @@ class _IssueYoursImpl extends IssueYours {
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite,
     List<String>? undone,
+    DateTime? repliedAt,
+    String? repliedUrl,
+    String? repliedWords,
+    int? repliedComment,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -322,6 +360,10 @@ class _IssueYoursImpl extends IssueYours {
          draftExtra: draftExtra,
          draftWrite: draftWrite,
          undone: undone,
+         repliedAt: repliedAt,
+         repliedUrl: repliedUrl,
+         repliedWords: repliedWords,
+         repliedComment: repliedComment,
        );
 
   /// Returns a shallow copy of this [IssueYours]
@@ -350,6 +392,10 @@ class _IssueYoursImpl extends IssueYours {
     Object? draftExtra = _Undefined,
     _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
     List<String>? undone = const _is.$UndefinedList<String>(),
+    DateTime? repliedAt = const _is.$UndefinedDateTime(),
+    Object? repliedUrl = _Undefined,
+    Object? repliedWords = _Undefined,
+    Object? repliedComment = _Undefined,
   }) {
     return IssueYours(
       id: id is int? ? id : this.id,
@@ -379,6 +425,14 @@ class _IssueYoursImpl extends IssueYours {
       undone: undone is _is.UndefinedSentinel
           ? this.undone?.map((e0) => e0).toList()
           : undone,
+      repliedAt: repliedAt is _is.UndefinedSentinel
+          ? this.repliedAt
+          : repliedAt,
+      repliedUrl: repliedUrl is String? ? repliedUrl : this.repliedUrl,
+      repliedWords: repliedWords is String? ? repliedWords : this.repliedWords,
+      repliedComment: repliedComment is int?
+          ? repliedComment
+          : this.repliedComment,
     );
   }
 }
@@ -482,6 +536,28 @@ class IssueYoursUpdateTable extends _is.UpdateTable<IssueYoursTable> {
         table.undone,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> repliedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.repliedAt,
+        value,
+      );
+
+  _is.ColumnValue<String, String> repliedUrl(String? value) => _is.ColumnValue(
+    table.repliedUrl,
+    value,
+  );
+
+  _is.ColumnValue<String, String> repliedWords(String? value) =>
+      _is.ColumnValue(
+        table.repliedWords,
+        value,
+      );
+
+  _is.ColumnValue<int, int> repliedComment(int? value) => _is.ColumnValue(
+    table.repliedComment,
+    value,
+  );
 }
 
 class IssueYoursTable extends _is.Table<int?> {
@@ -561,6 +637,22 @@ class IssueYoursTable extends _is.Table<int?> {
       'undone',
       this,
     );
+    repliedAt = _is.ColumnDateTime(
+      'repliedAt',
+      this,
+    );
+    repliedUrl = _is.ColumnString(
+      'repliedUrl',
+      this,
+    );
+    repliedWords = _is.ColumnString(
+      'repliedWords',
+      this,
+    );
+    repliedComment = _is.ColumnInt(
+      'repliedComment',
+      this,
+    );
   }
 
   late final IssueYoursUpdateTable updateTable;
@@ -623,8 +715,20 @@ class IssueYoursTable extends _is.Table<int?> {
   /// The Undos of a Delete here that were taken (A670), each by the id its
   /// Delete gave it, kept with what it brought back: one asked again, as
   /// after its answer was lost, brings back nothing, even once you deleted
-  /// that again. Null for none. Last, as a migration adds its column.
+  /// that again. Null for none.
   late final _is.ColumnSerializable<List<String>> undone;
+
+  /// When your last Post reply here went to GitHub, its address and its
+  /// comment's id there, and its words (S979), which your agent reads in its
+  /// note's thread. Null for none, and the address and the id for one GitHub
+  /// gave none of. Last, as a migration adds its column.
+  late final _is.ColumnDateTime repliedAt;
+
+  late final _is.ColumnString repliedUrl;
+
+  late final _is.ColumnString repliedWords;
+
+  late final _is.ColumnInt repliedComment;
 
   @override
   List<_is.Column> get columns => [
@@ -647,6 +751,10 @@ class IssueYoursTable extends _is.Table<int?> {
     draftExtra,
     draftWrite,
     undone,
+    repliedAt,
+    repliedUrl,
+    repliedWords,
+    repliedComment,
   ];
 }
 

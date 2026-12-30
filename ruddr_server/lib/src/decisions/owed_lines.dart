@@ -13,14 +13,16 @@ typedef YoursStand = ({DateTime sent, int place, DateTime wrote, int taken});
 
 /// One of yours a chat's agent is owed, a note, an answer, a write on a page
 /// or a question on its state: where it stands among them ([YoursStand]); its
-/// line as it's typed in, before its images; their paths; and the command
-/// that answers it, which ends its line, as an answer's settle does (L332;
-/// ChatImages.watchLineWith).
+/// line as it's typed in, before its images; their paths; the command
+/// that answers it, which ends its line, as an answer's settle does (L332);
+/// and what stands under it all, as the draft for GitHub you edited there
+/// (S979; ChatImages.watchLineWith).
 typedef OwedOfYours = ({
   YoursStand stand,
   String line,
   List<String> paths,
   String? then,
+  String? below,
 });
 
 /// Your questions on the chats' state (StateService), which go in with your

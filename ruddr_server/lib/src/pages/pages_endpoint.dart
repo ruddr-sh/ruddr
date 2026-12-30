@@ -164,6 +164,18 @@ class PagesEndpoint extends Endpoint {
     markdown: markdown,
   );
 
+  /// `ruddr note show`: [note]'s thread, on the caller's page, review or
+  /// decision, as `pr-rocket-sled-7/n3` or `shell/p8/n1` (S979): what it's on,
+  /// each message with whose it is and when, and its draft for GitHub as it
+  /// stands, with the agent's own from before your edit.
+  Future<String> showNote(Session session, String token, String note) =>
+      RuddrServices.pages.showNote(token, note);
+
+  /// `ruddr note ls`: the threads of the caller's page or review on [topic],
+  /// a line each (S979): what each is on, whose turn it is and its draft.
+  Future<String> listNotes(Session session, String token, String topic) =>
+      RuddrServices.pages.listNotes(token, topic);
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   Future<String> resolve(Session session, String token, String note) =>

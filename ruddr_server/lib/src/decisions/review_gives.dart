@@ -460,7 +460,7 @@ final class _ReviewGives {
         : page.watchedUpTo;
     if (!again) page = await _pages._moveTo(page, chatId);
     final notes = await _pages._toGive(page);
-    await _pages._wentIn(page, notes.wentIn);
+    await _pages._wentIn(page, notes.wentIn, notes.drafts);
     _reviews._rows[pageId] = await _reviews._updated(
       row.copyWith(
         reviewerChatId: reviewer || (again && row.reviewerChatId == chatId)
