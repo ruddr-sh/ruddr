@@ -154,7 +154,7 @@ import 'thread_landing.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import 'warm_chat.dart';
-import 'window_keys.dart' show Keys, sendNotesOf, windowKey, windowKeysWork;
+import 'window_keys.dart' show Keys, sendNotesOf, windowKey;
 import 'window_bar.dart';
 import 'window_frame.dart';
 import '../widgets/laid_out.dart';
@@ -904,7 +904,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       // too, as Ctrl+T asks for a new page (live.md, *A new page*;
       // navigation.md, *Doors, menus and keys*, rule 5).
       case PageKey(:final key):
-        if (windowKeysWork(ref)) windowKey(ref, key);
+        windowKey(ref, key);
       // Ctrl+Enter in its own view, read from the key itself, sends its
       // notes as its Send notes does (L355).
       case PageSendKey():

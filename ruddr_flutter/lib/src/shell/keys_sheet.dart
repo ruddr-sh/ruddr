@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/key_layout.dart';
@@ -14,7 +15,8 @@ import 'window_keys.dart';
 // Keys (navigation.md, *Ctrl+/ opens Keys*; small-r2/p2 A, p4 B; design
 // page 97 v4, *Keys*): every key the app has, by where it works, in
 // Changes' frame over the window, which Ctrl+/ opens wherever the focus is
-// and Keys in the R's menu opens too. The desktop's alone.
+// and Keys in the R's menu opens too; on the phone, with a keyboard attached,
+// as the phone's sheet, those that work there (A660).
 
 /// Asks Keys' sheet to open, at once, as Ctrl+/ and Keys in the R's menu
 /// do ([KeysDoor]).
@@ -50,13 +52,14 @@ class KeysDoor extends HookConsumerWidget {
 }
 
 /// Keys' sheet (design page 97's `.ky`), in Changes' frame and widths: its
-/// head says how it opens, then every line of [Keys.lines], each its words
-/// and its keys, under its place's head, Anywhere and In a chat on the
-/// left, In a page and In a review on the right. Taller than the window
-/// leaves it, it scrolls. It holds [keys], which its door has take the
-/// keys as it opens ([KeysDoor]), and names each by the keyboard you type on
-/// ([KeyLayout.now]).
-class KeysSheet extends HookWidget {
+/// head says how it opens, then each line of the keys that work in this window
+/// ([keyLinesIn]), its words and its keys, under its place's head, Anywhere and
+/// In a chat on the left, In a page and In a review on the right, or in one
+/// column in the phone's frame without the room of a tablet's (A660). Taller
+/// than the window leaves it, it scrolls. It holds [keys], which its door has
+/// take the keys as it opens ([KeysDoor]), and names each by the keyboard you
+/// type on ([KeyLayout.now]).
+class KeysSheet extends HookConsumerWidget {
   const KeysSheet({super.key, required this.keys, required this.onClose});
 
   /// Its width on the desktop, its line around it, as Changes'.
@@ -66,22 +69,25 @@ class KeysSheet extends HookWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     useValueListenable(KeyLayout.now);
-    final lines = Keys.lines;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final lines = keyLinesIn(
+      onPhone: ref.watch(onPhoneProvider),
+      phoneFrame: phone,
+    );
     Widget column(List<KeysPlace> places) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
           for (final place in places)
-            KeysGroup(
-              place: place,
-              lines: [
-                for (final line in lines)
-                  if (line.place == place) line,
-              ],
-            ),
+            if ([
+                  for (final line in lines)
+                    if (line.place == place) line,
+                ]
+                case final lines when lines.isNotEmpty)
+              KeysGroup(place: place, lines: lines),
         ],
       ),
     );
@@ -109,10 +115,12 @@ class KeysSheet extends HookWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 28,
-                children: [
-                  column(const [KeysPlace.anywhere, KeysPlace.chat]),
-                  column(const [KeysPlace.page, KeysPlace.review]),
-                ],
+                children: phone && !FormFactorScope.roomyOf(context)
+                    ? [column(KeysPlace.values)]
+                    : [
+                        column(const [KeysPlace.anywhere, KeysPlace.chat]),
+                        column(const [KeysPlace.page, KeysPlace.review]),
+                      ],
               ),
             ),
           ),

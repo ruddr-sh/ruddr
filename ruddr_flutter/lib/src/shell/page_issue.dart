@@ -361,6 +361,7 @@ class IssueThreads extends HookConsumerWidget {
     // the cards to the issue, which goes back after them.
     final escape = useRef<bool Function()>(() => false);
     escape.value = () {
+      if (!PhoneRoute.showsIn(context)) return false;
       if (noting) {
         onNoted();
       } else if (!open) {
@@ -858,6 +859,7 @@ class _IssueSheetState extends State<_IssueSheet>
       if (_up) {
         unawaited(_grows.forward());
         _leaveEscapes = EscapeOrder.join(() {
+          if (!PhoneRoute.showsIn(context)) return false;
           widget.onBack();
           return true;
         });

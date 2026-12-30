@@ -47,6 +47,7 @@ import '../shell/window_frame.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/escape_order.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/on_top.dart';
 import '../widgets/once_moved.dart';
@@ -151,7 +152,8 @@ class _Over extends NavigatorObserver {
 }
 
 class _PhoneShellState extends ConsumerState<PhoneShell>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver
+    implements PhoneFrameShell {
   final _navigator = GlobalKey<NavigatorState>();
   final _lists = <ScrollableState>{};
   final _over = _Over();
@@ -162,7 +164,15 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _frame.comes(_makesWay);
+    _frame.comes(this);
+    // On the phone, Escape is its Back, of a keyboard attached to it (A660):
+    // what nothing that opened since takes comes here, the first to join.
+    if (ref.read(onPhoneProvider)) {
+      _leaveEscapes = EscapeOrder.join(() {
+        goesBack();
+        return true;
+      });
+    }
     // Resting on Pair with your PC, nothing over it, it tells its root
     // once what took it there has moved (A387): Scan or Type it slid out,
     // or Pair with your PC faded in as a reset took Home's place.
@@ -176,10 +186,14 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   /// What says that the window has the phone's frame, while this stands.
   late final _frame = ref.read(phoneFrameProvider);
 
+  /// Leaves Escape's order; none on the desktop.
+  VoidCallback? _leaveEscapes;
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _frame.goes(_makesWay);
+    _frame.goes(this);
+    _leaveEscapes?.call();
     _resting?.call();
     super.dispose();
   }
@@ -475,6 +489,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       case final over?:
         navigator.removeRoute(over);
       case null:
+    }
+  }
+
+  /// Back by a key, as the system's: a picture whole over the shell itself
+  /// closes, or a menu or sheet of the window's own, as Keys'; else [_back].
+  /// Nothing on Home, which the system's would leave Ruddr from.
+  @override
+  void goesBack() {
+    final window = Navigator.of(context);
+    if (_topOf(window) is PopupRoute) {
+      unawaited(window.maybePop());
+    } else if (_takesBack()) {
+      _back();
     }
   }
 
@@ -951,7 +978,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   /// What a notification opens takes the place of what stood open over the
   /// screens ([PhoneFrame.closeOver]): Scan or Type it too, as Back closes
   /// them.
-  void _makesWay() {
+  @override
+  void closesOver() {
     _closeOver();
     if (ref.read(pairScreenProvider) == null) return;
     ref.read(pairScreenProvider.notifier).leave();

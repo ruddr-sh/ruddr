@@ -428,26 +428,38 @@ class PhoneSteps {
 final phoneFrameProvider = Provider<PhoneFrame>((ref) => PhoneFrame());
 
 class PhoneFrame {
-  /// What closes what's open over each shell's screens.
-  final _shells = <VoidCallback>[];
+  final _shells = <PhoneFrameShell>[];
 
   bool get stands => _shells.isNotEmpty;
 
-  /// The phone's shell comes, [closesOver] closing each sheet, question and
-  /// picture open over its screens, and Scan or Type it.
-  void comes(VoidCallback closesOver) => _shells.add(closesOver);
+  /// The phone's shell comes.
+  void comes(PhoneFrameShell shell) => _shells.add(shell);
 
   /// It goes, as the window takes the desktop's frame.
-  void goes(VoidCallback closesOver) => _shells.remove(closesOver);
+  void goes(PhoneFrameShell shell) => _shells.remove(shell);
 
   /// Closes each sheet, question and picture open over the phone's screens,
   /// under another screen or not, and Scan or Type it; none in the desktop's
   /// frame.
   void closeOver() {
-    for (final closesOver in [..._shells]) {
-      closesOver();
+    for (final shell in [..._shells]) {
+      shell.closesOver();
     }
   }
+
+  /// Goes back as the phone's Back does, but from Home, which it never leaves
+  /// Ruddr by (A660); nothing in the desktop's frame.
+  void back() => _shells.lastOrNull?.goesBack();
+}
+
+/// What the phone's shell does for what stands outside it ([PhoneFrame]).
+abstract interface class PhoneFrameShell {
+  /// Closes each sheet, question and picture open over its screens, and Scan
+  /// or Type it.
+  void closesOver();
+
+  /// Goes back as the system's Back does, but from Home.
+  void goesBack();
 }
 
 /// The line, while the window has the phone's frame: the screens you left,

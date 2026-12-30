@@ -117,6 +117,11 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
   static PhoneRoute? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_InScreen>()?.route;
 
+  /// Whether [context] stands in the phone's screen that shows ([shown]), or
+  /// in none, as on the desktop: what takes a key asks it as the key comes, a
+  /// screen staying built under what opens over it (A660).
+  static bool showsIn(BuildContext context) => maybeOf(context)?.shown ?? true;
+
   PhonePage get _page => settings as PhonePage;
 
   /// Where it is as it slides, on the one curve both ways.
@@ -429,6 +434,17 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
   /// Whether it still stands in the stack: not from when Back took it off, by
   /// the navigator or kept, though it still slides out.
   bool get _stands => isActive && !_hidden && !_left;
+
+  /// Whether it's the screen that shows, no other over it and no sheet or
+  /// question, but what still slides out: what a key goes to (A660).
+  bool get shown {
+    if (!_stands) return false;
+    var over = _over;
+    while (over is PhoneRoute && !over._stands) {
+      over = over._over;
+    }
+    return over == null;
+  }
 
   /// What shows where it stands: itself, or once Back left it, what's under
   /// it, however many screens leave at once, a sheet or a question open over

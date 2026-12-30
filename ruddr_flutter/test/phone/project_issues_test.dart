@@ -15,7 +15,7 @@ import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhoneShell;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
-    show sidePanelProvider;
+    show PageNoteShows, sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/open_item.dart';
@@ -31,6 +31,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/fixtures.dart';
 import '../support/issues.dart';
+import '../support/keys.dart' show pressKey;
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/pages.dart' show siteWeb;
@@ -47,6 +48,7 @@ import '../support/pull_requests.dart'
         rowMenu,
         startOnHarborPhone,
         tapInRowMenu;
+import '../support/reviews.dart' show inReviewSheet;
 import '../support/semantics.dart';
 import 'projects_test.dart' show screenTitle;
 
@@ -565,6 +567,72 @@ void main() {
           'moved': true,
         },
       );
+    },
+  );
+
+  group(
+    "Given #4007 open on the phone, the review of #5602, which closes it, open over it on a thread of yours, and a keyboard attached,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = HarborAsk.backend(thread: [HarborAsk.note])
+              ..tellIssue(MadeUp.harbor.id, HarborPulls.glances[4007]!),
+      );
+
+      Future<void> openThread(WidgetTester tester) async {
+        await startOnHarborPhone(tester, backend);
+        await tester.tap(issueBadge(4007));
+        await waitOutMotion(tester);
+        await tester.tap(
+          inIssue(find.text('Closed by #5602', findRichText: true)),
+        );
+        await waitOutMotion(tester);
+        containerOf(tester)
+            .read(sidePanelProvider.notifier)
+            .showOnPage(PageNoteShows(HarborAsk.note.id!));
+        await waitOutMotion(tester);
+      }
+
+      /// The screen that shows, and whether the review's sheet holds a
+      /// thread.
+      (String, bool) shows(WidgetTester tester) => (
+        phoneStack(tester).last,
+        inReviewSheet(find.byType(Text)).evaluate().isNotEmpty,
+      );
+
+      testWidgets('when you press Escape, '
+          'then the thread goes down, and the review stays (A660).', (
+        tester,
+      ) async {
+        await openThread(tester);
+        final before = shows(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await waitOutMotion(tester);
+
+        expect(
+          [before, shows(tester)],
+          [('ReviewScreen', true), ('ReviewScreen', false)],
+        );
+      });
+
+      testWidgets('when you press Alt+←, '
+          'then the thread goes down, and the review stays (A660).', (
+        tester,
+      ) async {
+        await openThread(tester);
+        final before = shows(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.arrowLeft, alt: true);
+        await waitOutMotion(tester);
+
+        expect(
+          [before, shows(tester)],
+          [('ReviewScreen', true), ('ReviewScreen', false)],
+        );
+      });
     },
   );
 

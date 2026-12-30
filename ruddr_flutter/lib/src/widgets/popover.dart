@@ -718,14 +718,14 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   /// Joins [EscapeOrder] as it opens, as the last to: Escape closes it
   /// first, wherever the focus is, and the phone's sheet once its control has
-  /// gone too; and [HeldHere], but for one that only tells of what the
-  /// pointer is on.
+  /// gone too, but not while a screen opened from it stands over it (A660);
+  /// and [HeldHere], but for one that only tells of what the pointer is on.
   void _joinEscapes() {
     _leaveEscapeOrder();
     final sheet = _asSheet ? _sheet : null;
     bool open() => sheet?.open ?? _open;
     final leaveOrder = EscapeOrder.join(() {
-      if (!open()) return false;
+      if (!open() || !(sheet?.isCurrent ?? true)) return false;
       (sheet?._close ?? _close)();
       return true;
     });

@@ -574,4 +574,52 @@ void main() {
       expect(frames.last.take(2), ['Row 999 at 0.00', 'Row 0 at 50.00']);
     },
   );
+
+  testWidgets(
+    'Given two lists standing at once with the same GlideRows, one of rows 1 to 3 and one of rows 4 to 6 that came over it, '
+    'when the second goes, '
+    'then it tells where the first has its rows (A660).',
+    (tester) async {
+      final rows = GlideRows();
+      Widget both({required bool over}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Stack(
+            children: [
+              CustomScrollView(
+                slivers: [
+                  GlideList(rows: rows, children: [row(1), row(2), row(3)]),
+                ],
+              ),
+              if (over)
+                CustomScrollView(
+                  slivers: [
+                    GlideList(rows: rows, children: [row(4), row(5), row(6)]),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+      List<Key> told() => [for (final each in rows.laidOut) each.id];
+      await tester.pumpWidget(both(over: false));
+      await tester.pumpWidget(both(over: true));
+      final second = told();
+
+      await tester.pumpWidget(both(over: false));
+
+      expect(
+        [...second, ...told()],
+        [
+          row(4).key,
+          row(5).key,
+          row(6).key,
+          row(1).key,
+          row(2).key,
+          row(3).key,
+        ],
+      );
+    },
+  );
 }

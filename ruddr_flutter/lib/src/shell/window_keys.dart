@@ -37,15 +37,17 @@ import 'theme_choice.dart';
 import 'trail.dart' show PlaceKind;
 import 'web_page_pane.dart';
 
-// The window's keys on the desktop (navigation.md, *Doors, menus and keys*,
-// rule 5, and *Keys for what's used most*; doors/p1 A): each works wherever
-// the focus is in the chat, the composer and a note's box included, and from
-// inside a page's view, which hands it on ([SiteKey]); each is named where
-// you'd look, by `keyName`.
+// The window's keys (navigation.md, *Doors, menus and keys*, rule 5, and
+// *Keys for what's used most*; doors/p1 A): each works wherever the focus is
+// in the chat, the composer and a note's box included, and from inside a
+// page's view, which hands it on ([SiteKey]); each is named where you'd look,
+// by `keyName`. On the phone and a tablet, those that have a meaning on its
+// screens work with a keyboard attached (A660; [KeyLine.onPhone]); its tips
+// name none.
 
-/// The app's keys on the desktop, as each is pressed, and named by
-/// `keyName` in its control's tip, beside its menu item, or where it acts.
-/// Each that takes Ctrl takes the platform's primary key ([primaryKey]).
+/// The app's keys, as each is pressed, and named by `keyName` in its
+/// control's tip, beside its menu item, or where it acts. Each that takes
+/// Ctrl takes the platform's primary key ([primaryKey]).
 abstract final class Keys {
   /// New chat, as Chats' + makes one.
   static SingleActivator get newChat => primaryKey(LogicalKeyboardKey.keyN);
@@ -81,11 +83,8 @@ abstract final class Keys {
   static SingleActivator get address => primaryKey(LogicalKeyboardKey.keyL);
   static SingleActivator get close => primaryKey(LogicalKeyboardKey.keyW);
   static SingleActivator get reload => primaryKey(LogicalKeyboardKey.keyR);
-  static const back = SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true);
-  static const forward = SingleActivator(
-    LogicalKeyboardKey.arrowRight,
-    alt: true,
-  );
+  static const back = _WayKey(LogicalKeyboardKey.arrowLeft);
+  static const forward = _WayKey(LogicalKeyboardKey.arrowRight);
 
   /// The composer's: staging, or with nothing written bringing the newest
   /// staged back (chat.md), and editing what you queued.
@@ -165,44 +164,45 @@ abstract final class Keys {
   /// desktop, as VS Code's.
   static const newTerminal = BackquoteKey(control: true, shift: true);
 
-  /// Keys, the sheet of every key here, wherever the focus is in the window
-  /// (navigation.md, *Ctrl+/ opens Keys*), on the desktop alone.
+  /// Keys, the sheet of the keys that work in the window, wherever the focus is
+  /// in it (navigation.md, *Ctrl+/ opens Keys*).
   static SingleActivator get showKeys =>
       SlashKey(control: !primaryIsCommand, meta: primaryIsCommand);
 
   /// Every key above, each once, on its line of Keys' sheet: what it does,
-  /// in its tip's words, and where it works, in the sheet's order. A key
-  /// added above takes its line here, which the sheet and the review's Go
-  /// to read (A394).
+  /// in its tip's words, and where it works, in the sheet's order, on the
+  /// desktop alone or on [KeyLine.both]. A key added above takes its line
+  /// here, which the sheet, the phone's bindings and the review's Go to read
+  /// (A394).
   static List<KeyLine> get lines => [
-    KeyLine(KeysPlace.anywhere, 'New chat', [newChat]),
-    KeyLine(KeysPlace.anywhere, 'Find in the list', [find]),
-    KeyLine(KeysPlace.anywhere, 'Find a chat', [findChat]),
+    KeyLine.both(KeysPlace.anywhere, 'New chat', [newChat]),
+    KeyLine.both(KeysPlace.anywhere, 'Find in the list', [find]),
+    KeyLine.both(KeysPlace.anywhere, 'Find a chat', [findChat]),
     KeyLine(KeysPlace.anywhere, 'Previous chat you had open', [olderChat]),
     KeyLine(KeysPlace.anywhere, 'Next chat you had open', [newerChat]),
     KeyLine(KeysPlace.anywhere, 'New note', [newNote]),
     KeyLine(KeysPlace.anywhere, 'Change the theme', [theme]),
-    KeyLine(KeysPlace.anywhere, 'Show the keys', [showKeys]),
+    KeyLine.both(KeysPlace.anywhere, 'Show the keys', [showKeys]),
     KeyLine(KeysPlace.chat, 'Pages, Decisions, Threads, Code', [
       pages,
       decisions,
       threads,
       code,
     ]),
-    KeyLine(KeysPlace.chat, ChatFindField.hint, [find]),
+    KeyLine.both(KeysPlace.chat, ChatFindField.hint, [find]),
     KeyLine(KeysPlace.chat, 'Rename the chat', [rename]),
     KeyLine(KeysPlace.chat, 'Open its terminal', [terminal]),
     KeyLine(KeysPlace.chat, 'New terminal', [newTerminal]),
-    KeyLine(KeysPlace.chat, 'Stage what you wrote', [stage]),
+    KeyLine.both(KeysPlace.chat, 'Stage what you wrote', [stage]),
     KeyLine(KeysPlace.chat, 'Edit what you queued', [editQueued]),
     KeyLine(KeysPlace.chat, 'Interrupt and send', [sendNow]),
     KeyLine(KeysPlace.page, 'New page', [newPage]),
-    KeyLine(KeysPlace.page, 'Go to the address', [address]),
-    KeyLine(KeysPlace.page, 'Reload', [reload]),
-    KeyLine(KeysPlace.page, 'Close', [close]),
+    KeyLine.both(KeysPlace.page, 'Go to the address', [address]),
+    KeyLine.both(KeysPlace.page, 'Reload', [reload]),
+    KeyLine.both(KeysPlace.page, 'Close', [close]),
     KeyLine(KeysPlace.page, 'Back', [back]),
-    KeyLine(KeysPlace.page, 'Forward', [forward]),
-    KeyLine(KeysPlace.page, 'Send the notes that wait', [sendNotes]),
+    KeyLine.both(KeysPlace.page, 'Forward', [forward]),
+    KeyLine.both(KeysPlace.page, 'Send the notes that wait', [sendNotes]),
     KeyLine(KeysPlace.page, 'Save what you wrote', [save]),
     KeyLine(KeysPlace.review, 'Next change', [nextChange]),
     KeyLine(KeysPlace.review, 'Previous change', [previousChange]),
@@ -213,6 +213,18 @@ abstract final class Keys {
     KeyLine(KeysPlace.review, 'Go to its definition', [definition]),
     KeyLine(KeysPlace.review, 'Wrap long lines', [wrap]),
   ];
+}
+
+/// Alt with an arrow, which goes back or forward ([Keys.back],
+/// [Keys.forward]): on Apple's systems, while a box has the cursor, it's the
+/// box's, where it goes a word, as every program has it there (the
+/// coordinator on A660).
+class _WayKey extends SingleActivator {
+  const _WayKey(super.trigger) : super(alt: true);
+
+  @override
+  bool accepts(KeyEvent event, HardwareKeyboard state) =>
+      super.accepts(event, state) && !(primaryIsCommand && boxHasCursor());
 }
 
 /// Where a key works, as Keys' sheet groups them under its heads
@@ -234,11 +246,17 @@ enum KeysPlace {
 /// as the chat's four doors are.
 @immutable
 class KeyLine {
-  const KeyLine(this.place, this.words, this.keys);
+  const KeyLine(this.place, this.words, this.keys) : onPhone = false;
+
+  /// One whose keys work on the phone too, with a keyboard attached (A660).
+  const KeyLine.both(this.place, this.words, this.keys) : onPhone = true;
 
   final KeysPlace place;
   final String words;
   final List<ShortcutActivator> keys;
+
+  /// Whether they work on the phone: they have a meaning on its screens.
+  final bool onPhone;
 
   /// Its keys as the app writes them ([keyName]): a key that types a
   /// character as that character, as ?; a run as its first and its last,
@@ -258,6 +276,35 @@ class KeyLine {
   }
 }
 
+/// The lines of the keys that work in a window, [onPhone] or on the desktop,
+/// in the phone's frame ([phoneFrame]) or its own: what Keys' sheet lists
+/// there, and what the phone binds ([WindowKeys]; A660). In the phone's frame
+/// Alt+Left goes back as its Back does; and on the phone, where Enter starts a
+/// new line, Ctrl+Enter is Send's.
+List<KeyLine> keyLinesIn({required bool onPhone, required bool phoneFrame}) => [
+  for (final line in Keys.lines)
+    if (!onPhone || line.onPhone) line,
+  if (phoneFrame) KeyLine.both(KeysPlace.anywhere, 'Go back', [Keys.back]),
+  if (onPhone) KeyLine.both(KeysPlace.chat, 'Send', [Keys.sendNow]),
+];
+
+/// Whether [key] works in this window: every one on the desktop, and on the
+/// phone those with a line there ([keyLinesIn]).
+bool keyWorks(WidgetRef ref, ShortcutActivator key) =>
+    !ref.read(onPhoneProvider) ||
+    keyLinesIn(onPhone: true, phoneFrame: true).any(
+      (line) => line.keys.any(
+        (each) =>
+            each is SingleActivator &&
+            key is SingleActivator &&
+            each.trigger == key.trigger &&
+            each.control == key.control &&
+            each.meta == key.meta &&
+            each.shift == key.shift &&
+            each.alt == key.alt,
+      ),
+    );
+
 /// The live page that shows in the panel, whose keys work wherever the
 /// focus is in the window ([liveBindings]); null for none.
 final livePageShownProvider = Provider<LivePage?>((ref) {
@@ -271,9 +318,16 @@ final livePageShownProvider = Provider<LivePage?>((ref) {
 /// Does what [key] does in the window, pressed anywhere in it or handed on
 /// from inside a page's view: Escape goes up a level ([EscapeOrder]); the
 /// rest as [WindowKeys] binds them. A live page's head's own keys, which
-/// only its view hands on, are its head's ([liveKey]).
+/// only its view hands on, are its head's ([liveKey]). On the phone, those
+/// alone that work there ([keyWorks]). In the phone's frame, what opens
+/// something else closes each sheet and question that stood open first, as a
+/// notification does, so that it doesn't open under them.
 void windowKey(WidgetRef ref, SiteKey key) {
-  if (_opensOther(key)) ref.read(keysAsksProvider).close();
+  if (_keyOf(key) case final pressed? when !keyWorks(ref, pressed)) return;
+  if (_opensOther(key)) {
+    ref.read(keysAsksProvider).close();
+    ref.read(phoneFrameProvider).closeOver();
+  }
   switch (key) {
     case SiteKey.escape:
       EscapeOrder.take();
@@ -340,6 +394,37 @@ bool _opensOther(SiteKey key) => switch (key) {
   SiteKey.address ||
   SiteKey.close => false,
 };
+
+/// The key each of [SiteKey]'s is, as pressed in the window; none for Escape,
+/// which has no line of its own.
+ShortcutActivator? _keyOf(SiteKey key) => switch (key) {
+  SiteKey.escape => null,
+  SiteKey.address => Keys.address,
+  SiteKey.close => Keys.close,
+  SiteKey.newPage => Keys.newPage,
+  SiteKey.newNote => Keys.newNote,
+  SiteKey.newChat => Keys.newChat,
+  SiteKey.findChat => Keys.findChat,
+  SiteKey.terminal => Keys.terminal,
+  SiteKey.newTerminal => Keys.newTerminal,
+  SiteKey.rename => Keys.rename,
+  SiteKey.pages => Keys.pages,
+  SiteKey.decisions => Keys.decisions,
+  SiteKey.threads => Keys.threads,
+  SiteKey.codeDoor => Keys.code,
+  SiteKey.theme => Keys.theme,
+  SiteKey.olderChat || SiteKey.ctrlDown => Keys.olderChat,
+  SiteKey.newerChat => Keys.newerChat,
+  SiteKey.keys => Keys.showKeys,
+};
+
+/// Goes back in the phone's frame, as its Back does (A660): up a level of what
+/// takes Escape there ([EscapeOrder]), else from the screen that shows, and
+/// nowhere from Home. Nothing in the desktop's frame.
+void backHere(WidgetRef ref) {
+  final frame = ref.read(phoneFrameProvider);
+  if (frame.stands && !EscapeOrder.take()) frame.back();
+}
 
 /// Opens the rename field of what's open, as F2 does: the thread the panel
 /// shows open, whole in its card or given the panel, else a new chat's
@@ -480,29 +565,26 @@ void findHere(WidgetRef ref) {
               !(panel.whole || ref.read(actedInPanelProvider))) &&
           (!ref.read(phoneFrameProvider).stands ||
               ref.read(phoneTopProvider).place.$1 == PlaceKind.chat)) {
+    ref.read(phoneFrameProvider).closeOver();
     ref.read(sidePanelProvider.notifier).openFind(chat);
     return;
   }
   FindKeys.find();
 }
 
-/// Whether the window's keys work ([WindowKeys]): on the desktop in either
-/// frame, a window narrowed to the phone's included; not on the phone, a
-/// tablet's too, whose frame names no key.
-bool windowKeysWork(WidgetRef ref) => !ref.read(onPhoneProvider);
-
-/// The window's keys on the desktop, wherever the focus is under [child]:
-/// a new chat, Find, Rename, the three doors, a new page, the agent's live
-/// terminal, Send notes, Ctrl+Tab, whose chats opened it keeps from the
-/// window's first frame ([chatsOpenedProvider]), the theme's next and
-/// Keys' sheet ([Keys.showKeys]; A394), and
-/// a live page's while one shows in the panel ([liveBindings]). Keys' sheet
-/// opens from here ([KeysDoor]), in either frame. What has
-/// the focus takes a key first, and a field takes none of these as a
-/// character. The focus a field gives up, as a click away from it does,
-/// stays under it, in a scope of its own, for a key to be heard wherever
-/// you clicked. The note dialog's key is its own, in every layout
-/// ([QuickNoteCorner]), and Escape's order hears Escape ([EscapeKeys]).
+/// The window's keys, wherever the focus is under [child]: a new chat, Find,
+/// Rename, the three doors, a new page, the agent's live terminal, Send notes,
+/// Ctrl+Tab, whose chats opened it keeps from the window's first frame
+/// ([chatsOpenedProvider]), the theme's next and Keys' sheet ([Keys.showKeys];
+/// A394), and a live page's while one shows in the panel ([liveBindings]); in
+/// the phone's frame Alt+Left goes back ([backHere]); and on the phone and a
+/// tablet, with a keyboard attached, those alone that work there ([keyWorks];
+/// A660). Keys' sheet opens from here ([KeysDoor]), in either frame. What has
+/// the focus takes a key first, and a field takes none of these as a character.
+/// The focus a field gives up, as a click away from it does, stays under it, in
+/// a scope of its own, for a key to be heard wherever you clicked. The note
+/// dialog's key is its own, in every layout ([QuickNoteCorner]), and Escape's
+/// order hears Escape ([EscapeKeys]).
 class WindowKeys extends ConsumerWidget {
   const WindowKeys({super.key, required this.child});
 
@@ -513,25 +595,32 @@ class WindowKeys extends ConsumerWidget {
     final live = ref.watch(livePageShownProvider);
     // The chats opened, kept from the window's first frame for Ctrl+Tab.
     ref.watch(chatsOpenedProvider.notifier);
+    final bindings = <ShortcutActivator, VoidCallback>{
+      Keys.newChat: () => windowKey(ref, SiteKey.newChat),
+      Keys.find: () => findHere(ref),
+      Keys.findChat: () => windowKey(ref, SiteKey.findChat),
+      Keys.rename: () => windowKey(ref, SiteKey.rename),
+      Keys.pages: () => windowKey(ref, SiteKey.pages),
+      Keys.decisions: () => windowKey(ref, SiteKey.decisions),
+      Keys.threads: () => windowKey(ref, SiteKey.threads),
+      Keys.code: () => windowKey(ref, SiteKey.codeDoor),
+      Keys.newPage: () => windowKey(ref, SiteKey.newPage),
+      Keys.terminal: () => windowKey(ref, SiteKey.terminal),
+      Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
+      Keys.sendNotes: () => sendNotesHere(ref),
+      Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
+      Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
+      Keys.theme: () => windowKey(ref, SiteKey.theme),
+      Keys.showKeys: () => windowKey(ref, SiteKey.keys),
+      if (FormFactor.of(context) == FormFactor.phone)
+        Keys.back: () => backHere(ref),
+      // A web page's own go before: its Alt+Left goes back in it first.
+      if (live != null) ...liveBindings(ref, live),
+    };
     return CallbackShortcuts(
       bindings: {
-        Keys.newChat: () => windowKey(ref, SiteKey.newChat),
-        Keys.find: () => findHere(ref),
-        Keys.findChat: () => windowKey(ref, SiteKey.findChat),
-        Keys.rename: () => windowKey(ref, SiteKey.rename),
-        Keys.pages: () => windowKey(ref, SiteKey.pages),
-        Keys.decisions: () => windowKey(ref, SiteKey.decisions),
-        Keys.threads: () => windowKey(ref, SiteKey.threads),
-        Keys.code: () => windowKey(ref, SiteKey.codeDoor),
-        Keys.newPage: () => windowKey(ref, SiteKey.newPage),
-        Keys.terminal: () => windowKey(ref, SiteKey.terminal),
-        Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
-        Keys.sendNotes: () => sendNotesHere(ref),
-        Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
-        Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
-        Keys.theme: () => windowKey(ref, SiteKey.theme),
-        Keys.showKeys: () => windowKey(ref, SiteKey.keys),
-        if (live != null) ...liveBindings(ref, live),
+        for (final MapEntry(key: key, value: does) in bindings.entries)
+          if (keyWorks(ref, key)) key: does,
       },
       child: FocusScope(
         autofocus: true,

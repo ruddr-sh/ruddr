@@ -862,6 +862,21 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when you tap Expand and press Escape on a keyboard attached to it, '
+        'then the app bar, the strip and the composer are back, the state still open (A660).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump(Duration.zero);
+          await letMotionEnd(tester);
+
+          expect(chatParts(), allBack);
+        },
+      );
+
       testWidgets("when you tap Expand and press Android's Back, "
           "then the phone's bars are set back to edge to edge.", (
         tester,

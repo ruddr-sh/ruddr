@@ -29,6 +29,7 @@ import '../shell/project_numbers.dart' show openNumbersProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
+import '../shell/rail_find.dart' show FoundKeys, homeFoundProvider;
 import '../shell/rail_state.dart';
 import '../shell/whats_new.dart';
 import '../theme/motion.dart';
@@ -222,7 +223,7 @@ class _HomeBar extends StatelessWidget {
             toProjects: toProjects,
             spacing: leastLinkGap + flexibleLinkGap * space,
           ),
-          find: ListFind(projects: projects),
+          find: _HomeFind(projects: projects),
           // Both links stand whole, Find beside them as its glass until it
           // is tapped (L397). Their gaps give way before their words (A596).
           keepsWidth: true,
@@ -242,10 +243,36 @@ class _HomeBar extends StatelessWidget {
   );
 }
 
+/// Home's Find, over your chats or, in [projects], your projects ([ListFind];
+/// L391), whose ↑, ↓ and Enter, of a keyboard attached to the phone, go to one
+/// found and open it, as the rail's do ([FoundKeys]; A660). None shows as
+/// picked until an arrow goes to it.
+class _HomeFind extends ConsumerWidget {
+  const _HomeFind({required this.projects});
+
+  final bool projects;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picked = ref.watch(homeFoundProvider);
+    final found = ref.read(homeFoundProvider.notifier);
+    return FoundKeys(
+      projects: projects,
+      row: picked.row,
+      project: picked.project,
+      firstReady: false,
+      onPick: found.pick,
+      // What opens over it has no cursor of its own to take the keys.
+      onOpens: () => FocusManager.instance.primaryFocus?.unfocus(),
+      child: ListFind(projects: projects, onLook: found.pick),
+    );
+  }
+}
+
 /// Every project at Home's foot in Projects, under your thumb, where the
 /// machine is in Chats (app.css's `.phone .plist`), under a line: half of
 /// Home at most, scrolling when they need more, as the rail's do.
-class _ProjectsFoot extends StatelessWidget {
+class _ProjectsFoot extends ConsumerWidget {
   const _ProjectsFoot({required this.most, required this.find});
 
   /// How tall it can be at most.
@@ -256,7 +283,7 @@ class _ProjectsFoot extends StatelessWidget {
   final String find;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context, WidgetRef ref) => Container(
     padding: const EdgeInsets.only(top: 6, bottom: 8),
     decoration: BoxDecoration(
       border: PixelBorder.of(
@@ -265,7 +292,12 @@ class _ProjectsFoot extends StatelessWidget {
       ),
     ),
     constraints: BoxConstraints(maxHeight: most),
-    child: GlideScrollView(child: ProjectList(find: find)),
+    child: GlideScrollView(
+      child: ProjectList(
+        find: find,
+        picked: ref.watch(homeFoundProvider.select((found) => found.project)),
+      ),
+    ),
   );
 }
 
@@ -360,6 +392,11 @@ class _HomeList extends HookConsumerWidget {
           )
         : chatsListed(ref, find);
     final looks = find.trim().isNotEmpty;
+    // The one ↑ and ↓ went to in Find, of a chat's row or its message's.
+    final picked = looks
+        ? ref.watch(homeFoundProvider.select((found) => found.row))
+        : null;
+    final row = picked == null || picked.message ? null : picked.chat;
     // Whether Find still looks in the messages, or couldn't, with no row
     // found so far, which the list's middle says.
     final none = looks && allFound(ref, find).isEmpty;
@@ -424,6 +461,7 @@ class _HomeList extends HookConsumerWidget {
                 grouped: !projects && choices.grouped,
                 focus: focus,
                 finding: looks,
+                picked: row,
                 spot: looks ? null : ref.watch(chatsSpotProvider),
               ),
               // The list ends in the archived, as the rail's does (A89a's
@@ -439,11 +477,15 @@ class _HomeList extends HookConsumerWidget {
                           chats: chats,
                           project: projects ? project?.id : null,
                           finding: looks,
+                          picked: row,
                           under: _fade,
                         ),
                 ),
               ),
-              FoundInMessages(find: find),
+              FoundInMessages(
+                find: find,
+                picked: picked != null && picked.message ? picked.chat : null,
+              ),
             ],
           ),
         ),

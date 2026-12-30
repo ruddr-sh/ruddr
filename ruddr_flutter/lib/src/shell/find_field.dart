@@ -30,14 +30,19 @@ import 'window_keys.dart' show Keys;
 /// most*; doors/p1 A): each [FindField] joins as it shows, out of a warm
 /// chat, and leaves as it goes. Ctrl+F puts the cursor in the side panel's,
 /// else the one that joined last, of those that can take the keys: none
-/// under something that covers it.
+/// under something that covers it, as a phone's screen under another
+/// ([PhoneRoute.shown]).
 abstract final class FindKeys {
-  static final _shown = <({FocusNode focus, bool panel})>[];
+  static final _shown = <({FocusNode focus, bool panel, PhoneRoute? screen})>[];
 
-  /// Joins [focus], a Find's field's, the side panel's when [panel]; what
-  /// it returns leaves.
-  static VoidCallback join(FocusNode focus, {required bool panel}) {
-    final shown = (focus: focus, panel: panel);
+  /// Joins [focus], a Find's field's, the side panel's when [panel], in the
+  /// phone's [screen] when it's in one; what it returns leaves.
+  static VoidCallback join(
+    FocusNode focus, {
+    required bool panel,
+    PhoneRoute? screen,
+  }) {
+    final shown = (focus: focus, panel: panel, screen: screen);
     _shown.add(shown);
     return () => _shown.remove(shown);
   }
@@ -57,7 +62,9 @@ abstract final class FindKeys {
       ...latest.where((shown) => shown.panel),
       ...latest.where((shown) => !shown.panel),
     ]) {
-      if (shown.focus.context == null || !shown.focus.canRequestFocus) {
+      if (shown.focus.context == null ||
+          !shown.focus.canRequestFocus ||
+          !(shown.screen?.shown ?? true)) {
         continue;
       }
       shown.focus.requestFocus();
@@ -242,12 +249,13 @@ class FindField extends HookWidget {
     final panel = PanelWidths.of(context) != null;
     final onLeave = this.onLeave;
     final apart = sheet || onLeave != null || onTap != null;
-    useEffect(() => warm || apart ? null : FindKeys.join(focus, panel: panel), [
-      focus,
-      warm,
-      panel,
-      apart,
-    ]);
+    final screen = PhoneRoute.maybeOf(context);
+    useEffect(
+      () => warm || apart
+          ? null
+          : FindKeys.join(focus, panel: panel, screen: screen),
+      [focus, warm, panel, apart, screen],
+    );
     // In place, the cursor is in it as it shows, wherever it stands: in a
     // new chat's card too, under a box that holds the focus, where asking
     // it of its scope would leave it with the box (picker.md, *Model*).
@@ -279,19 +287,19 @@ class FindField extends HookWidget {
 
     // On the phone, the system's Back closes it while it holds words, or
     // stands open in place of its glass, unless Escape goes somewhere from it,
-    // where Back does too.
-    final screen = PhoneRoute.maybeOf(context);
+    // where Back does too; and so does a keyboard's Escape (A660).
     final opens = FindHolder.opensIn(context);
     final stands = !apart && this.onClose == null && this.onEscape == null;
-    final clears = useRef(clear)..value = clear;
+    void close() {
+      clear();
+      focus.unfocus();
+    }
+
+    final closes = useRef(close)..value = close;
+    final closesInScreen = screen != null && stands;
     useEffect(() {
       if (screen == null || !stands) return null;
-      final find = ScreenFind(
-        closes: () {
-          clears.value();
-          focus.unfocus();
-        },
-      );
+      final find = ScreenFind(closes: () => closes.value());
       void told() =>
           find.open = controller.text.isNotEmpty || opens && focus.hasFocus;
       told();
@@ -320,10 +328,13 @@ class FindField extends HookWidget {
       onKeyEvent: (node, event) {
         if (event is KeyUpEvent ||
             event.logicalKey != LogicalKeyboardKey.escape ||
-            onEscape == null && onClose == null && controller.text.isEmpty) {
+            onEscape == null &&
+                onClose == null &&
+                controller.text.isEmpty &&
+                !(closesInScreen && opens)) {
           return KeyEventResult.ignored;
         }
-        (onEscape ?? onClose ?? clear)();
+        (onEscape ?? onClose ?? (closesInScreen ? close : clear))();
         return KeyEventResult.handled;
       },
       // Its tip names Ctrl+F, which puts the cursor in it (navigation.md,
