@@ -589,12 +589,12 @@ void main() {
         () async {
           final watch = StreamIterator(api.watchSubagents(_drawings));
           addTearDown(watch.cancel);
-          await watch.moveNext();
+          final told = await watch.moveNext();
 
           api.cutStreams();
           final ended = await _ends(watch);
 
-          expect(ended, isTrue);
+          expect((told: told, ended: ended), (told: true, ended: true));
         },
       );
 
@@ -604,12 +604,12 @@ void main() {
         () async {
           final watch = StreamIterator(api.watchSubagent(_drawings, _map));
           addTearDown(watch.cancel);
-          await watch.moveNext();
+          final told = await watch.moveNext();
 
           api.cutStreams();
           final ended = await _ends(watch);
 
-          expect(ended, isTrue);
+          expect((told: told, ended: ended), (told: true, ended: true));
         },
       );
 
@@ -619,12 +619,12 @@ void main() {
         () async {
           final watch = StreamIterator(api.watchCommand(_drawings, _watch));
           addTearDown(watch.cancel);
-          await watch.moveNext();
+          final told = await watch.moveNext();
 
           api.cutStreams();
           final ended = await _ends(watch);
 
-          expect(ended, isTrue);
+          expect((told: told, ended: ended), (told: true, ended: true));
         },
       );
     },
