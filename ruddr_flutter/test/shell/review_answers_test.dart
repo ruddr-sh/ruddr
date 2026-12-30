@@ -495,7 +495,7 @@ void main() {
           final tops = topsOf(tester, [
             talkWords('Nit: one name for both.'),
             inConversation(
-              find.text("you-there  Nov 22 · I'd keep both. They differ."),
+              find.text("You  Nov 22 · I'd keep both. They differ."),
             ),
             inConversation(find.text('tvaldez  Nov 23')),
             talkWords('Fine by me.'),

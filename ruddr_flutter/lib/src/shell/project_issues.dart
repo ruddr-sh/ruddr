@@ -74,7 +74,7 @@ abstract final class IssueColumns {
   static const face = 24.0;
   static const work = 170.0;
   static const lastWord = 132.0;
-  static const time = 34.0;
+  static const time = GitHubRowTime.width;
   static const gap = 12.0;
   static const side = 8.0;
 
@@ -580,14 +580,12 @@ class IssuesTabList extends HookConsumerWidget {
     final found = finding == null || finding.hasError
         ? null
         : finding.value ?? lastFound.value;
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final row in issues?.rows ?? const <ProjectIssue>[]) {
-        final next = waitLabelChanges(row.at, now);
-        if (soonest == null || next.isBefore(soonest)) soonest = next;
-      }
-      return soonest;
-    });
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => ageLabelsChange([
+        for (final row in issues?.rows ?? const <ProjectIssue>[]) row.at,
+      ], now),
+    );
     final failed = "Couldn't read ${project.name}'s issues";
     final readAgain = ref.read(projectIssuesProvider(id).notifier).readAgain;
     final reading = issues != null && issues.neverRead
@@ -860,7 +858,7 @@ class IssueTile extends HookConsumerWidget {
       by: row.byYou ? 'you' : row.author,
       found: found,
     );
-    final time = GitHubRowTime(spanLabel(now.difference(row.at)));
+    final time = GitHubRowTime(ageLabel(row.at, now));
     final lastWord = switch (row.lastWord) {
       final word? => Row(
         mainAxisSize: MainAxisSize.min,

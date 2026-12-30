@@ -35,6 +35,7 @@ import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'github_row.dart' show commentWho;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'draft_in_place.dart' show draftEditsProvider;
 import 'message_text.dart' show SuggestedLines, suggestionFence;
@@ -400,14 +401,17 @@ class ReviewTalkItem extends HookConsumerWidget {
 
   Widget _itemOf(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    // A date takes its year on New Year's Day.
+    // Its own time and each answer's are said again as the first of them
+    // changes.
     final now = useTime(
       ref.watch(clockProvider),
       (now) => DateTime(now.year + 1),
     );
     final talk = item.talk;
-    final day = dayLabel(item.at, now);
-    final who = talk.who;
+    final day = stampLabel(item.at, now);
+    final login = talk.who;
+    final yours = login != null && (review.github?.isYou(login) ?? false);
+    final who = login == null ? null : commentWho(login, yours: yours);
     final mono = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 11.5,
@@ -467,9 +471,12 @@ class ReviewTalkItem extends HookConsumerWidget {
         };
         return StillRow(
           child: TalkCard(
-            face: GitHubFace(login: who ?? '', url: talk.avatarUrl),
-            who: who ?? '',
-            did: '$did · $day',
+            face: GitHubFace(login: login ?? '', url: talk.avatarUrl),
+            who: login ?? '',
+            yours: yours,
+            did: did,
+            at: item.at,
+            now: now,
             tag: talk.answers ? null : talk.state?.label,
             body: DecisionText(talk.body?.trim() ?? ''),
             blank: (talk.body?.trim() ?? '').isEmpty,
@@ -725,7 +732,10 @@ class _Answer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 2,
           children: [
-            _WhoDid(who: comment.who, did: dayLabel(comment.at, now)),
+            _WhoDid(
+              who: comment.who,
+              did: stampLabel(comment.at, now),
+            ),
             words,
           ],
         ),
@@ -757,8 +767,11 @@ class _YourAnswer extends StatelessWidget {
         GitHubFace(login: comment.who, url: comment.avatarUrl, size: 18),
         Expanded(
           child: _WhoDid(
-            who: comment.who,
-            did: '${dayLabel(comment.at, now)} · ${_inOneLine(comment.body)}',
+            who: commentWho(comment.who, yours: true),
+            did: [
+              stampLabel(comment.at, now),
+              _inOneLine(comment.body),
+            ].join(' · '),
           ),
         ),
       ],
@@ -864,8 +877,9 @@ class OnTalkLine extends StatelessWidget {
 }
 
 /// A card of a Conversation (round 4's `.ev`; design page 106's `.cv-i`):
-/// its author's [face] beside it, who wrote it, [who], what they did and
-/// when, [did], a [tag] after them, as a review's verdict or an issue's
+/// its author's [face] beside it, who wrote it, [who], You for [yours], what
+/// they did, [did], and when, [at], as every stamp says it ([stampLabel]), a
+/// [tag] after them, as a review's verdict or an issue's
 /// author's standing in the repository, then its words, [body], unless
 /// they're [blank], and what stands [after] them, as a review's links to
 /// its threads. A PR's description, comments and reviews, and an issue's
@@ -875,7 +889,10 @@ class TalkCard extends StatelessWidget {
     super.key,
     required this.face,
     required this.who,
+    required this.yours,
     required this.did,
+    required this.at,
+    required this.now,
     this.tag,
     required this.body,
     this.blank = false,
@@ -884,7 +901,10 @@ class TalkCard extends StatelessWidget {
 
   final Widget face;
   final String who;
+  final bool yours;
   final String did;
+  final DateTime at;
+  final DateTime now;
   final String? tag;
   final Widget body;
   final bool blank;
@@ -914,7 +934,10 @@ class TalkCard extends StatelessWidget {
                   spacing: 7,
                   children: [
                     Flexible(
-                      child: _WhoDid(who: who, did: did),
+                      child: _WhoDid(
+                        who: commentWho(who, yours: yours),
+                        did: '$did · ${stampLabel(at, now)}',
+                      ),
                     ),
                     if (tag case final tag?) _Tag(tag),
                   ],

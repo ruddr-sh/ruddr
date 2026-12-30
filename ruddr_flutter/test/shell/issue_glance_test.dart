@@ -457,7 +457,7 @@ void main() {
 
       testWidgets(
         "when Post reply is clicked, and its sheet's Post reply, "
-        'then your reply goes to GitHub once, the sheet closes, and the glance reads it among its comments as harbor-owner, Member, none waiting.',
+        'then your reply goes to GitHub once, the sheet closes, and the glance reads it among its comments as You, Member, none waiting (L719).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -477,7 +477,7 @@ void main() {
               posts: 1,
               posted: (MadeUp.harbor.id, 3410, yourReply.words),
               sheet: 0,
-              thread: ('harbor-owner', 'Member'),
+              thread: ('You', 'Member'),
               waiting: null,
             ),
           );
@@ -681,7 +681,7 @@ void main() {
   testWidgets(
     'Given #3410 at a glance at 23:59 on New Year\'s Eve in a window tall enough to hold it whole, a comment of 23:58 in it, '
     'when the clock passes midnight, '
-    "then that comment's card reads its date with its year, as a PR's Conversation does (A432).",
+    'then that comment\'s card, which read its hour, reads Yesterday (L719).',
     (tester) async {
       final base = HarborPulls.glances[3410]!;
       final late = IssueGlance(
@@ -706,21 +706,25 @@ void main() {
         window: tallWindow,
       );
       await clickBadge(tester, 3410);
-      final before = tester
-          .widget<TalkCard>(inGlance(find.byType(TalkCard)).last)
-          .did;
+      final before = [
+        inGlance(find.textContaining('commented · 23:58')).evaluate().length,
+        inGlance(
+          find.textContaining('commented · Yesterday'),
+        ).evaluate().length,
+      ];
 
       await tester.pump(const Duration(minutes: 2));
       await tester.pump();
 
       expect(
-        (
-          before: before,
-          after: tester
-              .widget<TalkCard>(inGlance(find.byType(TalkCard)).last)
-              .did,
-        ),
-        (before: 'commented · Dec 31', after: 'commented · Dec 31, 2026'),
+        [
+          ...before,
+          inGlance(find.textContaining('commented · 23:58')).evaluate().length,
+          inGlance(
+            find.textContaining('commented · Yesterday'),
+          ).evaluate().length,
+        ],
+        [1, 0, 0, 1],
       );
     },
   );

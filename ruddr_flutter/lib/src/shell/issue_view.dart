@@ -224,11 +224,11 @@ class IssueView extends HookConsumerWidget {
     final key = (project.id, number);
     final read = ref.watch(issueReadProvider(key));
     final issue = read.value;
-    // Each card's date, and its head's, takes its year on New Year's Day,
-    // as a PR's Conversation's do.
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => DateTime(now.year + 1),
+      (now) => stampLabelsChange([
+        for (final said in issue?.said ?? const <IssueComment>[]) said.at,
+      ], now),
     );
     final editing = useIssueReplyEdit(ref, project.id, issue);
     // The chat it was opened from, for as long as it's there: a Start's Undo

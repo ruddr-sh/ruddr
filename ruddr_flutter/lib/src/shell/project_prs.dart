@@ -27,6 +27,7 @@ import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart' show GiveWay;
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
@@ -36,6 +37,7 @@ import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
 import 'github_reach.dart';
 import 'issue_glance.dart';
+import 'github_row.dart' show GitHubRowTime;
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
@@ -274,9 +276,6 @@ String upgradesInfo(List<PullRequest> upgrades) {
   ].join();
 }
 
-/// How many days [row] has been open at [now], as its Age says it.
-int ageOf(PullRequest row, DateTime now) => now.difference(row.openedAt).inDays;
-
 /// Project [project]'s PRs view's switch, beside its heading, or in a band
 /// of its own over its lane where its head can't hold it (A385): its lanes,
 /// Collaborators then Community, each with how many it holds, its folds'
@@ -487,6 +486,7 @@ class LaneColumns {
     this.move = moveWidth,
     required this.load,
     required this.ci,
+    this.shortMoves = false,
   });
 
   /// The columns of a lane's rows [width] wide inside their sides, whose
@@ -495,7 +495,15 @@ class LaneColumns {
   /// Review load given way as the pull request would be narrower than
   /// [moveWidth], then whose move narrowed, down to [MoveTag.leastWidth],
   /// so that the pull request keeps [moveWidth].
-  factory LaneColumns.of(double width, {required double loads}) {
+  ///
+  /// Its reviews requested, the widest [moves] wide as whose move says them,
+  /// say so in fewer words once that doesn't fit, all of them as one, so that
+  /// none reads otherwise than the next (L719).
+  factory LaneColumns.of(
+    double width, {
+    required double loads,
+    required double moves,
+  }) {
     final load = math.max(leastLoad, loads);
     // The pull request's room with the columns given.
     double left({required bool ci, required bool load}) =>
@@ -507,18 +515,23 @@ class LaneColumns {
         (load ? loadWidth(loads) + gap : 0) -
         3 * gap;
     if (left(ci: true, load: true) >= moveWidth) {
-      return LaneColumns(load: load, ci: true);
+      return LaneColumns(load: load, ci: true, shortMoves: moves > moveWidth);
     }
     if (left(ci: false, load: true) >= moveWidth) {
-      return LaneColumns(load: load, ci: false);
+      return LaneColumns(load: load, ci: false, shortMoves: moves > moveWidth);
     }
     // The pull request keeps whose move's width, and whose move takes
     // what's left of its own, which is the pull request's room were whose
     // move whole.
+    final move = left(
+      ci: false,
+      load: false,
+    ).clamp(MoveTag.leastWidth, moveWidth);
     return LaneColumns(
-      move: left(ci: false, load: false).clamp(MoveTag.leastWidth, moveWidth),
+      move: move,
       load: null,
       ci: false,
+      shortMoves: moves > move,
     );
   }
 
@@ -526,7 +539,7 @@ class LaneColumns {
   static const moveWidth = 168.0;
   static const leastLoad = 80.0;
   static const ciWidth = 178.0;
-  static const ageWidth = 40.0;
+  static const ageWidth = GitHubRowTime.width;
   static const gap = 12.0;
 
   /// The room at a row's sides.
@@ -544,6 +557,9 @@ class LaneColumns {
 
   /// Whether CI shows, or has given way.
   final bool ci;
+
+  /// Whether its reviews requested say so in fewer words ([MoveTag.short]).
+  final bool shortMoves;
 
   /// [face], [pullRequest], [move], [load], [ci] and [age] in their
   /// columns, those given way left out.
@@ -577,10 +593,11 @@ class LaneColumns {
       other is LaneColumns &&
       other.move == move &&
       other.load == load &&
-      other.ci == ci;
+      other.ci == ci &&
+      other.shortMoves == shortMoves;
 
   @override
-  int get hashCode => Object.hash(move, load, ci);
+  int get hashCode => Object.hash(move, load, ci, shortMoves);
 }
 
 /// The hairline under a lane's pinned rows (page 98's `.pr-sep`; n11): the
@@ -653,14 +670,26 @@ class _Lane extends HookConsumerWidget {
             ]),
       [all, lane, scaler, phone],
     );
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final row in all) {
-        final next = row.openedAt.add(Duration(days: ageOf(row, now) + 1));
-        if (soonest == null || next.isBefore(soonest)) soonest = next;
-      }
-      return soonest;
-    });
+    final moves = useMemoized(
+      () => phone
+          ? 0.0
+          : MoveTag.requestsWidthOf(context, [
+              ...rows,
+              ...upgrades,
+              ...drafts,
+              ...ignored,
+            ]),
+      [all, lane, scaler, phone],
+    );
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => ageLabelsChange([
+        for (final row in all) ...[
+          row.openedAt,
+          for (final issue in row.closes) issue.openedAt,
+        ],
+      ], now),
+    );
     final held = rows.length + upgrades.length + drafts.length + ignored.length;
     // Whether a reading ended with none in the lane. One read again, as when
     // the view opens again, says so still until a pull request comes or the
@@ -784,6 +813,7 @@ class _Lane extends HookConsumerWidget {
                 : LaneColumns.of(
                     width - 2 * sides - 2 * LaneColumns.side,
                     loads: loads,
+                    moves: moves,
                   );
             return GlideScrollView.slivers(
               // Each lane stands where you left it (A344, L713).
@@ -1075,7 +1105,7 @@ class PullRequestTile extends HookConsumerWidget {
                     spacing: 10,
                     children: [
                       Expanded(child: _Title(row)),
-                      _Age(row: row, now: now),
+                      GitHubRowTime(ageLabel(row.openedAt, now)),
                     ],
                   ),
                   Row(
@@ -1208,7 +1238,12 @@ class PullRequestTile extends HookConsumerWidget {
         ),
         move: Align(
           alignment: Alignment.centerLeft,
-          child: MoveTag(words: row.move, yours: row.yourMove, quiet: _ignored),
+          child: MoveTag(
+            words: row.move,
+            yours: row.yourMove,
+            quiet: _ignored,
+            short: columns.shortMoves,
+          ),
         ),
         load: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1225,30 +1260,10 @@ class PullRequestTile extends HookConsumerWidget {
           ],
         ),
         ci: _Checks(row: row),
-        age: _Age(row: row, now: now),
+        age: GitHubRowTime(ageLabel(row.openedAt, now)),
       ),
     );
   }
-}
-
-/// How many days a row's been open, as its Age says it.
-class _Age extends StatelessWidget {
-  const _Age({required this.row, required this.now});
-
-  final PullRequest row;
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    '${ageOf(row, now)} d',
-    maxLines: 1,
-    style: TextStyle(
-      fontFamily: Fonts.mono,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      fontSize: FormFactor.of(context) == FormFactor.phone ? 12.5 : 12,
-      color: Palette.of(context).ink3,
-    ),
-  );
 }
 
 /// A row's title, a draft's in the lighter weight and ink (the GitHub page's
@@ -1556,13 +1571,6 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
   }
 }
 
-/// [issue]'s age as its card says it: in days, and in years from its
-/// first, as "1 y".
-String issueAgeLabel(PullRequestIssue issue, DateTime now) {
-  final days = now.difference(issue.openedAt).inDays;
-  return days < 365 ? '$days d' : '${days ~/ 365} y';
-}
-
 /// An issue's card, as resting on its badge shows it (github-prs/p2 B;
 /// design page 98's `.icard`): its glyph and title, then its number,
 /// whether it's open or closed, its comments and its age, then its labels,
@@ -1647,7 +1655,7 @@ class IssueCard extends StatelessWidget {
                         '',
                         issue.open ? 'open' : 'closed',
                         commentsLabel(comments),
-                        issueAgeLabel(issue, now),
+                        ageLabel(issue.openedAt, now),
                       ].join(' · '),
                     ),
                   ],
@@ -1691,10 +1699,43 @@ class MoveTag extends StatelessWidget {
     required this.yours,
     this.quiet = false,
     this.flush = false,
+    this.short = false,
   });
 
   final String words;
   final bool yours;
+
+  /// Whether a review requested says so in fewer words, `Requested again` for
+  /// `Review requested again`, as its column's head, Whose move, says the
+  /// rest (L719). Never in the phone's row, which has no head.
+  final bool short;
+
+  static final _requested = RegExp('^Review requested');
+
+  static TextStyle _styleOf({required bool phone}) => TextStyle(
+    fontSize: phone ? 12.5 : 11.5,
+    fontWeight: FontWeight.w500,
+    height: 1,
+  );
+
+  /// How wide the widest of [rows] whose review is requested is drawn in
+  /// [context], whole, in a lane's column; 0 for none.
+  static double requestsWidthOf(BuildContext context, List<PullRequest> rows) {
+    final style = _styleOf(phone: false);
+    final requests = {
+      for (final row in rows)
+        if (row.move.startsWith(_requested)) (row.move, row.yourMove),
+    };
+    var widest = 0.0;
+    for (final (words, yours) in requests) {
+      final width =
+          lineWidthOf(context, words, style: style) +
+          2 * _side +
+          (yours ? _dot + _afterDot : 0);
+      widest = math.max(widest, width);
+    }
+    return widest.ceilToDouble();
+  }
 
   /// Whether your move asks nothing of you now, as on a pull request you
   /// ignored (page 138's `.pl.ig .mv.you`): it has no ground, and its dot is
@@ -1720,6 +1761,7 @@ class MoveTag extends StatelessWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final tall = TextSize.box(context, phone ? 22 : 20);
     final asks = yours && !quiet;
+    final says = short ? words.replaceFirst(_requested, 'Requested') : words;
     return Container(
       height: tall,
       padding: EdgeInsets.symmetric(horizontal: flush && !asks ? 0 : _side),
@@ -1740,16 +1782,14 @@ class MoveTag extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              words,
+              says,
+              semanticsLabel: says == words ? null : words,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: phone ? 12.5 : 11.5,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                color: asks ? palette.ink : palette.ink3,
-              ),
+              style: _styleOf(
+                phone: phone,
+              ).copyWith(color: asks ? palette.ink : palette.ink3),
             ),
           ),
         ],

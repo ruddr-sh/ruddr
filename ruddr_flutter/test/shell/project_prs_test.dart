@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart' show FadeTransition, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -686,6 +687,153 @@ void main() {
     },
   );
 
+  group(
+    'Given a Collaborators lane of #1, opened 45 minutes ago, and #2, opened 400 days ago and closing #3410, opened 400 days ago too,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 0),
+          pr(
+            2,
+            days: 400,
+            closes: [
+              PullRequestIssue(
+                number: 3410,
+                title: 'Configure a database schema for each harbor',
+                openedAt: HarborPulls.daysAgo(400),
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      Future<void> start(WidgetTester tester) => startOnHarbor(
+        tester,
+        backend,
+        at: HarborPulls.daysAgo(0).add(const Duration(minutes: 45)),
+      );
+
+      testWidgets('when its PRs show, '
+          'then #1 reads 45 min for its age, and #2 reads 1 y (L719).', (
+        tester,
+      ) async {
+        await start(tester);
+
+        expect(
+          [rowRead(tester, 1).last, rowRead(tester, 2).last],
+          ['45 min', '1 y'],
+        );
+      });
+
+      testWidgets('when its PRs show, '
+          'then the 45 min of #1 stands whole in its column (L719).', (
+        tester,
+      ) async {
+        await start(tester);
+
+        final age = tester.renderObject<RenderParagraph>(
+          find.descendant(of: prRow(1), matching: find.text('45 min')),
+        );
+        expect(
+          age.size.width,
+          greaterThanOrEqualTo(age.getMaxIntrinsicWidth(double.infinity)),
+        );
+      });
+
+      testWidgets("when you rest on #2's badge of #3410, "
+          'then its card says the issue is 1 y old, as the row does (L719).', (
+        tester,
+      ) async {
+        await start(tester);
+
+        await restOnBadge(tester, 3410);
+
+        expect(issueCardRead(tester)[1], endsWith(' · 1 y'));
+      });
+    },
+  );
+
+  group(
+    'Given a Collaborators lane of #1, Review requested again, #2, Review requested, #3, Review requested · @core, and #4 with no reviewer,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 9, move: 'Review requested again', onYou: true),
+          pr(2, days: 8, move: 'Review requested', onYou: true),
+          pr(3, days: 7, move: 'Review requested · @core', onYou: true),
+          pr(4, days: 6),
+        ]),
+      );
+
+      testWidgets(
+        'when the window narrows to 760 wide, '
+        'then they say Requested again, Requested, Requested · @core and No reviewer, under Whose move (L719).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(760, 800));
+          await waitOutMotion(tester);
+
+          expect(
+            [
+              for (final number in [1, 2, 3, 4]) rowRead(tester, number)[2],
+            ],
+            [
+              'Requested again',
+              'Requested',
+              'Requested · @core',
+              'No reviewer',
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to 790 wide, where Review requested alone would fit, '
+        'then all three say Requested, none of them Review requested (L719).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(790, 800));
+          await waitOutMotion(tester);
+
+          expect(
+            [
+              for (final number in [1, 2, 3]) rowRead(tester, number)[2],
+            ],
+            ['Requested again', 'Requested', 'Requested · @core'],
+          );
+        },
+      );
+
+      testWidgets('when the window narrows to 760 wide and back to 1280, '
+          'then they say Review requested whole again (L719).', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        setWindowSize(tester, const Size(760, 800));
+        await waitOutMotion(tester);
+        setWindowSize(tester, const Size(1280, 800));
+        await waitOutMotion(tester);
+
+        expect(
+          [
+            for (final number in [1, 2, 3, 4]) rowRead(tester, number)[2],
+          ],
+          [
+            'Review requested again',
+            'Review requested',
+            'Review requested · @core',
+            'No reviewer',
+          ],
+        );
+      });
+    },
+  );
+
   group('Given a Collaborators lane of #1 pinned and #2 not,', () {
     late FakeBackend backend;
 
@@ -1050,14 +1198,14 @@ void main() {
 
       testWidgets(
         'when the window narrows to 640 wide, '
-        'then its tag Review requested ends in …, as Whose move gives the title its room (A381, round 3).',
+        'then its tag says Requested and ends in …, as Whose move gives the title its room (A381, round 3; L719).',
         (tester) async {
           await startOnHarbor(tester, backend);
 
           setWindowSize(tester, const Size(640, 800));
           await waitOutMotion(tester);
 
-          expect(cutShort(tester, 'Review requested'), isTrue);
+          expect(cutShort(tester, 'Requested'), isTrue);
         },
       );
     },

@@ -313,6 +313,64 @@ void main() {
   });
 
   testWidgets(
+    "Given PR #212's Conversation at 14:31 on 6 November, your login fxschwartz, which opened it the day before, force-pushed at 13:10 and commented at 13:20, tvaldez's review of 3 November between them, "
+    'when Conversation is clicked in its list, '
+    'then yours say You, each says its hour that day, Yesterday or its date, and tvaldez is named (L719).',
+    (tester) async {
+      final backend = PullReview.backend(
+        github: ReviewGitHub(
+          login: 'FXSchwartz',
+          talk: [
+            ReviewTalk(
+              kind: ReviewTalkKind.description,
+              who: 'fxschwartz',
+              at: DateTime(2026, 11, 5, 9),
+              body: 'The picker keeps the model you pick.',
+            ),
+            ReviewTalk(
+              kind: ReviewTalkKind.review,
+              who: 'tvaldez',
+              at: DateTime(2026, 11, 3, 9),
+              body: 'Reads well.',
+            ),
+            ReviewTalk(
+              kind: ReviewTalkKind.forcePush,
+              who: 'fxschwartz',
+              at: DateTime(2026, 11, 6, 13, 10),
+              commits: const [ReviewPage.second],
+            ),
+            ReviewTalk(
+              kind: ReviewTalkKind.comment,
+              who: 'fxschwartz',
+              at: DateTime(2026, 11, 6, 13, 20),
+              body: 'Answered on the lines.',
+            ),
+          ],
+          threads: const [],
+        ),
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      expect(
+        [
+          for (final said in [
+            'You  opened it · Yesterday',
+            'tvaldez  reviewed · Nov 3',
+            'You force-pushed',
+            '13:10',
+            'You  commented · 13:20',
+          ])
+            inConversation(find.text(said)).evaluate().length,
+        ],
+        [1, 1, 1, 1, 1],
+      );
+    },
+  );
+
+  testWidgets(
     "Given PR #212's Conversation holding two force pushes by fxschwartz in one second, to c2c2c2c then to a1a1a1a, "
     'when Conversation is clicked in its list, '
     'then both force pushes stand in it.',

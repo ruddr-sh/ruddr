@@ -215,7 +215,7 @@ void main() {
 
       testWidgets(
         'when they show, '
-        "then #5007's row says what waits, its newest words' first line and today.",
+        "then #5007's row says what waits, its newest words' first line and that it was written 3 hours ago (L719).",
         (tester) async {
           await show(tester);
 
@@ -224,7 +224,7 @@ void main() {
             '#5007 · nielsen',
             '6 comments, 2 replies, a summary',
             '“The declare phase still opens the pool, so a file that holds none of these pays for it too.”',
-            'today',
+            '3 h',
           ]);
         },
       );

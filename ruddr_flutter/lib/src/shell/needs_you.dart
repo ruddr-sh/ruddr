@@ -27,7 +27,7 @@ import 'decisions_state.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
-import 'page_card.dart' show openPageAt;
+import 'page_card.dart' show openPageAt, openPageLabel, pageGlyph;
 import 'pages_state.dart';
 import 'project_work.dart' show workWaitsWords;
 import 'rest_card.dart';
@@ -1007,8 +1007,9 @@ class _CardAsk extends StatelessWidget {
 }
 
 /// A page's line in a chat's card, over its questions (the page's
-/// `.pgrow`; n17): its glyph, its name, how many of its questions wait, and
-/// Open page at its end, which opens it at its first open question.
+/// `.pgrow`; n17): its kind's glyph, its name, how many of its questions wait,
+/// and Open page, or Open review, at its end, which opens it at its first open
+/// question.
 class _CardPage extends StatelessWidget {
   const _CardPage({
     required this.page,
@@ -1029,7 +1030,7 @@ class _CardPage extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          Glyph(Glyphs.web, size: 14, color: palette.ink3),
+          Glyph(pageGlyph(page), size: 14, color: palette.ink3),
           // Its name takes what room Open page leaves, its count after it.
           Expanded(
             child: Row(
@@ -1053,7 +1054,7 @@ class _CardPage extends StatelessWidget {
             ),
           ),
           Text(
-            'Open page',
+            openPageLabel(page),
             maxLines: 1,
             softWrap: false,
             style: TextStyle(

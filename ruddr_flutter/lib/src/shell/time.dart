@@ -351,13 +351,28 @@ String usedLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
   final days => 'used $days days ago',
 };
 
-/// When [at], what you haven't posted on GitHub was written, was, as its
-/// row says it (design page 122's Written): `today`, then how many days
-/// ago, `2 d`, until [nextMidnight].
-String writtenLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
-  <= 0 => 'today',
-  final days => '$days d',
+/// How old what began [at] is, as each row of GitHub's lists says it, a pull
+/// request, an issue, its badge's card and what you haven't posted (L719): how
+/// long ago that day, `10 min` or `5 h`, then the calendar's days, `3 d`, and
+/// from a year on its years, `1 y`.
+String ageLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
+  <= 0 => spanLabel(now.difference(at)),
+  final days when days < 365 => '$days d',
+  final days => '${days ~/ 365} y',
 };
+
+/// When the first of [ageLabel] of each of [ats] next changes after [now]: at
+/// its next whole minute or hour that day, and at midnight; none for none.
+DateTime? ageLabelsChange(Iterable<DateTime> ats, DateTime now) {
+  if (ats.isEmpty) return null;
+  var soonest = nextMidnight(now);
+  for (final at in ats) {
+    if (_daysAgo(at, now) > 0) continue;
+    final next = waitLabelChanges(at, now);
+    if (next.isBefore(soonest)) soonest = next;
+  }
+  return soonest;
+}
 
 /// When [at], a line's commit, was, as its blame says it (A153): as
 /// [archivedAgoLabel] says it, `2 h ago`, `yesterday`, `5 days ago`, under

@@ -6,7 +6,7 @@ import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import 'message_text.dart' show gitHubTitleSpans;
 
-// What the rows of a project's Issues view and of what you haven't posted
+// What the rows of a project's PRs, its Issues and what you haven't posted
 // say alike (A400, A398; design pages 106 and 122's `.ir`, and on the phone
 // pages 120's and 122's `.ppr`): the title, the number with its author, and
 // the time.
@@ -93,9 +93,17 @@ class GitHubRowByline extends StatelessWidget {
   }
 }
 
+/// Who wrote a comment of GitHub's, as its head says it in a review's thread,
+/// in its Conversation and on an issue (L719): `You` for [yours], else
+/// [login].
+String commentWho(String login, {required bool yours}) => yours ? 'You' : login;
+
 /// A row's time, [words], in the code's type.
 class GitHubRowTime extends StatelessWidget {
   const GitHubRowTime(this.words, {super.key});
+
+  /// How wide the desktop's column of it stands: its longest, `59 min`.
+  static const width = 44.0;
 
   final String words;
 
@@ -103,6 +111,7 @@ class GitHubRowTime extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     words,
     maxLines: 1,
+    softWrap: false,
     style: TextStyle(
       fontFamily: Fonts.mono,
       fontFeatures: const [FontFeature.tabularFigures()],

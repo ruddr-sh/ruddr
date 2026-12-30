@@ -833,7 +833,7 @@ List<Widget> _gitHubCommentsOf(
             url: comment.avatarUrl,
             size: 16,
           ),
-          name: of?.isYou(comment.who) ?? false ? 'You' : comment.who,
+          name: commentWho(comment.who, yours: of?.isYou(comment.who) ?? false),
           mark: OnGitHubMark(url: comment.url),
           now: now,
           actions: [

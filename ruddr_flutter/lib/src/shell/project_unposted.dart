@@ -156,7 +156,10 @@ class UnpostedList extends HookConsumerWidget {
         project.id,
       ).select((told) => told.value?.outOfReachSince),
     });
-    final now = useTime(ref.watch(clockProvider), nextMidnight);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => ageLabelsChange([for (final row in rows) ?row.writtenAt], now),
+    );
     final finding = find.trim().isNotEmpty;
     final spots = ref.read(listSpotsProvider);
     // The PR whose review stands beside the list, its row marked (A659).
@@ -333,7 +336,7 @@ class UnpostedTile extends HookConsumerWidget {
     final title = GitHubRowTitle(row.titleLabel);
     final byline = GitHubRowByline(number: row.number, by: row.authorLabel);
     final time = switch (row.writtenAt) {
-      final at? => GitHubRowTime(writtenLabel(at, now)),
+      final at? => GitHubRowTime(ageLabel(at, now)),
       null => const SizedBox.shrink(),
     };
     void opened() => onOpen(

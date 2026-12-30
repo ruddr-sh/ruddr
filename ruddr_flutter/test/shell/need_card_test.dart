@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hover_rest.dart';
 
 import '../support/app.dart';
@@ -67,6 +69,44 @@ Future<TestGesture> restOn(WidgetTester tester, String line) async {
 const designPagesRow = 'Design pages · kestrel';
 
 void main() {
+  testWidgets(
+    "Given Design pages' review of the topic P9 and P10 are asked in, both waiting on you, on the desktop, "
+    'when the mouse rests on its row, '
+    "then the review's line over them says Open review, under a review's sign (L719).",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: AgentPage(
+          id: PagesPage.id,
+          project: PagesPage.page.project,
+          topic: PagesPage.page.topic,
+          chat: PagesPage.chat.id,
+          file: '',
+          latestVersion: 0,
+          kind: PageKind.review,
+          openedAt: PagesPage.page.openedAt,
+        ),
+        questions: [PagesPage.p10, PagesPage.p9],
+      );
+      await startWithPage(tester, backend, FakePageWeb());
+
+      await restOn(tester, designPagesRow);
+      await settle(tester);
+
+      expect(
+        [
+          inCard(find.text('Open review')).evaluate().length,
+          inCard(find.text('Open page')).evaluate().length,
+          inCard(
+            find.byWidgetPredicate(
+              (widget) => widget is Glyph && widget.data == Glyphs.review,
+            ),
+          ).evaluate().length,
+        ],
+        [1, 0, 1],
+      );
+    },
+  );
+
   group(
     "Given Design pages waiting on you with P8 and the decisions page's P9 and P10, on the desktop,",
     () {

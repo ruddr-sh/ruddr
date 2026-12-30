@@ -54,6 +54,7 @@ import 'read_selection.dart';
 import 'web_page_pane.dart'
     show LiveMore, LivePageRow, addressShownOf, showSite;
 import 'on_its_way.dart';
+import 'page_card.dart' show pageGlyph;
 import 'trail.dart';
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
@@ -1864,11 +1865,7 @@ class _PageRow extends StatelessWidget {
     final palette = Palette.of(context);
     final ListedPage(:page, :at) = listed;
     return ListedRow(
-      leading: Glyph(
-        page.review ? Glyphs.review : Glyphs.web,
-        size: 14,
-        color: palette.ink3,
-      ),
+      leading: Glyph(pageGlyph(page), size: 14, color: palette.ink3),
       title: page.titleLabel,
       meta: _metaOf(listed, chat).join(' · '),
       end: at == null
