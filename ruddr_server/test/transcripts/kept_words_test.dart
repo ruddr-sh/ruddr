@@ -1,16 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:ruddr_server/src/chats/chat_finds.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadAside, readOnLoop;
+import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:ruddr_server/src/transcripts/kept_words.dart';
+import 'package:ruddr_server/src/transcripts/said_words.dart' show KeptSaid;
 import 'package:test/test.dart';
 
-import '../chats/support/compaction_world.dart' show claudePrompt, claudeReply;
+import '../chats/support/compaction_world.dart'
+    show claudePrompt, claudeReply, codexPrompt;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/agent_moves.dart';
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart' show scratchFolder;
+import 'support/packed.dart';
 
 // What was said in a chat, kept apart as it's said (S836), by what a Find in
 // it finds: each thing once, whatever its file went through.
@@ -37,16 +45,54 @@ Future<AgentMoves> chatOf(
   return moves;
 }
 
+/// A Codex chat whose sessions said [said], each by its name, one after
+/// another, a message a minute, each of [packed] packed away since (mechanics
+/// only).
+Future<AgentMoves> codexChatOf(
+  TestSessionBuilder builder,
+  Map<String, List<String>> said, {
+  required List<String> packed,
+}) async {
+  final moves = await AgentMoves.start(
+    builder,
+    agent: AgentKind.codex,
+    createdAt: at(0),
+  );
+  var minute = 0;
+  for (final MapEntry(key: session, value: messages) in said.entries) {
+    final startedAt = at(minute + 1);
+    await moves.writes(session, [
+      for (final message in messages)
+        codexPrompt(message, message, at(++minute)),
+    ]);
+    if (packed.contains(session)) await packsAway(moves.pathOf(session));
+    await moves.labels(
+      AgentKind.codex,
+      session,
+      source: 'startup',
+      at: startedAt,
+    );
+  }
+  return moves;
+}
+
 /// A server's kept words of [moves]' chat in [folder], started, with all that
-/// was said by now kept, or tried (mechanics only).
-Future<KeptWords> keptIn(String folder, AgentMoves moves) async {
+/// was said by now kept, or tried; what comes in it since told by [told], its
+/// transcripts read by [readAside] when given (mechanics only).
+Future<KeptWords> keptIn(
+  String folder,
+  AgentMoves moves, {
+  Stream<int> told = const Stream.empty(),
+  ReadAside? readAside,
+}) async {
   final kept = KeptWords(
     folder: folder,
     transcripts: moves.service,
+    readAside: readAside,
     rest: (_) async {},
   );
   addTearDown(kept.close);
-  await kept.start([moves.chat.id!], moves: const Stream.empty());
+  await kept.start([moves.chat.id!], moves: told);
   await untilDone(kept.settled, 'what was said to be kept');
   return kept;
 }
@@ -71,6 +117,18 @@ Future<List<String>> found(
   return [
     for (final each in told)
       for (final item in each.items) item.itemId,
+  ];
+}
+
+/// Each thing said that [kept] holds of [moves]' chat, in the order it kept
+/// them, whatever its transcripts hold (mechanics only).
+Future<List<String>> wordsIn(KeptWords kept, AgentMoves moves) async {
+  final chatId = moves.chat.id!;
+  final bytes = await File(kept.pathOf(chatId)).readAsBytes();
+  final whole = utf8.decode(bytes.sublist(0, kept.stateOf(chatId)!.size));
+  return [
+    for (final line in const LineSplitter().convert(whole))
+      KeptSaid.parse(line)!.words,
   ];
 }
 
@@ -164,6 +222,22 @@ void main() {
         );
 
         test(
+          'when a shorter one took its place, saying "The ebb tide.", it starts again and "tide" is looked for, '
+          'then that alone is found.',
+          () async {
+            await File(moves.pathOf('s-1')).delete();
+            await moves.writes('s-1', [
+              claudePrompt('q1', 'The ebb tide.', at(3)),
+            ]);
+            final kept = await keptIn(folder, moves);
+
+            final items = await found('tide', moves, kept);
+
+            expect(items, ['q1']);
+          },
+        );
+
+        test(
           'when another user of the PC looks at its folder, '
           'then they can read neither it nor the words in it.',
           () {
@@ -219,6 +293,116 @@ void main() {
         final items = await found('tide', moves, kept);
 
         expect(items, [for (var n = 20; n >= 1; n--) 'p$n']);
+      },
+    );
+
+    group(
+      'Given a Codex chat of five sessions, "harbor", "mole" and "ferry" packed away by Codex, "slip" as it was written and "quay" the one it writes in, all that was said in them kept,',
+      () {
+        late AgentMoves moves;
+        late StreamController<int> told;
+        late KeptWords kept;
+        late CountedReads reads;
+        late List<String> before;
+        late List<String> after;
+
+        /// Tells the server that something came in the chat, and has it keep
+        /// that, what it reads counted (mechanics only).
+        Future<void> keepsWhatCame() async {
+          told.add(moves.chat.id!);
+          await untilDone(
+            reads.run(() => kept.settled),
+            'what came to be kept',
+          );
+          after = await wordsIn(kept, moves);
+        }
+
+        setUp(() async {
+          moves = await codexChatOf(
+            builder,
+            {
+              'harbor': [for (var n = 1; n <= 20; n++) 'Harbor tide $n'],
+              'mole': ['Mole tide'],
+              'ferry': ['Ferry tide'],
+              'slip': ['Slip tide'],
+              'quay': ['Quay tide'],
+            },
+            packed: ['harbor', 'mole', 'ferry'],
+          );
+          told = StreamController(sync: true);
+          addTearDown(told.close);
+          kept = await keptIn(
+            '${(await scratchFolder()).path}/words',
+            moves,
+            told: told.stream,
+            readAside: readOnLoop,
+          );
+          before = await wordsIn(kept, moves);
+          reads = CountedReads(
+            only: (path) => path.startsWith(moves.folder),
+          );
+        });
+
+        group('when "Quay ebb" is said in "quay",', () {
+          setUp(() async {
+            await moves.writes('quay', [
+              codexPrompt('Quay ebb', 'Quay ebb', at(30)),
+            ]);
+            await keepsWhatCame();
+          });
+
+          test(
+            'then no other session is opened, packed away or not (S1018).',
+            () {
+              expect(reads.opened.toSet(), {moves.pathOf('quay')});
+            },
+          );
+
+          test('then it is kept, once, after what was said before.', () {
+            expect(after, [...before, 'Quay ebb']);
+          });
+        });
+
+        group(
+          'when Codex unpacks "harbor" to go on with it, and "Harbor ebb" is said there,',
+          () {
+            late int size;
+
+            setUp(() async {
+              writesAgain(moves.pathOf('harbor'));
+              size = File(moves.pathOf('harbor')).lengthSync();
+              await moves.writes('harbor', [
+                codexPrompt('Harbor ebb', 'Harbor ebb', at(30)),
+              ]);
+              await moves.labels(
+                AgentKind.codex,
+                'harbor',
+                source: 'resume',
+                at: at(30),
+              );
+              await keepsWhatCame();
+            });
+
+            test(
+              'then only what it gained is read, with the few bytes before that tell it from another (S1018).',
+              () {
+                final starts = [for (final read in reads.ranges) read.start];
+
+                expect(
+                  [reads.opened.toSet(), starts.reduce(min)],
+                  [
+                    {moves.pathOf('harbor')},
+                    greaterThanOrEqualTo(size - FileTail.checked),
+                  ],
+                );
+              },
+            );
+
+            test('then it is kept, once, after what was said before.', () {
+              expect(after, [...before, 'Harbor ebb']);
+            });
+          },
+        );
       },
     );
 

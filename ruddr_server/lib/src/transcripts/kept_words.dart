@@ -117,6 +117,8 @@ final class KeptState {
 /// words come here within [settles], many at once, in an isolate; and a disk
 /// that takes no writes only leaves more to read, caught up once it does.
 ///
+/// - **A chat's new line costs what that line's transcript gained:** one that's
+///   as long as it was kept isn't opened (S1018).
 /// - **At a start** each chat is brought up to now, the latest first. The
 ///   first of all reads every transcript once.
 /// - **A long chat's come a part at a time,** resting after each as long as the
@@ -136,6 +138,7 @@ final class KeptWords {
     this.threads,
     this.settles = const Duration(seconds: 10),
     this.part = 8 * 1024 * 1024,
+    this.readAside,
     Future<void> Function(Duration took)? rest,
     void Function(String message)? log,
   }) : rest = rest ?? Future<void>.delayed,
@@ -155,6 +158,9 @@ final class KeptWords {
   /// until they're written, and the more of them, the longer the collector
   /// stops the server's loop too, whose memory this isolate shares.
   final int part;
+
+  /// What reads them, an isolate of its own unless given.
+  final ReadAside? readAside;
 
   /// What it waits for between two parts of a chat, told how long the first
   /// took: as long again, unless given.
@@ -351,7 +357,7 @@ final class KeptWords {
         images: images,
         part: part,
       );
-      final (kept: now, :done) = await _keepAside(_aside, ask);
+      final (kept: now, :done) = await _keepAside(readAside ?? _aside.run, ask);
       kept = now;
       if (_forgotten.contains(chatId)) return;
       _kept[chatId] = now;
@@ -453,9 +459,9 @@ final class KeepAsk {
 
 /// Keeps it in [aside]: it takes [ask] there alone, nothing of the server's.
 Future<({KeptState kept, bool done})> _keepAside(
-  ReadsAside aside,
+  ReadAside aside,
   KeepAsk ask,
-) => aside.run(() => keepWords(ask));
+) => aside(() => keepWords(ask));
 
 /// How many bytes before where a transcript is kept to tell it from another.
 const _endsWith = 48;
@@ -472,12 +478,16 @@ Future<({KeptState kept, bool done})> keepWords(KeepAsk ask) async {
       (!await file.exists() || await file.length() < kept.size)) {
     kept = const KeptState();
   }
+  // Each session's last part, which goes the furthest.
+  final last = {for (final each in ask.files) each.key: each};
   final gone = <int>{};
   for (final (number, source) in kept.sources.indexed) {
-    final now = ask.files.where((each) => each.key == source.key).firstOrNull;
-    if (now != null && source.to > 0 && !await _isStill(now, source)) {
-      gone.add(number);
-    }
+    final now = last[source.key];
+    // One as long as it was kept stands, and is never opened (S1018): one its
+    // agent packed away is read from its start whatever is asked of it, and a
+    // long Codex chat has hundreds of them.
+    if (now == null || source.to == 0 || now.to == source.to) continue;
+    if (!await _isStill(now, source)) gone.add(number);
   }
   final own = {for (final item in ask.own) item.id: item};
   final ownGone = {...kept.own.where((id) => !own.containsKey(id))};
@@ -557,7 +567,8 @@ Future<({KeptState kept, bool done})> keepWords(KeepAsk ask) async {
   return (kept: kept, done: done);
 }
 
-/// Whether [now] still is the transcript [source] was kept from.
+/// Whether [now], which went on since [source] was kept from it, or got
+/// shorter, still is that transcript.
 Future<bool> _isStill(TranscriptFile now, KeptSource source) async {
   final RandomAccessFile raf;
   try {

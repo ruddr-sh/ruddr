@@ -29,6 +29,9 @@ final class CountedReads {
   /// The file each look at one's stat was at, in order (S922).
   final looks = <String>[];
 
+  /// Each file opened, in order, whatever was read of it (S1018).
+  final opened = <String>[];
+
   /// Every byte read, the same ones read twice counted twice.
   int get bytes =>
       ranges.fold(0, (bytes, range) => bytes + range.end - range.start);
@@ -165,11 +168,22 @@ final class _CountedFile implements File {
   }) => _file.watch(events: events, recursive: recursive);
 
   @override
-  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
-      _CountedHandle(_reads, path, await _file.open(mode: mode));
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    final handle = await _file.open(mode: mode);
+    _reads.opened.add(path);
+    return _CountedHandle(_reads, path, handle);
+  }
+
+  @override
+  RandomAccessFile openSync({FileMode mode = FileMode.read}) {
+    final handle = _file.openSync(mode: mode);
+    _reads.opened.add(path);
+    return _CountedHandle(_reads, path, handle);
+  }
 
   @override
   Stream<List<int>> openRead([int? start, int? end]) async* {
+    _reads.opened.add(path);
     var at = start ?? 0;
     await for (final chunk in _file.openRead(start, end)) {
       _reads.ranges.add((path: path, start: at, end: at + chunk.length));
@@ -237,6 +251,20 @@ final class _CountedHandle implements RandomAccessFile {
   @override
   Future<void> close() async {
     await _handle.close();
+    _reads.onClosed?.call(path);
+  }
+
+  @override
+  Uint8List readSync(int count) {
+    final bytes = _handle.readSync(count);
+    _reads.ranges.add((path: path, start: _at, end: _at + bytes.length));
+    _at += bytes.length;
+    return bytes;
+  }
+
+  @override
+  void closeSync() {
+    _handle.closeSync();
     _reads.onClosed?.call(path);
   }
 
