@@ -1,0 +1,147 @@
+import 'dart:io' show stderr;
+
+import 'package:serverpod/serverpod.dart';
+
+/// One of the servers Ruddr answers on, the API's or the Wi-Fi listener's
+/// (S955; SPEC §15): Serverpod's own [over], its endpoints and its database,
+/// behind a door that answers Ruddr's own programs, and no web page.
+///
+/// A page open in a browser on this machine calls it from a loopback address,
+/// as your own app does, so what SPEC §15 takes from this machine with no
+/// token was any site's to ask. The door stands before all else a server does
+/// with a request, a page's `OPTIONS` and its WebSocket among them: one that
+/// isn't let in ([refusalAtDoor]) is answered 403, and reaches no endpoint.
+base class OwnServer extends Server {
+  OwnServer(
+    this.over, {
+    int? port,
+    String? name,
+    EndpointDispatch? endpoints,
+    this.pinned = false,
+  }) : super(
+         serverpod: over.serverpod,
+         serverId: over.serverId,
+         port: port ?? over.port,
+         serializationManager: over.serializationManager,
+         databasePoolManager: null,
+         passwords: over.passwords,
+         runMode: over.runMode,
+         name: name ?? over.name,
+         caches: over.caches,
+         whitelistedExternalCalls: over.whitelistedExternalCalls,
+         endpoints: endpoints ?? over.endpoints,
+         httpResponseHeaders: over.httpResponseHeaders,
+         httpOptionsResponseHeaders: over.httpOptionsResponseHeaders,
+       );
+
+  /// The server it answers as, whose database is its own.
+  final Server over;
+
+  /// Whether its callers know it by its certificate's key alone, as a phone
+  /// does the Wi-Fi listener: it answers to whatever name your network or you
+  /// gave this machine, as one you type on your phone (A571). No browser
+  /// takes that certificate, so a name made to lead here brings it none.
+  final bool pinned;
+
+  @override
+  Database createDatabase(Session session) => over.createDatabase(session);
+
+  /// Serverpod wraps all it routes in what's used first, its own headers and
+  /// its answer to an `OPTIONS` before ours ([addMiddleware]), so the door is
+  /// used before them.
+  @override
+  void injectIn(RelicRouter router) {
+    router.use('/', _door);
+    super.injectIn(router);
+  }
+
+  /// Why it refused, each once, as its log says it: enough to see that it
+  /// was one of ours, and never a page's to fill.
+  final _said = <String>{};
+  static const _saidAtMost = 50;
+
+  Handler _door(Handler next) => (request) {
+    final why = refusalAtDoor(request, anyName: pinned);
+    if (why == null) return next(request);
+    if (_said.length < _saidAtMost && _said.add(why)) {
+      stderr.writeln('door: refused $why');
+    }
+    return Response.forbidden(
+      body: Body.fromString('Ruddr answers its own apps, and no web page.'),
+    );
+  };
+}
+
+/// Why [request] is none of Ruddr's own programs', as the log says it after
+/// "refused"; null for one of theirs. They're dart:io's clients, which call
+/// by POST and send neither of a browser's headers:
+///
+/// - **What a browser says of a page's request:** its `Origin`, or a
+///   `Sec-Fetch-` header, whatever they say.
+/// - **A call by anything but POST**, a picture's reading aside
+///   ([_answersGet]). Serverpod takes a call from a `GET`'s own address too,
+///   and there a browser may name neither: a page can send its tab to
+///   `0.0.0.0`, or a browser from before 2023 load a picture. On a `POST` each
+///   names the page.
+/// - **A `Host` that isn't this machine's** ([isOwnHost]): a site's name can
+///   be made to lead here (DNS rebinding), and its page's calls are then its
+///   own site's, to the browser. With [anyName], every one is let in.
+String? refusalAtDoor(Request request, {bool anyName = false}) {
+  final headers = request.headers;
+  if (headers['origin'] case final origin?) {
+    return 'a web page\'s call, of ${_short(origin.join(', '))}';
+  }
+  if (headers.names.any((name) => name.lower.startsWith('sec-fetch-'))) {
+    return 'a browser\'s call';
+  }
+  final path = request.url.path;
+  if (request.method != Method.post &&
+      !(request.method == Method.get && _answersGet.contains(path))) {
+    final method = request.method.name.toUpperCase();
+    return 'a $method of ${_short(path)}, where a call is a POST';
+  }
+  if (anyName) return null;
+  if (headers['host'] case final hosts? when !hosts.every(isOwnHost)) {
+    return 'a call to ${_short(hosts.join(', '))}, no name of this computer\'s';
+  }
+  return null;
+}
+
+/// What a `GET` asks for: whether the server is up, as a script does; the
+/// streams' WebSocket; and a picture as its own bytes (S795), which changes
+/// nothing and takes a paired app's token. A server from before that call
+/// says it has none, and the app asks it the older way.
+const _answersGet = {'/', '/readyz', '/v1/websocket', '/pictureBytes/read'};
+
+/// [text], what a caller sent, no longer than a log's line takes.
+String _short(String text) =>
+    text.length <= 80 ? text : '${text.substring(0, 80)}…';
+
+/// Whether [host], a request's `Host` on the API's port, its port with it or
+/// not, is this machine's own, as Ruddr's programs write it and no other way:
+///
+/// - `localhost`, as your desktop's app and the agents' `ruddr` name it,
+///   `127.0.0.1` and `[::1]`. Other figures lead here too, as `0.0.0.0`, for
+///   which a browser doesn't say what it does for these;
+/// - `10.0.2.2`, by which an Android emulator's app calls the computer it
+///   runs on;
+/// - this machine on your tailnet, as `tailscale serve` passes its name on, or
+///   its address there, in 100.64.0.0/10: in WSL the server knows neither.
+///   Tailscale alone answers for the names under `ts.net`, each with a machine
+///   of a tailnet, so none can be made to lead here.
+bool isOwnHost(String host) {
+  final name = host.replaceFirst(_port, '').toLowerCase();
+  return _own.contains(name) ||
+      name.endsWith('.ts.net') ||
+      _tailnetAddress.hasMatch(name);
+}
+
+const _own = {'localhost', '127.0.0.1', '[::1]', '10.0.2.2'};
+
+/// The port that may end a `Host`.
+final _port = RegExp(r':[0-9]+$');
+
+/// An address in 100.64.0.0/10, a tailnet's, in its four figures.
+final _tailnetAddress = RegExp(
+  r'^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\.[0-9]{1,3}){2}$',
+);

@@ -43,6 +43,7 @@ import 'src/backups/way_back.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/own_server.dart';
 import 'src/pairing/anywhere_endpoint.dart';
 import 'src/pairing/anywhere_record.dart';
 import 'src/pairing/endpoint_key.dart';
@@ -2526,7 +2527,16 @@ final class _RuddrPod extends Serverpod {
     super.authenticationHandler,
     super.databaseInterceptor,
     super.configOverride,
-  });
+  }) : super(
+         httpResponseHeaders: Headers.empty(),
+         httpOptionsResponseHeaders: Headers.empty(),
+       );
+
+  /// Its API's server, as Serverpod makes it, behind Ruddr's door (S955;
+  /// [OwnServer]). Serverpod's own headers let any site read what it answers,
+  /// so none of its servers sends them.
+  @override
+  set server(Server made) => super.server = OwnServer(made);
 
   /// What it does first as it shuts down, before its streams close: the
   /// machine's watches told the server is restarting (S301; startup.md, *A
