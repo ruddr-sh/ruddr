@@ -498,6 +498,29 @@ final class CallService {
     return row == null ? null : _viewOf(row, null);
   }
 
+  /// Which of the calls [ids] wait for you no more (calls.over; A650), by
+  /// the rule their gones go by ([_stillWaits]). One that no call has isn't
+  /// among them, nor one that nothing tells of: a review's, and any before
+  /// this start read what tells.
+  Future<List<int>> over(List<int> ids) async {
+    if (ids.isEmpty || !_read) return const [];
+    final rows = await withSession(
+      (session) => Call.db.find(session, where: (t) => t.id.inSet(ids.toSet())),
+    );
+    if (_closed) return const [];
+    return [
+      for (final call in rows)
+        if (_tellsOf(call.type) && _stillWaits(call) == false) call.id!,
+    ];
+  }
+
+  /// Whether this start read what tells of a [type] of call: the decisions,
+  /// or the rows as hc's first snapshot has them.
+  bool _tellsOf(CallType type) => switch (type) {
+    CallType.decision || CallType.reply => _decided.isCompleted,
+    _ => _rowsRead,
+  };
+
   void _onRows(ChatListEvent event) {
     if (event.kind == ChatListEventKind.snapshot) {
       _rowsRead = true;

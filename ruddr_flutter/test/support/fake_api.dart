@@ -4320,6 +4320,15 @@ class FakeApi implements ServerApi {
     await pumpEventQueue();
   }
 
+  /// The calls that wait for you no more, by their rows.
+  final over = <int>{};
+
+  @override
+  Future<List<int>> callsOver(List<int> calls) async => [
+    for (final call in calls)
+      if (over.contains(call)) call,
+  ];
+
   @override
   Future<void> registerDevice(
     wire.DevicePlatform platform,

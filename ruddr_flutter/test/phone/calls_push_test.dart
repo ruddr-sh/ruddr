@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
-import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -38,51 +37,6 @@ Future<void> startWithPush(
     overrides: [pushProvider.overrideWithValue(push)],
   );
   await readDecisions(tester);
-}
-
-/// FCM's push in front as [FirebasePush] hears it, its notifications
-/// Android's, with no token of FCM's, as Firebase doesn't start in a test.
-class _InFrontPush implements Push {
-  _InFrontPush(this._push);
-
-  final FirebasePush _push;
-
-  @override
-  Future<String?> token() async => null;
-
-  @override
-  Stream<String> get tokens => const Stream.empty();
-
-  @override
-  Future<void> askPermission() => _push.askPermission();
-
-  @override
-  Future<bool?> notifies() => _push.notifies();
-
-  @override
-  Future<bool> askAgain() => _push.askAgain();
-
-  @override
-  Stream<CallItem> get tapped => _push.tapped;
-
-  @override
-  Stream<CallItem> get gone => _push.gone;
-
-  @override
-  Stream<CallPushed> get called => _push.called;
-
-  @override
-  Future<void> notify(CallPushed call, {bool silent = false}) =>
-      _push.notify(call, silent: silent);
-
-  @override
-  Stream<String> get codes => _push.codes;
-
-  @override
-  Future<List<PushedCall>> showing() => _push.showing();
-
-  @override
-  Future<void> remove(PushedCall call) => _push.remove(call);
 }
 
 void main() {
@@ -243,7 +197,7 @@ void main() {
       await startWithPush(
         tester,
         callsBackend(),
-        _InFrontPush(
+        InFrontPush(
           FirebasePush(inFront.stream, notifications, keep: KeychainTokens()),
         ),
       );
@@ -285,7 +239,7 @@ void main() {
       await startWithPush(
         tester,
         callsBackend(),
-        _InFrontPush(
+        InFrontPush(
           FirebasePush(inFront.stream, notifications, keep: KeychainTokens()),
         ),
       );

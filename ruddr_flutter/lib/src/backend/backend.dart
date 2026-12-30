@@ -2439,6 +2439,12 @@ abstract interface class Backend {
   /// snapshot: a call made before it watched never comes.
   Stream<Call> watchCalls(Stream<AppPlace> places);
 
+  /// Which of [calls], by their rows ([CallItem.call]), wait for you no
+  /// more, as the server tells (A650): one it doesn't know, or can't tell
+  /// of yet as it starts, isn't among them. Fails with the server out of
+  /// reach, or from before it told this.
+  Future<List<int>> callsOver(List<int> calls);
+
   /// Registers the phone's FCM [token] as a push target, on the platform
   /// the app runs on, with the public half of the note key its pushes are
   /// sealed to (SPEC §24); registering it again keeps one.

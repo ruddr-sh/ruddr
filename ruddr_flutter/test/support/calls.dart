@@ -279,6 +279,51 @@ Future<void> postPushed(
   body: notifiedTitle(call),
 ), posted: posted);
 
+/// The phone's push as [FirebasePush] is it, its notifications the
+/// system's, with no token of FCM's, as Firebase doesn't start in a test.
+class InFrontPush implements Push {
+  InFrontPush(this._push);
+
+  final FirebasePush _push;
+
+  @override
+  Future<String?> token() async => null;
+
+  @override
+  Stream<String> get tokens => const Stream.empty();
+
+  @override
+  Future<void> askPermission() => _push.askPermission();
+
+  @override
+  Future<bool?> notifies() => _push.notifies();
+
+  @override
+  Future<bool> askAgain() => _push.askAgain();
+
+  @override
+  Stream<CallItem> get tapped => _push.tapped;
+
+  @override
+  Stream<CallItem> get gone => _push.gone;
+
+  @override
+  Stream<CallPushed> get called => _push.called;
+
+  @override
+  Future<void> notify(CallPushed call, {bool silent = false}) =>
+      _push.notify(call, silent: silent);
+
+  @override
+  Stream<String> get codes => _push.codes;
+
+  @override
+  Future<List<PushedCall>> showing() => _push.showing();
+
+  @override
+  Future<void> remove(PushedCall call) => _push.remove(call);
+}
+
 /// The phone's push as a test stands it in: FCM's token, its refreshes,
 /// Android's permission, the notifications showing, each tap on one, and
 /// each call and each gone FCM tells the app in front.
