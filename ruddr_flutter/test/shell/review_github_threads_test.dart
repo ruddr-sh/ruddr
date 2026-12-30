@@ -25,6 +25,8 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
+import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 
 import '../support/drafts_in_place.dart';
 import '../support/go_to.dart';
@@ -96,6 +98,52 @@ Future<void> restOn(WidgetTester tester, Finder finder) async {
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    "Given PR #212's review, your GitHub login not known, and your reply waiting in tvaldez's thread on the picker's lines 42 to 43, "
+    'when the thread is opened whole, '
+    'then your reply says You, with no face (L742).',
+    (tester) async {
+      await startWithReview(
+        tester,
+        PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: '',
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+            ),
+            PageEntry(
+              kind: PageEntryKind.draft,
+              at: DateTime(2026, 11, 23, 11, 2),
+              id: 'n5',
+              note: 'n4',
+              words: 'It returns so that a second pick keeps nothing.',
+              byYou: true,
+            ),
+          ],
+        ),
+      );
+      await openReviewOnFile(tester, 'picker.dart');
+
+      await openGitHubThread(tester);
+
+      Finder inReply(Finder finder) => inPending(gitHubCard, finder);
+      expect(
+        (
+          you: inReply(find.textContaining('You · ')).evaluate().length,
+          faces:
+              inReply(find.byType(Avatar)).evaluate().length +
+              inReply(find.byType(GitHubFace)).evaluate().length,
+        ),
+        (you: 1, faces: 0),
+      );
+    },
+  );
 
   group(
     "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43,",

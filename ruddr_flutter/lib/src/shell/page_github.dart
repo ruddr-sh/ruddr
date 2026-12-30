@@ -678,7 +678,7 @@ class PostedComment extends HookConsumerWidget {
         face: null,
         avatar: switch (login) {
           final login? => GitHubFace(login: login, url: face, size: 16),
-          null => const YouDisc(),
+          null => const SizedBox.shrink(),
         },
         name: 'You',
         mark: going
@@ -1226,7 +1226,7 @@ class DraftCommentChip extends StatelessWidget {
 /// comment it answers, where GitHub will show it (page 88's
 /// `#card-pending`; gh-reply/p1 A): the thread's one draft for GitHub
 /// (S258), [draft], drawn as its comments are ([ThreadNote]), whoever
-/// wrote it: You, with your face on GitHub, else the app's ([YouDisc]),
+/// wrote it: You, with your face on GitHub, none while no login is known,
 /// or drafted by its agent, with its face, while the agent's words stand
 /// (A197); when it was written, and Pending. Edit edits it where it stands
 /// ([DraftInPlace]; L727); Delete discards it. Post review sends it with the rest of your review. One on its way is
@@ -1274,7 +1274,7 @@ class PendingReply extends HookConsumerWidget {
             ? null
             : switch (login) {
                 final login? => GitHubFace(login: login, size: 16),
-                null => const YouDisc(),
+                null => const SizedBox.shrink(),
               },
         name: whoseOf(draft, agent),
         now: now,

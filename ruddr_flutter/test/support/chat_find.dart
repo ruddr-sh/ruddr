@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/files_view.dart' show filesFindPause;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 import 'package:ruddr_flutter/src/widgets/control.dart';
 import 'package:ruddr_flutter/src/widgets/found_words.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 
 import 'chat_menu.dart' show chooseInChatMenu;
 import 'keys.dart';
@@ -61,6 +62,27 @@ Finder foundRow(String text) => find.ancestor(
   ),
   matching: find.byType(Control),
 );
+
+/// How the row of the message saying [text] stands in what the chat's Find
+/// lists: how far in from its edge its words start, how many faces it has, and
+/// what a screen reader hears of when.
+({double inset, int faces, String heard}) foundRowIn(
+  WidgetTester tester,
+  String text, {
+  required String when,
+}) {
+  final row = foundRow(text);
+  final words = find.descendant(of: row, matching: find.text(text));
+  final hour = find.descendant(of: row, matching: find.textContaining(when));
+  return (
+    inset: tester.getTopLeft(words).dx - tester.getTopLeft(row).dx,
+    faces: find
+        .descendant(of: row, matching: find.byType(Avatar))
+        .evaluate()
+        .length,
+    heard: tester.widget<Text>(hour).semanticsLabel ?? when,
+  );
+}
 
 /// What the chat's Find lists, down it: each day with how many it holds,
 /// and each row with who and when, and its words; then its last line.

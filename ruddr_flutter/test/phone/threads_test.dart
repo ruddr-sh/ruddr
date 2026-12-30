@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
-import 'package:ruddr_flutter/src/shell/decision_thread.dart' show YouDisc;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart'
     show ThreadsFilter, ThreadsFilterTabs;
@@ -184,7 +183,7 @@ void main() {
 
     testWidgets(
       'when its Threads is tapped in the app bar, '
-      "then each answered thread's card says its last words on a second line, its writer's face before them.",
+      "then each answered thread's card says its last words on a second line, its agent's after its face and yours alone (L742).",
       (tester) async {
         await startThreadedPhone(tester, backend);
 
@@ -209,9 +208,9 @@ void main() {
               Threaded.pause,
               find.text('Good, take it as it is.', findRichText: true),
             ),
-            you: inCard(Threaded.pause, find.byType(YouDisc)),
+            yours: inCard(Threaded.pause, find.byType(Avatar)),
           ),
-          (done: 1, agent: 1, pause: 1, you: 1),
+          (done: 1, agent: 1, pause: 1, yours: 0),
         );
       },
     );

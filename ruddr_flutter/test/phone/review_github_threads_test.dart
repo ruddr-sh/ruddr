@@ -4,7 +4,9 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, ReviewGitHub, ReviewGitHubThread;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, SheetThread, ThreadDraft;
+    show DraftCommentChip, PendingReply, SheetThread, ThreadDraft;
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
+import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 
 import '../shell/review_notes_test.dart' show line42;
 import '../shell/review_outdated_test.dart' show quotedIn;
@@ -32,6 +34,54 @@ Finder inSheetThread(Finder finder) =>
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    "Given PR #212's review open on the phone, your GitHub login not known, and your reply waiting in tvaldez's thread on the picker's lines 42 to 43, "
+    "when its lines are tapped, "
+    'then your reply says You on its sheet, with no face (L742).',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: '',
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+            ),
+            PageEntry(
+              kind: PageEntryKind.draft,
+              at: DateTime(2026, 11, 23, 11, 2),
+              id: 'n5',
+              note: 'n4',
+              words: 'It returns so that a second pick keeps nothing.',
+              byYou: true,
+            ),
+          ],
+        ),
+      );
+      await openOnPhone(tester, 'picker.dart');
+
+      await tester.tap(phoneLine(line42.trimLeft()));
+      await letPageSettle(tester);
+
+      Finder inReply(Finder finder) =>
+          find.descendant(of: find.byType(PendingReply), matching: finder);
+      expect(
+        (
+          you: inReply(find.textContaining('You · ')).evaluate().length,
+          faces:
+              inReply(find.byType(Avatar)).evaluate().length +
+              inReply(find.byType(GitHubFace)).evaluate().length,
+        ),
+        (you: 1, faces: 0),
+      );
+    },
+  );
 
   group(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43,",

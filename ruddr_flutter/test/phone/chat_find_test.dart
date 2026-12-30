@@ -99,17 +99,44 @@ void main() {
 
         expect(foundList(tester), [
           'TODAY', '2', //
-          'You · 14:02', ContextFound.question.text,
+          '14:02', ContextFound.question.text,
           'Design pages · 11:48', ContextFound.ring.text,
           'YESTERDAY', '3', //
           'Design pages · 17:21', ContextFound.exact.text,
-          'You · 17:20', ContextFound.ours.text,
+          '17:20', ContextFound.ours.text,
           'Decision P4 · 16:02', ContextFound.decision.text,
           '2 NOVEMBER', '1', //
           'Thread · 10:31', ContextFound.subscription.text,
           'Looking further back · 28 October…',
         ]);
       });
+
+      testWidgets(
+        'when it found your message and its agent\'s, '
+        'then yours has no face, its words nearer the row\'s edge, and a screen reader hears that it\'s yours (L742).',
+        (tester) async {
+          await openFound(tester);
+
+          final yours = foundRowIn(
+            tester,
+            ContextFound.question.text,
+            when: '14:02',
+          );
+          final agents = foundRowIn(
+            tester,
+            ContextFound.ring.text,
+            when: '11:48',
+          );
+          expect(
+            (
+              faces: (yours.faces, agents.faces),
+              nearer: yours.inset < agents.inset,
+              heard: yours.heard,
+            ),
+            (faces: (0, 1), nearer: true, heard: 'You · 14:02'),
+          );
+        },
+      );
 
       testWidgets('when the newest it found is tapped, '
           'then the chat shows at it, its head saying 1 of 6, with no doors.', (

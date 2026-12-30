@@ -1030,21 +1030,3 @@ class CardOn extends StatelessWidget {
     style: _styleIn(context),
   );
 }
-
-/// You, where your face leads what you said, as in the list of a chat's
-/// threads (the decisions page's `.you`).
-class YouDisc extends StatelessWidget {
-  const YouDisc({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: palette.hoverRaised,
-        shape: BoxShape.circle,
-      ),
-      child: Center(child: Glyph(Glyphs.user, size: 11, color: palette.ink3)),
-    );
-  }
-}

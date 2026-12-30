@@ -66,7 +66,6 @@ import 'card_lines.dart' show CardEntry;
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
-import 'decision_thread.dart' show YouDisc;
 import 'draft_sync.dart' show newSendId;
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
@@ -1732,15 +1731,16 @@ class ThreadCard extends HookConsumerWidget {
 }
 
 /// The second line of [thread]'s card at rest in chat [chat]'s Threads
-/// (design page 108, `threads`; small-r3/p1 A): its last words, their
-/// writer's face before them, cut at one line, as a chat's row has its
-/// latest ([MessageLine]); who resolved it and when in their place, once
-/// resolved, as its band says it open ([ResolvedBy]). With no reply yet,
-/// they're the words it started with; where its title holds those whole,
-/// which it never says twice, it says [_unanswered], with no face (threads.md,
-/// *A title that holds its first message whole stands alone*). Words that
-/// wait for the agent aren't its last yet, as in a chat's row. Its room
-/// stands before they're read, so that no card moves as they come.
+/// (design page 108, `threads`; small-r3/p1 A): its last words, cut at one
+/// line, as a chat's row has its latest ([MessageLine]), its agent's after its
+/// face, yours alone, in your ink, from where its title's words start
+/// (threads.md, *Your own words carry no face and no "You"*); who resolved it
+/// and when in their place, once resolved, as its band says it open
+/// ([ResolvedBy]). With no reply yet, they're the words it started with; where
+/// its title holds those whole, which it never says twice, it says
+/// [_unanswered] (*A title that holds its first message whole stands alone*).
+/// Words that wait for the agent aren't its last yet, as in a chat's row. Its
+/// room stands before they're read, so that no card moves as they come.
 class _LastWords extends ConsumerWidget {
   const _LastWords({required this.chat, required this.thread});
 
@@ -1749,7 +1749,7 @@ class _LastWords extends ConsumerWidget {
 
   static const _unanswered = 'No answer yet';
 
-  /// How tall the line is, as its writer's face, and the room over it and
+  /// How tall the line is, as its agent's face, and the room over it and
   /// under it (page 108's `.lw`).
   static const _face = 16.0;
   static const _around = EdgeInsets.symmetric(vertical: 7);
@@ -1790,7 +1790,7 @@ class _LastWords extends ConsumerWidget {
     );
     final (by, line) = switch (words) {
       _ when !thread.open => (
-        thread.resolvedByAgent ?? false,
+        null,
         WholeLine(
           child: ResolvedBy(
             chat: chat,
@@ -1809,7 +1809,7 @@ class _LastWords extends ConsumerWidget {
           words,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: style,
+          style: byAgent ? style : style.copyWith(color: palette.ink),
           // The chats it names by their numbers, while it names any.
           chats: chatNumbers.hasMatch(words)
               ? ref.watch(chatNamesProvider)
@@ -1822,25 +1822,38 @@ class _LastWords extends ConsumerWidget {
       child: SizedBox(
         height: TextSize.box(context, _face, height: 1.2),
         child: Unselected(
-          child: Row(
-            spacing: 8,
-            children: [
-              SizedBox.square(
-                dimension: _face,
-                child: switch ((by, face)) {
-                  (true, final face?) => Avatar(
-                    seed: face.seed,
-                    colors: AvatarPalettes.of(face.palette),
-                    size: _face,
-                    ring: palette.page,
+          child: by ?? false
+              ? Row(
+                  spacing: 8,
+                  children: [
+                    SizedBox.square(
+                      dimension: _face,
+                      child: switch (face) {
+                        final face? => Avatar(
+                          seed: face.seed,
+                          colors: AvatarPalettes.of(face.palette),
+                          size: _face,
+                          ring: palette.page,
+                        ),
+                        null => null,
+                      },
+                    ),
+                    Expanded(child: line),
+                  ],
+                )
+              : Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: CardHead.led,
                   ),
-                  (false, _) => const YouDisc(),
-                  _ => null,
-                },
-              ),
-              Expanded(child: line),
-            ],
-          ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: by == null
+                        ? line
+                        // Said aloud, they have only this to say whose they
+                        // are.
+                        : Semantics(label: 'You', child: line),
+                  ),
+                ),
         ),
       ),
     );
