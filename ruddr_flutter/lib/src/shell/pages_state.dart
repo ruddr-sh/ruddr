@@ -1090,7 +1090,12 @@ final renderedPageProvider = FutureProvider.autoDispose
     .family<List<RenderedElement>, (PageId, int, String)>((ref, key) async {
       final (id, version, file) = key;
       final web = ref.watch(pageWebProvider);
-      return web.render(await web.urlOf(id, version, file));
+      final root = web.pageRoot(id);
+      try {
+        return await web.render(await root.urlOf(version, file));
+      } finally {
+        unawaited(root.drop());
+      }
     }, retry: (_, _) => null);
 
 /// Two versions of a page to compare: the page, the older, the newer, and the

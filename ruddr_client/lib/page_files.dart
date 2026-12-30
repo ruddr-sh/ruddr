@@ -75,18 +75,24 @@ Future<PagePart> partOfFile(File file, ByteRange range) async {
 /// the root of what serves it, and says whether it did: [kit] at
 /// [kitAddress] (S208), when given, and the app's letters (A633), [kitFaces] at
 /// [kitFonts] and each of its files, [kitLetters], which [letters] reads by
-/// its path under the app's `assets/fonts/`.
+/// its path under the app's `assets/fonts/`. Each is under [root], where what
+/// serves it has one ([withOwnLetters]; A740).
 Future<bool> answerKit(
   HttpRequest request, {
+  String root = '',
   required FutureOr<String> Function()? kit,
   required Future<List<int>> Function(String file) letters,
 }) async {
-  if (request.method != 'GET') return false;
-  final path = request.uri.path;
+  if (request.method != 'GET' || !request.uri.path.startsWith(root)) {
+    return false;
+  }
+  final path = request.uri.path.substring(root.length);
   final List<int> bytes;
   switch (path) {
     case kitAddress when kit != null:
-      bytes = utf8.encode(withOwnLetters(await kit(), isPage: false));
+      bytes = utf8.encode(
+        withOwnLetters(await kit(), isPage: false, root: root),
+      );
     case kitFonts:
       bytes = utf8.encode(kitFaces);
     default:
@@ -106,8 +112,8 @@ Future<bool> answerKit(
 /// doesn't read ([byteRangeOf]), for one asked of the file as it was before
 /// it changed (If-Range), and where [part] gives null, for a file that has
 /// no parts to give. A page or a stylesheet finds the app's letters where it
-/// asks Google for them ([withOwnLetters]), so it has none: it comes whole
-/// whatever is asked.
+/// asks Google for them, and what it loads from the root under [root]
+/// ([withOwnLetters]), so it has none: it comes whole whatever is asked.
 ///
 /// What [whole] or [part] throws comes before anything is answered. A file
 /// that changes, or can't be read, midway through a range ends the
@@ -115,6 +121,7 @@ Future<bool> answerKit(
 Future<void> answerPageFile(
   HttpRequest request,
   String path, {
+  String root = '',
   required Future<Stream<List<int>>> Function() whole,
   required Future<PagePart?> Function(ByteRange range) part,
 }) async {
@@ -131,7 +138,9 @@ Future<void> answerPageFile(
     headers
       ..contentType = contentTypeOf(path)
       ..set(HttpHeaders.acceptRangesHeader, loadsLetters ? 'none' : 'bytes');
-    await response.addStream(loadsLetters ? _withOwnLetters(path, all) : all);
+    await response.addStream(
+      loadsLetters ? _withOwnLetters(path, all, root) : all,
+    );
     return;
   }
   final (:start, :end) = boundsOf(range, from.size);
@@ -181,12 +190,18 @@ Uint8List lettersFound(
 Stream<List<int>> _withOwnLetters(
   String path,
   Stream<List<int>> file,
+  String root,
 ) async* {
   final all = await file.fold(
     BytesBuilder(copy: false),
     (all, bytes) => all..add(bytes),
   );
-  yield lettersFound(path, all.takeBytes(), withOwnLetters);
+  yield lettersFound(
+    path,
+    all.takeBytes(),
+    (text, {required isPage}) =>
+        withOwnLetters(text, isPage: isPage, root: root),
+  );
 }
 
 /// The bytes from [start] to [end], [from] the first of them, the rest read

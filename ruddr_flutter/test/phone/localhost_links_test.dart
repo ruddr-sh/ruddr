@@ -408,15 +408,56 @@ void main() {
       tearDown(() => web.dispose());
 
       test(
-        "when an agent's page is first served on the phone, "
+        "when an agent's page opens on the phone, "
         "then every web view keeps the page's own address off the proxy, on the phone's own 127.0.0.1.",
         () async {
-          final url = await web.urlOf(PagesPage.id, 1, PagesPage.file);
+          final url = await web.pageRoot(PagesPage.id).urlOf(1, PagesPage.file);
 
           expect(overrideOf(proxies.last)?.bypass, [
             '*',
             '<-loopback>',
             '127.0.0.1:${url.port}',
+          ]);
+        },
+      );
+
+      test(
+        'when a second page opens beside a first, '
+        "then every web view keeps both pages' addresses off the proxy (A740).",
+        () async {
+          final first = await web
+              .pageRoot(PagesPage.id)
+              .urlOf(1, PagesPage.file);
+
+          final second = await web
+              .pageRoot(PagesPage.id)
+              .urlOf(1, PagesPage.file);
+
+          expect(overrideOf(proxies.last)?.bypass, [
+            '*',
+            '<-loopback>',
+            '127.0.0.1:${first.port}',
+            '127.0.0.1:${second.port}',
+          ]);
+        },
+      );
+
+      test(
+        'when the first of two pages closes, '
+        "then the second's address alone stays off the proxy (A740).",
+        () async {
+          final first = web.pageRoot(PagesPage.id);
+          await first.urlOf(1, PagesPage.file);
+          final second = await web
+              .pageRoot(PagesPage.id)
+              .urlOf(1, PagesPage.file);
+
+          await first.drop();
+
+          expect(overrideOf(proxies.last)?.bypass, [
+            '*',
+            '<-loopback>',
+            '127.0.0.1:${second.port}',
           ]);
         },
       );

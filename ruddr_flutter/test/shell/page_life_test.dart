@@ -387,6 +387,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given the decisions page opened in the panels of Cadernos, Search and Observações, whose views are kept, and in Contagens', which shows it, "
+    'when you leave Contagens for Triage, '
+    'then the page is served to the last three views alone, and no more to the one that went (A740).',
+    (tester) async {
+      final web = FakePageWeb();
+      await startWithPage(tester, PagesPage.backend(), web);
+      for (final chat in [
+        ChatState.cadernos,
+        ChatState.search,
+        ChatState.observacoes,
+        ChatState.contagens,
+      ]) {
+        await showChat(tester, chat.id);
+        await openPageIn(tester);
+      }
+      final before = web.openPages.length;
+
+      await showChat(tester, ChatState.triage.id);
+      await letPageSettle(tester);
+
+      expect(
+        (before: before, after: web.openPages.length),
+        (before: 4, after: 3),
+      );
+    },
+  );
+
   group(
     "Given the artifact's web page in Design pages' panel, its view painting a while after it shows again, as WebView2 does, "
     'and Search open,',
@@ -627,8 +655,7 @@ void main() {
       AgentPageLife lifeOf(FakePageWeb web) {
         final life = AgentPageLife.at(
           web,
-          (version, file, _) async =>
-              Uri.parse('http://page.test/f0/v$version/$file'),
+          web.pageRoot(PagesPage.id),
           onLines: true,
           stands: (lines, _) => (first: lines.first + 2, last: lines.last + 2),
         );

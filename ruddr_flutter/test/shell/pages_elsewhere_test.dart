@@ -309,6 +309,7 @@ void main() {
   group('Given an Ubuntu that refuses Ruddr a sandbox, '
       "and Design pages' page, of which you saw no version yet,", () {
     late FakeBackend backend;
+    late ServedPageWeb web;
 
     setUp(() => backend = PagesPage.backend(view: PagesPage.v1));
 
@@ -317,7 +318,7 @@ void main() {
       // Made in the test's own zone, whose frames wait for what it starts;
       // its pages are the app's own, which it draws none of.
       final webKit = FakeLinuxWebKit(refuses: ubuntu);
-      final web = ServedPageWeb(backend, windows: false, linux: webKit);
+      web = ServedPageWeb(backend, windows: false, linux: webKit);
       addTearDown(web.dispose);
       await startWithPage(
         tester,
@@ -383,6 +384,30 @@ void main() {
         await letPageSettle(tester);
 
         expect(backend.pagesSeen, [(PagesPage.id, 1), (PagesPage.id, 2)]);
+      },
+    );
+
+    testWidgets(
+      'when you open it, a second version comes and you click the words in its place, '
+      'then your browser has both at one port, which is served still (A740).',
+      (tester) async {
+        await start(tester, links);
+
+        await openPageIn(tester);
+        backend.publishPage(PagesPage.id, PagesPage.v2);
+        await letPageSettle(tester);
+        await tester.tap(faceSays('Opened in your browser'));
+        await letPageSettle(tester);
+
+        final ports = {for (final (url, _) in links.opened) url.port};
+        expect(
+          (
+            opened: links.opened.length,
+            at: ports.length,
+            still: web.ports.containsAll(ports),
+          ),
+          (opened: 2, at: 1, still: true),
+        );
       },
     );
   });

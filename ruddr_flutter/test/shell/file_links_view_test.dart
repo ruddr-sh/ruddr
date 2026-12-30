@@ -11,7 +11,9 @@ import 'page_moves_test.dart' show Shown, showPageAt;
 // address says nothing of; one to the web goes as from any page (page_moves_test).
 
 /// Where the app's server has docs/guide.md, as Files shows it.
-final guide = Uri.parse('http://127.0.0.1:53422/f0/v1/docs/guide.md.html');
+final guide = Uri.parse(
+  'http://127.0.0.1:53422/a-word/f0/v1/docs/guide.md.html',
+);
 
 /// The addresses of the files [page] told the app of, in turn.
 List<String> filesTold(Shown page) => [
@@ -43,7 +45,7 @@ void main() {
 
         await view.clicksLink(
           tester,
-          'http://127.0.0.1:53422/f0/v1/docs/concepts/models#sizes',
+          'http://127.0.0.1:53422/a-word/f0/v1/docs/concepts/models#sizes',
           written: './concepts/models#sizes',
         );
 
@@ -83,7 +85,7 @@ void main() {
 
       await view.clicksLink(
         tester,
-        'http://127.0.0.1:53422/f0/v1/docs/ropes.md',
+        'http://127.0.0.1:53422/a-word/f0/v1/docs/ropes.md',
         way: 'behind',
         written: './ropes.md',
       );
@@ -116,7 +118,8 @@ void main() {
       "then the app takes none, the view stays, and the app hears of that file by its repository's path.",
       (tester) async {
         final page = await show(tester);
-        const address = 'http://127.0.0.1:53422/f0/v1/docs/ropes.md#knots';
+        const address =
+            'http://127.0.0.1:53422/a-word/f0/v1/docs/ropes.md#knots';
 
         final taken = await view.asksWindow(
           tester,

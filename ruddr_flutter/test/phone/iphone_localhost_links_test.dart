@@ -391,7 +391,7 @@ void main() {
       final web = WebPageWeb(PagesPage.backend());
       addTearDown(web.dispose);
       final own = (await tester.runAsync(
-        () => web.urlOf(PagesPage.id, 1, PagesPage.file),
+        () => web.pageRoot(PagesPage.id).urlOf(1, PagesPage.file),
       ))!;
       late final PageSurface surface;
       await showPageView(
@@ -412,9 +412,9 @@ void main() {
   );
 
   testWidgets(
-    "Given an iPhone's web views going through the server's proxy at pc.tailnet.ts.net:8743, and an agent's page the app serves on the phone's own 127.0.0.1, "
+    "Given an iPhone's web views going through the server's proxy at pc.tailnet.ts.net:8743, and an agent's page the app serves on the phone's own 127.0.0.1, a second page beside it, "
     'when a view of a web page opens it at its address there, '
-    "then the view loads it at that address, the phone's own, never at the PC's localhost (S552).",
+    "then the view loads it at that address, the phone's own, never at the PC's localhost (S552; A740).",
     (tester) async {
       final view = IOSWebViewCreation()..answer(tester);
       answerIPhoneProxy(takes: true);
@@ -422,8 +422,11 @@ void main() {
         ..localhost((host: 'pc.tailnet.ts.net', port: 8743));
       addTearDown(web.dispose);
       final own = (await tester.runAsync(
-        () => web.urlOf(PagesPage.id, 1, PagesPage.file),
+        () => web.pageRoot(PagesPage.id).urlOf(1, PagesPage.file),
       ))!;
+      await tester.runAsync(
+        () => web.pageRoot(PagesPage.id).urlOf(1, PagesPage.file),
+      );
       late SiteSurface site;
       await showPageView(
         tester,

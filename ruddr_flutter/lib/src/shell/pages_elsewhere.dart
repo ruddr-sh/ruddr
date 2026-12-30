@@ -15,7 +15,7 @@ import '../widgets/window_focus.dart';
 import 'linux_web_kit.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart' show ViewElsewhere, WaitsFor;
-import 'page_web.dart' show pageWebProvider;
+import 'page_web.dart' show PageRoot, PageWeb, pageWebProvider;
 import 'pages_state.dart' show pageViewProvider;
 
 // Where a page goes on a Linux that has the app draw none (A485;
@@ -59,6 +59,19 @@ class PagesThere extends Notifier<Set<PageId>> {
   @override
   Set<PageId> build() => const {};
 
+  /// What serves each to your browser, which tells nobody as you close its tab
+  /// there: for as long as the app serves pages ([PageWeb.dispose]).
+  final _roots = <PageId, ({PageWeb web, PageRoot root})>{};
+
+  PageRoot _rootOf(PageId page) {
+    final web = ref.read(pageWebProvider);
+    final had = _roots[page];
+    if (had != null && identical(had.web, web)) return had.root;
+    final root = web.pageRoot(page);
+    _roots[page] = (web: web, root: root);
+    return root;
+  }
+
   void _goes(PageId page) => state = {...state, page};
 
   void _stays(PageId page) => state = {...state}..remove(page);
@@ -86,9 +99,7 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
         if (view == null) return null;
         version = view.version;
         upTo = view.lastEntry;
-        return await container
-            .read(pageWebProvider)
-            .urlOf(page, view.version, view.file);
+        return await there._rootOf(page).urlOf(view.version, view.file);
       } finally {
         heard.close();
       }

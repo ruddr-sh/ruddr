@@ -49,12 +49,16 @@ class UnservedPageWeb extends WebPageWeb {
   UnservedPageWeb(super.backend, {super.windows});
 
   @override
-  Future<Uri> urlOf(
-    PageId page,
-    int version,
-    String file, {
-    String address = '',
-  }) => Completer<Uri>().future;
+  PageRoot pageRoot(PageId page) => _UnservedRoot();
+}
+
+class _UnservedRoot implements PageRoot {
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) =>
+      Completer<Uri>().future;
+
+  @override
+  Future<void> drop() async {}
 }
 
 /// Has the renderer of every view [web] made go, as Android tells each

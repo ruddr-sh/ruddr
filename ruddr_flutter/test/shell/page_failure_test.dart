@@ -27,7 +27,7 @@ import 'waits_for_test.dart' show faceSays;
 
 /// The decisions page's address on the app's server, as a view loads it.
 final decisionsUrl = Uri.parse(
-  'http://127.0.0.1:41234/p1/v2/design/decisions/index.html',
+  'http://127.0.0.1:41234/a-word/p1/v2/design/decisions/index.html',
 );
 
 /// Whether the face's words are the button that tries again, as many as

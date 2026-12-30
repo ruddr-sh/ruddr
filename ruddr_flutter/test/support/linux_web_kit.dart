@@ -10,7 +10,7 @@ import 'package:ruddr_flutter/src/model/page.dart' show PageId;
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/shell/linux_web_kit.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
-    show FilePageRoot, WebPageWeb;
+    show PageRoot, WebPageWeb;
 
 import 'pages.dart' show FakePageWeb;
 
@@ -132,28 +132,53 @@ final class LinuxPc {
 }
 
 /// The app's web side whose versions of a page are served at once, where
-/// [FakePageWeb]'s are, with no server of its own.
+/// [FakePageWeb]'s are but under a word and at a port for each place that opens
+/// one, as the app's own are (A740), with no server of its own.
 class ServedPageWeb extends WebPageWeb {
   ServedPageWeb(super.backend, {super.windows, super.linux});
 
   final _files = FakePageWeb();
 
-  @override
-  Future<Uri> urlOf(
-    PageId page,
-    int version,
-    String file, {
-    String address = '',
-  }) async =>
-      Uri.parse('http://page.test/p${page.value}/v$version/$file$address');
+  /// The ports it serves at now, one for each place that opened a page.
+  final ports = <int>{};
+  var _nextPort = 41001;
+
+  PageRoot _opens(PageRoot root) {
+    final port = _nextPort++;
+    ports.add(port);
+    return _ServedRoot(this, root, port);
+  }
 
   @override
-  FilePageRoot fileRoot(
+  PageRoot pageRoot(PageId page) => _opens(_files.pageRoot(page));
+
+  @override
+  PageRoot fileRoot(
     ProjectId project,
     String worktree,
     String path, {
     required String? Function(int version) drawn,
-  }) => _files.fileRoot(project, worktree, path, drawn: drawn);
+  }) => _opens(_files.fileRoot(project, worktree, path, drawn: drawn));
+}
+
+class _ServedRoot implements PageRoot {
+  _ServedRoot(this._web, this._root, this._port);
+
+  final ServedPageWeb _web;
+  final PageRoot _root;
+  final int _port;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async {
+    final url = await _root.urlOf(version, file, address: address);
+    return url.replace(port: _port, path: '/a-word${url.path}');
+  }
+
+  @override
+  Future<void> drop() {
+    _web.ports.remove(_port);
+    return _root.drop();
+  }
 }
 
 /// The app's WebKit as the window hears of it: refused as it [refuses] now,
