@@ -7,7 +7,8 @@ import 'decision.dart';
 
 // What a call is about, and its words, which the server writes into its
 // push too (A386).
-export 'package:ruddr_client/call_words.dart' show CallType, kindOf;
+export 'package:ruddr_client/call_words.dart'
+    show CallType, conversationNamed, decisionNamed, kindOf, sideThreadNamed;
 
 /// How an app shows a call, as the server routes it (calls.md, *Rule*):
 /// its quiet toast while it's in front, a system notification while it's
@@ -123,6 +124,16 @@ class CallItem {
     (final mine?, final theirs?) => mine == theirs,
     _ => _about == other._about,
   };
+
+  /// The threads it's read in, by their names ([threadsOfCall]; A674).
+  Set<String> get threads => threadsOfCall(
+    chat: chat?.value,
+    thread: thread?.value,
+    decisions: [
+      ?decision?.value,
+      for (final each in also) ?each.decision?.value,
+    ],
+  );
 
   /// What it's about, whichever call of it this is, as a server from before
   /// S564 names it, which names no thread.
@@ -275,6 +286,7 @@ class AppPlace {
     required this.platform,
     required this.front,
     this.chat,
+    this.reads = const [],
     this.shown = const [],
     this.unseen = const [],
     this.asks = const [],
@@ -291,6 +303,14 @@ class AppPlace {
 
   /// The chat it shows, in front or behind.
   final ChatId? chat;
+
+  /// The threads whose newest words stand on its screen, in front or behind, by
+  /// their names ([CallItem.threads]; A674): a server that knows of them goes
+  /// by these alone, and an older one by [chat].
+  final List<String> reads;
+
+  /// Whether [item] is read there: in one of its threads.
+  bool shows(CallItem item) => item.threads.any(reads.contains);
 
   /// The calls it showed you while in front, by their ids, the newest last
   /// (S834): one no app says it showed goes on to your phone.
@@ -312,6 +332,7 @@ class AppPlace {
       other.platform == platform &&
       other.front == front &&
       other.chat == chat &&
+      listEquals(other.reads, reads) &&
       listEquals(other.shown, shown) &&
       listEquals(other.unseen, unseen) &&
       listEquals(other.asks, asks);
@@ -321,6 +342,7 @@ class AppPlace {
     platform,
     front,
     chat,
+    Object.hashAll(reads),
     Object.hashAll(shown),
     Object.hashAll(unseen),
     Object.hashAll(asks),
@@ -329,6 +351,6 @@ class AppPlace {
   @override
   String toString() =>
       'AppPlace(${platform.name}, ${front ? 'front' : 'behind'}, '
-      '${chat?.value}, shown $shown, unseen $unseen, '
+      '${chat?.value}, reads $reads, shown $shown, unseen $unseen, '
       'asks $asks)';
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/call_words.dart' show conversationNamed;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -14,6 +15,7 @@ import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'team.dart';
+import 'threads_open.dart' show useOpenThread;
 
 // What's news that needs you (round 2 of design page 2, rlist): the list's
 // dot on a chat, its one dot (needs-you/p2 E, n19): what still waits shows
@@ -98,7 +100,10 @@ class ThreadCover extends InheritedWidget {
 /// Tells [chatsOnScreenProvider] that [chat]'s thread, [child], is on screen
 /// while it is: while nothing covers it ([ThreadCover]), and once all of it
 /// is there as it opens ([Opens]), never in one you left before. Whether the
-/// app is in sight at all is [appInSightProvider]'s.
+/// app is in sight at all is [appInSightProvider]'s. Its calls go by the same
+/// ([useOpenThread]; A674), and from the moment you leave it by none: one you
+/// left stays built, out of sight (A131, A181), nothing over it to say so but
+/// that the chat area holds another ([selectedChatProvider]).
 class SeesChat extends HookConsumerWidget {
   const SeesChat({super.key, required this.chat, required this.child});
 
@@ -119,6 +124,17 @@ class SeesChat extends HookConsumerWidget {
       scheduleMicrotask(() => screen.show(chat));
       return () => scheduleMicrotask(() => screen.hide(chat));
     }, [onScreen, chat]);
+    final open =
+        onScreen &&
+        ref.watch(selectedChatProvider.select((selected) => selected == chat));
+    useOpenThread(
+      ref,
+      open ? conversationNamed(chat.value) : null,
+      drawn: open && ref.watch(chatCurrentProvider(chat)),
+      holds: () =>
+          ref.read(selectedChatProvider) == chat &&
+          ref.read(chatCurrentProvider(chat!)),
+    );
     return child;
   }
 }

@@ -1173,6 +1173,23 @@ final class CallService {
   Future<Call?> _rowOf(int id) =>
       withSession((session) => Call.db.findById(session, id));
 
+  /// Whether an app at [place] shows [call] of itself: one of its threads
+  /// stands there ([AppPlace.reads]; A674), or, for one that doesn't tell,
+  /// its chat does.
+  bool _reads(AppPlace place, Call call) => switch (place.reads) {
+    final reads? =>
+      words
+          .threadsOfCall(
+            chat: call.chatId,
+            thread: call.threadId,
+            decisions: [
+              for (final each in _standsFor(call)) ?each.decisionId,
+            ],
+          )
+          .any(reads.contains),
+    null => place.chatId == call.chatId,
+  };
+
   /// Sends [owed] where it goes, decided once for all the apps, but those
   /// that said nothing of its toast. Whether it's being pushed.
   Future<bool> _go(_Owed owed) async {
@@ -1186,7 +1203,7 @@ final class CallService {
     ];
     final reading = [
       for (final watcher in front)
-        if (watcher.place!.chatId == row.chatId) watcher,
+        if (_reads(watcher.place!, row)) watcher,
     ];
     if (front.isNotEmpty) {
       final told = reading.isEmpty ? front : reading;

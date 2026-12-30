@@ -7,13 +7,18 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
+import 'package:ruddr_flutter/src/shell/pc_presence.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart'
+    show FakePageWeb, letPageSettle, openPageExpanded, startWithPage;
 import '../support/phone.dart';
 import '../support/system.dart' show moveAppTo;
 
@@ -630,6 +635,68 @@ void main() {
 
     expect(notifications.removed, [CallsPage.cadernosFinished]);
   });
+
+  group(
+    "Given Design pages' finished turn in a Windows notification, and its page over the whole window behind another app,",
+    () {
+      final finished = Call(
+        id: 49,
+        item: CallItem(CallType.finished, PagesPage.chat.id),
+        at: CallsPage.at,
+        showAs: CallShow.notification,
+        chatName: PagesPage.chat.name,
+        avatarSeed: 'design',
+        title: 'The page is up.',
+      );
+      late FakeFrame frame;
+      late FakeNotifications notifications;
+
+      setUp(() {
+        frame = FakeFrame(focused: false);
+        notifications = FakeNotifications();
+      });
+
+      Future<void> startBehindItsPage(WidgetTester tester) async {
+        final backend = PagesPage.backend();
+        await startWithPage(
+          tester,
+          backend,
+          FakePageWeb(),
+          frame: frame,
+          overrides: [
+            systemNotificationsProvider.overrideWithValue(notifications),
+            pcPresenceProvider.overrideWithValue(null),
+          ],
+        );
+        await openPageExpanded(tester);
+        await callIn(tester, backend, finished);
+      }
+
+      testWidgets('when the window comes to the front, '
+          'then its notification stays, its thread under the page (A674).', (
+        tester,
+      ) async {
+        await startBehindItsPage(tester);
+
+        frame.focused.value = true;
+        await settle(tester);
+
+        expect(notifications.removed, isEmpty);
+      });
+
+      testWidgets('when the window comes to the front, and its page closes, '
+          'then its notification is taken down (A674).', (tester) async {
+        await startBehindItsPage(tester);
+
+        frame.focused.value = true;
+        await settle(tester);
+        containerOf(tester).read(sidePanelProvider.notifier).close();
+        await letPageSettle(tester);
+
+        expect(notifications.removed, [finished]);
+      });
+    },
+  );
 
   testWidgets(
     "Given Observações's check in a Windows notification before the app's lists had it, "

@@ -1,8 +1,10 @@
-import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter/widgets.dart' show AppLifecycleState, EditableText;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show KeptList;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
 import '../phone/back_from_notification_test.dart'
@@ -10,6 +12,7 @@ import '../phone/back_from_notification_test.dart'
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/page_fixtures.dart';
+import '../support/pages.dart' show inPage, letPageSettle, openThreads;
 import '../support/semantics.dart';
 import '../support/system.dart' show moveAppTo;
 import '../support/way_back.dart' show phoneShows;
@@ -60,6 +63,32 @@ void answerElsewhere(FakeBackend backend, List<Decision> answers) {
     for (final each in backend.decisions)
       ids.contains(each.id) ? answered(each) : each,
   ];
+}
+
+/// The lists of [backend] that the phone shows as it kept them.
+void showsAsKept(FakeBackend backend) => backend.asKept.value = const {
+  KeptList.chats,
+  KeptList.projects,
+  KeptList.decisions,
+  KeptList.pages,
+};
+
+/// The PC answers the phone, which showed its lists as it kept them, and tells
+/// the page's questions as they are now, [questions].
+Future<void> pcTells(
+  WidgetTester tester,
+  FakeBackend backend,
+  List<Decision> questions,
+) async {
+  final ids = {for (final question in questions) question.id};
+  backend
+    ..asKept.value = const {}
+    ..decisions = [
+      for (final each in backend.decisions)
+        if (!ids.contains(each.id)) each,
+      ...questions,
+    ];
+  await letPageSettle(tester);
 }
 
 void main() {
@@ -171,6 +200,142 @@ void main() {
           answerElsewhere(backend, [PagesPage.p9, PagesPage.p10]);
           await deliver(tester);
           await tapNotification(tester, push, pushed);
+
+          expect(phoneShows(tester), 'P9 on Decisions page');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the phone showing P9 and P10 as it kept them, both waiting, with their notification, its PC yet to answer,',
+    () {
+      setUp(() {
+        backend = PagesPage.backend(questions: [PagesPage.p9, PagesPage.p10]);
+        showsAsKept(backend);
+      });
+
+      testWidgets('when you tap it, and the PC never answers, '
+          'then their page opens, at neither (A674).', (tester) async {
+        final push = await startPhone(tester, backend);
+
+        await tapNotification(tester, push, pushed);
+
+        expect(phoneShows(tester), 'Decisions page');
+      });
+
+      testWidgets(
+        'when you tap it, and the PC says that you answered P9 there, '
+        'then the page goes to P10 (A674).',
+        (tester) async {
+          final push = await startPhone(tester, backend);
+
+          await tapNotification(tester, push, pushed);
+          await pcTells(tester, backend, [
+            answered(PagesPage.p9),
+            PagesPage.p10,
+          ]);
+
+          expect(phoneShows(tester), 'P10 on Decisions page');
+        },
+      );
+
+      testWidgets('when you tap it, and the PC says that both still wait, '
+          'then the page goes to P9 (A674).', (tester) async {
+        final push = await startPhone(tester, backend);
+
+        await tapNotification(tester, push, pushed);
+        await pcTells(tester, backend, [PagesPage.p9, PagesPage.p10]);
+
+        expect(phoneShows(tester), 'P9 on Decisions page');
+      });
+
+      testWidgets(
+        'when the PC says that you answered P9 there, and you tap it, '
+        'then the page opens at P10 (A674).',
+        (tester) async {
+          final push = await startPhone(tester, backend);
+
+          await pcTells(tester, backend, [
+            answered(PagesPage.p9),
+            PagesPage.p10,
+          ]);
+          await tapNotification(tester, push, pushed);
+
+          expect(phoneShows(tester), 'P10 on Decisions page');
+        },
+      );
+
+      testWidgets(
+        "when you tap it and open the page's threads, and the PC says that both still wait, "
+        'then its threads stay (A674).',
+        (tester) async {
+          final push = await startPhone(tester, backend);
+
+          await tapNotification(tester, push, pushed);
+          await openThreads(tester);
+          await letPageSettle(tester);
+          await pcTells(tester, backend, [PagesPage.p9, PagesPage.p10]);
+
+          expect(phoneShows(tester), "Decisions page's threads");
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the phone showing P9 as it kept it, the one question that waits on its page, with its notification, its PC yet to answer,',
+    () {
+      setUp(() {
+        backend = PagesPage.backend(questions: [PagesPage.p9]);
+        showsAsKept(backend);
+      });
+
+      testWidgets('when you tap it, '
+          'then the page opens at P9 (A674).', (tester) async {
+        final push = await startPhone(tester, backend);
+
+        await tapNotification(tester, push, pushed);
+
+        expect(phoneShows(tester), 'P9 on Decisions page');
+      });
+
+      testWidgets(
+        'when you tap it, and the PC says that you answered P9 there and P10 waits since, '
+        'then the page goes on to P10 (A674).',
+        (tester) async {
+          final push = await startPhone(tester, backend);
+
+          await tapNotification(tester, push, pushed);
+          await pcTells(tester, backend, [
+            answered(PagesPage.p9),
+            PagesPage.p10,
+          ]);
+
+          expect(phoneShows(tester), 'P10 on Decisions page');
+        },
+      );
+
+      testWidgets(
+        'when you tap it and write "In its own" in its box, and the PC says that P10 waits in its place, '
+        'then P9 stays (A674).',
+        (tester) async {
+          final push = await startPhone(tester, backend);
+
+          await tapNotification(tester, push, pushed);
+          await tester.enterText(
+            inPage(
+              find.descendant(
+                of: find.byType(DecisionPane),
+                matching: find.byType(EditableText),
+              ),
+            ),
+            'In its own',
+          );
+          await pcTells(tester, backend, [
+            answered(PagesPage.p9),
+            PagesPage.p10,
+          ]);
 
           expect(phoneShows(tester), 'P9 on Decisions page');
         },

@@ -174,7 +174,12 @@ class NotificationsOff extends Notifier<NotificationsOffState> {
         inSight ? _came() : _left();
       })
       ..listen(chatsProvider, (_, chats) {
-        if (chats is! AsyncData) return;
+        // As the phone kept them, they tell nothing of what called since
+        // (A674).
+        if (chats is! AsyncData ||
+            !ref.read(serverToldProvider(KeptList.chats))) {
+          return;
+        }
         _told = true;
         _noteSeen();
         _weigh();

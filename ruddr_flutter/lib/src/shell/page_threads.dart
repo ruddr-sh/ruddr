@@ -774,6 +774,14 @@ Set<String> _useReplies(
     sinceYours: note?.repliesSinceYours ?? const [],
   );
   final id = note?.id;
+  useOpenThread(
+    ref,
+    id != null && shows && OnShow.of(useContext())
+        ? pageNoteNamed(page.value, id)
+        : null,
+    drawn: seesAll,
+    holds: () => true,
+  );
   final toRead = shows && seesAll && (note?.unread ?? false);
   final reads = useSeen(listens: toRead) && toRead;
   // Up to the latest it has, and again as another comes: one on its way as

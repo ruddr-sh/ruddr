@@ -67,6 +67,28 @@ bool titleWrittenOf(CallType type) => switch (type) {
   _ => false,
 };
 
+/// What the threads you read are named by, as an app tells its server which
+/// stand on its screen (A674): chat [id]'s conversation, side thread [id]'s, a
+/// decision's, by its [id], and note [note]'s on page [page].
+String conversationNamed(int id) => 'chat:$id';
+String sideThreadNamed(int id) => 'thread:$id';
+String decisionNamed(int id) => 'decision:$id';
+String pageNoteNamed(int page, String note) => 'page:$page/$note';
+
+/// The threads a call is read in (A674; SPEC §24), by their names: [chat]'s
+/// conversation, which says all its threads and its decisions do, or its own,
+/// of the side [thread] whose answer it is, or of the [decisions] it's about.
+/// None for a call of no chat.
+Set<String> threadsOfCall({
+  required int? chat,
+  int? thread,
+  Iterable<int> decisions = const [],
+}) => {
+  if (chat != null) conversationNamed(chat),
+  if (thread != null) sideThreadNamed(thread),
+  ...decisions.map(decisionNamed),
+};
+
 /// The name to show for a call associated with a chat.
 String callChatNameOf(String? name) =>
     chatNameOf(title: name == '' ? null : name);

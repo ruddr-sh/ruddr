@@ -280,6 +280,25 @@ void main() {
     );
 
     test(
+      "when Observações's decision opens over its chat, "
+      'then the server hears that the decision is what you read (A674).',
+      () async {
+        places.add(
+          const AppPlace(
+            platform: TargetPlatform.windows,
+            front: true,
+            chat: ChatId(4),
+            reads: ['decision:7'],
+          ),
+        );
+        await pumpEventQueue();
+
+        final told = api.callWatches.single.places.last;
+        expect((told.chatId, told.reads?.join()), (4, 'decision:7'));
+      },
+    );
+
+    test(
       'when the connection drops, '
       'then the stream the app watches again starts with its place, at once.',
       () async {

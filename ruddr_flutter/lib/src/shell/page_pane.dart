@@ -25,6 +25,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/call_words.dart' show pageNoteNamed;
 import 'package:ruddr_client/message_words.dart' show LineRun;
 import 'package:ruddr_client/waits_for_post.dart';
 import '../backend/acts.dart';
@@ -152,6 +153,7 @@ import 'side_panel.dart';
 import 'side_widths.dart';
 import 'thread_landing.dart';
 import 'thread_view.dart' show ThreadNote;
+import 'threads_open.dart' show useOpenThread;
 import 'time.dart';
 import 'warm_chat.dart';
 import 'window_keys.dart' show Keys, sendNotesOf, windowKey;
@@ -1067,6 +1069,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       _putListAway();
     } else {
       setState(() => _listOpen = true);
+      ref.read(sidePanelsProvider.notifier).staysOn(widget.page);
       _spots.moved();
       _composeAgainSoon();
     }
@@ -1319,11 +1322,13 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Opens the note you'd begun here again, on what it was on, as the page
   /// next shows its list, with what you wrote (A533); you stay where you type.
-  /// Opened on a thread or a question, the page shows that, and the note waits
-  /// till you're back on the list (L692).
+  /// Opened on a thread or a question, or on its way to the one a call is of
+  /// ([SidePanels.goesOn]), the page shows that, and the note waits till you're
+  /// back on the list (L692).
   Future<void> _composeAgain() async {
     if (!mounted || !_here || _life.shown == null) return;
     if (_comesBack != null) return;
+    if (ref.read(sidePanelsProvider.notifier).goesOn(widget.page)) return;
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     final on = _comesBack = PageNoteClick.ofKept(
       begunOn(
@@ -1359,6 +1364,7 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   void _compose(PageNoteClick click, {bool again = false}) {
     _comesBack = null;
+    if (!again) ref.read(sidePanelsProvider.notifier).staysOn(widget.page);
     ref
         .read(boxBesideProvider.notifier)
         .put(newNoteDraft(widget.page), noteOn, click.toKept());

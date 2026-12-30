@@ -222,6 +222,51 @@ void main() {
     );
 
     group(
+      'Given the phone in front on an agent\'s chat whose newest message hasn\'t come to it, so that it says it reads none, and the desktop in front on no chat,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late Watching desktop;
+        late Watching phone;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.launch();
+          desktop = watchAs(world, desktopAt(front: true, shown: const []));
+          phone = watchAs(
+            world,
+            phoneAt(
+              front: true,
+              chatId: agent.chatId,
+              reads: const [],
+              shown: const [],
+            ),
+          );
+        });
+
+        test(
+          'when that agent stops, '
+          'then the desktop gets its toast too (A674).',
+          () async {
+            await world.statusOf(agent, 'error', msg: 'API Error: 500');
+            await world.made();
+
+            expect(
+              [
+                for (final watching in [desktop, phone])
+                  [for (final call in watching.calls) call.showAs],
+              ],
+              [
+                [CallShow.toast],
+                [CallShow.toast],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given the phone in front on no chat, its app from before S834, which says nothing of what it showed,',
       () {
         late CallWorld world;

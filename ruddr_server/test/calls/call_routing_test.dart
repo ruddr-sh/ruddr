@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:ruddr_client/call_words.dart'
+    show conversationNamed, decisionNamed;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -100,6 +102,129 @@ void main() {
             expect([for (final call in made) call.type], [CallType.stopped]);
           });
         });
+      },
+    );
+
+    group(
+      'Given the phone in front on a chat\'s decision "Where does the window go?", which covers its conversation, your note on it, and the desktop app in front on no chat,',
+      () {
+        late CallWorld world;
+        late Teammate caller;
+        late int decisionId;
+        late String noteId;
+        late Watching desktop;
+        late Watching phone;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          caller = await world.decisions.coordinatorOf('app');
+          await world.statusOf(caller.agent, 'working');
+          await world.decisions.decisions.open(
+            caller.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown: '# Where does the window go?\n## A. Beside the chat',
+          );
+          decisionId = (await world.decisions.rowsOf(caller)).single.id!;
+          await world.endTurnOf(caller.agent);
+          await world.made();
+          final note = await world.decisions.decisions.note(
+            decisionId,
+            version: 1,
+            pin: 'q',
+            text: 'Why not below?',
+          );
+          noteId = note.id!;
+          await world.statusOf(caller.agent, 'working');
+          await world.made();
+          desktop = watchAs(world, desktopAt(front: true));
+          phone = watchAs(
+            world,
+            phoneAt(
+              front: true,
+              chatId: caller.chatId,
+              reads: [decisionNamed(decisionId)],
+            ),
+          );
+        });
+
+        test(
+          'when its agent reports the error "API Error: 500", '
+          'then each gets it as a toast, as nobody reads the conversation (A674).',
+          () async {
+            await world.statusOf(caller.agent, 'error', msg: 'API Error: 500');
+            await world.made();
+
+            expect(
+              [
+                for (final app in [desktop, phone])
+                  [for (final call in app.calls) (call.type, call.showAs)],
+              ],
+              [
+                [(CallType.stopped, CallShow.toast)],
+                [(CallType.stopped, CallShow.toast)],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when its agent replies to your note, '
+          'then the reply\'s call is made, and neither gets it, as you read it there (A674).',
+          () async {
+            await world.decisions.decisions.reply(
+              caller.token,
+              'shell/p1',
+              noteId,
+              'Below hides the input.',
+            );
+            final made = await world.made();
+
+            expect(
+              (made.last.type, desktop.calls.length + phone.calls.length),
+              (CallType.reply, 0),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the phone in front on a chat, its conversation open, and the desktop app in front on no chat,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late Watching desktop;
+        late Watching phone;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.launch();
+          desktop = watchAs(world, desktopAt(front: true));
+          phone = watchAs(
+            world,
+            phoneAt(
+              front: true,
+              chatId: agent.chatId,
+              reads: [conversationNamed(agent.chatId)],
+            ),
+          );
+        });
+
+        test(
+          'when its agent reports the error "API Error: 500", '
+          'then the call is made, and neither gets it (A674).',
+          () async {
+            await world.statusOf(agent, 'error', msg: 'API Error: 500');
+            final made = await world.made();
+
+            expect(
+              (made.single.type, desktop.calls.length + phone.calls.length),
+              (CallType.stopped, 0),
+            );
+          },
+        );
       },
     );
 

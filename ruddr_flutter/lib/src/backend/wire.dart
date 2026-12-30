@@ -4800,6 +4800,7 @@ wire.AppPlace appPlaceOf(
   platform: devicePlatformOf(place.platform),
   front: place.front,
   chatId: place.chat?.value,
+  reads: place.reads,
   shown: hearsShown ? place.shown : null,
   unseen: hearsShown ? place.unseen : null,
   asks: tellsGone ? place.asks : null,

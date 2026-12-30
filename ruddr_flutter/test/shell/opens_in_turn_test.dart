@@ -627,8 +627,15 @@ void main() {
           await tester.tap(rowOf(ChatState.retryFix.id));
           await settle(tester);
 
+          // It hears of a chat again as its threads stand open (A674).
+          final heard = [
+            for (final place in backend.places.skip(told)) place.chat,
+          ];
           expect(
-            [for (final place in backend.places.skip(told)) place.chat],
+            [
+              for (final (index, chat) in heard.indexed)
+                if (index == 0 || chat != heard[index - 1]) chat,
+            ],
             [ChatState.search.id, ChatState.retryFix.id],
           );
         },
@@ -639,7 +646,7 @@ void main() {
   testWidgets(
     "Given Release notes with a decision's reply you haven't seen left open beside it, and the window on Search, "
     "when its row is clicked, and Retry fix's before all of it is there, "
-    "then the server isn't told that you saw the reply.",
+    "then the server isn't told that you saw the reply, nor that the decision stands open (A674).",
     (tester) async {
       final question = questionsOf(releaseNotes.id, 1).single;
       final backend = FakeBackend(
@@ -669,6 +676,7 @@ void main() {
       backend.decisions = [question.copyWith(replyUnseen: true)];
       await deliver(tester);
       backend.seen.clear();
+      backend.places.clear();
 
       await tester.tap(rowOf(releaseNotes.id));
       for (var frame = 0; frame < 6; frame++) {
@@ -678,6 +686,9 @@ void main() {
       await settle(tester);
 
       expect(backend.seen, isEmpty);
+      expect([
+        for (final place in backend.places) ...place.reads,
+      ], isNot(contains(decisionNamed(question.id.value))));
     },
   );
 

@@ -762,11 +762,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
                 place,
                 known: knownAt(place),
                 screen: _screenOf(knownAt(place), chat),
-                // Its threads leave it in sight, as the news of it goes
-                // (threads.md).
-                covered:
-                    roles != null ||
-                    (place != top && top != (PlaceKind.threads, chat)),
+                covered: roles != null || place != top,
                 duration: duration,
               ),
               // It isn't listed yet. One you just opened is on its way there

@@ -61,6 +61,7 @@ AppPlace onSearch({required bool front}) => AppPlace(
   platform: TargetPlatform.linux,
   front: front,
   chat: ChatState.search.id,
+  reads: [conversationNamed(ChatState.search.id.value)],
 );
 
 /// What the app's log says while [during] runs.
