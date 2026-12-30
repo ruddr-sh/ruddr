@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
 
@@ -51,6 +52,32 @@ void main() {
           if (event.kind == DecisionViewEventKind.commits)
             namesOf(event.commits!),
       ];
+
+      test(
+        'Given shell/p1 in the git repository "app", whose main branch is "master", settled on A, and "Dock it" and "Snap it" committed on it in that order, '
+        'when its coordinator links them newest first, '
+        'then the app gets "Snap it" as the newest (S894).',
+        () async {
+          await gitIn(repository, ['branch', '-m', 'main', 'master']);
+          await world.settledOnA(coordinator, 'shell', window);
+          final docked = await commitIn(
+            repository,
+            'Dock it',
+            branch: 'master',
+          );
+          final snapped = await commitIn(
+            repository,
+            'Snap it',
+            branch: 'master',
+          );
+          await world.decisions.link(coordinator.token, 'shell/p1', [
+            snapped,
+            docked,
+          ]);
+
+          expect(await commitsGot(), ['Dock it', 'Snap it']);
+        },
+      );
 
       group(
         'Given shell/p1 in the git repository "app", settled on A, and "Dock it", "Float it" and "Snap it" committed on main in that order,',

@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart'
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
     show PushData, PushWords;
+import 'package:ruddr_server/src/calls/push_sender.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart'
     show DecisionService;
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -158,6 +159,9 @@ final class CallWorld {
   late CallService calls;
   var _calling = false;
 
+  /// What [calls] pushes through, its own as a server's is.
+  PushSender? _sender;
+
   /// The chats' side threads, when the world holds them.
   ThreadService get threads => _threads!;
 
@@ -189,16 +193,8 @@ final class CallWorld {
   /// [read] in place of the world's decisions when given, stopped after the
   /// test or group that made them.
   CallService _callsOn(WithSession? withSession, DecisionService? read) {
-    final calls = CallService(
-      withSession:
-          withSession ?? <T>(action) => action(_sessionBuilder.build()),
-      agents: chats.agents,
-      list: chats.list,
-      decisions: read ?? decisions.decisions,
-      transcripts: chats.transcripts,
-      projects: decisions.projects,
-      asks: chats.asks,
-      threads: _threads,
+    _sender?.close();
+    final sender = _sender = PushSender(
       push: (call, data, words, {day, but = const {}}) async {
         if (away) {
           heldUp.add(data);
@@ -212,6 +208,20 @@ final class CallWorld {
       },
       gone: (call, data, to) async =>
           gones.add((call: call, data: data, to: to)),
+      timer: _wait,
+    );
+    addTearDown(sender.close);
+    final calls = CallService(
+      withSession:
+          withSession ?? <T>(action) => action(_sessionBuilder.build()),
+      agents: chats.agents,
+      list: chats.list,
+      decisions: read ?? decisions.decisions,
+      transcripts: chats.transcripts,
+      projects: decisions.projects,
+      asks: chats.asks,
+      threads: _threads,
+      sender: sender,
       phonesOf: (app) async => phones[app] ?? const [],
       now: () => DateTime.now().add(_ahead),
       comesBack: _comesBack,

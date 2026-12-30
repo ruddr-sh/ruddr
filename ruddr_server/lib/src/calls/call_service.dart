@@ -23,6 +23,7 @@ import '../transcripts/pager.dart';
 import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart';
 import 'fcm_sender.dart';
+import 'push_sender.dart';
 import 'your_turn.dart';
 
 /// What calls once (S51's rule): an item of its [type] in chat [chatId],
@@ -48,11 +49,6 @@ const confirmsWithin = Duration(seconds: 10);
 /// each opens its streams again within 4 s of the server listening (SPEC
 /// §12.4), and says where it is.
 const comesBackWithin = Duration(seconds: 6);
-
-/// How long after [tries] in a row that couldn't leave a push goes again
-/// (S834): 15 s, doubling to a minute, where it stays.
-Duration pushesAgainAfter(int tries) =>
-    Duration(seconds: tries >= 2 ? 60 : 15 << tries);
 
 /// The calls (S51; SPEC §24): what needs you, told once per item, to the
 /// apps where you are.
@@ -114,7 +110,7 @@ Duration pushesAgainAfter(int tries) =>
 ///          │          │
 ///          │      behind: a push ─▶ it left ───────────────────▶ shown
 ///          │          │ it couldn't: no way to the cloud, Google busy
-///          └──────────┘ again, as [pushesAgain] says
+///          └──────────┘ again, as [PushSender] says
 /// ```
 ///
 /// One that no device got, the desktop away and no phone to push to, is owed
@@ -156,12 +152,10 @@ final class CallService {
     this.projects,
     this.asks,
     this.threads,
-    this.push,
-    this.gone,
+    this.sender,
     this.phonesOf,
     this.fresh = const Duration(seconds: 90),
     this.comesBack = comesBackWithin,
-    this.pushesAgain = pushesAgainAfter,
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
     void Function(String message)? log,
@@ -191,21 +185,9 @@ final class CallService {
   /// words there (S834); without them, each is its chat's.
   final ThreadService? threads;
 
-  /// Pushes a call, by its row's id, to the phones ([FcmSender.push]) with
-  /// its words and the day they name, but to those of the ids in `but`, which
-  /// it reached already; what came of it. None without it.
-  final Future<Pushed> Function(
-    int call,
-    PushData data,
-    PushWords? words, {
-    SaidDay? day,
-    Set<int> but,
-  })?
-  push;
-
-  /// Tells the devices of the ids given, those a call's push reached, that
-  /// it's gone ([FcmSender.gone]); none without it.
-  final Future<void> Function(int call, PushData data, List<int> reached)? gone;
+  /// Pushes a call, by its row's id, to the phones, again where it couldn't
+  /// leave, and tells those it reached that it's gone; none without it.
+  final PushSender? sender;
 
   /// The ids of the devices that the paired app of the id given registered to
   /// be pushed to, whose gones reach it (S838); none without it.
@@ -216,10 +198,6 @@ final class CallService {
 
   /// How long a start holds its calls for the apps to come back.
   final Duration comesBack;
-
-  /// How long after so many tries in a row that couldn't leave a push goes
-  /// again.
-  final Duration Function(int tries) pushesAgain;
 
   final DateTime Function() _now;
   final Timer Function(Duration after, void Function() then) _timer;
@@ -277,17 +255,9 @@ final class CallService {
   /// (S834).
   final _owed = <int, _Owed>{};
 
-  /// Those whose push couldn't leave, the oldest first.
-  final _unsent = <_Owed>[];
-
   /// The calls a phone showed, or that stand there silently, by id, since the
   /// server started (S838): none of them rings there after.
   final _onPhones = <int>{};
-
-  /// Runs out as the next of [_unsent] goes again, after [_tries] in a row
-  /// that couldn't leave.
-  Timer? _again;
-  var _tries = 0;
 
   /// Whether the apps had their time to come back since the start.
   var _back = false;
@@ -402,6 +372,7 @@ final class CallService {
       final pushes = _pushes;
       await checking;
       await pushes;
+      await sender?.settled;
       if (identical(checking, _checking) && identical(pushes, _pushes)) return;
     }
   }
@@ -416,7 +387,6 @@ final class CallService {
     // After them, as a check or a push under way sets one of its own (S930);
     // what one of these brings meanwhile checks nothing ([_queue]).
     _comingBack?.cancel();
-    _again?.cancel();
     for (final owed in _owed.values) {
       owed.confirming?.cancel();
     }
@@ -642,17 +612,16 @@ final class CallService {
   }
 
   /// Runs [check] after the checks before it, one at a time, once [start]
-  /// read the calls made.
-  void _queue(Future<void> Function() check) {
-    _checking = _checking.then((_) async {
-      if (_closed || !_read) return;
-      try {
-        await check();
-      } on Object catch (error) {
-        _log('could not check the calls: $error');
-      }
-    });
-  }
+  /// read the calls made; done once it ran.
+  Future<void> _queue(Future<void> Function() check) =>
+      _checking = _checking.then((_) async {
+        if (_closed || !_read) return;
+        try {
+          await check();
+        } on Object catch (error) {
+          _log('could not check the calls: $error');
+        }
+      });
 
   /// Checks chat [chatId]'s Allow? cards, its stop, its decisions and its
   /// turn's end; a coordinator's, its members' asks too, which its own
@@ -702,7 +671,7 @@ final class CallService {
     }
     await _checkDecisionsOf(chatId);
     for (final member in row.members ?? const <TeamMember>[]) {
-      _queue(() => _checkChat(member.chatId));
+      unawaited(_queue(() => _checkChat(member.chatId)));
     }
   }
 
@@ -1241,34 +1210,24 @@ final class CallService {
       // A phone's push stands for it.
       if (watcher.onDesktop && owed.notified.add(watcher)) watcher.add(event);
     }
-    final push = this.push;
-    if (push == null) {
+    final sender = this.sender;
+    if (sender == null) {
       _went(owed);
       return false;
     }
     _pushed[row.id!] = row;
-    _inTurn('push', () => _push(owed, push, view));
+    _inTurn('push', () => _push(owed, sender, view));
     return true;
   }
 
   /// Pushes [owed] with the words of its [view], in its turn, and keeps the
-  /// devices it reached: owed still where it couldn't leave, and going again (S834).
-  Future<void> _push(
-    _Owed owed,
-    Future<Pushed> Function(
-      int,
-      PushData,
-      PushWords?, {
-      SaidDay? day,
-      Set<int> but,
-    })
-    push,
-    CallView view,
-  ) async {
+  /// devices it reached: owed still where it couldn't leave, and going again
+  /// where you are by then (S834).
+  Future<void> _push(_Owed owed, PushSender sender, CallView view) async {
     final id = owed.row.id!;
     // An app said it showed it meanwhile.
     if (!identical(_owed[id], owed)) return;
-    final (:reached, owed: unsent) = await push(
+    final (:reached, owed: unsent) = await sender.push(
       id,
       // What its words name, which its tap opens.
       (
@@ -1281,6 +1240,11 @@ final class CallService {
       _wordsOf(view),
       day: view.titleDay,
       but: owed.reached,
+      again: () async {
+        var goes = false;
+        await _queue(() async => goes = await _goAgain(owed));
+        return goes;
+      },
     );
     owed.reached.addAll(reached);
     if (owed.reached.isEmpty && !unsent) _pushed.remove(id);
@@ -1290,33 +1254,7 @@ final class CallService {
         columns: (t) => [t.pushedTo],
       );
     }
-    if (unsent) {
-      // One an app showed while it went isn't.
-      if (identical(_owed[id], owed)) {
-        _unsent
-          ..add(owed)
-          ..sort((a, b) => a.row.id!.compareTo(b.row.id!));
-      }
-      if (_unsent.isNotEmpty) {
-        _again ??= _timer(pushesAgain(_tries++), () {
-          _again = null;
-          _queue(_pushAgain);
-        });
-      }
-      return;
-    }
-    _went(owed);
-    // The way is back: those that couldn't leave go now.
-    _tries = 0;
-    if (_unsent.isNotEmpty) _queue(_pushAgain);
-  }
-
-  /// Sends the first of those whose push couldn't leave that still waits for
-  /// you: the rest follow as it leaves ([_push]).
-  Future<void> _pushAgain() async {
-    while (_unsent.isNotEmpty) {
-      if (await _goAgain(_unsent.removeAt(0))) return;
-    }
+    if (!unsent) _went(owed);
   }
 
   /// [owed] went to each phone and each desktop there: shown, unless none got
@@ -1354,7 +1292,6 @@ final class CallService {
     final id = owed.row.id!;
     if (!identical(_owed[id], owed)) return;
     _owed.remove(id);
-    _unsent.remove(owed);
     owed.confirming?.cancel();
     _inTurn(
       'keep that a call was shown',
@@ -1460,9 +1397,8 @@ final class CallService {
     final kept = await _rowOf(call.id!);
     final reached = kept?.pushedTo;
     if (kept == null || reached == null) return;
-    final gone = this.gone;
-    if (gone != null && reached.isNotEmpty) {
-      await gone(kept.id!, _dataOf(kept), reached);
+    if (reached.isNotEmpty) {
+      await sender?.gone(kept.id!, _dataOf(kept), reached);
     }
     await _update(kept.copyWith(pushedTo: null), columns: (t) => [t.pushedTo]);
   }

@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show gitIn;
 import '../support/file_watchers.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
@@ -28,7 +29,8 @@ const badge =
 /// watches the project's `refs/heads`, else, for refs it can't watch, as in
 /// a reftable, or with no file watcher left on the machine (S601), reads
 /// main every so often, while one of the project's settled decisions has
-/// commits linked, none on main yet.
+/// commits linked, none on main yet. That main is the project's own, whatever
+/// its name (S894): what its remote names, else its `main` or `master`.
 void main() {
   withServerpod(
     'Following main',
@@ -258,6 +260,150 @@ void main() {
               ]);
             },
           );
+        },
+      );
+
+      group(
+        'Given shell/p1 "Where does the live app\'s window go?" in the git repository "app", which has no remote and whose main branch is "master", settled on A and linked to a commit "Dock the window" on the branch "dock", not on it, and the app watching the decisions,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String docked;
+          late List<DecisionEvent> events;
+
+          setUp(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            repository = await gitRepository(name: 'app');
+            await gitIn(repository, ['branch', '-m', 'main', 'master']);
+            coordinator = await world.coordinatorInRepository(repository);
+            await world.settledOnA(coordinator, 'shell', window);
+            docked = await commitIn(
+              repository,
+              'Dock the window',
+              branch: 'dock',
+            );
+            await world.decisions.link(coordinator.token, 'shell/p1', [
+              docked,
+            ]);
+            events = await world.watching();
+          });
+
+          test(
+            'when "dock" lands on "master", '
+            'then the app is told its row, built, with no read of it.',
+            () async {
+              await landIn(repository, 'dock', onto: 'master');
+              await until(() => events.length > 1, what: 'the row built');
+
+              expect(changesIn(events), [
+                [DecisionEventKind.changed, 'p1', DecisionState.built],
+              ]);
+            },
+          );
+
+          test(
+            'when its coordinator links that commit again, '
+            'then it prints that none is on master yet.',
+            () async {
+              final line = await world.decisions.link(
+                coordinator.token,
+                'shell/p1',
+                [docked],
+              );
+
+              expect(line, endsWith('none on master yet'));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given shell/p1 "Where does the live app\'s window go?" settled on A in the git repository "app", a clone whose remote\'s main branch is "trunk",',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late String repository;
+
+          setUp(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            final remote = await gitRepository(name: 'app');
+            await gitIn(remote, ['branch', '-m', 'main', 'trunk']);
+            repository = await gitClone(remote, name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            await world.settledOnA(coordinator, 'shell', window);
+          });
+
+          test(
+            'when its coordinator links a commit on "trunk", '
+            'then it prints "shell/p1 · built · 1 commit".',
+            () async {
+              final docked = await commitIn(
+                repository,
+                'Dock the window',
+                branch: 'trunk',
+              );
+              final line = await world.decisions.link(
+                coordinator.token,
+                'shell/p1',
+                [docked],
+              );
+
+              expect(line, 'shell/p1 · built · 1 commit');
+            },
+          );
+
+          test(
+            'when its coordinator links a commit on a branch "main" of its own, '
+            'then it prints "shell/p1 · settled on A · 1 commit, none on trunk yet".',
+            () async {
+              final docked = await commitIn(
+                repository,
+                'Dock the window',
+                branch: 'main',
+              );
+              final line = await world.decisions.link(
+                coordinator.token,
+                'shell/p1',
+                [docked],
+              );
+
+              expect(
+                line,
+                'shell/p1 · settled on A · 1 commit, none on trunk yet',
+              );
+            },
+          );
+        },
+      );
+
+      test(
+        'Given shell/p1 "Where does the live app\'s window go?" settled on A in the git repository "app", a clone made as its remote\'s main branch was "master", which both renamed "main" since, its remote still named by "master" there after a fetch, '
+        'when its coordinator links a commit on "main", '
+        'then it prints "shell/p1 · built · 1 commit".',
+        () async {
+          final world = await DecisionWorld.start(sessionBuilder);
+          final remote = await gitRepository(name: 'app');
+          await gitIn(remote, ['branch', '-m', 'main', 'master']);
+          final repository = await gitClone(remote, name: 'app');
+          await gitIn(remote, ['branch', '-m', 'master', 'main']);
+          await gitIn(repository, ['branch', '-m', 'master', 'main']);
+          await gitIn(repository, ['fetch', '-q']);
+          final coordinator = await world.coordinatorInRepository(repository);
+          await world.settledOnA(coordinator, 'shell', window);
+          final docked = await commitIn(
+            repository,
+            'Dock the window',
+            branch: 'main',
+          );
+
+          final line = await world.decisions.link(
+            coordinator.token,
+            'shell/p1',
+            [docked],
+          );
+
+          expect(line, 'shell/p1 · built · 1 commit');
         },
       );
     },

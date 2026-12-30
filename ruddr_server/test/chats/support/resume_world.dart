@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/calls/call_service.dart';
+import 'package:ruddr_server/src/calls/push_sender.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
@@ -339,9 +340,10 @@ final class ResumeWorld {
         transcripts: chats.transcripts,
         projects: decisions.projects,
         asks: chats.asks,
-        push: (_, _, _, {day, but = const {}}) async =>
-            (reached: const <int>[], owed: false),
-        gone: (_, _, _) async {},
+        sender: PushSender(
+          push: (_, _, _, {day, but = const {}}) async =>
+              (reached: const <int>[], owed: false),
+        ),
         now: clock.now,
         comesBack: Duration.zero,
         log: logLines.add,

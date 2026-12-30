@@ -1988,10 +1988,10 @@ final class DecisionService {
   /// of [folder], where the command ran, which a CLI built before it
   /// doesn't say; then those of the folders of the project's chats
   /// ([_gitDirsOfChats]). A settled one is built once one of the commits
-  /// linked to it is on its repository's `main`, as this link, a restart or
-  /// a read of it finds it. Returns the CLI's line, as
+  /// linked to it is on its repository's main branch ([_mainOf]), as this
+  /// link, a restart or a read of it finds it. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`, or `shell/p8 · settled on A · 3
-  /// commits, none on main yet`.
+  /// commits, none on main yet`, by that branch's name.
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
   /// for a chat in no project, whose folder no project's repository holds
@@ -2034,7 +2034,8 @@ final class DecisionService {
     return switch (row.state) {
       DecisionState.built => '${_idOf(row)} · built · $count',
       DecisionState.settled =>
-        '${_idOf(row)} · ${await _stateOf(row)} · $count, none on main yet',
+        '${_idOf(row)} · ${await _stateOf(row)} · $count, '
+            'none on ${await _mainNamesOf(row)} yet',
       _ => '${_idOf(row)} · ${await _stateOf(row)} · $count',
     };
   }
@@ -4866,30 +4867,54 @@ final class DecisionService {
     );
   }
 
-  /// The whole shas of the commits on the `main` of repository [of], the
+  /// The main branch of the repository [gitDir] now, as a review's base has it
+  /// (S894; [GitRefs.defaultBranch]), where the repository has that branch as its
+  /// own, else its own `main` or `master`: a remote that renamed its main is
+  /// still named here by the old one, as a fetch leaves `origin/HEAD` as it was.
+  /// Its ref, and the commit it's at, null for a repository with none of them.
+  Future<_MainBranch> _mainOf(String gitDir) async {
+    final refs = await reviews._git.refsOf(gitDir);
+    final named = 'refs/heads/${await refs.defaultBranch()}';
+    final ref = [named, 'refs/heads/main', 'refs/heads/master'].firstWhere(
+      (ref) => refs.commitOf(ref) != null,
+      orElse: () => named,
+    );
+    return (ref: ref, at: refs.commitOf(ref));
+  }
+
+  /// The names of the main branches of the repositories [row]'s commits are of,
+  /// as `main`, or `main or trunk`.
+  Future<String> _mainNamesOf(Decision row) async {
+    final own = await _gitDirOrNull(row.projectId);
+    final gitDirs = {
+      for (final (sha: _, :gitDir) in await _commitsOf(row)) ?(gitDir ?? own),
+    };
+    final names = {
+      for (final gitDir in gitDirs)
+        (await _mainOf(gitDir)).ref.substring('refs/heads/'.length),
+    };
+    return names.join(' or ');
+  }
+
+  /// The whole shas of the commits on the main branch of repository [of], the
   /// newest last, each after its parents whatever their dates (L611). Null
   /// when it's still at [past], as last read, and when git tells none, as
-  /// for a repository with no `main`.
+  /// for a repository with no such branch.
   Future<List<String>?> _mainRead(_RepositoryOf of, {String? past}) async {
     final gitDir = await _gitDirOf(of);
     if (gitDir == null) return null;
-    Future<String?> told(List<String> args) async {
-      final result = await _gitRuns.run(gitDir, args, isGitDir: true);
-      return result.exitCode == 0 ? (result.stdout as String).trim() : null;
-    }
-
-    if (past != null &&
-        await told(['rev-parse', '--verify', 'refs/heads/main']) == past) {
-      return null;
-    }
-    final main = await told([
+    final (:ref, :at) = await _mainOf(gitDir);
+    if (at == null || at == past) return null;
+    final main = await _gitRuns.run(gitDir, [
       'rev-list',
       '--topo-order',
       '--reverse',
-      'refs/heads/main',
+      ref,
       '--',
-    ]);
-    return main == null ? null : LineSplitter.split(main).toList();
+    ], isGitDir: true);
+    return main.exitCode == 0
+        ? LineSplitter.split((main.stdout as String).trim()).toList()
+        : null;
   }
 
   /// The git directory of repository [of]; null for a project with none.
@@ -4934,12 +4959,12 @@ final class DecisionService {
   }
 
   /// [row], built when it is settled and one of the commits linked to it
-  /// is on its repository's `main` now; else as it is: git is asked with no
-  /// write waiting on it (S545, S600), then it's built in a write of its
-  /// own, as it stands then: one that a write left unsettled meanwhile
-  /// stays as it is.
-  Future<Decision> _followMain(Decision row) async {
-    if (!await _onMain(row)) return _rows[row.id!] ?? row;
+  /// is on its repository's main now, as [mains] has them when given; else as
+  /// it is: git is asked with no write waiting on it (S545, S600), then it's
+  /// built in a write of its own, as it stands then: one that a write left
+  /// unsettled meanwhile stays as it is.
+  Future<Decision> _followMain(Decision row, {_MainBranches? mains}) async {
+    if (!await _onMain(row, mains: mains)) return _rows[row.id!] ?? row;
     return _write(() async {
       final now = _rows[row.id!] ?? row;
       if (now.state != DecisionState.settled || _closed) return now;
@@ -4949,22 +4974,27 @@ final class DecisionService {
   }
 
   /// Whether [row] is settled and one of the commits linked to it is on its
-  /// repository's `main` now, as git tells.
-  Future<bool> _onMain(Decision row) async =>
+  /// repository's main now, as git tells.
+  Future<bool> _onMain(Decision row, {_MainBranches? mains}) async =>
       row.state == DecisionState.settled &&
-      await _anyOnMain(row.projectId, await _commitsOf(row));
+      await _anyOnMain(row.projectId, await _commitsOf(row), mains: mains);
 
   /// Whether one of [commits], linked to a decision of project [projectId],
-  /// is on its repository's `main` now, as git tells: never asked in a
+  /// is on its repository's main now, as git tells: never asked in a
   /// write, which would hold every other. Once one is, the places of those
   /// read are read as main has them now, for the write that builds it to
   /// tell (L611); it waits for no read of the commits themselves.
-  Future<bool> _anyOnMain(int projectId, List<_LinkedCommit> commits) async {
+  Future<bool> _anyOnMain(
+    int projectId,
+    List<_LinkedCommit> commits, {
+    _MainBranches? mains,
+  }) async {
     if (commits.isEmpty) return false;
+    final each = mains ?? _MainBranches(_mainOf);
     final own = await _gitDirOrNull(projectId);
     for (final (:sha, :gitDir) in commits) {
       final its = gitDir ?? own;
-      if (its != null && await _isOnMain(its, sha)) {
+      if (its != null && await _isOnMain(its, sha, each)) {
         await _linked.placeAgain(projectId, commits);
         return true;
       }
@@ -4972,13 +5002,17 @@ final class DecisionService {
     return false;
   }
 
-  /// Whether [commit] is on the `main` of the repository [gitDir] now.
-  Future<bool> _isOnMain(String gitDir, String commit) => _gitHolds(gitDir, [
-    'merge-base',
-    '--is-ancestor',
-    commit,
-    'refs/heads/main',
-  ]);
+  /// Whether [commit] is on the main of the repository [gitDir] now, the
+  /// branch [mains] names.
+  Future<bool> _isOnMain(
+    String gitDir,
+    String commit,
+    _MainBranches mains,
+  ) async {
+    final (:ref, :at) = await mains.of(gitDir);
+    return at != null &&
+        await _gitHolds(gitDir, ['merge-base', '--is-ancestor', commit, ref]);
+  }
 
   /// Whether the repository [gitDir] has [commit].
   Future<bool> _has(String gitDir, String commit) =>
@@ -4998,14 +5032,15 @@ final class DecisionService {
       _update(row.copyWith(state: DecisionState.built), (t) => [t.state]);
 
   /// Builds each of [rows] settled one of whose linked commits is on its
-  /// repository's `main` now: git asked of each with no write waiting on it,
+  /// repository's main now: git asked of each with no write waiting on it,
   /// so that no standing waits for git (S545), and each built in a write
   /// of its own, as it stands then: one that a write left unsettled
   /// meanwhile stays as it is.
   Future<void> _buildOnMain(Iterable<Decision> rows) async {
+    final mains = _MainBranches(_mainOf);
     for (final row in rows) {
       if (_closed) return;
-      await _followMain(row);
+      await _followMain(row, mains: mains);
     }
   }
 
@@ -5017,6 +5052,7 @@ final class DecisionService {
   /// repositories, so the next start knows them.
   Future<void> _lookAgain() async {
     final ofChats = <int, Future<Set<String>>>{};
+    final mains = _MainBranches(_mainOf);
     for (final row in _waitingOnMain()) {
       if (_closed) return;
       try {
@@ -5029,7 +5065,7 @@ final class DecisionService {
           final its = gitDir ?? own;
           final held = its != null && await _has(its, sha);
           if (held && gitDir != null) continue;
-          if (await _elsewhere(sha, {?own, ...others}, held: held)
+          if (await _elsewhere(sha, {?own, ...others}, mains, held: held)
               case final other? when other != its) {
             found[sha] = other;
           }
@@ -5057,11 +5093,12 @@ final class DecisionService {
   /// none.
   Future<String?> _elsewhere(
     String commit,
-    Set<String> gitDirs, {
+    Set<String> gitDirs,
+    _MainBranches mains, {
     required bool held,
   }) async {
     for (final gitDir in gitDirs) {
-      if (await _isOnMain(gitDir, commit)) return gitDir;
+      if (await _isOnMain(gitDir, commit, mains)) return gitDir;
     }
     return held ? null : await _holderOf(commit, gitDirs);
   }
@@ -5072,7 +5109,8 @@ final class DecisionService {
   /// is followed by a watch on its `refs/heads`, else, as in a repository
   /// whose refs are in a reftable, read every [mainEvery]. It is read once
   /// as the following starts, too: it may have moved since it was last
-  /// read. A repository that isn't there is followed by none.
+  /// read. A repository that isn't there is followed by none. Which branch it
+  /// is, git tells beside the writes ([_startFollowing]).
   Future<void> _followMains() => _following.run(() async {
     try {
       final waiting = <String>{};
@@ -5094,24 +5132,35 @@ final class DecisionService {
         if (!await Directory(gitDir).exists()) continue;
         if (_closed) return;
         final follow = _mains[gitDir] = _MainFollow();
-        final ref = await RefFollow.start(
-          gitDir: gitDir,
-          ref: 'refs/heads/main',
-          every: mainEvery,
-          moved: () => unawaited(_mainMoved(gitDir)),
-          failed: (error) => _log('could not watch $gitDir\'s main: $error'),
-          watch: folderWatch,
-        );
-        if (_mains[gitDir] == follow) {
-          follow.ref = ref;
-        } else {
-          await ref.stop();
-        }
+        unawaited(_mainReads.run(() => _startFollowing(gitDir, follow)));
       }
     } on Object catch (error) {
       _log('could not follow the decisions\' mains: $error');
     }
   });
+
+  /// Has [follow] follow the main of the repository [gitDir], unless it's
+  /// followed no more by then.
+  Future<void> _startFollowing(String gitDir, _MainFollow follow) async {
+    try {
+      if (_mains[gitDir] != follow) return;
+      final ref = await RefFollow.start(
+        gitDir: gitDir,
+        ref: (await _mainOf(gitDir)).ref,
+        every: mainEvery,
+        moved: () => unawaited(_mainMoved(gitDir)),
+        failed: (error) => _log('could not watch $gitDir\'s main: $error'),
+        watch: folderWatch,
+      );
+      if (_mains[gitDir] == follow) {
+        follow.ref = ref;
+      } else {
+        await ref.stop();
+      }
+    } on Object catch (error) {
+      _log('could not follow $gitDir\'s main: $error');
+    }
+  }
 
   /// The settled decisions with commits linked, none on main as they were
   /// last asked of.
@@ -5852,6 +5901,21 @@ final class _LinkedOfRepository {
       }
     }
   }
+}
+
+/// A repository's main branch: its ref, as `refs/heads/main`, and the commit
+/// it's at; null for a branch that isn't there.
+typedef _MainBranch = ({String ref, String? at});
+
+/// The main branch of each repository asked of in one go, each read once
+/// ([DecisionService._mainOf]), however many decisions and commits ask.
+final class _MainBranches {
+  _MainBranches(this._read);
+
+  final Future<_MainBranch> Function(String gitDir) _read;
+  final _each = <String, Future<_MainBranch>>{};
+
+  Future<_MainBranch> of(String gitDir) => _each[gitDir] ??= _read(gitDir);
 }
 
 /// How the decisions follow one repository's main: its ref's follow, once it

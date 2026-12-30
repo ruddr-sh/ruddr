@@ -1120,10 +1120,14 @@ Future<void> forgetIn(String repository, String branch) async {
   }
 }
 
-/// Merges [branch] into main in [repository], as landing it does.
-Future<void> landIn(String repository, String branch) async {
+/// Merges [branch] into [onto] in [repository], as landing it does.
+Future<void> landIn(
+  String repository,
+  String branch, {
+  String onto = 'main',
+}) async {
   for (final args in [
-    ['checkout', '-q', 'main'],
+    ['checkout', '-q', onto],
     ['merge', '-q', '--ff-only', branch],
   ]) {
     final result = await Starts.here.run('git', [

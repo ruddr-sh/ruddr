@@ -43,6 +43,7 @@ import 'src/backups/way_back.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/calls/push_sender.dart';
 import 'src/own_server.dart';
 import 'src/pairing/anywhere_endpoint.dart';
 import 'src/pairing/anywhere_record.dart';
@@ -1774,11 +1775,13 @@ Future<Serverpod> _start(
   // Anywhere's relay alone while this machine is signed in, sealed to the
   // phone's key (S449), and told gone to the phones it reached once it no
   // longer waits (S112).
-  final sender = FcmSender(
+  final fcm = FcmSender(
     devices: devices,
     relay: account.push,
     log: (message) => stderr.writeln('calls: $message'),
   );
+  // Each push that couldn't leave goes again, the disk's as a call's (S894).
+  final sender = PushSender(push: fcm.push, gone: fcm.gone);
   // The apps that answer as you, each by its own token (S269).
   final pairing = RuddrServices.pairing = Pairing(
     withSession: sessionsOf('pairing'),
@@ -1804,24 +1807,23 @@ Future<Serverpod> _start(
     projects: projects,
     asks: asks,
     threads: threads,
-    push: sender.push,
-    gone: sender.gone,
+    sender: sender,
     phonesOf: devices.ofApp,
     log: (message) => stderr.writeln('calls: $message'),
   );
   // A push that couldn't leave by then is the next start's (S834), which a
   // cloud that says nothing never holds the stop for. The calls close
-  // whatever became of the sender's close (S930).
-  pod.experimental.shutdownTasks.addTask(
-    'Calls',
-    () => sender
+  // whatever became of the pushes' close (S930).
+  pod.experimental.shutdownTasks.addTask('Calls', () async {
+    sender.close();
+    return fcm
         .close()
         .whenComplete(calls.close)
         .timeout(
           const Duration(seconds: 2),
           onTimeout: () {},
-        ),
-  );
+        );
+  });
   // Whether this computer is kept awake while your agents work, by the pick in
   // the settings file (S892; machine.md, Awake while your agents work). Inside
   // Windows its own app holds it; a Mac or a Linux machine the server does
@@ -1851,7 +1853,7 @@ Future<Serverpod> _start(
     tell: machine.tellAwake,
     sleeps: machine.sleeps,
     woke: machine.woke,
-    push: (at) => sender.asleep(
+    push: (at) => fcm.asleep(
       at: at,
       name: machine.name ?? 'Ruddr',
       pc: endpointKey?.id,
@@ -1892,8 +1894,7 @@ Future<Serverpod> _start(
       ],
       log: (message) => stderr.writeln('disk: $message'),
     ),
-    push: sender.push,
-    gone: sender.gone,
+    sender: sender,
     log: (message) => stderr.writeln('disk: $message'),
   );
   machine.troubles = troubles;
