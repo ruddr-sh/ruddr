@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/taught_skills.dart';
@@ -177,6 +178,88 @@ void main() {
                     ],
                   );
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a running Antigravity chat, whose rules the server writes again each time its skills change,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.antigravity);
+            await world.report(agent.id, 'working');
+          });
+
+          test(
+            'when the skills change 200 times, the last to "## ruddr: Change 200.", and the server stops at once, '
+            'then its rules hold the last as the stop ends, nothing left to be written behind it.',
+            () async {
+              for (var change = 1; change <= 200; change++) {
+                world.agents.taughtSkills = TaughtSkills(
+                  ruddr: '## ruddr: Change $change.',
+                  quiet: '## quiet: Work quietly.',
+                );
+              }
+              await world.agents.close();
+
+              expect(
+                world.rulesOf(agent.chatId)[_rules],
+                '## ruddr: Change 200.\n'
+                '\n'
+                '## quiet: Work quietly.\n',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a new Antigravity chat\'s launch, waiting for its folder to be trusted,',
+        () {
+          late ChatWorld world;
+          late Completer<void> trusted;
+          late Future<Object?> failure;
+
+          setUp(() async {
+            final asked = Completer<void>();
+            trusted = Completer<void>();
+            addTearDown(() {
+              if (!trusted.isCompleted) trusted.complete();
+            });
+            world = await ChatWorld.start(
+              sessionBuilder,
+              trust: (_, _) {
+                if (!asked.isCompleted) asked.complete();
+                return trusted.future;
+              },
+            );
+            failure = world
+                .launch(kind: AgentKind.antigravity)
+                .then<Object?>((_) => null, onError: (Object error) => error);
+            await untilDone(asked.future, 'the folder\'s trust asked for');
+          });
+
+          test(
+            'when the server stops, its chats\' rules are removed, and the folder is trusted after, '
+            'then the launch fails, and the rules\' folder isn\'t made again.',
+            () async {
+              final rules = Directory(world.agents.rulesFolders!);
+              await world.agents.close();
+              // Whole, as a launch that wrote its own there takes them away as
+              // it fails, but never the folder it made for them.
+              await rules.delete(recursive: true);
+              trusted.complete();
+              final failed = await untilDone(failure, 'the launch to end');
+
+              expect(
+                [failed is AgentException, rules.existsSync()],
+                [true, false],
               );
             },
           );

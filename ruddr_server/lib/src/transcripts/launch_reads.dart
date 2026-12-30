@@ -372,6 +372,10 @@ int get longReadsWaiting => _waiting.length;
 /// turn comes: those of the chats you look at (S945). None without it.
 Iterable<String> Function()? firstReadApart;
 
+/// How many reads wait for their turn apart now, those under way not among
+/// them.
+int get readsWaiting => _waiting.length;
+
 /// Those under way, and whether the server stops.
 final _reads = <ReadAlone<Object?>>{};
 var _over = false;

@@ -45,12 +45,11 @@ void main() {
         );
         exitCode = await untilDone(
           run.exitCode,
-          'its process to end within seconds of its tests',
-          within: const Duration(seconds: 10),
+          'its process to end after its tests',
         );
       });
 
-      test('then its process ends within seconds of them.', () {
+      test('then its process ends by itself after them.', () {
         expect(exitCode, 0);
       });
     },

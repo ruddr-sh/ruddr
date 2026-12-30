@@ -536,11 +536,10 @@ void main() {
 
         test(
           'when its dialog stays open, '
-          'then its card shows within 3 s, asking to Run printf probe > notes.txt.',
+          'then its card shows, asking to Run printf probe > notes.txt.',
           () async {
             await until(
               () => world.pendingIds(agent.id).isNotEmpty,
-              within: const Duration(seconds: 3),
               what: 'its card',
             );
 

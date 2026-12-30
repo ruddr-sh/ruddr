@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/backups/backups.dart';
+import 'package:ruddr_server/src/machine/libc.dart' show hardLink;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 
@@ -24,9 +25,6 @@ import 'support/backup_world.dart';
 /// its own, as the server's, whose end is waited for: a call SQLite or the
 /// disk is in can hold a process once nobody waits for it.
 void main() {
-  /// The longest a stop at once takes, on a machine at work.
-  const atOnce = Duration(seconds: 3);
-
   /// Starts the backups of [data] into [folder] at [at], as the server's
   /// next start does, with nothing to wait for first, and gives the names in
   /// the folder once one more backup than [held] is in.
@@ -54,37 +52,36 @@ void main() {
   }
 
   group(
-    'Given the backup of 10:00 in the backups folder, and the server copying its database for that of 11:00, another program holding it locked,',
+    'Given the backup of 10:00 in the backups folder, and the server copying its database for that of 11:00, held as it reads the database\'s journal, as by a disk that doesn\'t answer,',
     () {
       late String data;
       late String folder;
       late _Taking taking;
-      late void Function() letGo;
 
       setUpAll(() async {
         data = await scratchFolder('data');
         folder = await scratchFolder('backups');
         makeDatabase('$data/ruddr.db', const ['a note']);
         await backUpAt(data, folder, DateTime.utc(2026, 11, 23, 10));
-        final other = sqlite3.open('$data/ruddr.db')
-          ..execute('BEGIN EXCLUSIVE');
-        letGo = other.close;
+        // SQLite opens a journal it finds before it reads the database, and
+        // waits there for one who writes this one, for good.
+        await pipeAt('$data/ruddr.db-journal');
         taking = await _Taking.start(data, folder, at: '2026-11-23T11:00:00Z');
         await until(
-          () => taking.holdsOpen('$data/ruddr.db'),
-          what: 'the database\'s copy begun',
+          () => taking.waitsAtPipe,
+          what: 'the database\'s copy to wait at its journal',
         );
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
         setUpAll(() async {
           stop = await taking.stop();
           left = namesIn(folder);
-          letGo();
+          await File('$data/ruddr.db-journal').delete();
           after = await startedAgain(
             data,
             folder,
@@ -93,8 +90,8 @@ void main() {
           );
         });
 
-        test('then it ended at once, with no tar begun.', () {
-          expect([stop < atOnce, taking.ran], [true, isEmpty]);
+        test('then it ended before that copy did, with no tar begun.', () {
+          expect([stop, taking.ran], [_stoppedCleanly, isEmpty]);
         });
 
         test('then it left the backup of 10:00 alone.', () {
@@ -112,7 +109,7 @@ void main() {
   );
 
   group(
-    'Given the backup of 10:00 in the backups folder, and the server checking its database\'s copy for that of 11:00, a check that takes half a minute,',
+    'Given the backup of 10:00 in the backups folder, and the server checking its database\'s copy for that of 11:00, a check that takes days,',
     () {
       late String data;
       late String folder;
@@ -134,7 +131,7 @@ void main() {
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
@@ -150,8 +147,8 @@ void main() {
           );
         });
 
-        test('then it ended at once, with no tar begun.', () {
-          expect([stop < atOnce, taking.ran], [true, isEmpty]);
+        test('then it ended before that check did, with no tar begun.', () {
+          expect([stop, taking.ran], [_stoppedCleanly, isEmpty]);
         });
 
         test('then it left the backup of 10:00 alone.', () {
@@ -169,7 +166,7 @@ void main() {
   );
 
   group(
-    'Given the backup of 10:00 in the backups folder, and the server reading a page\'s file of 512 MB for that of 11:00, which takes it seconds,',
+    'Given the backup of 10:00 in the backups folder, and the server copying its pages\' files for that of 11:00, held at one of them, as by a disk that doesn\'t answer,',
     () {
       late String data;
       late String folder;
@@ -181,29 +178,27 @@ void main() {
         makeDatabase('$data/ruddr.db', const ['a note']);
         await writeFiles(data, {'units/5/S1.md': 'A brief\n'});
         await backUpAt(data, folder, DateTime.utc(2026, 11, 23, 10));
-        // It takes no room: a file with nothing written in it.
-        await Directory('$data/pages/2').create(recursive: true);
-        final page = await File(
-          '$data/pages/2/page.html',
-        ).open(mode: FileMode.write);
-        await page.truncate(512 << 20);
-        await page.close();
-        taking = await _Taking.start(data, folder, at: '2026-11-23T11:00:00Z');
-        await until(
-          () => Directory('${_stageOf(data).path}/pages/2').existsSync(),
-          what: 'the page\'s read begun',
+        // One file by two names, as a page's versions keep it: the second is
+        // linked to the first's copy, which is where it's held.
+        await writeFiles(data, {'pages/2/v1.html': 'A page\n'});
+        hardLink('$data/pages/2/v1.html', '$data/pages/2/v2.html');
+        taking = await _Taking.start(
+          data,
+          folder,
+          at: '2026-11-23T11:00:00Z',
+          holdsLinks: true,
         );
+        await until(() => taking.held, what: 'the file\'s copy held');
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
         setUpAll(() async {
           stop = await taking.stop();
           left = namesIn(folder);
-          await File('$data/pages/2/page.html').delete();
           after = await startedAgain(
             data,
             folder,
@@ -212,8 +207,8 @@ void main() {
           );
         });
 
-        test('then it ended at once, with no tar begun.', () {
-          expect([stop < atOnce, taking.ran], [true, isEmpty]);
+        test('then it ended before that copy did, with no tar begun.', () {
+          expect([stop, taking.ran], [_stoppedCleanly, isEmpty]);
         });
 
         test('then it left the backup of 10:00 alone.', () {
@@ -252,7 +247,7 @@ void main() {
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
@@ -267,15 +262,18 @@ void main() {
           );
         });
 
-        test('then it ended at once, with nothing begun after that tar.', () {
-          expect(
-            [stop < atOnce, taking.ran],
-            [
-              true,
-              ['tar -czf'],
-            ],
-          );
-        });
+        test(
+          'then it ended before that tar did, with nothing begun after it.',
+          () {
+            expect(
+              [stop, taking.ran],
+              [
+                _stoppedCleanly,
+                ['tar -czf'],
+              ],
+            );
+          },
+        );
 
         test('then it left the backup of 10:00 alone.', () {
           expect(left, ['ruddr-2026-11-23T100000Z.tar.gz']);
@@ -354,7 +352,7 @@ void main() {
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
@@ -369,15 +367,18 @@ void main() {
           );
         });
 
-        test('then it ended at once, with nothing begun after that tar.', () {
-          expect(
-            [stop < atOnce, taking.ran],
-            [
-              true,
-              ['tar -czf', 'tar -tzf'],
-            ],
-          );
-        });
+        test(
+          'then it ended before that tar did, with nothing begun after it.',
+          () {
+            expect(
+              [stop, taking.ran],
+              [
+                _stoppedCleanly,
+                ['tar -czf', 'tar -tzf'],
+              ],
+            );
+          },
+        );
 
         test('then it left the backup of 10:00 alone.', () {
           expect(left, ['ruddr-2026-11-23T100000Z.tar.gz']);
@@ -417,7 +418,7 @@ void main() {
       });
 
       group('when the server is stopped, and starts again at 11:20,', () {
-        late Duration stop;
+        late ({bool reached, int exit}) stop;
         late List<String> left;
         late List<String> after;
 
@@ -432,15 +433,18 @@ void main() {
           );
         });
 
-        test('then it ended at once, with nothing begun after that copy.', () {
-          expect(
-            [stop < atOnce, taking.ran],
-            [
-              true,
-              ['tar -czf', 'tar -tzf', 'dd'],
-            ],
-          );
-        });
+        test(
+          'then it ended before that copy did, with nothing begun after it.',
+          () {
+            expect(
+              [stop, taking.ran],
+              [
+                _stoppedCleanly,
+                ['tar -czf', 'tar -tzf', 'dd'],
+              ],
+            );
+          },
+        );
 
         test(
           'then its half, there as it was copied, is gone from the folder, the backup of 10:00 alone in it.',
@@ -472,6 +476,9 @@ void main() {
   );
 }
 
+/// How a server that was still running ends at its stop.
+const _stoppedCleanly = (reached: true, exit: 0);
+
 /// The folder a backup of [data] is made in.
 Directory _stageOf(String data) => Directory('$data/${Backups.stageName}');
 
@@ -486,10 +493,11 @@ Future<void> backUpAt(String data, String folder, DateTime at) async {
   if (taken == null) throw StateError('the backup of $at failed');
 }
 
-/// Gives the SQLite database [path] an index `PRAGMA integrity_check` takes
-/// half a minute or more over, as a large database's: it works each of its
-/// 5,000 entries out again, 8 MB of text each. They're written by a rule
-/// that gives the same at no cost, its place then taken by the slow one.
+/// Gives the SQLite database [path] an index `PRAGMA integrity_check` never
+/// comes to the end of, as one that holds the server's: it works out again,
+/// for each of its 100 entries, whether 32 MB of zeros hold 16 MB of them and
+/// a one, which takes over an hour each. They're written by a rule that gives
+/// the same at no cost, its place then taken by the slow one.
 void _checkSlowly(String path) {
   final db = sqlite3.open(path);
   try {
@@ -498,12 +506,13 @@ void _checkSlowly(String path) {
       ..execute('CREATE INDEX slow_n ON slow (n < 0)')
       ..execute(
         'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n '
-        'WHERE i < 5000) INSERT INTO slow SELECT i FROM n',
+        'WHERE i < 100) INSERT INTO slow SELECT i FROM n',
       )
       ..execute('PRAGMA writable_schema = ON')
       ..execute(
         "UPDATE sqlite_schema SET sql = 'CREATE INDEX slow_n ON slow "
-        "(length(hex(zeroblob(4000000 + n))) < 0)' WHERE name = 'slow_n'",
+        '(instr(hex(zeroblob(16000000 + n)), '
+        "hex(zeroblob(8000000)) || 1) < 0)' WHERE name = 'slow_n'",
       );
   } finally {
     db.close();
@@ -524,6 +533,7 @@ void _checkAtOnce(String path) {
 /// ended after the test or group that started it. The tar and the dd it runs
 /// are stand-ins that note each run, then run the machine's own, but for the
 /// one it's told to hold: that one waits for good, a dd once it copied half.
+/// The copy of a file by its second name is held so too, when asked.
 final class _Taking {
   _Taking._(this._process, this._scripts, this.said);
 
@@ -534,13 +544,15 @@ final class _Taking {
   final Future<List<String>> said;
 
   /// Starts it on [data], into [folder], as the backup of [at], holding what
-  /// runs as [holds], `tar -czf` or `dd`, with [givesSeconds] for each tar and
-  /// dd, or a backup's own time for null.
+  /// runs as [holds], `tar -czf` or `dd`, or with [holdsLinks] the first file
+  /// it links to a copy it made, with [givesSeconds] for each tar and dd, or a
+  /// backup's own time for null.
   static Future<_Taking> start(
     String data,
     String folder, {
     required String at,
     String? holds,
+    bool holdsLinks = false,
     int? givesSeconds,
   }) async {
     final program = await compiledServer(
@@ -574,7 +586,10 @@ final class _Taking {
         at,
         if (givesSeconds != null) '$givesSeconds',
       ],
-      environment: {'PATH': '$scripts:$path'},
+      environment: {
+        'PATH': '$scripts:$path',
+        if (holdsLinks) 'HOLDS_LINKS': '$scripts/held',
+      },
     );
     unawaited(process.stdout.drain<void>());
     final said = process.stderr
@@ -588,7 +603,7 @@ final class _Taking {
     return _Taking._(process, scripts, said);
   }
 
-  /// Whether the run it holds waits.
+  /// Whether what it holds waits.
   bool get held => File('$_scripts/held').existsSync();
 
   /// Each tar and dd it ran, in order, as `tar -czf` or `dd`.
@@ -618,12 +633,28 @@ final class _Taking {
     }
   }
 
-  /// Stops it as systemd stops the server, and gives how long it took to
-  /// end.
-  Future<Duration> stop() async {
-    final watch = Stopwatch()..start();
-    _process.kill();
-    await untilDone(_process.exitCode, 'the server to stop');
-    return watch.elapsed;
+  /// Whether a thread of its waits to open a pipe nobody writes, as the
+  /// kernel names what it waits in.
+  bool get waitsAtPipe {
+    try {
+      return Directory('/proc/${_process.pid}/task').listSync().any(
+        (thread) =>
+            File('${thread.path}/wchan').readAsStringSync() ==
+            'wait_for_partner',
+      );
+    } on FileSystemException {
+      // A thread ended as it was looked at.
+      return false;
+    }
+  }
+
+  /// Stops it as systemd stops the server, and waits for its end: whether the
+  /// stop reached it, still running, and what it ended with. What it's held at
+  /// lasts for longer than this waits, so a stop that waited that out fails
+  /// here, whatever the machine's speed (S957).
+  Future<({bool reached, int exit})> stop() async {
+    final reached = _process.kill();
+    final exit = await untilDone(_process.exitCode, 'the server to stop');
+    return (reached: reached, exit: exit);
   }
 }

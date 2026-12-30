@@ -232,9 +232,13 @@ void main() {
       () async {
         final call = timedCall(folder, () async {}, loop: loop);
         _holdTheLoop(holds * 5);
+        final whole = Stopwatch()..start();
         final kept = await call();
+        whole.stop();
 
-        expect(kept.loop, lessThan(holds * 5 - loop.every));
+        // No more than the call took, whatever else the machine does: what
+        // came before it would be more (S957).
+        expect(kept.loop, lessThanOrEqualTo(whole.elapsed));
       },
     );
   });

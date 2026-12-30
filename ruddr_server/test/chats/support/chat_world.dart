@@ -168,7 +168,7 @@ final class ChatWorld {
   /// as `run` sets them. With [keeps], the
   /// folder of a chat in no project is trusted in each agent's own files as
   /// it's made (S353), or left to its agent to ask of in your home (S612), as
-  /// `run` does.
+  /// `run` does; with [trust], as that does it, which a test can hold.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -231,6 +231,7 @@ final class ChatWorld {
     String? rulesFolders,
     TaughtSkills? taughtSkills,
     AgentKeeps? keeps,
+    Future<void> Function(String folder, AgentKind agent)? trust,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -273,7 +274,7 @@ final class ChatWorld {
       projectOf: projects?.projectFor,
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
-      trust: keeps?.trust,
+      trust: trust ?? keeps?.trust,
       asksTrust: keeps?.asksIn,
       startLimit: startLimit,
       settleAfter: settleAfter,

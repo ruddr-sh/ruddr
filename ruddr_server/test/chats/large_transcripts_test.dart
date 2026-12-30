@@ -1,5 +1,7 @@
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/launch_reads.dart'
+    show readsWaiting;
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
@@ -14,28 +16,12 @@ import 'support/pause_world.dart';
 /// live chat's commands left running in the background are read from its
 /// whole current transcript, which the owner's hold up to 1.3 GiB of, as
 /// the server starts and as an agent resumes; meanwhile a chat's page, its
-/// decisions' lines read with it, answers again and again as the server
-/// starts, and within a second as an agent resumes.
+/// decisions' lines read with it, answers while that reading waits, both
+/// as the server starts and as an agent resumes.
 void main() {
   withServerpod(
     'Pages while the server reads large transcripts',
     (builder, _) {
-      /// How long each [page] took, asked one after another until [done]
-      /// holds, or for as long as a test waits ([hangAfter]).
-      Future<List<Duration>> pagesUntil(
-        Future<void> Function() page,
-        bool Function() done,
-      ) async {
-        final took = <Duration>[];
-        final deadline = DateTime.now().add(hangAfter);
-        do {
-          final watch = Stopwatch()..start();
-          await page();
-          took.add(watch.elapsed);
-        } while (!done() && DateTime.now().isBefore(deadline));
-        return took;
-      }
-
       /// Opens [count] decisions of [coordinator]'s in [world], each with
       /// your note on its recommended option.
       Future<void> openDecisions(
@@ -188,7 +174,8 @@ void main() {
         'and a second chat, paused, whose transcript holds 64 MiB, '
         'each transcript\'s first turn leaving "Follow the build" running '
         'in the background, '
-        'the server\'s reading of both done,',
+        'and the server\'s reading of both done, '
+        'and 2 MiB more written to the second\'s since,',
         () {
           late DecisionWorld world;
           late Teammate coordinator;
@@ -244,41 +231,63 @@ void main() {
             );
             await world.chats.pause(second.chatId, session: 'second');
             await until(() => shown(second.chatId) == null);
+            // More than a read takes in by itself ([inlineBytes]), so the one
+            // its resume starts goes apart, whatever its reader kept.
+            await writeLargeTranscript(secondPath, mib: 2, afterMib: 64);
           });
 
           group(
-            'when the second chat resumes, its agent labelling that '
-            'transcript as a resume, '
-            'and the coordinator\'s page is asked again and again until the '
-            'second chat\'s row shows "Follow the build",',
+            'when the second chat resumes while the reads the server makes apart at once are taken by reads elsewhere, '
+            'and its agent labels that transcript as a resume, its read waiting, '
+            'and the coordinator\'s page is asked three times, '
+            'and those reads end,',
             () {
-              late List<Duration> pages;
+              late String? shownAtThirdPage;
               late String? shown;
 
               setUpAll(() async {
                 await world.chats.agents.resume(second.chatId);
                 final resumed = await world.readyBack(second.chatId);
+                final endReads = await holdReadsApart();
+                await until(
+                  () => readsWaiting == 0,
+                  what: 'those reads elsewhere under way',
+                );
                 await world.chats.labelSession(
                   resumed.id,
                   sessionId: 'second',
                   path: secondPath,
                   source: 'resume',
                 );
+                await until(
+                  () => readsWaiting > 0,
+                  what: 'the second chat\'s transcript\'s read to wait',
+                );
                 String? running() =>
                     world.chats.list.rowOf(second.chatId)?.runningCommand;
-                pages = await pagesUntil(
-                  () => world.streams.page(coordinator.chatId),
+                for (var page = 1; page <= 3; page++) {
+                  await untilDone(
+                    world.streams.page(coordinator.chatId),
+                    'the coordinator\'s page $page',
+                  );
+                }
+                shownAtThirdPage = running();
+                await endReads();
+                await until(
                   () => running() == 'Follow the build',
+                  what: 'the second chat\'s row to show "Follow the build"',
                 );
                 shown = running();
               });
 
-              test('then each page answers within a second.', () {
-                expect(
-                  pages,
-                  everyElement(lessThan(const Duration(seconds: 1))),
-                );
-              });
+              // As at the start above: the transcript's read, which waits by
+              // then, can't end before the pages answer (S957).
+              test(
+                'then the page answers three times before the second chat\'s row shows "Follow the build".',
+                () {
+                  expect(shownAtThirdPage, isNull);
+                },
+              );
 
               test(
                 'then the second chat\'s row shows "Follow the build".',

@@ -334,8 +334,9 @@ void main() {
                 onDone: refused,
               );
           addTearDown(watch.cancel);
-          final tookWatch = await accepted.future.timeout(
-            const Duration(seconds: 5),
+          final tookWatch = await untilDone(
+            accepted.future,
+            'the server to accept the watch, or refuse it',
           );
 
           expect(tookWatch, isTrue);

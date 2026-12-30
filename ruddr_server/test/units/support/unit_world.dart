@@ -67,6 +67,7 @@ import '../../support/hook_run.dart' show HookRun;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/server_process.dart' show compiledServer;
+import '../../support/told_sessions.dart';
 import '../../team/support/team_support.dart';
 import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
@@ -605,10 +606,12 @@ final class UnitWorld {
   /// the same rows and data directory, as a restart of the server does,
   /// once [whileDown] is done, as what happens while the server is down
   /// (S164); the units follow the members once [beforeFollow] is done, as
-  /// what comes as the server starts does.
+  /// what comes as the server starts does. Each query of the units' from
+  /// then on is given to [told].
   Future<void> restart({
     Future<void> Function()? whileDown,
     Future<void> Function()? beforeFollow,
+    void Function(String query)? told,
   }) async {
     if (_nightly) await nightlies.close();
     await tries.close();
@@ -618,7 +621,12 @@ final class UnitWorld {
     await units.close();
     await state.close();
     await whileDown?.call();
-    await _startUnits(beforeFollow: beforeFollow);
+    await _startUnits(
+      unitSessions: told == null
+          ? null
+          : ToldSessions(_sessionBuilder, told).call,
+      beforeFollow: beforeFollow,
+    );
   }
 
   /// Starts the units and their wakes again on a database that refuses
