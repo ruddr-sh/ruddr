@@ -17,7 +17,9 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
         DraftCommentChip,
         GitHubThreadCard,
         NoteCard,
+        OnGitHubMark,
         PendingReply,
+        PostedComment,
         ThreadDraft;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
@@ -646,7 +648,7 @@ void main() {
 
       testWidgets(
         'when Post review sent the draft, '
-        'then the card says it is posted on GitHub, and shows no reply of yours.',
+        "then the card holds it as your comment, on GitHub, under tvaldez's, and no reply of yours waits (A724).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -661,12 +663,36 @@ void main() {
 
           expect(
             (
-              posted: inGitHubCard(
-                find.textContaining('Posted on GitHub'),
+              posted: find
+                  .descendant(
+                    of: inGitHubCard(find.byType(PostedComment)),
+                    matching: find.textContaining(
+                      'a second pick keeps nothing',
+                      findRichText: true,
+                    ),
+                  )
+                  .evaluate()
+                  .length,
+              onGitHub: inGitHubCard(
+                find.text(OnGitHubMark.label),
               ).evaluate().length,
               reply: inGitHubCard(find.byType(PendingReply)).evaluate().length,
+              under:
+                  tester
+                      .getTopLeft(inGitHubCard(find.byType(PostedComment)))
+                      .dy >
+                  tester
+                      .getTopLeft(
+                        inGitHubCard(
+                          find.textContaining(
+                            'Why return when the model is picked already?',
+                            findRichText: true,
+                          ),
+                        ),
+                      )
+                      .dy,
             ),
-            (posted: 1, reply: 0),
+            (posted: 1, onGitHub: 2, reply: 0, under: true),
           );
         },
       );

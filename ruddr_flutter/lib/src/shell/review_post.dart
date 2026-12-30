@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/page.dart' show PageEntry, PageId;
@@ -27,11 +28,13 @@ import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart' show FileName;
 import 'kept_boxes.dart';
 import 'on_its_way.dart';
+import 'page_acts.dart' show postingDrafts;
 import 'page_pane.dart' show ToSendRest;
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'review_state.dart';
 import 'review_steps.dart' show reviewEarlyProvider;
+import 'time.dart' show clockProvider;
 
 // Post review (S258; review.md, *Its head* and *Round 2*: "Post review is
 // the GitHub page's Post: the drafted comments on their lines, your pending
@@ -92,6 +95,19 @@ class PostReviewButton extends ConsumerWidget {
       count: toPost.count > 0 ? toPost.count : null,
       onPressed: toPost.waits ? () => _PostAsks.of(context)?.ask() : null,
     );
+  }
+}
+
+/// What lost [send]'s answer, as a connection that dropped; none for one
+/// answered. The server's refusal ([Refused]) throws on.
+Future<({Object error, StackTrace stack})?> _answerOr(Future<void> send) async {
+  try {
+    await send;
+    return null;
+  } on Refused {
+    rethrow;
+  } catch (error, stack) {
+    return (error: error, stack: stack);
   }
 }
 
@@ -394,18 +410,33 @@ class PostReviewSheet extends HookConsumerWidget {
         for (final reply in sheet.replies) reply.body,
         summary,
       ].join('\n'),
-      // The box takes your words while GitHub answers, and the answer empties
-      // it of the summary that went alone (A613).
+      // Each comment it sends stands in its thread as posted from here on
+      // (A724). The box takes your words while GitHub answers, and the answer
+      // empties it of the summary that went alone (A613).
       post: (sheet) async {
-        await sync.sending(summaryKey)(
-          (box) => backend.postReview(
-            page,
-            verdict: chosenIn(sheet),
-            summary: summary.trim(),
-            stamp: sheet.stamp,
-            box: box,
-          ),
-        );
+        final lost = await ref
+            .read(actsProvider.notifier)
+            .act(
+              [postingDrafts(page, sheet, at: ref.read(clockProvider).now())],
+              () => _answerOr(
+                sync.sending(summaryKey)(
+                  (box) => backend.postReview(
+                    page,
+                    verdict: chosenIn(sheet),
+                    summary: summary.trim(),
+                    stamp: sheet.stamp,
+                    box: box,
+                  ),
+                ),
+              ),
+              // An answer lost settles nothing here: its comments are drafts
+              // again as the server has them, which the sheet reads now, and
+              // finds on GitHub if they went.
+              landed: (lost) => lost == null ? null : const [],
+            );
+        if (lost case (:final error, :final stack)?) {
+          Error.throwWithStackTrace(error, stack);
+        }
         sync.empties(summaryKey, summary);
       },
       close: close,

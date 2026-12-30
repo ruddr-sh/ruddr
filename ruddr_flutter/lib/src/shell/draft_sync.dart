@@ -1158,6 +1158,60 @@ class DraftSync {
     _take(key, draft.box, at: draft.at);
   }
 
+  /// What the box known by [from] holds goes to the one known by [into], the
+  /// same box by the name it goes by now (A724), over what that holds, each
+  /// picture where it stood in its words ([putsBack]). Another device of yours
+  /// may have moved the words there already: then only the pictures they lack
+  /// go, each to its place in them.
+  void moves(Object? from, Object? into) {
+    final begun = holds(from);
+    final (:text, :images) = _formOf(from);
+    if (text.isEmpty && images.isEmpty) return;
+    final there = _formOf(into);
+    final lacks = [
+      for (final picture in images)
+        if (picture.image.id == null ||
+            !there.images.any((each) => each.image.id == picture.image.id))
+          picture,
+    ];
+    final moved = text.isEmpty
+        ? lacks.isEmpty
+        : there.text == text || there.text.startsWith('$text\n\n');
+    if (!moved) {
+      putsBack(into, begun, images);
+    } else if (lacks.isNotEmpty) {
+      final end = there.text.length + 1;
+      _take(
+        into,
+        holds(into),
+        pictures: [...there.images, ...lacks]
+          ..sort((a, b) => (a.at ?? end).compareTo(b.at ?? end)),
+      );
+    }
+    if (!moved || lacks.isNotEmpty) typed(into);
+    final drafts = _ref.read(composerDraftsProvider.notifier);
+    _ref.read(composerImagesProvider.notifier).take(from, drafts.wordsIn(from));
+    drafts.take(from, '');
+    typed(from);
+  }
+
+  /// [box] comes back into the one known by [key], ahead of what that holds,
+  /// as one whose stage didn't go does, with its [pictures], each where it
+  /// stood in its words.
+  void putsBack(Object? key, BoxDraft box, List<KeptPicture>? pictures) {
+    final drafts = _ref.read(composerDraftsProvider.notifier);
+    final since = drafts.wordsIn(key);
+    _ref.read(mentionMarksProvider).picked(box.chips);
+    final beside = _ref.read(boxBesideProvider.notifier);
+    if (box.extra != null && beside.extraOf(key) == null) {
+      beside.take(key, box.extra);
+    }
+    final field = _ref
+        .read(composerImagesProvider.notifier)
+        .putBack(key, box.text, pictures ?? picturesOf(box));
+    drafts.write(key, since.isEmpty ? field : '$field\n\n$since');
+  }
+
   /// What the box known by [key] stood in went, as a note that was deleted: it
   /// holds nothing, and nothing of it is kept or goes.
   void forgets(Object? key) {

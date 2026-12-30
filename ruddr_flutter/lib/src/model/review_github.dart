@@ -264,6 +264,7 @@ class ReviewPostComment {
     required this.body,
     this.id,
     this.note,
+    this.draft,
     this.line,
     this.startLine,
     this.touched = false,
@@ -274,8 +275,10 @@ class ReviewPostComment {
   /// here.
   final int? id;
 
-  /// A draft here: its thread on the review's page, as `n3`.
+  /// A draft here: its thread on the review's page, as `n3`, and its own
+  /// entry there, as `n5`, whose words [body] are.
   final String? note;
+  final String? draft;
 
   /// Its file, and its lines there: its last, and its first when it spans
   /// several; none for one on the whole file.
@@ -300,6 +303,7 @@ class ReviewPostComment {
       other is ReviewPostComment &&
       other.id == id &&
       other.note == note &&
+      other.draft == draft &&
       other.path == path &&
       other.line == line &&
       other.startLine == startLine &&
@@ -309,8 +313,18 @@ class ReviewPostComment {
       other.moved == moved;
 
   @override
-  int get hashCode =>
-      Object.hash(id, note, path, line, startLine, side, body, touched, moved);
+  int get hashCode => Object.hash(
+    id,
+    note,
+    draft,
+    path,
+    line,
+    startLine,
+    side,
+    body,
+    touched,
+    moved,
+  );
 }
 
 /// Your review of a PR begun on GitHub and not submitted (S258), which
@@ -375,6 +389,24 @@ class ReviewGitHub {
   /// Whether [who], a login on GitHub, is you ([login]), as GitHub matches
   /// logins, whatever their case.
   bool isYou(String who) => login?.toLowerCase() == who.toLowerCase();
+
+  /// Your face on GitHub, as the first of your comments and reviews there it
+  /// holds has it; none while it holds none.
+  String? get yourFace {
+    for (final item in talk) {
+      if (item.avatarUrl case final face? when isYou(item.who ?? '')) {
+        return face;
+      }
+    }
+    for (final thread in threads) {
+      for (final comment in thread.comments) {
+        if (comment.avatarUrl case final face? when isYou(comment.who)) {
+          return face;
+        }
+      }
+    }
+    return null;
+  }
 
   /// Its thread whose first comment is [id]; none for one it hasn't.
   ReviewGitHubThread? threadOf(int id) =>
@@ -468,14 +500,17 @@ class ReviewPostReview {
 class ReviewPostReply {
   const ReviewPostReply({
     required this.note,
+    this.draft,
     required this.to,
     required this.path,
     required this.body,
     this.line,
   });
 
-  /// Its thread on the review's page, as `n3`.
+  /// Its thread on the review's page, as `n3`, and its draft's own entry
+  /// there, as `n5`, whose words [body] are.
   final String note;
+  final String? draft;
 
   /// The GitHub thread it answers, by its first comment's id.
   final int to;
@@ -492,13 +527,14 @@ class ReviewPostReply {
   bool operator ==(Object other) =>
       other is ReviewPostReply &&
       other.note == note &&
+      other.draft == draft &&
       other.to == to &&
       other.path == path &&
       other.line == line &&
       other.body == body;
 
   @override
-  int get hashCode => Object.hash(note, to, path, line, body);
+  int get hashCode => Object.hash(note, draft, to, path, line, body);
 }
 
 /// Post's sheet for a PR's review (S258; github.md, *Post shows what

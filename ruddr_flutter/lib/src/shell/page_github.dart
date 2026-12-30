@@ -132,6 +132,40 @@ KeptBox threadBoxOf(PageId page, ReviewThread thread) =>
 KeptBox noteBoxOf(PageId page, PageNote note) =>
     threadBoxOf(page, ReviewThread.ofNote(note));
 
+/// Brings into [note]'s thread's box, on [page], what you'd begun there while
+/// it went by GitHub's thread that its comment made, as a single comment's did
+/// before A724: what's kept under that name, on this device and the server, is
+/// the box's own. The first of your devices to show it moves it, and the
+/// others are told ([DraftSync.moves]).
+void _useBoxAsNamed(WidgetRef ref, PageId page, PageNote? note) {
+  final made = note == null || note.first.github != null
+      ? null
+      : gitHubThreadOf(note);
+  final before = made == null ? null : replyDraft(page, gitHubThreadKey(made));
+  final writes = ref.watch(
+    composerDraftsProvider.select(
+      (all) => before != null && (all[before] ?? '').isNotEmpty,
+    ),
+  );
+  // A picture alone, which no words of the box place, is begun too.
+  final shows = ref.watch(
+    composerImagesProvider.select(
+      (all) => before != null && (all[before]?.any((it) => it.loose) ?? false),
+    ),
+  );
+  final begun = writes || shows;
+  final context = useContext();
+  useEffect(() {
+    if (!begun) return null;
+    // After the frame, as no box changes while what shows it is built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      ref.read(draftSyncProvider).moves(before, noteBoxOf(page, note!));
+    });
+    return null;
+  }, [begun, before]);
+}
+
 /// What [thread]'s lines are called on its head and its folded line
 /// (round 4's `.th-h`): `Lines 193–198`, or `Line 12`, where GitHub places
 /// them now, else as written, outdated, or The file.
@@ -353,6 +387,7 @@ class GitHubThreadCard extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final note = thread.note;
+    _useBoxAsNamed(ref, page, note);
     final quote = _quoteOf(ref, page, thread);
     final draft = _draftIn(note);
     final editing = useNoteDraftEdit(
@@ -362,6 +397,7 @@ class GitHubThreadCard extends HookConsumerWidget {
       into: threadBoxOf(page, thread),
     );
     final whole = look != ThreadCardLook.open;
+    final (drawn: comments, :posted) = _gitHubsOf(ref, page, thread);
     final (:seen, :onSeen) = _useSeen();
     final unread = _useReplies(
       ref,
@@ -407,7 +443,7 @@ class GitHubThreadCard extends HookConsumerWidget {
           news: note == null ? const {} : _newsIn(note, draft: draft),
           before: [?quote],
           entries: [
-            ..._gitHubCommentsOf(ref, page, thread),
+            ...comments,
             if (draft case final draft?)
               _SeenIn(
                 key: const ValueKey('draft'),
@@ -427,16 +463,20 @@ class GitHubThreadCard extends HookConsumerWidget {
           ],
           // Its newest reply: its agent's here, else GitHub's last comment,
           // your reply in your review standing after it.
-          newest: switch (note == null ? null : _newestReplyIn(note)) {
-            final here? =>
-              thread.github!.comments.length + (draft == null ? 0 : 1) + here,
-            null => thread.github!.comments.length - 1,
+          newest: switch (note == null
+              ? null
+              : _newestReplyIn(note, inGitHub: true)) {
+            final here? => comments.length + (draft == null ? 0 : 1) + here,
+            null => comments.length - 1,
           },
-          // Your reply in your review stays in sight under GitHub's comments.
-          stays: {if (draft != null) thread.github!.comments.length},
+          // Your reply in your review stays in sight under GitHub's comments,
+          // and as the comment it is once posted, where it stood.
+          stays: {?posted, if (draft != null) comments.length},
+          // A comment of yours that came from here is no news as GitHub's.
           calls: {
             for (final comment in thread.github!.comments)
-              ('github', comment.id),
+              if (!_postsIn(note).containsKey(comment.id))
+                ('github', comment.id),
             if (note != null) ..._callsIn(note),
           },
           sends: sendsFrom(ref, threadBoxOf(page, thread)),
@@ -570,35 +610,197 @@ class GitHubTag extends StatelessWidget {
   }
 }
 
-/// On GitHub, after a comment's author and when (round 4's `.gh-on`).
-class _OnGitHub extends StatelessWidget {
-  const _OnGitHub();
+/// On GitHub, after a comment's author and when (round 4's `.gh-on`): a click
+/// on it opens the comment there, at [url]; or, for one of yours that's
+/// [gone], deleted on GitHub, where nothing is left to open (A724).
+class OnGitHubMark extends ConsumerWidget {
+  const OnGitHubMark({super.key, this.url, this.gone = false});
+
+  final String? url;
+  final bool gone;
+
+  /// What it says, and where its click goes, for screen readers.
+  static const label = 'on GitHub';
+  static const goneLabel = 'deleted on GitHub';
+  static const opens = 'Open on GitHub';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    return Row(
+    final url = this.url;
+    final mark = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 3,
       children: [
         Glyph(Glyphs.pullRequest, size: 11, color: palette.ink3),
-        Text('on GitHub', style: TextStyle(fontSize: 11, color: palette.ink3)),
+        Text(
+          gone ? goneLabel : label,
+          style: TextStyle(fontSize: 11, color: palette.ink3),
+        ),
       ],
+    );
+    if (gone || url == null) return mark;
+    return OwnClick(
+      child: HeadLink(
+        label: opens,
+        onPressed: () => unawaited(
+          ref.read(launchLinkProvider)(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+        child: mark,
+      ),
     );
   }
 }
 
+/// A comment of yours that Post review sent from its note's thread (S258), as
+/// [posted] tells of it, on [page], where its draft stood from the press on
+/// (A724): its [words], drawn as GitHub's own comments are ([ThreadNote]), by
+/// You, with your face on GitHub, when, and on GitHub; dimmed while it's on
+/// its way, as your words are; and, once you deleted it there, saying so, its
+/// words staying. Rested on, Ask about it quotes it into the card's [box].
+class PostedComment extends HookConsumerWidget {
+  const PostedComment({
+    super.key,
+    required this.page,
+    required this.posted,
+    required this.words,
+    required this.url,
+    required this.box,
+  });
+
+  final PageId page;
+  final PageEntry posted;
+  final String words;
+
+  /// Where it opens on GitHub; none before GitHub's comment is known.
+  final String? url;
+  final KeptBox box;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final (:login, :face) = ref.watch(
+      reviewShownProvider(page).select((review) {
+        final github = review.value?.github;
+        return (login: github?.login, face: github?.yourFace);
+      }),
+    );
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(posted.at, now),
+    );
+    final going = noteOnItsWay(posted);
+    return PendingDim(
+      on: going,
+      child: ThreadNote(
+        chat: chat,
+        bubble: Bubble([
+          AgentMessage(id: 'posted:${posted.sent}', at: posted.at, text: words),
+        ]),
+        face: null,
+        avatar: switch (login) {
+          final login? => GitHubFace(login: login, url: face, size: 16),
+          null => const YouDisc(),
+        },
+        name: 'You',
+        mark: going
+            ? null
+            : OnGitHubMark(url: url, gone: posted.goneAt != null),
+        now: now,
+        actions: [
+          MessageAction(
+            glyph: Glyphs.quote,
+            label: 'Ask about it',
+            onPressed: () => ref
+                .read(threadBoxesProvider.notifier)
+                .quote(box, login ?? 'you', words),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Your comments that Post review sent from [note]'s thread, by what each is
+/// on GitHub ([PageEntry.github]).
+Map<int, PageEntry> _postsIn(PageNote? note) => {
+  for (final entry in note?.thread ?? const <PageEntry>[])
+    if (entry.kind == PageEntryKind.posted) ?entry.github: entry,
+};
+
+/// What GitHub's [thread] holds in its card, over what's here only: its
+/// comments ([_gitHubCommentsOf]), and each of yours that Post review sent
+/// there which GitHub's part of the review doesn't hold ([PostedComment];
+/// A724), one deleted there where it stood, and one on its way or not read
+/// yet last, as GitHub will have it. With where the last of yours that went
+/// from here stands among them; null for none.
+({List<Widget> drawn, int? posted}) _gitHubsOf(
+  WidgetRef ref,
+  PageId page,
+  ReviewThread thread,
+) {
+  final note = thread.note;
+  final comments = thread.github!.comments;
+  final widgets = _gitHubCommentsOf(ref, page, thread);
+  final posts = _postsIn(note);
+  final held = {for (final comment in comments) comment.id};
+  final apart = [
+    for (final entry in note?.thread ?? const <PageEntry>[])
+      if (entry.kind == PageEntryKind.posted && !held.contains(entry.github))
+        entry,
+  ];
+  Widget drawnOf(PageEntry entry) => KeyedSubtree(
+    key: _entryKeyOf(entry),
+    child: PostedComment(
+      page: page,
+      posted: entry,
+      words: postedWordsOf(entry, note!.thread) ?? '',
+      url: _postedLinkOf(note, entry),
+      box: threadBoxOf(page, thread),
+    ),
+  );
+  final drawn = <Widget>[];
+  int? posted;
+  void add(Widget widget, {required bool yours}) {
+    if (yours) posted = drawn.length;
+    drawn.add(widget);
+  }
+
+  final gone = [
+    for (final entry in apart)
+      if (entry.goneAt != null) entry,
+  ];
+  for (final (at, comment) in comments.indexed) {
+    while (gone.isNotEmpty && gone.first.at.isBefore(comment.at)) {
+      add(drawnOf(gone.removeAt(0)), yours: true);
+    }
+    add(widgets[at], yours: posts.containsKey(comment.id));
+  }
+  for (final entry in gone) {
+    add(drawnOf(entry), yours: true);
+  }
+  for (final entry in apart) {
+    if (entry.goneAt == null) add(drawnOf(entry), yours: true);
+  }
+  return (drawn: drawn, posted: posted);
+}
+
 /// [thread]'s comments on GitHub, oldest first, each as an agent's words
 /// in a thread are drawn ([ThreadNote]), with its author's face on GitHub
-/// and their login, You for yours, when, and on GitHub; rested on, Ask
-/// about it, which quotes it into the card's box, and Copy (review.md, *A
-/// GitHub thread*).
+/// and their login, You for yours, when, and on GitHub, which opens it there;
+/// rested on, Ask about it, which quotes it into the card's box, and Copy
+/// (review.md, *A GitHub thread*). One that Post review sent from here goes
+/// by its draft, as it did before GitHub's came ([_postedKeyOf]).
 List<Widget> _gitHubCommentsOf(
   WidgetRef ref,
   PageId page,
   ReviewThread thread,
 ) {
   final github = thread.github!;
+  final posts = _postsIn(thread.note);
   final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
   final of = ref.watch(
     reviewShownProvider(page).select((review) => review.value?.github),
@@ -618,7 +820,10 @@ List<Widget> _gitHubCommentsOf(
   return [
     for (final comment in github.comments)
       KeyedSubtree(
-        key: ValueKey(('github', comment.id)),
+        key: switch (posts[comment.id]?.sent) {
+          final sent? => _postedKeyOf(sent),
+          null => ValueKey(('github', comment.id)),
+        },
         child: ThreadNote(
           chat: chat,
           bubble: Bubble([
@@ -635,7 +840,7 @@ List<Widget> _gitHubCommentsOf(
             size: 16,
           ),
           name: of?.isYou(comment.who) ?? false ? 'You' : comment.who,
-          mark: const _OnGitHub(),
+          mark: OnGitHubMark(url: comment.url),
           now: now,
           actions: [
             MessageAction(
@@ -686,6 +891,7 @@ List<Widget> _hereOnlyOf(
           unread: unread,
           onShowVersion: () {},
           drafts: true,
+          inGitHub: true,
           onSeen: onSeen,
         );
   if (entries.isEmpty) return const [];
@@ -923,7 +1129,7 @@ class ThreadDraft extends ConsumerWidget {
 
   /// What it says of whose [draft] is, in [note]'s thread, by [agent].
   static String whoseOf(PageNote note, PageEntry draft, String? agent) {
-    final what = switch (reviewDraftKindOf(note.first)) {
+    final what = switch (reviewDraftKindOf(note.first, note.thread)) {
       ReviewDraftKind.line => 'your comment',
       ReviewDraftKind.summary => 'your summary',
       _ => 'your reply',
@@ -1510,8 +1716,7 @@ Touch<AgentPageView> resolvingHere(
   required String path,
   required DateTime at,
 }) {
-  PageNote? yoursIn(AgentPageView view) =>
-      view.notes.where((note) => note.first.github == github).firstOrNull;
+  PageNote? yoursIn(AgentPageView view) => notesInGitHub(view.notes)[github];
   return Touch(
     pageViewActs,
     page,

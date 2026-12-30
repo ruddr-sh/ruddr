@@ -3973,11 +3973,17 @@ final class PageService {
     round: line['round'] as int?,
     byChatId: line['byChatId'] as int?,
     draft: line['draft'] as bool?,
-    github: line['github'] as int?,
+    github: line['kind'] == 'posted'
+        ? _PullGitHub.commentOf(line)
+        : line['github'] as int?,
     url: line['url'] as String?,
     sent: line['sent'] as String?,
     yourWord: line['yourWord'] as bool?,
     sendId: line['sendId'] as String?,
+    goneAt: switch (line['goneAt']) {
+      final String at => DateTime.parse(at),
+      _ => null,
+    },
     changes: switch (line['changes']) {
       final List<Object?> changes => [
         for (final change in changes)

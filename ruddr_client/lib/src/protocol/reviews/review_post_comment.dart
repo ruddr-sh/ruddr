@@ -21,6 +21,7 @@ abstract class ReviewPostComment
   ReviewPostComment._({
     this.id,
     this.note,
+    this.draft,
     required this.path,
     this.line,
     this.startLine,
@@ -33,6 +34,7 @@ abstract class ReviewPostComment
   factory ReviewPostComment({
     int? id,
     String? note,
+    String? draft,
     required String path,
     int? line,
     int? startLine,
@@ -46,6 +48,7 @@ abstract class ReviewPostComment
     return ReviewPostComment(
       id: jsonSerialization['id'] as int?,
       note: jsonSerialization['note'] as String?,
+      draft: jsonSerialization['draft'] as String?,
       path: jsonSerialization['path'] as String,
       line: jsonSerialization['line'] as int?,
       startLine: jsonSerialization['startLine'] as int?,
@@ -69,6 +72,10 @@ abstract class ReviewPostComment
   /// A draft in Ruddr: its thread in the review's page, by its note's id,
   /// as `n3`; null for one on GitHub.
   String? note;
+
+  /// A draft in Ruddr: its own entry in that thread, by its id, as `n5`,
+  /// whose words [body] are (A724); null for one on GitHub.
+  String? draft;
 
   /// Its file, from the repository's top, and its lines there: its last,
   /// and its first when it spans several; null for one on the whole file.
@@ -98,6 +105,7 @@ abstract class ReviewPostComment
   ReviewPostComment copyWith({
     int? id,
     String? note,
+    String? draft,
     String? path,
     int? line,
     int? startLine,
@@ -112,6 +120,7 @@ abstract class ReviewPostComment
       '__className__': 'ReviewPostComment',
       if (id != null) 'id': id,
       if (note != null) 'note': note,
+      if (draft != null) 'draft': draft,
       'path': path,
       if (line != null) 'line': line,
       if (startLine != null) 'startLine': startLine,
@@ -128,6 +137,7 @@ abstract class ReviewPostComment
       '__className__': 'ReviewPostComment',
       if (id != null) 'id': id,
       if (note != null) 'note': note,
+      if (draft != null) 'draft': draft,
       'path': path,
       if (line != null) 'line': line,
       if (startLine != null) 'startLine': startLine,
@@ -150,6 +160,7 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
   _ReviewPostCommentImpl({
     int? id,
     String? note,
+    String? draft,
     required String path,
     int? line,
     int? startLine,
@@ -160,6 +171,7 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
   }) : super._(
          id: id,
          note: note,
+         draft: draft,
          path: path,
          line: line,
          startLine: startLine,
@@ -176,6 +188,7 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
   ReviewPostComment copyWith({
     Object? id = _Undefined,
     Object? note = _Undefined,
+    Object? draft = _Undefined,
     String? path,
     Object? line = _Undefined,
     Object? startLine = _Undefined,
@@ -187,6 +200,7 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
     return ReviewPostComment(
       id: id is int? ? id : this.id,
       note: note is String? ? note : this.note,
+      draft: draft is String? ? draft : this.draft,
       path: path ?? this.path,
       line: line is int? ? line : this.line,
       startLine: startLine is int? ? startLine : this.startLine,

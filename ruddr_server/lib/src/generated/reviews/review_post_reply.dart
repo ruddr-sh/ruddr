@@ -18,6 +18,7 @@ abstract class ReviewPostReply
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ReviewPostReply._({
     required this.note,
+    this.draft,
     required this.to,
     required this.path,
     this.line,
@@ -26,6 +27,7 @@ abstract class ReviewPostReply
 
   factory ReviewPostReply({
     required String note,
+    String? draft,
     required int to,
     required String path,
     int? line,
@@ -35,6 +37,7 @@ abstract class ReviewPostReply
   factory ReviewPostReply.fromJson(Map<String, dynamic> jsonSerialization) {
     return ReviewPostReply(
       note: jsonSerialization['note'] as String,
+      draft: jsonSerialization['draft'] as String?,
       to: jsonSerialization['to'] as int,
       path: jsonSerialization['path'] as String,
       line: jsonSerialization['line'] as int?,
@@ -44,6 +47,10 @@ abstract class ReviewPostReply
 
   /// Its thread in the review's page, by its note's id, as `n3`.
   String note;
+
+  /// Its draft's own entry in that thread, by its id, as `n5`, whose words
+  /// [body] are (A724).
+  String? draft;
 
   /// The GitHub thread it answers, by its first comment's id.
   int to;
@@ -62,6 +69,7 @@ abstract class ReviewPostReply
   @_is.useResult
   ReviewPostReply copyWith({
     String? note,
+    String? draft,
     int? to,
     String? path,
     int? line,
@@ -72,6 +80,7 @@ abstract class ReviewPostReply
     return {
       '__className__': 'ReviewPostReply',
       'note': note,
+      if (draft != null) 'draft': draft,
       'to': to,
       'path': path,
       if (line != null) 'line': line,
@@ -84,6 +93,7 @@ abstract class ReviewPostReply
     return {
       '__className__': 'ReviewPostReply',
       'note': note,
+      if (draft != null) 'draft': draft,
       'to': to,
       'path': path,
       if (line != null) 'line': line,
@@ -102,12 +112,14 @@ class _Undefined {}
 class _ReviewPostReplyImpl extends ReviewPostReply {
   _ReviewPostReplyImpl({
     required String note,
+    String? draft,
     required int to,
     required String path,
     int? line,
     required String body,
   }) : super._(
          note: note,
+         draft: draft,
          to: to,
          path: path,
          line: line,
@@ -120,6 +132,7 @@ class _ReviewPostReplyImpl extends ReviewPostReply {
   @override
   ReviewPostReply copyWith({
     String? note,
+    Object? draft = _Undefined,
     int? to,
     String? path,
     Object? line = _Undefined,
@@ -127,6 +140,7 @@ class _ReviewPostReplyImpl extends ReviewPostReply {
   }) {
     return ReviewPostReply(
       note: note ?? this.note,
+      draft: draft is String? ? draft : this.draft,
       to: to ?? this.to,
       path: path ?? this.path,
       line: line is int? ? line : this.line,

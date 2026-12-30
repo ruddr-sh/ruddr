@@ -1166,6 +1166,7 @@ class _NoteBody extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    _useBoxAsNamed(ref, page, note);
     final drafts = _holdsDraft(ref, page, note);
     final draft = drafts ? _draftIn(note) : null;
     final editing = useNoteDraftEdit(
@@ -1253,13 +1254,14 @@ bool foldsNewsIn(ReviewThread thread) {
   final note = thread.note;
   if (note == null) return false;
   final unread = note.unreadReplies;
+  final inGitHub = thread.github != null;
   final drawn = [
     for (final entry in note.thread)
-      if (_drawnIn(entry)) entry,
+      if (_drawnIn(entry, inGitHub: inGitHub)) entry,
   ];
   return drawn
-      .take(_newestReplyIn(note) ?? 0)
-      .skip(thread.github == null ? 1 : 0)
+      .take(_newestReplyIn(note, inGitHub: inGitHub) ?? 0)
+      .skip(inGitHub ? 0 : 1)
       .any((entry) => unread.contains(entry.id));
 }
 
@@ -1276,7 +1278,7 @@ bool _closedReview(WidgetRef ref, PageId page) =>
 /// GitHub's threads, and your review's summary's, hold theirs too, as
 /// their threads are all it keeps (S291; review/p7 A).
 bool _holdsDraft(WidgetRef ref, PageId page, PageNote note) =>
-    switch (reviewDraftKindOf(note.first)) {
+    switch (reviewDraftKindOf(note.first, note.thread)) {
       ReviewDraftKind.line => true,
       ReviewDraftKind.reply ||
       ReviewDraftKind.summary => _closedReview(ref, page),
@@ -1542,7 +1544,11 @@ const askedDraftLine = 'You asked for a draft';
 /// latest alone ([ThreadDraft]); your note with no words at all, as
 /// Resolve begins one in GitHub's thread (S304), says nothing; nor does one
 /// on its way after a restart, whose words stand as they go ([noteOnItsWay]).
-bool _drawnIn(PageEntry entry) => switch (entry.kind) {
+/// Each comment of yours that Post review sent from it stands there, but
+/// [inGitHub], in GitHub's thread's card, among GitHub's comments, which it
+/// is one of ([_gitHubsOf]; A724).
+bool _drawnIn(PageEntry entry, {bool inGitHub = false}) => switch (entry.kind) {
+  PageEntryKind.posted => !inGitHub,
   _ when noteOnItsWay(entry) => false,
   PageEntryKind.draft || PageEntryKind.discard => false,
   PageEntryKind.note || PageEntryKind.write => !entry.givesNothing,
@@ -1554,10 +1560,10 @@ bool _drawnIn(PageEntry entry) => switch (entry.kind) {
 /// a reply, its own note or a finding; null for none. A card standing
 /// open shows it and what came after it, as your words since or that you
 /// asked for a draft, under N more (review-threads/p1 A).
-int? _newestReplyIn(PageNote note) {
+int? _newestReplyIn(PageNote note, {bool inGitHub = false}) {
   final at = [
     for (final entry in note.thread)
-      if (_drawnIn(entry)) entry,
+      if (_drawnIn(entry, inGitHub: inGitHub)) entry,
   ].lastIndexWhere(_saidToYou);
   return at < 0 ? null : at;
 }
@@ -1581,10 +1587,11 @@ bool _saidToYou(PageEntry entry) =>
 /// its Copy and its words the chat's; what joins no thread stands as
 /// nothing in its place, one widget for each entry. In a PR's review
 /// (S258; A197), Draft comment with no words of yours says you asked for a
-/// draft, and each post of a draft says it's on GitHub, a click opening
-/// its page there; the draft itself stands at the thread's foot
-/// ([ThreadDraft]), and a note with no words, as Resolve begins one in
-/// GitHub's thread, stands as nothing. Where its thread holds a draft for
+/// draft; the draft itself stands at the thread's foot ([ThreadDraft]), and
+/// each that Post review sent as the comment it is on GitHub since
+/// ([PostedComment]), or [inGitHub], in GitHub's thread's card, with GitHub's
+/// comments; and a note with no words, as Resolve begins one in GitHub's
+/// thread, stands as nothing. Where its thread holds a draft for
 /// GitHub, [drafts], each of its agent's replies has Make it the draft
 /// beside its Copy. Each [unread] names tells [onSeen] once it shows
 /// ([_SeenIn]).
@@ -1596,6 +1603,7 @@ List<Widget> _usePageEntries(
   required Set<String> unread,
   required VoidCallback onShowVersion,
   bool drafts = false,
+  bool inGitHub = false,
   ValueChanged<String>? onSeen,
 }) {
   final panel = PageShowingScope.of(context, ref);
@@ -1643,7 +1651,7 @@ List<Widget> _usePageEntries(
   };
   final shown = [
     for (final entry in entries)
-      if (_drawnIn(entry))
+      if (_drawnIn(entry, inGitHub: inGitHub))
         KeyedSubtree(
           key: _entryKeyOf(entry),
           child: switch (entry.kind) {
@@ -1814,21 +1822,14 @@ List<Widget> _usePageEntries(
             PageEntryKind.close ||
             PageEntryKind.draft ||
             PageEntryKind.discard => const SizedBox.shrink(),
-            // Post review sent its draft (S258): it's on GitHub now, a click
-            // opening its page there (A197).
-            PageEntryKind.posted => InfoLineRow(
-              glyph: Glyphs.pullRequest,
-              what: _postedLabel,
-              link: entry.url == null ? null : _postedLabel,
-              onLink: switch (entry.url) {
-                final url? => () => unawaited(
-                  ref.read(launchLinkProvider)(
-                    Uri.parse(url),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-                null => null,
-              },
+            // Post review sent its draft (S258): it's your comment on GitHub
+            // now, where its draft stood (A724).
+            PageEntryKind.posted => PostedComment(
+              page: page,
+              posted: entry,
+              words: postedWordsOf(entry, entries) ?? '',
+              url: _postedLinkOf(note, entry),
+              box: noteBoxOf(page, note),
             ),
             PageEntryKind.version => _VersionEntry(
               page: page,
@@ -1876,10 +1877,22 @@ List<Widget> _usePageEntries(
 /// were sent with (S491), the one they were drawn by on their way, so that
 /// they take its place there, holding still (A338; chat.md, *Your message
 /// shows once*); any other's by itself.
-Key _entryKeyOf(PageEntry entry) => switch (entry.sendId) {
-  final sendId? => ValueKey(('sent', sendId)),
-  null => ValueKey((entry.kind, entry.id, entry.at)),
+Key _entryKeyOf(PageEntry entry) => switch (entry) {
+  PageEntry(kind: PageEntryKind.posted, :final sent?) => _postedKeyOf(sent),
+  PageEntry(:final sendId?) => ValueKey(('sent', sendId)),
+  _ => ValueKey((entry.kind, entry.id, entry.at)),
 };
+
+/// Where [posted], sent from [note]'s thread, opens on GitHub: the comment
+/// itself, once it's named (A724), or, for your review's summary, the review
+/// whose words it is; none before that, when all that's known is its review.
+String? _postedLinkOf(PageNote note, PageEntry posted) =>
+    posted.github != null || onReviewSummary(note.path) ? posted.url : null;
+
+/// The key your comment that went as the draft [sent] is drawn by, from the
+/// press of Post review on, whatever tells of it since: your press, the server
+/// or GitHub (A724).
+Key _postedKeyOf(String sent) => ValueKey(('posted', sent));
 
 /// The agent of chat [chat], whose skills and files your words name as it
 /// gets them.
@@ -1969,9 +1982,6 @@ class _SeenIn extends StatelessWidget {
     );
   }
 }
-
-/// What a draft Post review sent says in its thread (A197).
-const _postedLabel = 'Posted on GitHub';
 
 /// A new note's card in the margin, focused, level with what you clicked
 /// (design page 9, *A new note*), or, not [boxed], the new note on the

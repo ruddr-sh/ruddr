@@ -278,9 +278,10 @@ abstract class PageEntry
   bool? draft;
 
   /// A review's note in a thread of GitHub's (S258): that thread, by its
-  /// first comment's id on GitHub. A posted's: what GitHub made of the
-  /// draft, a reply's own id, or the id of the review a comment on lines
-  /// or your summary went in.
+  /// first comment's id on GitHub. A posted's: its own comment there, a
+  /// reply or one on lines, whatever review it went in; null for your
+  /// summary's, which is its review's words, and until a read of GitHub
+  /// names it (A724).
   int? github;
 
   /// A posted's (S258): the page on GitHub of what it sent. A close's
@@ -320,7 +321,8 @@ abstract class PageEntry
 
   /// A note's on an issue's words that are gone from GitHub (S591), or
   /// whose comment is: when they were found so, in UTC. Its thread stays,
-  /// and says so. Null while they're there.
+  /// and says so. A posted's, the same, for a comment of yours deleted on
+  /// GitHub (A724). Null while they're there.
   DateTime? goneAt;
 
   /// Returns a shallow copy of this [PageEntry]

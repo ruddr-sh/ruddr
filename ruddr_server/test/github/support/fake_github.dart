@@ -1029,9 +1029,41 @@ final class FakeGitHub {
           (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
         );
 
+  /// A comment on lines as GitHub holds it, its id [id], of [fields] as they
+  /// were written on [commit], in the review [review].
+  static Map<String, Object?> _lineComment(
+    Map<String, Object?> fields, {
+    required int id,
+    required int review,
+    required Object? commit,
+    required Map<String, Object?> user,
+    required String Function(String anchor) pageOf,
+  }) => {
+    'id': id,
+    'pull_request_review_id': review,
+    'user': user,
+    'body': fields['body'],
+    'path': fields['path'],
+    'commit_id': commit,
+    'original_commit_id': commit,
+    'line': fields['line'],
+    'original_line': fields['line'],
+    'start_line': fields['start_line'],
+    'original_start_line': fields['start_line'],
+    'side': fields['side'],
+    'start_side': fields['start_side'],
+    'subject_type': 'line',
+    'created_at': '2026-11-29T12:00:00Z',
+    'updated_at': '2026-11-29T12:00:00Z',
+    'html_url': pageOf('discussion_r$id'),
+  };
+
   /// The answer to Post review's write at [path] with [body], as GitHub
   /// documents it, with made-up ids, taken into the PR's lists as GitHub
-  /// takes it (S258's review): a review into its reviews, a review begun
+  /// takes it (S258's review): a review into its reviews, its comments into
+  /// its own, their lines left out as GitHub leaves them, and the PR's review
+  /// comments, 90011 the first of 9001's, a
+  /// review begun
   /// and submitted there in its state, a reply into its review comments
   /// on its thread's lines, a single comment into them on the lines it
   /// names (S516). Null for no write of Post's.
@@ -1061,6 +1093,37 @@ final class FakeGitHub {
         'html_url': pageOf(review, 'pullrequestreview-$id'),
       };
       _listed(path, (items) => [...items, written]);
+      if (fields['comments'] case final List<Object?> comments
+          when comments.isNotEmpty) {
+        final made = [
+          for (final (at, comment)
+              in comments.cast<Map<String, Object?>>().indexed)
+            _lineComment(
+              comment,
+              id: 10 * id + at + 1,
+              review: id,
+              commit: fields['commit_id'],
+              user: user,
+              pageOf: (anchor) => pageOf(review, anchor),
+            ),
+        ];
+        // GitHub's list of one review's leaves their lines out.
+        _listed(
+          '$path/$id/comments',
+          (_) => [
+            for (final comment in made)
+              {
+                for (final MapEntry(:key, :value) in comment.entries)
+                  if (!key.contains('line') && !key.contains('side'))
+                    key: value,
+              },
+          ],
+        );
+        _listed(
+          '/repos/${review[1]}/pulls/${review[2]}/comments',
+          (items) => [...items, ...made],
+        );
+      }
       return (status: HttpStatus.ok, body: written);
     }
     if (RegExp(
@@ -1119,25 +1182,14 @@ final class FakeGitHub {
     }
     if (RegExp(r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments$').firstMatch(path)
         case final single?) {
-      final written = {
-        'id': id,
-        'pull_request_review_id': id,
-        'user': user,
-        'body': fields['body'],
-        'path': fields['path'],
-        'commit_id': fields['commit_id'],
-        'original_commit_id': fields['commit_id'],
-        'line': fields['line'],
-        'original_line': fields['line'],
-        'start_line': fields['start_line'],
-        'original_start_line': fields['start_line'],
-        'side': fields['side'],
-        'start_side': fields['start_side'],
-        'subject_type': 'line',
-        'created_at': '2026-11-29T12:00:00Z',
-        'updated_at': '2026-11-29T12:00:00Z',
-        'html_url': pageOf(single, 'discussion_r$id'),
-      };
+      final written = _lineComment(
+        fields,
+        id: id,
+        review: id,
+        commit: fields['commit_id'],
+        user: user,
+        pageOf: (anchor) => pageOf(single, anchor),
+      );
       _listed(path, (items) => [...items, written]);
       return (status: HttpStatus.created, body: written);
     }

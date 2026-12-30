@@ -245,7 +245,7 @@ final class _Unposted {
       for (final note in thread)
         if (drafts.containsKey(note['id']) &&
             (note['kind'] == 'note' || note['kind'] == 'agentNote'))
-          _PullGitHub.draftOf(note),
+          _PullGitHub.draftOf(note, thread),
     ];
     Map<String, Object?>? newest;
     for (final draft in drafts.values) {

@@ -15,7 +15,7 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/project.dart' show ProjectId;
-import '../model/review.dart' show reviewDraftsOf;
+import '../model/review.dart' show notesInGitHub, reviewDraftsOf;
 import '../model/shortcuts.dart' show MessageChip;
 import 'chat_models.dart' show modelPagesProvider;
 import 'count_label.dart';
@@ -328,10 +328,7 @@ Touch<AgentPageView> draftingIn(
     final id = goingNoteId(sendId);
     final standing =
         note ??
-        held.notes
-            .where((each) => thread != null && each.first.github == thread.id)
-            .firstOrNull
-            ?.id;
+        (thread == null ? null : notesInGitHub(held.notes)[thread.id]?.id);
     if (standing == null && thread == null) return held;
     final waiting = note == null ? reviewDraftsOf(held.thread)[standing] : null;
     return held.gainedAll([

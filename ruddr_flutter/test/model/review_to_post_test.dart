@@ -65,6 +65,31 @@ void main() {
   );
 
   test(
+    "Given a comment you posted on lines 42 to 43, which made GitHub's thread 900, and another drafted in its thread since, "
+    'when Post review counts what it sends, '
+    'then it counts one reply, and no comment on lines (A724).',
+    () {
+      final toPost = ReviewToPost.of(PullReview.reviewOf(), [
+        ReviewPage.note,
+        draftOf(9, 'n1', 'Return before keeping it.'),
+        PageEntry(
+          kind: PageEntryKind.posted,
+          at: DateTime(2026, 11, 23, 12),
+          note: 'n1',
+          sent: 'n9',
+          github: 900,
+        ),
+        draftOf(10, 'n1', 'Or say why it stays.'),
+      ]);
+
+      expect(
+        (comments: toPost.comments, replies: toPost.replies),
+        (comments: 0, replies: 1),
+      );
+    },
+  );
+
+  test(
     'Given your review begun on GitHub with one comment, and a comment drafted here on lines 42 to 43, '
     'when Post review counts what it sends, '
     "then it counts the review begun on GitHub's one comment, the draft here waiting.",

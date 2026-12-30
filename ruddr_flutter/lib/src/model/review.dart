@@ -2428,16 +2428,56 @@ bool onReviewSummary(String path) => path == reviewSummaryPath;
 /// note's lines, or your review's summary.
 enum ReviewDraftKind { reply, line, summary }
 
-/// What a draft in [note]'s thread is on GitHub, as the server reads it;
-/// none for a note on the review itself, where none stands.
-ReviewDraftKind? reviewDraftKindOf(PageEntry note) => switch (note) {
-  PageEntry(github: _?) => ReviewDraftKind.reply,
+/// What a draft in the thread of [note], a note of a review's [thread], is on
+/// GitHub, as the server reads it; none for a note on the review itself,
+/// where none stands.
+ReviewDraftKind? reviewDraftKindOf(
+  PageEntry note,
+  Iterable<PageEntry> thread,
+) => switch (note) {
   PageEntry(:final path?) when onReviewSummary(path) => ReviewDraftKind.summary,
+  _ when gitHubThreadIn(note, thread) != null => ReviewDraftKind.reply,
   PageEntry(:final path?, :final address?)
       when address.isNotEmpty && reviewLinesOf(path) != null =>
     ReviewDraftKind.line,
   _ => null,
 };
+
+/// GitHub's thread that [note], a note of a review's [thread], is in, by its
+/// first comment's id, as the server reads it: the one your first words there
+/// began it in, else the one its own comment on lines made as it was posted
+/// (S516; A724), which what's drafted there since answers. None for neither,
+/// before GitHub's comment is known, and once it's deleted there.
+int? gitHubThreadIn(PageEntry note, Iterable<PageEntry> thread) {
+  if (note.github case final begunIn?) return begunIn;
+  if (onReviewSummary(note.path ?? '')) return null;
+  for (final entry in thread) {
+    if (entry.kind == PageEntryKind.posted &&
+        entry.note == note.id &&
+        entry.goneAt == null) {
+      if (entry.github case final made?) return made;
+    }
+  }
+  return null;
+}
+
+/// Your note in each of GitHub's threads, by that thread, of [notes], as the
+/// server finds it: the one whose own comment made it (A724), else the one
+/// your first words there began. A thread has one, so that a comment stands
+/// in one card.
+Map<int, PageNote> notesInGitHub(Iterable<PageNote> notes) {
+  final into = <int, PageNote>{};
+  final begun = <int, PageNote>{};
+  for (final note in notes) {
+    final thread = gitHubThreadIn(note.first, note.thread);
+    if (thread == null) continue;
+    (note.first.github == null ? into : begun).putIfAbsent(thread, () => note);
+  }
+  for (final MapEntry(key: thread, value: note) in begun.entries) {
+    into.putIfAbsent(thread, () => note);
+  }
+  return into;
+}
 
 /// Whether [entry], of a PR's review's thread, starts a thread whose
 /// drafts for GitHub its note holds (S258): your note, or its agent's own
@@ -2501,16 +2541,18 @@ class ReviewToPost {
     var summary = false;
     for (final note in reviewDraftsOf(thread).keys) {
       switch (notes[note]) {
-        case final entry? when reviewDraftKindOf(entry) != null:
-          switch (reviewDraftKindOf(entry)!) {
+        case final entry?:
+          switch (reviewDraftKindOf(entry, thread)) {
             case ReviewDraftKind.line:
               lines++;
             case ReviewDraftKind.reply:
               replies++;
             case ReviewDraftKind.summary:
               summary = true;
+            case null:
+              break;
           }
-        default:
+        case null:
           break;
       }
     }

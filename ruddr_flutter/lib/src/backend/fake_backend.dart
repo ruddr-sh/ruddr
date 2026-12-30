@@ -11537,7 +11537,7 @@ class FakeBackend implements Backend {
       return _waits(project, key, was!.begun ? was.begunAlone : null);
     }
     final kinds = {
-      for (final entry in thread) ?entry.id: reviewDraftKindOf(entry),
+      for (final entry in thread) ?entry.id: reviewDraftKindOf(entry, thread),
     };
     int of(ReviewDraftKind kind) =>
         drafts.where((draft) => kinds[draft.note] == kind).length;
@@ -12560,10 +12560,8 @@ class FakeBackend implements Backend {
 
   /// Your note in GitHub's thread [thread] of page [page]'s view, the one
   /// your first words there began (S258); none before them.
-  PageNote? _noteInGitHubThread(PageId page, int thread) => _pageViews[page]
-      ?.notes
-      .where((note) => note.first.github == thread)
-      .firstOrNull;
+  PageNote? _noteInGitHubThread(PageId page, int thread) =>
+      notesInGitHub(_pageViews[page]?.notes ?? const [])[thread];
 
   /// Takes your words in GitHub's thread [thread] of PR review [page] as the
   /// server's `reviews.noteOnGitHub` does (S258): your first there begins
@@ -12683,8 +12681,17 @@ class FakeBackend implements Backend {
 
   /// Posts the draft in note [note]'s thread of page [id] as Post review
   /// does (S258): its view's thread gains the post, with GitHub's page of
-  /// it, [url], and the draft it sent.
-  void postedInPageNote(PageId id, String note, {required String url}) {
+  /// it, [url], its comment's id there, [github], once GitHub names it, and
+  /// the draft it sent. Told again of the draft [sent], it's what GitHub has
+  /// of it since, as one deleted there, [goneAt] (A724).
+  void postedInPageNote(
+    PageId id,
+    String note, {
+    required String url,
+    int? github,
+    String? sent,
+    DateTime? goneAt,
+  }) {
     final view = _pageViews[id]!;
     tellPage(
       id,
@@ -12693,8 +12700,10 @@ class FakeBackend implements Backend {
           kind: PageEntryKind.posted,
           at: _clock.now(),
           note: note,
+          github: github,
           url: url,
-          sent: reviewDraftsOf(view.thread)[note]?.id,
+          sent: sent ?? reviewDraftsOf(view.thread)[note]?.id,
+          goneAt: goneAt,
         ),
       ),
     );
@@ -12960,6 +12969,7 @@ class FakeBackend implements Backend {
     postedInPageNote(
       page,
       drafted.note!,
+      github: 1,
       url: 'https://github.com/atlas/review/pull/1#discussion_r1',
     );
     return drafted;
@@ -13095,8 +13105,57 @@ class FakeBackend implements Backend {
   Future<ReviewPostSheet> reviewPostSheet(PageId page) async {
     reviewPostSheetReads[page] = (reviewPostSheetReads[page] ?? 0) + 1;
     await reviewPostSheetHeld;
-    return reviewPostSheets[page] ??
+    final sheet =
+        reviewPostSheets[page] ??
         (throw const Refused('GitHub is off on this server'));
+    return _namingDrafts(page, sheet);
+  }
+
+  /// [sheet] as the server reads it, naming each draft it sends by the one
+  /// that stands in its note's thread on [page], and its words (A724): a
+  /// comment or a reply whose thread holds none, as it is.
+  ReviewPostSheet _namingDrafts(PageId page, ReviewPostSheet sheet) {
+    final drafts = reviewDraftsOf(_pageViews[page]?.thread ?? const []);
+    return ReviewPostSheet(
+      login: sheet.login,
+      repository: sheet.repository,
+      number: sheet.number,
+      notifies: sheet.notifies,
+      review: ReviewPostReview(
+        pendingId: sheet.review.pendingId,
+        commit: sheet.review.commit,
+        past: sheet.review.past,
+        summary: sheet.review.summary,
+        comments: [
+          for (final comment in sheet.review.comments)
+            ReviewPostComment(
+              id: comment.id,
+              note: comment.note,
+              draft: comment.draft ?? drafts[comment.note]?.id,
+              path: comment.path,
+              line: comment.line,
+              startLine: comment.startLine,
+              side: comment.side,
+              body: comment.body,
+              touched: comment.touched,
+              moved: comment.moved,
+            ),
+        ],
+      ),
+      replies: [
+        for (final reply in sheet.replies)
+          ReviewPostReply(
+            note: reply.note,
+            draft: reply.draft ?? drafts[reply.note]?.id,
+            to: reply.to,
+            path: reply.path,
+            line: reply.line,
+            body: reply.body,
+          ),
+      ],
+      waiting: sheet.waiting,
+      stamp: sheet.stamp,
+    );
   }
 
   @override
@@ -13129,6 +13188,7 @@ class FakeBackend implements Backend {
         _waits(project, row.key, null);
       }
     }
+    _postSheet(page, sheet);
     return ReviewPosted(
       url: sheet == null
           ? null
@@ -13137,6 +13197,28 @@ class FakeBackend implements Backend {
       replies: sheet?.replies.length ?? 0,
     );
   });
+
+  /// Tells of each draft that Post review sent of [sheet], in its thread on
+  /// [page], as the server does before it answers (A724): the comment GitHub
+  /// made of it, by the ids it gives them from 9001 on, in the sheet's order.
+  void _postSheet(PageId page, ReviewPostSheet? sheet) {
+    final drafts = reviewDraftsOf(_pageViews[page]?.thread ?? const []);
+    if (sheet == null) return;
+    for (final (at, note) in {
+      for (final comment in sheet.review.comments) ?comment.note,
+      for (final reply in sheet.replies) reply.note,
+    }.indexed) {
+      if (!drafts.containsKey(note)) continue;
+      postedInPageNote(
+        page,
+        note,
+        github: 9001 + at,
+        url:
+            'https://github.com/${sheet.repository}/pull/${sheet.number}'
+            '#discussion_r${9001 + at}',
+      );
+    }
+  }
 
   @override
   Future<ReviewCommitDiff> reviewCommitDiff(
