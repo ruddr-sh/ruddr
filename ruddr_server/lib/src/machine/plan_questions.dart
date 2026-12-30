@@ -40,8 +40,9 @@ const plans = [
 ///   or once its row set the plan; as it [start]s, each such question goes
 ///   back to its row ([_relink]).
 ///
-/// It takes the readings from its making on, and acts on them once
-/// [start]ed, after the chats and the decisions are read.
+/// It takes the readings and your answers from its making on, and acts on them
+/// once [start]ed, after the chats and the decisions are read: an answer you
+/// give while the server starts is told once (S991).
 final class PlanQuestions {
   PlanQuestions({
     required this.subscriptions,
@@ -52,6 +53,11 @@ final class PlanQuestions {
   }) : _log = log ?? ((_) {}) {
     _reads = reads.listen(
       (read) => unawaited(_serial.run(() => _onRead(read))),
+    );
+    _answers = decisions.serverAnswers.listen(
+      (answer) => unawaited(
+        _started.future.then((_) => _serial.run(() => _answered(answer))),
+      ),
     );
   }
 
@@ -66,7 +72,7 @@ final class PlanQuestions {
   final _serial = Serial('plan questions');
   final _started = Completer<void>();
   late final StreamSubscription<SubscriptionRead> _reads;
-  StreamSubscription<ServerAnswer>? _answers;
+  late final StreamSubscription<ServerAnswer> _answers;
 
   /// The topic its questions open in.
   static const topic = 'plan';
@@ -77,20 +83,18 @@ final class PlanQuestions {
       'It does not alter the functioning of the app and can be updated on '
       'its row at any time.';
 
-  /// Acts on the readings taken so far, and on each later one, and hears
-  /// your answers.
+  /// Acts on the readings and your answers taken so far, and on each later
+  /// one.
   void start() {
+    if (_started.isCompleted) return;
     // Ahead of any answer heard.
-    if (!_started.isCompleted) unawaited(_serial.run(_relink));
-    _answers ??= decisions.serverAnswers.listen(
-      (answer) => unawaited(_serial.run(() => _answered(answer))),
-    );
-    if (!_started.isCompleted) _started.complete();
+    unawaited(_serial.run(_relink));
+    _started.complete();
   }
 
   Future<void> close() async {
     await _reads.cancel();
-    await _answers?.cancel();
+    await _answers.cancel();
   }
 
   /// Sets subscription [id]'s plan to [plan], as its row does: its
