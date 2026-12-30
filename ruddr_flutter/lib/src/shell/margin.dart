@@ -1815,9 +1815,9 @@ class MarginThreadCard extends HookWidget {
 /// those between folded under N more ([MoreRow]), whose click is [onMore],
 /// but for those [stays] names, which stand in their places among them, as
 /// your reply in your review under GitHub's comments (gh-reply/p1 A);
-/// what stands [before] its entries and [after] them, which are none of
-/// them, shown whole around them, as a review's lines as they were and its
-/// draft for GitHub (review-threads/p1 A); and takes at most
+/// what stands [before] its entries, which is none of them, shown whole over
+/// them, as a review's lines as they were and its draft for GitHub
+/// (review-threads/p1 A; page 141); and takes at most
 /// [openRoom] of the room the margin gives it, half, so that it stands under
 /// its group's head rather than in a pile, its head and box in sight
 /// (L171); all of it where it stands alone; on the phone's screen, which scrolls, it
@@ -1843,7 +1843,6 @@ class ThreadCardBody extends StatelessWidget {
     this.over,
     this.before = const [],
     required this.entries,
-    this.after = const [],
     this.live = const [],
     this.onAway,
     this.calls = const {},
@@ -1876,7 +1875,6 @@ class ThreadCardBody extends StatelessWidget {
 
   final List<Widget> before;
   final List<Widget> entries;
-  final List<Widget> after;
 
   /// What stands under its entries while its agent works on a turn run in
   /// its thread: the run over the line, folded into it, the line of what
@@ -1965,7 +1963,6 @@ class ThreadCardBody extends StatelessWidget {
         ...entries
       else
         ..._folded(from, onMore),
-      ...after,
     ];
     final box = this.box;
     final foot = this.foot;
@@ -2092,7 +2089,7 @@ class ThreadCardBody extends StatelessWidget {
       body: _Over(
         over: over,
         child: FollowsFoot(
-          entries: before.length + entries.length + after.length + live.length,
+          entries: before.length + entries.length + live.length,
           calls: calls,
           sends: sends,
           opensAtFoot: opensAtFoot,

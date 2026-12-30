@@ -1,10 +1,14 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead;
 
+import '../support/app.dart' show deliver;
 import '../support/code_read.dart';
-import '../support/decision_read.dart' show allAt, topsOf;
+import '../support/decision_read.dart' show allAt, paragraphs, topsOf;
 import '../support/motion.dart' show midMotion, settle;
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
@@ -139,27 +143,116 @@ void main() {
     Finder inNote(Finder finder) =>
         find.descendant(of: noteCardOf('n1'), matching: finder).first;
 
-    testWidgets('and the pointer at rest on its card, over the lines in sight, '
-        'when its agent replies in three paragraphs, '
-        "then the reply's first line stands in the code's view (A708).", (
-      tester,
-    ) async {
-      await openMoorings(tester, backend);
-      await readUnderThread(tester, 'n1', under: 100);
-      await restMouseAt(
-        tester,
-        tester.getTopLeft(reviewCodeView) + const Offset(200, 40),
-      );
+    testWidgets(
+      'and the pointer at rest on its card, over the lines in sight, '
+      'when its agent replies in three paragraphs, '
+      "then the reply's first line stands in the code's view, clear of its card's head (A708).",
+      (tester) async {
+        await openMoorings(tester, backend);
+        await readUnderThread(tester, 'n1', under: 100);
+        await restMouseAt(
+          tester,
+          tester.getTopLeft(reviewCodeView) + const Offset(200, 40),
+        );
 
-      await agentReplies(tester, backend, 'n1', long: 3);
-      await settle(tester);
+        await agentReplies(tester, backend, 'n1', long: 3);
+        await settle(tester);
 
-      expect(
-        topOf(tester, inNote(find.textContaining('Reply, 1:'))),
-        greaterThanOrEqualTo(tester.getRect(reviewCodeView).top),
-      );
-    });
+        final view = tester.getRect(reviewCodeView);
+        final head = tester.getSize(inNote(find.byType(CardHead)));
+        final first = tester.getRect(inNote(find.textContaining('Reply, 1:')));
+        expect(
+          (
+            underHead: first.top >= view.top + head.height - .5,
+            overFoot: first.bottom <= view.bottom + .5,
+          ),
+          (underHead: true, overFoot: true),
+        );
+      },
+    );
   });
+
+  group(
+    "Given a pull request's review, your note on mooring 60 open in the code, and Say why, too. written in its box,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = mooringsBackend(ofPull: true, on: {'n1': 60}));
+
+      final box = find.descendant(
+        of: noteCardOf('n1'),
+        matching: find.byType(EditableText),
+      );
+
+      /// Opens the review where the note's card stands in its middle, and
+      /// writes in its box.
+      Future<void> write(WidgetTester tester) async {
+        await openMoorings(tester, backend, tall: 900);
+        await readUnderThread(tester, 'n1', under: 500);
+        await tester.enterText(box, 'Say why, too.');
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when its agent drafts the comment in two paragraphs, '
+        'then the box stands where it stood in every frame as the draft opens over it (L736).',
+        (tester) async {
+          await write(tester);
+          final stood = topOf(tester, box);
+
+          await agentDrafts(tester, backend, 'n1', long: 2);
+          final tops = await topsOf(tester, box);
+
+          expect(tops, allAt(stood));
+        },
+      );
+
+      testWidgets('and the pointer at rest on mooring 58 over it, '
+          'when its agent drafts the comment in two paragraphs, '
+          'then the box stands where it stood in every frame (L736).', (
+        tester,
+      ) async {
+        await write(tester);
+        await restMouse(tester, codeLine(mooring(58)));
+        final stood = topOf(tester, box);
+
+        await agentDrafts(tester, backend, 'n1', long: 2);
+        final tops = await topsOf(tester, box);
+
+        expect(tops, allAt(stood));
+      });
+
+      testWidgets('and with motion reduced, '
+          'when its agent drafts the comment in two paragraphs, '
+          'then the box stands where it stood (L736).', (tester) async {
+        setReducedMotion(tester);
+        await write(tester);
+        final stood = topOf(tester, box);
+
+        await agentDrafts(tester, backend, 'n1', long: 2);
+        final tops = await topsOf(tester, box);
+
+        expect(tops, allAt(stood));
+      });
+
+      testWidgets(
+        'and the comment its agent drafted over it, '
+        'when you delete the draft on your phone, '
+        'then the box stands where it stood in every frame as the draft folds away (L736).',
+        (tester) async {
+          backend.draftInPageNote(ReviewPage.id, 'n1', paragraphs('Draft', 2));
+          await write(tester);
+          final stood = topOf(tester, box);
+
+          await backend.discardDraft(ReviewPage.id, 'n1');
+          await deliver(tester);
+          final tops = await topsOf(tester, box);
+
+          expect(tops, allAt(stood));
+        },
+      );
+    },
+  );
 
   group(
     "Given a new note's box you opened on mooring 60, its foot in sight over the lines you read,",

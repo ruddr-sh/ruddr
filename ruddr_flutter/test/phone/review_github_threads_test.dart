@@ -104,7 +104,9 @@ void main() {
           draft: find
               .descendant(
                 of: inReviewSheet(find.byType(ThreadDraft)),
-                matching: find.textContaining('your comment, drafted by '),
+                matching: find.textContaining(
+                  'your comment for GitHub, drafted by ',
+                ),
               )
               .evaluate()
               .length,

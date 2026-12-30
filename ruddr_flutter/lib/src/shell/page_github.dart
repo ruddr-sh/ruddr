@@ -463,9 +463,7 @@ class GitHubThreadCard extends HookConsumerWidget {
           ],
           // Its newest reply: its agent's here, else GitHub's last comment,
           // your reply in your review standing after it.
-          newest: switch (note == null
-              ? null
-              : _newestReplyIn(note, inGitHub: true)) {
+          newest: switch (note == null ? null : _newestReplyIn(note)) {
             final here? => comments.length + (draft == null ? 0 : 1) + here,
             null => comments.length - 1,
           },
@@ -731,6 +729,24 @@ Map<int, PageEntry> _postsIn(PageNote? note) => {
     if (entry.kind == PageEntryKind.posted) ?entry.github: entry,
 };
 
+/// [posted], your comment that Post review sent from [note]'s thread, on
+/// [page], as its card draws it, Ask about it quoting into the card's [box].
+Widget _postedOf(
+  PageId page,
+  PageNote note,
+  PageEntry posted, {
+  required KeptBox box,
+}) => KeyedSubtree(
+  key: _entryKeyOf(posted),
+  child: PostedComment(
+    page: page,
+    posted: posted,
+    words: postedWordsOf(posted, note.thread) ?? '',
+    url: _postedLinkOf(note, posted),
+    box: box,
+  ),
+);
+
 /// What GitHub's [thread] holds in its card, over what's here only: its
 /// comments ([_gitHubCommentsOf]), and each of yours that Post review sent
 /// there which GitHub's part of the review doesn't hold ([PostedComment];
@@ -752,16 +768,8 @@ Map<int, PageEntry> _postsIn(PageNote? note) => {
       if (entry.kind == PageEntryKind.posted && !held.contains(entry.github))
         entry,
   ];
-  Widget drawnOf(PageEntry entry) => KeyedSubtree(
-    key: _entryKeyOf(entry),
-    child: PostedComment(
-      page: page,
-      posted: entry,
-      words: postedWordsOf(entry, note!.thread) ?? '',
-      url: _postedLinkOf(note, entry),
-      box: threadBoxOf(page, thread),
-    ),
-  );
+  Widget drawnOf(PageEntry entry) =>
+      _postedOf(page, note!, entry, box: threadBoxOf(page, thread));
   final drawn = <Widget>[];
   int? posted;
   void add(Widget widget, {required bool yours}) {
@@ -873,7 +881,6 @@ List<Widget> _hereOnlyOf(
   ValueChanged<String>? onSeen,
 }) {
   final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
-  final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
   final note = thread.note;
   final entries = note == null
       ? _goingIn(
@@ -891,7 +898,6 @@ List<Widget> _hereOnlyOf(
           unread: unread,
           onShowVersion: () {},
           drafts: true,
-          inGitHub: true,
           onSeen: onSeen,
         );
   if (entries.isEmpty) return const [];
@@ -899,10 +905,7 @@ List<Widget> _hereOnlyOf(
     joins: false,
     child: Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Text(
-        'Here only, you and ${agent ?? 'its agent'}',
-        style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
-      ),
+      child: _HereOnlyLine(page: page),
     ),
   );
   // What says it's here only heads the first, one message with it, so
@@ -924,6 +927,46 @@ List<Widget> _hereOnlyOf(
               ),
       ),
   ];
+}
+
+/// What says that the words under it are here only, yours and [page]'s
+/// agent's, and never on GitHub: over them in GitHub's thread, and in your
+/// note's once a draft for GitHub stands first in it, with a line after it
+/// there, [ruled] (page 141's `.cap`; L736).
+class _HereOnlyLine extends ConsumerWidget {
+  const _HereOnlyLine({super.key, required this.page, this.ruled = false});
+
+  final PageId page;
+  final bool ruled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    final palette = Palette.of(context);
+    final says = Text(
+      'Here only, you and ${agent ?? 'its agent'}',
+      style: TextStyle(fontSize: 11, color: palette.ink3),
+    );
+    if (!ruled) return says;
+    return WidthBuilder(
+      builder: (context, width) => Row(
+        children: [
+          // Its words first, the line in what they leave.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: says,
+          ),
+          Expanded(
+            child: PixelLine(
+              color: palette.line,
+              margin: const EdgeInsets.only(left: 10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One part of what's here only in GitHub's thread (round 4's `.th-sub`):
@@ -1108,9 +1151,9 @@ class _DraftActs extends StatelessWidget {
 
 /// The draft for GitHub standing in [note]'s thread (round 4's
 /// `.th-draft`; review.md, *A GitHub thread*: "which stands in the thread,
-/// Draft, yours to edit or discard"): Draft, then whose it is, your reply
-/// in GitHub's thread or your comment on your note's lines, drafted by its
-/// agent or as you edited it; Edit, which edits it where it stands
+/// Draft, yours to edit or discard"): Draft, then what it is for GitHub,
+/// your reply in its thread or your comment on your note's lines, drafted by
+/// its agent or as you edited it (page 141); Edit, which edits it where it stands
 /// ([DraftInPlace]; L727); Discard, its trash,
 /// which keeps it from GitHub; and its words. One on its way is dimmed,
 /// as your words are, neither to edit nor to discard while the server has
@@ -1130,9 +1173,9 @@ class ThreadDraft extends ConsumerWidget {
   /// What it says of whose [draft] is, in [note]'s thread, by [agent].
   static String whoseOf(PageNote note, PageEntry draft, String? agent) {
     final what = switch (reviewDraftKindOf(note.first, note.thread)) {
-      ReviewDraftKind.line => 'your comment',
-      ReviewDraftKind.summary => 'your summary',
-      _ => 'your reply',
+      ReviewDraftKind.line => 'your comment for GitHub',
+      ReviewDraftKind.summary => 'your summary for GitHub',
+      _ => 'your reply for GitHub',
     };
     return draft.byYou
         ? '$what, as you edited it'
