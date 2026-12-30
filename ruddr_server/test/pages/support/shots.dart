@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:test/test.dart';
 
 import '../../support/tools_here.dart';
+import 'app_letters.dart';
 
 /// Pages shot and pictured by this machine's Chromium, with no server
 /// around them (S810; mechanics only): the pages under [folder], each
@@ -40,6 +41,7 @@ final class Shots {
           toolHere(Tool.chromium) ??
           (throw StateError('the shots\' tests need Chromium')),
       home: folder.path,
+      letters: appLetters,
       deadline: deadline,
       timer: timer,
     );

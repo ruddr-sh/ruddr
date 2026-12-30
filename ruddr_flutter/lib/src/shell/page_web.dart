@@ -6,7 +6,12 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart'
-    show MethodChannel, PhysicalKeyboardKey, ServicesBinding, kWebToPhysicalKey;
+    show
+        MethodChannel,
+        PhysicalKeyboardKey,
+        ServicesBinding,
+        kWebToPhysicalKey,
+        rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
@@ -1362,15 +1367,12 @@ class WebPageWeb implements PageWeb {
 
   /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
   /// server keeps, for `/f<worktree>/v<version>/<path>` with a worktree's
-  /// file for Files ([_answerFile]), and for [kitAddress] with the kit the
-  /// server serves (S208), or 404.
+  /// file for Files ([_answerFile]), and with the kit the server serves
+  /// (S208) and the app's own letters ([answerKit]; A633), or 404.
   Future<void> _answer(HttpRequest request) async {
     final response = request.response;
     try {
-      if (request.method == 'GET' && request.uri.path == kitAddress) {
-        final kit = await backend.pageKit();
-        response.headers.contentType = contentTypeOf(kitAddress);
-        response.add(utf8.encode(kit));
+      if (await answerKit(request, kit: backend.pageKit, letters: _letters)) {
         return;
       }
       final segments = request.uri.pathSegments;
@@ -1414,6 +1416,10 @@ class WebPageWeb implements PageWeb {
     }
   }
 
+  /// The app's letters in [file], under its `assets/fonts/`.
+  static Future<List<int>> _letters(String file) async =>
+      Uint8List.sublistView(await rootBundle.load('assets/fonts/$file'));
+
   /// Answers [request], whose path's [segments] are
   /// `f<root>/v<version>/<path>`, for Files (A269): the root's Markdown
   /// file's page, `<its path>.html`, that version's drawing, the same at
@@ -1443,7 +1449,7 @@ class WebPageWeb implements PageWeb {
       }
       _whys.remove(request.uri.path);
       response.headers.contentType = contentTypeOf(path);
-      response.add(utf8.encode(html));
+      response.add(utf8.encode(withOwnLetters(html, isPage: true)));
       return;
     }
     await answerPageFile(

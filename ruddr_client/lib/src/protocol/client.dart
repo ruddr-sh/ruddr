@@ -2941,19 +2941,22 @@ class EndpointFiles extends _isc.EndpointRef {
 
   /// The page the server draws of the Markdown file at [path] of
   /// [worktree] as it stands (S433; docs.md, A Markdown file in Files), as
-  /// a page's version draws its file: its HTML. A file that isn't
-  /// Markdown is refused, as [save] refuses it.
+  /// a page's version draws its file: its HTML, its letters as `pages.kit`
+  /// has them, by whether the app [hasLetters] of its own (A633). A file
+  /// that isn't Markdown is refused, as [save] refuses it.
   _ida.Future<String> page(
     int projectId,
     String worktree,
-    String path,
-  ) => caller.callServerEndpoint<String>(
+    String path, {
+    bool? hasLetters,
+  }) => caller.callServerEndpoint<String>(
     'files',
     'page',
     {
       'projectId': projectId,
       'worktree': worktree,
       'path': path,
+      'hasLetters': hasLetters,
     },
   );
 
@@ -4089,12 +4092,16 @@ class EndpointPages extends _isc.EndpointRef {
   );
 
   /// The kit a page links live at [kitAddress] (S208), which the app
-  /// answers that address with wherever it shows a page.
-  _ida.Future<String> kit() => caller.callServerEndpoint<String>(
-    'pages',
-    'kit',
-    {},
-  );
+  /// answers that address with wherever it shows a page. An app that
+  /// [hasLetters] of its own for it says so (A633); one from before that
+  /// finds them at Google, until 1.1.0 is the oldest app left
+  /// ([withGooglesLetters]).
+  _ida.Future<String> kit({bool? hasLetters}) =>
+      caller.callServerEndpoint<String>(
+        'pages',
+        'kit',
+        {'hasLetters': hasLetters},
+      );
 
   /// `ruddr page publish`: the next version of the caller's page on
   /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
@@ -4312,18 +4319,21 @@ class EndpointPages extends _isc.EndpointRef {
       );
 
   /// The bytes of [path], one of the files version [version] of page
-  /// [pageId] keeps.
+  /// [pageId] keeps, its letters as [kit] has them, by whether the app
+  /// [hasLetters] of its own (A633).
   _ida.Future<_idt.ByteData> file(
     int pageId,
     int version,
-    String path,
-  ) => caller.callServerEndpoint<_idt.ByteData>(
+    String path, {
+    bool? hasLetters,
+  }) => caller.callServerEndpoint<_idt.ByteData>(
     'pages',
     'file',
     {
       'pageId': pageId,
       'version': version,
       'path': path,
+      'hasLetters': hasLetters,
     },
   );
 

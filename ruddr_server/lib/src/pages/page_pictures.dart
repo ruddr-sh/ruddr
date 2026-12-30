@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ruddr_client/content_types.dart';
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 
@@ -36,7 +34,8 @@ Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
 /// S810). The version's kept files are served to it on 127.0.0.1
 /// at a free port, as the app serves them, under a folder of their own
 /// (`/files/`), and the kit at its own address ([kitAddress]), so a file of
-/// the page's own never meets it (S208); an artifact's version is its
+/// the page's own never meets it (S208), with the app's letters beside it
+/// ([kitFonts]; A633); an artifact's version is its
 /// file's, its own folder served at the root, as before the kit, an
 /// address from `/` reaching its files (S113). Each version's two are made
 /// in one tab, within [deadline]; a state's shot takes its turn among them
@@ -51,6 +50,7 @@ final class PagePictures {
     required this.chromium,
     required this.home,
     this.kit = kitStyle,
+    required this.letters,
     this.deadline = const Duration(seconds: 30),
     SystemReader? system,
     this._timer,
@@ -78,6 +78,19 @@ final class PagePictures {
 
   /// The kit a page's live link loads ([kitAddress]): Ruddr's own.
   final String kit;
+
+  /// The folder of the app's letters, which a page is drawn in (A633;
+  /// [kitLetters]). One with none has it drawn in the system's.
+  final String letters;
+
+  /// The [letters] of a server that runs in [folder]: those its bundle
+  /// carries, else the app's own beside it, as from the checkout.
+  static String lettersBeside(String folder) {
+    final carried = '$folder/config/fonts';
+    return Directory(carried).existsSync()
+        ? carried
+        : '$folder/../ruddr_flutter/assets/fonts';
+  }
 
   /// The most a version's pictures, or a shot, may take from their turn
   /// on, Chromium's start included.
@@ -191,7 +204,7 @@ final class PagePictures {
     try {
       return await _drawnIn(
         browser,
-        () => _serve(root, kit: kit),
+        () => _serve(root, kit: kit, letters: letters),
         (tab, port) => shootState(
           tab,
           Uri(
@@ -264,8 +277,13 @@ final class PagePictures {
     Future<void> draw() => _drawnIn(
       browser,
       () => root == null
-          ? _serve('$folder/files', under: 'files', kit: kit)
-          : _serve(root),
+          ? _serve(
+              '$folder/files',
+              under: 'files',
+              kit: kit,
+              letters: letters,
+            )
+          : _serve(root, letters: letters),
       (tab, port) => _pictureIn(
         tab,
         folder,
@@ -308,12 +326,14 @@ final class PagePictures {
 
   /// Serves the files under [root] on 127.0.0.1 at a free port, each at
   /// its path from it, under the folder [under] when given, as the app
-  /// serves a version's, and [kit] at [kitAddress] when given (S208);
-  /// anything else is 404.
+  /// serves a version's, with [kit] at [kitAddress] when given (S208), and
+  /// the app's letters in the folder [letters] ([answerKit]); anything else
+  /// is 404.
   static Future<HttpServer> _serve(
     String root, {
     String? under,
     String? kit,
+    required String letters,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -324,12 +344,14 @@ final class PagePictures {
         // The file's path from [root].
         final segments = under == null ? path : path.skip(1).toList();
         final file = File('$root/${segments.join('/')}');
-        if (request.method == 'GET' &&
-            kit != null &&
-            request.uri.path == kitAddress) {
-          response.headers.contentType = contentTypeOf(kitAddress);
-          response.add(utf8.encode(kit));
-        } else if (request.method != 'GET' ||
+        if (await answerKit(
+          request,
+          kit: kit == null ? null : () => kit,
+          letters: (file) => File('$letters/$file').readAsBytes(),
+        )) {
+          return;
+        }
+        if (request.method != 'GET' ||
             !inside ||
             segments.isEmpty ||
             segments.any((part) => part == '..' || part.isEmpty) ||

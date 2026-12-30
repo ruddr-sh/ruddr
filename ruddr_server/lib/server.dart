@@ -982,6 +982,7 @@ Future<Serverpod> _start(
       chromium: home == null ? null : thisMachine[Tool.chromium],
       home: home ?? '',
       system: system,
+      letters: PagePictures.lettersBeside(pod.serverDirectory.path),
       readAside: readsAside.run,
       log: (message) => stderr.writeln('pages: $message'),
     ),

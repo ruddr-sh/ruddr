@@ -578,7 +578,7 @@ abstract interface class ServerApi {
   /// thread, then each new entry and each version published.
   Stream<wire.PageViewEvent> watchPage(int pageId, {int? version});
 
-  /// `pages.file(pageId, version, path)`.
+  /// `pages.file(pageId, version, path)`, its letters the app's own (A633).
   Future<ByteData> pageFile(int pageId, int version, String path);
 
   /// `pages.filePart(pageId, version, path, first, last)` (L557).
@@ -602,7 +602,7 @@ abstract interface class ServerApi {
     List<wire.MarkdownChange> changes,
   );
 
-  /// `pages.kit()`.
+  /// `pages.kit()`, its letters the app's own (A633).
   Future<String> pagesKit();
 
   /// `pages.picture(pageId, version, dark)`.
@@ -1292,7 +1292,8 @@ abstract interface class ServerApi {
     wire.FilesNoted? noted,
   });
 
-  /// `files.page(projectId, worktree, path)` (S433).
+  /// `files.page(projectId, worktree, path)` (S433), its letters the app's
+  /// own (A633).
   Future<String> filesPage(int projectId, String worktree, String path);
 
   /// `files.pageFile(projectId, worktree, path)` (S433).
@@ -3101,7 +3102,7 @@ class ClientApi implements ServerApi {
 
   @override
   Future<ByteData> pageFile(int pageId, int version, String path) =>
-      client.pages.file(pageId, version, path);
+      client.pages.file(pageId, version, path, hasLetters: true);
 
   @override
   Future<wire.PageFilePart?> pageFilePart(
@@ -3124,7 +3125,7 @@ class ClientApi implements ServerApi {
   ) => client.pages.save(pageId, version, changes);
 
   @override
-  Future<String> pagesKit() => client.pages.kit();
+  Future<String> pagesKit() => client.pages.kit(hasLetters: true);
 
   @override
   Future<ByteData?> pagePicture(int pageId, int version, bool dark) =>
@@ -4009,7 +4010,7 @@ class ClientApi implements ServerApi {
 
   @override
   Future<String> filesPage(int projectId, String worktree, String path) =>
-      client.files.page(projectId, worktree, path);
+      client.files.page(projectId, worktree, path, hasLetters: true);
 
   @override
   Future<ByteData> filesPageFile(int projectId, String worktree, String path) =>

@@ -384,7 +384,10 @@ void main() {
       'when the app asks for the kit, '
       'then it is the kit pages link live, its base and its pieces.',
       () async {
-        final kit = await endpoints.pages.kit(asOwner(sessionBuilder));
+        final kit = await endpoints.pages.kit(
+          asOwner(sessionBuilder),
+          hasLetters: true,
+        );
 
         expect(kit, kitStyle);
       },

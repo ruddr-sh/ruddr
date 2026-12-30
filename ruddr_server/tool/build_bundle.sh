@@ -12,9 +12,10 @@
 #   ruddr        the agents' CLI (SPEC §20), compiled
 #   config/      production.yaml; models.yaml, the models a chat's card lists;
 #                installers, the makers' own installers the server and
-#                install.sh run (S580); and changes.json, the build, its
-#                number and its changes, baked from the checkout's git (S90,
-#                S282)
+#                install.sh run (S580); fonts, the app's letters a page's
+#                pictures are drawn in, with their licences (A633); and
+#                changes.json, the build, its number and its changes, baked
+#                from the checkout's git (S90, S282)
 #   migrations/  the database's
 #   hooks/       the agents' hooks
 #   grok/        Grok's reader (S317), and the lock of the SDK it runs on,
@@ -109,6 +110,12 @@ cp -p "$source_dir/config/models.yaml" "$work/config/" ||
   fail "copying config/models.yaml failed"
 cp -p "$source_dir/config/installers" "$work/config/" ||
   fail "copying config/installers failed"
+for family in geist geist_mono jetbrains_mono literata; do
+  mkdir -p "$work/config/fonts/$family" &&
+    cp -p "$(dirname "$source_dir")/ruddr_flutter/assets/fonts/$family"/* \
+      "$work/config/fonts/$family/" ||
+    fail "copying the pages' letters, $family, failed"
+done
 # The server's build and its changes (S90), baked from the checkout's own git
 # at the commit it builds, into config/changes.json: the commit; its number,
 # as tool/changelog.dart number gives an install's build its own, so a

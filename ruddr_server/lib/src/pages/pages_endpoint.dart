@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:serverpod/serverpod.dart';
 
@@ -66,9 +67,17 @@ class PagesEndpoint extends Endpoint {
   );
 
   /// The kit a page links live at [kitAddress] (S208), which the app
-  /// answers that address with wherever it shows a page.
-  Future<String> kit(Session session) =>
-      RuddrServices.ownerVoice.checked(session, () => kitStyle);
+  /// answers that address with wherever it shows a page. An app that
+  /// [hasLetters] of its own for it says so (A633); one from before that
+  /// finds them at Google, until 1.1.0 is the oldest app left
+  /// ([withGooglesLetters]).
+  Future<String> kit(Session session, {bool? hasLetters}) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => hasLetters ?? false
+            ? kitStyle
+            : withGooglesLetters(kitStyle, isPage: false),
+      );
 
   /// `ruddr page publish`: the next version of the caller's page on
   /// [topic], resolving the notes it [answers]. Returns the CLI's line, as
@@ -210,16 +219,21 @@ class PagesEndpoint extends Endpoint {
       );
 
   /// The bytes of [path], one of the files version [version] of page
-  /// [pageId] keeps.
+  /// [pageId] keeps, its letters as [kit] has them, by whether the app
+  /// [hasLetters] of its own (A633).
   Future<ByteData> file(
     Session session,
     int pageId,
     int version,
-    String path,
-  ) => RuddrServices.ownerVoice.checked(
-    session,
-    () => RuddrServices.pages.file(pageId, version, path),
-  );
+    String path, {
+    bool? hasLetters,
+  }) => RuddrServices.ownerVoice.checked(session, () async {
+    final file = await RuddrServices.pages.file(pageId, version, path);
+    if (hasLetters ?? false) return file;
+    return ByteData.sublistView(
+      lettersFound(path, Uint8List.sublistView(file), withGooglesLetters),
+    );
+  });
 
   /// The part from byte [first] to byte [last] of the file [file] gives,
   /// or to its end with no [last], or its [last] bytes with no [first]

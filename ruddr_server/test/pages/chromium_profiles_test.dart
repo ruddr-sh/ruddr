@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:test/test.dart';
 
+import 'support/app_letters.dart';
+
 /// A picture's browser profile that a server stopped mid-picture left, as
 /// an install stops it (S93): the next server's first picture removes it,
 /// and keeps one a server still running owns.
@@ -41,6 +43,7 @@ void main() {
           final pictures = PagePictures(
             chromium: '${home.path}/no-chromium',
             home: home.path,
+            letters: appLetters,
           );
           await pictures.of('${home.path}/v1', 'index.html', dark: false);
           await pictures.close();

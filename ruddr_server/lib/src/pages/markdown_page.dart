@@ -21,7 +21,7 @@ String markdownPage(String markdown) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${title == null || title.isEmpty ? '' : '<title>${title.replaceAll(RegExp(r'\s+'), ' ')}</title>\n'}<link rel="stylesheet" href="$_fonts">
+${title == null || title.isEmpty ? '' : '<title>${title.replaceAll(RegExp(r'\s+'), ' ')}</title>\n'}<link rel="stylesheet" href="$kitFonts">
 <style>
 $markdownPageStyle</style>
 </head>
@@ -651,10 +651,6 @@ final _listMarker = RegExp(
 
 /// A thematic break, as markdown's `hrPattern` reads one.
 final _breakLine = RegExp(r'^ {0,3}([-*_])[ \t]*\1[ \t]*\1(?:\1|[ \t])*$');
-
-/// The app's families, the kit's ([kitFonts]), as an attribute holds
-/// them.
-final _fonts = kitFonts.replaceAll('&', '&amp;');
 
 /// Each code block's text in [nodes], as lines of their own
 /// (`<span class="ln">`), the last line's end left out.

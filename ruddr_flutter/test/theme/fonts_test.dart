@@ -146,6 +146,18 @@ void main() {
     );
 
     test(
+      'when the character map of the code a page sets at 500 is read, '
+      'then it has no glyph for ⚡, nor for any other sign that is an emoji by itself (A633).',
+      () async {
+        final code = await rootBundle.load(
+          'assets/fonts/jetbrains_mono/JetBrainsMono-Medium.ttf',
+        );
+
+        expect(drawnBy(code, emojiSigns), isEmpty);
+      },
+    );
+
+    test(
       'when the fallback\'s character map is read, '
       'then it still has a glyph for each sign that is text by itself, such as ✔ ⚠ ⏺ (L631).',
       () async {
