@@ -671,13 +671,22 @@ final class KeptMap {
       'cutTo': final Map<String, Object?> cutTo,
       'fold': final Object? fold,
       'foldRules': ThreadFold.rules,
-      'noted': final bool noted,
-      'noteJobs': final List<Object?> noteJobs,
       'recorded': final List<Object?> recorded,
       'leftOut': final String leftOut,
     }) {
       final folded = ThreadFold.fromJson(fold, createdAt: createdAt);
-      if (folded == null) return false;
+      final (bool, List<Object?>)? whose = switch ((
+        json['noted'],
+        json['noteJobs'],
+      )) {
+        (final bool noted, final List<Object?> jobs) => (noted, jobs),
+        // One kept before S941 tells neither: whether a turn under way where
+        // it's cut is a note's isn't known, and nothing is read back for it
+        // (S992).
+        (null, null) => (false, const []),
+        _ => null,
+      };
+      if (folded == null || whose == null) return false;
       this
         ..fold = folded
         ..run = switch (json['run']) {
@@ -687,8 +696,8 @@ final class KeptMap {
           // cut anew.
           _ => noRun,
         }
-        ..noted = noted
-        ..noteJobs.addAll(noteJobs.whereType<String>())
+        ..noted = whose.$1
+        ..noteJobs.addAll(whose.$2.whereType<String>())
         ..leftOut = leftOut
         // One kept before runs were (S244) holds none.
         ..runs = switch (json['runs']) {
