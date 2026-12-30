@@ -107,6 +107,13 @@ class _SelectionLinesState extends State<SelectionLines>
   }
 }
 
+/// What a [SelectionLines] holds of one of its parts: [words], in the part's own
+/// text, null for none of them; or [all] of one whose words have no room of their
+/// own, where Flutter says it holds none (`_Lines._passes`); and whether the
+/// selection comes from [before] all of that text (`_Lines._comesBefore`), as over a
+/// picture that begins it, which Flutter counts in no part.
+typedef PartHeld = ({Stretch? words, bool all, bool before});
+
 /// The words a [SelectionLines] holds of the selection, read as they're
 /// asked for.
 class SelectionHeld {
@@ -131,17 +138,20 @@ class SelectionHeld {
     );
   }
 
-  /// What it holds of each of its parts, in their order, in the part's own
-  /// text; null for none of one.
-  List<Stretch?> get parts => [
+  /// What it holds of each of its parts, in their order.
+  List<PartHeld> get parts => [
     for (final part in _lines?.selectables ?? const <Selectable>[])
-      switch (part.getSelection()) {
-        final range? when range.startOffset != range.endOffset => (
-          from: math.min(range.startOffset, range.endOffset),
-          to: math.max(range.startOffset, range.endOffset),
-        ),
-        _ => null,
-      },
+      (
+        words: switch (part.getSelection()) {
+          final range? when range.startOffset != range.endOffset => (
+            from: math.min(range.startOffset, range.endOffset),
+            to: math.max(range.startOffset, range.endOffset),
+          ),
+          _ => null,
+        },
+        all: _lines!._passes(part),
+        before: _lines!._comesBefore(part),
+      ),
   ];
 
   /// Whether [at], in the window, stands on what it holds, by what each of its
@@ -184,6 +194,15 @@ class _Lines extends StaticSelectionContainerDelegate {
   /// them.
   final _holdingStart = <Selectable>{};
   final _holdingEnd = <Selectable>{};
+
+  /// The parts that the start and the end were last put past, as each said.
+  final _startPast = <Selectable>{};
+  final _endPast = <Selectable>{};
+
+  /// The parts that the start and the end were last put before all the text of
+  /// ([_isBefore]).
+  final _startBefore = <Selectable>{};
+  final _endBefore = <Selectable>{};
 
   /// Puts the selection's [event] edge where it says. An edge put here
   /// anew, with the other one here already, is looked for from the part
@@ -270,7 +289,53 @@ class _Lines extends StaticSelectionContainerDelegate {
         !_holdsBoth(selectable)) {
       return _takeBoth(selectable, event);
     }
-    return super.dispatchSelectionEventToChild(selectable, event);
+    final result = super.dispatchSelectionEventToChild(selectable, event);
+    switch (event) {
+      case SelectionEdgeUpdateEvent():
+        _put(selectable, event, result);
+      // A text selected whole is from its first picture on.
+      case SelectAllSelectionEvent() || SelectParagraphSelectionEvent():
+        _startBefore.add(selectable);
+      case SelectWordSelectionEvent():
+        _startBefore.remove(selectable);
+        _endBefore.remove(selectable);
+      default:
+    }
+    return result;
+  }
+
+  /// [edge] was put in [part], or by it, which [said] where that is.
+  void _put(
+    Selectable part,
+    SelectionEdgeUpdateEvent edge,
+    SelectionResult said,
+  ) {
+    final isEnd = edge.type == SelectionEventType.endEdgeUpdate;
+    final past = isEnd ? _endPast : _startPast;
+    said == SelectionResult.next ? past.add(part) : past.remove(part);
+    final before = isEnd ? _endBefore : _startBefore;
+    _isBefore(part, edge.globalPosition)
+        ? before.add(part)
+        : before.remove(part);
+  }
+
+  /// Whether the selection comes from before all the text [part] is of, downward or
+  /// upward.
+  bool _comesBefore(Selectable part) =>
+      _startBefore.contains(part) || _endBefore.contains(part);
+
+  /// Whether [at], in the window, stands before all the text [part] is of: over
+  /// its first line, or beside that line's start. An edge at the first letter after
+  /// a picture that begins it isn't, where [part] says the same of both
+  /// (`_SelectableFragment._updateSelectionEdge`).
+  static bool _isBefore(Selectable part, Offset at) {
+    final toText = Matrix4.tryInvert(part.getTransformTo(null));
+    if (toText == null) return false;
+    final own = MatrixUtils.transformPoint(toText, at);
+    return own.dy < 0 ||
+        own.dx < 0 &&
+            part.boundingBoxes.isNotEmpty &&
+            own.dy <= part.boundingBoxes.first.bottom;
   }
 
   /// Gives a part that joins the selection between its edges both of them,
@@ -308,6 +373,8 @@ class _Lines extends StaticSelectionContainerDelegate {
       atStart = part.dispatchSelectionEvent(start);
     }
     didReceiveSelectionEventFor(selectable: part);
+    _put(part, start, atStart);
+    _put(part, end, atEnd);
     return identical(moved, start) ? atStart : atEnd;
   }
 
@@ -321,6 +388,39 @@ class _Lines extends StaticSelectionContainerDelegate {
     final range = part.getSelection();
     return range != null && range.endOffset < range.startOffset;
   }
+
+  /// Whether the selection runs past [part] from end to end, which says it holds
+  /// nothing: Flutter's text puts no edge in words that have no room, as the
+  /// letters a picture among words is named by, but for its first
+  /// (`_SelectableFragment._updateSelectionEdge`).
+  bool _passes(Selectable part) =>
+      _holdsBoth(part) &&
+      part.getSelection() == null &&
+      _startPast.contains(part) != _endPast.contains(part);
+
+  /// Flutter reads where its edges are off the parts that hold them, and throws
+  /// where those hold nothing (`_calculateLocalRange`), as words with no room do
+  /// ([_passes]): a click under a line that a picture ends threw there. They are
+  /// before such a part or past it.
+  @override
+  SelectedContentRange? getSelection() {
+    final (start, end) = (currentSelectionStartIndex, currentSelectionEndIndex);
+    if (start == -1 || end == -1) return null;
+    final holds = start == end
+        ? selectables[start].getSelection() != null
+        : selectables.any((part) => part.getSelection() != null);
+    if (holds) return super.getSelection();
+    return SelectedContentRange(
+      startOffset: _lettersTo(start, _startPast),
+      endOffset: _lettersTo(end, _endPast),
+    );
+  }
+
+  /// How many letters its parts have before an edge put at the one at [index], that
+  /// one's own too where the edge is [past] it.
+  int _lettersTo(int index, Set<Selectable> past) => selectables
+      .take(past.contains(selectables[index]) ? index + 1 : index)
+      .fold(0, (sum, part) => sum + part.contentLength);
 
   @override
   void updateLastSelectionEdgeLocation({
@@ -353,6 +453,10 @@ class _Lines extends StaticSelectionContainerDelegate {
     super.clearInternalSelectionStateForSelectable(selectable);
     _holdingStart.remove(selectable);
     _holdingEnd.remove(selectable);
+    _startPast.remove(selectable);
+    _endPast.remove(selectable);
+    _startBefore.remove(selectable);
+    _endBefore.remove(selectable);
   }
 
   @override

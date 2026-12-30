@@ -455,6 +455,17 @@ void main() {
     );
   });
 
+  test('Given a file of a Mermaid drawing alone, '
+      'when it is read to type in, '
+      'then it has a row to type in at its foot, and none in the drawing.', () {
+    final page = PageText('```mermaid\nflowchart LR\n  disk --> copy\n```\n');
+    final drawn = {for (final diagram in page.diagrams.keys) diagram: true};
+
+    final rows = page.rowsWith(const {}, closed: drawn);
+
+    expect([for (final row in rows) row.fields.length], [0, 0, 1]);
+  });
+
   group(
     'Given a paragraph whose letters have no place that can be told, a line break in the words of its picture,',
     () {

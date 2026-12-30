@@ -34,19 +34,65 @@ class PageBlockHeld {
   DrawnBlock drawn;
   final held = SelectionHeld();
 
+  /// The letters of each of its texts that a picture among them stands for
+  /// (A764); none for one with no pictures drawn.
+  List<List<Stretch>> pictures = const [];
+
   /// A stretch of each of its texts; one with nothing in it takes no selection,
   /// so it has none.
   List<Stretch?> get _stretches {
     final parts = held.parts.iterator;
     return [
-      for (final pieces in drawn.pieces)
-        if (pieces.every((piece) => piece.run.words.isEmpty))
-          null
-        else if (parts.moveNext())
-          parts.current
-        else
-          null,
+      for (final (at, pieces) in drawn.pieces.indexed)
+        _around(
+          pictures.elementAtOrNull(at) ?? const [],
+          pieces.fold(0, (sum, piece) => sum + piece.run.words.length),
+          parts,
+        ),
     ];
+  }
+
+  /// What's selected of a text of [length] letters, whose [pictures] part it for
+  /// Flutter, which selects no picture: from the first of its [parts] with any to
+  /// the last, each picture in it or out of it whole. Those that begin the text are
+  /// in it with the first letter after them where it comes from before them, as no
+  /// words before them say so.
+  static Stretch? _around(
+    List<Stretch> pictures,
+    int length,
+    Iterator<PartHeld> parts,
+  ) {
+    int? from, to;
+    var at = 0;
+    // Whether it comes from before the text, by the first part of it.
+    bool? comes;
+    void takes(int until) {
+      if (until <= at || !parts.moveNext()) return;
+      final (:words, :all, :before) = parts.current;
+      comes ??= before;
+      final held = all ? (from: at, to: until) : words;
+      if (held == null) return;
+      from ??= held.from;
+      to = held.to;
+    }
+
+    for (final picture in pictures) {
+      takes(picture.from);
+      at = picture.from + 1;
+    }
+    takes(length);
+    var (first, last) = (from, to);
+    if (first == null || last == null) return null;
+    var begins = 0;
+    for (final picture in pictures) {
+      if (picture.from == begins) begins = picture.to;
+    }
+    if (first <= begins && comes!) first = 0;
+    for (final picture in pictures) {
+      if (first! > picture.from && first < picture.to) first = picture.to;
+      if (last! > picture.from && last < picture.to) last = picture.to;
+    }
+    return first! < last! ? (from: first, to: last) : null;
   }
 }
 

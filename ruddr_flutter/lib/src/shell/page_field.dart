@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
 
-import '../model/page_change.dart' show PageChange, PagePart;
+import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_text.dart' show PagePlace, TypedRow;
 import '../model/page_typing.dart';
@@ -154,6 +154,7 @@ final class TypedRowsDrawn {
         cardParts: row.cardParts,
         colours: row.colours,
         held: row.held,
+        asLines: row.asLines,
       );
 }
 
@@ -255,7 +256,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   /// Where the letters of the rows asked last stand, by the look and the width
   /// they had.
-  final _letters = <(PagePart, List<PagePart>), PageLetters>{};
+  final _letters = <(PagePart, List<PagePart>, bool, Object?), PageLetters>{};
   (PageLook, double)? _lettersBy;
   static const _kept = 80;
 
@@ -265,12 +266,18 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       _forget();
       _lettersBy = by;
     }
-    final at = (row.part, row.cardParts);
+    final drawn = TypedRowsDrawn.rowOf(row);
+    // Again as a picture among them comes.
+    final at = (
+      row.part,
+      row.cardParts,
+      row.asLines,
+      _look.pictures?.drawnFrom(drawn),
+    );
     if (_letters.remove(at) case final kept?) return _letters[at] = kept;
     while (_letters.length >= _kept) {
       _letters.remove(_letters.keys.first)!.dispose();
     }
-    final drawn = TypedRowsDrawn.rowOf(row);
     return _letters[at] = _look.lettersOf(
       drawn,
       _across,
@@ -328,17 +335,30 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   /// [page]'s rows, those that stand in your text named as they are where you type,
   /// so that each stays the same row as you go from one to the other.
   List<PageRowRead> _rowsOf(PageChange page) {
-    final names = [
+    final rows = [
       for (final (at, row) in _typing.rows.indexed)
-        if (!row.isMade) _typing.names[at],
+        if (!row.isMade) (row: row, name: _typing.names[at]),
     ].iterator;
+    // A link's definition that you didn't change is none of its parts.
+    Object? nameOf(PageBlock block) {
+      while (rows.moveNext()) {
+        final (:row, :name) = rows.current;
+        if (row.part.block.defines && row.first < block.lines.first) continue;
+        return name;
+      }
+      return null;
+    }
+
     return [
       for (final (at, part) in page.parts.indexed)
         PageRowRead(
           part,
-          id: part.now != null && names.moveNext()
-              ? names.current
-              : ('gone', at),
+          id:
+              switch (part.now) {
+                final block? => nameOf(block),
+                null => null,
+              } ??
+              ('gone', at),
           cardParts: page.cards[part.card] ?? [part],
         ),
     ];

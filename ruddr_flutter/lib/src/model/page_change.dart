@@ -172,6 +172,13 @@ final class PageBlock {
 
   bool get written => block is MarkdownWritten;
 
+  /// Whether it's a link's definition, which a page draws nothing of, as GitHub
+  /// does, but where a change touches it, and where you type (A764).
+  bool get defines => switch (block) {
+    MarkdownWritten(kind: MarkdownUndrawn.definition) => true,
+    _ => false,
+  };
+
   /// The one of GitHub's alerts that begins with it, whose name stands over its
   /// words (A714); none for any other. An alert is never in anything else.
   AlertKind? get alert => switch (block.within.firstOrNull) {
@@ -400,6 +407,8 @@ final class PagePart {
     bool? joins,
     bool? joined,
     PagePart? like,
+    FileLines? wasLines,
+    FileLines? nowLines,
   }) => PagePart(
     stands: stands,
     was: was,
@@ -407,8 +416,8 @@ final class PagePart {
     pieces: pieces,
     changes: changes ?? this.changes,
     edits: edits ?? this.edits,
-    wasLines: wasLines,
-    nowLines: nowLines,
+    wasLines: wasLines ?? this.wasLines,
+    nowLines: nowLines ?? this.nowLines,
     stoodOn: stoodOn,
     card: card,
     sign: sign ?? this.sign,
@@ -416,6 +425,20 @@ final class PagePart {
     joined: joined ?? this.joined,
     like: like ?? _like,
   );
+
+  /// It, answering too for the lines of what the page draws nothing of beside it:
+  /// [was] at the base and [now] at the head, at the ends it's at.
+  PagePart _answersFor({required FileLines? was, required FileLines now}) {
+    FileLines? all(FileLines? its, FileLines? more) => its == null
+        ? null
+        : more == null
+        ? its
+        : (
+            first: math.min(its.first, more.first),
+            last: math.max(its.last, more.last),
+          );
+    return _with(wasLines: all(wasLines, was), nowLines: all(nowLines, now));
+  }
 
   /// Whether [next], the part after it, goes on what it's a piece of.
   bool _goesOnIn(PagePart next) {
@@ -693,9 +716,16 @@ List<PageBlock> pageBlocksOf(String text, {bool mdx = false}) {
 /// The words of a block of a Markdown file's page as Find looks in them, one for
 /// each cell of a table's row: the block's first line; what it [reads] as on the
 /// page, on one line, none of its marks in it, an alert's name before its words;
-/// the same in [small] letters; and whether it's drawn in the code's type, as a
-/// code block's line, or one a page can't draw, is.
-typedef PageRow = ({int line, String reads, String small, bool code});
+/// the same in [small] letters; whether it's drawn in the code's type, as a
+/// code block's line, or one a page can't draw, is; and whether it [defines] a
+/// link, which the page draws only where it changed ([PageBlock.defines]).
+typedef PageRow = ({
+  int line,
+  String reads,
+  String small,
+  bool code,
+  bool defines,
+});
 
 /// What the page of [text], a Markdown file's, reads as, down it.
 List<PageRow> pageRowsOf(String text, {bool mdx = false}) {
@@ -705,6 +735,7 @@ List<PageRow> pageRowsOf(String text, {bool mdx = false}) {
     reads: reads,
     small: reads.toLowerCase(),
     code: block.written || block.block is MarkdownCodeLine,
+    defines: block.defines,
   );
   return [
     for (final block in pageBlocksOf(text, mdx: mdx))
@@ -723,13 +754,18 @@ List<PageRow> pageRowsOf(String text, {bool mdx = false}) {
 typedef PageFound = ({PageRow row, int start});
 
 /// Those of [rows] that hold [words], in small or capital letters: one for each
-/// block, its first.
-List<PageFound> foundIn(List<PageRow> rows, String words) {
+/// block, its first; of what defines a link, those on lines that [came].
+List<PageFound> foundIn(
+  List<PageRow> rows,
+  String words, {
+  Set<int> came = const {},
+}) {
   final wanted = words.toLowerCase();
   final found = <PageFound>[];
   if (wanted.isEmpty) return found;
   for (final row in rows) {
     if (found.lastOrNull?.row.line == row.line) continue;
+    if (row.defines && !came.contains(row.line)) continue;
     final start = row.small.indexOf(wanted);
     if (start >= 0) found.add((row: row, start: start));
   }
@@ -1015,6 +1051,16 @@ final class _Reading {
       blocks.add(block);
     }
 
+    // The part over what the page draws nothing of answers for its lines, as it does
+    // for the blank ones under it; at the page's top, the part under it.
+    final atTop = <PageBlock>[];
+    void answers(int part, PageBlock block) => parts[part] = parts[part]
+        ._answersFor(was: _across(block.reach), now: block.reach);
+    void unseen(PageBlock block) {
+      final over = parts.lastIndexWhere((part) => part.now != null);
+      over < 0 ? atTop.add(block) : answers(over, block);
+    }
+
     var at = 0;
     // Those gone, or edited, that stood before line [to] of the head.
     void before(int to) {
@@ -1031,10 +1077,16 @@ final class _Reading {
         continue;
       }
       place();
-      parts.add(_same(block));
+      block.defines ? unseen(block) : parts.add(_same(block));
     }
     before(_wasOf.length + _nowOf.length);
     place();
+    final first = parts.indexWhere((part) => part.now != null);
+    if (first >= 0) {
+      for (final block in atTop) {
+        answers(first, block);
+      }
+    }
     return joinedParts(_signed(_held(parts)));
   }
 
@@ -1417,7 +1469,14 @@ List<PagePart> joinedParts(
 /// reading of a change's words finds ([wordEditsOf]), and each word that stays
 /// but is drawn otherwise, as one made bold.
 final class _Edits {
-  _Edits._(this.was, this.now, this._found, this._addresses, this.stay);
+  _Edits._(
+    this.was,
+    this.now,
+    this._found,
+    this._addresses,
+    this._renamed,
+    this.stay,
+  );
 
   static _Edits? of(PageWords was, PageWords now) {
     final gone = <int>{};
@@ -1437,6 +1496,18 @@ final class _Edits {
     final news = now._words;
     final found = <_Edit>[];
     final addresses = <int, ({String? was, String? now})>{};
+    final renamed = <({LineRun was, LineRun now})>[];
+    void renames(LineRun? old, LineRun? its) {
+      if (old?.marks.picture == null || its?.marks.picture == null) return;
+      if (old!.words == its!.words) return;
+      if (renamed.any(
+        (each) => identical(each.was, old) || identical(each.now, its),
+      )) {
+        return;
+      }
+      renamed.add((was: old, now: its));
+    }
+
     var stay = 0;
     var x = 0;
     var y = 0;
@@ -1479,8 +1550,21 @@ final class _Edits {
       } else if (before.link != after.link) {
         addresses[y - 1] = (was: before.link, now: after.link);
       }
+      renames(was._runAt(olds[x - 1].start), now._runAt(news[y - 1].start));
     }
-    return _Edits._(was, now, found, addresses, stay);
+    // One whose words are all others now is the same while its address is.
+    for (final (:fromX, :toX, :fromY, :toY) in found) {
+      for (final old in {
+        for (final word in olds.getRange(fromX, toX)) was._runAt(word.start),
+      }) {
+        for (final its in {
+          for (final word in news.getRange(fromY, toY)) now._runAt(word.start),
+        }) {
+          if (old?.marks.picture == its?.marks.picture) renames(old, its);
+        }
+      }
+    }
+    return _Edits._(was, now, found, addresses, renamed, stay);
   }
 
   final PageWords was;
@@ -1496,12 +1580,18 @@ final class _Edits {
   /// went, came or changed, by their places in [now].
   final Map<int, ({String? was, String? now})> _addresses;
 
+  /// The pictures that stay as some of the words that name them change, or all of
+  /// them do.
+  final List<({LineRun was, LineRun now})> _renamed;
+
   static bool _space(String text, int at) =>
       at >= 0 && at < text.length && text[at].trim().isEmpty;
 
   /// [now]'s words with what went before what came, each edit a run of words
   /// with the spaces between them, and a link's address that changed after
-  /// the link's words.
+  /// the link's words. A picture whose own words changed stands after them, for
+  /// they say what did: as a room that has its marks, or, its address another one
+  /// too, as the old address and the new, each with its own.
   List<PagePiece> pieces() {
     final pieces = <PagePiece>[];
     final olds = was._words;
@@ -1556,6 +1646,26 @@ final class _Edits {
       }
     }
     stays(to.length);
+    for (final (was: LineRun(marks: old), now: LineRun(marks: its))
+        in _renamed) {
+      final last = pieces.lastIndexWhere(
+        (piece) =>
+            identical(piece.run.marks, old) || identical(piece.run.marks, its),
+      );
+      pieces.insertAll(last + 1, [
+        for (final (word, run) in [
+          if (old.picture == its.picture)
+            (PageWord.stays, LineRun(' ', its))
+          else ...[
+            (PageWord.addressWent, LineRun(old.picture!, old)),
+            (PageWord.addressCame, LineRun(its.picture!, its)),
+          ],
+        ]) ...[
+          (word: PageWord.stays, run: const LineRun(' '), at: null),
+          (word: word, run: run, at: null),
+        ],
+      ]);
+    }
     return pieces;
   }
 

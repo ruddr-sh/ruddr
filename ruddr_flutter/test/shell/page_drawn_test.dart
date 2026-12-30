@@ -246,7 +246,7 @@ void main() {
   });
 
   testWidgets('Given a page with a question pinned to its first paragraph, '
-      "when its next version is a link's definition alone, which draws nothing, "
+      'when its next version has nothing in it, '
       'then the question is found nowhere on it.', (tester) async {
     final (:surface, told: _) = await readPage(tester, _berths);
     const pinned = PageLayer(
@@ -255,7 +255,7 @@ void main() {
     );
     final before = await surface.layer(pinned);
 
-    await surface.shows('[chart]: https://tides.example/chart\n');
+    await surface.shows('');
     final after = await surface.layer(pinned);
     await letPageSettle(tester);
 

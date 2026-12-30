@@ -7,8 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_flutter/src/model/page_change.dart';
+import 'package:ruddr_flutter/src/shell/message_text.dart' show ListMark;
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_drawn.dart';
+import 'package:ruddr_flutter/src/shell/page_pictures.dart' show PagePictures;
 import 'package:ruddr_flutter/src/shell/page_rows.dart' show PageRows;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart' show onPhoneProvider;
@@ -36,12 +38,14 @@ String berthsTo(int count) =>
 typedef ReadPage = ({DrawnSurface surface, List<PageEvent> told});
 
 /// Shows the page that [text] is, read from its top, in a window [width] by
-/// [height]; [onLines], a file's of Files', whose notes are on its lines.
+/// [height], its pictures from [pictures]; [onLines], a file's of Files', whose
+/// notes are on its lines.
 Future<ReadPage> readPage(
   WidgetTester tester,
   String text, {
   double width = 1000,
   double height = 700,
+  PagePictures? pictures,
   bool onLines = false,
 }) async {
   tester.view
@@ -53,7 +57,7 @@ Future<ReadPage> readPage(
   final told = <PageEvent>[];
   final hears = surface.events.listen(told.add);
   addTearDown(hears.cancel);
-  final shows = surface.shows(text);
+  final shows = surface.shows(text, pictures: pictures);
   await surface.onLines(onLines);
   await tester.pumpWidget(
     ProviderScope(
@@ -249,14 +253,18 @@ bool _waits(Element element) {
 String _wordsOf(PagePart part) =>
     [for (final each in part.block.words) each.text].join(' ');
 
-/// The words of that block, as they're drawn, past an item's mark; a table's row's
-/// first cell's.
+/// The words of that block, as they're drawn, past an item's mark, a picture among
+/// them in place of its name; a table's row's first cell's.
 Finder textOfRead(String words) => descendant(
   of: readBlock(words),
-  matching: find.byWidgetPredicate((widget) {
+  matching: find.byElementPredicate((element) {
+    final widget = element.widget;
     if (widget is! RichText) return false;
     final drawn = widget.text.toPlainText();
-    return drawn.isNotEmpty && words.startsWith(drawn);
+    return drawn.isNotEmpty &&
+        words.startsWith(drawn.split('\uFFFC').first) &&
+        // An item's disc is a text of one drawing, as a picture is.
+        element.findAncestorWidgetOfExactType<ListMark>() == null;
   }),
 ).first;
 
@@ -295,8 +303,8 @@ Future<void> middleClickRead(
 }
 
 /// Drags the mouse from the start of [from], in the block reading [block], to the
-/// end of [to], in that block or in the one reading [toBlock] under it, lets go,
-/// and waits out what that moves.
+/// end of [to], in that block or in the one reading [toBlock], under it or over it,
+/// lets go, and waits out what that moves.
 Future<void> dragRead(
   WidgetTester tester, {
   required String block,

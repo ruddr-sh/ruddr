@@ -228,6 +228,120 @@ void main() {
     },
   );
 
+  test(
+    'Given a picture among the words of a paragraph, '
+    'when a word that names it changes, '
+    'then its name stands with the old word and the new one, and the picture once after it.',
+    () {
+      final page = pageOf(
+        was: 'Moor at ![the old pier](pier.png) first.\n',
+        now: 'Moor at ![the new pier](pier.png) first.\n',
+      );
+
+      expect(partsOf(page!), ['± Moor at the [-old-] {+new+} pier ▣ first.']);
+    },
+  );
+
+  test(
+    'Given a picture among the words of a paragraph, '
+    'when all its name changes, '
+    'then the old name stands before the new one, and the picture once after them.',
+    () {
+      final page = pageOf(
+        was: 'Moor at ![quay](pier.png) before the tide turns.\n',
+        now: 'Moor at ![pier](pier.png) before the tide turns.\n',
+      );
+
+      expect(partsOf(page!), [
+        '± Moor at [-quay-] {+pier+} ▣ before the tide turns.',
+      ]);
+    },
+  );
+
+  test('Given a picture among the words of a paragraph, '
+      'when a word that names it changes, and its address, '
+      'then the old address and the new one stand after its name.', () {
+    final page = pageOf(
+      was: 'Moor at ![the old pier](old.png) first.\n',
+      now: 'Moor at ![the new pier](new.png) first.\n',
+    );
+
+    expect(partsOf(page!), [
+      '± Moor at the [-old-] {+new+} pier [-old.png-] {+new.png+} first.',
+    ]);
+  });
+
+  group('Given a file that defines its two links at its foot,', () {
+    const foot = '[chart]: chart.md\n[ci]: https://ci.example\n';
+    const file = 'See the [chart] and the [build][ci].\n\n$foot';
+
+    test('when it is read by itself, '
+        'then its page has its paragraph alone.', () {
+      final page = PageChange.whole(file);
+
+      expect(partsOf(page!), ['= See the chart and the build.']);
+    });
+
+    test('when its paragraph changes, '
+        'then the definitions are nowhere on its page.', () {
+      final page = pageOf(was: file, now: file.replaceFirst('See', 'Read'));
+
+      expect(partsOf(page!), ['± [-See-] {+Read+} the chart and the build.']);
+    });
+
+    test('when one of them changes, '
+        'then that one alone stands, the old over the new.', () {
+      final page = pageOf(
+        was: file,
+        now: file.replaceFirst('https://ci.example', 'https://build.example'),
+      );
+
+      expect(partsOf(page!), [
+        '= See the chart and the build.',
+        '− line 4',
+        '+ line 4',
+      ]);
+    });
+
+    test('when it is read by itself, '
+        'then its paragraph answers for their lines.', () {
+      final page = PageChange.whole(file);
+
+      expect(page!.parts.single.nowLines, (first: 1, last: 4));
+    });
+  });
+
+  test('Given a file that defines a link over its one paragraph, '
+      'when it is read by itself, '
+      'then the paragraph answers for the lines over it.', () {
+    final page = PageChange.whole('[chart]: chart.md\n\nSee the [chart].\n');
+
+    expect(page!.parts.single.nowLines, (first: 1, last: 3));
+  });
+
+  test('Given a file with a footnote, '
+      'when it is read by itself, '
+      "then the footnote's words stand on its page.", () {
+    final page = PageChange.whole('An old chart.[^1]\n\n[^1]: Of 1912.\n');
+
+    expect([for (final part in page!.parts) part.block.written], [false, true]);
+  });
+
+  test(
+    "Given a page's rows, two of them links' definitions, one of which came, "
+    'when what they say is looked for, '
+    'then the one that came is found, and not the other.',
+    () {
+      final rows = pageRowsOf(
+        'Read on.\n\n[chart]: harbor.md\n[tides]: harbor-tides.md\n',
+      );
+
+      final found = foundIn(rows, 'harbor', came: {4});
+
+      expect([for (final each in found) each.row.line], [4]);
+    },
+  );
+
   test('Given a paragraph, '
       'when a word of it is made bold, '
       'then the word went and came.', () {

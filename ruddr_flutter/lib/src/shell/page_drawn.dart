@@ -108,10 +108,13 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   var _partsAt = const <int>[];
 
   PageElements? _reads() {
-    if (_typing case final typing?) {
+    if (_typing != null) {
+      // A link's definition is no part of the page as you read it, so none that a
+      // note names by its place there; one on lines has it where you type.
       final parts = [
-        for (final (at, row) in typing.rows.indexed)
-          if (!row.isMade) (at: at, row: row),
+        for (final (at, row) in _typedOf.indexed)
+          if (!row.isMade && (_onLines || !row.part.block.defines))
+            (at: at, row: row),
       ];
       _partsAt = [for (final (:at, row: _) in parts) at];
       return PageElements(
@@ -190,8 +193,10 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       _retyped();
     }
     if (!comes && on == _types && waits == _waits) return;
+    final turns = on != _types;
     _types = on;
     _waits = waits;
+    if (turns && _typing != null) _takesTyped();
     _redraw();
   }
 
@@ -202,27 +207,61 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     if (view == null || typing == null || _rows.isEmpty) return;
     final had = identical(typing, _typing);
     if (had) {
-      final box = places.placeOf(_rows[typing.caret.at].id);
+      final box = places.placeOf(typing.names[typing.caret.at]);
       if (box != null && box.top < view.height && box.bottom > 0) return;
     }
     final first = firstInSight;
     final line = had
-        ? typing.rows[first].first
+        ? _typedOf[first].first
         : _rows[first].part.nowLines?.first;
     if (line != null) typing.moveToLine(line);
   }
 
   List<TypedRow>? _typedAs;
 
+  /// Those of the page's rows as you typed it that [rows] are, each at its place:
+  /// all of them where you type; where you read it, none that defines a link, which a
+  /// page draws nothing of there ([PageBlock.defines]), and each Mermaid block drawn,
+  /// the one you wrote in last too.
+  var _typedOf = const <TypedRow>[];
+
+  void _takesTyped() {
+    final typing = _typing!;
+    final drawn = _typedRows.of(typing, places.look);
+    bool isOwn(TypedRow row) => row.part.block.defines || row.asLines;
+    if (_types || !typing.rows.any(isOwn)) {
+      _typedOf = typing.rows;
+      _rows = drawn;
+    } else {
+      final read = [
+        for (final (at, row) in typing.rows.indexed)
+          if (!row.part.block.defines) (row: row, drawn: drawn[at]),
+      ];
+      _typedOf = [for (final (:row, drawn: _) in read) row];
+      _rows = [
+        for (final (row: _, :drawn) in read)
+          drawn.asLines
+              ? PageRowRead(
+                  drawn.part,
+                  id: drawn.id,
+                  cardParts: drawn.cardParts,
+                  colours: drawn.colours,
+                  held: drawn.held,
+                )
+              : drawn,
+      ];
+    }
+    _reread();
+    _anchor = _anchorOf();
+    if (_isMarked) _onLayer();
+  }
+
   /// What you typed changed the page, or moved the caret alone.
   void _retyped() {
     final typing = _typing!;
     if (identical(typing.rows, _typedAs)) return;
     _typedAs = typing.rows;
-    _rows = _typedRows.of(typing, places.look);
-    _reread();
-    _anchor = _anchorOf();
-    if (_isMarked) _onLayer();
+    _takesTyped();
     if (!_types || _changes.isNotEmpty) return _redraw();
     // Where you type, the field draws its rows by itself.
     scheduleMicrotask(() {
@@ -396,7 +435,11 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   }
 
   @override
-  Future<void> onLines(bool on) async => _onLines = on;
+  Future<void> onLines(bool on) async {
+    if (on == _onLines) return;
+    _onLines = on;
+    _elementsNow = null;
+  }
 
   // ---- Where what's on it stands, from its view's top left.
 
@@ -413,7 +456,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     }
     // What stands round all of it, and not each of its rows.
     return switch (element.tag) {
-      'pre' => box?.inflateBy(vertical: PageLook.codeOver),
+      'pre' when _diagramAt(element.from) == null => box?.inflateBy(
+        vertical: PageLook.codeOver,
+      ),
       'table' => box?.inflateBy(
         vertical: PageLook.tableOver + PageLook.cellOver,
       ),
@@ -427,16 +472,27 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     };
   }
 
+  /// The Mermaid block drawn as one thing whose line the row at [place] is; null
+  /// for any other row ([PageLook.drawsDiagram]).
+  PageElement? _diagramAt(int place) => switch ((_rowOf(place), places.look)) {
+    (final row?, final look?) when look.drawsDiagram(row) => _elements?.codeOn(
+      place,
+    ),
+    _ => null,
+  };
+
   /// Where what the row at [place] draws stands, with an alert's name over its
   /// words where [named].
   Rect? _rowBox(int place, {bool named = false}) {
-    final row = _rowOf(place);
+    // The first of a Mermaid block's lines draws all of it.
+    final row = _rowOf(_diagramAt(place)?.from ?? place);
     final stands = row == null ? null : places.placeOf(row.id);
     final look = places.look;
     if (row == null || stands == null || look == null) return null;
     final stood = look.stoodOf(row, places.across, _formOf(look, row));
     final (left, right) = switch (stood) {
       PageStood(card: (:final left, :final width)) => (left, left + width),
+      PageStood(:final diagram?) => (diagram.left, diagram.right),
       PageStood(frames: [final first, ...final others]) => others.fold(
         (first.at.left, first.at.right),
         (sides, frame) => (
@@ -471,6 +527,11 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final (:element, :words) = noted;
     final look = places.look;
     if (words == null || look == null) return _boxOf(element);
+    // Words of a Mermaid block that's drawn stand nowhere of their own.
+    if (_diagramAt(element.from) case final drawn?
+        when element.to <= drawn.to) {
+      return _boxOf(drawn);
+    }
     var laid = _wordsIn[words];
     if (laid == null ||
         !identical(laid.look, look) ||
@@ -822,7 +883,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final row = _at[places.rowAt(at)?.row.id];
     final place = row == null ? null : _partOf(row);
     if (elements == null || place == null) return null;
-    return _onLines ? elements.namedOn(place) : elements.of(place);
+    return _onLines
+        ? elements.namedOn(place)
+        : _diagramAt(place) ?? elements.of(place);
   }
 
   /// Tells of a note on what stands at [at].

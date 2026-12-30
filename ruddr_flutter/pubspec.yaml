@@ -128,6 +128,10 @@ dependencies:
   # pure Dart, MIT. Pinned, as each draws what you read.
   mermaid_core: 0.8.0
   mermaid_flutter: 0.8.0
+  # A repository's SVG, as a README's logo, on a page the app draws (A764):
+  # Flutter's own package, MIT, which reads it once into a picture that Flutter
+  # draws. Pinned, as it draws what you read.
+  flutter_svg: 2.6.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn

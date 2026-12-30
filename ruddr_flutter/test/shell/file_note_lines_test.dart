@@ -17,7 +17,14 @@ import '../support/type_in_page.dart' show caretInRead;
 import '../support/work_fixtures.dart';
 import 'file_note_on_its_way_test.dart' show send;
 import 'files_markdown_test.dart'
-    show changeBlock, draftDoc, filesBackend, inHead, writtenDraftDoc;
+    show
+        berthNote,
+        cardOf,
+        changeBlock,
+        draftDoc,
+        filesBackend,
+        inHead,
+        writtenDraftDoc;
 import 'files_test.dart' show ctrlClickLine, showKestrelFiles;
 
 // A note on a file's lines stays on those lines, whatever its agent writes
@@ -361,6 +368,75 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given threads.md in kestrel's Files, its First paragraph on line 1, a link's definition on its last, 5, and your note on each,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend(
+          [
+            CodeFiles.markdown(
+              CodeFiles.threadsDoc,
+              'First paragraph.\n\nSee the [chart].\n\n[chart]: harbor.md\n',
+            ),
+          ],
+          notes: [berthNote(1), berthNote(3)],
+        );
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        'when it is opened, '
+        "then the definition's note stands at the margin's top, over the paragraph's.",
+        (tester) async {
+          await showFilesOn(tester, backend, web);
+
+          await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+          expect(
+            tester.getRect(cardOf(berthNote(3))).bottom,
+            lessThan(tester.getRect(cardOf(berthNote(1))).top),
+          );
+        },
+      );
+
+      testWidgets('when Edit is chosen and a note sent on the definition, '
+          'then it goes on line 5.', (tester) async {
+        await showFilesOn(tester, backend, web);
+        await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+        await chooseMode(tester, 'Edit');
+        await _noteOn(tester, '[chart]: harbor.md', words);
+
+        expect(await notedOn(backend, saying: words), (
+          line: 5,
+          reads: '[chart]: harbor.md',
+        ));
+      });
+
+      testWidgets('when it is opened and Markdown chosen, '
+          "then the definition's note stands level with line 5.", (
+        tester,
+      ) async {
+        await showFilesOn(tester, backend, web);
+        await openFileInFiles(tester, CodeFiles.threadsDoc);
+
+        await chooseMode(tester, 'Markdown');
+
+        expect(
+          underLine(
+            tester,
+            cardOf(berthNote(3)),
+            line: filesLineText('[chart]: harbor.md'),
+          ).abs(),
+          lessThan(tester.getSize(filesLineText('[chart]: harbor.md')).height),
+        );
+      });
     },
   );
 

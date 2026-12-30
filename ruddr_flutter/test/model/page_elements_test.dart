@@ -332,14 +332,10 @@ void main() {
     },
   );
 
-  group("Given a page that draws nothing, of a link's definition alone,", () {
+  group('Given a page of a file with nothing in it,', () {
     late PageElements elements;
 
-    setUp(
-      () => elements = PageElements(
-        _partsOf('[chart]: https://tides.example/chart\n'),
-      ),
-    );
+    setUp(() => elements = PageElements(const []));
 
     test("when a question's selector names a paragraph, "
         'then nothing is found.', () {

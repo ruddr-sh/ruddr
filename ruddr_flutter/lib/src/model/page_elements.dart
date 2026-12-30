@@ -186,6 +186,17 @@ final class PageElements {
   /// The element a note on the part at [place] is on: the block it draws.
   PageElement of(int place) => _on[place];
 
+  /// The whole of the code block that the part at [place] is a line of.
+  PageElement codeOn(int place) {
+    var on = of(place);
+    while (on.tag != 'pre') {
+      final around = on._in;
+      if (around == null) break;
+      on = around;
+    }
+    return on;
+  }
+
   /// The element that a note in Files is on, on the part at [place]: the innermost
   /// that names its lines ([PageElement.lines]).
   PageElement namedOn(int place) {

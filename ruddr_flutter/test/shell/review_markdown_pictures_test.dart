@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 import 'dart:ui' show Color, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/widgets/coming_picture.dart'
+    show ComingPicture;
 
+import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/gone.dart';
 import '../support/markdown_review.dart';
 import '../support/pages.dart';
@@ -14,12 +18,13 @@ import '../support/pixels.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
+import '../support/selection.dart' show wordsRectIn;
 import '../support/semantics.dart';
 
 // The pictures of a Markdown file's page in a review (A706; review.md, *A
-// Markdown file reads as its page*): one of the repository, alone in its
-// paragraph, is drawn, the old over the new where it changed; any other says its
-// name, or its address on the web. The phone's are in
+// Markdown file reads as its page*): one of the repository is drawn, the old over
+// the new where it changed, or, among words, before it (A764); one on the web says
+// its address. The phone's are in
 // test/phone/review_markdown_pictures_test.dart.
 
 const _pier = 'img/pier.png';
@@ -82,6 +87,9 @@ WeakReference<Uint8List> _givesFirst(FakeBackend backend) {
 /// The paragraphs numbered [from] to [to], a blank line between each two.
 String _copies(int from, int to) =>
     [for (var n = from; n <= to; n++) copyStays(n)].join('\n\n');
+
+/// Each picture the page draws.
+Finder get _picturesDrawn => inReviewCode(find.byType(ComingPicture));
 
 /// How many times the page says The deployment screen in words.
 int _named() => inReviewCode(
@@ -204,6 +212,44 @@ void main() {
       expect(
         pictureOnPage(tester, red).bottom,
         lessThanOrEqualTo(pictureOnPage(tester, blue).top),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, the picture on line 3 of docs/backups.md moved to another path, its name the same, "
+    'when the file is opened, '
+    'then the path it left and the one it has are written.',
+    (tester) async {
+      final backend =
+          markdownReview((
+              path: BackupsPage.path,
+              from: null,
+              was: '# Backups\n\n![The pier](img/old.png)\n',
+              now: '# Backups\n\n![The pier]($_pier)\n',
+            ))
+            ..reviewPicturesGiven[('img/old.png', ReviewPage.base)] = pictureAt(
+              'img/old.png',
+              'blue',
+              blue,
+            )
+            ..reviewPicturesGiven[(_pier, ReviewPage.second)] = pictureAt(
+              _pier,
+              'blue',
+              blue,
+            );
+      await startWithReview(tester, backend, size: wideWindow);
+
+      await openReviewExpanded(tester);
+
+      expect(
+        [
+          for (final path in ['img/old.png', _pier])
+            inReviewCode(
+              find.textContaining(path, findRichText: true),
+            ).evaluate().length,
+        ],
+        [1, 1],
       );
     },
   );
@@ -351,21 +397,174 @@ void main() {
   testWidgets(
     "Given kestrel's review given the window, an SVG named Tides alone on line 3 of docs/backups.md, "
     'when the file is opened, '
-    'then its name stands there, and no picture is asked for.',
+    'then it is drawn, twice as wide as tall, and its name is not.',
     (tester) async {
-      final backend = markdownReview(_with('![Tides](img/tides.svg)'));
+      final backend = markdownReview(_with('![Tides](img/tides.svg)'))
+        ..reviewPicturesGiven[('img/tides.svg', ReviewPage.second)] = pictureAt(
+          'img/tides.svg',
+          'tides',
+          utf8.encode(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">'
+            '<rect width="200" height="100" fill="#2050a0"/></svg>',
+          ),
+        );
+      await startWithReview(tester, backend, size: wideWindow);
+
+      await openReviewExpanded(tester);
+
+      final Rect(:width, :height) = tester.getRect(_picturesDrawn);
+      expect(
+        (
+          shape: (width / height).toStringAsFixed(1),
+          name: inReviewCode(
+            find.textContaining('Tides', findRichText: true),
+          ).evaluate().length,
+        ),
+        (shape: '2.0', name: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, line 3 of docs/backups.md of words round a picture, another picture before, "
+    'when the file is opened, '
+    'then the old picture stands before the new one, between the words, neither address written.',
+    (tester) async {
+      final backend =
+          markdownReview((
+              path: BackupsPage.path,
+              from: null,
+              was: '# Backups\n\nMoor at ![the pier](img/old.png) first.\n',
+              now: '# Backups\n\nMoor at ![the pier](img/pier.png) first.\n',
+            ))
+            ..reviewPicturesGiven[('img/old.png', ReviewPage.base)] = pictureAt(
+              'img/old.png',
+              'red',
+              red,
+            )
+            ..reviewPicturesGiven[(_pier, ReviewPage.second)] = pictureAt(
+              _pier,
+              'blue',
+              blue,
+            );
       await startWithReview(tester, backend, size: wideWindow);
 
       await openReviewExpanded(tester);
 
       expect(
-        (
-          name: inReviewCode(
-            find.textContaining('Tides', findRichText: true),
-          ).evaluate().length,
-          asked: backend.reviewPicturesAsked.join(' / '),
-        ),
-        (name: 1, asked: ''),
+        pictureOnPage(tester, red).right,
+        lessThan(pictureOnPage(tester, blue).left),
+      );
+      expect(
+        inReviewCode(find.textContaining('.png', findRichText: true)),
+        findsNothing,
+      );
+    },
+  );
+
+  group(
+    "Given kestrel's review, line 3 of docs/backups.md of words round a picture named the pier, which was named the quay,",
+    () {
+      const MarkdownText renamed = (
+        path: BackupsPage.path,
+        from: null,
+        was:
+            '# Backups\n\nMoor at ![the quay]($_pier) before the tide turns.\n',
+        now:
+            '# Backups\n\nMoor at ![the pier]($_pier) before the tide turns.\n',
+      );
+
+      Finder says(String word) =>
+          inReviewCode(find.textContaining(word, findRichText: true));
+
+      testWidgets('when the file is opened, '
+          'then the picture is drawn once, after both its names.', (
+        tester,
+      ) async {
+        final backend = markdownReview(renamed)
+          ..reviewPicturesGiven[(_pier, ReviewPage.second)] = pictureAt(
+            _pier,
+            'blue',
+            blue,
+          );
+        await startWithReview(tester, backend, size: wideWindow);
+
+        await openReviewExpanded(tester);
+
+        final line = says('quay');
+        expect(
+          (
+            drawn: picturesOnPage(blue),
+            pier: says('pier').evaluate().length,
+            after:
+                pictureOnPage(tester, blue).left >
+                wordsRectIn(tester, line, 'pier').right,
+          ),
+          (drawn: 1, pier: 1, after: true),
+        );
+      });
+
+      testWidgets('when the file is opened with the change marked, '
+          'then the picture is drawn once, and neither name is written.', (
+        tester,
+      ) async {
+        final backend = markdownReview(renamed, marked: {'m1'})
+          ..reviewPicturesGiven[(_pier, ReviewPage.second)] = pictureAt(
+            _pier,
+            'blue',
+            blue,
+          );
+        await startWithReview(tester, backend, size: wideWindow);
+
+        await openReviewExpanded(tester);
+
+        expect(
+          (
+            drawn: picturesOnPage(blue),
+            quay: says('quay').evaluate().length,
+            pier: says('pier').evaluate().length,
+          ),
+          (drawn: 1, quay: 0, pier: 0),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, docs/backups.md of a Mermaid block that stands and one whose last line changed, "
+    'when the file is opened and Whole file clicked, '
+    'then the one that stands is a drawing, and the other its lines, the last with its old word and its new.',
+    (tester) async {
+      String blocks(String end) =>
+          '```mermaid\nflowchart LR\n  disk --> copy\n```\n\n'
+          'Then:\n\n'
+          '```mermaid\nflowchart LR\n  copy --> $end\n```\n';
+      final backend = markdownReview((
+        path: BackupsPage.path,
+        from: null,
+        was: blocks('shelf'),
+        now: blocks('cloud'),
+      ));
+      await startWithReview(tester, backend, size: wideWindow);
+
+      await openReviewExpanded(tester);
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+
+      expect(
+        {
+          'drawn': inReviewCode(drawnDiagrams).evaluate().length,
+          'written': [
+            for (final line in ['disk --> copy', 'copy --> shelf cloud'])
+              inReviewCode(
+                find.textContaining(line, findRichText: true),
+              ).evaluate().length,
+          ],
+        },
+        {
+          'drawn': 1,
+          'written': [0, 1],
+        },
       );
     },
   );

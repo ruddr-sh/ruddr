@@ -206,9 +206,11 @@ enum MarkdownUndrawn {
   /// is drawn.
   directive,
 
-  /// A link's `[name]: address`, or a footnote's words, which show nothing
-  /// where they stand.
+  /// A link's `[name]: address`, which shows nothing.
   definition,
+
+  /// A footnote's words, which show nothing where they stand.
+  footnote,
 
   /// What holds a block whose lines couldn't be told: whole, rather than on
   /// the wrong ones.
@@ -293,7 +295,7 @@ final class _Blocks {
   /// The blocks of [nodes], the whole of a file that stands on [file].
   List<MarkdownBlock> read(List<md.Node> nodes, FileLines file) {
     _read(nodes, const [], file, outside: const []);
-    for (final lines in _starts.definitions) {
+    for (final (:lines, :kind) in _starts.definitions) {
       if (_all.any((each) => _isUnread(each) && _holds(each.lines, lines))) {
         continue;
       }
@@ -306,7 +308,7 @@ final class _Blocks {
             (holders) => _holds(holders.last.lines, lines),
             orElse: () => const [],
           ),
-          MarkdownUndrawn.definition,
+          kind,
         ),
       );
     }

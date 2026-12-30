@@ -865,6 +865,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
 
   /// The pictures of its files' pages, at a commit and the one before it.
   late final _pictures = PagePictures(
+    sizes: PictureSizes.of(ref.read(backendProvider), of: widget.review.page),
     ask: (end, address, {has}) => ref
         .read(backendProvider)
         .reviewPicture(widget.review.page, end.from, end.at, address, has: has),

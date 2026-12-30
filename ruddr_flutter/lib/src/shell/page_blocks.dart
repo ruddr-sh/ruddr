@@ -3,6 +3,7 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/gestures.dart'
     show GestureRecognizer, TapGestureRecognizer;
+import 'package:flutter/material.dart' show ThemeData;
 import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -19,6 +20,7 @@ import '../model/review.dart' show CodeSide, ReviewLineKind;
 import '../theme/highlight.dart' show codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/marked_words.dart' show WordsMarked;
 import '../widgets/selection_lines.dart' show SelectionLines;
@@ -28,6 +30,7 @@ import 'alert_head.dart';
 import 'code_layout.dart' show CodeEnds;
 import 'code_wrap.dart' show codeAdvanceOf, codeSliceOf;
 import 'decision_view.dart' show ChoiceMark;
+import 'diagram.dart';
 import 'message_text.dart' show LineMarksDrawn, ListMark;
 import 'page_letters.dart';
 import 'page_links.dart' show opensOnPage;
@@ -102,14 +105,61 @@ class _Set {
     color: ink,
   );
 
-  StrutStyle get strut => StrutStyle(
+  StrutStyle get strut => strutAround(pictures: false);
+
+  /// What each line of its words stands as tall as: whatever is in it, or, with
+  /// [pictures] among them, at least, as each stands over its line.
+  StrutStyle strutAround({required bool pictures}) => StrutStyle(
     fontFamily: code ? Fonts.code : Fonts.ui,
     fontSize: size,
     height: height,
     leadingDistribution: TextLeadingDistribution.even,
     leading: 0,
-    forceStrutHeight: true,
+    forceStrutHeight: !pictures,
   );
+}
+
+/// A picture among a block's words, its foot on their line (A764): it stands for
+/// the first of the letters that [name] it, and what's after it for the rest of
+/// them, each as wide as nothing ([_spansOf]), so that a letter of the block's text
+/// is the same letter of what's drawn.
+class _AmongPicture extends WidgetSpan {
+  const _AmongPicture(this.own, {required this.name, required super.child})
+    : super(
+        alignment: PlaceholderAlignment.aboveBaseline,
+        baseline: TextBaseline.alphabetic,
+      );
+
+  /// How large it stands where it has the room.
+  final Size own;
+  final String name;
+
+  /// How large it stands in a line [across] wide.
+  Size sizeIn(double across) =>
+      own.width <= across ? own : own * (across / own.width);
+
+  static List<_AmongPicture> of(InlineSpan text) => switch (text) {
+    TextSpan(:final children?) => [
+      for (final child in children)
+        if (child is _AmongPicture) child,
+    ],
+    _ => const [],
+  };
+
+  /// The letters of [text] that each of its pictures stands for.
+  static List<Stretch> lettersOf(TextSpan text) {
+    final stretches = <Stretch>[];
+    var at = 0;
+    for (final child in text.children ?? const <InlineSpan>[]) {
+      if (child case _AmongPicture(:final name)) {
+        stretches.add((from: at, to: at + name.length));
+        at++;
+      } else if (child case TextSpan(:final text)) {
+        at += text?.length ?? 0;
+      }
+    }
+    return stretches;
+  }
 }
 
 /// Where a block stands in its row, in the page's own pixels: how [tall] the
@@ -130,6 +180,8 @@ class PageStood {
     double? first,
     this.frames = const [],
     this.endsAt,
+    this.diagram,
+    this.why,
   }) : first = first ?? top;
 
   final double tall;
@@ -154,6 +206,12 @@ class PageStood {
   /// or its name; and where the line of what its end says does, under them.
   final List<({PageFrame frame, Rect at})> frames;
   final double? endsAt;
+
+  /// Where the drawing of the Mermaid block that it begins stands in its row, in
+  /// place of all the block's lines; and why one isn't drawn, and how tall its last
+  /// line's row says so, under the block (A764).
+  final Rect? diagram;
+  final ({String words, double tall})? why;
 }
 
 /// One of the two ways an edited block shows, or a block's only one: its diff,
@@ -246,11 +304,16 @@ class PageLook {
   static const itemsApart = 2.0;
   static const ruleTall = 21.0;
 
-  final _stood = Expando<Map<(double, PageForm, double?, Object?), PageStood>>(
-    'where a block stands',
+  final _stood =
+      Expando<Map<(double, PageForm, double?, Object?, bool), PageStood>>(
+        'where a block stands',
+      );
+  final _columns = Expando<(double, Object?, List<double>)>(
+    "a table's columns",
   );
-  final _columns = Expando<(double, List<double>)>("a table's columns");
-  final _wide = Expando<List<double>>("how wide a table's cells stand");
+  final _wide = Expando<(Object?, List<double>)>(
+    "how wide a table's cells stand",
+  );
   final _longest = Expando<int>("a code block's longest line");
 
   /// In how many widths and forms a block's places are kept: past them, as its
@@ -259,6 +322,40 @@ class PageLook {
   final _tokens = Expando<Map<MarkdownCodeLine, List<CodeToken>>>(
     "a code's colours",
   );
+
+  /// The words of the Mermaid block that [row] is a line of; null for any other
+  /// row, for one of a block that a change touches, whose lines are what you read
+  /// there, and for one that stands as its lines ([PageRowDrawn.asLines]).
+  String? _diagramOf(PageRowDrawn row) {
+    final block = row.part.block.block;
+    if (row.asLines ||
+        block is! MarkdownCodeLine ||
+        block.code.language != 'mermaid') {
+      return null;
+    }
+    return (_diagrams[row.cardParts] ??= (
+      source: row.cardParts.every((part) => part.stands == PageStands.same)
+          ? [
+              for (final part in row.cardParts) part.block.words.first.text,
+            ].join('\n')
+          : null,
+    )).source;
+  }
+
+  static final _diagrams = Expando<({String? source})>('a Mermaid block');
+
+  DiagramRead _readDiagram(String source) => DiagramRead.of(
+    source,
+    ThemeData.estimateBrightnessForColor(palette.page),
+    onPage: true,
+  );
+
+  /// Whether [row] is a line of a Mermaid block that's drawn, the first of which
+  /// draws it, and no other anything.
+  bool drawsDiagram(PageRowDrawn row) => switch (_diagramOf(row)) {
+    final source? => _readDiagram(source).scene != null,
+    null => false,
+  };
 
   /// The room for a block's words in a pane [across] wide, in the page's own
   /// pixels.
@@ -282,7 +379,13 @@ class PageLook {
   PageStood stoodOf(PageRowDrawn row, double across, PageForm form) {
     final room = roomIn(across);
     final stood = _stood[row.part.measured] ??= {};
-    final at = (room, form, _groundOf(row), pictures?.drawnFrom(row));
+    final at = (
+      room,
+      form,
+      _groundOf(row),
+      pictures?.drawnFrom(row),
+      row.asLines,
+    );
     if (stood[at] case final kept?) return kept;
     if (stood.length >= _kept) stood.clear();
     return stood[at] = _measure(row, room, form);
@@ -331,7 +434,8 @@ class PageLook {
   /// About how tall [row] stands, as far as the length of its words tells; or
   /// as tall as its pictures, once they came.
   double estimateOf(PageRowDrawn row, double across) {
-    if (pictures?.framesOf(row, diff: row.folded < 1) != null) {
+    if (pictures?.framesOf(row, diff: row.folded < 1) != null ||
+        _diagramOf(row) != null) {
       return heightOf(row, across);
     }
     final block = row.part.block;
@@ -413,6 +517,29 @@ class PageLook {
         ends: _endRoom(form) > 0,
       );
     }
+    final diagram = switch (_diagramOf(row)) {
+      final source? => _readDiagram(source),
+      null => null,
+    };
+    if (diagram?.size case final size?) {
+      return _drawnAs(
+        size,
+        part,
+        inset: inset,
+        width: whole,
+        over: part.joins ? 0 : set.over + named,
+        named: named,
+        under: part.joined ? 0 : set.under,
+        line: line,
+      );
+    }
+    final why = switch (diagram?.why) {
+      final words? when !part.joined => (
+        words: words,
+        tall: DiagramWhy.over + scaler.scale(_Set._row.line),
+      ),
+      _ => null,
+    };
     final List<double> lefts;
     final List<double> widths;
     ({double left, double width})? card;
@@ -456,9 +583,10 @@ class PageLook {
       final end = at == texts.length - 1 ? _endRoom(form) : 0.0;
       words = math.max(words, _tall(text, set, widths[at], end));
     }
+    final said = why?.tall ?? 0;
     return PageStood(
-      tall: over + named + words + under,
-      under: under,
+      tall: over + named + words + under + said,
+      under: under + said,
       top: over + named,
       named: named,
       first: named > 0 ? math.max(0, _beginsAt(block, over)) : null,
@@ -466,6 +594,40 @@ class PageLook {
       lefts: lefts,
       widths: widths,
       card: card,
+      why: why,
+    );
+  }
+
+  /// Where a line of a Mermaid block stands that's drawn [size] large: the first
+  /// with the drawing in its row, each other with none, all of them one thing.
+  PageStood _drawnAs(
+    Size size,
+    PagePart part, {
+    required double inset,
+    required double width,
+    required double over,
+    required double named,
+    required double under,
+    required double line,
+  }) {
+    final at = part.joins
+        ? null
+        : Rect.fromLTWH(
+            inset,
+            over,
+            math.min(size.width.ceilToDouble(), width),
+            size.height.ceilToDouble(),
+          );
+    return PageStood(
+      tall: over + (at?.height ?? 0) + under,
+      under: under,
+      top: over,
+      named: named,
+      line: line,
+      lefts: const [],
+      widths: const [],
+      card: null,
+      diagram: at,
     );
   }
 
@@ -487,9 +649,10 @@ class PageLook {
     var top = over + named;
     for (final frame in frames) {
       if (placed.isNotEmpty) top += picturesApart;
-      final ring = frame.size != null && frame.changed ? pictureRing : 0.0;
+      final own = frame.size ?? frame.room;
+      final ring = own != null && frame.changed ? pictureRing : 0.0;
       final room = math.max(0.0, width - 2 * ring);
-      final size = switch (frame.size) {
+      final size = switch (own) {
         final size? => size * math.min(1, room / size.width),
         null when frame.waits => Size(room, line),
         null => Size(
@@ -567,7 +730,8 @@ class PageLook {
   /// not; none for what its end says after them. A line across has words with
   /// nothing in them, where a caret on it stands.
   PageLetters lettersOf(PageRowDrawn row, double across, PageForm form) {
-    final PageStood(:top, :lefts, :widths) = stoodOf(row, across, form);
+    final stood = stoodOf(row, across, form);
+    final PageStood(:top, :lefts, :widths) = stood;
     final block = row.part.block.block;
     final set = _Set.of(block);
     if (block is MarkdownBreak) {
@@ -580,18 +744,90 @@ class PageLook {
         ),
       ]);
     }
-    if (lefts.isEmpty) return const PageLetters([]);
+    if (lefts.isEmpty) return _lettersInOne(row, stood);
     return PageLetters([
       for (final (at, text) in _textsOf(row, form).indexed)
         if (at < lefts.length)
-          LettersLaid(
-            _painter(text, set)
-              ..layout(minWidth: widths[at], maxWidth: widths[at]),
-            Offset(lefts[at], top),
-            widths[at],
-          ),
+          _lettersLaid(text, set, Offset(lefts[at], top), widths[at]),
     ]);
   }
+
+  /// The letters of [text], and each picture among them.
+  LettersLaid _lettersLaid(TextSpan text, _Set set, Offset at, double width) {
+    final painter = _laid(text, set, least: width, most: width);
+    final boxes = painter.inlinePlaceholderBoxes ?? const <TextBox>[];
+    final pictures = _AmongPicture.of(text);
+    if (pictures.isEmpty) return LettersLaid(painter, at, width);
+    final things = [
+      for (final (index, letters) in _AmongPicture.lettersOf(text).indexed)
+        if (index < boxes.length)
+          (
+            letters: TextRange(start: letters.from, end: letters.to),
+            box: boxes[index].toRect().shift(at),
+          ),
+    ];
+    var says = painter.plainText;
+    for (final (index, (:letters, box: _)) in things.indexed) {
+      says = says.replaceRange(
+        letters.start,
+        letters.end,
+        pictures[index].name,
+      );
+    }
+    return LettersLaid(painter, at, width, things: things, text: says);
+  }
+
+  /// The letters of a row that draws one thing in place of all its words, a picture
+  /// or a Mermaid block's drawing; none of one that draws nothing.
+  PageLetters _lettersInOne(PageRowDrawn row, PageStood stood) {
+    final box =
+        stood.diagram ??
+        switch (stood.frames.lastOrNull) {
+          (:final frame, :final at) when frame.size != null || frame.waits =>
+            at,
+          _ => null,
+        };
+    final words = row.part.block.words.firstOrNull?.text;
+    if (box == null || words == null) return const PageLetters([]);
+    final name = words.isEmpty ? '\uFFFC' : words;
+    return PageLetters([
+      LettersLaid(
+        TextPainter(
+            text: TextSpan(
+              children: [
+                _AmongPicture(
+                  box.size,
+                  name: name,
+                  child: const SizedBox.shrink(),
+                ),
+                _namedOn(name),
+              ],
+            ),
+            textDirection: TextDirection.ltr,
+          )
+          ..setPlaceholderDimensions([
+            PlaceholderDimensions(
+              size: box.size,
+              alignment: PlaceholderAlignment.bottom,
+            ),
+          ])
+          ..layout(),
+        box.topLeft,
+        box.width,
+        things: [(letters: TextRange(start: 0, end: name.length), box: box)],
+        text: name,
+      ),
+    ]);
+  }
+
+  /// What stands for the letters that [name] a picture, after the one that it
+  /// stands for itself: as many, each as wide as nothing, after any of which a line
+  /// may end, as after a picture.
+  static TextSpan _namedOn(String name) => TextSpan(
+    text: '\u200B' * (name.length - 1),
+    semanticsLabel: '',
+    style: const TextStyle(letterSpacing: 0),
+  );
 
   /// Where the box of the task that [row] begins stands in it, as [PageBody]
   /// draws it in [form]; null for one that begins none.
@@ -621,30 +857,53 @@ class PageLook {
     strutStyle: set.strut,
   );
 
-  double _tall(TextSpan span, _Set set, double width, double end) {
-    final painter = _painter(
-      end <= 0
-          ? span
+  /// [text] laid out from [least] to [most] wide, each picture among its words as
+  /// large as it stands there, with [end] wide of room after it for what's said
+  /// there.
+  TextPainter _laid(
+    TextSpan text,
+    _Set set, {
+    double least = 0,
+    double most = double.infinity,
+    double end = 0,
+  }) {
+    final among = _AmongPicture.of(text);
+    final painter = TextPainter(
+      text: end <= 0
+          ? text
           : TextSpan(
               children: [
-                span,
+                text,
                 const WidgetSpan(
                   alignment: PlaceholderAlignment.middle,
                   child: SizedBox.shrink(),
                 ),
               ],
             ),
-      set,
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      strutStyle: set.strutAround(pictures: among.isNotEmpty),
     );
-    if (end > 0) {
+    if (among.isNotEmpty || end > 0) {
       painter.setPlaceholderDimensions([
-        PlaceholderDimensions(
-          size: Size(math.min(end, width), 1),
-          alignment: PlaceholderAlignment.middle,
-        ),
+        for (final picture in among)
+          PlaceholderDimensions(
+            size: picture.sizeIn(most),
+            alignment: picture.alignment,
+            baseline: picture.baseline,
+          ),
+        if (end > 0)
+          PlaceholderDimensions(
+            size: Size(math.min(end, most), 1),
+            alignment: PlaceholderAlignment.middle,
+          ),
       ]);
     }
-    painter.layout(maxWidth: width);
+    return painter..layout(minWidth: least, maxWidth: most);
+  }
+
+  double _tall(TextSpan text, _Set set, double width, double end) {
+    final painter = _laid(text, set, most: width, end: end);
     final height = painter.height;
     painter.dispose();
     return height;
@@ -713,26 +972,35 @@ class PageLook {
   /// sharing what the others leave, their cells wrapping.
   List<double> _columnsOf(PageRowDrawn row, double room) {
     final parts = row.cardParts;
-    if (_columns[parts] case (final at, final columns) when at == room) {
+    // A picture in any of its cells widens its column as it comes.
+    final from = pictures?.drawnFrom(row);
+    if (_columns[parts] case (
+      final at,
+      final drawn,
+      final columns,
+    ) when at == room && drawn == from) {
       return columns;
     }
-    final columns = _shared(
-      _wide[parts] ??= _wideOf(parts),
-      math.max(0, room - 2 * tableBeside),
-    );
-    _columns[parts] = (room, columns);
+    final wide = switch (_wide[parts]) {
+      (final drawn, final wide) when drawn == from => wide,
+      _ => _wideOf(row),
+    };
+    _wide[parts] = (from, wide);
+    final columns = _shared(wide, math.max(0, room - 2 * tableBeside));
+    _columns[parts] = (room, from, columns);
     return columns;
   }
 
-  /// How wide each column of a table of [parts] would stand with the room for
+  /// How wide each column of the table [row] is of would stand with the room for
   /// it: its widest cell, the room after it with it.
-  List<double> _wideOf(List<PagePart> parts) {
+  List<double> _wideOf(PageRowDrawn row) {
     final wide = <double>[];
-    for (final part in parts) {
+    for (final part in row.cardParts) {
       final set = _Set.of(part.block.block);
       final diff = part.stands == PageStands.edited;
-      for (final (at, span) in _spansOf(part, set, diff: diff).indexed) {
-        final painter = _painter(span, set)..layout();
+      final spans = _spansOf(part, set, diff: diff, among: row);
+      for (final (at, span) in spans.indexed) {
+        final painter = _laid(span, set);
         final width = painter.width.ceilToDouble();
         painter.dispose();
         if (at == wide.length) wide.add(0);
@@ -775,6 +1043,7 @@ class PageLook {
     PageForm form, {
     bool isColoured = true,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
+    Widget Function(PageFrame picture)? draws,
   }) => _spansOf(
     row.part,
     _Set.of(row.part.block.block),
@@ -782,7 +1051,9 @@ class PageLook {
     faint: row.stands == PageStands.gone,
     row: row,
     isColoured: isColoured,
+    among: row,
     linkTo: linkTo,
+    draws: draws,
   );
 
   List<TextSpan> _spansOf(
@@ -792,7 +1063,9 @@ class PageLook {
     bool faint = false,
     PageRowDrawn? row,
     bool isColoured = true,
+    PageRowDrawn? among,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
+    Widget Function(PageFrame picture)? draws,
   }) {
     final block = part.block;
     // The words that went lead where the link led at the base.
@@ -814,18 +1087,190 @@ class PageLook {
       for (final pieces in _piecesOf(part, diff: diff))
         if (set.code && row != null)
           _codeOf(row, pieces, style, isColoured: isColoured)
-        else
+        else if (among == null
+                ? const <int, PageFrame?>{}
+                : _picturesOf(among, part, pieces)
+            case final shown)
           TextSpan(
             style: style,
             children: [
-              for (final piece in pieces)
-                TextSpan(
-                  text: piece.run.words,
-                  style: _drawn(piece, set, faint: faint),
-                  recognizer: linkOf(piece),
-                ),
+              for (final (at, piece) in pieces.indexed)
+                if (shown.containsKey(at))
+                  ..._pictured(shown[at], piece.run.words, set, draws)
+                else
+                  TextSpan(
+                    text: piece.run.words,
+                    style: _drawn(piece, set, faint: faint),
+                    recognizer: linkOf(piece),
+                  ),
             ],
           ),
+    ];
+  }
+
+  /// The pictures that [pieces] of [part]'s words are drawn as, by their places
+  /// there; null at one for a name that nothing stands for, as where its picture
+  /// changed: the old one and the new stand after it, in place of their addresses.
+  /// [row] is in the same file.
+  Map<int, PageFrame?> _picturesOf(
+    PageRowDrawn row,
+    PagePart part,
+    List<PagePiece> pieces,
+  ) {
+    final shown = <int, PageFrame?>{};
+    if (pictures == null) return shown;
+    // Those whose own words changed stand after them, and the words say what did.
+    final renamed = [
+      for (final PagePiece(:run, at: from) in pieces)
+        if (from == null && run.marks.picture != null) run,
+    ];
+    for (final (at, piece) in pieces.indexed) {
+      if (piece.at == null && piece.run.marks.picture != null) {
+        final name = _renamedAs(part, piece);
+        final picture = _renamedOf(row, piece, name);
+        // One that can't be drawn says its address where that changed too, and its
+        // name isn't that already.
+        if (picture != null ||
+            piece.word == PageWord.stays ||
+            piece.run.words.endsWith(name)) {
+          shown[at] = picture;
+        }
+        continue;
+      }
+      if (renamed.any(
+        (each) =>
+            identical(each.marks, piece.run.marks) ||
+            piece.word == PageWord.went &&
+                each.marks.picture == piece.run.marks.picture,
+      )) {
+        continue;
+      }
+      if (_pictureOf(row, part, piece) case final picture?) {
+        shown[at] = picture;
+        if (piece.word != PageWord.stays) continue;
+        final (:went, :came) = _addressesAfter(pieces, at);
+        if (came == null || pieces[came].run.words != picture.picture.address) {
+          continue;
+        }
+        PageFrame? of(int at, CodeSide side) => pictures!.amongOf(
+          row,
+          side,
+          MarkdownPicture(
+            address: pieces[at].run.words,
+            words: picture.picture.words,
+            link: picture.picture.link,
+          ),
+          changed: true,
+        );
+        shown[at] = null;
+        shown[came] = of(came, CodeSide.head);
+        if (went == null) continue;
+        if (of(went, CodeSide.base) case final old?) shown[went] = old;
+      }
+    }
+    return shown;
+  }
+
+  /// What names the picture that [piece] of [part]'s words is, one whose own words
+  /// changed, at the end it's from.
+  static String _renamedAs(PagePart part, PagePiece piece) {
+    final block = piece.word == PageWord.addressWent ? part.was : part.now;
+    return [
+      for (final words in block?.words ?? const <PageWords>[])
+        for (final run in words.runs)
+          if (identical(run.marks, piece.run.marks)) run.words,
+    ].join();
+  }
+
+  /// That picture, [name]d so; null for one that can't be drawn.
+  PageFrame? _renamedOf(PageRowDrawn row, PagePiece piece, String name) {
+    final PagePiece(:word, run: LineRun(:marks)) = piece;
+    return pictures!.amongOf(
+      row,
+      word == PageWord.addressWent ? CodeSide.base : CodeSide.head,
+      MarkdownPicture(address: marks.picture!, words: name, link: marks.link),
+      changed: word != PageWord.stays,
+    );
+  }
+
+  /// Where the address that went and the one that came stand after the words of
+  /// [pieces] at [at], each past a room; null for one that isn't there.
+  static ({int? went, int? came}) _addressesAfter(
+    List<PagePiece> pieces,
+    int at,
+  ) {
+    int? went, came;
+    for (var next = at + 2; next < pieces.length; next += 2) {
+      switch (pieces[next].word) {
+        case PageWord.addressWent when went == null && came == null:
+          went = next;
+        case PageWord.addressCame when came == null:
+          came = next;
+        default:
+          return (went: went, came: came);
+      }
+    }
+    return (went: went, came: came);
+  }
+
+  /// The picture that [piece] of [part]'s words names, where it stands in their
+  /// line; null for words, for one whose name stands, and for a part of a name, as
+  /// where a change took a word of it out. [row] is in the same file.
+  PageFrame? _pictureOf(PageRowDrawn row, PagePart part, PagePiece piece) {
+    final PagePiece(:word, :run) = piece;
+    final address = run.marks.picture;
+    if (address == null || pictures == null || run.words.isEmpty) return null;
+    final whole = [part.now, part.was].nonNulls.any(
+      (block) => block.words.any(
+        (words) => words.runs.any((each) => identical(each, run)),
+      ),
+    );
+    if (!whole) return null;
+    return pictures!.amongOf(
+      row,
+      switch (word) {
+        PageWord.went || PageWord.addressWent => CodeSide.base,
+        _ => part.now == null ? CodeSide.base : CodeSide.head,
+      },
+      MarkdownPicture(address: address, words: run.words, link: run.marks.link),
+      changed: word != PageWord.stays,
+    );
+  }
+
+  /// [picture] among the words of [set], for the letters that [name] it, drawn by
+  /// [draws], where anything is; nothing for none.
+  List<InlineSpan> _pictured(
+    PageFrame? picture,
+    String name,
+    _Set set,
+    Widget Function(PageFrame picture)? draws,
+  ) {
+    // On its way, it has the room it had last, or, as a browser's, none.
+    final size = picture?.size ?? picture?.room ?? Size.zero;
+    final ring = picture != null && picture.changed ? pictureRing : 0.0;
+    final own = size.isEmpty
+        ? Size.zero
+        : Size(size.width + 2 * ring, size.height + 2 * ring);
+    // Flutter grows what stands among words with them; a picture keeps its size.
+    final times = AmongWords.times(TextStyle(fontSize: set.size), scaler);
+    return [
+      _AmongPicture(
+        own,
+        name: name,
+        child: draws == null || picture == null || own.isEmpty
+            ? const SizedBox.shrink()
+            : ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: own.width / times,
+                  maxHeight: own.height / times,
+                ),
+                child: AspectRatio(
+                  aspectRatio: own.aspectRatio,
+                  child: draws(picture),
+                ),
+              ),
+      ),
+      _namedOn(name),
     ];
   }
 
@@ -947,7 +1392,9 @@ class PageLook {
     if (!row.part.isStill(was.part)) return false;
     return switch (row.part.block.block) {
       MarkdownCodeLine() =>
-        _groundOf(row) == _groundOf(was) && _isColouredAs(row, was),
+        _groundOf(row) == _groundOf(was) &&
+            _diagramOf(row) == _diagramOf(was) &&
+            _isColouredAs(row, was),
       MarkdownRow() => identical(row.cardParts, was.cardParts),
       _ => true,
     };
@@ -1329,7 +1776,9 @@ class PageBody extends HookWidget {
       final drawn = RichText(
         text: text,
         textScaler: look.scaler,
-        strutStyle: _Set.of(row.part.block.block).strut,
+        strutStyle: _Set.of(
+          row.part.block.block,
+        ).strutAround(pictures: selected.pictures[at].isNotEmpty),
         selectionRegistrar: registrar,
         selectionColor: registrar == null ? null : palette.accentSoft,
       );
@@ -1353,26 +1802,39 @@ class PageBody extends HookWidget {
     final block = part.block.block;
     final set = _Set.of(block);
     final stood = look.stoodOf(row, across, form);
-    final texts = stood.frames.isEmpty
-        ? look._textsOf(row, form, linkTo: linkTo)
-        : const <TextSpan>[];
     // Its pictures are asked for as it's drawn, and theirs stay its own for as
     // long as it is.
     final pictures = look.pictures;
     useEffect(() => pictures?.wants(row), [pictures, pictures?.asksFor(row)]);
     final kept = useRef(const <String, Uint8List>{});
-    final bytes = kept.value = {
-      for (final (:frame, at: _) in stood.frames)
-        if (frame.blob case final blob? when frame.size != null)
-          blob: ?(kept.value[blob] ?? pictures?.bytesOf(blob)),
-    };
+    final had = kept.value;
+    final bytes = kept.value = <String, Uint8List>{};
+    Uint8List? bytesOf(PageFrame frame) {
+      final blob = frame.blob;
+      if (blob == null || frame.size == null) return null;
+      final its = bytes[blob] ?? had[blob] ?? pictures?.bytesOf(blob);
+      if (its != null) bytes[blob] = its;
+      return its;
+    }
+
+    final texts = stood.lefts.isEmpty
+        ? const <TextSpan>[]
+        : look._textsOf(
+            row,
+            form,
+            linkTo: linkTo,
+            draws: (picture) => _picture(context, picture, bytesOf(picture)),
+          );
+    selected.pictures = [
+      for (final text in texts) _AmongPicture.lettersOf(text),
+    ];
     final under = stood.tall - stood.top;
     // Where what it's a piece of starts down its row, and ends: its own foot
     // and head at an end of it, else out to the next piece.
     final (:over, under: past) = PageLook._roomOf(part, set);
     final head = PageLook._beginsAt(block, over);
     final foot = switch (block) {
-      MarkdownCodeLine() => past - PageLook.codeOver,
+      MarkdownCodeLine() => past - PageLook.codeOver + (stood.why?.tall ?? 0),
       MarkdownRow() => past - PageLook.cellUnder - PageLook.tableOver,
       _ => past,
     };
@@ -1443,12 +1905,28 @@ class PageBody extends HookWidget {
                 ownFrom: stood.top - (block is MarkdownRow ? over - head : 0),
                 ownTo: block is MarkdownRow
                     ? stood.tall - math.max(0, foot)
-                    : stood.top + under - past,
+                    : stood.top + under - past - (stood.why?.tall ?? 0),
                 line: block is MarkdownRow && part.joined ? palette.line : null,
               ),
             ),
           ),
         ...marks,
+        if (stood.diagram case final at?)
+          Positioned.fromRect(
+            rect: at,
+            child: DiagramDrawn(source: look._diagramOf(row)!, onPage: true),
+          ),
+        if (stood.why case (:final words, :final tall))
+          Positioned(
+            left: inset,
+            right: 0,
+            top: stood.tall - math.max(0, foot) + DiagramWhy.over,
+            height: tall - DiagramWhy.over,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DiagramWhy(words),
+            ),
+          ),
         if (block is MarkdownBreak)
           Positioned(
             left: inset,
@@ -1468,7 +1946,7 @@ class PageBody extends HookWidget {
         for (final (:frame, :at) in stood.frames)
           Positioned.fromRect(
             rect: at,
-            child: _framed(context, frame, bytes, linkTo),
+            child: _framed(context, frame, bytesOf(frame), linkTo),
           ),
         if (stood.endsAt case final top? when ends.isNotEmpty)
           Positioned(
@@ -1511,7 +1989,7 @@ class PageBody extends HookWidget {
   Widget _framed(
     BuildContext context,
     PageFrame frame,
-    Map<String, Uint8List> bytes,
+    Uint8List? bytes,
     GestureRecognizer? Function(CodeSide side, String address) linkTo,
   ) {
     if (frame.size == null && !frame.waits) {
@@ -1527,10 +2005,17 @@ class PageBody extends HookWidget {
         strutStyle: set.strut,
       );
     }
+    return _picture(context, frame, bytes);
+  }
+
+  /// [frame]'s picture, drawn from [bytes], in the ground of what went or came
+  /// where its words stay. One that is a link opens what it leads to.
+  Widget _picture(BuildContext context, PageFrame frame, Uint8List? bytes) {
     final PageFrame(:blob, :size) = frame;
     final picture = ComingPicture(
       of: blob,
-      bytes: size == null ? null : bytes[blob],
+      bytes: bytes,
+      isSvg: frame.isSvg,
       onFailed: blob == null ? null : () => look.pictures?.cannotDraw(blob),
       // As wide as a page shows any, so that a drag of its pane's edge decodes
       // none again.

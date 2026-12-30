@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -8,9 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:mermaid_core/mermaid_core.dart' as mermaid;
-import 'package:mermaid_flutter/mermaid_flutter.dart'
-    show FlutterTextMeasurer, ScenePainter;
 import 'package:ruddr_client/github_alerts.dart';
 import 'package:ruddr_client/message_words.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -27,15 +23,12 @@ import '../theme/highlight.dart' show codeLinesSpan, codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
-import '../widgets/cross_fade.dart';
-import '../widgets/quiet_scrollbar.dart' show AppScrollBehavior;
-import '../widgets/scrolled_selection.dart';
-import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'alert_head.dart';
 import 'box_lists.dart';
 import 'copy_button.dart';
+import 'diagram.dart';
 import 'found_words.dart' show foundMarked;
 import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked;
@@ -44,6 +37,7 @@ import 'mentions.dart';
 import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
 import 'open_chat.dart';
 import 'page_web.dart' show LinkWay, SiteLink;
+import 'side_scroll.dart';
 import 'trail.dart';
 import 'written_by.dart';
 
@@ -662,7 +656,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     // A mermaid block, wherever it is, as its diagram, or as the code block
     // it is where it can't be read: with its Copy as a block of the
     // message's own, as any code block there ([_codeBlock]).
-    Widget diagram(_DiagramBlock block) => _Diagram(
+    Widget diagram(_DiagramBlock block) => Diagram(
       source: block.pre.textContent,
       onPage: onPage,
       asCode: () {
@@ -749,7 +743,7 @@ class _MessageTextState extends ConsumerState<MessageText>
           // room it has.
           _ when tag == 'table' => _onPageWhole(
             _onSurface(
-              _SideScroll(
+              SideScroll(
                 child: CustomPaint(
                   foregroundPainter: _LastFoot(
                     BorderSide(color: palette.line),
@@ -803,9 +797,9 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// How wide the line around a code block is.
   static const _codeLine = 1.0;
 
-  /// A code block's ground ([_codeGroundOf]).
+  /// A code block's ground ([codeGroundOf]).
   Color _codeGround(Palette palette) =>
-      _codeGroundOf(palette, onPage: widget.onPage);
+      codeGroundOf(palette, onPage: widget.onPage);
 
   /// A table on the page, on the surface ground with its corners rounded and
   /// room inside it (the chat page's `.b-c .msg.agent .bubble table`); in a
@@ -880,7 +874,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       tableBorder: _RowLines(line, ratio: ratio),
       // Each column as wide as what it holds, as IntrinsicColumnWidth is,
       // which the package would scroll itself; the table's own scroll
-      // (_SideScroll) keeps a selection across its cells apart.
+      // (SideScroll) keeps a selection across its cells apart.
       tableColumnWidth: const MaxColumnWidth(
         IntrinsicColumnWidth(),
         IntrinsicColumnWidth(),
@@ -1208,7 +1202,7 @@ class _LastFoot extends CustomPainter {
 }
 
 /// A code block's lines (`.bubble pre code`), as the package draws them,
-/// in a [_SideScroll] rather than the package's own scroll, as a table's
+/// in a [SideScroll] rather than the package's own scroll, as a table's
 /// are: a drag over them takes them where they're drawn, however far
 /// they're scrolled sideways under the window's zoom, as in every
 /// [GlideScrollView] (A265), and its bar, over its last line, a press on
@@ -1237,7 +1231,7 @@ class _CodeLines extends MarkdownElementBuilder {
   Widget visitText(md.Text text, TextStyle? preferredStyle) {
     final lines = format(text.text, _fence);
     final style = lines.style ?? sheet.p;
-    return _SideScroll(
+    return SideScroll(
       lines: false,
       child: Padding(
         padding: sheet.codeblockPadding ?? EdgeInsets.zero,
@@ -1510,7 +1504,7 @@ class _AlertName extends md.Element {
   final AlertKind kind;
 }
 
-/// A mermaid block, wherever Markdown puts it, drawn by [draw] ([_Diagram]),
+/// A mermaid block, wherever Markdown puts it, drawn by [draw] ([Diagram]),
 /// and an alert's name ([AlertHead]); any other element of its tag, as a
 /// footnotes' section, as the package draws it.
 class _DiagramMark extends MarkdownElementBuilder {
@@ -1538,237 +1532,6 @@ class _DiagramMark extends MarkdownElementBuilder {
     _AlertName(:final kind) => AlertHead(kind),
     _ => null,
   };
-}
-
-/// A mermaid block drawn as its diagram (decisions.md, *Embeds*; A346), in
-/// the app's palette and type, on a code block's ground with room around
-/// it (the decisions page's `.ediag`), scrolling sideways when it is wider
-/// than the room it has, as a code block's lines do. Dagre lays out every
-/// diagram, one whose words ask for ELK too (mermaid/p1 A), and the app's
-/// palette colours every one, one whose words ask for a theme too
-/// ([_appDirective]). One the package can't read draws [asCode], as it did
-/// before diagrams drew, with why under it in one muted line.
-///
-/// It's laid out in the palette the theme stands at or turns to, again only
-/// as its words, that palette or its place change: as the theme turns, it
-/// cross-fades once to its drawing in the other ([CrossFade]), as every
-/// colour does, at once with reduced motion, rather than laid out at each
-/// step of the turn.
-///
-/// It lays out through mermaid_core and paints with mermaid_flutter's
-/// [ScenePainter], the two pieces that package's own widget is made of: that
-/// widget draws its error in the place of the diagram, inside whatever holds
-/// it, where a block that can't be read draws outside the diagram's ground,
-/// as the code block it then is.
-class _Diagram extends StatefulWidget {
-  const _Diagram({
-    required this.source,
-    required this.onPage,
-    required this.asCode,
-  });
-
-  /// The diagram's words, as its block holds them.
-  final String source;
-
-  /// Whether it's on the page, where a block is as wide as what it holds,
-  /// out to a whole pixel, rather than in your bubble, as wide as it.
-  final bool onPage;
-
-  /// The block drawn as its code.
-  final Widget Function() asCode;
-
-  /// How much room the diagram has around it on its ground (`.ediag`).
-  static const room = 10.0;
-
-  /// What lays every diagram out, in the app's type, as mermaid.js 11 did.
-  static const mermaidOf = mermaid.Mermaid(
-    measurer: FlutterTextMeasurer(),
-    appearance: mermaid.MermaidAppearance.classic,
-    layout: mermaid.MermaidLayout.dagre,
-  );
-
-  @override
-  State<_Diagram> createState() => _DiagramState();
-}
-
-class _DiagramState extends State<_Diagram> {
-  /// What [_scene] or [_error] was drawn from: the diagram's words, the
-  /// theme's brightness, whose palette it takes, and its place.
-  (String, Brightness, bool)? _drawnFrom;
-  mermaid.RenderScene? _scene;
-  Object? _error;
-
-  @override
-  Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final from = (widget.source, brightness, widget.onPage);
-    if (_drawnFrom != from) {
-      _drawnFrom = from;
-      final palette = brightness == Brightness.dark
-          ? Palette.dark
-          : Palette.light;
-      final ground = _codeGroundOf(palette, onPage: widget.onPage);
-      try {
-        final scene = _Diagram.mermaidOf.render(
-          '${widget.source}${_appDirective(palette, brightness, ground)}',
-        );
-        // On its block's ground, with no canvas of its own.
-        _scene = mermaid.RenderScene(size: scene.size, nodes: scene.nodes);
-        _error = null;
-      } on Object catch (error) {
-        _scene = null;
-        _error = error;
-      }
-    }
-    final palette = Palette.of(context);
-    final scene = _scene;
-    if (scene == null) {
-      // Its code as wide as any code block where it is: as what it holds
-      // on the page, as the bubble in yours.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: widget.onPage
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          widget.asCode(),
-          Text(
-            _whyNotDrawn(_error),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-          ),
-        ],
-      );
-    }
-    final drawn = DecoratedBox(
-      decoration: BoxDecoration(
-        color: _codeGroundOf(palette, onPage: widget.onPage),
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
-      child: _SideScroll(
-        child: Padding(
-          padding: const EdgeInsets.all(_Diagram.room),
-          child: CrossFade(
-            child: CustomPaint(
-              key: ValueKey(brightness),
-              painter: ScenePainter(scene),
-              size: Size(scene.size.width, scene.size.height),
-            ),
-          ),
-        ),
-      ),
-    );
-    return widget.onPage ? WholePixelWidth(child: drawn) : drawn;
-  }
-}
-
-/// Why a diagram wasn't drawn, in the package's words: where in its words
-/// it stopped reading them, and what it found there.
-String _whyNotDrawn(Object? error) => switch (error) {
-  mermaid.MermaidParseException(:final message, line: final line?) =>
-    'Line $line: $message',
-  mermaid.MermaidParseException(:final message) => message,
-  UnsupportedError(:final message?) => message,
-  _ => '$error',
-};
-
-/// A code block's ground in [palette]: the surface on the page, and the
-/// page in your bubble.
-Color _codeGroundOf(Palette palette, {required bool onPage}) =>
-    onPage ? palette.surface : palette.page;
-
-/// What follows every diagram's words: mermaid's own directive, read last,
-/// so that it outweighs the layout and the theme its words ask for, by its
-/// front matter, its own directive or `flowchart-elk`. Dagre lays it out
-/// (mermaid/p1 A), on mermaid's light or dark theme as [brightness] is, in
-/// [palette]'s colours and the app's type, as the decisions page draws one
-/// (`.ediag`): its boxes on the page's ground with a line around them, its
-/// words in ink, its lines and arrows in ink 4, a line's label on the
-/// diagram's [ground], and a group's box on the well with a lighter line,
-/// its title in ink 2. A flowchart's line labels take its boxes' ink, as
-/// mermaid draws both with the one text colour. What the page draws none
-/// of, as a pie's slices, keeps mermaid's own light or dark colours.
-///
-/// A comment line comes first, closing a directive its words left open,
-/// which would take this one in as its own end and be read as nothing.
-String _appDirective(Palette palette, Brightness brightness, Color ground) {
-  // CSS's `#rrggbbaa`.
-  String css(Color colour) {
-    final argb = colour.toARGB32();
-    String hex(int byte) => byte.toRadixString(16).padLeft(2, '0');
-    return '#${hex(argb >> 16 & 0xff)}${hex(argb >> 8 & 0xff)}'
-        '${hex(argb & 0xff)}${hex(argb >> 24 & 0xff)}';
-  }
-
-  final config = jsonEncode({
-    'layout': 'dagre',
-    'theme': brightness == Brightness.dark ? 'dark' : 'default',
-    'themeVariables': {
-      'background': css(Colors.transparent),
-      'primaryColor': css(palette.page),
-      'mainBkg': css(palette.page),
-      'primaryBorderColor': css(palette.line2),
-      'nodeBorder': css(palette.line2),
-      'primaryTextColor': css(palette.ink),
-      'textColor': css(palette.ink),
-      'titleColor': css(palette.ink2),
-      'lineColor': css(palette.ink4),
-      'arrowheadColor': css(palette.ink4),
-      'edgeLabelBackground': css(ground),
-      'clusterBkg': css(palette.well),
-      'clusterBorder': css(palette.line),
-      'fontFamily': Fonts.ui,
-      'fontSize': FontSizes.s,
-    },
-  });
-  return '\n%% }%%\n%%{init: $config}%%\n';
-}
-
-/// What scrolls sideways when it is wider than the room it has, as the
-/// package scrolls a table and a code block's lines, which this stands for
-/// ([_CodeLines]), so that a selection across a table's cells is copied
-/// apart: its [GlideScrollView] puts
-/// [SelectionLines] inside it, where the package's scroll would join them.
-/// A drag over its words takes them where they're drawn, however far it's
-/// scrolled, as in every [GlideScrollView] ([ScrolledSelection]), and its
-/// bar, over its last row, a press on its thumb alone (A226).
-class _SideScroll extends StatefulWidget {
-  const _SideScroll({required this.child, this.lines = true});
-
-  final Widget child;
-
-  /// Whether it's copied a line break between its lines, as a table's
-  /// rows are; a code block's lines are copied as their one text is
-  /// ([GlideScrollView.lines]).
-  final bool lines;
-
-  @override
-  State<_SideScroll> createState() => _SideScrollState();
-}
-
-class _SideScrollState extends State<_SideScroll> {
-  final _scroll = WheelGlideController();
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ScrollConfiguration(
-    behavior: const AppScrollBehavior(thumbAlone: true),
-    child: GlideScrollView(
-      scrollbar: true,
-      controller: _scroll,
-      scrollDirection: Axis.horizontal,
-      lines: widget.lines,
-      child: widget.child,
-    ),
-  );
 }
 
 /// The fence a suggestion's block goes by, as GitHub reads it

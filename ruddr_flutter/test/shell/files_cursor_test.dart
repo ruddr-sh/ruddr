@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSymbol;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewCode;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
@@ -282,16 +283,18 @@ void main() {
       await showKestrelFiles(tester, backend);
       await openFileInFiles(tester, path);
       await chooseMode(tester, 'Markdown');
-      await clickWord(tester, filesCode, paragraph, 'decision');
-      final clicked = caretBoxIn(tester, filesCode);
+      // Its lines alone: the page, which stands under them, reads the same.
+      final lines = inFilesCode(find.byType(ReviewCode));
+      await clickWord(tester, lines, paragraph, 'decision');
+      final clicked = caretBoxIn(tester, lines);
 
       await pressKeys(tester, [LogicalKeyboardKey.arrowDown]);
 
-      final caret = caretBoxIn(tester, filesCode);
-      expect(caretIn(tester, filesCode)!.line, paragraph);
+      final caret = caretBoxIn(tester, lines);
+      expect(caretIn(tester, lines)!.line, paragraph);
       expect(
         caret.top,
-        moreOrLessEquals(rowTopsOf(tester, filesCode, paragraph)[1]),
+        moreOrLessEquals(rowTopsOf(tester, lines, paragraph)[1]),
       );
       expect((caret.left - clicked.left).abs(), lessThan(clicked.width));
     },
