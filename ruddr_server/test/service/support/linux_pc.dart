@@ -71,6 +71,18 @@ final class StandInSystemd {
   void startsAgain({required String first}) =>
       File('$folder/again').writeAsStringSync('$first\n');
 
+  /// Has the shell run [script], in the data folder [data], once, as the
+  /// service's next [command] is given, as `restart`: before it does it, which
+  /// fails where the script does, or, where [after], once it did.
+  void during(
+    String command,
+    String script, {
+    required String data,
+    bool after = false,
+  }) => File(
+    '$folder/${after ? 'after' : 'before'}-$command',
+  ).writeAsStringSync("cd '$data'\n$script\n");
+
   /// Runs `systemctl --user` with [arguments], and gives how it ended.
   Future<int> run(List<String> arguments) async =>
       (await Process.run(command, ['--user', ...arguments])).exitCode;
@@ -115,6 +127,12 @@ end() {
   fi
   rm -f "$folder/pid"
 }
+# What a test has the shell run at the command $2, once ([during]).
+hook() {
+  [ -e "$folder/$1-$2" ] || return 0
+  mv "$folder/$1-$2" "$folder/$1-$2.runs"
+  /bin/sh "$folder/$1-$2.runs" 9<&-
+}
 value() { sed -n "s/^$1=//p" "$folder/loaded" | sed 's/%%/%/g'; }
 start() {
   if runs; then return 0; fi
@@ -132,6 +150,7 @@ start() {
   setsid env -i /bin/sh "$folder/exec" < /dev/null >> "$folder/journal" 2>&1 9<&- &
   echo $! > "$folder/pid"
 }
+hook before "$2" || exit
 case $2 in
   daemon-reload) rm -f "$folder/loaded"; if [ -e "$unit" ]; then cp "$unit" "$folder/loaded"; fi ;;
   start) start ;;
@@ -153,6 +172,7 @@ case $2 in
     printf 'ActiveState=%s\nSubState=%s\nNRestarts=0\n' "$state" "$state"
     ;;
 esac
+hook after "$2"
 ''';
 
 /// A Linux PC in a scratch folder, whose Ruddr this checkout's install.sh
@@ -306,22 +326,24 @@ COMMIT;
   }
 
   /// Starts installing [bundle] with its own install.sh, which waits
-  /// [answerWithin] for its server, as no terminal does; [unasked], as the
-  /// app does by itself.
+  /// [answerWithin] for its server, or its own time with none, as no terminal
+  /// does; [unasked], as the app does by itself.
   Future<Process> startInstall(
     String bundle, {
-    Duration answerWithin = const Duration(seconds: 100),
+    Duration? answerWithin = const Duration(seconds: 100),
     bool unasked = false,
   }) => _start(
     '$bundle/install.sh',
     [if (unasked) '--unasked', bundle],
-    environment: {'ANSWER_WITHIN': '${answerWithin.inSeconds}'},
+    environment: {
+      if (answerWithin != null) 'ANSWER_WITHIN': '${answerWithin.inSeconds}',
+    },
   );
 
   /// Installs [bundle], as [startInstall] starts it, to its end.
   Future<Ran> install(
     String bundle, {
-    Duration answerWithin = const Duration(seconds: 100),
+    Duration? answerWithin = const Duration(seconds: 100),
     bool unasked = false,
   }) async => ranOf(
     await startInstall(bundle, answerWithin: answerWithin, unasked: unasked),
@@ -537,6 +559,7 @@ final class StandInServer {
     this.migratesTo,
     this.writes,
     this.then = serves,
+    this.answers = atOnce,
     this.notBackOnData = '',
   });
 
@@ -550,9 +573,15 @@ final class StandInServer {
   final String notBackOnData;
   final String then;
 
-  /// It answers from here on, and says that it started.
+  /// How it answers an install's ask, once it said that it does.
+  final String answers;
+
+  /// Its start is through: it answers from here on, and says that the update is
+  /// done.
   static const serves = r'''
-if [ -d build.old ]; then : > build.old/.answered; fi
+if [ -d build.old ]; then
+  : > build.old/.answered
+fi
 echo $$ > serves
 exec sleep 600
 ''';
@@ -564,6 +593,24 @@ exec sleep 600
   static const hangs = r'''
 echo $$ > hangs
 exec sleep 600
+''';
+
+  static const atOnce = '';
+
+  /// It refuses its first ask, and would answer the next, whatever it said.
+  static const atItsSecond = r'''
+    if [ -e "$folder/refused" ]; then exit 0; fi
+    : > "$folder/refused"
+    exit 1
+''';
+
+  /// It's busy, and its answer takes 30 s: an ask that waits for less has none.
+  static const after30s = '    [ "\${ANSWER_WITHIN:-2}" -ge 30 ] || exit 1\n';
+
+  /// The install that put it in waits for the ask itself, as on a PC so busy
+  /// that a program is slow to start: it says in `asked` that it was asked.
+  static const neverItsInstall = r'''
+    if [ -d "$folder/build.old" ]; then : > "$folder/asked"; exec sleep 600; fi
 ''';
 
   String get program =>
@@ -581,7 +628,10 @@ case $1 in
       "$SYSTEMCTL" --user show ruddr-server.service | grep -qx ActiveState=active; do
       sleep 0.05
     done
-    if [ -d "$2/build.old" ] && [ ! -e "$2/build.old/.answered" ]; then exit 1; fi
+'''
+      '$answers'
+      r'''
+    if [ -d "$2/build.old" ]; then [ -e "$2/build.old/.answered" ]; exit; fi
     kill -0 "$(cat "$2/serves")" 2> /dev/null
     exit
     ;;
@@ -597,10 +647,12 @@ copies() { [ -e ruddr.db.way-back ] || cp ruddr.db ruddr.db.way-back; }
 kept() { [ ! -d build.old ] || echo "$1" > build.old/.data; }
 copied() { [ -e build.old/.data ] && { [ -e ruddr.db.way-back ] || [ -e build.old/.answered ]; }; }
 '''
-      '${migratesTo == null ? '' : 'if [ "\$(cat ruddr.db)" != \'$migratesTo\' ]; then\n'
-                '  copies; kept migrated\n'
-                "  printf '%s' '$migratesTo' > ruddr.db\n"
-                'fi\n'}'
+      // Data it migrated, and what you did in it since, it leaves.
+      '${migratesTo == null ? '' : 'case "\$(cat ruddr.db)" in\n'
+                "  '$migratesTo'*) ;;\n"
+                '  *) copies; kept migrated\n'
+                "    printf '%s' '$migratesTo' > ruddr.db ;;\n"
+                'esac\n'}'
       // One that replaces a version copies your data whatever it migrates.
       'if [ -d build.old/bundle ] && [ -e ruddr.db ] && ! copied; then\n'
       "  copies; kept 'as it was'\n"

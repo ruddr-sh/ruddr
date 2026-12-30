@@ -75,17 +75,35 @@ String localServerAddress(Map<String, String> environment, {bool? macOS}) {
   return 'http://localhost:$port/';
 }
 
-/// How long [findLocalServer] waits for each port to answer: a refused one
-/// answers at once, and Ruddr's within a few milliseconds.
+/// How long an ask of a server waits for its answer, where nothing says that
+/// anybody is there: one that isn't busy answers within a few milliseconds.
 const findWithin = Duration(seconds: 2);
+
+/// How long [findLocalServer] waits for each port to answer (S942): as long as
+/// the app gives a server that says nothing before it tells you it can't reach
+/// it (`Reach.lostAfter`), since a busy one can take many seconds. A port with
+/// nobody on it holds the look no longer than its refusal takes: at once on
+/// Linux and macOS, and some 2 s on Windows.
+const lookWithin = Duration(seconds: 10);
 
 /// Whether the server at [address] answers as Ruddr's within [within]: its
 /// `ruddr.identify` names it `ruddr` (A121). One that answers otherwise,
-/// fails or doesn't answer in time is another, or none.
-Future<bool> answersAsRuddr(Uri address, {Duration within = findWithin}) async {
+/// fails or doesn't answer in time is another, or none. A port with no server
+/// on it refuses at once, however long [within] is, so one ask that waits
+/// tells a busy server from none (S942). It ends early, with no answer, once
+/// [unless] is done.
+Future<bool> answersAsRuddr(
+  Uri address, {
+  Duration within = findWithin,
+  Future<void>? unless,
+}) async {
   final client = Client('$address', connectionTimeout: within);
   try {
-    return await client.ruddr.identify().timeout(within) == 'ruddr';
+    final name = await Future.any<String?>([
+      client.ruddr.identify(),
+      if (unless != null) unless.then((_) => null),
+    ]).timeout(within);
+    return name == 'ruddr';
   } catch (_) {
     return false;
   } finally {
@@ -97,13 +115,14 @@ Future<bool> answersAsRuddr(Uri address, {Duration within = findWithin}) async {
 /// localhost at the port the server wrote in its data folder
 /// ([installedDataFolder]), when [readsFolder] and it wrote one there; else
 /// at the first of [ports], in their order, that answers as Ruddr's
-/// ([answersAsRuddr]), all of them asked at once; null when none does.
+/// ([answersAsRuddr]), all of them asked at once; null when none does. Once a
+/// later one answered, those before it have [findWithin] more, at most.
 Future<Uri?> findLocalServer(
   Map<String, String> environment, {
   bool readsFolder = true,
   bool? macOS,
   List<int> ports = serverPorts,
-  Duration within = findWithin,
+  Duration within = lookWithin,
 }) async {
   Uri at(int port) => Uri.parse('http://localhost:$port/');
   if (readsFolder) {
@@ -112,7 +131,11 @@ Future<Uri?> findLocalServer(
       if (portIn(folder) case final port?) return at(port);
     }
   }
-  return firstAnswering([for (final port in ports) at(port)], within: within);
+  return firstAnswering(
+    [for (final port in ports) at(port)],
+    within: within,
+    ahead: findWithin,
+  );
 }
 
 /// The first of [addresses], in their order, that answers as Ruddr's

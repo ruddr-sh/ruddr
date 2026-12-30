@@ -224,7 +224,7 @@ void main() {
 
       setUp(() async {
         final second = await fakeRuddr(0);
-        final first = await fakeRuddr(0, answersAfter: second.identified);
+        final first = await fakeRuddr(0, answersAfter: () => second.identified);
         ports = [
           first.server.port,
           second.server.port,
@@ -243,6 +243,64 @@ void main() {
           );
 
           expect(found, Uri.parse('http://localhost:${ports[0]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three scratch ports and no data folder, nothing on the first and the third, and Ruddr\'s server on the second, so busy that an ask which waits 2 s gives up before it answers,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        final busy = await busyRuddr();
+        final [first, third] = await freePorts(2);
+        ports = [first, busy.port, third];
+      });
+
+      test(
+        'when Ruddr\'s local server is found, '
+        'then it is localhost at the second (S942).',
+        () async {
+          final found = await findLocalServer(
+            const {},
+            macOS: false,
+            ports: ports,
+          );
+
+          expect(found, Uri.parse('http://localhost:${ports[1]}/'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given two scratch ports and no data folder, a server on the first that takes each call and never answers, and Ruddr\'s on the second,',
+    () {
+      late List<int> ports;
+
+      setUp(() async {
+        final silent = await fakeRuddr(
+          0,
+          answersAfter: () => Completer<void>().future,
+        );
+        final ruddrs = await fakeRuddr(0);
+        ports = [silent.server.port, ruddrs.server.port];
+      });
+
+      test(
+        'when Ruddr\'s local server is looked for within an hour, '
+        'then it is localhost at the second, with no wait for the first\'s hour (S942).',
+        () async {
+          final found = await findLocalServer(
+            const {},
+            macOS: false,
+            ports: ports,
+            within: const Duration(hours: 1),
+          );
+
+          expect(found, Uri.parse('http://localhost:${ports[1]}/'));
         },
       );
     },

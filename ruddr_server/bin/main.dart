@@ -58,7 +58,8 @@ Future<void> main(List<String> args) async {
     exit(0);
   }
   if (args case [answersArgument, final folder]) {
-    exit(await answersIn(folder) ? 0 : 1);
+    final within = answerWithinOf(Platform.environment);
+    exit(await answersIn(folder, within: within) ? 0 : 1);
   }
   if (args case [updateRoomArgument, final folder]) {
     final why = await WayBack(

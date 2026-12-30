@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:ruddr_client/local_server.dart' show whyNotStartedIn;
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart' show until;
+import '../hc/support/waits.dart' show until, untilDone;
 import 'support/linux_pc.dart';
 
 /// An update that its server doesn't start is taken back, with its data
@@ -880,6 +880,385 @@ exec /usr/bin/cp "$@"
     },
   );
 
+  test(
+    'Given Ruddr installed, and an update whose server answered itself, and is too busy since to answer anybody else, '
+    'when it\'s updated, '
+    'then the update stays, and nobody asks that server again (S942).',
+    () async {
+      final pc = await _installed('server-busy-since');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          answers: StandInServer.neverItsInstall,
+        ),
+      );
+
+      pc.systemd.during(
+        'restart',
+        _waitsForTheTest,
+        data: pc.data,
+        after: true,
+      );
+      final ran = LinuxPc.ranOf(await pc.startInstall(update));
+      await _waits(pc);
+      await until(
+        () => File('${pc.data}/build.old/.answered').existsSync(),
+        what: 'its server to answer itself',
+      );
+
+      _goesOn(pc);
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc), _asked(pc)],
+        [0, '', _newRuns, false],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server answered itself as the install was told to stop, '
+    'when the install goes on, '
+    'then the update stays (S942).',
+    () async {
+      final pc = await _installed('answered-as-stopped');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          answers: StandInServer.neverItsInstall,
+        ),
+      );
+      pc.systemd.during(
+        'restart',
+        _waitsForTheTest,
+        data: pc.data,
+        after: true,
+      );
+      final install = await pc.startInstall(update);
+      final ran = LinuxPc.ranOf(install);
+      await _waits(pc);
+      await until(
+        () => File('${pc.data}/build.old/.answered').existsSync(),
+        what: 'its server to answer itself',
+      );
+      install.kill();
+
+      _goesOn(pc);
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [0, '', _newRuns],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server answered itself just as the install gave it up, '
+    'when the install ends that server, '
+    'then the update stays, and its server runs again (S942).',
+    () async {
+      final pc = await _installed('answered-as-given-up');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+        ),
+      );
+      pc.systemd.during(
+        'kill',
+        ': > build.old/.answered',
+        data: pc.data,
+      );
+
+      final updated = await pc.install(
+        update,
+        answerWithin: const Duration(seconds: 1),
+      );
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [0, '', _newRuns],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server never answered, and took what you did as its time was over, just as the install gave it up, '
+    'when the install ends that server, '
+    'then the update stays with what you did, and its server runs again (S942).',
+    () async {
+      final pc = await _installed('over-as-given-up');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+        ),
+      );
+      pc.systemd.during(
+        'kill',
+        ': > build.old/.answered\n'
+            'printf "your data, migrated, and what you did" > ruddr.db',
+        data: pc.data,
+      );
+
+      final updated = await pc.install(
+        update,
+        answerWithin: const Duration(seconds: 1),
+      );
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [
+          0,
+          '',
+          {..._newRuns, 'data': 'your data, migrated, and what you did'},
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server answered itself just as the install gave it up, and can\'t be started again, '
+    'when the install ends that server, '
+    'then the update stays, and the install says that its server couldn\'t be started (S942).',
+    () async {
+      final pc = await _installed('answered-not-started');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+        ),
+      );
+      pc.systemd
+        ..during(
+          'kill',
+          ': > build.old/.answered',
+          data: pc.data,
+        )
+        ..during('start', 'exit 1', data: pc.data);
+
+      final updated = await pc.install(
+        update,
+        answerWithin: const Duration(seconds: 1),
+      );
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [
+          1,
+          'install.sh: The update is installed, with your data, but its '
+              'server couldn\'t be started. Its log: '
+              'journalctl --user-unit=ruddr-server\n',
+          {..._newRuns, 'runs': false},
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose install is told to stop as it starts the new server, '
+    'when that server is started, '
+    'then the install takes the update back, and asks it nothing (S942).',
+    () async {
+      final pc = await _installed('stopped-at-restart');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+          answers: StandInServer.neverItsInstall,
+        ),
+      );
+      pc.systemd.during('restart', _waitsForTheTest, data: pc.data);
+      final install = await pc.startInstall(update);
+      final ran = LinuxPc.ranOf(install);
+      await _waits(pc);
+      install.kill();
+
+      _goesOn(pc);
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc), _asked(pc)],
+        [
+          1,
+          _takenBack('hadn\'t answered when this install was stopped'),
+          _oldRuns,
+          false,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server hasn\'t answered, on a PC so busy that the install\'s ask itself takes minutes, '
+    'when the install is told to stop as it asks, '
+    'then the ask ends, and the install takes the update back and says so (S942).',
+    () async {
+      final pc = await _installed('server-too-busy');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+          answers: StandInServer.neverItsInstall,
+        ),
+      );
+      final install = await pc.startInstall(update);
+      final ran = LinuxPc.ranOf(install);
+      await until(() => _asked(pc), what: 'the install to ask it');
+
+      install.kill();
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [
+          1,
+          _takenBack('hadn\'t answered when this install was stopped'),
+          _oldRuns,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server refuses its first ask and would answer the next, '
+    'when it\'s updated by an install that waits 1 s, '
+    'then the update is taken back, as its time was over by then (S942).',
+    () async {
+      final pc = await _installed('answers-too-late');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+          answers: StandInServer.atItsSecond,
+        ),
+      );
+
+      final updated = await pc.install(
+        update,
+        answerWithin: const Duration(seconds: 1),
+      );
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [1, _takenBack('hadn\'t answered after 1 s'), _oldRuns],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server refuses its first ask and would answer the next, on a PC so busy that its next look at the service lasts past the 5 s the install waits, '
+    'when that look ends, '
+    'then the install asks nothing more, and the update is taken back (S942).',
+    () async {
+      final pc = await _installed('look-past-the-time');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+          answers: StandInServer.atItsSecond,
+        ),
+      );
+      // The install's first look, which the test holds, then its second.
+      pc.systemd.during('show', _waitsForTheTest, data: pc.data);
+      final install = await pc.startInstall(
+        update,
+        answerWithin: const Duration(seconds: 5),
+      );
+      final ran = LinuxPc.ranOf(install);
+      await _waits(pc);
+      await until(
+        () => File('${pc.data}/hangs').existsSync(),
+        what: 'its server to run',
+      );
+      pc.systemd.during('show', _until6sAfterTheTest, data: pc.data);
+
+      _goesOn(pc);
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [1, _takenBack('hadn\'t answered after 5 s'), _oldRuns],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server never answers, on a PC so busy that the install\'s next look at the service lasts past the 5 s it waits, '
+    'when that server says that the update is done as the install looks, '
+    'then the update stays, and that server runs on, never ended (S942).',
+    () async {
+      final pc = await _installed('done-past-the-time');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          migratesTo: 'your data, migrated',
+          then: StandInServer.hangs,
+        ),
+      );
+      // The install's first look, which the test holds, then its second.
+      pc.systemd.during('show', _waitsForTheTest, data: pc.data);
+      final install = await pc.startInstall(
+        update,
+        answerWithin: const Duration(seconds: 5),
+      );
+      final ran = LinuxPc.ranOf(install);
+      await _waits(pc);
+      await until(
+        () => File('${pc.data}/hangs').existsSync(),
+        what: 'its server to run',
+      );
+      final server = pc.systemd.pid;
+      pc.systemd.during(
+        'show',
+        '$_until6sAfterTheTest\n: > build.old/.answered',
+        data: pc.data,
+      );
+
+      _goesOn(pc);
+      final updated = await untilDone(ran, 'the install to end');
+
+      expect(
+        [updated.code, updated.err, _standing(pc), pc.systemd.pid],
+        [0, '', _newRuns, server],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, so busy that its server\'s answer takes 30 s, and an update whose server ends as it starts, '
+    'when it\'s updated, '
+    'then the install says that the version before it runs again (S942).',
+    () async {
+      final pc = await _installed('version-before-busy');
+      final update = await pc.bundle(
+        'new',
+        server: const StandInServer(
+          then: StandInServer.ends,
+          // The install asks by the new one's program.
+          answers: StandInServer.after30s,
+        ),
+      );
+
+      final updated = await pc.install(update, answerWithin: null);
+
+      expect(
+        [updated.code, updated.err, _standing(pc)],
+        [1, _takenBack('ended as it started'), _oldRuns],
+      );
+    },
+  );
+
   group(
     'Given Ruddr installed, its server one that answers at its first start alone, and an update whose server ends as it starts,',
     () {
@@ -1257,6 +1636,35 @@ Map<String, Object> _standing(LinuxPc pc) => {
   'runs': pc.systemd.pid != null,
   'data': File(pc.database).readAsStringSync(),
   'left': pc.updateFiles(),
+};
+
+/// What the shell runs to wait for the test: it says that it waits, until the
+/// test has it go on ([_waits], [_goesOn]).
+const _waitsForTheTest =
+    ': > waits\nwhile [ ! -e goes-on ]; do sleep 0.05; done';
+
+/// What the shell runs to hold a command until 6 s after the test had the one
+/// before go on ([_goesOn]), by the machine's clock.
+const _until6sAfterTheTest =
+    r'while [ "$(($(date +%s) - $(stat -c %Y goes-on)))" -lt 7 ]; do '
+    'sleep 0.05; done';
+
+Future<void> _waits(LinuxPc pc) => until(
+  () => File('${pc.data}/waits').existsSync(),
+  what: 'the service\'s restart to wait',
+);
+
+void _goesOn(LinuxPc pc) => File('${pc.data}/goes-on').writeAsStringSync('');
+
+/// Whether an install waited for [pc]'s server to answer it.
+bool _asked(LinuxPc pc) => File('${pc.data}/asked').existsSync();
+
+/// The update, running whole on your data as it migrated it.
+final Map<String, Object> _newRuns = {
+  'versions': LinuxPc.wholeOf('new'),
+  'runs': true,
+  'data': 'your data, migrated',
+  'left': const ['build.before', 'ruddr.db.before-update'],
 };
 
 /// The Ruddr before the update, running whole on your data.

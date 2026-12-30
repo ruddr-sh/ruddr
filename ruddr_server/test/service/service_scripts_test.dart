@@ -5597,7 +5597,13 @@ esac
     return 'iroh_quic/v$version/$target/$file';
   }
 
-  List<String> systemctlCalls() => _lines('$root/systemctl.log');
+  /// What the scripts had systemd do, each call's arguments, in order: not what
+  /// they asked it, which changes nothing, and which an install does as often as
+  /// it takes for its server to answer (S942).
+  List<String> systemctlCalls() => [
+    for (final call in _lines('$root/systemctl.log'))
+      if (!call.startsWith('--user show')) call,
+  ];
 
   /// Whether the agents' CLI was in ~/.local/bin at each restart of the
   /// service, as the fake systemctl saw it.
