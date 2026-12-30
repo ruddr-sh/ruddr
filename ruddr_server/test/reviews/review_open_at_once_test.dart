@@ -333,15 +333,13 @@ void main() {
             work = await followingWork(
               world.reviews.work(world.projectOf(coordinator)),
             );
-            await git.holdAnswer(
-              await commitChanges(
-                repository,
-                'feat: Tint the picker',
-                branch: 'picker',
-                at: '2026-11-15T10:05:00Z',
-                files: {'lib/tint.dart': numberedLines(2)},
-              ),
-              command: '--raw',
+            await commitChanges(
+              repository,
+              'feat: Tint the picker',
+              branch: 'picker',
+              at: '2026-11-15T10:05:00Z',
+              files: {'lib/tint.dart': numberedLines(2)},
+              beforeItMoves: (head) => git.holdAnswer(head, command: '--raw'),
             );
             // The review's read of its new head, as its follow sees it move.
             await until(
