@@ -3,24 +3,29 @@ import 'dart:convert' show utf8;
 import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show Rect;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart'
+    show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 
 import '../shell/files_markdown_test.dart' show firstDrawn, threadsDoc;
+import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show inFileScreen, inFileSheet, showFilesOnPhone;
+import 'tablet_test.dart' show becomes, tablet;
 
 // A Markdown file in Files on the phone (A302; docs.md, *A Markdown file in
 // Files*): it opens as it reads, its page drawn as the desktop's Files
@@ -168,6 +173,53 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given docs/features/threads.md open in kestrel's Files on a tablet with a keyboard, as it reads,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = docBackend([threadsDoc]);
+        web = FakePageWeb();
+      });
+
+      /// Opens threads.md as the tablet's screen has it.
+      Future<void> openOnTablet(WidgetTester tester) async {
+        await showFilesOnPhone(tester, backend, web: web);
+        await becomes(tester, tablet);
+        await openInTree(tester, ['docs', 'features', 'threads.md']);
+      }
+
+      testWidgets(
+        'when Ctrl is held and let go, '
+        'then its page is told both, for a mouse over it to outline what it would note, as a page is (A689).',
+        (tester) async {
+          await openOnTablet(tester);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+          await tester.pump();
+
+          expect(web.shown.ctrls, [true, false]);
+        },
+      );
+
+      testWidgets("when Ctrl is held and Brief's Find comes over it, "
+          'then its page is told that Ctrl was let go (A689).', (tester) async {
+        await openOnTablet(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        containerOf(
+          tester,
+        ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
+        await letPageSettle(tester);
+
+        expect(web.shown.ctrls, [true, false]);
+      });
     },
   );
 

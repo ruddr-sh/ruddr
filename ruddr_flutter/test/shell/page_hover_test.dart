@@ -563,6 +563,26 @@ void main() {
         expect((resting, rested), (false, true));
       });
 
+      test('when the app tells the page that Ctrl is held, '
+          'then the rule takes the outline once the rest is over.', () async {
+        await page.evaluate('__ruddr.ctrl(true)');
+        await page.elapse(hoverRest);
+
+        expect(await outlineShows(page), isTrue);
+      });
+
+      test(
+        'when the app tells the page that Ctrl is held, and the rule is clicked, '
+        'then the app hears a note on the rule.',
+        () async {
+          await page.evaluate('__ruddr.ctrl(true)');
+          await page.click(first.center);
+          await page.nextFrame();
+
+          expect(await notesHeard(page), ['#first']);
+        },
+      );
+
       test('when Ctrl is held, the rule outlined, and C is pressed with it, '
           'then the outline goes at once.', () async {
         await page.holdCtrl();
@@ -652,6 +672,17 @@ void main() {
 
       expect(await notesHeard(page), ['#first']);
     });
+
+    test(
+      'when the app tells the page that Ctrl is held, with no pointer over it, '
+      'then nothing takes the outline (A689).',
+      () async {
+        await page.evaluate('__ruddr.ctrl(true)');
+        await page.elapse(hoverRest);
+
+        expect(await outlineShows(page), isFalse);
+      },
+    );
 
     test('when its first rule is right-clicked with the mouse, '
         'then the app hears no note.', () async {

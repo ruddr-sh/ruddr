@@ -210,7 +210,7 @@ class ReviewHistory extends StatefulHookConsumerWidget {
 }
 
 class _ReviewHistoryState extends ConsumerState<ReviewHistory>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, CodeReads<ReviewHistory> {
   final _scroll = WheelGlideController();
 
   /// What scrolls the phone's lines sideways while they don't wrap, as the
@@ -218,7 +218,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   final _across = ScrollController();
   final _layout = CodeLayout();
   late final _popups = CodePopups<Object?>(this);
-  final _cursor = CodeCursor();
   final _focus = FocusNode();
 
   /// The file open under its row, its lines growing open from under it as
@@ -322,11 +321,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     ..addStatusListener(_foldMoved);
   late final _foldInCurved = Motion.curved(_foldIn);
 
-  /// The shown file's blame at its commit, once read (S440), and what it's
-  /// being read for.
-  ({HistoryFileKey at, CodeBlame blame})? _blame;
-  HistoryFileKey? _blameReading;
-
   /// What the rows were last laid out from.
   List<Object?>? _laidFor;
 
@@ -342,12 +336,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   late final _rise = AnimationController(vsync: this, value: 1);
   late final _riseCurved = Motion.curved(_rise);
   HistoryFileRead? _came;
-
-  @override
-  void initState() {
-    super.initState();
-    _cursor.addListener(_cursorMoved);
-  }
 
   /// How tall a file's row stands, as its words grow with the phone's text.
   double _fileRow = _fileRowHeight;
@@ -482,9 +470,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
 
   @override
   void dispose() {
-    _cursor
-      ..removeListener(_cursorMoved)
-      ..dispose();
+    disposeReads();
     _coming?.cancel();
     _comingShown.dispose();
     _rise.dispose();
@@ -823,102 +809,69 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     unawaited(_foldIn.forward(from: 0));
   }
 
-  /// The cursor came onto a line of the shown file: its blame at the commit
-  /// is read, once (S440).
-  void _cursorMoved() {
-    final shown = _shown;
-    if (shown == null ||
-        _cursor.at == null ||
-        _blame?.at == shown ||
-        _blameReading == shown) {
-      return;
-    }
-    _blameReading = shown;
-    unawaited(
-      ref
-          .read(backendProvider)
-          .reviewBlame(widget.review.page, shown.path, commit: shown.commit)
-          .then(
-            (blame) {
-              if (!mounted || _blameReading != shown) return;
-              _blameReading = null;
-              if (blame != null) {
-                setState(() => _blame = (at: shown, blame: blame));
-              }
-            },
-            onError: (Object _) {
-              if (_blameReading == shown) _blameReading = null;
-            },
-          ),
-    );
-  }
-
   /// The commit [shown] is of, as the review lists it.
   ReviewCommit? _commitOf(HistoryFileKey shown) => widget.review.commits
       .where((commit) => commit.key == shown.commit)
       .firstOrNull;
 
-  /// The blame [row], the cursor's line, ends with, as the review's code's
-  /// does (round 4's *Blame on the cursor's line*): the commit that wrote
-  /// it, as its file's blame at the open commit names it, its card's button
-  /// opening that one in place where History lists it. None for a removed
-  /// line, which the commit doesn't hold, nor before the blame is read.
-  CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
-    final number = row.line.newLine;
-    final kept = _blame;
+  // How a commit's file is read (A689): the shown one, at its commit, whose
+  // text never changes.
+
+  @override
+  CodeLayout get codeLayout => _layout;
+
+  @override
+  ScrollController get codeScroll => _scroll;
+
+  @override
+  Object? codeStandsAt(String path) => switch (_shown) {
+    final shown? when shown.path == path => shown,
+    _ => null,
+  };
+
+  @override
+  Future<CodeBlame?> codeBlameOf(String path) => switch (_shown) {
+    final shown? =>
+      ref
+          .read(backendProvider)
+          .reviewBlame(widget.review.page, path, commit: shown.commit),
+    null => Future.value(),
+  };
+
+  /// In place, where History lists it.
+  @override
+  VoidCallback? codeHistoryOf(CodeLine row, CodeBlameCommit commit) {
     final shown = _shown;
-    if (number == null || kept == null || kept.at != shown || shown == null) {
-      return null;
-    }
-    final blamed = kept.blame.on(number);
-    if (blamed == null) return null;
+    if (shown == null || commit.uncommitted) return null;
     final folder = _commitOf(shown)?.folderKey;
-    final listed = blamed.uncommitted
-        ? null
-        : widget.review.commits
-              .where(
-                (commit) =>
-                    commit.sha == blamed.sha && commit.folderKey == folder,
-              )
-              .firstOrNull;
-    final (:room, :lead) = CodeBlameEnd.roomOf(
-      blamed,
-      ref.read(clockProvider).now(),
-      scaler,
-    );
-    return (
-      end: CodeBlameEnd(
-        commit: blamed,
-        onHistory: switch (listed) {
-          final listed? => () => widget.onOpen(listed.id),
-          null => null,
-        },
-      ),
-      room: room,
-      lead: lead,
-    );
+    final listed = widget.review.commits
+        .where((each) => each.sha == commit.sha && each.folderKey == folder)
+        .firstOrNull;
+    return listed == null ? null : () => widget.onOpen(listed.id);
   }
 
-  /// What the language's server says of [name], on [row]'s line of the
-  /// shown file at the commit's end it's at (S440).
-  Future<String?> _hoverOf(CodeLine row, CodeToken name) {
-    final shown = _shown;
-    final side = sideOf(row.line);
-    final number = numberAt(row.line, side);
-    if (shown == null || number == null) return Future.value();
-    return ref
-        .read(backendProvider)
-        .reviewHover(
-          widget.review.page,
-          // By its path at the commit, the server reading it at the
-          // parent by the path it was renamed from (S440).
-          row.file.path,
-          side,
-          number,
-          name.start,
-          commit: shown.commit,
-        );
-  }
+  /// At the commit's end it's at, by its path at the commit, the server reading
+  /// it at the parent by the path it was renamed from (S440).
+  @override
+  Future<String?> codeHoverAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  ) => switch (_shown) {
+    final shown? =>
+      ref
+          .read(backendProvider)
+          .reviewHover(
+            widget.review.page,
+            shown.path,
+            side,
+            line,
+            start,
+            commit: shown.commit,
+          ),
+    null => Future.value(),
+  };
 
   /// A note begun on [lines] of the shown file: at the commit, or at its
   /// first parent for its removed lines.
@@ -942,15 +895,6 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       lines.side == CodeSide.base ? read?.base : read?.head,
     );
   }
-
-  /// How many lines a page of the code holds, as Page Down moves the
-  /// cursor.
-  int get _pageLines => !_scroll.hasClients
-      ? 1
-      : math.max(
-          1,
-          (_scroll.position.viewportDimension / codeLineHeight).floor(),
-        );
 
   /// Lays the code's rows out: each file of [commit], as [diff] lists
   /// them, its row ([CodeAside]); under the open one's its rows, as [shown]
@@ -1627,11 +1571,11 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               taken: taken,
               composing: widget.composing,
               takenKind: widget.takenKind,
-              cursor: _cursor,
+              cursor: cursor,
               focus: _focus,
-              cursorEndOf: _blameOf,
+              cursorEndOf: cursorEndOf,
               onCursor: _focus.requestFocus,
-              hoverOf: _hoverOf,
+              hoverOf: hoverOf,
               comingOf: (_) => (shown: _comingShown, failed: failed),
               riseOf: (_) => _rise.isAnimating ? _riseCurved : null,
               threadOf: widget.threadOf,
@@ -1702,11 +1646,11 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// the cursor's lines, as the review's code's do (A155). Whether [event]
   /// was theirs.
   bool _keyed(KeyEvent event, ReviewCommitDiff? diff) {
-    if (_cursor.keyed(event, _layout, page: _pageLines)) return true;
+    if (cursor.keyed(event, _layout, page: cursorPage)) return true;
     if (codeWrapKey(ref, event)) return true;
     if (event is KeyDownEvent &&
         Keys.note.accepts(event, HardwareKeyboard.instance)) {
-      final lines = _cursor.linesIn(_layout);
+      final lines = cursor.linesIn(_layout);
       if (lines != null) _note(lines, diff);
       return lines != null;
     }

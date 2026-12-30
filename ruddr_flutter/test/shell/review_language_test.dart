@@ -25,7 +25,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/hover_rest.dart';
 
 import '../support/builds.dart';
-import '../support/code_cursor.dart' show pathBarIn;
+import '../support/code_cursor.dart' show caretIn, pathBarIn;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
 import '../support/pages.dart';
@@ -57,6 +57,11 @@ Future<void> openPicker(WidgetTester tester, FakeBackend backend) async {
   await tester.tap(inReviewList(find.text('picker.dart')));
   await letPageSettle(tester);
 }
+
+/// Whether the review's code shows its line reading [text] in sight.
+bool seesLine(WidgetTester tester, String text) =>
+    codeLine(text).evaluate().isNotEmpty &&
+    tester.getRect(reviewCode).contains(tester.getCenter(codeLine(text)));
 
 /// Where model, on line 42, and watch, on line 12, stand, as the picker's
 /// language is asked of them.
@@ -1379,6 +1384,102 @@ void main() {
           coloured: codeColorOf(CodeKind.keyword, paletteOf(tester)),
           built: 0,
         ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review, its code read by its language and shown, and lib/long_picker.dart, whose changes add its line 2 and its line 304, where the language says model on the picker's line 42 is defined at the long picker's name on line 304, "
+    "when model on line 42 is clicked with Ctrl held, and its definition's Open file clicked, "
+    "then long_picker.dart's line 304 is in sight, the cursor on that name (A689).",
+    (tester) async {
+      final definition = LongReview.pickerLine(304);
+      final name = definition.indexOf('picker');
+      await openPicker(
+        tester,
+        LongReview.backend(
+          review: LongReview.review().withCode(
+            ReviewPage.picker,
+            ReviewPage.pickerCode,
+          ),
+          definitions: {
+            modelAt: [
+              (
+                path: LongReview.longPicker,
+                side: CodeSide.head,
+                line: 304,
+                start: name,
+                length: 'picker'.length,
+                text: definition,
+              ),
+            ],
+          },
+        ),
+      );
+      await ctrlClickWord(tester, line42, 'model');
+
+      await tester.tap(
+        find.descendant(
+          of: theDefinition,
+          matching: find.bySemanticsLabel('Open file'),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          cursor: caretIn(tester, reviewCode),
+          inSight: seesLine(tester, definition),
+        ),
+        (cursor: (line: definition, offset: name), inSight: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review, its code read by its language and shown, and lib/long_picker.dart, whose changes add its line 2 and its line 304, a fold holding what's between them, where the language says model on the picker's line 42 is defined at the long picker's name on line 150, "
+    "when model on line 42 is clicked with Ctrl held, and its definition's Open file clicked, "
+    "then long_picker.dart's line 150 is in sight, out of its fold, the cursor on that name (A689).",
+    (tester) async {
+      final definition = LongReview.pickerLine(150);
+      final name = definition.indexOf('picker');
+      await openPicker(
+        tester,
+        LongReview.backend(
+          review: LongReview.review().withCode(
+            ReviewPage.picker,
+            ReviewPage.pickerCode,
+          ),
+          definitions: {
+            modelAt: [
+              (
+                path: LongReview.longPicker,
+                side: CodeSide.head,
+                line: 150,
+                start: name,
+                length: 'picker'.length,
+                text: definition,
+              ),
+            ],
+          },
+        )..sendsTexts = true,
+      );
+      await ctrlClickWord(tester, line42, 'model');
+
+      await tester.tap(
+        find.descendant(
+          of: theDefinition,
+          matching: find.bySemanticsLabel('Open file'),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (
+          cursor: caretIn(tester, reviewCode),
+          inSight: seesLine(tester, definition),
+        ),
+        (cursor: (line: definition, offset: name), inSight: true),
       );
     },
   );

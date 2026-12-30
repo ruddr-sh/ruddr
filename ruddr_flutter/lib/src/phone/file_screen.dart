@@ -11,7 +11,6 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
 import '../widgets/fold.dart';
-import '../widgets/reported.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
@@ -29,12 +28,14 @@ import '../shell/kept_boxes.dart';
 import '../shell/keys_place.dart' show keysPlaceProvider;
 import '../shell/note_on.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
+import '../shell/on_show.dart';
 import '../shell/page_host.dart';
 import '../shell/page_pane.dart'
     show PagePhoneBar, PageSheet, SheetTop, heldInSheet, sheetShareIn;
 import '../shell/message_text.dart' show openPageLink;
 import '../shell/page_web.dart'
     show BlockLines, PageLayer, PageLink, PageNoteClick;
+import '../shell/phone_line.dart' show PanelHere;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
 import '../shell/thread_state.dart' show threadDraft;
@@ -449,38 +450,43 @@ class FilesFileScreen extends HookConsumerWidget {
                         onComes: stands.comes,
                         onLeaves: stands.leaves,
                         child: drawn
-                            ? LayoutBuilder(
-                                builder: (context, room) => _FileAsPage(
-                                  key: ValueKey(path),
-                                  at: (
-                                    project: project,
-                                    worktree: worktree.path,
-                                    path: path,
-                                  ),
-                                  shown: shown,
-                                  left: cameBack.value,
-                                  onPage: (page, {required shows}) {
-                                    if (shows) {
-                                      asDrawn.value = page;
-                                    } else if (asDrawn.value == page) {
-                                      asDrawn.value = null;
-                                    }
-                                  },
-                                  onNote: startNote,
-                                  goes: (place.goes, picks.value),
-                                  focusing: place.focused != null,
-                                  lines: switch (focused?.lines) {
-                                    final lines? => (
-                                      first: lines.first,
-                                      last: lines.last,
+                            // On show while no screen stands over it, as a
+                            // page's is.
+                            ? OnShow(
+                                active: PanelHere.showsIn(context),
+                                child: LayoutBuilder(
+                                  builder: (context, room) => _FileAsPage(
+                                    key: ValueKey(path),
+                                    at: (
+                                      project: project,
+                                      worktree: worktree.path,
+                                      path: path,
                                     ),
-                                    null => null,
-                                  },
-                                  ringed:
-                                      lines == null && focused?.were == null,
-                                  under: sheet == null
-                                      ? 0
-                                      : sheetShareIn(context, room.maxHeight),
+                                    shown: shown,
+                                    left: cameBack.value,
+                                    onPage: (page, {required shows}) {
+                                      if (shows) {
+                                        asDrawn.value = page;
+                                      } else if (asDrawn.value == page) {
+                                        asDrawn.value = null;
+                                      }
+                                    },
+                                    onNote: startNote,
+                                    goes: (place.goes, picks.value),
+                                    focusing: place.focused != null,
+                                    lines: switch (focused?.lines) {
+                                      final lines? => (
+                                        first: lines.first,
+                                        last: lines.last,
+                                      ),
+                                      null => null,
+                                    },
+                                    ringed:
+                                        lines == null && focused?.were == null,
+                                    under: sheet == null
+                                        ? 0
+                                        : sheetShareIn(context, room.maxHeight),
+                                  ),
                                 ),
                               )
                             : FileHeld(
@@ -644,8 +650,9 @@ class _FileAsPage extends HookConsumerWidget {
       return null;
     }, [page, file]);
     final noting = useRef(onNote)..value = onNote;
-    // Its page's life, as the desktop's panes hold theirs, but for the margin
-    // and Ctrl: the phone has a sheet, and a long press.
+    // Its page's life, as the desktop's panes hold theirs, but for the margin:
+    // the phone has a sheet. A keyboard's Ctrl notes with a pointer, as in a
+    // page, beside a long press (A689).
     final host = useMemoized(
       () => PageHost(
         page.life,
@@ -662,10 +669,22 @@ class _FileAsPage extends HookConsumerWidget {
             openPageLink(context, ref, link, glances: false);
           }
         },
+        shows: () => context.mounted && OnShow.now(context),
       ),
       [page],
     );
     useEffect(() => host.dispose, [host]);
+    // Heard by itself: under a screen that hides it, what a LayoutBuilder
+    // holds may build nothing as it turns.
+    final onShow = OnShow.shownIn(context);
+    useEffect(() {
+      void turned() {
+        if (!onShow.value) host.hides();
+      }
+
+      onShow.addListener(turned);
+      return () => onShow.removeListener(turned);
+    }, [host, onShow]);
     final palette = Palette.of(context);
     useEffect(() {
       host.colour(palette);
