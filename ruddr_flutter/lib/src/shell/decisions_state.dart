@@ -666,6 +666,63 @@ class FindHeld {
   int get hashCode => Object.hash(of, inChat, hadWindow);
 }
 
+/// What In the background holds (A765, A766): what the agent of a chat, [of],
+/// runs beside its turn, in a list, or, of it, what you [opened], each from the
+/// one before it, as a subagent's run from the one that started it.
+@immutable
+class BackgroundHeld {
+  const BackgroundHeld(this.of, {this.opened = const []});
+
+  final ChatId of;
+  final List<RunOpened> opened;
+
+  /// The one that shows, as a place; null while the list does.
+  Place? get shown => opened.isEmpty ? null : _placeOf(opened.last);
+
+  /// Each it holds, as a place.
+  Iterable<Place> get places => opened.map(_placeOf);
+
+  Place _placeOf(RunOpened run) => (
+    run.command ? PlaceKind.command : PlaceKind.subagent,
+    (chat: of, id: run.id),
+  );
+
+  /// It with [run] opened [from] one it holds, over that; else alone.
+  BackgroundHeld opening(RunOpened run, {Place? from}) {
+    final under = opened.indexWhere((each) => _placeOf(each) == from) + 1;
+    return BackgroundHeld(
+      of,
+      opened: [
+        for (final each in opened.take(under))
+          if (each != run) each,
+        run,
+      ],
+    );
+  }
+
+  /// It back at [place], what was opened from it gone.
+  BackgroundHeld backAt(Place place) => BackgroundHeld(
+    of,
+    opened: opened.sublist(
+      0,
+      opened.lastIndexWhere((each) => _placeOf(each) == place) + 1,
+    ),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is BackgroundHeld &&
+      other.of == of &&
+      listEquals(other.opened, opened);
+
+  @override
+  int get hashCode => Object.hash(of, Object.hashAll(opened));
+}
+
+/// One of what a chat's agent ran beside its turn as you opened it, by its id,
+/// and whether it's a [command] or a subagent's run.
+typedef RunOpened = ({String id, bool command});
+
 /// Where a page in the panel stands (A54): its state, by its address, as
 /// `#d-card`, or empty at its start; how far down it is; and whether its
 /// list shows over it.
@@ -860,9 +917,8 @@ class SidePanel {
   /// as [shownTerminalsProvider] keeps it; null for none.
   final ChatId? terminalsOf;
 
-  /// The chat whose list of what its agent runs in the background In the
-  /// background holds (A765); null for none.
-  final ChatId? background;
+  /// What In the background holds (A765); null for nothing.
+  final BackgroundHeld? background;
 
   /// The chat whose routines Routines holds, and the one of them opened, by
   /// its name, which is its own there; none for what its door opens on, its
@@ -1015,7 +1071,7 @@ class SidePanel {
   /// Whether Terminals has something: a chat's terminals.
   bool get hasTerminals => terminalsOf != null;
 
-  /// Whether In the background has something: a chat's list of it.
+  /// Whether In the background has something: a chat's list, or one of it opened.
   bool get hasBackground => background != null;
 
   /// Whether Routines has something: a chat's routines.
@@ -1083,9 +1139,16 @@ class SidePanel {
       shows == PanelKind.terminals ? terminalsOf : null;
 
   /// The chat whose list of what its agent runs in the background shows, while
-  /// In the background does.
+  /// In the background does, with none of it opened.
   ChatId? get backgroundShown =>
-      shows == PanelKind.background ? background : null;
+      shows == PanelKind.background && background!.opened.isEmpty
+      ? background!.of
+      : null;
+
+  /// The one of what a chat's agent ran beside its turn that shows opened, while
+  /// In the background does (A766).
+  Place? get runShown =>
+      shows == PanelKind.background ? background!.shown : null;
 
   /// The chat whose routines show, while Routines does.
   ChatId? get routinesShown =>
@@ -1139,11 +1202,12 @@ class SidePanel {
     if (code.reviewing != null) (PlaceKind.reviewAsked, null),
     for (final files in code.named) (PlaceKind.file, files),
     if (routines?.name case final name?) (PlaceKind.routine, name),
+    ...?background?.places,
     ?issue?.place,
   };
 
-  /// The one of its [things] that shows; null while a list, a chat's threads,
-  /// its terminals or what its agent runs in the background do, or nothing.
+  /// The one of its [things] that shows; null while a list, a chat's threads or
+  /// its terminals do, or nothing.
   Place? get thingShown => switch (shows) {
     PanelKind.decisions => switch (decision) {
       final id? => (PlaceKind.decision, id),
@@ -1165,11 +1229,9 @@ class SidePanel {
       final name? => (PlaceKind.routine, name),
       null => null,
     },
+    PanelKind.background => runShown,
     PanelKind.issue => issue?.place,
-    PanelKind.threads ||
-    PanelKind.terminals ||
-    PanelKind.background ||
-    PanelKind.find => null,
+    PanelKind.threads || PanelKind.terminals || PanelKind.find => null,
   };
 
   /// The place it shows: [thingShown], or a chat's list, its threads or its
@@ -1184,7 +1246,7 @@ class SidePanel {
               PanelKind.code => (PlaceKind.code, code.of),
               PanelKind.terminals => (PlaceKind.terminals, terminalsOf),
               PanelKind.routines => (PlaceKind.routines, routines?.of),
-              PanelKind.background => (PlaceKind.background, background),
+              PanelKind.background => (PlaceKind.background, background?.of),
               PanelKind.issue => null,
               PanelKind.find => (PlaceKind.find, findShown),
             };
@@ -1216,9 +1278,16 @@ class SidePanel {
       (PlaceKind.terminals, _) when left.hasTerminals => left._showing(
         kind: PanelKind.terminals,
       ),
-      (PlaceKind.background, _) when left.hasBackground => left._showing(
+      (PlaceKind.background, final ChatId chat) => left._showing(
         kind: PanelKind.background,
+        background: BackgroundHeld(chat),
       ),
+      (PlaceKind.subagent || PlaceKind.command, _)
+          when left.background?.places.contains(from) ?? false =>
+        left._showing(
+          kind: PanelKind.background,
+          background: left.background!.backAt(from),
+        ),
       (PlaceKind.decision, final DecisionId id) when left.decision == id =>
         left._showing(kind: PanelKind.decisions),
       (PlaceKind.page, final PageId id) when left.agentPage == id =>
@@ -1866,9 +1935,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
   /// Lets go of what [chat]'s agent runs in the background in [owner]'s panel,
   /// the last of it ended, as [dropTerminals] does of its terminals.
+  /// What you opened of it stays, as it can be read once it ended (A766).
   void dropBackground(Object? owner, ChatId chat) {
     final panel = state[owner];
-    if (panel == null || panel.background != chat) return;
+    if (panel == null || panel.background != BackgroundHeld(chat)) return;
     _put(
       owner,
       panel.shows == PanelKind.background
@@ -2464,7 +2534,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           PanelKind.code => shown.hasCode,
           PanelKind.terminals => shown.terminalsOf == chat,
           PanelKind.routines => shown.routines?.of == chat,
-          PanelKind.background => shown.background == chat,
+          PanelKind.background => shown.background?.of == chat,
           PanelKind.issue || PanelKind.find => false,
         };
     if (kept) return choose(kind);
@@ -2615,8 +2685,30 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void showBackground(ChatId chat) => _panel = _inFront()._showing(
     expanded: false,
     kind: PanelKind.background,
-    background: chat,
+    background: BackgroundHeld(chat),
   );
+
+  /// Opens the run of [chat]'s subagent [id], or its [command], under In the
+  /// background (A766): [from] the list or another's run there, the panel as wide
+  /// as it is, else beside the chat, from its thread. On the phone it takes the
+  /// screen.
+  void openRun(ChatId chat, String id, {bool command = false, Place? from}) =>
+      ref.opening(() {
+        final RunOpened run = (id: id, command: command);
+        final panel = _inFront();
+        final within = from != null && from == state.placeShown;
+        final held = panel.background;
+        final next = (held?.of == chat ? held! : BackgroundHeld(chat)).opening(
+          run,
+          from: within ? from : null,
+        );
+        _opens(next.shown!, within ? from : null);
+        _panel = panel._showing(
+          expanded: within ? null : false,
+          kind: PanelKind.background,
+          background: next,
+        );
+      });
 
   /// Shows [chat]'s code under Code, its work or its files as you left
   /// them, docked beside the chat, in place of the review it held (A156).
@@ -3072,10 +3164,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       // reading.
       case PanelKind.find:
         collapseOr(() => closeFind(back: true));
-      // A routine goes back to the list it was opened from as wide as it is.
-      case PanelKind.routines
+      // A routine goes back to the list it was opened from as wide as it is, and
+      // so does what a chat's agent runs, or to the run it was opened from.
+      case PanelKind.routines || PanelKind.background
           when shown.thingShown != null &&
-              _from(shown.thingShown!).$1 == PlaceKind.routines:
+              const {
+                PlaceKind.routines,
+                PlaceKind.background,
+                PlaceKind.subagent,
+              }.contains(_from(shown.thingShown!).$1):
         _back();
       // A review on its way docks first, then is left (A132).
       case _:
@@ -3541,11 +3638,15 @@ extension _Changes on SidePanel {
       kind: kind,
       expanded: expanded,
     ),
+    PanelKind.background when background!.opened.length > 1 => _showing(
+      background: BackgroundHeld(
+        background!.of,
+        opened: background!.opened.sublist(0, background!.opened.length - 1),
+      ),
+    ),
+    PanelKind.background => _showing(background: null),
     PanelKind.issue => _showing(issue: null),
-    PanelKind.threads ||
-    PanelKind.terminals ||
-    PanelKind.background ||
-    PanelKind.find => this,
+    PanelKind.threads || PanelKind.terminals || PanelKind.find => this,
   };
 
   /// It showing [page] under Pages, at what [shows] names, in place of the

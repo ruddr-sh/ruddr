@@ -11,6 +11,8 @@ import 'package:ruddr_client/resume_minute.dart';
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/background_opened.dart';
+import '../model/background_run.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
@@ -3569,6 +3571,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       noStep: item.noStep ?? false,
       waitsOn: item.waitsOn,
       waitsOnCode: item.waitsOnCode,
+      // None from a server before S976, nor until its result names it.
+      starts: callRunOf(item.ran),
     ),
     wire.ChatItemKind.artifact => Artifact(
       id: id,
@@ -3636,6 +3640,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         null => null,
       },
       held: item.held,
+      encrypted: item.encrypted ?? false,
     ),
     wire.ChatItemKind.compaction => Compaction(
       id: id,
@@ -4208,12 +4213,17 @@ ApprovalEnd approvalEndOf(wire.ApprovalEnd? end) => switch (end) {
 };
 
 /// What [item], a result of Claude's, answers the call it is the result of
-/// with: that the call ended, and, for a call of the agents' CLI, what
-/// refused it, or where the worktree is that it made. Null for another item.
+/// with: that the call ended; for a call of the agents' CLI, what refused it,
+/// or where the worktree is that it made; and the subagent it started, once
+/// Claude names it. Null for another item.
 CliAnswer? answerOf(wire.ChatItem item) {
   if (item.kind != wire.ChatItemKind.toolResult) return null;
   final output = item.text ?? '';
-  return (refusal: cliRefusalOf(output), path: worktreePathOf(output));
+  return (
+    refusal: cliRefusalOf(output),
+    path: worktreePathOf(output),
+    ran: callRunOf(item.ran),
+  );
 }
 
 /// [items] as the thread draws them, in their order, each call with what
@@ -4697,6 +4707,108 @@ ThreadPage pageOf(wire.ChatPage page) {
     },
   );
 }
+
+/// [run], the subagent a call started or wrote to, as its line has it (S976);
+/// null for a call of none.
+CallRun? callRunOf(wire.CallRun? run) => run == null
+    ? null
+    : CallRun(
+        run.id,
+        type: run.agentType,
+        end: runEndOf(run.end),
+        tokens: run.tokens,
+        took: run.took,
+      );
+
+/// [end], of what an agent ran beside its turn; null while it runs. One that
+/// ended in a way this app doesn't know ended, no more told.
+RunEnd? runEndOf(wire.RunEnd? end) => end == null
+    ? null
+    : RunEnd(
+        switch (end.how) {
+          wire.RunEnding.done => RunEnding.done,
+          wire.RunEnding.failed => RunEnding.failed,
+          wire.RunEnding.stopped => RunEnding.stopped,
+          wire.RunEnding.restart => RunEnding.restart,
+          wire.RunEnding.unknown => RunEnding.ended,
+        },
+        at: end.at,
+        why: end.why,
+        exitCode: end.exitCode,
+      );
+
+/// [record], what can be read of what one of them wrote or printed: one this app
+/// doesn't know is one it can't read.
+RunRecord runRecordOf(wire.RunRecord record) => switch (record) {
+  wire.RunRecord.live => RunRecord.live,
+  wire.RunRecord.atItsEnd => RunRecord.atItsEnd,
+  wire.RunRecord.gone => RunRecord.gone,
+  wire.RunRecord.unread || wire.RunRecord.unknown => RunRecord.unread,
+};
+
+/// [now], where a chat's subagents are: those that run and whose agent tells any
+/// of it, by their ids, and those that ended, by the calls that started them.
+SubagentsNow subagentsNowOf(wire.SubagentsNow now) => (
+  at: {
+    for (final wire.SubagentAt(:id, :step, :tokens, :end) in now.subagents)
+      if (end == null && (step != null || tokens != null))
+        id: (step: liveStepOf(step), tokens: tokens),
+  },
+  ended: {
+    for (final wire.SubagentAt(:id, :call, :tokens, :end, :took)
+        in now.subagents)
+      if ((call, end) case (final call?, final end?))
+        call: CallRun(id, end: runEndOf(end), tokens: tokens, took: took),
+  },
+);
+
+/// [event], of a subagent's run while it's open, as its thread takes it, in the
+/// order it stands: what the run says of itself, its newest page, and what came in
+/// it. A turn's end is told by what the run says.
+List<SubagentRunChange> subagentRunChangesOf(wire.SubagentEvent event) => [
+  if (event.run case final run?) SubagentRunTold(subagentRunOf(run)),
+  if (event.page case final page?) SubagentRunPage(pageOf(page)),
+  if (event.event case wire.ChatEvent(
+    kind: wire.ChatEventKind.items,
+    :final items?,
+  ))
+    if (drawnOf(items) case (
+      :final items,
+      :final answers,
+    ) when items.isNotEmpty || answers.isNotEmpty)
+      SubagentRunMoved(ThreadChange(items: items, answers: answers)),
+];
+
+/// [run], what a subagent's run says of itself.
+SubagentRun subagentRunOf(wire.SubagentRun run) => SubagentRun(
+  Subagent(
+    id: run.id,
+    words: run.words,
+    type: run.agentType,
+    model: run.model,
+    since: run.since,
+    startedBy: run.startedBy,
+  ),
+  at: (step: liveStepOf(run.step), tokens: run.tokens),
+  end: runEndOf(run.end),
+  record: runRecordOf(run.record),
+);
+
+/// [told], a command an agent left running, with the end of what it printed.
+CommandRun commandRunOf(wire.CommandPrinted told) => CommandRun(
+  BackgroundCommand(
+    id: told.id,
+    words: told.words,
+    code: told.code,
+    since: told.since,
+    startedBy: told.startedBy,
+  ),
+  command: told.command,
+  printed: told.printed,
+  from: told.from,
+  end: runEndOf(told.end),
+  record: runRecordOf(told.record),
+);
 
 /// [told], what a Find in a chat found since it last said (S758), less what
 /// is of a kind the app doesn't know.

@@ -26,6 +26,15 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
     ? metrics.pixels <= metrics.minScrollExtent + footNear
     : metrics.pixels >= metrics.maxScrollExtent - footNear;
 
+/// Where a view that follows its foot stood as you left it ([FollowsFoot.spot]):
+/// at its foot, however much came in since, or where you had scrolled to.
+class FootSpot extends ScrollSpot {
+  var atFoot = true;
+
+  @override
+  bool get opens => !atFoot;
+}
+
 /// A thread's scroll outside the chat, a card's, a thread given the whole
 /// panel, a page's sheet or a decision's, by the chat's rules (L69;
 /// motion.md, *The thread*; threads.md, *One core*): at its foot, what
@@ -72,6 +81,7 @@ class FollowsFoot extends StatefulWidget {
     this.sends,
     this.padding,
     this.opensAtFoot = false,
+    this.spot,
     this.toFoot,
     this.onToFoot,
     this.onAway,
@@ -95,6 +105,7 @@ class FollowsFoot extends StatefulWidget {
     this.onAway,
     required List<Widget> this.slivers,
   }) : child = null,
+       spot = null,
        thread = null,
        yours = const {};
 
@@ -125,6 +136,11 @@ class FollowsFoot extends StatefulWidget {
   /// Whether it opens at its foot, its newest line's end in sight, rather
   /// than at its top. In a phone's sheet that pulls up, it opens at its top.
   final bool opensAtFoot;
+
+  /// Where it stood as you left it, which it opens at again: at its foot, or
+  /// where you had scrolled to, with To the latest over it. Null for one that
+  /// keeps none, as one in a sheet does.
+  final FootSpot? spot;
 
   /// An ask that it bring its newest entry into sight, by its number, as a
   /// chip of a chat's answers makes it of a thread (A236): once laid out,
@@ -167,12 +183,18 @@ class _FollowsFootState extends State<FollowsFoot> {
   /// [_scroll] in its place there.
   late final _own = WheelGlideController(
     opensAtEnd: widget.opensAtFoot || widget.toFoot != null,
+    spot: widget.spot,
   );
 
   @override
   void initState() {
     super.initState();
     _sees();
+    // It opens where you had scrolled to, away from its foot.
+    if (widget.spot case FootSpot(atFoot: false)) {
+      _scrolled = true;
+      _stood = (entries: widget.entries, view: 0);
+    }
     if (widget.toFoot case final asked?) _toFootOnceLaidOut(asked);
   }
 
@@ -348,6 +370,7 @@ class _FollowsFootState extends State<FollowsFoot> {
   /// standing there before; at the foot, what called you is seen.
   ({bool away, bool left}) _standing(ScrollMetrics metrics) {
     final there = atFoot(metrics);
+    widget.spot?.atFoot = there;
     if (there) {
       _scrolled = false;
       _stood = (entries: widget.entries, view: metrics.viewportDimension);

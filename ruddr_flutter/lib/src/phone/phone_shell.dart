@@ -10,6 +10,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/background_opened.dart' show RunOf;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/decision.dart';
@@ -72,6 +73,7 @@ import 'threads_screen.dart';
 import 'pair_with_pc.dart';
 import 'phone_page.dart';
 import 'project_screen.dart';
+import 'run_screen.dart';
 import 'roles_screen.dart';
 
 /// The window's content on the phone: Home, and the chat open over it, between
@@ -1096,6 +1098,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       (PlaceKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
       (PlaceKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
       (PlaceKind.find, final ChatId chat) => FindScreen(chat: chat),
+      (PlaceKind.subagent || PlaceKind.command, final RunOf run) => RunScreen(
+        run: run,
+        command: place.$1 == PlaceKind.command,
+      ),
       (PlaceKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
       (PlaceKind.page, final PageId page) => PageScreen(page: page),
       (PlaceKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),

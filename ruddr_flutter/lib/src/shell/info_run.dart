@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
+import '../model/background_opened.dart' show CallRun, RunEnding;
 import '../model/chat.dart';
 import '../model/chat_find.dart' show FoundItem;
 import '../model/count_label.dart';
@@ -44,6 +45,7 @@ import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
 import 'history_wait.dart';
+import 'in_background.dart' show endedRunOf, usedAndTimeLabel;
 import 'interrupted.dart'
     show
         limitWaitChange,
@@ -52,11 +54,13 @@ import 'interrupted.dart'
         minuteOver,
         resumingLabel;
 import 'kept_views.dart' show ChatVisit;
+import 'live_line.dart' show Elapsed;
 import 'margin.dart' show CardClicks, OwnClick;
 import 'message_text.dart';
 import 'named_files.dart' show namedFileProvider, saidIn;
 import 'on_its_way.dart';
 import 'open_chat.dart';
+import 'run_now_line.dart' show encryptedLabel, runEndingLabel, tookOf;
 import 'time.dart'
     show
         Hours,
@@ -67,6 +71,7 @@ import 'time.dart'
         tryLabel,
         tryLabelChanges;
 import '../widgets/tip.dart';
+import 'trail.dart' show PlaceHere;
 import 'written_by.dart';
 
 /// How many lines a run shows open: its last four.
@@ -307,8 +312,12 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     // The run opens and closes from its lines. The column stays put either
     // way, so that its lines fold and open as the run does.
     final toggles = count > 1;
-    final column = TouchTarget(
-      active: toggles,
+    final column = _Taps(
+      taps: toggles,
+      open: expanded,
+      // Each of its lines can be a button of its own, so open it says how many
+      // it holds; folded, it's its last one.
+      says: expanded ? countLabel(count, 'step') : null,
       child: MouseRegion(
         cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
         child: GestureDetector(
@@ -795,6 +804,40 @@ class _RestLines extends HookConsumerWidget {
   }
 }
 
+/// A part of a run that takes a tap while it [taps], [child]: a screen reader
+/// hears it as a button and, where the tap opens it in its place and folds it
+/// back, whether it's [open]; by what it [says], first, or by its words alone.
+class _Taps extends StatelessWidget {
+  const _Taps({
+    this.taps = true,
+    this.open,
+    this.says,
+    this.apart,
+    required this.child,
+  });
+
+  final bool taps;
+  final bool? open;
+  final String? says;
+
+  /// Whether it's a node of its own on the desktop too ([TouchTarget.apart]).
+  final bool? apart;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TouchTarget(
+    active: taps,
+    apart: apart,
+    child: Semantics(
+      button: taps ? true : null,
+      expanded: taps ? open : null,
+      label: taps ? says : null,
+      child: child,
+    ),
+  );
+}
+
 /// The ⋯ above the lines a run shows, standing for the rest, and how many
 /// they are (app.css's `.info-fold`, the chat page's `9 more`).
 class _Rest extends StatelessWidget {
@@ -809,7 +852,7 @@ class _Rest extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return TouchTarget(
+    return _Taps(
       child: Tip(
         tip: 'Show the rest',
         onPhone: true,
@@ -1047,9 +1090,14 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       ),
     };
     // A member's start, or its fresh start (S178), opens its chat in place,
-    // once the server tells which, and an artifact's line opens it by its
+    // once the server tells which, a call that started a subagent, or wrote to
+    // one, opens its run (A766), and an artifact's line opens it by its
     // address (L52).
     final VoidCallback? open = switch (item) {
+      ToolCall(starts: CallRun(:final id)) =>
+        () => ref
+            .read(sidePanelProvider.notifier)
+            .openRun(widget.chat, id, from: PlaceHere.of(context, ref)),
       TeamCall(
         kind: TeamCallKind.started || TeamCallKind.fresh,
         refusal: null,
@@ -1067,8 +1115,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     };
     if (open != null) {
       final opens = !widget.resting && !widget.live;
-      return TouchTarget(
-        active: opens,
+      return _Taps(
+        taps: opens,
         child: MouseRegion(
           cursor: opens ? SystemMouseCursors.click : MouseCursor.defer,
           child: GestureDetector(
@@ -1107,8 +1155,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
                 ?.files
                 .firstOrNull;
       void copy() => unawaited(Clipboard.setData(ClipboardData(text: path)));
-      Widget acting = TouchTarget(
-        active: acts,
+      Widget acting = _Taps(
+        taps: acts,
         // A line, whose menu is said of it from outside.
         apart: false,
         child: MouseRegion(
@@ -1174,8 +1222,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     // place.
     final toggles = !widget.resting && !widget.live;
     void toggle() => setState(() => _unfolded = !_unfolded);
-    final tapped = TouchTarget(
-      active: toggles,
+    final tapped = _Taps(
+      taps: toggles,
+      open: _unfolded,
       child: MouseRegion(
         cursor: toggles ? SystemMouseCursors.click : MouseCursor.defer,
         child: GestureDetector(
@@ -1221,24 +1270,34 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             // Their click is theirs: it folds them, never the run.
             child: _unfolded
                 ? OwnClick(
-                    child: CardClicks(
-                      open: true,
-                      onOpen: () {},
-                      onFold: toggle,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: _Face._size,
-                            child: LineBox(
-                              fontSize: FontSizes.s,
-                              height: _wholeHeight,
-                              child: _ownFace(),
+                    // To a screen reader, the button its line was still, which
+                    // folds them, with the words to read under it.
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      button: true,
+                      expanded: true,
+                      label: firstLineOf(words),
+                      onTap: toggle,
+                      child: CardClicks(
+                        open: true,
+                        onOpen: () {},
+                        onFold: toggle,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: _Face._size,
+                              child: LineBox(
+                                fontSize: FontSizes.s,
+                                height: _wholeHeight,
+                                child: _ownFace(),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: read),
-                        ],
+                            const SizedBox(width: 8),
+                            Expanded(child: read),
+                          ],
+                        ),
                       ),
                     ),
                   )
@@ -1308,8 +1367,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       ),
       what: 'From $name',
       // Open, the message reads whole under it, and its line no longer
-      // quotes it (A344).
-      detail: text.isEmpty || _unfolded ? null : InfoDetail.quote(text),
+      // quotes it (A344). One its agent's program encrypts has no words, and
+      // says so (A766).
+      detail: item.encrypted
+          ? InfoDetail.plain(
+              encryptedLabel(ref.watch(agentProvider(_chat.kind)).name),
+            )
+          : text.isEmpty || _unfolded
+          ? null
+          : InfoDetail.quote(text),
     );
   }
 
@@ -1452,6 +1518,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     );
   }
 
+  /// The run [call] started, [starts], with how it ended: as the call has it, or,
+  /// for one its turn went on without, as the window was told it ([endedRunOf]).
+  CallRun _runOf(ToolCall call, CallRun starts) {
+    final callId = call.callId;
+    if (call.running || starts.end != null || callId == null) return starts;
+    final ended = endedRunOf(ref, widget.chat, callId);
+    return ended == null ? starts : starts.and(ended);
+  }
+
   /// [call]'s line (tool-icons/p1 A; shell.md, *A call leads with its
   /// kind's icon*): the icon of its kind, never of its tool's name, then
   /// its own words, its command, file or query. Other keeps its tool's
@@ -1461,10 +1536,34 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// the tool as its agent called it. At rest, the chevron keeps the icon's
   /// place and its words follow alone, as the live line's do, which draws
   /// no icon (live-line/p1 A).
+  ///
+  /// One that started a subagent leads with its kind, and once that ended has
+  /// its tokens and its time at its end, with how it ended where it isn't done,
+  /// in red and with why where it failed (A766; design page 150's
+  /// `#open-done`).
   Widget _callLine(ToolCall call) {
     final detail = _detailOf(call, _chat.folder);
     final kind = call.kind ?? ToolKind.other;
     final leads = !widget.resting && !widget.live;
+    if (call.starts case final starts? when leads) {
+      final CallRun(:type, :end, :tokens, :took) = _runOf(call, starts);
+      final failed = end?.how == RunEnding.failed;
+      return InfoLineRow(
+        glyph: _kindGlyphs[kind],
+        tip: call.asCalled ?? call.name,
+        what: type ?? (detail == null ? call.name : ''),
+        detail: detail,
+        bad: failed ? [runEndingLabel(end!), ?end.why].join(' · ') : null,
+        end: end == null
+            ? null
+            : [
+                if (!failed && end.how != RunEnding.done) runEndingLabel(end),
+                if (usedAndTimeLabel(tokens, took == null ? null : tookOf(took))
+                    case final used when used.isNotEmpty)
+                  used,
+              ].join(' · '),
+      );
+    }
     return InfoLineRow(
       glyph: widget.resting
           ? Glyphs.chevronRight
@@ -1931,7 +2030,18 @@ class InfoLineRow extends StatelessWidget {
     this.onLink,
     this.code,
     this.inInk,
+    this.bad,
+    this.end,
   });
+
+  /// What went wrong, in red after its detail, cut short with it, as why a
+  /// subagent failed; none for null.
+  final String? bad;
+
+  /// What stands at the line's end, whole while the detail is cut short, as an
+  /// ended subagent's tokens and time, drawn as a message's; none for null or no
+  /// words.
+  final String? end;
 
   /// How tall a line is, as a multiple of its font's size.
   static const height = 1.35;
@@ -2052,8 +2162,10 @@ class InfoLineRow extends StatelessWidget {
           children: [
             if (icon != null) ...[icon, const SizedBox(width: 8)],
             if (face != null) ...[face, const SizedBox(width: 8)],
-            // Its words take what its time and what follows it leave.
+            // Its words take what its time and what follows it leave, and all
+            // of that where something stands at the line's end.
             Flexible(
+              fit: (end ?? '').isEmpty ? FlexFit.loose : FlexFit.tight,
               child: LayoutBuilder(
                 builder: (context, words) => Row(
                   mainAxisSize: MainAxisSize.min,
@@ -2109,6 +2221,16 @@ class InfoLineRow extends StatelessWidget {
                           },
                         ),
                       ),
+                    if (bad case final bad?)
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            bad,
+                            style: TextStyle(color: palette.negative),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -2121,6 +2243,11 @@ class InfoLineRow extends StatelessWidget {
               ),
             if (trailing case final trailing?)
               Padding(padding: const EdgeInsets.only(left: 8), child: trailing),
+            if (end case final end? when end.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(end, style: Elapsed.styleOf(context)),
+              ),
           ],
         ),
       ),

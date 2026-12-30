@@ -43,8 +43,8 @@ abstract final class FindKeys {
   static final _brings = <bool Function()>[];
   static final _opens = <bool Function()>[];
 
-  /// Joins [open], which opens the Find of what has the keys, as a page you last
-  /// clicked in, and says whether it did: before any other. What it returns
+  /// Joins [open], which opens the Find of what has the keys, as a page or a
+  /// subagent's run you last clicked in, and says whether it did: before any other. What it returns
   /// leaves.
   static VoidCallback opens(bool Function() open) {
     _opens.add(open);

@@ -6,6 +6,7 @@ import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
+import '../model/background_opened.dart' show RunOf;
 import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/thread.dart' show ThreadPlace;
@@ -52,6 +53,7 @@ class ChatFinding {
     this.stays = false,
     this.asks = 0,
     this.goes,
+    this.open = false,
   });
 
   final String typed;
@@ -91,6 +93,10 @@ class ChatFinding {
 
   final FindGoes? goes;
 
+  /// Whether a subagent's run's field stands, which no panel of its own holds
+  /// (A766).
+  final bool open;
+
   /// What its list draws.
   List<FoundItem> get listed => told ? found : before;
 
@@ -113,6 +119,7 @@ class ChatFinding {
     bool? stays,
     int? asks,
     FindGoes? goes,
+    bool? open,
   }) => ChatFinding(
     typed: typed ?? this.typed,
     found: found ?? this.found,
@@ -126,6 +133,7 @@ class ChatFinding {
     stays: stays ?? this.stays,
     asks: asks ?? this.asks,
     goes: goes ?? this.goes,
+    open: open ?? this.open,
   );
 }
 
@@ -135,6 +143,17 @@ class ChatFinding {
 final chatFindProvider = NotifierProvider.family<ChatFind, ChatFinding, ChatId>(
   ChatFind.new,
 );
+
+/// The Find of a chat's subagent's run, while something shows the run (A766).
+final runFindProvider = NotifierProvider.autoDispose
+    .family<ChatFind, ChatFinding, RunOf>(ChatFind.ofRun);
+
+/// The Find of what a view of [chat] draws: of its subagent's [run], or, with
+/// none, the chat's.
+NotifierProvider<ChatFind, ChatFinding> viewedFind(ChatId chat, String? run) =>
+    run == null
+    ? chatFindProvider(chat)
+    : runFindProvider((chat: chat, id: run));
 
 /// Whether chat [ChatId]'s Find is open: in its panel, or in a screen of the
 /// phone's under the one that shows, which Back goes back to as it stood;
@@ -155,9 +174,14 @@ final _openProvider = Provider.autoDispose.family<bool, ChatId>(
 );
 
 class ChatFind extends Notifier<ChatFinding> {
-  ChatFind(this.chat);
+  ChatFind(this.chat) : run = null;
+
+  /// That of a subagent's run, [of], whose field stands in its panel's head: with
+  /// no list of what it found, it takes you to the newest as it finds it.
+  ChatFind.ofRun(RunOf of) : chat = of.chat, run = of.id;
 
   final ChatId chat;
+  final String? run;
 
   StreamSubscription<ChatFound>? _reading;
   Timer? _settles;
@@ -205,9 +229,12 @@ class ChatFind extends Notifier<ChatFinding> {
     return const ChatFinding();
   }
 
-  void _hears() => _open ??= ref.listen(_openProvider(chat), (_, open) {
-    if (!open) _closed();
-  });
+  void _hears() {
+    if (run != null) return;
+    _open ??= ref.listen(_openProvider(chat), (_, open) {
+      if (!open) _closed();
+    });
+  }
 
   /// It opens on [typed] at [to], the newest message a Find among your chats
   /// found in this one (A630): the chat goes there at once, and the rest
@@ -232,7 +259,7 @@ class ChatFind extends Notifier<ChatFinding> {
   /// anew unless it holds what they find.
   void ask() {
     _hears();
-    state = state._with(asks: state.asks + 1);
+    state = state._with(asks: state.asks + 1, open: run != null);
     if (_asked == null) _find();
   }
 
@@ -256,7 +283,9 @@ class ChatFind extends Notifier<ChatFinding> {
       failed: () => null,
       on: () => null,
     );
-    if (!words.isEmpty) _settles = Timer(filesFindPause, _find);
+    if (words.isEmpty) return;
+    _settles = Timer(filesFindPause, _find);
+    if (run != null) _waits = () => go(0);
   }
 
   /// Reads the chat back again, after it couldn't.
@@ -298,42 +327,44 @@ class ChatFind extends Notifier<ChatFinding> {
       _went();
     }
 
-    _reading = ref
-        .read(backendProvider)
-        .findInChat(chat, state.typed)
-        .listen(
-          (news) {
-            done = news.done;
-            finds.addAll(news.items);
-            final to = finds.lastOrNull?.at;
-            final found = List<FoundItem>.unmodifiable([
-              ...finds,
-              if (!done)
-                for (final item in stood)
-                  if ((to == null || !item.at.isAfter(to)) &&
-                      _placeIn(finds, item) == null)
-                    item,
-            ]);
-            final on = _placeIn(found, state.onItem);
-            state = state._with(
-              found: found,
-              before: const [],
-              readBackTo: () => news.readBackTo ?? state.readBackTo,
-              reads: !done,
-              told: true,
-              more: news.more,
-              on: () => on,
-            );
-            _went();
-          },
-          onError: failed,
-          onDone: () {
-            if (done) return;
-            failed(const OutOfReach());
-            _cut = true;
-          },
-          cancelOnError: true,
+    final backend = ref.read(backendProvider);
+    final read = switch (run) {
+      final run? => backend.findInSubagentRun(chat, run, state.typed),
+      null => backend.findInChat(chat, state.typed),
+    };
+    _reading = read.listen(
+      (news) {
+        done = news.done;
+        finds.addAll(news.items);
+        final to = finds.lastOrNull?.at;
+        final found = List<FoundItem>.unmodifiable([
+          ...finds,
+          if (!done)
+            for (final item in stood)
+              if ((to == null || !item.at.isAfter(to)) &&
+                  _placeIn(finds, item) == null)
+                item,
+        ]);
+        final on = _placeIn(found, state.onItem);
+        state = state._with(
+          found: found,
+          before: const [],
+          readBackTo: () => news.readBackTo ?? state.readBackTo,
+          reads: !done,
+          told: true,
+          more: news.more,
+          on: () => on,
         );
+        _went();
+      },
+      onError: failed,
+      onDone: () {
+        if (done) return;
+        failed(const OutOfReach());
+        _cut = true;
+      },
+      cancelOnError: true,
+    );
   }
 
   void _stop() {
@@ -414,19 +445,21 @@ class ChatFind extends Notifier<ChatFinding> {
     }
   }
 
+  /// Closes a run's, back where you were reading.
+  void close() {
+    goBack();
+    _closed();
+  }
+
   /// Where the chat's view stands now.
   ReadingPlace get _reads {
-    final place = ref.read(threadProvider(chat).notifier).standsAt;
+    final thread = viewedThread(chat, run);
+    final place = ref.read(thread.notifier).standsAt;
     return (
       place: place,
       at: switch (place?.at) {
         final id? =>
-          ref
-              .read(threadProvider(chat))
-              .items
-              .where((item) => item.id == id)
-              .firstOrNull
-              ?.at,
+          ref.read(thread).items.where((item) => item.id == id).firstOrNull?.at,
         null => null,
       },
     );

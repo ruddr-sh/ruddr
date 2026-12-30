@@ -15,7 +15,7 @@ import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
 import '../model/asleep.dart';
-import '../model/background_run.dart';
+import '../model/background_opened.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -2063,6 +2063,10 @@ final class ServerBackend implements Backend {
   Stream<ChatFound> findInChat(ChatId chat, String words) =>
       _api.findInChat(chat.value, words).map(chatFoundOf);
 
+  @override
+  Stream<ChatFound> findInSubagentRun(ChatId chat, String id, String words) =>
+      _api.findSubagent(chat.value, id, words).map(chatFoundOf);
+
   /// A server from before S836, as a phone newer than its PC meets, looks in
   /// none: Find goes on by the chats' rows alone.
   @override
@@ -3877,10 +3881,32 @@ final class ServerBackend implements Backend {
   Future<void> removeCollaborator(ProjectId project, String login) =>
       _api.removeCollaborator(project.value, login);
 
-  /// Nothing, until the server's S976 reads where a subagent is.
+  /// Nothing from a server before S976, which reads none.
   @override
-  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat) =>
-      const Stream.empty();
+  Stream<SubagentsNow> watchSubagents(ChatId chat) =>
+      _watched(() => _api.watchSubagents(chat.value))
+          .handleError((Object _) {}, test: (error) => error is ServerLacks)
+          .map(subagentsNowOf);
+
+  @override
+  Stream<SubagentRunChange> watchSubagentRun(ChatId chat, String id) =>
+      _watched(
+        () => _api.watchSubagent(chat.value, id),
+      ).expand(subagentRunChangesOf);
+
+  @override
+  Future<ThreadPage> subagentRunPage(
+    ChatId chat,
+    String id,
+    String before,
+  ) async => pageOf(await _api.subagentPage(chat.value, id, before: before));
+
+  /// The server ends it once the command has.
+  @override
+  Stream<CommandRun> watchCommandRun(ChatId chat, String id) => _watched(
+    () => _api.watchCommand(chat.value, id),
+    last: (told) => told.end != null,
+  ).map(commandRunOf);
 
   @override
   Stream<List<Routine>> watchRoutines(ProjectId? project) => _keyedRows(

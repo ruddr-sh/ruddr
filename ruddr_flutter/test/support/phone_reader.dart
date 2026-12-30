@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/background_run.dart'
+    show BackgroundRuns;
 import 'package:ruddr_flutter/src/phone/bring_in_screen.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart';
@@ -18,6 +20,7 @@ import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/phone/roles_screen.dart';
+import 'package:ruddr_flutter/src/phone/run_screen.dart';
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_filter.dart' show ChatFilter;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
@@ -40,8 +43,11 @@ import 'chat_find.dart' show chooseChatFind;
 import 'decision_fixtures.dart';
 import 'files_fixtures.dart';
 import 'fixtures.dart';
+import 'held_fixtures.dart' show HeldPage;
+import 'in_background.dart' show clickLine, heldSheet, startPhoneOnHeld;
 import 'issue_threads.dart' show backendOn;
 import 'motion.dart' show settle;
+import 'opened_runs.dart' show OpenedRuns, clickRun;
 import 'page_fixtures.dart';
 import 'pages.dart';
 import 'pair_with_pc.dart';
@@ -66,6 +72,12 @@ class PhoneReaderScreen {
   /// Spoken text that distinguishes a state of a screen with several states.
   final String? landmark;
 }
+
+/// What the subagent and the command opened in it were started for, which their
+/// screen is titled.
+const _map = 'Map the review pane as built';
+const _machines =
+    'Tell me once the build machines take a run again, asking once an hour';
 
 /// Each phone route, opened using the same app and fixtures as its feature tests.
 final phoneReaderScreens = <PhoneReaderScreen>[
@@ -107,6 +119,32 @@ final phoneReaderScreens = <PhoneReaderScreen>[
     await startThreadedPhone(tester, Threaded.backend());
     await chooseChatFind(tester);
   }),
+  // What runs beside its agent's turn: a subagent's run, and a command.
+  PhoneReaderScreen(RunScreen, (tester) async {
+    await startPhoneOnHeld(
+      tester,
+      HeldPage.backend(HeldPage.drawings(BackgroundRuns([HeldPage.map])))
+        ..tellRun(
+          OpenedRuns.drawings,
+          OpenedRuns.running,
+          items: OpenedRuns.itemsSoFar,
+        ),
+      chat: OpenedRuns.drawings,
+    );
+    await clickLine(tester, _map);
+  }, landmark: _map),
+  PhoneReaderScreen(RunScreen, (tester) async {
+    await startPhoneOnHeld(
+      tester,
+      OpenedRuns.withCommand(OpenedRuns.machines()),
+      chat: OpenedRuns.desk,
+    );
+    await clickLine(tester, '8 commands running');
+    final row = find.descendant(of: heldSheet, matching: find.text(_machines));
+    await tester.ensureVisible(row);
+    await tester.pump();
+    await clickRun(tester, row);
+  }, landmark: _machines),
   PhoneReaderScreen(ThreadsScreen, (tester) async {
     await startThreadedPhone(tester, Threaded.backend());
     await _followDoor(tester, PanelKind.threads);

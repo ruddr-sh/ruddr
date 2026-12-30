@@ -549,8 +549,12 @@ List<String> _panelArgs(
   // Of the files names opened, the one that shows is handed over alone, one
   // opened from another going back to what the panel belongs to (A529).
   final file = panel.code.named.lastOrNull;
+  // So is what you opened of what a chat's agent runs (A766).
+  final run = panel.background?.shown;
   String? key(Place place) => switch (place) {
     (PlaceKind.file, final FilesOf files) => files == file ? _fileKey : null,
+    (PlaceKind.subagent || PlaceKind.command, _) =>
+      place == run ? _runKey : null,
     _ => _placeKey(place),
   };
   final opened = {
@@ -615,7 +619,11 @@ List<String> _panelArgs(
       if (terminals[chat] case final address?) flag('terminal', address),
     ],
     // What a chat's agent runs in the background (A765).
-    if (panel.background case final chat?) flag('background-of', chat.value),
+    if (panel.background case BackgroundHeld(:final of, :final opened)) ...[
+      flag('background-of', of.value),
+      if (opened.lastOrNull case (:final id, :final command)?)
+        flag(command ? 'background-command' : 'background-subagent', id),
+    ],
     // A chat's routines, and the one opened, by its name (A477).
     if (panel.routines case (:final of, :final name)) ...[
       flag('routines-of', of.value),
@@ -912,8 +920,12 @@ startViewOf(List<String> args) {
 /// a routine to its chat's others.
 PanelTrail _trailIn(Map<String, String> named, SidePanel panel) {
   if (_jsonIn(named[_openedFrom]) case final Map<String, Object?> handed) {
-    Place? place(String key) => switch (panel.code.named.lastOrNull) {
-      final file? when key == _fileKey => (PlaceKind.file, file),
+    Place? place(String key) => switch (key) {
+      _fileKey => switch (panel.code.named.lastOrNull) {
+        final file? => (PlaceKind.file, file),
+        null => null,
+      },
+      _runKey => panel.background?.shown,
       _ => _placeNamed(key),
     };
     return {
@@ -951,6 +963,10 @@ const _openedFrom = 'opened-from';
 /// How a flag names the file a name opened that a panel shows, the one it
 /// hands over (A529).
 const _fileKey = 'file/';
+
+/// How a flag names the subagent's run or the command that a panel shows opened,
+/// the one it hands over (A766).
+const _runKey = 'run/';
 
 /// How a flag names [place]: its kind, then, after a slash, which one, as
 /// `decisions/12`, `page/7` or `view/3/code`; null for one no window hands
@@ -1163,7 +1179,17 @@ SidePanel? _panelOf(
       ],
     ),
     terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
-    background: backgroundOf == null ? null : ChatId(backgroundOf),
+    background: backgroundOf == null
+        ? null
+        : BackgroundHeld(
+            ChatId(backgroundOf),
+            opened: [
+              if (named['background-subagent'] case final id?)
+                (id: id, command: false)
+              else if (named['background-command'] case final id?)
+                (id: id, command: true),
+            ],
+          ),
     routines: routinesOf == null
         ? null
         : (of: ChatId(routinesOf), name: named['routine']),

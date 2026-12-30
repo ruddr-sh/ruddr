@@ -123,13 +123,13 @@ void main() {
         },
       );
 
-      testWidgets("when you tap a subagent's line, "
+      testWidgets('when you tap 3 commands running, '
           'then the sheet holds both kinds, each under its name.', (
         tester,
       ) async {
         await startPhoneOnHeld(tester, backend, chat: drawings.id);
 
-        await clickLine(tester, 'Map the review pane as built');
+        await clickLine(tester, '3 commands running');
 
         final reads = textsIn(tester, heldSheet);
         expect(

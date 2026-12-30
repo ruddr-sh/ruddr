@@ -60,6 +60,7 @@ import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
 import '../model/answered_thread.dart';
+import '../model/background_opened.dart';
 import '../model/background_run.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
@@ -2786,7 +2787,7 @@ class FakeBackend implements Backend {
     }
     _writes.add((
       chat,
-      ThreadChange(answers: {callId: (refusal: null, path: null)}),
+      ThreadChange(answers: {callId: (refusal: null, path: null, ran: null)}),
     ));
   }
 
@@ -2849,11 +2850,22 @@ class FakeBackend implements Backend {
     if (lacks.contains('chat.find')) {
       return Stream.error(const ServerLacks('chat.find'));
     }
+    return _finding(chat, words);
+  }
+
+  /// Its search joins [chatFinds], as a chat's does.
+  @override
+  Stream<ChatFound> findInSubagentRun(ChatId chat, String id, String words) =>
+      lacks.contains('chat.findInSubagent')
+      ? Stream.error(const ServerLacks('chat.findInSubagent'))
+      : _finding(chat, words, run: id);
+
+  Stream<ChatFound> _finding(ChatId chat, String words, {String? run}) {
     late final FakeFind find;
     final told = StreamController<ChatFound>(
       onCancel: () => chatFinds.remove(find),
     );
-    chatFinds.add(find = FakeFind._(chat, words, told));
+    chatFinds.add(find = FakeFind._(chat, run, words, told));
     return told.stream;
   }
 
@@ -4236,37 +4248,185 @@ class FakeBackend implements Backend {
         unawaited(projectTerminalsWait.removeAt(0).then((_) => start()));
       });
 
-  /// Where each chat's subagents are, by their ids, as they were last told
+  /// Where each chat's subagents are, as they were last told
   /// ([tellSubagents]).
-  final _subagents = <ChatId, Map<String, SubagentAt>>{};
+  final _subagents = <ChatId, SubagentsNow>{};
   final _subagentsMoved = StreamController<ChatId>.broadcast();
 
   /// How many views watch where each chat's subagents are now.
   final watchingSubagents = <ChatId, int>{};
 
-  /// Tells that [chat]'s subagents are [at] now, by their ids.
-  void tellSubagents(ChatId chat, Map<String, SubagentAt> at) {
-    _subagents[chat] = Map.unmodifiable(at);
+  /// Tells that [chat]'s subagents are [at] now, by their ids, and how those
+  /// that [ended] did, by the calls that started them.
+  void tellSubagents(
+    ChatId chat,
+    Map<String, SubagentAt> at, {
+    Map<String, CallRun> ended = const {},
+  }) {
+    _subagents[chat] = (
+      at: Map.unmodifiable(at),
+      ended: Map.unmodifiable(ended),
+    );
     _subagentsMoved.add(chat);
   }
 
   @override
-  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat) =>
-      Stream.multi((listener) {
-        watchingSubagents.update(chat, (n) => n + 1, ifAbsent: () => 1);
-        void tell() => switch (_subagents[chat]) {
-          final at? => listener.add(at),
-          null => null,
-        };
+  Stream<SubagentsNow> watchSubagents(ChatId chat) => Stream.multi((listener) {
+    watchingSubagents.update(chat, (n) => n + 1, ifAbsent: () => 1);
+    void tell() => switch (_subagents[chat]) {
+      final now? => listener.add(now),
+      null => null,
+    };
 
-        tell();
-        final moves = _subagentsMoved.stream
-            .where((moved) => moved == chat)
-            .listen((_) => tell());
+    tell();
+    final moves = _subagentsMoved.stream
+        .where((moved) => moved == chat)
+        .listen((_) => tell());
+    listener.onCancel = () {
+      watchingSubagents.update(chat, (n) => n - 1);
+      return moves.cancel();
+    };
+  });
+
+  /// The runs of the chats' subagents, each as it stands: what it says of itself
+  /// and its items, the oldest first ([tellRun], [sayInRun]).
+  final _runs = <RunOf, ({SubagentRun run, List<ThreadItem> items})>{};
+  final _runsMoved = StreamController<(RunOf, SubagentRunChange)>.broadcast();
+
+  /// How many views have each run open now.
+  final watchingRuns = <RunOf, int>{};
+
+  /// What the next read of a run's older page waits for, or fails with as that
+  /// ends, one each in turn; none once it's spent.
+  final runPagesWait = <Future<void>>[];
+
+  /// Sets what [run] says of itself, one of [chat]'s subagents', and tells who
+  /// has it open; a new one holds [items].
+  void tellRun(ChatId chat, SubagentRun run, {List<ThreadItem>? items}) {
+    final of = (chat: chat, id: run.subagent.id);
+    _runs[of] = (run: run, items: items ?? _runs[of]?.items ?? const []);
+    _runsMoved.add((of, SubagentRunTold(run)));
+  }
+
+  /// Brings [items] in the run [id] of [chat]'s, each in the place of what it
+  /// was, or at the run's foot, and tells who has it open.
+  void sayInRun(ChatId chat, String id, List<ThreadItem> items) {
+    final of = (chat: chat, id: id);
+    final (:run, items: was) = _runs[of]!;
+    final came = {for (final item in items) item.id: item};
+    _runs[of] = (
+      run: run,
+      items: [
+        for (final item in was) came.remove(item.id) ?? item,
+        ...came.values,
+      ],
+    );
+    _runsMoved.add((of, SubagentRunMoved(ThreadChange(items: items))));
+  }
+
+  /// Drops what watches the run [id] of [chat]'s and brings it again whole, as
+  /// after a lost connection, with [missed], which came meanwhile, in it.
+  void reopenRun(ChatId chat, String id, {List<ThreadItem> missed = const []}) {
+    final of = (chat: chat, id: id);
+    final (:run, :items) = _runs[of]!;
+    _runs[of] = (run: run, items: [...items, ...missed]);
+    for (final change in _runAsItStands(of, run)) {
+      _runsMoved.add((of, change));
+    }
+  }
+
+  /// What the server tells of [run] as it opens, and as it goes on: what it says
+  /// of itself, then its newest page, but for one that can't be read, with nothing
+  /// of it here.
+  List<SubagentRunChange> _runAsItStands(RunOf of, SubagentRun run) {
+    final page = _runPage(of);
+    return [
+      SubagentRunTold(run),
+      if (!run.unreadable || page.items.isNotEmpty) SubagentRunPage(page),
+    ];
+  }
+
+  ThreadPage _runPage(RunOf of, {String? before}) {
+    final items = _runs[of]?.items ?? const <ThreadItem>[];
+    final end = before == null ? items.length : int.parse(before);
+    final start = math.max(0, end - pageSize);
+    return ThreadPage(
+      items: List.unmodifiable(items.sublist(start, end)),
+      before: start == 0 ? null : '$start',
+    );
+  }
+
+  /// One it was never told of is one its agent's program let go.
+  @override
+  Stream<SubagentRunChange> watchSubagentRun(ChatId chat, String id) =>
+      Stream.multi((listener) {
+        final of = (chat: chat, id: id);
+        watchingRuns.update(of, (views) => views + 1, ifAbsent: () => 1);
+        final run =
+            _runs[of]?.run ??
+            SubagentRun(Subagent(id: id), record: RunRecord.gone);
+        _runAsItStands(of, run).forEach(listener.add);
+        final moves = _runsMoved.stream
+            .where((moved) => moved.$1 == of)
+            .listen((moved) => listener.add(moved.$2));
         listener.onCancel = () {
-          watchingSubagents.update(chat, (n) => n - 1);
+          watchingRuns.update(of, (views) => views - 1);
           return moves.cancel();
         };
+      });
+
+  @override
+  Future<ThreadPage> subagentRunPage(
+    ChatId chat,
+    String id,
+    String before,
+  ) async {
+    if (runPagesWait.isNotEmpty) await runPagesWait.removeAt(0);
+    return _runPage((chat: chat, id: id), before: before);
+  }
+
+  /// The commands the chats' agents left running, each as its view has it
+  /// ([tellCommandRun]).
+  final _commandRuns = <RunOf, CommandRun>{};
+  final _commandRunsMoved = StreamController<RunOf>.broadcast();
+
+  /// How much of what a command printed the server gives, the end of it.
+  static const printedGiven = 64 * 1024;
+
+  /// Sets what [chat]'s [command] is now, with all it printed, and tells who has it
+  /// open, as the server does: with the end of that alone, from a line's start, and
+  /// the byte it begins at.
+  void tellCommandRun(ChatId chat, CommandRun command) {
+    final of = (chat: chat, id: command.of.id);
+    final all = utf8.encode(command.printed);
+    final over = all.length - printedGiven;
+    final from = over <= 0 ? 0 : all.indexOf(0x0a, over - 1) + 1;
+    _commandRuns[of] = CommandRun(
+      command.of,
+      command: command.command,
+      printed: utf8.decode(all.sublist(from)),
+      from: from,
+      end: command.end,
+      record: command.record,
+    );
+    _commandRunsMoved.add(of);
+  }
+
+  /// One it was never told of is one its agent's program let go.
+  @override
+  Stream<CommandRun> watchCommandRun(ChatId chat, String id) =>
+      Stream.multi((listener) {
+        final of = (chat: chat, id: id);
+        void tell() => listener.add(
+          _commandRuns[of] ??
+              CommandRun(BackgroundCommand(id: id), record: RunRecord.gone),
+        );
+
+        tell();
+        final moves = _commandRunsMoved.stream
+            .where((moved) => moved == of)
+            .listen((_) => tell());
+        listener.onCancel = moves.cancel;
       });
 
   /// Every chat's routines, in the order they were set (S682).
@@ -16995,9 +17155,12 @@ class FakeMessagesFind {
 /// A search of [chat] for [words] a window asked for, which the test has
 /// find what it says.
 class FakeFind {
-  FakeFind._(this.chat, this.words, this._told);
+  FakeFind._(this.chat, this.run, this.words, this._told);
 
   final ChatId chat;
+
+  /// The subagent whose run it looks in; null for the chat.
+  final String? run;
   final String words;
   final StreamController<ChatFound> _told;
 

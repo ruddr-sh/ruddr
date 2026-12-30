@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/background_opened.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
@@ -78,7 +79,12 @@ class Thread {
     this.failed,
     this.rereads = false,
     this.sends = 0,
+    this.run,
   });
+
+  /// What the subagent's run it is says of itself (A766); null until it's told,
+  /// and for a chat's thread.
+  final SubagentRun? run;
 
   /// How many times you sent a message from its box, or sent one again, in
   /// this window: each time, it goes on its way at the thread's foot, and
@@ -224,7 +230,9 @@ class Thread {
     Object? failed = _asItWas,
     bool? rereads,
     int? sends,
+    SubagentRun? run,
   }) => Thread(
+    run: run ?? this.run,
     sends: sends ?? this.sends,
     caughtUp: caughtUp ?? this.caughtUp,
     failed: identical(failed, _asItWas) ? this.failed : failed,
@@ -374,6 +382,31 @@ final chatThreadItemsProvider = NotifierProvider.autoDispose
       (of) => ThreadNotifier(of.$1, of.$2),
     );
 
+/// A subagent's run, by its chat and its id (A766): the chat's thread in another
+/// place, which you read alone. Its pages are its own, and what comes in it its
+/// own stream brings, with what it says of itself ([Thread.run]).
+final runThreadProvider = NotifierProvider.autoDispose
+    .family<ThreadNotifier, Thread, RunOf>(
+      (of) => ThreadNotifier.ofRun(of.chat, of.id),
+    );
+
+/// The thread a view of [chat] draws: of its subagent's [run], or, with none,
+/// the chat's.
+NotifierProvider<ThreadNotifier, Thread> viewedThread(
+  ChatId chat,
+  String? run,
+) => run == null
+    ? threadProvider(chat)
+    : runThreadProvider((chat: chat, id: run));
+
+/// Each subagent's run as it last stood, with where its view did, which it opens
+/// from as it opens again, as a chat does (A766), until the window lets go of
+/// the one you left longest ago ([LeftKept]).
+final runsKeptProvider =
+    Provider<Map<RunOf, ({Thread thread, String? before, ThreadPlace? place})>>(
+      (_) => {},
+    );
+
 /// What holds the messages of [chat]'s thread [thread], or, with none, of
 /// the chat, for an act of yours on one of them from what draws it.
 ThreadNotifier messagesOf(WidgetRef ref, ChatId chat, ChatThreadId? thread) =>
@@ -429,7 +462,10 @@ ThreadChange _ownOf(ThreadChange change, ChatThreadId thread) => ThreadChange(
 );
 
 class ThreadNotifier extends Notifier<Thread> {
-  ThreadNotifier(this.chat, [this.thread]);
+  ThreadNotifier(this.chat, [this.thread]) : run = null;
+
+  /// It for the run of a subagent of [chat]'s, by its id.
+  ThreadNotifier.ofRun(this.chat, String this.run) : thread = null;
 
   final ChatId chat;
 
@@ -437,11 +473,17 @@ class ThreadNotifier extends Notifier<Thread> {
   /// for the chat's.
   final ChatThreadId? thread;
 
+  /// The subagent whose run it holds, by its id; null for the chat's and its
+  /// threads'.
+  final String? run;
+
+  /// Whether it holds the chat's own thread.
+  bool get _chats => thread == null && run == null;
+
   /// The chat's Allow?s and its agent's stops, as the window holds them:
   /// the chat's thread's own pieces, which a thread of it holds none of.
-  List<ThreadItem> get _pieces => thread == null
-      ? ref.read(attentionsProvider)[chat] ?? const []
-      : const [];
+  List<ThreadItem> get _pieces =>
+      _chats ? ref.read(attentionsProvider)[chat] ?? const [] : const [];
 
   /// A page of what it holds: its thread's; or the chat's, above its turn
   /// as you scroll up to it, through its history, which brings the
@@ -456,6 +498,9 @@ class ThreadNotifier extends Notifier<Thread> {
   }) async {
     if (thread case final thread?) {
       return backend.threadPage(thread, before: before);
+    }
+    if (run case final run? when before != null) {
+      return backend.subagentRunPage(chat, run, before);
     }
     if (before == null) {
       final model = ref.read(chatModelsProvider)[chat];
@@ -632,7 +677,7 @@ class ThreadNotifier extends Notifier<Thread> {
   /// The lines of the chat's threads, each of which stands in what the
   /// thread holds of its time, however it came to hold it (A544); none in a
   /// thread's own.
-  Iterable<ThreadLine> get _threadLines => thread != null
+  Iterable<ThreadLine> get _threadLines => !_chats
       ? const []
       : (ref.read(chatModelsProvider)[chat]?.threads ?? const []).map(
           threadLineOf,
@@ -668,7 +713,6 @@ class ThreadNotifier extends Notifier<Thread> {
     _answers.clear();
     _lines.clear();
     final backend = ref.watch(backendProvider);
-    final heard = ref.watch(_heardProvider(chat));
     ref.onDispose(_stopWaiting);
     // A thread that goes asks for no page again.
     ref.onDispose(() {
@@ -707,6 +751,8 @@ class ThreadNotifier extends Notifier<Thread> {
         ref.read(keptSendsProvider).letGo(sendId);
       }
     });
+    if (run case final run?) return _ofRun(backend, (chat: chat, id: run));
+    final heard = ref.watch(_heardProvider(chat));
     if (thread case final thread?) {
       // A thread you started (A425): what you sent in it stands on its way
       // from the frame you sent it, and nothing is read of one the server
@@ -737,7 +783,7 @@ class ThreadNotifier extends Notifier<Thread> {
       listenSelf((_, now) {
         if (now.loaded) keptAll[thread] = now;
       });
-      final place = (chat: chat, thread: thread);
+      final place = (chat: chat, thread: thread, run: null);
       final all = ref.read(leftKeptProvider)..opened(place);
       ref.onDispose(() {
         if (keptAll[thread] case final left?) {
@@ -868,6 +914,117 @@ class ThreadNotifier extends Notifier<Thread> {
     // A member's chat draws the history above its turn as it opens, the
     // fill that landed for its key, or its line while it's read (A170).
     return _withFill(_opened(first, model, models.leftOf(chat)));
+  }
+
+  /// The run [of] as it opens: as it stood when you left it, what came since to
+  /// come with its newest page; else empty until that comes.
+  Thread _ofRun(Backend backend, RunOf of) {
+    final keptAll = ref.read(runsKeptProvider);
+    final kept = keptAll[of];
+    _runOpens = true;
+    _standsAt = kept?.place;
+    _before = kept?.before;
+    final place = (chat: chat, thread: null, run: of.id);
+    final left = ref.read(leftKeptProvider)..opened(place);
+    listenSelf((_, now) => _keepRun(now));
+    ref.onDispose(() {
+      if (keptAll[of] case (:final thread, before: _, place: _)?) {
+        left.left(
+          place,
+          bytes: bytesOfItems(thread.items),
+          go: () => keptAll.remove(of),
+        );
+      }
+    });
+    final tells = backend
+        .watchSubagentRun(chat, of.id)
+        .listen(
+          _hearRun,
+          onError: (Object error) => state = state.copyWith(failed: error),
+        );
+    ref.onDispose(tells.cancel);
+    // A page that was on its way as you left it is asked for again, or none is.
+    return kept?.thread.copyWith(
+          failed: null,
+          loadingOlder: false,
+          opening: false,
+        ) ??
+        const Thread();
+  }
+
+  /// Whether its run's newest page is the first since it opened.
+  var _runOpens = false;
+
+  /// Keeps [now], its run, with where its view stands, for when it opens again.
+  void _keepRun(Thread now) {
+    if (!now.loaded) return;
+    ref.read(runsKeptProvider)[(chat: chat, id: run!)] = (
+      thread: now,
+      before: _before,
+      place: _standsAt,
+    );
+  }
+
+  /// Takes [change], as its run's stream brings it.
+  void _hearRun(SubagentRunChange change) {
+    switch (change) {
+      case SubagentRunTold(:final run):
+        // One that can't be read has no page on its way: what it holds is all
+        // there is of it.
+        final settles = !state.loaded && run.unreadable;
+        state = state.copyWith(
+          run: run,
+          failed: null,
+          loaded: settles ? true : null,
+          atStart: settles ? true : null,
+        );
+      case SubagentRunPage(:final page):
+        unawaited(_takeRunPage(page));
+      case SubagentRunMoved(:final change):
+        _arrive(change);
+    }
+  }
+
+  /// Takes [page], its run's newest, as the chat's turn is taken ([_opened]):
+  /// left at its foot, it opens at its foot; left up in it, what came since
+  /// waits below. A run has no map to open a part of it by, so where more than a
+  /// page came between, that is read back first. What can't be read of it is
+  /// read as you scroll up.
+  Future<void> _takeRunPage(ThreadPage page) async {
+    _dropOlder();
+    final (:read, :heard) = _reading(_Page.newest);
+    final known = state.items;
+    final held = {for (final item in known) _taken(item)};
+    var whole = page;
+    while (known.isNotEmpty &&
+        whole.before != null &&
+        !whole.items.any((item) => held.contains(_taken(item)))) {
+      final ThreadPage older;
+      try {
+        older = await _pageOf(
+          ref.read(backendProvider),
+          before: whole.before,
+          pieces: true,
+        );
+      } catch (_) {
+        break;
+      }
+      if (!ref.mounted || !read.lands) return;
+      whole = _joinedPages(older, whole);
+    }
+    if (!ref.mounted || !read.lands) return;
+    _ended(read);
+    final atFoot = _runOpens && _standsAt?.at == null;
+    _runOpens = false;
+    final now = _withNewest(
+      state,
+      whole,
+      heard,
+      known: known,
+      sent: const {},
+      news: !atFoot,
+    );
+    state = atFoot ? now.copyWith(caughtUp: now.caughtUp + 1) : now;
   }
 
   /// [now] with the chat's fill (A170; a team member's chat, its model
@@ -1082,6 +1239,7 @@ class ThreadNotifier extends Notifier<Thread> {
     if (place == _standsAt) return;
     _standsAt = place;
     if (thread != null) return;
+    if (run != null) return _keepRun(state);
     ref.read(chatModelsProvider.notifier).stands(chat, place);
     _leave(state);
   }
@@ -1332,6 +1490,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// from now.
   void readAgain() {
     if (state.failed == null) return;
+    // Its stream ended as it failed.
+    if (run != null) return ref.invalidateSelf();
     final models = ref.read(chatModelsProvider.notifier);
     if (!models.state.containsKey(chat)) {
       models.readAgain(chat);
@@ -3408,6 +3568,54 @@ class ThreadNotifier extends Notifier<Thread> {
     ], others.where(ofPage));
   }
 
+  /// Reads the run back to [at], page by page, and takes them in as one, as its
+  /// Find goes to what it found further up than what it holds (A766). Says
+  /// whether it did.
+  Future<bool> _readsBackTo(DateTime at) async {
+    if (!state.loaded || state.atStart) return false;
+    final (:read, :heard) = _reading(_Page.opening);
+    _dropOlder();
+    state = state.copyWith(opening: true);
+    ThreadPage? whole;
+    try {
+      do {
+        final older = await _pageOf(
+          ref.read(backendProvider),
+          before: whole == null ? _before : whole.before,
+          pieces: true,
+        );
+        if (!ref.mounted || !read.lands) return false;
+        if (older.items.firstOrNull case final first?) {
+          _pageStarts[first.id] = (older.before, older.lead);
+        }
+        whole = _joinedPages(older, whole);
+      } while (whole.before != null &&
+          !(whole.items.firstOrNull?.at.isBefore(at) ?? false));
+    } catch (error, stack) {
+      if (ref.mounted && read.lands) {
+        _ended(read);
+        state = state.copyWith(opening: false);
+        _failed(error, stack);
+      }
+      return false;
+    }
+    _ended(read);
+    _before = whole.before;
+    state = _withOlder(state, whole, heard).copyWith(opening: false);
+    return true;
+  }
+
+  /// [older] with [page], which comes after it, as one; [older] alone for none.
+  static ThreadPage _joinedPages(ThreadPage older, ThreadPage? page) =>
+      page == null
+      ? older
+      : ThreadPage(
+          items: [...older.items, ...page.items],
+          before: older.before,
+          answers: {...older.answers, ...page.answers},
+          lead: _joined(older.lead, page.lead),
+        );
+
   /// Opens the thread at the part of the chat around [at] (A106; scroll/p1
   /// A), as a click on a day it doesn't draw does, or letting go of its
   /// line further than what it draws: the stretch of the chat's map that
@@ -3421,9 +3629,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// holds opens the foot again ([toTheFoot]). One that fails leaves the
   /// thread as it was, and is reported. Says whether the thread opened
   /// there, or met it.
+  ///
+  /// A run has no map: it's read back to there ([_readsBackTo]).
   Future<bool> openAt(DateTime at) async {
+    if (run != null) return _readsBackTo(at);
     final stretches = ref.read(chatMapProvider(chat))?.stretches ?? const [];
-    if (thread != null || !state.loaded || stretches.isEmpty) return false;
+    if (!_chats || !state.loaded || stretches.isEmpty) return false;
     if (state.away) {
       final foot = state.items.skip(state.drawnEnd).where(_paged).firstOrNull;
       if (foot != null && !foot.at.isAfter(at)) {

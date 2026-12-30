@@ -412,12 +412,12 @@ void main() {
       });
 
       testWidgets(
-        "when you click a subagent's line, "
+        'when you click 3 commands running, '
         "then the list opens on both kinds, the subagents first, each over what it's at, then the commands, the newest first.",
         (tester) async {
           await startOnHeld(tester, backend, chat: drawings.id);
 
-          await clickLine(tester, 'Map the review pane as built');
+          await clickLine(tester, '3 commands running');
 
           expect(textsIn(tester, heldPanel), [
             'Subagents',
@@ -1168,7 +1168,10 @@ void main() {
       'when the window that opens anew reads what it was started with, '
       'then its chat opens on In the background again.', () {
     const desk = ChatId(41);
-    const panel = SidePanel(kind: PanelKind.background, background: desk);
+    const panel = SidePanel(
+      kind: PanelKind.background,
+      background: BackgroundHeld(desk),
+    );
 
     final reopened = startViewOf(reopenArgs(chat: desk, panel: panel));
 

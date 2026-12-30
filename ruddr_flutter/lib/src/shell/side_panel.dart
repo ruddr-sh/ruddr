@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/background_opened.dart' show RunOf;
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -36,6 +37,8 @@ import 'chat_find_view.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
 import 'in_background.dart' show BackgroundShows;
+import 'run_opened.dart'
+    show CommandRunShows, RunDetail, RunHead, RunTitle, SubagentRunShows;
 import 'routines.dart' show RoutinesShows;
 import 'chat_threads.dart';
 import 'decision_history.dart';
@@ -3302,24 +3305,38 @@ class _RoutinesShows extends StatelessWidget {
   }
 }
 
-/// What a chat's agent runs beside its turn in the panel (A765), as its part
-/// of what the panel shows names their chat.
+/// What a chat's agent runs beside its turn in the panel (A765), or the one of
+/// it you opened (A766), as its part of what the panel shows names them, each
+/// cross-fading in as the other goes (motion.md, *Side panel*).
 class _BackgroundShows extends StatelessWidget {
   const _BackgroundShows();
 
   @override
   Widget build(BuildContext context) {
+    final motion = Motion.of(context);
     final _PanelShown(:shown, :owner) = _PanelShown.of(
       context,
       PanelKind.background,
     );
-    return switch (shown.background) {
-      final chat? => PlaceHere(
-        place: (PlaceKind.background, chat),
-        child: BackgroundShows(chat: chat, owner: owner),
+    final held = shown.background;
+    if (held == null) return const SizedBox.shrink();
+    final Place place = held.shown ?? (PlaceKind.background, held.of);
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: PlaceHere(
+        key: ValueKey(place),
+        place: place,
+        child: switch (place) {
+          (PlaceKind.subagent, final RunOf run) => SubagentRunShows(run: run),
+          (PlaceKind.command, final RunOf run) => CommandRunShows(run: run),
+          _ => BackgroundShows(chat: held.of, owner: owner),
+        },
       ),
-      null => const SizedBox.shrink(),
-    };
+    );
   }
 }
 
@@ -3512,6 +3529,9 @@ class _PanelHead extends ConsumerWidget {
           ),
           _ => true,
         };
+    // So does what you opened of what a chat's agent runs, ‹ always before it,
+    // and what it is after it in place of where it's from (A766).
+    final run = shown.runShown;
     final ends = _panelEnds(panel, whole: shown.whole, lane: lane);
     final alone = kind == PanelKind.pages && shown.newPageOf != null;
     final page = shown.agentPage;
@@ -3531,6 +3551,8 @@ class _PanelHead extends ConsumerWidget {
       color: palette.surface,
       border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
     );
+    // What stands beside the name: where it's from, or what it is.
+    final beside = TextStyle(fontSize: 12, color: palette.ink3);
     // One row, whatever the chat's head beside it takes, in two rows too:
     // the panel is a column on its own ground, whose head reads as its own,
     // and what it holds starts right under it (A344).
@@ -3619,29 +3641,36 @@ class _PanelHead extends ConsumerWidget {
                                       children: [...previous, ?current],
                                     ),
                                     child: Row(
-                                      key: ValueKey((kind, routine)),
+                                      key: ValueKey((kind, routine, run)),
                                       mainAxisSize: MainAxisSize.min,
                                       spacing: 4,
                                       children: [
-                                        if (routineBack)
+                                        if (run ??
+                                                (routineBack
+                                                    ? routineShown
+                                                    : null)
+                                            case final opened?)
                                           IconButtonGhost(
                                             glyph: Glyphs.back,
-                                            label: ref.backTipOf(
-                                              owner,
-                                              routineShown,
-                                            ),
+                                            label: ref.backTipOf(owner, opened),
                                             onPressed: panel.up,
                                           ),
                                         Flexible(
-                                          child: Text(
-                                            routine ?? kind.label,
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: FontSizes.m,
-                                              fontWeight: FontWeight.w600,
-                                              color: palette.ink,
+                                          child: RunHead(
+                                            run: run,
+                                            child: RunTitle(
+                                              run: run,
+                                              builder: (words) => Text(
+                                                words ?? routine ?? kind.label,
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: FontSizes.m,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: palette.ink,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -3650,16 +3679,15 @@ class _PanelHead extends ConsumerWidget {
                                   ),
                                 ),
                                 Expanded(
-                                  child: Text(
-                                    from,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.end,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: palette.ink3,
-                                    ),
-                                  ),
+                                  child: run != null
+                                      ? RunDetail(run: run, style: beside)
+                                      : Text(
+                                          from,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: beside,
+                                        ),
                                 ),
                               ],
                             ),
