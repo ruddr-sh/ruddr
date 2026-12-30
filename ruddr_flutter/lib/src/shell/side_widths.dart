@@ -42,6 +42,7 @@ class SideWidths {
     this.rail = drawnRail,
     this.decision = drawnPanel,
     this.panel,
+    this.lane = laneLeast,
     this.margin = drawnMargin,
     this.reviewList = drawnReviewList,
   });
@@ -69,6 +70,11 @@ class SideWidths {
   /// panel is drawn.
   static const chatLeast = 472.0;
 
+  /// The least a drag leaves Threads' lane between the chat and the panel,
+  /// and how wide it's drawn, as a double click on its line brings it back
+  /// (threads.md, *A lane on a wide window*).
+  static const laneLeast = 400.0;
+
   /// How wide a page's margin is drawn beside it (design page 9's
   /// `.margin`), as a double click on the line between them brings it back.
   static const drawnMargin = 376.0;
@@ -95,6 +101,9 @@ class SideWidths {
   /// it; null for as drawn ([drawnWide]).
   final double? panel;
 
+  /// How wide Threads' lane is, for every chat.
+  final double lane;
+
   final double margin;
   final double reviewList;
 
@@ -117,10 +126,41 @@ class SideWidths {
   /// ([panelIn]), so that what it goes to show never moves it over the chat.
   bool fitIn(double room) => room - besideFrom >= -precisionErrorTolerance;
 
+  /// Whether a window [points] wide in the app's own has room for Threads'
+  /// lane between the chat and the panel: the rail as drawn, the chat, the
+  /// lane and the panel at their least each, 1544, however narrow you left the
+  /// rail; and as much more as you left that wider, so that the chat keeps its
+  /// own. In points, as each of them is.
+  bool laneFitsIn(double points) =>
+      points - math.max(rail, drawnRail) - chatLeast - laneLeast - panelLeast >=
+      -precisionErrorTolerance;
+
+  /// [width] for Threads' lane, beside a rail [rail] wide in a window [points]
+  /// wide in the app's own: from its least to what leaves the chat its least,
+  /// and the panel its own, where one is open [besidePanel].
+  static double laneWithin(
+    double width, {
+    required double rail,
+    required double points,
+    required bool besidePanel,
+  }) => clampDouble(
+    width,
+    laneLeast,
+    math.max(
+      laneLeast,
+      points - rail - chatLeast - (besidePanel ? panelLeast : 0),
+    ),
+  );
+
   /// How wide the panel stands beside the chat for what takes [size], in a
-  /// window [room] wide: as it was left, or as drawn, or what there is in a
-  /// window too narrow for that ([panelWithin]).
-  double panelIn(PanelSize size, {required WindowWidth room}) => panelWithin(
+  /// window [room] wide, with Threads' lane [lane] wide between them, 0 for
+  /// none: as it was left, or as drawn, or what there is in a window too
+  /// narrow for that ([panelWithin]).
+  double panelIn(
+    PanelSize size, {
+    required WindowWidth room,
+    double lane = 0,
+  }) => panelWithin(
     switch (size) {
       PanelSize.narrow => decision,
       PanelSize.wide ||
@@ -129,6 +169,7 @@ class SideWidths {
     size: size,
     rail: rail,
     room: room,
+    lane: lane,
   );
 
   /// How wide the panel is drawn for what needs room, beside a rail [rail]
@@ -154,17 +195,20 @@ class SideWidths {
 
   /// The most the panel takes for [size] beside a rail [rail] wide, in a
   /// window [room] wide: what leaves the chat its least, in the window's own
-  /// pixels ([fitIn]), or in the app's points beside a terminal.
+  /// pixels ([fitIn]), or in the app's points beside a terminal, and beside
+  /// Threads' lane, [lane] wide.
   static double panelMost(
     PanelSize size, {
     required double rail,
     required WindowWidth room,
+    double lane = 0,
   }) =>
       switch (size) {
-        PanelSize.narrow || PanelSize.wide => room.pixels,
-        PanelSize.terminals => room.points,
+        PanelSize.narrow || PanelSize.wide when lane == 0 => room.pixels,
+        _ => room.points,
       } -
       rail -
+      lane -
       chatLeast;
 
   /// [width] for the panel, showing what takes [size], beside a rail [rail]
@@ -175,10 +219,11 @@ class SideWidths {
     required PanelSize size,
     required double rail,
     required WindowWidth room,
+    double lane = 0,
   }) => clampDouble(
     width,
     panelLeast,
-    math.max(panelLeast, panelMost(size, rail: rail, room: room)),
+    math.max(panelLeast, panelMost(size, rail: rail, room: room, lane: lane)),
   );
 
   /// These, the panel [width] wide for what takes [size]; null for as drawn.
@@ -186,18 +231,24 @@ class SideWidths {
     rail: rail,
     decision: size == PanelSize.narrow ? width ?? drawnPanel : decision,
     panel: size == PanelSize.narrow ? panel : width,
+    lane: lane,
     margin: margin,
     reviewList: reviewList,
   );
 
-  SideWidths copyWith({double? rail, double? margin, double? reviewList}) =>
-      SideWidths(
-        rail: rail ?? this.rail,
-        decision: decision,
-        panel: panel,
-        margin: margin ?? this.margin,
-        reviewList: reviewList ?? this.reviewList,
-      );
+  SideWidths copyWith({
+    double? rail,
+    double? lane,
+    double? margin,
+    double? reviewList,
+  }) => SideWidths(
+    rail: rail ?? this.rail,
+    decision: decision,
+    panel: panel,
+    lane: lane ?? this.lane,
+    margin: margin ?? this.margin,
+    reviewList: reviewList ?? this.reviewList,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -205,15 +256,17 @@ class SideWidths {
       other.rail == rail &&
       other.decision == decision &&
       other.panel == panel &&
+      other.lane == lane &&
       other.margin == margin &&
       other.reviewList == reviewList;
 
   @override
-  int get hashCode => Object.hash(rail, decision, panel, margin, reviewList);
+  int get hashCode =>
+      Object.hash(rail, decision, panel, lane, margin, reviewList);
 
   @override
   String toString() =>
-      'SideWidths(rail: $rail, decision: $decision, panel: $panel, '
+      'SideWidths(rail: $rail, decision: $decision, panel: $panel, lane: $lane, '
       'margin: $margin, reviewList: $reviewList)';
 }
 
@@ -233,11 +286,12 @@ class SideWidthsFile {
 
   /// The widths kept, or null while none are, or what's kept can't be read
   /// as them. One kept before the margin's (L95) gives the margin drawn,
-  /// one kept before a review's list's, the list drawn, and one kept before
-  /// a decision's own (A712), a decision's drawn. The panel's is the wide
-  /// one, `wide`, null while no drag set it, whatever its number. One kept
-  /// before A712 has that of the only panel, `panel`, there
-  /// [SideWidths.drawnPanel] while no drag set it.
+  /// one kept before a review's list's, the list drawn, one kept before a
+  /// decision's own (A712), a decision's drawn, and one kept before Threads'
+  /// lane's (A713), the lane drawn. The panel's is the wide one, `wide`, null
+  /// while no drag set it, whatever its number. One kept before A712 has that
+  /// of the only panel, `panel`, there [SideWidths.drawnPanel] while no drag set
+  /// it.
   Future<SideWidths?> read() async {
     try {
       if (jsonDecode(await file.readAsString())
@@ -257,6 +311,10 @@ class SideWidthsFile {
               : panel == SideWidths.drawnPanel
               ? null
               : panel.toDouble(),
+          lane: switch (kept['lane']) {
+            final num lane when lane > 0 => lane.toDouble(),
+            _ => SideWidths.laneLeast,
+          },
           margin: switch (kept['margin']) {
             final num margin when margin > 0 => margin.toDouble(),
             _ => SideWidths.drawnMargin,
@@ -285,6 +343,7 @@ class SideWidthsFile {
       'panel': widths.panel ?? SideWidths.drawnPanel,
       'wide': widths.panel,
       'decision': widths.decision,
+      'lane': widths.lane,
       'margin': widths.margin,
       'reviewList': widths.reviewList,
     }),

@@ -95,10 +95,11 @@ class WindowButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     // Over the window's body, they stand on the chat's header row, on the
-    // page, until the side panel's head, on the surface, comes under them;
+    // page, until the side panel's head or Threads' lane's, on the surface,
+    // comes under them;
     // the title bar is on the surface.
     final surface =
-        WindowCorner._maybeOf(context)?.open ?? kAlwaysCompleteAnimation;
+        WindowCorner._maybeOf(context)?.surface ?? kAlwaysCompleteAnimation;
     // Undoing the desktop's zoom, what's under it is drawn in the window's
     // own pixels.
     return Unzoomed(
@@ -481,9 +482,8 @@ class WindowCorner extends InheritedWidget {
   const WindowCorner({
     super.key,
     required this.drawn,
-    required this.open,
-    required this.beside,
-    required this.panelWidth,
+    this.past = const [],
+    this.surface = kAlwaysDismissedAnimation,
     required this.overhang,
     required this.reopen,
     required this.reopenWidth,
@@ -494,18 +494,15 @@ class WindowCorner extends InheritedWidget {
   /// stand at the window's start.
   final bool drawn;
 
-  /// How far the side panel has opened.
-  final Animation<double> open;
+  /// What stands beside the head, between its end and the window's: the side
+  /// panel and Threads' lane past the chat's, and the panel past the lane's.
+  final List<PastEnd> past;
 
-  /// Whether the panel sits beside the chat, narrowing it as it opens,
-  /// rather than in its place.
-  final bool beside;
+  /// How far a side has come in under the corner.
+  final Animation<double> surface;
 
-  /// How wide the panel is beside the chat.
-  final double panelWidth;
-
-  /// How far the side panel's end stands past the window's, as it slides in
-  /// or out.
+  /// How far the end of the side the head is in stands past the window's, as
+  /// it slides in or out.
   final ValueListenable<double> overhang;
 
   /// How far Reopen has opened before the window's buttons.
@@ -519,19 +516,43 @@ class WindowCorner extends InheritedWidget {
   double widthOf(BuildContext context) =>
       (drawn ? WindowButtons.widthOf(context) : 0) + reopenWidth * reopen.value;
 
+  /// How much of the corner a head takes at its end now, in [context]'s
+  /// points: what's left of it past what stands beside the head.
+  double _endOf(BuildContext context) =>
+      math.max(0, widthOf(context) - _pastWidth);
+
+  double get _pastWidth => past.fold(
+    0,
+    (all, side) => all + side.width * side.open.value * (1 - side.grown.value),
+  );
+
+  /// What moves [_endOf].
+  Listenable get _moves => Listenable.merge([
+    reopen,
+    for (final side in past) ...[side.open, side.grown],
+  ]);
+
   static WindowCorner? _maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WindowCorner>();
 
   @override
   bool updateShouldNotify(WindowCorner oldWidget) =>
       oldWidget.drawn != drawn ||
-      oldWidget.open != open ||
-      oldWidget.beside != beside ||
-      oldWidget.panelWidth != panelWidth ||
+      !listEquals(oldWidget.past, past) ||
+      oldWidget.surface != surface ||
       oldWidget.overhang != overhang ||
       oldWidget.reopen != reopen ||
       oldWidget.reopenWidth != reopenWidth;
 }
+
+/// A side beside a head, between its end and the window's ([WindowCorner]):
+/// how far it has [open]ed of its [width], and how far the head's own side has
+/// [grown] over it, given the window.
+typedef PastEnd = ({
+  Animation<double> open,
+  double width,
+  Animation<double> grown,
+});
 
 /// A header row of the chat area, [children] in a [CutRow], then the room
 /// the window's buttons take at its end, which a window too narrow for all
@@ -551,13 +572,13 @@ class WindowRow extends StatelessWidget {
 }
 
 /// The room at the end of a header row of the chat area that the window's
-/// corner takes over it: all of its, or, as the side panel opens beside
-/// the chat, what is left of its past the panel's edge, so that what ends
-/// the row stays where it is until the panel's edge comes to it, and then
-/// goes with it. As Reopen opens in, what ends the row glides aside. None
-/// without the window's buttons. The room is the view's on show: one out of
-/// sight, kept or on its way out, keeps the room it stood with, so that its
-/// head stands as it stood (A280).
+/// corner takes over it: all of its, or, as the side panel or Threads' lane
+/// opens beside the chat, what is left of its past their edge, so that what
+/// ends the row stays where it is until that edge comes to it, and then goes
+/// with it. As Reopen opens in, what ends the row glides aside. None without
+/// the window's buttons. The room is the view's on show: one out of sight, kept
+/// or on its way out, keeps the room it stood with, so that its head stands as
+/// it stood (A280).
 class _ButtonsRoom extends StatefulWidget {
   const _ButtonsRoom();
 
@@ -576,17 +597,9 @@ class _ButtonsRoomState extends State<_ButtonsRoom> {
     if (OutOfSight.holdsOf(context)) {
       if (_stood case final stood?) return SizedBox(width: stood);
     }
-    double widthOf(BuildContext context) => _stood = corner.beside
-        ? math.max(
-            0,
-            corner.widthOf(context) - corner.panelWidth * corner.open.value,
-          )
-        : corner.widthOf(context);
     return AnimatedBuilder(
-      animation: corner.beside
-          ? Listenable.merge([corner.open, corner.reopen])
-          : corner.reopen,
-      builder: (context, _) => SizedBox(width: widthOf(context)),
+      animation: corner._moves,
+      builder: (context, _) => SizedBox(width: _stood = corner._endOf(context)),
     );
   }
 }
@@ -626,7 +639,8 @@ class LightsRoom extends HookConsumerWidget {
 /// starts at the panel's edge until that comes to them, and stays there. As
 /// the panel slides in or out, its end past the window's, [child] shows
 /// only where the window's buttons don't stand, so that what it holds comes
-/// out from under them, never through them. In no window of a desktop's,
+/// out from under them, never through them. Threads' lane's, before the panel,
+/// ends in what's left of the corner past that. In no window of a desktop's,
 /// [child] alone.
 class PanelRow extends HookConsumerWidget {
   const PanelRow({super.key, required this.child});
@@ -650,26 +664,28 @@ class PanelRow extends HookConsumerWidget {
                 whole: context
                     .dependOnInheritedWidgetOfExactType<PanelWidths>()
                     ?.whole,
-                corner: () => corner.widthOf(context),
+                corner: () =>
+                    math.max(corner.widthOf(context), corner._pastWidth),
               ),
               child: child,
             ),
           ),
         ),
         AnimatedBuilder(
-          animation: corner.reopen,
-          builder: (context, _) => SizedBox(width: corner.widthOf(context)),
+          animation: corner._moves,
+          builder: (context, _) => SizedBox(width: corner._endOf(context)),
         ),
       ],
     );
   }
 }
 
-/// A panel's header row before the window's corner, which takes [corner] of
-/// it, past as much of [lights] as reaches into it: a panel ends at the
-/// window's end, so it starts as far from the window's start as it's
-/// narrower than [whole], the window's body as it last laid out. The panel
-/// lays out at each frame Expand moves it, which reads that anew.
+/// A panel's header row before the window's corner, or before what stands past
+/// it, which takes [corner] of the window, past as much of [lights] as reaches
+/// into it: a panel ends at the window's end, so it starts as far from the
+/// window's start as it's narrower than [whole], the window's body as it last
+/// laid out. The panel lays out at each frame Expand moves it, which reads that
+/// anew.
 class _PastLights extends SingleChildLayoutDelegate {
   _PastLights({required this.lights, required this.whole, required this.corner})
     : super(relayout: lights);

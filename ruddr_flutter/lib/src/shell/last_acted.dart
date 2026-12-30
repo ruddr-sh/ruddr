@@ -2,41 +2,47 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'decisions_state.dart' show panelOwnerProvider;
+import 'decisions_state.dart' show SidePanelNotifier, panelOwnerProvider;
 
 // Which side of the window you last acted on, for Ctrl+F to find where you
-// last were (A550; small-r7/p2; doors/p1 A).
+// last were (A550; small-r7/p2; doors/p1 A), and for Escape to go up a level
+// there with Threads in its lane beside the panel (threads.md, *A lane on a
+// wide window*).
 
-/// Whether you last acted in the side panel, as by opening a list there by
-/// its door or its key, or by a click or a key in it, rather than in what it
-/// stands beside: in a chat you just opened, not yet.
-final actedInPanelProvider = NotifierProvider<ActedInPanel, bool>(
-  ActedInPanel.new,
-);
+/// A side of the window you act in: the chat, or what else the chat area
+/// shows, the side panel, or Threads' lane between the two.
+enum ActedIn { chat, panel, lane }
 
-class ActedInPanel extends Notifier<bool> {
+/// The side of the window the keys act in, Ctrl+F and Escape: where what you
+/// last opened or pressed is, in a chat you just opened, the chat. What opens
+/// something says so itself, whatever opened it ([SidePanelNotifier]), after
+/// your press where that was ([ActsHere]). In Threads it's [ActedIn.lane],
+/// while it shares the panel too, as the window's width takes it from the one
+/// to the other and back.
+final actedInProvider = NotifierProvider<LastActed, ActedIn>(LastActed.new);
+
+class LastActed extends Notifier<ActedIn> {
   @override
-  bool build() {
+  ActedIn build() {
     ref.watch(panelOwnerProvider);
-    return false;
+    return ActedIn.chat;
   }
 
-  /// You acted in the panel, or beside it.
-  void acted({required bool inPanel}) => state = inPanel;
+  /// You acted [within] a side, or in Threads, wherever it stands.
+  void acted(ActedIn within) => state = within;
 }
 
 /// [child], where each press and each key you type tells that you last acted
-/// there: in the side panel when [inPanel] ([actedInPanelProvider]).
+/// [within] that side ([actedInProvider]).
 class ActsHere extends ConsumerWidget {
-  const ActsHere({super.key, required this.inPanel, required this.child});
+  const ActsHere({super.key, required this.within, required this.child});
 
-  final bool inPanel;
+  final ActedIn within;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void acted() =>
-        ref.read(actedInPanelProvider.notifier).acted(inPanel: inPanel);
+    void acted() => ref.read(actedInProvider.notifier).acted(within);
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => acted(),

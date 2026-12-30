@@ -30,9 +30,12 @@ final class Warm {
   /// What its panel belongs to ([panelOwnerProvider]): its chat.
   Object? get owner => chat;
 
-  /// The chat's view's key, and its panel's.
+  /// The chat's view's key, its panel's, its Threads' lane's, and that of its
+  /// Threads in either.
   final view = GlobalKey(debugLabel: 'A warm chat');
   final panel = GlobalKey(debugLabel: 'A warm panel');
+  final lane = GlobalKey(debugLabel: 'A warm lane');
+  final threads = GlobalKey(debugLabel: "A warm chat's threads");
 }
 
 /// The chat that warms, one at a time, and the one that opened from it.
@@ -372,7 +375,7 @@ Warm? _shownOf(Warmth warmth, SidePanel? panel) {
 Warm? _previewOf(Warmth warmth, SidePanel? panel) {
   final warm = warmth.warm;
   if (warm == null) return null;
-  if (panel != null && panel.expanded) return null;
+  if (panel != null && panel.fillsWindow) return null;
   if (panel?.pageShown != null && !warmth.page) return null;
   return warm;
 }

@@ -20,6 +20,7 @@ import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
+import 'last_acted.dart' show ActedIn;
 import 'side_panel.dart' show PanelWidths;
 import 'warm_chat.dart' show WarmScope;
 import 'window_keys.dart' show Keys;
@@ -30,13 +31,15 @@ import 'window_keys.dart' show Keys;
 
 /// The Finds that show, for Ctrl+F (navigation.md, *Keys for what's used
 /// most*; doors/p1 A): each [FindField] joins as it shows, out of a warm
-/// chat, and leaves as it goes. Ctrl+F puts the cursor in the side panel's,
-/// else the one that joined last, of those that can take the keys: none
-/// under something that covers it, as a phone's screen under another
+/// chat, and leaves as it goes. Ctrl+F puts the cursor in that of the side you
+/// last acted in, the side panel or Threads' lane, else in the panel's, else
+/// the lane's, else the one that joined last, of those that can take the keys:
+/// none under something that covers it, as a phone's screen under another
 /// ([PhoneRoute.shown]). What shows without its Find, as a phone's review with
 /// a file open over its list, brings it first ([brings]).
 abstract final class FindKeys {
-  static final _shown = <({FocusNode focus, bool panel, PhoneRoute? screen})>[];
+  static final _shown =
+      <({FocusNode focus, ActedIn Function() side, PhoneRoute? screen})>[];
   static final _brings = <bool Function()>[];
 
   /// Joins [bring], which shows the Find of what's in front of you where that
@@ -47,39 +50,40 @@ abstract final class FindKeys {
     return () => _brings.remove(bring);
   }
 
-  /// Joins [focus], a Find's field's, the side panel's when [panel], in the
-  /// phone's [screen] when it's in one; what it returns leaves.
+  /// Joins [focus], a Find's field's, standing in [side] as it's asked, as
+  /// Threads goes from the panel to its lane and back whole, in the phone's
+  /// [screen] when it's in one; what it returns leaves.
   static VoidCallback join(
     FocusNode focus, {
-    required bool panel,
+    required ActedIn Function() side,
     PhoneRoute? screen,
   }) {
-    final shown = (focus: focus, panel: panel, screen: screen);
+    final shown = (focus: focus, side: side, screen: screen);
     _shown.add(shown);
     return () => _shown.remove(shown);
   }
 
-  /// Whether the side panel shows a list with a Find of its own.
-  static bool get inPanel => _shown.any(
+  /// Whether [side] shows a list with a Find of its own.
+  static bool showsIn(ActedIn side) => _shown.any(
     (shown) =>
-        shown.panel &&
+        shown.side() == side &&
         shown.focus.context != null &&
         shown.focus.canRequestFocus,
   );
 
-  /// Puts the cursor in the Find of the list showing; whether one shows, or
-  /// was brought.
-  static bool find() {
+  /// Puts the cursor in the Find of the list showing, that in the side you're
+  /// [within] first; whether one shows, or was brought.
+  static bool find({ActedIn within = ActedIn.panel}) {
     if (_brings.reversed.any((bring) => bring())) {
       WidgetsBinding.instance
-        ..addPostFrameCallback((_) => find())
+        ..addPostFrameCallback((_) => find(within: within))
         ..ensureVisualUpdate();
       return true;
     }
     final latest = _shown.reversed.toList();
     for (final shown in [
-      ...latest.where((shown) => shown.panel),
-      ...latest.where((shown) => !shown.panel),
+      for (final side in {within, ActedIn.panel, ActedIn.lane, ActedIn.chat})
+        ...latest.where((shown) => shown.side() == side),
     ]) {
       if (shown.focus.context == null ||
           !shown.focus.canRequestFocus ||
@@ -265,15 +269,18 @@ class FindField extends HookWidget {
     // Ctrl+F reaches it while it shows, the side panel's first; a warm
     // chat's, out of sight, never, nor a sheet's box.
     final warm = WarmScope.of(context) != null;
-    final panel = PanelWidths.of(context) != null;
     final onLeave = this.onLeave;
     final apart = sheet || onLeave != null || onTap != null;
     final screen = PhoneRoute.maybeOf(context);
     useEffect(
       () => warm || apart
           ? null
-          : FindKeys.join(focus, panel: panel, screen: screen),
-      [focus, warm, panel, apart, screen],
+          : FindKeys.join(
+              focus,
+              side: () => PanelWidths.sideOf(context),
+              screen: screen,
+            ),
+      [focus, warm, apart, screen],
     );
     // In place, the cursor is in it as it shows, wherever it stands: in a
     // new chat's card too, under a box that holds the focus, where asking

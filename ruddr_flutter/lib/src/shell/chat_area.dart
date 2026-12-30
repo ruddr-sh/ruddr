@@ -1,12 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
@@ -238,7 +236,7 @@ class ChatArea extends HookConsumerWidget {
     // leave, which saves what a page left unsaved and reads it afresh as
     // it comes back.
     return ActsHere(
-      inPanel: false,
+      within: ActedIn.chat,
       child: KeptSwitcher(
         known: view is _ChatOrScreen ? view.known : null,
         keeps:

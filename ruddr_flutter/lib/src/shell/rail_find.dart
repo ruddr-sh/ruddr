@@ -23,6 +23,7 @@ import 'decisions_state.dart' show sidePanelProvider;
 import 'find_field.dart' show FindKeys;
 import 'found_words.dart' show FoundWords;
 import 'keys_place.dart' show keysPlaceProvider;
+import 'last_acted.dart' show ActedIn;
 import 'messages_find_state.dart' show messagesWaitOf;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
 import 'on_its_way.dart' show WaitsFor;
@@ -46,26 +47,21 @@ import 'window_keys.dart' show Keys, boxHasCursor;
 /// The rail's Find while it's open.
 @immutable
 class RailFind {
-  const RailFind({
-    required this.view,
-    this.panelWhole = false,
-    this.row,
-    this.project,
-  });
+  const RailFind({required this.view, this.whole, this.row, this.project});
 
   /// What it finds in: Chats, from Projects too by Ctrl+K, or Projects.
   final RailView view;
 
-  /// Whether the side panel had the whole window, over the rail, as it
-  /// opened, and has it again as it closes.
-  final bool panelWhole;
+  /// The side that had the whole window, over the rail, as it opened, the
+  /// panel or Threads' lane, which has it again as it closes; null for none.
+  final ActedIn? whole;
 
   /// The one ↑ and ↓ went to; none while the first one found is ready.
   final FoundRow? row;
   final ProjectId? project;
 
   RailFind _on({FoundRow? row, ProjectId? project}) =>
-      RailFind(view: view, panelWhole: panelWhole, row: row, project: project);
+      RailFind(view: view, whole: whole, row: row, project: project);
 }
 
 /// The rail's Find, null while it's closed.
@@ -117,7 +113,9 @@ class RailFindNotifier extends Notifier<RailFind?> {
       ..listen(railProvider, (_, _) => clicked = false)
       ..listen(bringInProvider, (_, _) => clicked = false)
       ..listen(
-        sidePanelProvider.select((panel) => (panel.open, panel.kind)),
+        sidePanelProvider.select(
+          (panel) => (panel.open, panel.kind, panel.laneOpen),
+        ),
         (_, _) => clicked = false,
       );
     return null;
@@ -130,12 +128,13 @@ class RailFindNotifier extends Notifier<RailFind?> {
     if (was?.view != view) _clear();
     if (was == null) _lent.borrow();
     final panel = ref.read(sidePanelProvider);
-    final whole = panel.open && panel.expanded;
-    if (whole) ref.read(sidePanelProvider.notifier).collapse();
-    state = RailFind(
-      view: view,
-      panelWhole: whole || (was?.panelWhole ?? false),
-    );
+    final whole = panel.laneShown?.expanded ?? false
+        ? ActedIn.lane
+        : panel.open && panel.expanded
+        ? ActedIn.panel
+        : was?.whole;
+    if (panel.fillsWindow) ref.read(sidePanelProvider.notifier).collapse();
+    state = RailFind(view: view, whole: whole);
     keys.requestFocus();
   }
 
@@ -151,7 +150,14 @@ class RailFindNotifier extends Notifier<RailFind?> {
     if (was == null) return;
     state = null;
     _clear();
-    if (was.panelWhole) ref.read(sidePanelProvider.notifier).expand();
+    final panel = ref.read(sidePanelProvider.notifier);
+    switch (was.whole) {
+      case ActedIn.panel:
+        panel.expand();
+      case ActedIn.lane:
+        panel.expandLane();
+      case ActedIn.chat || null:
+    }
     // Nothing had them: nothing has them now.
     rail.unfocus();
     _lent.giveBack();

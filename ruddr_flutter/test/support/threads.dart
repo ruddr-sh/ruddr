@@ -118,6 +118,17 @@ Future<void> showThreads(
   await settle(tester);
 }
 
+/// [backend] with Design pages' threads told to it, each with its messages,
+/// beside the decisions and the pages it holds.
+T withThreads<T extends FakeBackend>(T backend) {
+  for (final thread in Threaded.threads) {
+    backend
+      ..tellThread(thread)
+      ..writeToThread(thread.id, Threaded.threadItems[thread.id] ?? const []);
+  }
+  return backend;
+}
+
 /// The [n]th of twelve threads the agent started before Done until Clear
 /// all, from 1, the latest, each answered and read, which make the list of
 /// Design pages' threads longer than its view ([manyThreads]).

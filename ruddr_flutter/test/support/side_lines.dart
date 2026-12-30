@@ -25,10 +25,24 @@ Offset railLineOf(WidgetTester tester) => Offset(
   tester.getRect(find.byType(WindowBody)).center.dy,
 );
 
+/// The side panel, and Threads' lane beside it on a wide window (threads.md,
+/// *A lane on a wide window*).
+final sidePanel = find.byWidgetPredicate(
+  (widget) => widget is SidePanelView && !widget.lane,
+);
+final threadsLane = find.byWidgetPredicate(
+  (widget) => widget is SidePanelView && widget.lane,
+);
+
 /// Where the line between the chat and the side panel is, halfway down the
 /// window's body.
-Offset panelLineOf(WidgetTester tester) => Offset(
-  tester.getRect(find.byType(SidePanelView)).left,
+Offset panelLineOf(WidgetTester tester) => _lineOf(tester, sidePanel);
+
+/// Where the line between the chat and Threads' lane is, as high.
+Offset laneLineOf(WidgetTester tester) => _lineOf(tester, threadsLane);
+
+Offset _lineOf(WidgetTester tester, Finder side) => Offset(
+  tester.getRect(side).left,
   tester.getRect(find.byType(WindowBody)).center.dy,
 );
 

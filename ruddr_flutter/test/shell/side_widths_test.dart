@@ -30,6 +30,7 @@ void main() {
         rail: 235.5,
         decision: 430.75,
         panel: 544.25,
+        lane: 456.5,
         margin: 300.5,
         reviewList: 310.5,
       );
@@ -102,6 +103,23 @@ void main() {
         final read = await widths.read();
 
         expect(read, const SideWidths(rail: 300));
+      },
+    );
+
+    test(
+      "holding a decision's and a panel's widths, kept before Threads had a lane, "
+      'when it is read, '
+      'then it gives those widths, the lane as wide as it is drawn (threads-lane/p1 A).',
+      () async {
+        await widths.file.parent.create(recursive: true);
+        await widths.file.writeAsString(
+          '{"rail": 272, "panel": 1448, "decision": 520, "margin": 376, "reviewList": 272}',
+        );
+
+        final read = await widths.read();
+
+        expect(read, const SideWidths(panel: 1448, decision: 520));
+        expect(read?.lane, SideWidths.laneLeast);
       },
     );
 

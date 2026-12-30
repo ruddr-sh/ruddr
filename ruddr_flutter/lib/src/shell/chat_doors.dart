@@ -285,7 +285,11 @@ class ChatDoor extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
     final within = ref.watch(
-      sidePanelProvider.select((panel) => panel.open && panel.shows == kind),
+      sidePanelProvider.select(
+        (panel) => kind == PanelKind.threads
+            ? panel.threadsShown != null
+            : panel.open && panel.shows == kind,
+      ),
     );
     if (phone && (kind == PanelKind.terminals || kind == PanelKind.routines)) {
       return _SheetDoor(

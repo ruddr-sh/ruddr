@@ -554,7 +554,7 @@ List<String> _panelArgs(
 }) {
   // What a chat's Find stands over, never what you looked for (A550).
   final panel = shown.underFind;
-  if (!panel.open) return const [];
+  if (!panel.stands) return const [];
   // Of the files names opened, the one that shows is handed over alone, one
   // opened from another going back to what the panel belongs to (A529).
   final file = panel.code.named.lastOrNull;
@@ -606,6 +606,13 @@ List<String> _panelArgs(
         flag('threads-thread', thread.value),
         if (panel) flag('threads-panel'),
       ],
+      // Whether they stand in their lane, or share the panel until the window
+      // has room for it, over what it held (A713).
+      if (panel.lane case ThreadsLane(:final waits, :final expanded)) ...[
+        flag('threads-lane', waits ? 'waits' : 'open'),
+        if (expanded) flag('threads-lane-expanded'),
+      ],
+      if (panel.over case final kind?) flag('threads-over', kind.name),
     ],
     if (panel.webPage case final url?) ...[
       flag('web', url),
@@ -1108,6 +1115,16 @@ SidePanel? _panelOf(
             panel: named.containsKey('threads-panel'),
           )
         : const ThreadList(),
+    lane: threadsOf == null
+        ? null
+        : switch (named['threads-lane']) {
+            'open' || 'waits' => ThreadsLane(
+              waits: named['threads-lane'] == 'waits',
+              expanded: named.containsKey('threads-lane-expanded'),
+            ),
+            _ => null,
+          },
+    over: PanelKind.values.asNameMap()[named['threads-over']],
     code: CodeHeld(
       of: codeOf == null ? null : ChatId(codeOf),
       shows: named.containsKey('code-files') ? CodeShows.files : CodeShows.work,
@@ -1136,7 +1153,7 @@ SidePanel? _panelOf(
         ? null
         : (of: ChatId(routinesOf), name: named['routine']),
   );
-  return panel.open ? panel : null;
+  return panel.stands ? panel : null;
 }
 
 /// Reopen: it starts the installed app with the view as it stands
