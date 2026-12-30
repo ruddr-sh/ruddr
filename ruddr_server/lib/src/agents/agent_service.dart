@@ -6498,7 +6498,8 @@ final class AgentService {
   /// restart too, it goes in once: its agent's line lets it go, and only one
   /// pulled out goes in again ([typeBack]). Its queue shows it still, never its
   /// row ([_showsElsewhere]). One whose row stands already keeps that one, and one
-  /// with no ask, as a server from before typed it, has none.
+  /// with no ask, as a server from before typed it, has none. One its agent takes
+  /// as its row is written is in ([_holdingAsks]).
   Future<void> keepRest(
     int chatId,
     String agentId,
@@ -6521,24 +6522,38 @@ final class AgentService {
             each;
       }
     }
-    await _storeBack(
-      chatId,
-      places,
-      also: moved.isEmpty
-          ? null
-          : (db, transaction) => HeldMessage.db.update(
-              db,
-              moved,
-              columns: (t) => [t.seq],
-              transaction: transaction,
-            ),
-    );
+    final asks = {for (final each in places.values) each.ask!.id};
+    _holdingAsks.addAll({for (final ask in asks) (chatId, ask): null});
+    final Map<int, String> took;
+    try {
+      await _storeBack(
+        chatId,
+        places,
+        also: moved.isEmpty
+            ? null
+            : (db, transaction) => HeldMessage.db.update(
+                db,
+                moved,
+                columns: (t) => [t.seq],
+                transaction: transaction,
+              ),
+      );
+    } finally {
+      took = _tookMeanwhile(chatId, asks);
+    }
     rest.forEach(_isComingBack);
+    final gone = <Future<void>>[];
     for (final each in places.values) {
-      if ((each.row, each.ask) case (final row?, final ask?)) {
-        _report(chatId, m.HeldAs(agentId, ask: ask.id, held: row));
+      final row = _heldRowOf(chatId, each.row);
+      if (row == null) continue;
+      final ask = each.ask!.id;
+      if (took[ask] case final line?) {
+        gone.add(_takenBy(row, line));
+      } else {
+        _report(chatId, m.HeldAs(agentId, ask: ask, held: row.id!));
       }
     }
+    await Future.wait(gone);
   }
 
   /// The rows that keep yours of [queue], the messages of chat [chatId]'s agent
@@ -6764,12 +6779,7 @@ final class AgentService {
       _log('lost hc\'s answer to a message typed back into $agentId: $error');
       // Its line may have come before that answer was lost: it's in.
       if (message.goesAsTaken) {
-        final it = _moves
-            .recordOf(chatId)
-            ?.asks
-            .where((it) => it.id == ask)
-            .firstOrNull;
-        if (it?.queuedAt != null || it?.takenAt != null) {
+        if (_hasCome(chatId, ask)) {
           await _unhold(message);
           return true;
         }
@@ -11378,14 +11388,7 @@ final class AgentService {
     bool first = false,
   }) async {
     _log('lost hc\'s answer to what was typed into chat $chatId\'s agent');
-    if (_moves
-            .recordOf(chatId)
-            ?.asks
-            .where((it) => it.id == ask?.$2)
-            .firstOrNull
-        case final it? when it.queuedAt != null || it.takenAt != null) {
-      return false;
-    }
+    if (_hasCome(chatId, ask?.$2)) return false;
     final holding = ask == null ? null : (chatId, ask.$2);
     if (holding != null) _holdingAsks[holding] = null;
     // Its write waited for as the server stops ([_write]).
@@ -11409,7 +11412,7 @@ final class AgentService {
           typed: (state: HeldState.going, since: since),
         );
       } finally {
-        line = _holdingAsks.remove(holding);
+        line = ask == null ? null : _tookMeanwhile(chatId, [ask.$2])[ask.$2];
       }
       // Its line was read as its row was written: it went in.
       if (line != null) {
@@ -16142,16 +16145,16 @@ final class AgentService {
           ask: ask,
           shows: !typed.pulledBack,
         ),
-    ].reversed;
-    final kept = <int>{};
+    ].reversed.toList();
+    final asks = {for (final (_, :ask, shows: _) in places) ?ask};
+    _holdingAsks.addAll({for (final ask in asks) (chatId, ask): null});
+    final kept = <int, HeldMessage>{};
     for (final (place, :ask, :shows) in places) {
       try {
-        if (shows) {
-          await _holdShown(chatId, place.text, place: place);
-        } else {
-          await _hold(chatId, place.text, place: place);
-        }
-        if (ask != null) kept.add(ask);
+        final row = shows
+            ? await _holdShown(chatId, place.text, place: place)
+            : await _hold(chatId, place.text, place: place);
+        if (ask != null) kept[ask] = row;
       } on Object catch (error) {
         _log('could not hold chat $chatId\'s message for its resume: $error');
         // Its ask has it still, one Claude's own queue holds too: its terminal's
@@ -16159,13 +16162,22 @@ final class AgentService {
         _takenAlong[chatId]?.remove(ask);
       }
     }
+    // Those its agent took as their rows were written are in: they wait no more.
+    final gone = [
+      for (final MapEntry(key: ask, value: line) in _tookMeanwhile(
+        chatId,
+        asks,
+      ).entries)
+        if (kept.remove(ask) case final row?) _takenBy(row, line),
+    ];
     // On disk with its row, each goes from its ask, which had its words, or its
     // send, for a server after this one: no line takes it from there too.
     for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
-      if (kept.contains(it.id) && (it.said != null || it.queuedAt == null)) {
+      if (kept.containsKey(it.id) && (it.said != null || it.queuedAt == null)) {
         _report(chatId, m.WaitsAgain(terminal, ask: it.id));
       }
     }
+    await Future.wait(gone);
   }
 
   /// The asks of each chat whose words its pause took along
@@ -16263,7 +16275,7 @@ final class AgentService {
             ),
           );
           // Its line was read as its row was written: it went in.
-          if (_holdingAsks.remove((chatId, ask.id)) case final line?) {
+          if (_tookMeanwhile(chatId, [ask.id])[ask.id] case final line?) {
             await _takenBy(message, line);
             continue;
           }
@@ -16304,11 +16316,44 @@ final class AgentService {
   /// ([_holdUntaken]), which what its end does with all it held waits for.
   final _holdingUntaken = <int, Future<void>>{};
 
-  /// The asks whose messages are being held so, or as hc's answer to them was lost
-  /// ([_keepGoing]), by chat, each until its row names it ([m.HeldAs]): with the
-  /// line that shows its agent took it, once that's read meanwhile, as by a tail
-  /// whose read was under way as its terminal ended.
-  final _holdingAsks = <(int, int), String?>{};
+  /// The asks whose messages, in their agent or on their way there, are being
+  /// written down, by chat, from before that write begins until it's over and each
+  /// row names its ask ([m.HeldAs]): with the line that shows its agent took it, or
+  /// till then has it in its queue, once that's read meanwhile ([_wentInBy]). No
+  /// row names them till then, so
+  /// whoever writes one down looks here after ([_tookMeanwhile]), and before,
+  /// whether it's in already ([_hasCome]): as its terminal ended ([_holdUntaken]), as
+  /// hc's answer to it was lost ([_keepGoing]), for ↑ ([keepRest]), for a pause
+  /// ([_takeUntakenAlong]), and as it goes in again ([_goesAgain]; S1002).
+  final _holdingAsks = <(int, int), ({String line, bool queued})?>{};
+
+  /// Ends the writing down of what chat [chatId]'s [asks] typed ([_holdingAsks]):
+  /// those its agent took meanwhile, each with its line; [orQueued], those its
+  /// queue has too, which no row is to have go in again.
+  Map<int, String> _tookMeanwhile(
+    int chatId,
+    Iterable<int> asks, {
+    bool orQueued = false,
+  }) => {
+    for (final ask in asks)
+      if (_holdingAsks.remove((chatId, ask)) case (
+        :final line,
+        :final queued,
+      ) when orQueued || !queued)
+        ask: line,
+  };
+
+  /// Whether a line of its transcript shows what chat [chatId]'s [ask] typed in its
+  /// agent, taken or in its queue, one its record is only now writing among them
+  /// ([AgentMoves.ahead]).
+  bool _hasCome(int chatId, int? ask) =>
+      _moves
+          .ahead(chatId)
+          ?.asks
+          .any(
+            (it) => it.id == ask && (it.queuedAt != null || it.takenAt != null),
+          ) ??
+      false;
 
   /// Whether [typed] is yours that chat [chatId]'s agent's box still held as the
   /// server stopped watching it go in ([_leftIn]).
@@ -20088,9 +20133,11 @@ final class AgentService {
     if (send != null && (left || stood)) {
       sendOnce.lineCame(chatId, send, went.line);
     }
-    // Being held as its terminal ended, it has no row to find by its ask yet.
-    if (!went.queued && _holdingAsks.containsKey((chatId, went.ask))) {
-      _holdingAsks[(chatId, went.ask)] = went.line;
+    // Being written down, it has no row to find by its ask yet.
+    final holding = (chatId, went.ask);
+    if (_holdingAsks.containsKey(holding) &&
+        (!went.queued || _holdingAsks[holding] == null)) {
+      _holdingAsks[holding] = (line: went.line, queued: went.queued);
     }
     if (_heldRow(chatId, went.held) case final message?) {
       // Its record's ask is in, as when hc's answer to it was lost (S156).
@@ -21011,6 +21058,8 @@ final class AgentService {
     m.AskRec ask,
     _TypedIn typed,
   ) async {
+    // Its line came as its box was read.
+    if (_hasCome(chatId, ask.id)) return;
     _log('chat $chatId\'s message didn\'t go in: it goes again');
     final place = _takePlace(
       chatId,
@@ -21022,11 +21071,19 @@ final class AgentService {
       first: true,
       typedAt: ask.at,
     );
-    if (typed.pulledBack) {
-      await _hold(chatId, place.text, place: place);
-    } else {
-      await _holdShown(chatId, place.text, place: place);
+    _holdingAsks[(chatId, ask.id)] = null;
+    final HeldMessage message;
+    final String? line;
+    try {
+      message = typed.pulledBack
+          ? await _hold(chatId, place.text, place: place)
+          : await _holdShown(chatId, place.text, place: place);
+    } finally {
+      line = _tookMeanwhile(chatId, [ask.id], orQueued: true)[ask.id];
     }
+    // Its line, or its queue's, was read as its row was written: it went in after
+    // all.
+    if (line != null) return _takenBy(message, line);
     // On disk with its row, it goes from its ask, which had its words for a
     // server after this one.
     _report(chatId, m.LeftInBox(terminal, ask: ask.id, again: true));

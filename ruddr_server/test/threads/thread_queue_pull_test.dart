@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../agents/support/fleet_shows.dart';
 import '../agents/support/held_messages.dart';
+import '../chats/support/held_sessions.dart';
 import '../hc/support/unsure_answers.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -38,11 +39,17 @@ void main() {
       late QueueingClaude claude;
       late QueuePulls pulls;
 
+      // The agents' own writes, which a test holds.
+      late HeldSessions writes;
+
       /// The services of a world with a Claude at work, its queue empty.
       Future<void> claudeAtWork({ChatImages? images}) async {
+        writes = HeldSessions(builder);
+        addTearDown(writes.release);
         world = await ThreadWorld.start(
           builder,
           images: images,
+          agentSessions: writes.call,
           settleAfter: const Duration(milliseconds: 100),
         );
         chat = await world.claudeChat();
@@ -193,6 +200,67 @@ void main() {
               await untilHeld(builder, chat.chatId, []);
 
               expect(world.chats.agents.heldOf(chat.chatId), isEmpty);
+            },
+          );
+
+          group(
+            'when you press ↑ in the composer, and Claude takes "Do they list the fixes?" into its turn as the server writes down what stays queued,',
+            () {
+              late List<PulledMessage> answer;
+              late List<(String, HeldState)> held;
+
+              setUp(() async {
+                writes.holdAnswer((rows) => rows is List<HeldMessage>);
+                final pulling = pulls.pullOf(chat.chatId);
+                await untilDone(writes.held, 'the two replies written down');
+                await claude.takes(fixesTyped);
+                await world.chats.agents.until(
+                  chat.chatId,
+                  (record) => record.asks.any((ask) => ask.takenAt != null),
+                  timeout: hangAfter,
+                );
+                writes.release();
+                answer = await pulling;
+                await claude.allBack();
+                await until(
+                  () => device.now.any(
+                    (item) => item.text == docs && item.was != null,
+                  ),
+                  what: 'the other reply queued again',
+                );
+                await until(
+                  () async => (await heldOnDisk(builder, chat.chatId)).every(
+                    (row) => row.$1 != docsTyped,
+                  ),
+                  what: 'the other reply let go of',
+                );
+                held = await heldOnDisk(builder, chat.chatId);
+              });
+
+              test(
+                'then "Fix the typo." alone comes back to its box (S1002).',
+                () {
+                  expect(words(answer), [typo]);
+                },
+              );
+
+              test('then "And the docs?" alone is queued again (S1002).', () {
+                expect(claude.queue, [docsTyped]);
+              });
+
+              test(
+                'then the server keeps none of them to go in again (S1002).',
+                () {
+                  expect(held, isEmpty);
+                },
+              );
+
+              test(
+                'then a device shows "And the docs?" alone waiting (S1002).',
+                () {
+                  expect([for (final item in device.now) item.text], [docs]);
+                },
+              );
             },
           );
 

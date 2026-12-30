@@ -2,9 +2,11 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/chat_images.dart';
-import 'package:ruddr_server/src/generated/protocol.dart' show ChatImage;
+import 'package:ruddr_server/src/generated/protocol.dart'
+    show ChatImage, HeldMessage;
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/picture_ids.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
@@ -16,9 +18,12 @@ import 'support/compaction_world.dart'
         claudeCommandEnded,
         claudeEnqueue,
         claudePrompt,
+        claudeRemove,
         claudeReply,
+        claudeTakenMidTurn,
         claudeTaskStarted,
         claudeTurnEnd;
+import 'support/held_sessions.dart';
 import 'support/pull_world.dart';
 
 /// Where a Claude stands as Pause all is pulled, by how it comes back (S699;
@@ -54,16 +59,22 @@ void main() {
     (builder, _) {
       late PullWorld world;
 
+      // The agents' own writes, which a test holds.
+      late HeldSessions writes;
+
       /// The folder the server keeps your pictures in, each named by when it
       /// was sent.
       late String pictures;
 
       setUp(() async {
         pictures = (await scratchFolder()).path;
+        writes = HeldSessions(builder);
+        addTearDown(writes.release);
         world = await PullWorld.start(
           builder,
           at: startedAt,
           images: ChatImages(directory: pictures, now: () => startedAt),
+          agentSessions: writes.call,
         );
       });
 
@@ -977,6 +988,41 @@ void main() {
               ]);
             },
           );
+        },
+      );
+
+      test(
+        'Given a Claude chat running `sleep 600` in its turn, your "And the lexer." waiting in its own queue, '
+        'when Pause all\'s minute cuts it at 18:43, Claude taking your message as the server writes it down for its resume, and Resume all brings it back, '
+        'then it isn\'t told your message again (S1002).',
+        () async {
+          final agent = await world.inTurn(
+            's1002-taken',
+            lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
+            screen: thinking,
+          );
+          await world.write(agent, 'And the lexer.');
+          await world.typedInto(agent, count: 1);
+          await world.writes(agent, [
+            claudeEnqueue('And the lexer.', startedAt),
+          ]);
+          await world.pullAt(pulledAt);
+          await world.stopped(agent);
+          writes.holdAnswer((answer) => answer is HeldMessage);
+          world.moveTo(minuteAt);
+          await untilDone(writes.held, 'your message written down');
+          await world.writes(agent, [
+            claudeRemove('And the lexer.', minuteAt),
+            claudeTakenMidTurn('m1', 'And the lexer.', minuteAt),
+          ]);
+          await world.untilOneTaken(agent);
+          writes.release();
+          await world.untilPaused(agent);
+          world.moveTo(backAt);
+          await world.resumeAll();
+          final told = await world.toldAllBack(agent, count: 1, runs: 2);
+
+          expect(told, isNot(contains('And the lexer.')));
         },
       );
 

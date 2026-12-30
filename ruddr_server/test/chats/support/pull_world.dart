@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/agents/queue_pulls.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart'
@@ -48,11 +49,13 @@ final class PullWorld {
   /// A server at [at], its pauses started, no chat of an earlier scenario
   /// held, its terminals made from then on; its teams' members start in
   /// [roles] when given, and it keeps your pictures in [images], when given.
+  /// Its agents' own writes run through [agentSessions], when given.
   static Future<PullWorld> start(
     TestSessionBuilder builder, {
     required DateTime at,
     Roles? roles,
     ChatImages? images,
+    WithSession? agentSessions,
   }) async {
     await holdNoChat(builder);
     final clock = FakeClock(at);
@@ -66,6 +69,7 @@ final class PullWorld {
       keepsReads: true,
       roles: roles,
       images: images,
+      agentSessions: agentSessions,
     );
     world
       ..chats.terminals.createdAt = at
@@ -869,6 +873,14 @@ final class PullWorld {
     agent,
     (record) => record.liveAsks.any((ask) => ask.waiting),
     what: 'a message in its queue',
+  );
+
+  /// Waits until [agent]'s record has a message it was typed as taken, whoever
+  /// wrote it.
+  Future<void> untilOneTaken(PulledAgent agent) => _recordReads(
+    agent,
+    (record) => record.asks.any((ask) => ask.takenAt != null),
+    what: 'a message it took',
   );
 
   /// Waits until [count] messages were typed into [agent]'s terminal.
