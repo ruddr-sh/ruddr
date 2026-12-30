@@ -422,7 +422,7 @@ void main() {
                   'Look',
                   images: [ChatImage(name: 'blue.png', bytes: png)],
                 );
-                await reading.future;
+                await untilDone(reading.future, 'the read of its screen');
                 final note = world.chats.agents.typeFor(
                   world.agent.chatId,
                   '<ruddr-watch>\nnote n1\n</ruddr-watch>',
@@ -432,7 +432,7 @@ void main() {
                   onTimeout: () => false,
                 );
                 answer.complete();
-                await note;
+                await untilDone(note, 'the note going in');
               });
 
               test(
@@ -521,7 +521,7 @@ void main() {
                 await appendLines(world.path, [
                   claudeEnqueue('[Image #2]Look', DateTime.now().toUtc()),
                 ]);
-                await note;
+                await untilDone(note, 'the note going in');
               });
 
               test(
@@ -576,7 +576,7 @@ void main() {
               ]);
             };
             first = world.pulls.pull(world.agent.chatId);
-            await pressed.future;
+            await untilDone(pressed.future, 'the first Up pressed');
           });
 
           group(
@@ -595,7 +595,7 @@ void main() {
                   () => world.chats.agents.unansweredIn(world.agent.id) == 1,
                 );
                 answer.complete();
-                await first;
+                await untilDone(first, 'the first Up answered');
                 ended = await Future.wait<Object?>([second, send])
                     .then((_) => true)
                     .timeout(
@@ -700,7 +700,7 @@ void main() {
                 await appendLines(world.path, [
                   claudeEnqueue('[Image #10]Look 0', DateTime.now().toUtc()),
                 ]);
-                await note;
+                await untilDone(note, 'the note going in');
               });
 
               test(
@@ -784,7 +784,7 @@ void main() {
                   hangAfter,
                   onTimeout: () => false,
                 );
-                await note;
+                await untilDone(note, 'the note going in');
               });
 
               test('then the note goes in once the line comes.', () {
@@ -876,7 +876,7 @@ void main() {
                   hangAfter,
                   onTimeout: () => false,
                 );
-                await note;
+                await untilDone(note, 'the note going in');
               });
 
               test('then the note goes in once the line comes.', () {
