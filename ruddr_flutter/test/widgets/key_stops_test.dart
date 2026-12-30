@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +9,14 @@ import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/control.dart';
 import 'package:ruddr_flutter/src/widgets/end_actions.dart';
+import 'package:ruddr_flutter/src/widgets/escape_order.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import 'package:ruddr_flutter/src/widgets/key_stops.dart';
 import 'package:ruddr_flutter/src/widgets/menu_keys.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/rested_row.dart';
+import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 
 import '../support/key_stops.dart';
 import '../support/motion.dart';
@@ -27,7 +33,10 @@ Widget _byHand(String label, {VoidCallback? onTap}) => Semantics(
   onTap: onTap ?? () {},
   child: GestureDetector(
     onTap: onTap ?? () {},
-    child: const SizedBox(width: 60, height: 24),
+    child: const ColoredBox(
+      color: Colors.black,
+      child: SizedBox(width: 60, height: 24),
+    ),
   ),
 );
 
@@ -45,6 +54,14 @@ Widget _row(String label, {bool chosen = false, VoidCallback? onTap}) =>
       opaque: true,
       child: const SizedBox(width: 200, height: 40),
     );
+
+/// The row of a list named [label] itself, rather than what its list keeps it
+/// in, which has its key too.
+Finder _rowNamed(String? label) => find.byWidgetPredicate(
+  (widget) =>
+      (widget is Control || widget is _RowWithButtons) &&
+      widget.key == ValueKey('$label'),
+);
 
 /// A list of [rows] in a window's part 200 px tall.
 Widget _list(List<Widget> rows) => SizedBox(
@@ -86,6 +103,49 @@ class _RowWithButtonsState extends State<_RowWithButtons> {
         height: 40,
         child: Text(widget.label),
       ),
+    ),
+  );
+}
+
+/// A note named [label] that can't be pressed itself, with Delete under it
+/// while the pointer or the keyboard is on it. While it's [written] it's a box
+/// you write in, with Keep. It tells what is pressed.
+class _Note extends StatefulWidget {
+  _Note(this.label, {required this.onPress, this.written = false})
+    : super(key: ValueKey(label));
+
+  final String label;
+  final ValueChanged<String> onPress;
+  final bool written;
+
+  @override
+  State<_Note> createState() => _NoteState();
+}
+
+class _NoteState extends State<_Note> {
+  var _rests = false;
+
+  @override
+  Widget build(BuildContext context) => RestedRow(
+    isRow: !widget.written,
+    onRest: (rests) => setState(() => _rests = rests),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.written) ...[
+          const TextField(),
+          _button('Keep', onPressed: () => widget.onPress('Keep')),
+        ] else ...[
+          Text(widget.label),
+          ShownFade(
+            shown: _rests,
+            child: _button(
+              'Delete',
+              onPressed: () => widget.onPress('Delete ${widget.label}'),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }
@@ -258,7 +318,17 @@ void main() {
           ValueListenableBuilder(
             valueListenable: there,
             builder: (context, stands, _) => Column(
-              children: [if (stands) _button('First'), _button('Last')],
+              children: [
+                if (stands)
+                  KeyedSubtree(
+                    key: const ValueKey('First'),
+                    child: _button('First'),
+                  ),
+                KeyedSubtree(
+                  key: const ValueKey('Last'),
+                  child: _button('Last'),
+                ),
+              ],
             ),
           ),
         );
@@ -433,10 +503,7 @@ void main() {
       for (var press = 0; press < 12; press++) {
         await pressOn(tester, LogicalKeyboardKey.arrowDown);
         final on = keysOn(tester);
-        seen.add((
-          on,
-          scrolls.contains(tester.getCenter(find.byKey(ValueKey(on)))),
-        ));
+        seen.add((on, scrolls.contains(tester.getCenter(_rowNamed(on)))));
       }
 
       expect(seen, [for (var at = 4; at <= 15; at++) ('Row $at', true)]);
@@ -490,13 +557,11 @@ void main() {
             ]),
           ),
         );
-        await goToRow(tester, find.byKey(const ValueKey('Two')));
+        await goToRow(tester, _rowNamed('Two'));
       }
 
-      Finder pinIn(String row) => find.descendant(
-        of: find.byKey(ValueKey(row)),
-        matching: find.text('Pin'),
-      );
+      Finder pinIn(String row) =>
+          find.descendant(of: _rowNamed(row), matching: find.text('Pin'));
 
       testWidgets('when nothing else is pressed, '
           "then its own show, and no other row's is built.", (tester) async {
@@ -518,7 +583,7 @@ void main() {
         await pressOn(tester, LogicalKeyboardKey.arrowLeft);
 
         expect((first, second, back), ('Pin', 'Delete', 'Pin'));
-        expect(isOnWhole(tester, find.byKey(const ValueKey('Two'))), isTrue);
+        expect(isOnWhole(tester, _rowNamed('Two')), isTrue);
       });
 
       testWidgets('when → is pressed, then Enter, '
@@ -541,10 +606,7 @@ void main() {
           await pressOn(tester, LogicalKeyboardKey.arrowRight);
           await pressOn(tester, LogicalKeyboardKey.arrowDown);
 
-          expect(
-            isOnWhole(tester, find.byKey(const ValueKey('Three'))),
-            isTrue,
-          );
+          expect(isOnWhole(tester, _rowNamed('Three')), isTrue);
           expect(pinIn('Two'), findsNothing);
           expect(pinIn('Three'), findsOneWidget);
         },
@@ -560,8 +622,8 @@ void main() {
         await pressOn(tester, LogicalKeyboardKey.enter);
 
         expect(pressed, ['Delete Two']);
-        expect(find.byKey(const ValueKey('Two')), findsNothing);
-        expect(isOnWhole(tester, find.byKey(const ValueKey('Three'))), isTrue);
+        expect(_rowNamed('Two'), findsNothing);
+        expect(isOnWhole(tester, _rowNamed('Three')), isTrue);
       });
 
       testWidgets(
@@ -578,10 +640,7 @@ void main() {
           await settle(tester);
 
           expect(on, 'Pin');
-          expect(
-            isOnWhole(tester, find.byKey(const ValueKey('Three'))),
-            isTrue,
-          );
+          expect(isOnWhole(tester, _rowNamed('Three')), isTrue);
         },
       );
 
@@ -591,7 +650,7 @@ void main() {
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         addTearDown(mouse.removePointer);
-        final row = tester.getCenter(find.byKey(const ValueKey('Two')));
+        final row = tester.getCenter(_rowNamed('Two'));
 
         await mouse.moveTo(row);
         await mouse.moveTo(row + const Offset(1, 0));
@@ -623,7 +682,7 @@ void main() {
           ),
         ),
       );
-      final built = find.byKey(const ValueKey('Row 50')).evaluate().length;
+      final built = _rowNamed('Row 50').evaluate().length;
 
       final [on] = await tab(tester);
 
@@ -631,7 +690,7 @@ void main() {
       expect(
         tester
             .getRect(find.byType(CustomScrollView))
-            .contains(tester.getCenter(find.byKey(const ValueKey('Row 50')))),
+            .contains(tester.getCenter(_rowNamed('Row 50'))),
         isTrue,
       );
     },
@@ -679,6 +738,123 @@ void main() {
 
     expect((on, last, keysOn(tester)), ('One', 'Three', 'One'));
   });
+
+  group(
+    "Given a thread of two notes that can't be pressed, each with a Delete as it's rested on, between two buttons,",
+    () {
+      late List<String> pressed;
+
+      setUp(() => pressed = []);
+
+      Future<void> show(WidgetTester tester) => pumpStops(
+        tester,
+        Column(
+          children: [
+            _button('Before'),
+            KeyList.whole(
+              newest: true,
+              child: Column(
+                children: [
+                  _Note('First', onPress: pressed.add),
+                  _Note('Second', onPress: pressed.add),
+                ],
+              ),
+            ),
+            _button('After'),
+          ],
+        ),
+      );
+
+      testWidgets('when Tab is pressed twice, '
+          'then the keyboard is on the second, the newest, whole.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await tab(tester, times: 2);
+
+        expect(isOnWhole(tester, find.byKey(const ValueKey('Second'))), isTrue);
+      });
+
+      testWidgets(
+        'when Tab is pressed twice, '
+        'then a screen reader hears the keyboard on the second alone, by its words.',
+        (tester) async {
+          await show(tester);
+
+          await tab(tester, times: 2);
+
+          expect(heardKeyed(), ['Second']);
+        },
+      );
+
+      testWidgets('when Tab is pressed three times, '
+          'then the keyboard is past the thread, on After.', (tester) async {
+        await show(tester);
+
+        final reached = await tab(tester, times: 3);
+
+        expect(reached.last, 'After');
+      });
+
+      testWidgets('when Enter is pressed on the second, '
+          'then nothing is pressed.', (tester) async {
+        await show(tester);
+        await tab(tester, times: 2);
+
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(pressed, isEmpty);
+      });
+
+      testWidgets('when ↑ is pressed on the second, then → and Enter, '
+          "then the first's Delete is pressed.", (tester) async {
+        await show(tester);
+        await tab(tester, times: 2);
+
+        await pressOn(tester, LogicalKeyboardKey.arrowUp);
+        await pressOn(tester, LogicalKeyboardKey.arrowRight);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(pressed, ['Delete First']);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a thread of two notes, the second being written in its box, '
+    'when Tab is pressed three times from the button over it, '
+    'then it goes to that box, its Keep, and the button after the thread.',
+    (tester) async {
+      await pumpStops(
+        tester,
+        Column(
+          children: [
+            _button('Before'),
+            KeyList.whole(
+              newest: true,
+              child: Column(
+                children: [
+                  _Note('First', onPress: (_) {}),
+                  _Note('Second', onPress: (_) {}, written: true),
+                ],
+              ),
+            ),
+            _button('After'),
+          ],
+        ),
+      );
+      await tab(tester);
+
+      await tab(tester);
+      final inBox = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<TextField>();
+      final reached = await tab(tester, times: 2);
+
+      expect(inBox, isNotNull);
+      expect(reached, ['Keep', 'After']);
+    },
+  );
 
   testWidgets('Given words with two links, one with a word in bold, '
       'when Tab is pressed twice, Enter after each, '
@@ -878,6 +1054,305 @@ void main() {
     });
   });
 
+  testWidgets('Given a button built by hand beside words, '
+      'when Tab comes on it, '
+      'then a screen reader hears the keyboard on it, by its own name alone.', (
+    tester,
+  ) async {
+    await pumpStops(
+      tester,
+      Row(
+        children: [
+          const Text('Saved'),
+          TouchTarget.heard(child: _byHand('Undo')),
+        ],
+      ),
+    );
+
+    await tab(tester);
+
+    expect(heardKeyed(), ['Undo']);
+  });
+
+  testWidgets(
+    "Given a row that's pressed, with a Mark in it that takes only what it draws, "
+    'when Tab comes on the Mark, '
+    'then a screen reader hears the keyboard on what it found there before, by its name and its press.',
+    (tester) async {
+      const mark = ValueKey('mark');
+      await pumpStops(
+        tester,
+        Control(
+          onTap: () {},
+          child: Row(
+            children: [
+              const Text('picker.dart'),
+              Control(
+                key: mark,
+                label: 'Mark',
+                touches: false,
+                onTap: () {},
+                child: const SizedBox.square(dimension: 24),
+              ),
+            ],
+          ),
+        ),
+      );
+      final (:node, name: _, pressed: _, keyed: _) = heardAt(
+        tester,
+        find.byKey(mark),
+      );
+
+      await tabToNamed(tester, 'Mark');
+
+      expect(heardAt(tester, find.byKey(mark)), (
+        node: node,
+        name: 'Mark',
+        pressed: true,
+        keyed: true,
+      ));
+    },
+  );
+
+  testWidgets('Given a Copy that shows and goes beside words, '
+      'when Tab comes on it, '
+      'then a screen reader hears the keyboard on it, by its own name alone.', (
+    tester,
+  ) async {
+    await pumpStops(
+      tester,
+      Row(
+        children: [
+          const Text('Saved'),
+          Control(
+            shown: true,
+            label: 'Copy',
+            onTap: () {},
+            child: const SizedBox.square(dimension: 24),
+          ),
+        ],
+      ),
+    );
+
+    await tab(tester);
+
+    expect(heardKeyed(), ['Copy']);
+  });
+
+  group('Given a More that opens a menu of Rename and Delete,', () {
+    Future<void> show(WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => HearsMenuKeys(
+            child: KeyStops(child: EscapeKeys(child: child!)),
+          ),
+          home: Material(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Popover(
+                anchor: (context, toggle) => _button('More', onPressed: toggle),
+                panel: (context, close) => MenuPanel(
+                  children: [
+                    MenuItem(label: 'Rename', onTap: close),
+                    MenuItem(label: 'Delete', onTap: close),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('when Tab comes on it, '
+        'then a screen reader hears the keyboard on it alone.', (tester) async {
+      await show(tester);
+
+      await tab(tester);
+
+      expect(heardKeyed(), ['More']);
+    });
+
+    testWidgets('when Tab comes on it and Enter is pressed, '
+        "then a screen reader hears the keyboard on the menu's Rename alone.", (
+      tester,
+    ) async {
+      await show(tester);
+
+      await tab(tester);
+      await pressOn(tester, LogicalKeyboardKey.enter);
+
+      expect(heardKeyed(), ['Rename']);
+    });
+
+    testWidgets('when Tab comes on it, Enter is pressed and then Escape, '
+        'then a screen reader hears the keyboard on it alone again.', (
+      tester,
+    ) async {
+      await show(tester);
+
+      await tab(tester);
+      await pressOn(tester, LogicalKeyboardKey.enter);
+      await pressOn(tester, LogicalKeyboardKey.escape);
+
+      expect(heardKeyed(), ['More']);
+    });
+
+    testWidgets(
+      'when Tab comes on it, Enter is pressed and Rename picked by Enter, '
+      'then a screen reader hears the keyboard on it alone again.',
+      (tester) async {
+        await show(tester);
+
+        await tab(tester);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(find.byType(MenuPanel), findsNothing);
+        expect(heardKeyed(), ['More']);
+      },
+    );
+  });
+
+  group(
+    'Given a menu opened by a key on a box you write in, Find, with Rename under it, and a typed in Find,',
+    () {
+      late ValueNotifier<double> width;
+
+      setUp(() => width = ValueNotifier(200));
+
+      tearDown(() => width.dispose());
+
+      Future<void> show(WidgetTester tester) async {
+        final find = FocusNode(debugLabel: 'Find');
+        addTearDown(find.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => HearsMenuKeys(
+              child: KeyStops(child: EscapeKeys(child: child!)),
+            ),
+            home: Material(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Popover(
+                  anchor: (context, toggle) =>
+                      _button('More', onPressed: toggle),
+                  panel: (context, close) => MenuPanel(
+                    children: [
+                      ValueListenableBuilder(
+                        valueListenable: width,
+                        builder: (context, width, _) => SizedBox(
+                          width: width,
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: TextField(
+                              focusNode: find,
+                              decoration: const InputDecoration(
+                                labelText: 'Find',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      MenuItem(label: 'Rename', onTap: close),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tab(tester);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+        find.requestFocus();
+        await waitOut(tester);
+        await pressOn(tester, LogicalKeyboardKey.keyA);
+      }
+
+      testWidgets('when ↓ is pressed, '
+          'then a screen reader hears the keyboard on Rename alone.', (
+        tester,
+      ) async {
+        await show(tester);
+        final before = heardKeyed();
+
+        await pressOn(tester, LogicalKeyboardKey.arrowDown);
+
+        expect((before.single, heardKeyed().single), ('Find', 'Rename'));
+      });
+
+      testWidgets(
+        'when ↓ is pressed and Find is then drawn wider, '
+        'then in that very frame a screen reader hears the keyboard on Rename alone.',
+        (tester) async {
+          await show(tester);
+          await pressOn(tester, LogicalKeyboardKey.arrowDown);
+          final was = tester.getSize(find.byType(TextField)).width;
+
+          width.value = 2 * was;
+          await tester.pump();
+
+          expect(
+            tester.getSize(find.byType(TextField)).width,
+            greaterThan(was),
+          );
+          expect(heardKeyed(), ['Rename']);
+        },
+      );
+
+      testWidgets('when ↓ is pressed and then b is typed, '
+          'then a screen reader hears the keyboard in Find alone again.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await pressOn(tester, LogicalKeyboardKey.arrowDown);
+        await pressOn(tester, LogicalKeyboardKey.keyB);
+
+        expect(heardKeyed(), ['Find']);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a note that is no button on Android, '
+    'when Tab comes on it, '
+    "then the platform is told of the note's own node, which says it has the keyboard.",
+    (tester) async {
+      final told = <int>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler(
+        SystemChannels.accessibility,
+        (event) async {
+          if (event case {'type': 'focus', 'nodeId': final int node}) {
+            told.add(node);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler(SystemChannels.accessibility, null),
+      );
+      await pumpStops(
+        tester,
+        KeyList.whole(child: _Note('First', onPress: (_) {})),
+      );
+
+      await tab(tester);
+
+      final keyed = screenReaderNodes().singleWhere(
+        (node) =>
+            node.getSemanticsData().flagsCollection.isFocused ==
+            Tristate.isTrue,
+      );
+      expect(told, [keyed.id]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('Given a terminal between two buttons, '
       'when Tab comes on it and Enter is pressed, '
       'then it is ringed first, and has the keys then.', (tester) async {
@@ -894,7 +1369,10 @@ void main() {
               focusNode: keys,
               child: Semantics(
                 label: 'Terminal',
-                child: const SizedBox(width: 300, height: 100),
+                child: const ColoredBox(
+                  color: Colors.black,
+                  child: SizedBox(width: 300, height: 100),
+                ),
               ),
             ),
           ),

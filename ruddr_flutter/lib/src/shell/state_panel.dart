@@ -21,6 +21,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/reported.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
@@ -1051,10 +1052,10 @@ class StateRow extends HookConsumerWidget {
         ),
       );
     }
-    return Semantics(
-      button: true,
-      expanded: open,
-      child: TouchTarget(
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        expanded: open,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: phone ? null : (_) => enter(),
@@ -1125,10 +1126,10 @@ class _Ack extends HookWidget {
     final hovered = useState(false);
     // Its tip inside its touch room, which a touch beside it reaches, as
     // its press is.
-    return Semantics(
-      button: true,
-      label: 'Read',
-      child: TouchTarget(
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: 'Read',
         child: Tip(
           tip: 'Read',
           onPhone: true,
@@ -1207,44 +1208,46 @@ class _Said extends ConsumerWidget {
           const SizedBox(width: 6),
         ],
         Flexible(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Unselected(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  onRead();
-                  openDecisionHere(context, ref, waits.decision);
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
-                  children: [
-                    Glyph(Glyphs.decide, size: 13, color: palette.accent),
-                    Flexible(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: switch (waits.question) {
-                                final question? => 'Waits on you: $question',
-                                null => 'Waits on you',
-                              },
-                              style: TextStyle(color: palette.ink2),
-                            ),
-                            TextSpan(
-                              text: ' ›',
-                              style: TextStyle(color: palette.ink3),
-                            ),
-                          ],
+          child: TouchTarget.heard(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Unselected(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    onRead();
+                    openDecisionHere(context, ref, waits.decision);
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      Glyph(Glyphs.decide, size: 13, color: palette.accent),
+                      Flexible(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: switch (waits.question) {
+                                  final question? => 'Waits on you: $question',
+                                  null => 'Waits on you',
+                                },
+                                style: TextStyle(color: palette.ink2),
+                              ),
+                              TextSpan(
+                                text: ' ›',
+                                style: TextStyle(color: palette.ink3),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: style,
                         ),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: style,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1607,7 +1610,10 @@ class _Thread extends HookConsumerWidget {
                 phone ? 12 : 10,
                 8,
               ),
-              child: GlideColumn(gap: _gap, children: messages),
+              child: KeyList.whole(
+                newest: true,
+                child: GlideColumn(gap: _gap, children: messages),
+              ),
             ),
     );
   }

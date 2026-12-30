@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 
 import '../shell/copy_test.dart' show copyOf, copyShown;
-import '../shell/keys_in_rows_test.dart'
-    show answered, askedAndAnswered, goToThread;
+import '../shell/keys_in_rows_test.dart' show answered, askedAndAnswered;
 import '../shell/staged_test.dart'
     show codex, efforts, listed, searchStaging, stack;
 import '../shell/team_lines_test.dart' show clipboardOf;
@@ -14,10 +14,13 @@ import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/key_stops.dart';
 import '../support/links.dart' show OpenedLinks;
-import '../support/menu_keys.dart' show keyboardOn;
+import '../support/menu_keys.dart' show keyboardOn, pressInMenu;
+import '../support/pages.dart' show FakePageWeb;
 import '../support/phone.dart' show setWindowSize;
 import '../support/phone_issues.dart' show startOnIssuesPhone;
+import '../support/pull_checks.dart';
 import '../support/pull_requests.dart';
+import '../support/reviews.dart' show openReviewOnPhone;
 import '../support/semantics.dart';
 import '../support/unposted.dart';
 import 'tablet_test.dart' show startOnTablet, tablet;
@@ -43,7 +46,7 @@ void main() {
         'then its menu opens, the keyboard on Ask an agent.', (tester) async {
       await show(tester);
 
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
 
       expect(rowMenu, findsOneWidget);
       expect(keyboardOn(), 'Ask an agent');
@@ -95,7 +98,7 @@ void main() {
       await waitOut(tester);
       await goToRow(tester, issueRow(6021));
 
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
 
       expect(keyboardOn(), 'Start');
     },
@@ -114,9 +117,9 @@ void main() {
       await chooseTab(tester, 'Unposted');
       await goToRow(tester, unpostedRow(5007));
 
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
       final first = keyboardOn();
-      await pressOn(tester, LogicalKeyboardKey.arrowDown);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowDown);
 
       expect((first, keyboardOn()), ('Post review…', 'Delete'));
     },
@@ -135,7 +138,7 @@ void main() {
         ),
       );
       await showChat(tester, ChatState.search.id);
-      await goToThread(tester);
+      await backToThread(tester);
       final copied = clipboardOf(tester);
       final shows = copyShown(tester, copyOf('of today.'));
 
@@ -152,7 +155,7 @@ void main() {
     'when → is pressed three times, then Enter, '
     'then it goes to its Copy, Reply in thread and its link, which opens.',
     (tester) async {
-      final links = OpenedLinks();
+      final web = FakePageWeb();
       setWindowSize(tester, tablet);
       await pumpApp(
         tester,
@@ -161,19 +164,16 @@ void main() {
           threads: {ChatState.search.id: askedAndAnswered()},
         ),
         onPhone: true,
-        overrides: [links.override],
+        overrides: [pageWebProvider.overrideWithValue(web)],
       );
       await showChat(tester, ChatState.search.id);
-      await goToThread(tester);
+      await backToThread(tester);
 
       final reached = await rightBy(tester, 3);
       await pressOn(tester, LogicalKeyboardKey.enter);
 
       expect(reached, ['Copy', 'Reply in thread', 'the notes']);
-      expect(
-        [for (final (link, _) in links.opened) '$link'],
-        ['https://harbor.example/notes'],
-      );
+      expect(web.shownSite.loads, [Uri.parse('https://harbor.example/notes')]);
     },
   );
 
@@ -219,6 +219,35 @@ void main() {
 
       expect(both, '$efforts · $codex');
       expect(listed(tester), [efforts]);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's checks on the phone, a keyboard attached and on the failed one's row, "
+    'when → is pressed, then ↓ and Enter, '
+    'then its menu opens on Ask an agent, and Open on GitHub under it opens it there.',
+    (tester) async {
+      final links = OpenedLinks();
+      await openReviewOnPhone(
+        tester,
+        PullChecks.backend(PullChecks.drawn),
+        overrides: [links.override],
+      );
+      await openChecks(tester);
+      await goToRow(tester, checkLine(PullChecks.failedName));
+
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+      final first = keyboardOn();
+      await pressInMenu(tester, LogicalKeyboardKey.arrowDown);
+      final second = keyboardOn();
+      await pressOn(tester, LogicalKeyboardKey.enter);
+      await waitOut(tester);
+
+      expect((first, second), ('Ask an agent', 'Open on GitHub'));
+      expect(
+        [for (final (link, _) in links.opened) '$link'],
+        [PullChecks.failedUrl],
+      );
     },
   );
 }

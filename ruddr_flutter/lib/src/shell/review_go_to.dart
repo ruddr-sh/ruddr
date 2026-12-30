@@ -23,6 +23,7 @@ import '../widgets/popover.dart' show SheetPanel;
 import '../widgets/primary_key.dart';
 import '../widgets/section_label.dart';
 import '../widgets/tip.dart' show keyName;
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show GlideScrollView, KeptInSight;
 import 'code_path.dart' show FileMark, SymbolMark;
 import 'files_state.dart' show reviewLinesProvider, reviewNamesProvider;
@@ -996,12 +997,14 @@ class GoToRow extends StatelessWidget {
     if (onTap == null) return row;
     return KeptInSight(
       kept: chosen,
-      child: Semantics(
-        button: true,
-        selected: chosen,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(onTap: onTap, child: row),
+      child: TouchTarget.heard(
+        child: Semantics(
+          button: true,
+          selected: chosen,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(onTap: onTap, child: row),
+          ),
         ),
       ),
     );

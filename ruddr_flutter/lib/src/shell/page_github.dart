@@ -232,86 +232,87 @@ class GitHubThreadFold extends ConsumerWidget {
     // entries together, the review telling your comments (A205's ruling).
     final of = ref.watch(reviewShownProvider(page)).value?.github;
     final says = threadSaysOf(ref, page, thread, of: of);
-    return Semantics(
-      container: true,
-      button: true,
-      label: gitHubThreadLabelOf(thread),
-      onTap: onOpen,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: (threadFoldHeight - NoteFold.height) / 2,
-            ),
-            child: Container(
-              height: NoteFold.height,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: palette.page,
-                borderRadius: BorderRadius.circular(
-                  Radii.control(NoteFold.height),
-                ),
-                border: PixelBorder.allOf(context, color: palette.line2),
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        label: gitHubThreadLabelOf(thread),
+        onTap: onOpen,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: (threadFoldHeight - NoteFold.height) / 2,
               ),
-              child: DefaultTextStyle.merge(
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Glyph(
-                      open ? Glyphs.pullRequest : Glyphs.check,
-                      size: 14,
-                      color: palette.ink3,
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 2,
-                      children: [
-                        for (final comment in people)
-                          GitHubFace(
-                            login: comment.who,
-                            url: comment.avatarUrl,
-                            size: 16,
-                          ),
-                        if (answered && listed) NoteFace(chat: row?.chat),
-                      ],
-                    ),
-                    Text(
-                      gitHubLinesLabel(thread),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: open ? palette.ink : palette.ink3,
+              child: Container(
+                height: NoteFold.height,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: palette.page,
+                  borderRadius: BorderRadius.circular(
+                    Radii.control(NoteFold.height),
+                  ),
+                  border: PixelBorder.allOf(context, color: palette.line2),
+                ),
+                child: DefaultTextStyle.merge(
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Glyph(
+                        open ? Glyphs.pullRequest : Glyphs.check,
+                        size: 14,
+                        color: palette.ink3,
                       ),
-                    ),
-                    Expanded(
-                      child: switch (first) {
-                        final first? => Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(text: '${first.who}: '),
-                              ...messageLineSpans(
-                                first.body,
-                                palette: palette,
-                                fontSize: FontSizes.s,
-                              ),
-                            ],
-                          ),
-                          style: TextStyle(color: palette.ink3),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 2,
+                        children: [
+                          for (final comment in people)
+                            GitHubFace(
+                              login: comment.who,
+                              url: comment.avatarUrl,
+                              size: 16,
+                            ),
+                          if (answered && listed) NoteFace(chat: row?.chat),
+                        ],
+                      ),
+                      Text(
+                        gitHubLinesLabel(thread),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: open ? palette.ink : palette.ink3,
                         ),
-                        null => const SizedBox.shrink(),
-                      },
-                    ),
-                    if (reviewThreadDrafted(thread, of))
-                      const DraftChip()
-                    else
-                      ?ThreadEnd.folded(says, open: open),
-                  ],
+                      ),
+                      Expanded(
+                        child: switch (first) {
+                          final first? => Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(text: '${first.who}: '),
+                                ...messageLineSpans(
+                                  first.body,
+                                  palette: palette,
+                                  fontSize: FontSizes.s,
+                                ),
+                              ],
+                            ),
+                            style: TextStyle(color: palette.ink3),
+                          ),
+                          null => const SizedBox.shrink(),
+                        },
+                      ),
+                      if (reviewThreadDrafted(thread, of))
+                        const DraftChip()
+                      else
+                        ?ThreadEnd.folded(says, open: open),
+                    ],
+                  ),
                 ),
               ),
             ),

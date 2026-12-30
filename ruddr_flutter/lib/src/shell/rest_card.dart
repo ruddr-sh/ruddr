@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'time.dart';
@@ -154,34 +155,36 @@ class RestCardRow extends HookWidget {
     final hovered = useState(false);
     return Padding(
       padding: EdgeInsets.only(left: under ? 18 : 0),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                color: palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * t,
+      child: TouchTarget.heard(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpen,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, row) => Container(
+                padding: padding,
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: under
+                      ? BorderRadius.horizontal(right: _corner)
+                      : BorderRadius.all(_corner),
+                  border: under
+                      ? PixelBorder.of(
+                          context,
+                          left: BorderSide(color: palette.line2, width: 2),
+                        )
+                      : null,
                 ),
-                borderRadius: under
-                    ? BorderRadius.horizontal(right: _corner)
-                    : BorderRadius.all(_corner),
-                border: under
-                    ? PixelBorder.of(
-                        context,
-                        left: BorderSide(color: palette.line2, width: 2),
-                      )
-                    : null,
+                child: row,
               ),
-              child: row,
+              child: child,
             ),
-            child: child,
           ),
         ),
       ),

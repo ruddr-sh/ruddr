@@ -468,6 +468,8 @@ class ProjectRow extends HookConsumerWidget {
     }
 
     final row = TouchTarget(
+      // A row, whose menu is said of it from outside.
+      apart: false,
       child: Semantics(
         button: true,
         selected: open,

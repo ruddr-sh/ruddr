@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/field_drag.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
@@ -407,16 +408,13 @@ class FindField extends HookWidget {
     );
     return onTap == null
         ? field
-        : Semantics(
-            button: true,
+        : Control(
+            says: ControlSays.label,
             label: '$hint, $text',
-            excludeSemantics: true,
             onTap: onTap,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: ExcludeFocus(child: IgnorePointer(child: field)),
-            ),
+            opaque: true,
+            least: 0,
+            child: ExcludeFocus(child: IgnorePointer(child: field)),
           );
   }
 

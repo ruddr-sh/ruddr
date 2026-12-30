@@ -59,6 +59,22 @@ void main() {
     },
   );
 
+  testWidgets('Given Home on the phone, '
+      'when Tab is pressed until it comes round, '
+      'then a screen reader hears the keyboard on all it came on.', (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(
+      tester,
+      backend: PhoneHead.backend(team: 3, doors: PhoneHead.allDoors),
+      clock: drawingClock(PhoneHead.drawnAt),
+    );
+    await settle(tester);
+
+    expect(await unheardRound(tester), isEmpty);
+  });
+
   testWidgets("Given a stopped agent's terminal open on the phone, "
       'when Tab comes on it, Enter is pressed and then Tab, '
       'then the agent gets that Tab, and nothing before it.', (tester) async {

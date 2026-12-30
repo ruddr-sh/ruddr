@@ -20,11 +20,13 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/control.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
@@ -1209,7 +1211,7 @@ class TeamRows extends StatelessWidget {
 /// Words that do something when clicked, an icon before them when given,
 /// darker as the pointer rests on them; on the phone at its sizes, its
 /// icon an icon's and its words a sheet's (design page 68's `.add`).
-class _Link extends HookWidget {
+class _Link extends StatelessWidget {
   const _Link({
     this.glyph,
     required this.label,
@@ -1226,49 +1228,37 @@ class _Link extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final hovered = useState(false);
     final glyph = this.glyph;
-    return Semantics(
-      button: true,
+    return Control(
+      says: ControlSays.label,
       label: label,
-      excludeSemantics: true,
       onTap: onTap,
-      child: MouseRegion(
-        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: StateFade(
-            on: hovered.value && onTap != null,
-            builder: (context, t, _) {
-              final ink = Color.lerp(color, palette.ink, t)!;
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: phone ? SheetSizes.glyphGap : 8,
-                children: [
-                  if (glyph != null)
-                    Glyph(
-                      glyph,
-                      size: phone ? SheetSizes.glyph : 14,
-                      // On the phone, its icon in the third ink, as a
-                      // sheet's are.
-                      color: phone ? palette.ink3 : ink,
-                    ),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: phone ? SheetSizes.words : FontSizes.s,
-                      color: ink,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
+      opaque: true,
+      least: 0,
+      builder: (context, look, _) {
+        final ink = Color.lerp(color, palette.ink, look.hover)!;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: phone ? SheetSizes.glyphGap : 8,
+          children: [
+            if (glyph != null)
+              Glyph(
+                glyph,
+                size: phone ? SheetSizes.glyph : 14,
+                // On the phone, its icon in the third ink, as a
+                // sheet's are.
+                color: phone ? palette.ink3 : ink,
+              ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: phone ? SheetSizes.words : FontSizes.s,
+                color: ink,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1442,24 +1432,26 @@ class TeamRowView extends HookConsumerWidget {
       style: nameStyle,
       look: NameFieldLook.ringed,
       placed: (field) => Align(alignment: Alignment.centerLeft, child: field),
-      shown: MouseRegion(
-        cursor: SystemMouseCursors.text,
-        child: Semantics(
-          button: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => edit.open(
-              TextEditingValue(
-                text: name,
-                selection: TextSelection.collapsed(offset: name.length),
+      shown: TouchTarget.heard(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.text,
+          child: Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => edit.open(
+                TextEditingValue(
+                  text: name,
+                  selection: TextSelection.collapsed(offset: name.length),
+                ),
               ),
-            ),
-            child: Text(
-              name,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: nameStyle,
+              child: Text(
+                name,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: nameStyle,
+              ),
             ),
           ),
         ),
@@ -1630,81 +1622,83 @@ class _PhoneRow extends StatelessWidget {
     final palette = Palette.of(context);
     final onLeaveOut = this.onLeaveOut;
     // Heard by the words it shows, its name once (A629).
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: StateFade(
-          on: raised,
-          builder: (context, t, row) => ColoredBox(
-            color: palette.hoverRaised.withValues(
-              alpha: palette.hoverRaised.a * t,
-            ),
-            child: row,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: TextSize.box(
-                context,
-                _height,
-                fontSize: SheetSizes.words,
-                height: Fonts.height,
-                under: FontSizes.m,
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: StateFade(
+            on: raised,
+            builder: (context, t, row) => ColoredBox(
+              color: palette.hoverRaised.withValues(
+                alpha: palette.hoverRaised.a * t,
               ),
+              child: row,
             ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(SheetSizes.side, 8, 8, 8),
-              child: Row(
-                spacing: 12,
-                children: [
-                  face,
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: SheetSizes.words,
-                            fontWeight: FontWeight.w500,
-                            color: palette.ink,
-                          ),
-                        ),
-                        Text(
-                          says,
-                          // What's wrong reads whole, and its row grows.
-                          maxLines: refused ? null : 1,
-                          softWrap: refused,
-                          overflow: refused ? null : TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: FontSizes.m,
-                            color: refused ? palette.negative : palette.ink3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox.square(
-                    dimension: _leave,
-                    child: onLeaveOut == null
-                        ? null
-                        : Center(
-                            child: IconButtonGhost(
-                              glyph: Glyphs.x,
-                              label: 'Leave $name out',
-                              small: false,
-                              color: palette.ink3,
-                              onPressed: onLeaveOut,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: TextSize.box(
+                  context,
+                  _height,
+                  fontSize: SheetSizes.words,
+                  height: Fonts.height,
+                  under: FontSizes.m,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(SheetSizes.side, 8, 8, 8),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    face,
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: SheetSizes.words,
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink,
                             ),
                           ),
-                  ),
-                ],
+                          Text(
+                            says,
+                            // What's wrong reads whole, and its row grows.
+                            maxLines: refused ? null : 1,
+                            softWrap: refused,
+                            overflow: refused ? null : TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.m,
+                              color: refused ? palette.negative : palette.ink3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox.square(
+                      dimension: _leave,
+                      child: onLeaveOut == null
+                          ? null
+                          : Center(
+                              child: IconButtonGhost(
+                                glyph: Glyphs.x,
+                                label: 'Leave $name out',
+                                small: false,
+                                color: palette.ink3,
+                                onPressed: onLeaveOut,
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

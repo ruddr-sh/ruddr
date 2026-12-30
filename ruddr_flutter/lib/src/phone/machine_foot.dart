@@ -32,6 +32,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -330,44 +331,41 @@ class _Figures extends ConsumerWidget {
       required EdgeInsets room,
       required Widget Function(BuildContext context, VoidCallback close) panel,
     }) => Popover(
-      anchor: (context, toggle) => Semantics(
-        button: true,
+      anchor: (context, toggle) => Control(
+        says: ControlSays.label,
         label: label,
         value: [
           for (final (_, name, figure) in figures) '$name ${figure.label}',
         ].join(', '),
         onTap: toggle,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: toggle,
-          child: Padding(
-            padding: room,
-            // Its figures spread over the room the line gives it.
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (final (glyph, _, figure) in figures)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 5,
-                    children: [
-                      Glyph(glyph, size: 14, color: palette.ink3),
-                      Text(
-                        figure.label,
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          height: 1,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: palette.ink2,
-                        ),
+        opaque: true,
+        least: 0,
+        child: Padding(
+          padding: room,
+          // Its figures spread over the room the line gives it.
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (final (glyph, _, figure) in figures)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 5,
+                  children: [
+                    Glyph(glyph, size: 14, color: palette.ink3),
+                    Text(
+                      figure.label,
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: palette.ink2,
                       ),
-                    ],
-                  ),
-              ],
-            ),
+                    ),
+                  ],
+                ),
+            ],
           ),
         ),
       ),

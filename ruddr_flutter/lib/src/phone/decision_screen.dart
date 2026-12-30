@@ -21,6 +21,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -34,7 +35,6 @@ import '../widgets/width_builder.dart';
 import '../widgets/whole_line.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
-import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
 
 /// A decision on the phone, pushed over what opened it (the decisions
@@ -603,36 +603,31 @@ class _Dots extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         for (var page = 0; page <= options.length; page++)
-          Semantics(
-            button: true,
-            selected: page == at,
+          Control(
+            says: ControlSays.label,
             label: page == 0
                 ? 'The question'
                 : 'Option ${options[page - 1].id}',
+            selected: page == at,
             onTap: () => onTap(page),
-            excludeSemantics: true,
-            child: Unselected(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onTap(page),
-                // Each dot's 7 px, 7 apart, with the row's room above and
-                // under it, as its own to tap.
-                child: SizedBox(
-                  width: 14,
-                  height: height,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: StateFade(
-                        on: page == at,
-                        builder: (context, t, _) => Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color.lerp(palette.line2, palette.ink2, t),
-                          ),
-                        ),
+            opaque: true,
+            least: 0,
+            // Each dot's 7 px, 7 apart, with the row's room above and under it,
+            // as its own to tap.
+            child: SizedBox(
+              width: 14,
+              height: height,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: StateFade(
+                    on: page == at,
+                    builder: (context, t, _) => Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color.lerp(palette.line2, palette.ink2, t),
                       ),
                     ),
                   ),

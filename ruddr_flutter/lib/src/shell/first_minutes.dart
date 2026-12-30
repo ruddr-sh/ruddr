@@ -21,6 +21,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
 import 'bring_in.dart';
 import 'changes_state.dart';
@@ -1560,31 +1561,33 @@ class _TileState extends State<_Tile> {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final onPressed = widget.onPressed;
-    return MouseRegion(
-      cursor: onPressed == null
-          ? SystemMouseCursors.basic
-          : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Semantics(
-        button: true,
-        enabled: onPressed != null,
-        label: widget.label,
-        child: GestureDetector(
-          onTap: onPressed,
-          child: AnimatedContainer(
-            duration: motion.short,
-            curve: Motion.curve,
-            width: widget.width,
-            constraints: BoxConstraints(minHeight: widget.height ?? 0),
-            padding: widget.padding,
-            decoration: BoxDecoration(
-              color: _hovered && onPressed != null
-                  ? palette.hoverRaised
-                  : palette.surface,
-              borderRadius: BorderRadius.circular(Radii.card),
+    return TouchTarget.heard(
+      child: MouseRegion(
+        cursor: onPressed == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Semantics(
+          button: true,
+          enabled: onPressed != null,
+          label: widget.label,
+          child: GestureDetector(
+            onTap: onPressed,
+            child: AnimatedContainer(
+              duration: motion.short,
+              curve: Motion.curve,
+              width: widget.width,
+              constraints: BoxConstraints(minHeight: widget.height ?? 0),
+              padding: widget.padding,
+              decoration: BoxDecoration(
+                color: _hovered && onPressed != null
+                    ? palette.hoverRaised
+                    : palette.surface,
+                borderRadius: BorderRadius.circular(Radii.card),
+              ),
+              child: widget.child,
             ),
-            child: widget.child,
           ),
         ),
       ),

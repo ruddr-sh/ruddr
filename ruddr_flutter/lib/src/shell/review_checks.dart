@@ -17,6 +17,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/rested_row.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
@@ -485,27 +486,29 @@ class CheckLine extends HookConsumerWidget {
                   button: (_) => const SizedBox.shrink(),
                 )!,
         ),
-        child: Container(
-          constraints: BoxConstraints(minHeight: step == null ? 46 : 58),
-          // Taken anywhere on its row.
-          color: palette.page,
-          child: Row(
-            spacing: 12,
-            children: [
-              CheckMark(row.state),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 1,
-                  children: [
-                    cut(TextSpan(text: row.name, style: nameStyle)),
-                    if (step != null) cut(TextSpan(text: step, style: small)),
-                  ],
+        child: RestedRow(
+          child: Container(
+            constraints: BoxConstraints(minHeight: step == null ? 46 : 58),
+            // Taken anywhere on its row.
+            color: palette.page,
+            child: Row(
+              spacing: 12,
+              children: [
+                CheckMark(row.state),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 1,
+                    children: [
+                      cut(TextSpan(text: row.name, style: nameStyle)),
+                      if (step != null) cut(TextSpan(text: step, style: small)),
+                    ],
+                  ),
                 ),
-              ),
-              if (time != null) Text(time, maxLines: 1, style: small),
-            ],
+                if (time != null) Text(time, maxLines: 1, style: small),
+              ],
+            ),
           ),
         ),
       );
@@ -515,6 +518,7 @@ class CheckLine extends HookConsumerWidget {
       says: ControlSays.words,
       restsOnMove: true,
       opaque: true,
+      hoversByKeys: true,
       onHover: (over) => hovered.value = over,
       child: StateFade(
         on: shown,

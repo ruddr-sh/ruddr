@@ -14,6 +14,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/toggle_switch.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
@@ -461,23 +462,25 @@ class _RoutineRow extends ConsumerWidget {
         _RoutineSwitch(routine: routine),
       ],
     );
-    return Semantics(
-      button: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              ref.read(sidePanelProvider.notifier).openRoutine(routine.name),
-          child: sheet
-              ? ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: _tall),
-                  child: row,
-                )
-              : _RoutineBox(
-                  padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
-                  child: row,
-                ),
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () =>
+                ref.read(sidePanelProvider.notifier).openRoutine(routine.name),
+            child: sheet
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: _tall),
+                    child: row,
+                  )
+                : _RoutineBox(
+                    padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
+                    child: row,
+                  ),
+          ),
         ),
       ),
     );

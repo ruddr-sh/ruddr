@@ -168,6 +168,8 @@ class _StairSliderState extends State<StairSlider> {
             _ => null,
           },
           child: TouchTarget(
+            // What it says of itself as a slider is said round it.
+            apart: false,
             child: MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Unselected(

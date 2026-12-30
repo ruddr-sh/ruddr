@@ -8,12 +8,12 @@ import '../shell/live_pages.dart';
 import '../shell/web_page_pane.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/control.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/reported.dart';
 import '../widgets/swipe_away.dart';
-import '../widgets/touch_target.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
 
@@ -136,34 +136,28 @@ class LiveOpenPages extends ConsumerWidget {
     );
     return Popover(
       toEnd: true,
-      anchor: (context, toggle) => Semantics(
-        button: true,
+      anchor: (context, toggle) => Control(
+        says: ControlSays.label,
         label: 'Open pages',
         value: '$count',
         onTap: toggle,
-        excludeSemantics: true,
-        child: TouchTarget(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: toggle,
-            child: SizedBox.square(
-              dimension: 32,
-              child: Center(
-                child: CountPill(
-                  count,
-                  across: _ring,
-                  side: 6,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(Radii.control(_ring)),
-                    border: Border.all(color: palette.ink2, width: 1.5),
-                  ),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    height: 1,
-                    color: palette.ink,
-                  ),
-                ),
+        opaque: true,
+        child: SizedBox.square(
+          dimension: 32,
+          child: Center(
+            child: CountPill(
+              count,
+              across: _ring,
+              side: 6,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.control(_ring)),
+                border: Border.all(color: palette.ink2, width: 1.5),
+              ),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                color: palette.ink,
               ),
             ),
           ),

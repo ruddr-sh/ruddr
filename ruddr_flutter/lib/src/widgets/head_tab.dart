@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
+import 'touch_target.dart';
 
 /// A tab of a strip of them in a panel's head (design page 19's `.wh .wt
 /// .tab`, a site's; page 38's `.ttab`, a terminal's): what [builder] draws
@@ -35,30 +36,31 @@ class HeadTab extends HookWidget {
   Widget build(BuildContext context) {
     final motion = Motion.of(context);
     final hovered = useState(false);
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      role: SemanticsRole.tab,
-      label: label,
-      selected: current,
-      onTap: () {
-        if (!current) onShow();
-      },
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: current ? null : onShow,
-          onTertiaryTapUp: (_) => onClose(),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: current ? 1 : 0),
-            duration: motion.short,
-            curve: Motion.curve,
-            builder: (context, shown, _) =>
-                builder(context, shown, hovered.value),
+    return TouchTarget.heard(
+      child: Semantics(
+        explicitChildNodes: true,
+        role: SemanticsRole.tab,
+        label: label,
+        selected: current,
+        onTap: () {
+          if (!current) onShow();
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: current ? null : onShow,
+            onTertiaryTapUp: (_) => onClose(),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: current ? 1 : 0),
+              duration: motion.short,
+              curve: Motion.curve,
+              builder: (context, shown, _) =>
+                  builder(context, shown, hovered.value),
+            ),
           ),
         ),
       ),

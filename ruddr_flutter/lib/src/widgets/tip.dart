@@ -996,16 +996,19 @@ class TapTip extends HookWidget {
         onTap: () {
           if (!wasShown.value) show();
         },
-        child: Semantics(
-          button: true,
-          tooltip: tip,
-          onTap: () => shown.value ? hide() : show(),
-          child: Floating(
-            controller: portal,
-            place: (_) => const FloatAbove(gap: _gap, toEnd: true),
-            growth: growing,
-            floating: (_) => IgnorePointer(child: TipBox(TextSpan(text: tip))),
-            child: builder(context, shown.value),
+        child: TouchTarget.heard(
+          child: Semantics(
+            button: true,
+            tooltip: tip,
+            onTap: () => shown.value ? hide() : show(),
+            child: Floating(
+              controller: portal,
+              place: (_) => const FloatAbove(gap: _gap, toEnd: true),
+              growth: growing,
+              floating: (_) =>
+                  IgnorePointer(child: TipBox(TextSpan(text: tip))),
+              child: builder(context, shown.value),
+            ),
           ),
         ),
       ),

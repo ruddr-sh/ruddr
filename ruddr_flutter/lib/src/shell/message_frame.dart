@@ -9,7 +9,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
-import '../widgets/key_stops.dart' show KeysWithin, TapShows;
+import '../widgets/key_stops.dart' show HeardStop, KeysWithin, TapShows;
 import 'copy_button.dart';
 
 /// What a message in the thread draws past the edges of its piece, whose fold
@@ -126,6 +126,9 @@ class MessageFrameState extends State<MessageFrame>
   }
 
   @override
+  bool get keyIsRow => true;
+
+  @override
   void keysWithin({required bool within}) {
     if (mounted && within != _keyed) setState(() => _keyed = within);
   }
@@ -167,72 +170,76 @@ class MessageFrameState extends State<MessageFrame>
       marked: _marked,
       child: CopyShown(
         shown: copying,
-        child: Stack(
-          fit: StackFit.passthrough,
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: FadeTransition(
-                opacity: _marking,
-                child: TapMark(
-                  around: marks,
-                  ring: widget.ring,
-                  colour: yours ? palette.line2 : palette.surface,
-                ),
-              ),
-            ),
-            widget.child,
-            if (widget.copies)
-              Positioned(
-                left: 0,
-                top: 0,
-                // In the frame, which the thread cuts as it cuts the message,
-                // and where its buttons show their tips (A112).
-                child: _Beside(
-                  anchor: time,
-                  anchorAt: after
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  childAt: after ? Alignment.centerLeft : Alignment.centerRight,
-                  offset: Offset(after ? _apart : -_apart, 0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: phone ? 6 : 2,
-                    children: [
-                      for (final action in widget.actions)
-                        CopyButton.action(
-                          glyph: action.glyph,
-                          label: action.label,
-                          onPressed: action.onPressed,
-                          shown: copying,
-                          chip: phone,
-                          group: this,
-                          onHover: (over) => setState(() => _overCopy = over),
-                        ),
-                      CopyButton(
-                        text: widget.text,
-                        label: 'Copy',
-                        shown: copying,
-                        chip: phone,
-                        group: this,
-                        ground: widget.copyGround,
-                        onHover: (over) => setState(() => _overCopy = over),
-                      ),
-                      if (widget.onReply case final reply?)
-                        CopyButton.action(
-                          glyph: Glyphs.thread,
-                          label: 'Reply in thread',
-                          onPressed: reply,
-                          shown: copying,
-                          chip: phone,
-                          group: this,
-                          onHover: (over) => setState(() => _overCopy = over),
-                        ),
-                    ],
+        child: HeardStop(
+          child: Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: FadeTransition(
+                  opacity: _marking,
+                  child: TapMark(
+                    around: marks,
+                    ring: widget.ring,
+                    colour: yours ? palette.line2 : palette.surface,
                   ),
                 ),
               ),
-          ],
+              widget.child,
+              if (widget.copies)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  // In the frame, which the thread cuts as it cuts the message,
+                  // and where its buttons show their tips (A112).
+                  child: _Beside(
+                    anchor: time,
+                    anchorAt: after
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    childAt: after
+                        ? Alignment.centerLeft
+                        : Alignment.centerRight,
+                    offset: Offset(after ? _apart : -_apart, 0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: phone ? 6 : 2,
+                      children: [
+                        for (final action in widget.actions)
+                          CopyButton.action(
+                            glyph: action.glyph,
+                            label: action.label,
+                            onPressed: action.onPressed,
+                            shown: copying,
+                            chip: phone,
+                            group: this,
+                            onHover: (over) => setState(() => _overCopy = over),
+                          ),
+                        CopyButton(
+                          text: widget.text,
+                          label: 'Copy',
+                          shown: copying,
+                          chip: phone,
+                          group: this,
+                          ground: widget.copyGround,
+                          onHover: (over) => setState(() => _overCopy = over),
+                        ),
+                        if (widget.onReply case final reply?)
+                          CopyButton.action(
+                            glyph: Glyphs.thread,
+                            label: 'Reply in thread',
+                            onPressed: reply,
+                            shown: copying,
+                            chip: phone,
+                            group: this,
+                            onHover: (over) => setState(() => _overCopy = over),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -268,7 +275,12 @@ class MessageAction {
 /// away. With no frame around it, it is [child] alone. The chat's bubbles,
 /// a thread's notes and a decision's thread's words are framed alike.
 class FramedMessage extends StatelessWidget {
-  const FramedMessage({super.key, required this.child});
+  const FramedMessage({super.key, this.says, required this.child});
+
+  /// What a screen reader names it where a tap marks it, for one whose words
+  /// are all in a button of their own, as an earlier message's opened from its
+  /// line; none for one named by its words.
+  final String? says;
 
   final Widget child;
 
@@ -295,6 +307,7 @@ class FramedMessage extends StatelessWidget {
         onTapUpOutside: frame.upOutside,
         child: TapShows(
           button: phone ? true : null,
+          label: phone ? says : null,
           onTap: phone ? taps : null,
           child: GestureDetector(
             behavior: phone ? HitTestBehavior.opaque : null,

@@ -13,6 +13,8 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
+import '../widgets/rested_row.dart';
 import '../widgets/row_ground.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
@@ -65,11 +67,13 @@ class PairedPhones extends ConsumerWidget {
                       color: palette.ink3,
                     ),
                   ),
-                  GlideColumn(
-                    children: [
-                      for (final phone in phones)
-                        _Phone(key: ValueKey(phone.id), phone: phone),
-                    ],
+                  KeyList.whole(
+                    child: GlideColumn(
+                      children: [
+                        for (final phone in phones)
+                          _Phone(key: ValueKey(phone.id), phone: phone),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -110,9 +114,8 @@ class _Phone extends HookConsumerWidget {
       (now) => last == null ? null : lineTimeLabelChanges(last, now),
     );
     final label = 'Unpair ${phone.name}';
-    return MouseRegion(
-      onEnter: (_) => resting.value = true,
-      onExit: (_) => resting.value = false,
+    return RestedRow(
+      onRest: (rests) => resting.value = rests,
       child: RowGround(
         on: lit,
         out: _groundOut,

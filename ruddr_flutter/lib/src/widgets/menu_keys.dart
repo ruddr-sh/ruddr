@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +44,14 @@ class MenuKeys {
 
   /// Whether what you did last in the window was a key, not a press.
   static bool get byKey => _last != null;
+
+  /// Whether the keyboard is on an item of one that's open, or on a button of
+  /// the item's: there, and no longer at what has the focus, for screen readers
+  /// ([KeyStops]).
+  static ValueListenable<bool> get onItem => _onItem;
+  static final _onItem = ValueNotifier(false);
+  static void _tells() =>
+      _onItem.value = _open.any((menu) => menu._keyed != null);
 
   /// The key that pressed an item, until you let go of it: held, it's nothing
   /// to what the item opened.
@@ -105,7 +114,10 @@ class MenuKeys {
       ..remove(this)
       ..add(this);
     _settle();
-    return () => _open.remove(this);
+    return () {
+      _open.remove(this);
+      _tells();
+    };
   }
 
   static KeyEventResult _heard(KeyEvent event) {
@@ -318,6 +330,7 @@ class MenuKeys {
     for (final each in {was, item, _pointed}) {
       each?._draws();
     }
+    _tells();
   }
 
   /// The pointer moved over [item], which takes the light from the keyboard's.

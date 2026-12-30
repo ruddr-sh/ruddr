@@ -37,7 +37,7 @@ import '../widgets/fold.dart';
 import '../widgets/found_words.dart';
 import '../widgets/follows_foot.dart' show atFoot;
 import '../widgets/glyph.dart';
-import '../widgets/key_stops.dart' show KeyList;
+import '../widgets/key_stops.dart' show HeardStop, KeyList;
 import '../widgets/jump_button.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
@@ -49,6 +49,7 @@ import '../widgets/selection_lines.dart';
 import '../widgets/system_bars.dart' show StatusBarScroll;
 import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/zoom.dart' show inShortWindow;
 import 'attention.dart';
@@ -2319,7 +2320,7 @@ class _Pieces extends StatelessWidget {
             return _PieceOf(
               key: ValueKey(key),
               known: key,
-              child: const _Entry(),
+              child: const HeardStop(child: _Entry()),
             );
           },
           childCount: keyed.length,
@@ -3290,10 +3291,13 @@ class _BubbleViewState extends State<BubbleView> {
   /// bubble), and folds away there.
   Widget _queuedLine(Palette palette, TextStyle who) {
     final edits = FormFactor.of(context) == FormFactor.phone ? _edits : null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: edits,
-      child: _queuedWords(palette, who),
+    return TouchTarget.heard(
+      apart: edits != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: edits,
+        child: _queuedWords(palette, who),
+      ),
     );
   }
 

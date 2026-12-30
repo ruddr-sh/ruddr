@@ -24,6 +24,7 @@ import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show KeysTaken;
 import '../widgets/middle_cut.dart' show lineWidthIn;
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
 import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
@@ -2176,82 +2177,83 @@ class _FileHead extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
-    return Semantics(
-      container: true,
-      label: path,
-      headingLevel: 2,
-      button: true,
-      expanded: !folded,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Stack(
-            children: [
-              _firstLine(
-                words,
-                left: _markIn,
-                child: AnimatedRotation(
-                  turns: folded ? -.25 : 0,
-                  duration: Motion.of(context).short,
-                  curve: Motion.curve,
-                  child: Glyph(
-                    Glyphs.chevronDown,
-                    size: 10,
-                    color: palette.ink4,
+    return TouchTarget.heard(
+      child: Semantics(
+        label: path,
+        headingLevel: 2,
+        button: true,
+        expanded: !folded,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Stack(
+              children: [
+                _firstLine(
+                  words,
+                  left: _markIn,
+                  child: AnimatedRotation(
+                    turns: folded ? -.25 : 0,
+                    duration: Motion.of(context).short,
+                    curve: Motion.curve,
+                    child: Glyph(
+                      Glyphs.chevronDown,
+                      size: 10,
+                      color: palette.ink4,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: words.start,
-                right: words.end,
-                top: 0,
-                child: LayoutBuilder(
-                  builder: (context, room) => Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: room.maxWidth),
-                        child: _Words(words, color: palette.ink),
-                      ),
-                      Expanded(
-                        child: Container(
-                          height: words.row,
-                          padding: const EdgeInsets.only(left: _folderAfter),
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            folderOf(path),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: Fonts.code,
-                              fontSize: 11,
-                              color: palette.ink3,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              if (words.under > 0)
                 Positioned(
                   left: words.start,
                   right: words.end,
-                  bottom: words.above,
-                  child: WholeLine(child: counts),
-                )
-              else
-                _firstLine(words, right: _saysIn, child: counts),
-              _firstLine(
-                words,
-                right: _markIn,
-                child: ReviewMarkBox(marked: reviewed, onMark: onMark),
-              ),
-            ],
+                  top: 0,
+                  child: LayoutBuilder(
+                    builder: (context, room) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: room.maxWidth),
+                          child: _Words(words, color: palette.ink),
+                        ),
+                        Expanded(
+                          child: Container(
+                            height: words.row,
+                            padding: const EdgeInsets.only(left: _folderAfter),
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              folderOf(path),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: Fonts.code,
+                                fontSize: 11,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (words.under > 0)
+                  Positioned(
+                    left: words.start,
+                    right: words.end,
+                    bottom: words.above,
+                    child: WholeLine(child: counts),
+                  )
+                else
+                  _firstLine(words, right: _saysIn, child: counts),
+                _firstLine(
+                  words,
+                  right: _markIn,
+                  child: ReviewMarkBox(marked: reviewed, onMark: onMark),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2342,33 +2344,34 @@ class _FoldLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final words = '${countLabel(tests, 'test')} reviewed';
-    return Semantics(
-      container: true,
-      label: words,
-      button: true,
-      expanded: open,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Stack(
-            children: [
-              ..._rails(context, depth),
-              Padding(
-                padding: EdgeInsets.only(left: _textAt + depth * _step),
-                child: Row(
-                  spacing: 7,
-                  children: [
-                    Glyph(Glyphs.check, size: 12, color: palette.positive),
-                    Text(
-                      words,
-                      style: TextStyle(fontSize: 12, color: palette.ink3),
-                    ),
-                  ],
+    return TouchTarget.heard(
+      child: Semantics(
+        label: words,
+        button: true,
+        expanded: open,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Stack(
+              children: [
+                ..._rails(context, depth),
+                Padding(
+                  padding: EdgeInsets.only(left: _textAt + depth * _step),
+                  child: Row(
+                    spacing: 7,
+                    children: [
+                      Glyph(Glyphs.check, size: 12, color: palette.positive),
+                      Text(
+                        words,
+                        style: TextStyle(fontSize: 12, color: palette.ink3),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2464,84 +2467,85 @@ class _TestRowState extends State<_TestRow> {
         ],
       ),
     );
-    return Semantics(
-      container: true,
-      label: widget.label,
-      button: true,
-      expanded: widget.open,
-      selected: widget.front,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: StateFade(
-            on: widget.front || _hovered,
-            builder: (context, t, child) => ColoredBox(
-              color: Color.lerp(
-                palette.hover.withValues(alpha: 0),
-                palette.hover,
-                t,
-              )!,
-              child: child,
-            ),
-            child: Stack(
-              children: [
-                ..._rails(context, depth),
-                if (widget.sign case final sign?)
-                  _firstLine(
-                    words,
-                    left: words.start - _signBefore,
-                    width: 12,
-                    child: Text(
-                      sign,
-                      style: TextStyle(
-                        fontFamily: Fonts.code,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: widget.signColor,
+    return TouchTarget.heard(
+      child: Semantics(
+        label: widget.label,
+        button: true,
+        expanded: widget.open,
+        selected: widget.front,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: StateFade(
+              on: widget.front || _hovered,
+              builder: (context, t, child) => ColoredBox(
+                color: Color.lerp(
+                  palette.hover.withValues(alpha: 0),
+                  palette.hover,
+                  t,
+                )!,
+                child: child,
+              ),
+              child: Stack(
+                children: [
+                  ..._rails(context, depth),
+                  if (widget.sign case final sign?)
+                    _firstLine(
+                      words,
+                      left: words.start - _signBefore,
+                      width: 12,
+                      child: Text(
+                        sign,
+                        style: TextStyle(
+                          fontFamily: Fonts.code,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: widget.signColor,
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: words.start,
+                    right: words.end,
+                    top: 0,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      heightFactor: 1,
+                      child: _Words(
+                        words,
+                        color: call.status == ReviewTestStatus.unchanged
+                            ? palette.ink3
+                            : palette.ink,
                       ),
                     ),
                   ),
-                Positioned(
-                  left: words.start,
-                  right: words.end,
-                  top: 0,
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    heightFactor: 1,
-                    child: _Words(
-                      words,
-                      color: call.status == ReviewTestStatus.unchanged
-                          ? palette.ink3
-                          : palette.ink,
+                  // Its setup, and in its place what it says under the
+                  // pointer (page 94's `.pil`, `.hov`), in room kept for
+                  // them, so that its words never move; its setup under them
+                  // with the phone's text larger.
+                  if (words.under > 0)
+                    Positioned(
+                      left: words.start,
+                      bottom: words.above,
+                      child: said,
+                    )
+                  else
+                    _firstLine(words, right: _saysIn, child: said),
+                  _firstLine(
+                    words,
+                    right: _markIn,
+                    child: ReviewMarkBox(
+                      marked: widget.mark.reviewed,
+                      partly: widget.mark.partly,
+                      onMark: widget.onMark,
                     ),
                   ),
-                ),
-                // Its setup, and in its place what it says under the
-                // pointer (page 94's `.pil`, `.hov`), in room kept for
-                // them, so that its words never move; its setup under them
-                // with the phone's text larger.
-                if (words.under > 0)
-                  Positioned(
-                    left: words.start,
-                    bottom: words.above,
-                    child: said,
-                  )
-                else
-                  _firstLine(words, right: _saysIn, child: said),
-                _firstLine(
-                  words,
-                  right: _markIn,
-                  child: ReviewMarkBox(
-                    marked: widget.mark.reviewed,
-                    partly: widget.mark.partly,
-                    onMark: widget.onMark,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

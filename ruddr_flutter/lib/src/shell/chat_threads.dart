@@ -1922,6 +1922,8 @@ class ThreadOnFile extends ConsumerWidget {
         // A touch on it is its own on the phone, though it falls in the
         // touch of the title over it.
         child: TouchTarget(
+          // The link in it is a screen reader's by itself.
+          apart: false,
           child: HeadLink(
             label: 'Open $label in Files',
             onPressed: () => ref
@@ -3565,28 +3567,31 @@ class ThreadWhole extends HookConsumerWidget {
                                         ),
                                         child: top,
                                       ),
-                                    GlideColumn(
-                                      gap: _gap,
-                                      still: true,
-                                      children: [
-                                        if (from != null)
-                                          Stamp(
-                                            thread.fromAt ?? thread.openedAt,
-                                            key: const ValueKey('from'),
-                                            says: (at, now, hours) =>
-                                                '$from · '
-                                                '${stampLabel(at, now, hours)}',
-                                            style: small,
-                                          ),
-                                        ...risenIn(notes, face),
-                                        ...risenIn(live, face),
-                                        if (!thread.open)
-                                          ResolvedBand(
-                                            key: const ValueKey('resolved'),
-                                            chat: chat,
-                                            thread: thread,
-                                          ),
-                                      ],
+                                    KeyList.whole(
+                                      newest: true,
+                                      child: GlideColumn(
+                                        gap: _gap,
+                                        still: true,
+                                        children: [
+                                          if (from != null)
+                                            Stamp(
+                                              thread.fromAt ?? thread.openedAt,
+                                              key: const ValueKey('from'),
+                                              says: (at, now, hours) =>
+                                                  '$from · '
+                                                  '${stampLabel(at, now, hours)}',
+                                              style: small,
+                                            ),
+                                          ...risenIn(notes, face),
+                                          ...risenIn(live, face),
+                                          if (!thread.open)
+                                            ResolvedBand(
+                                              key: const ValueKey('resolved'),
+                                              chat: chat,
+                                              thread: thread,
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),

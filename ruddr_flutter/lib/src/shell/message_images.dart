@@ -29,6 +29,7 @@ import '../widgets/lent_keys.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/system_bars.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show boxPictureOf, thereOf;
@@ -304,28 +305,33 @@ class MessageShot extends StatelessWidget {
             whole: whole,
             label: label,
           );
-    return Semantics(
-      image: true,
-      button: open != null,
-      label: number == null ? label : 'Image $number, $label',
-      onTap: open,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: picture == null ? MouseCursor.defer : SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: open,
-          child: number == null
-              ? shot
-              : Stack(
-                  children: [
-                    shot,
-                    Positioned(
-                      left: _inset - ImageMarker.room,
-                      top: _inset,
-                      child: ImageMarker(number: number),
-                    ),
-                  ],
-                ),
+    return TouchTarget.heard(
+      apart: open != null,
+      child: Semantics(
+        image: true,
+        button: open != null,
+        label: number == null ? label : 'Image $number, $label',
+        onTap: open,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: picture == null
+              ? MouseCursor.defer
+              : SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: open,
+            child: number == null
+                ? shot
+                : Stack(
+                    children: [
+                      shot,
+                      Positioned(
+                        left: _inset - ImageMarker.room,
+                        top: _inset,
+                        child: ImageMarker(number: number),
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -912,22 +918,24 @@ class _WholeImageState extends ConsumerState<WholeImage>
     final bars = MediaQuery.viewPaddingOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final several = pictures.length > 1;
-    final image = Semantics(
-      image: true,
-      label: shown.label,
-      onTap: _route._close,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(MessageShot._radius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.memory(
-              shown.picture.bytes,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-            ),
-            if (comes != null) ComingPicture(of: comes, bytes: came?.bytes),
-          ],
+    final image = TouchTarget.heard(
+      child: Semantics(
+        image: true,
+        label: shown.label,
+        onTap: _route._close,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(MessageShot._radius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.memory(
+                shown.picture.bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
+              if (comes != null) ComingPicture(of: comes, bytes: came?.bytes),
+            ],
+          ),
         ),
       ),
     );

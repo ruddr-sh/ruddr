@@ -23,6 +23,7 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/among_words.dart';
+import '../widgets/control.dart';
 import '../widgets/cut_line.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/field_drag.dart';
@@ -38,7 +39,6 @@ import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/selection_lines.dart';
-import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -2005,7 +2005,7 @@ class _GroupLabel extends StatelessWidget {
 /// phone (page 68's `.li`) a row 48 high from the screen's side, square,
 /// at the phone's row sizes, with › at its end, as a tap opens it on its
 /// own screen.
-class _ListItem extends HookWidget {
+class _ListItem extends StatelessWidget {
   const _ListItem({
     super.key,
     required this.name,
@@ -2024,68 +2024,53 @@ class _ListItem extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final sizes = Sizes.of(context);
-    return Semantics(
-      button: true,
-      selected: picked,
+    return Control(
+      says: ControlSays.label,
       label: name,
+      selected: picked,
       onTap: onTap,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: StateFade(
-            on: picked,
-            builder: (context, t, child) => StateFade(
-              on: hovered.value,
-              builder: (context, h, _) => Container(
-                height: phone ? SheetSizes.rowIn(context) : 30,
-                padding: phone
-                    ? const EdgeInsets.only(left: SheetSizes.side, right: 12)
-                    : const EdgeInsets.symmetric(horizontal: 10),
-                decoration: sizes.rowDecoration(
-                  Color.lerp(
-                    palette.hover.withValues(alpha: palette.hover.a * h),
-                    palette.hoverRaised,
-                    t,
-                  ),
-                ),
-                child: child,
-              ),
-            ),
-            child: Row(
-              spacing: phone ? 12 : 8,
-              children: [
-                Expanded(
-                  child: _RowWords(
-                    apart: phone ? 12 : 8,
-                    name: name,
-                    nameStyle: TextStyle(
-                      fontSize: phone ? sizes.rowName : FontSizes.s,
-                      fontWeight: picked ? FontWeight.w500 : FontWeight.w400,
-                      color: replaced ? palette.ink3 : palette.ink,
-                      decoration: replaced ? TextDecoration.lineThrough : null,
-                      decorationColor: palette.ink4,
-                    ),
-                    detail: detail,
-                    detailStyle: TextStyle(
-                      fontSize: phone ? sizes.rowText : FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ),
-                if (phone)
-                  Glyph(Glyphs.chevronRight, size: 16, color: palette.ink4),
-              ],
-            ),
+      on: picked,
+      opaque: true,
+      least: 0,
+      builder: (context, look, child) => Container(
+        height: phone ? SheetSizes.rowIn(context) : 30,
+        padding: phone
+            ? const EdgeInsets.only(left: SheetSizes.side, right: 12)
+            : const EdgeInsets.symmetric(horizontal: 10),
+        decoration: sizes.rowDecoration(
+          Color.lerp(
+            palette.hover.withValues(alpha: palette.hover.a * look.hover),
+            palette.hoverRaised,
+            look.on,
           ),
         ),
+        child: child,
+      ),
+      child: Row(
+        spacing: phone ? 12 : 8,
+        children: [
+          Expanded(
+            child: _RowWords(
+              apart: phone ? 12 : 8,
+              name: name,
+              nameStyle: TextStyle(
+                fontSize: phone ? sizes.rowName : FontSizes.s,
+                fontWeight: picked ? FontWeight.w500 : FontWeight.w400,
+                color: replaced ? palette.ink3 : palette.ink,
+                decoration: replaced ? TextDecoration.lineThrough : null,
+                decorationColor: palette.ink4,
+              ),
+              detail: detail,
+              detailStyle: TextStyle(
+                fontSize: phone ? sizes.rowText : FontSizes.xs,
+                color: palette.ink3,
+              ),
+            ),
+          ),
+          if (phone) Glyph(Glyphs.chevronRight, size: 16, color: palette.ink4),
+        ],
       ),
     );
   }

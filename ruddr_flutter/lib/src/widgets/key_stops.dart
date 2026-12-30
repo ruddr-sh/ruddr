@@ -18,8 +18,10 @@ import 'field_drag.dart';
 import 'leaving.dart';
 import 'lent_keys.dart';
 import 'menu_keys.dart';
+import 'shown_fade.dart';
 import 'touch_target.dart';
 import 'wheel_glide.dart' show KeptInSight;
+import 'written_field.dart';
 
 /// Tab in the window (navigation.md, *Tab reaches every button*; A681): it
 /// goes through what can be pressed, in the order it's read, and Shift+Tab
@@ -35,7 +37,9 @@ import 'wheel_glide.dart' show KeptInSight;
 ///   from row to row, → goes in a row, through its own buttons and links, and
 ///   ← back to it. What a row shows under the pointer it shows for the keyboard
 ///   too ([KeysWithin]), and what's past the last is the menu it has of its own
-///   ([OwnMenu]; A690).
+///   ([OwnMenu]; A690). A row that can't be pressed itself is one too, where
+///   it shows more so ([KeysWithin.keyIsRow]); in a row that is, as a thread's
+///   card, → comes on it, and then on what it shows (A696).
 /// - **What opened over the window holds Tab** ([LentKeys.tab]), and a menu
 ///   closes by it ([MenuKeys]).
 class KeyStops extends StatefulWidget {
@@ -58,15 +62,21 @@ class KeyList extends StatelessWidget {
     this.chosenAt,
     required this.child,
   }) : pieces = false,
+       newest = false,
        on = true;
 
   /// One that builds all its rows, as a column. It's a list only while it's
-  /// [on].
-  const KeyList.whole({super.key, this.on = true, required this.child})
-    : pieces = false,
-      controller = null,
-      count = 0,
-      chosenAt = null;
+  /// [on], and while you write in none of it: a note in its box again is that
+  /// box and its buttons. Within another list, or a row, it's a part of that.
+  const KeyList.whole({
+    super.key,
+    this.on = true,
+    this.newest = false,
+    required this.child,
+  }) : pieces = false,
+       controller = null,
+       count = 0,
+       chosenAt = null;
 
   /// One whose rows are its children whole, whether they can be pressed or
   /// not, as a thread's messages, which Tab comes on at the newest
@@ -78,6 +88,7 @@ class KeyList extends StatelessWidget {
     required int Function() this.chosenAt,
     required this.child,
   }) : pieces = true,
+       newest = false,
        on = true;
 
   /// Where its rows stand, those it hasn't built too; none for one that builds
@@ -91,6 +102,9 @@ class KeyList extends StatelessWidget {
   /// -1 for none. A row it builds may say it's chosen by itself.
   final int Function()? chosenAt;
   final bool pieces;
+
+  /// Whether Tab comes on the last of its rows, as on a thread's newest note.
+  final bool newest;
   final bool on;
   final Widget child;
 
@@ -129,7 +143,8 @@ class TakesKeys extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => child;
+  Widget build(BuildContext context) =>
+      onEnter == null ? child : HeardStop(child: child);
 }
 
 /// A view's code, whose keys [onKeyEvent] hears while [focusNode] has them,
@@ -168,15 +183,50 @@ class NoKeyStop extends StatelessWidget {
 /// message's Copy on the phone: a screen reader can press it, and in a list's
 /// row the arrows pass it, to what it holds.
 class TapShows extends Semantics {
-  TapShows({super.key, super.button, super.onTap, super.child});
+  TapShows({super.key, super.button, super.label, super.onTap, super.child});
 }
 
 /// The state of what shows more of itself while the keyboard is on it, or on
 /// what it holds, as it does under the pointer: a message its Copy, a row its
 /// buttons (A690).
 abstract interface class KeysWithin {
+  /// Whether it's a row whole where it stands in a list, though it can't be
+  /// pressed itself, as a note.
+  bool get keyIsRow;
+
   /// The keyboard came in it, or left it.
   void keysWithin({required bool within});
+}
+
+/// [child], which the keyboard stops at though it's no button, as a message or
+/// a terminal: while it's there, screen readers hear so with its words, as they
+/// do of a button ([TouchTarget]; A696).
+class HeardStop extends SingleChildRenderObjectWidget {
+  const HeardStop({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderHeardStop();
+}
+
+class _RenderHeardStop extends RenderProxyBox implements SaysKeyed {
+  var _keyed = false;
+  @override
+  set keyed(bool value) {
+    if (_keyed == value) return;
+    _keyed = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    // By itself then, never with the words of the rows beside it.
+    if (_keyed) {
+      config
+        ..isSemanticBoundary = true
+        ..isFocused = true;
+    }
+  }
 }
 
 /// The state of what is pressed, as a `Control`'s, which Tab stops at whole.
@@ -233,10 +283,19 @@ final class _Stop extends _Item {
   /// The part it's in.
   late final _Part part;
 
-  bool get passes => switch (element) {
-    StatefulElement(state: final KeyPressed pressed) => pressed.keyPasses,
-    _ => false,
-  };
+  /// Whether it comes and goes with the pointer or the keyboard ([KeyPressed]),
+  /// by itself or in what does.
+  bool get passes {
+    if (element case StatefulElement(state: KeyPressed(keyPasses: true))) {
+      return true;
+    }
+    var passes = false;
+    element.visitAncestorElements((at) {
+      passes = at.widget is ShownFade;
+      return !passes && !identical(at, part.element);
+    });
+    return passes;
+  }
 }
 
 final class _Part extends _Item {
@@ -246,8 +305,13 @@ final class _Part extends _Item {
     this.view,
     this.around,
     this.room,
+    this.note,
     bool ofRow = false,
-  }) : ofRow = ofRow || (around?.ofRow ?? false);
+    bool? notes,
+  }) : ofRow = ofRow || (around?.ofRow ?? false),
+       notes = notes ?? (note == null && (around?.notes ?? false)) {
+    note?.part = this;
+  }
 
   final Element? element;
   final KeyList? list;
@@ -257,6 +321,12 @@ final class _Part extends _Item {
 
   /// Whether it's what a list's row holds, or in that.
   final bool ofRow;
+
+  /// Whether each note in it is a stop: in a row that's pressed itself.
+  final bool notes;
+
+  /// Such a note, whole, whose own this is, read before it.
+  final _Stop? note;
 
   /// Of a list, the children it has built, and the one being read.
   final built = <int>{};
@@ -279,6 +349,7 @@ final class _Part extends _Item {
   @override
   Rect get rect =>
       room ??
+      note?.rect ??
       items
           .map((item) => item.rect)
           .reduce((one, other) => one.expandToInclude(other));
@@ -294,6 +365,7 @@ final class _Part extends _Item {
 
   /// Its items as they're read, the lists whole and the other parts by theirs.
   Iterable<_Item> get read sync* {
+    if (note case final note?) yield note;
     for (final item in _asRead(items)) {
       switch (item) {
         case _Part(list: null):
@@ -312,7 +384,10 @@ final class _Part extends _Item {
   static Iterable<_Item> _asRead(List<_Item> items) sync* {
     final left = [
       for (final item in items)
-        if (item is! _Part || item.items.isNotEmpty || item._unbuilt)
+        if (item is! _Part ||
+            item.items.isNotEmpty ||
+            item.note != null ||
+            item._unbuilt)
           (item, item.rect),
     ];
     while (left.isNotEmpty) {
@@ -357,7 +432,7 @@ abstract final class _Reading {
       case InheritedNotifier<FocusNode>(:final notifier?)
           when !notifier.descendantsAreFocusable:
         return;
-      case final KeyList list when list.on:
+      case final KeyList list when list.on && !_isPartOf(list, into):
         final rows = _Part(
           element: element,
           list: list,
@@ -365,6 +440,9 @@ abstract final class _Reading {
           around: into,
         );
         _within(element, rows, null);
+        if (list.controller == null && rows.stops.any(_isWritten)) {
+          return _within(element, into, null);
+        }
         if (rows.items.isEmpty) {
           final sliver = element.renderObject;
           if (sliver is! RenderSliver || !sliver.attached) return;
@@ -420,6 +498,19 @@ abstract final class _Reading {
       }
     }
     if (_hides(element)) return;
+    if (into.inList != null && isRow(element)) return _piece(element, into);
+    if (into.notes && isRow(element)) {
+      final whole = _stopOf(element);
+      if (whole == null || whole.box.size.isEmpty) return;
+      final note = _Part(
+        element: element,
+        view: into.view,
+        around: into,
+        note: whole,
+      );
+      into.add(note);
+      return _within(element, note, over);
+    }
     if (widget is RichText) _links(element, widget.text, into);
     final stop = into.ofRow && widget is TapShows
         ? null
@@ -438,6 +529,21 @@ abstract final class _Reading {
         SliverMultiBoxAdaptorParentData(:final index?) => index,
         _ => null,
       };
+
+  /// Whether [list], which builds all its rows, is a part of the list or of the
+  /// row it stands in ([into]).
+  static bool _isPartOf(KeyList list, _Part into) =>
+      list.controller == null && (into.inList != null || into.ofRow);
+
+  /// Whether [stop] is a box you write in.
+  static bool _isWritten(_Stop stop) =>
+      stop.field != null && stop.element.widget is! TakesKeys;
+
+  /// Whether [element] is a list's row whole, though it can't be pressed.
+  static bool isRow(Element element) => switch (element) {
+    StatefulElement(state: KeysWithin(keyIsRow: true)) => true,
+    _ => false,
+  };
 
   static bool _hides(Element element) => switch (element) {
     StatefulElement(state: final KeyPressed pressed) => pressed.keyHidden,
@@ -524,14 +630,16 @@ abstract final class _Reading {
   }
 
   /// What [row] holds of its own, in [view], as it's read: its buttons and its
-  /// links, but what [press], on the row, does already.
+  /// links, but what [press], on the row, does already; and with [notes], its
+  /// notes whole.
   static List<_Stop> ownOf(
     Element row, {
     RenderBox? view,
     VoidCallback? press,
+    bool notes = false,
   }) {
     final does = press ?? pressOf(row)?.$1;
-    final own = _Part(element: row, view: view, ofRow: true);
+    final own = _Part(element: row, view: view, ofRow: true, notes: notes);
     _within(row, own, does == null ? null : _stopOf(row, press: does));
     return own.stops.toList();
   }
@@ -686,27 +794,61 @@ class KeyPlace {
     say(on: on);
   }
 
+  /// What was told last that the keyboard is on it, told the end of it too,
+  /// whatever stands round it by then.
+  SaysKeyed? _told;
+
   /// Has screen readers hear whether the keyboard is on it.
   void say({required bool on}) {
+    // It may have gone since, as a row that its list took down.
+    if (_told case final told? when told.attached) told.keyed = false;
+    _told = null;
     final box = this.box;
-    if (box == null || !box.attached) return;
-    _targetOf(box)?.keyed = on;
-    if (on &&
-        SemanticsBinding.instance.semanticsEnabled &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS)) {
-      box.sendSemanticsEvent(const FocusSemanticEvent());
+    if (box == null || !box.attached || !on) return;
+    // Words with a link in them make its node themselves, and say no focus on
+    // it.
+    final told = link == null ? _saysOf(box) : null;
+    _told = told?..keyed = true;
+    if (!SemanticsBinding.instance.semanticsEnabled ||
+        defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
     }
+    // Once the frame has made its node, as a row's, which it has only now.
+    final at = told ?? box;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (at.attached && identical(_told, told)) {
+          at.sendSemanticsEvent(const FocusSemanticEvent());
+        }
+      })
+      ..ensureVisualUpdate();
   }
 
-  /// The [TouchTarget] of what's drawn in [box], which says it to screen
-  /// readers: itself, or the one just around it.
-  static RenderTouchTarget? _targetOf(RenderBox box) {
-    for (RenderObject? at = box; at is RenderBox; at = at.parent) {
-      if (at is RenderTouchTarget) return at;
-      if (at.size != box.size) return null;
+  /// What says it to screen readers of what's drawn in [box]: itself, or what
+  /// stands just around it or just in it, as large.
+  static SaysKeyed? _saysOf(RenderBox box) {
+    for (final next in [(RenderObject at) => at.parent, _onlyIn]) {
+      for (
+        RenderObject? at = box;
+        at is RenderBox && at.size == box.size;
+        at = next(at)
+      ) {
+        if (at case final SaysKeyed says) return says;
+      }
     }
     return null;
+  }
+
+  /// What [object] holds, if that's one thing alone.
+  static RenderObject? _onlyIn(RenderObject object) {
+    RenderObject? only;
+    var held = 0;
+    object.visitChildren((child) {
+      only = child;
+      held++;
+    });
+    return held == 1 ? only : null;
   }
 
   /// Where it stands in [box]: a link, line by line.
@@ -761,13 +903,35 @@ class _Reached extends KeyPlace {
     }
   }
 
-  /// Whether it's a thread's row itself, which stands whatever it holds.
+  /// Whether it's a row itself that stands whatever it holds, as a thread's, or
+  /// a note in a row that's pressed.
   bool get isPiece =>
-      inRow == null &&
+      inRow == null ? isInPiece : element.mounted && _Reading.isRow(element);
+
+  /// Whether it's such a row, or in one.
+  bool get isInPiece =>
       switch (list?.widget) {
         KeyList(:final pieces) => pieces,
         _ => false,
-      };
+      } ||
+      rowElement.mounted && _Reading.isRow(rowElement);
+
+  /// What it's on, or in, that shows all it has more for the keyboard though it
+  /// isn't pressed: such a row, or a note in one that is.
+  Element? get piece {
+    if (isInPiece) return rowElement.mounted ? rowElement : null;
+    if (inRow == null || !stands) return null;
+    Element? note;
+    bool look(Element at) {
+      if (identical(at, inRow)) return false;
+      if (_Reading.isRow(at)) note = at;
+      return true;
+    }
+
+    look(element);
+    element.visitAncestorElements(look);
+    return note;
+  }
 
   /// Whether [stop], of its list, is the row it's on, or in.
   bool isOnRow(_Stop stop) =>
@@ -792,7 +956,7 @@ class _KeyStopsState extends State<KeyStops>
   _Reached? _from;
   late final AnimationController _came;
 
-  var _following = false;
+  int? _following;
 
   /// The jump to a row its list hadn't built, which has the keyboard once it's
   /// there; null for none under way, or one that a click called off.
@@ -806,13 +970,18 @@ class _KeyStopsState extends State<KeyStops>
     super.initState();
     _came = AnimationController(vsync: this, value: 1)..addListener(_draws);
     _focus.addListener(_moved);
+    MenuKeys.onItem.addListener(_says);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointed);
   }
 
   @override
   void dispose() {
     _focus.removeListener(_moved);
+    MenuKeys.onItem.removeListener(_says);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointed);
+    if (_following case final follows?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(follows);
+    }
     for (final node in _reached.keys) {
       node.dispose();
     }
@@ -855,7 +1024,36 @@ class _KeyStopsState extends State<KeyStops>
     return found;
   }
 
+  /// Whether a route came or went since the last frame, as a sheet that Tab
+  /// closed, in the window's own navigator or in one round what has the keys,
+  /// as the phone's. Until the next, that navigator lets no press reach
+  /// anything.
+  bool get _navigates {
+    if (_letsNone(_navigator)) return true;
+    var at = _focus.primaryFocus?.context;
+    while (at != null && at.mounted) {
+      final navigator = at.findAncestorStateOfType<NavigatorState>();
+      if (_letsNone(navigator)) return true;
+      at = navigator?.context;
+    }
+    return false;
+  }
+
+  static bool _letsNone(NavigatorState? navigator) =>
+      navigator?.overlay?.context
+          .findAncestorRenderObjectOfType<RenderAbsorbPointer>()
+          ?.absorbing ??
+      false;
+
   void _step({required bool on}) {
+    if (_navigates) {
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) _step(on: on);
+        })
+        ..scheduleFrame();
+      return;
+    }
     final items = _Reading.of(_root).read.toList();
     final at = _standsAt(items, on: on);
     for (var step = 1; step <= items.length; step++) {
@@ -938,6 +1136,9 @@ class _KeyStopsState extends State<KeyStops>
     final can = rows.where(_reaches);
     final row =
         can.where((row) => row.chosen).firstOrNull ??
+        (list.list!.newest
+            ? can.where((row) => _Reading.isRow(row.element)).lastOrNull
+            : null) ??
         can
             .where((row) => _viewOf(row)?.contains(row.rect.center) ?? true)
             .firstOrNull ??
@@ -1077,7 +1278,11 @@ class _KeyStopsState extends State<KeyStops>
     if (!row.mounted || !(list?.mounted ?? true)) return;
     final own = [
       if (list != null)
-        ..._Reading.ownOf(row, view: _viewIn(list)).where(_reaches),
+        ..._Reading.ownOf(
+          row,
+          view: _viewIn(list),
+          notes: !on.isInPiece,
+        ).where(_reaches),
     ];
     final to = own.indexWhere(on._isAt) + by;
     if (to < 0) {
@@ -1206,7 +1411,7 @@ class _KeyStopsState extends State<KeyStops>
       _from = was;
       _on = now;
       was?.say(on: false);
-      now?.say(on: true);
+      _says();
       _came
         ..duration = Motion.of(context).short
         ..forward(from: 0);
@@ -1221,6 +1426,25 @@ class _KeyStopsState extends State<KeyStops>
       });
     }
   }
+
+  /// Has screen readers hear that the keyboard is where it is, but for as long
+  /// as it's on an item of a menu, which says so itself: neither what the menu
+  /// opened from says so then, nor the box you go on writing in.
+  void _says() {
+    _on?.say(on: !MenuKeys.onItem.value);
+    _boxSays();
+    if (MenuKeys.onItem.value) _follow();
+  }
+
+  /// Has the box you write in say whether the keyboard is on it, in Flutter's
+  /// own word of it, which screen readers alone hear.
+  ///
+  /// Each time it's built, it says that the keyboard is. So while that's on a
+  /// menu's item, the box is told in each frame as the ring is drawn
+  /// ([_follow]): after all that the frame builds and lays out, and before
+  /// what screen readers hear of it goes out.
+  void _boxSays() =>
+      writtenBox()?.renderEditable.hasFocus = !MenuKeys.onItem.value;
 
   /// Lets go of the places the keyboard left, but the one that what opened
   /// from there gives the keys back to, and the last while nothing has them.
@@ -1253,7 +1477,8 @@ class _KeyStopsState extends State<KeyStops>
   }
 
   /// What the keyboard is in at [at]: that itself and all that stands round it,
-  /// and a thread's row, the message in it.
+  /// and in a row that isn't pressed itself, or a note in one that is, all that
+  /// shows more in it, as the message in a thread's.
   static Set<KeysWithin> _around(_Reached at) {
     final found = <KeysWithin>{};
     if (!at.stands) return found;
@@ -1275,36 +1500,39 @@ class _KeyStopsState extends State<KeyStops>
       take(element);
       return true;
     });
-    if (at.isPiece) at.element.visitChildren(within);
+    at.piece?.visitChildren(within);
     return found;
   }
 
   /// Follows what's ringed as it moves, in each frame there is, and lets go of
   /// it once it's gone.
   void _follow() {
-    if (_following) return;
-    _following = true;
-    SchedulerBinding.instance
-      ..scheduleFrameCallback((_) {
-        _following = false;
-        if (!mounted) return;
-        _draws();
-        if (_on != null || _lent.isNotEmpty || _came.isAnimating) _follow();
-      }, scheduleNewFrame: false)
-      ..addPostFrameCallback((_) {
-        if (!mounted) return;
-        _lent.forEach(_followLent);
-        final on = _on;
-        if (on == null || _jump != null) return;
-        if (_shows(on)) return on.follow();
-        final instead = _insteadOf(on, covered: LentKeys.lends(on.node));
-        _reached.remove(on.node);
-        // To none where nothing takes its place: Flutter would give them to a
-        // box it was in before, which on the phone raises the keyboard.
-        instead == null ? on.node.unfocus() : _go(instead);
-        _focus.applyFocusChangesIfNeeded();
-        on.node.dispose();
-      });
+    if (_following != null) return;
+    final scheduler = SchedulerBinding.instance;
+    _following = scheduler.scheduleFrameCallback((_) {
+      _following = null;
+      _draws();
+      if (_on != null ||
+          _lent.isNotEmpty ||
+          _came.isAnimating ||
+          MenuKeys.onItem.value) {
+        _follow();
+      }
+    }, scheduleNewFrame: false);
+    scheduler.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _lent.forEach(_followLent);
+      final on = _on;
+      if (on == null || _jump != null) return;
+      if (_shows(on)) return on.follow();
+      final instead = _insteadOf(on, covered: LentKeys.lends(on.node));
+      _reached.remove(on.node);
+      // To none where nothing takes its place: Flutter would give them to a
+      // box it was in before, which on the phone raises the keyboard.
+      instead == null ? on.node.unfocus() : _go(instead);
+      _focus.applyFocusChangesIfNeeded();
+      on.node.dispose();
+    });
   }
 
   /// The places that what's open gives the keys back to as it closes.
@@ -1388,7 +1616,7 @@ class _KeyStopsState extends State<KeyStops>
             child: RepaintBoundary(
               child: CustomPaint(
                 key: _ring,
-                painter: _Ring(this, Palette.of(context).accent),
+                painter: _KeysRing(this, Palette.of(context).accent),
               ),
             ),
           ),
@@ -1400,8 +1628,8 @@ class _KeyStopsState extends State<KeyStops>
 
 /// Draws the ring round what the keyboard is on, and as it fades out round what
 /// it was on (motion.md, *A small change of state*).
-class _Ring extends CustomPainter {
-  const _Ring(this._stops, this._ink);
+class _KeysRing extends CustomPainter {
+  const _KeysRing(this._stops, this._ink);
 
   final _KeyStopsState _stops;
   final Color _ink;
@@ -1413,6 +1641,7 @@ class _Ring extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (MenuKeys.onItem.value) _stops._boxSays();
     final came = Motion.curve.transform(_stops._came.value);
     if (_stops._from case final from? when came < 1) {
       _round(canvas, from, 1 - came);
@@ -1470,17 +1699,11 @@ class _Ring extends CustomPainter {
             return corners;
         }
       }
-      RenderObject? only;
-      var held = 0;
-      at.visitChildren((child) {
-        only = child;
-        held++;
-      });
-      at = held == 1 ? only : null;
+      at = KeyPlace._onlyIn(at);
     }
     return BorderRadius.circular(math.min(Radii.control(height), Radii.card));
   }
 
   @override
-  bool shouldRepaint(_Ring oldDelegate) => _ink != oldDelegate._ink;
+  bool shouldRepaint(_KeysRing oldDelegate) => _ink != oldDelegate._ink;
 }

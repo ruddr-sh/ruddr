@@ -27,6 +27,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/reported.dart';
@@ -7358,52 +7359,46 @@ class _BarLens extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final count = this.count;
-    return Semantics(
-      button: true,
-      toggled: on,
+    return Control(
+      says: ControlSays.label,
       label: count == null ? label : '$label, $count',
+      toggled: on,
       onTap: onTap,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: _side),
-            decoration: BoxDecoration(
-              color: on ? palette.hoverRaised : null,
-              borderRadius: BorderRadius.circular(Radii.round),
-              border: Border.all(color: palette.line2),
+      least: 0,
+      child: Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: _side),
+        decoration: BoxDecoration(
+          color: on ? palette.hoverRaised : null,
+          borderRadius: BorderRadius.circular(Radii.round),
+          border: Border.all(color: palette.line2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: _gap,
+          children: [
+            // Cut short while the panel grows to the window.
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: _size, color: palette.ink2),
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: _gap,
-              children: [
-                // Cut short while the panel grows to the window.
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: _size, color: palette.ink2),
-                  ),
+            ShownFade(
+              shown: count != null,
+              child: Text(
+                '${count ?? 0}',
+                style: TextStyle(
+                  fontSize: _size,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
                 ),
-                ShownFade(
-                  shown: count != null,
-                  child: Text(
-                    '${count ?? 0}',
-                    style: TextStyle(
-                      fontSize: _size,
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

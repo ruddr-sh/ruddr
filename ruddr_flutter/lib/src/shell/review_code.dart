@@ -28,6 +28,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -5409,46 +5410,37 @@ class ReviewFoldRow extends StatelessWidget {
       _ => '${countLabel(count, 'line')}, generated',
     };
     final box = this.box;
-    final folded = Semantics(
-      button: true,
+    final folded = Control(
+      says: ControlSays.label,
       label: words,
-      excludeSemantics: true,
       onTap: () => onOpen(CodeFoldOpen.all),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onOpen(CodeFoldOpen.all),
-          child: Container(
-            color: ground,
-            // Its chevron where the folds' stand, past the boxes' column.
-            padding: EdgeInsets.fromLTRB(
-              box == null ? _foldIndent : _foldIndent - _boxColumn,
-              0,
-              16,
-              0,
+      opaque: true,
+      least: 0,
+      child: Container(
+        color: ground,
+        // Its chevron where the folds' stand, past the boxes' column.
+        padding: EdgeInsets.fromLTRB(
+          box == null ? _foldIndent : _foldIndent - _boxColumn,
+          0,
+          16,
+          0,
+        ),
+        child: Row(
+          spacing: 8,
+          children: [
+            Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
+            // Cut where a narrow pane ends, as a change too long to
+            // show whole says so at length.
+            Flexible(
+              child: Text(
+                words,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
             ),
-            child: Row(
-              spacing: 8,
-              children: [
-                Glyph(Glyphs.chevronRight, size: 12, color: palette.ink4),
-                // Cut where a narrow pane ends, as a change too long to
-                // show whole says so at length.
-                Flexible(
-                  child: Text(
-                    words,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -5578,7 +5570,7 @@ class ReviewFoldRow extends StatelessWidget {
 /// while the pointer rests on it; a click opens what it says, [onTap]. As a
 /// [pill], a fold's under the pointer (page 93's `.xs.new .xb`), it stands
 /// on that ground, its ends round, its words in the ink under the pointer.
-class _FoldButton extends HookWidget {
+class _FoldButton extends StatelessWidget {
   const _FoldButton({
     required this.how,
     required this.words,
@@ -5595,70 +5587,57 @@ class _FoldButton extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final tall = TextSize.box(context, 22);
-    final hovered = useState(false);
-    return Semantics(
-      container: true,
-      button: true,
+    return Control(
+      says: ControlSays.label,
       label: switch (how) {
         CodeFoldOpen.down => '$words, down',
         CodeFoldOpen.up => '$words, up',
         CodeFoldOpen.all => words,
       },
-      excludeSemantics: true,
       onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          // Page 72's `.xb`, and `.xb.hv` as hovered: its words from the
-          // second ink to the ink, on the raised hover's ground, which a
-          // pill stands on throughout.
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, _) => Container(
-              height: tall,
-              padding: pill
-                  ? const EdgeInsets.fromLTRB(7, 0, 9, 0)
-                  : const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: pill
-                    ? palette.hoverRaised
-                    : palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * t,
-                      ),
-                borderRadius: BorderRadius.circular(
-                  pill ? Radii.round : Radii.control(tall),
+      opaque: true,
+      least: 0,
+      // Page 72's `.xb`, and `.xb.hv` as hovered: its words from the second ink
+      // to the ink, on the raised hover's ground, which a pill stands on
+      // throughout.
+      builder: (context, look, _) => Container(
+        height: tall,
+        padding: pill
+            ? const EdgeInsets.fromLTRB(7, 0, 9, 0)
+            : const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: pill
+              ? palette.hoverRaised
+              : palette.hoverRaised.withValues(
+                  alpha: palette.hoverRaised.a * look.hover,
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  Glyph(
-                    switch (how) {
-                      CodeFoldOpen.down => Glyphs.arrowDown,
-                      CodeFoldOpen.up => Glyphs.arrowUp,
-                      CodeFoldOpen.all => Glyphs.unfold,
-                    },
-                    size: 13,
-                    color: palette.ink3,
-                  ),
-                  Text(
-                    words,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: FontSizes.s,
-                      color: Color.lerp(palette.ink2, palette.ink, t),
-                    ),
-                  ),
-                ],
+          borderRadius: BorderRadius.circular(
+            pill ? Radii.round : Radii.control(tall),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Glyph(
+              switch (how) {
+                CodeFoldOpen.down => Glyphs.arrowDown,
+                CodeFoldOpen.up => Glyphs.arrowUp,
+                CodeFoldOpen.all => Glyphs.unfold,
+              },
+              size: 13,
+              color: palette.ink3,
+            ),
+            Text(
+              words,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                color: Color.lerp(palette.ink2, palette.ink, look.hover),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -5757,6 +5736,7 @@ class _FoldUnderPointer extends HookWidget {
                 left: _chevronIn,
                 top: 0,
                 bottom: 0,
+                // The pointer's alone: what it opens has a button by its name.
                 child: Center(
                   child: ExcludeSemantics(
                     child: _FoldChevron(onTap: () => onOpen(CodeFoldOpen.all)),
@@ -5798,7 +5778,7 @@ class _FoldUnderPointer extends HookWidget {
 /// A fold's chevron (page 93's `.cf .chev`): its glyph in the third ink,
 /// in the ink on the raised hover's ground under the pointer; a click opens
 /// all of its lines, [onTap].
-class _FoldChevron extends HookWidget {
+class _FoldChevron extends StatelessWidget {
   const _FoldChevron({required this.onTap});
 
   final VoidCallback onTap;
@@ -5806,33 +5786,25 @@ class _FoldChevron extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hovered = useState(false);
     const side = _FoldUnderPointer._chevron;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: StateFade(
-          on: hovered.value,
-          builder: (context, t, _) => Container(
-            width: side,
-            height: side,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: palette.hoverRaised.withValues(
-                alpha: palette.hoverRaised.a * t,
-              ),
-              borderRadius: BorderRadius.circular(Radii.control(side)),
-            ),
-            child: Glyph(
-              Glyphs.chevronRight,
-              size: 11,
-              color: Color.lerp(palette.ink3, palette.ink, t),
-            ),
+    return Control(
+      onTap: onTap,
+      opaque: true,
+      least: 0,
+      builder: (context, look, _) => Container(
+        width: side,
+        height: side,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: palette.hoverRaised.withValues(
+            alpha: palette.hoverRaised.a * look.hover,
           ),
+          borderRadius: BorderRadius.circular(Radii.control(side)),
+        ),
+        child: Glyph(
+          Glyphs.chevronRight,
+          size: 11,
+          color: Color.lerp(palette.ink3, palette.ink, look.hover),
         ),
       ),
     );
@@ -6585,22 +6557,15 @@ class CodeDiffSwitch extends StatelessWidget {
     final words = shows ? _words.first : _words.last;
     return Padding(
       padding: const EdgeInsets.only(left: gap),
-      child: Semantics(
-        container: true,
-        button: true,
+      child: Control(
+        says: ControlSays.label,
         label: words,
-        excludeSemantics: true,
         onTap: onTap,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Text(
-              words,
-              style: _style.copyWith(color: Palette.of(context).ink3),
-            ),
-          ),
+        opaque: true,
+        least: 0,
+        child: Text(
+          words,
+          style: _style.copyWith(color: Palette.of(context).ink3),
         ),
       ),
     );
@@ -8464,43 +8429,46 @@ class ReviewPeekUse extends StatelessWidget {
       fontSize: 11.5,
       color: palette.ink3,
     );
-    return MouseRegion(
-      cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: codeLineHeight,
-          child: CodeRealSize(
-            child: Row(
-              children: [
-                const SizedBox(width: _peekNumberStart),
-                Text(label, maxLines: 1, softWrap: false, style: where),
-                if (changed) ...[
-                  const SizedBox(width: _peekNumberGap),
-                  Text(
-                    'changed',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: where.copyWith(color: palette.accent),
-                  ),
-                ],
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text.rich(
-                    codeSpan(
-                      text.isEmpty ? ' ' : text,
-                      tokens,
-                      codeLineStyle(palette),
-                      palette,
+    return TouchTarget.heard(
+      apart: onTap != null,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            height: codeLineHeight,
+            child: CodeRealSize(
+              child: Row(
+                children: [
+                  const SizedBox(width: _peekNumberStart),
+                  Text(label, maxLines: 1, softWrap: false, style: where),
+                  if (changed) ...[
+                    const SizedBox(width: _peekNumberGap),
+                    Text(
+                      'changed',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: where.copyWith(color: palette.accent),
                     ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
+                  ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text.rich(
+                      codeSpan(
+                        text.isEmpty ? ' ' : text,
+                        tokens,
+                        codeLineStyle(palette),
+                        palette,
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                const SizedBox(width: _peekTextEnd),
-              ],
+                  const SizedBox(width: _peekTextEnd),
+                ],
+              ),
             ),
           ),
         ),
@@ -9116,16 +9084,16 @@ class ReviewMarkBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
-      container: true,
-      checked: marked,
-      label: marked
-          ? 'Reviewed'
-          : partly
-          ? 'Partly reviewed'
-          : 'Mark reviewed',
-      onTap: () => onMark(!marked),
-      child: TouchTarget(
+    return TouchTarget(
+      apart: true,
+      child: Semantics(
+        checked: marked,
+        label: marked
+            ? 'Reviewed'
+            : partly
+            ? 'Partly reviewed'
+            : 'Mark reviewed',
+        onTap: () => onMark(!marked),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(

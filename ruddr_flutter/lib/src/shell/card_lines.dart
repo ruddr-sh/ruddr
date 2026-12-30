@@ -10,6 +10,7 @@ import 'package:ruddr_client/message_words.dart'
     show ChatNames, chatNumbers, firstLineOf, messageWordsOf;
 
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -439,6 +440,11 @@ class EarlierLine extends HookConsumerWidget {
             spanWidthOf(context, TextSpan(children: spans), style: style) <=
                 width - _LineRow.around(context, when: when, marked: !yours);
         final whole = open || fits;
+        final says = [
+          if (yours) 'You' else note.name ?? agent ?? 'Its agent',
+          spans.map((run) => run.text).join(),
+          when,
+        ].join(', ');
         return MessageFrame(
           text: note.words,
           ring: yours ? BorderRadius.circular(Radii.card) : null,
@@ -453,17 +459,14 @@ class EarlierLine extends HookConsumerWidget {
               // How far down it its first line stands, whole or not.
               final over = (tall - _LineRow.wordsOf(context)) / 2;
               return FramedMessage(
+                says: fits ? null : says,
                 child: _LineRow(
                   lead: face,
                   when: KeyedSubtree(key: frame?.time, child: Text(when)),
                   open: open,
                   grounded: !open || fits,
                   onTurn: fits ? null : onTurn,
-                  says: [
-                    if (yours) 'You' else note.name ?? agent ?? 'Its agent',
-                    spans.map((run) => run.text).join(),
-                    when,
-                  ].join(', '),
+                  says: says,
                   child: DefaultTextStyle.merge(
                     style: style,
                     child: ViewSwap(
@@ -729,8 +732,10 @@ class _LineRow extends HookWidget {
           );
           return TouchTarget(
             active: turn != null && !open,
+            // With nothing to open, it's its message's words, which name what
+            // a tap marks on the phone ([FramedMessage]).
+            apart: turn != null || FormFactor.of(context) != FormFactor.phone,
             child: Semantics(
-              container: true,
               button: turn == null ? null : true,
               expanded: turn == null ? null : open,
               label: open ? null : says,

@@ -239,6 +239,8 @@ class _OpenSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TouchTarget(
+    // The link in it is a screen reader's by itself.
+    apart: false,
     child: HeadLink(
       label: openSettingsWords,
       onPressed: onPressed,
@@ -1944,7 +1946,9 @@ class _LineRow extends HookWidget {
     );
     return onTap == null
         ? control
-        : Semantics(button: true, onTap: onTap, child: control);
+        : TouchTarget.heard(
+            child: Semantics(button: true, onTap: onTap, child: control),
+          );
   }
 
   static Widget? _markOf(

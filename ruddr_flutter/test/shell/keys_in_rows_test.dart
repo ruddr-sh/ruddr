@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
@@ -16,7 +17,9 @@ import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/key_stops.dart';
 import '../support/links.dart';
-import '../support/menu_keys.dart' show keyboardOn;
+import '../support/menu_keys.dart' show keyboardOn, pressInMenu;
+import '../support/motion.dart' show settle;
+import '../support/pages.dart' show FakePageWeb;
 import '../support/pull_requests.dart';
 import '../support/semantics.dart';
 import '../support/state_strip.dart' show restMouseOn;
@@ -46,22 +49,15 @@ List<ThreadItem> askedAndAnswered() => [
   ),
 ];
 
-/// Goes back by Shift+Tab until the keyboard is on the chat's newest message.
-Future<void> goToThread(WidgetTester tester) async {
-  while (!isInThread(tester)) {
-    await tab(tester, back: true);
-  }
-}
-
 void main() {
   readsSemantics();
 
   group(
     "Given Search's newest message, its agent's with one link, and the keyboard on it,",
     () {
-      late OpenedLinks links;
+      late FakePageWeb web;
 
-      setUp(() => links = OpenedLinks());
+      setUp(() => web = FakePageWeb());
 
       Future<void> show(WidgetTester tester) async {
         setDesktopDrawingSize(tester);
@@ -72,10 +68,10 @@ void main() {
             threads: {ChatState.search.id: askedAndAnswered()},
           ),
           frame: FakeFrame(),
-          overrides: [links.override],
+          overrides: [pageWebProvider.overrideWithValue(web)],
         );
         await showChat(tester, ChatState.search.id);
-        await goToThread(tester);
+        await backToThread(tester);
       }
 
       testWidgets('when nothing else is pressed, '
@@ -113,19 +109,19 @@ void main() {
         expect(copied, [answered]);
       });
 
-      testWidgets('when Enter is pressed, '
-          'then its link opens, the one thing it holds of itself.', (
-        tester,
-      ) async {
-        await show(tester);
+      testWidgets(
+        'when Enter is pressed, '
+        'then its link opens in the side panel, the one thing it holds of itself.',
+        (tester) async {
+          await show(tester);
 
-        await pressOn(tester, LogicalKeyboardKey.enter);
+          await pressOn(tester, LogicalKeyboardKey.enter);
 
-        expect(
-          [for (final (link, _) in links.opened) '$link'],
-          ['https://harbor.example/notes'],
-        );
-      });
+          expect(web.shownSite.loads, [
+            Uri.parse('https://harbor.example/notes'),
+          ]);
+        },
+      );
 
       testWidgets(
         'when → is pressed, then ←, then ↑, '
@@ -272,7 +268,7 @@ void main() {
             ...HarborUnposted.newer,
             ...HarborUnposted.reviews,
           ]);
-          await waitOut(tester);
+          await settle(tester);
           final listed = unpostedListed(tester);
           await pressOn(tester, LogicalKeyboardKey.arrowDown);
 
@@ -314,7 +310,7 @@ void main() {
         'then both are listed, the keyboard on the newest.', (tester) async {
       await show(tester);
 
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
 
       expect(listed(tester), [efforts, codex]);
       expect(keyboardOn(), efforts);
@@ -341,9 +337,9 @@ void main() {
       tester,
     ) async {
       await show(tester);
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
 
-      await pressOn(tester, LogicalKeyboardKey.arrowLeft);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowLeft);
 
       expect(find.byType(StagedList), findsNothing);
       expect(isAt(tester, stack), isTrue);
@@ -354,12 +350,12 @@ void main() {
       tester,
     ) async {
       await show(tester);
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
-      await pressOn(tester, LogicalKeyboardKey.arrowDown);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowDown);
 
-      await pressOn(tester, LogicalKeyboardKey.arrowRight);
+      await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
       final on = keyboardOn();
-      await pressOn(tester, LogicalKeyboardKey.enter);
+      await pressInMenu(tester, LogicalKeyboardKey.enter);
 
       expect(on, 'Discard it');
       expect(listed(tester), [efforts]);

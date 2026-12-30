@@ -990,15 +990,17 @@ class PageHeadTitle extends HookConsumerWidget {
           ),
         );
         if (onShow != null) {
-          part = Semantics(
-            button: true,
-            label: 'Show the page',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onShow,
-                child: part,
+          part = TouchTarget.heard(
+            child: Semantics(
+              button: true,
+              label: 'Show the page',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onShow,
+                  child: part,
+                ),
               ),
             ),
           );
@@ -2141,6 +2143,8 @@ class CommitWaits extends HookWidget {
   Widget build(BuildContext context) {
     final said = useState(true);
     final link = TouchTarget(
+      // The link in it is a screen reader's by itself.
+      apart: false,
       // Its dot alone takes a click as wide around it as the bar's icon
       // buttons do.
       near: said.value

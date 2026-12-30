@@ -163,6 +163,8 @@ class RepositoryDoor extends HookWidget {
     return Popover(
       onOpen: (opened) => open.value = opened,
       anchor: (context, toggle) => TouchTarget(
+        // The link in it is a screen reader's by itself.
+        apart: false,
         child: HeadLink(
           label: '$repository, the repository it reads',
           open: open.value,

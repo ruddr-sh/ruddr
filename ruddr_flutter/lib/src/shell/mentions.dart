@@ -14,8 +14,10 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'code_path.dart' show FileMark;
@@ -1087,60 +1089,64 @@ class MentionRow extends StatelessWidget {
     // In the phone's sheet, at its sizes (L128), as Send to an agent's.
     final sheet = Popover.inSheet(context);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => onRest(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: row.mention.name,
-          value: [
-            row.about,
-            row.stands,
-          ].where((part) => part.isNotEmpty).join(', '),
-          excludeSemantics: true,
-          child: Container(
-            constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: selected ? StandingOn.hoverOf(context) : null,
-              borderRadius: BorderRadius.circular(corner),
-            ),
-            child: Row(
-              spacing: 10,
-              children: [
-                face ??
-                    Avatar(
-                      seed: row.chat.avatarSeed,
-                      colors: AvatarPalettes.of(row.chat.palette),
-                      size: MentionRow.faceSize,
-                      ring: palette.page,
-                    ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _RowText(
-                        row.mention.name,
-                        inName,
-                        TextStyle(
-                          fontSize: sheet ? SheetSizes.words : FontSizes.s,
-                          fontWeight: FontWeight.w500,
-                          color: palette.ink,
-                        ),
+    return TouchTarget.heard(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => onRest(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Semantics(
+            button: true,
+            selected: selected,
+            label: row.mention.name,
+            value: [
+              row.about,
+              row.stands,
+            ].where((part) => part.isNotEmpty).join(', '),
+            excludeSemantics: true,
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: sheet ? SheetSizes.row : 0,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: selected ? StandingOn.hoverOf(context) : null,
+                borderRadius: BorderRadius.circular(corner),
+              ),
+              child: Row(
+                spacing: 10,
+                children: [
+                  face ??
+                      Avatar(
+                        seed: row.chat.avatarSeed,
+                        colors: AvatarPalettes.of(row.chat.palette),
+                        size: MentionRow.faceSize,
+                        ring: palette.page,
                       ),
-                      if (row.about.isNotEmpty)
-                        _RowText(row.about, inAbout, small, about: true),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _RowText(
+                          row.mention.name,
+                          inName,
+                          TextStyle(
+                            fontSize: sheet ? SheetSizes.words : FontSizes.s,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
+                        ),
+                        if (row.about.isNotEmpty)
+                          _RowText(row.about, inAbout, small, about: true),
+                      ],
+                    ),
                   ),
-                ),
-                if (row.stands.isNotEmpty) Text(row.stands, style: small),
-                ?trailing,
-              ],
+                  if (row.stands.isNotEmpty) Text(row.stands, style: small),
+                  ?trailing,
+                ],
+              ),
             ),
           ),
         ),
@@ -1222,51 +1228,55 @@ class PickRow extends StatelessWidget {
         ),
       },
     );
-    return MouseRegion(
-      cursor: row.picks ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => onRest(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: row.picks ? onTap : null,
-        child: Semantics(
-          button: true,
-          enabled: row.picks,
-          selected: selected,
-          label: row.words,
-          value: [
-            row.about,
-            row.source,
-          ].where((part) => part.isNotEmpty).join(', '),
-          excludeSemantics: true,
-          child: Container(
-            constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: selected ? StandingOn.hoverOf(context) : null,
-              borderRadius: BorderRadius.circular(corner),
-            ),
-            child: Row(
-              spacing: 10,
-              children: [
-                glyph,
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      words,
-                      if (row.about.isNotEmpty)
-                        Text(
-                          row.about,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: small,
-                        ),
-                    ],
+    return TouchTarget.heard(
+      child: MouseRegion(
+        cursor: row.picks ? SystemMouseCursors.click : MouseCursor.defer,
+        onEnter: (_) => onRest(),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: row.picks ? onTap : null,
+          child: Semantics(
+            button: true,
+            enabled: row.picks,
+            selected: selected,
+            label: row.words,
+            value: [
+              row.about,
+              row.source,
+            ].where((part) => part.isNotEmpty).join(', '),
+            excludeSemantics: true,
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: sheet ? SheetSizes.row : 0,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: selected ? StandingOn.hoverOf(context) : null,
+                borderRadius: BorderRadius.circular(corner),
+              ),
+              child: Row(
+                spacing: 10,
+                children: [
+                  glyph,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        words,
+                        if (row.about.isNotEmpty)
+                          Text(
+                            row.about,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: small,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (row.source.isNotEmpty) Text(row.source, style: small),
-              ],
+                  if (row.source.isNotEmpty) Text(row.source, style: small),
+                ],
+              ),
             ),
           ),
         ),
@@ -1622,21 +1632,19 @@ class MentionChip extends ConsumerWidget {
         ),
       ],
     );
-    return Semantics(
-      button: onTap != null,
-      // GitHub gets the name alone (L645).
-      label: WordsForGitHub.of(context) == null
-          ? '@${mention.name}'
-          : mention.name,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: onTap == null
-          ? chip
-          : MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(onTap: onTap, child: chip),
-            ),
-    );
+    // GitHub gets the name alone (L645).
+    final said = WordsForGitHub.of(context) == null
+        ? '@${mention.name}'
+        : mention.name;
+    return onTap == null
+        ? Semantics(label: said, excludeSemantics: true, child: chip)
+        : Control(
+            says: ControlSays.label,
+            label: said,
+            onTap: onTap,
+            least: 0,
+            child: chip,
+          );
   }
 }
 

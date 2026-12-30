@@ -3729,6 +3729,7 @@ class _MoreUnits extends HookWidget {
         // rest does, on what it draws alone, its own though it falls in the
         // touch of the block above it on the phone (L422).
         anchor: (context, toggle) => TouchTarget.only(
+          apart: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Unselected(

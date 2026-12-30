@@ -13,7 +13,9 @@ import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/popover.dart';
+import '../widgets/rested_row.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
@@ -328,7 +330,8 @@ class _Rows extends StatelessWidget {
   final List<Widget> rows;
 
   @override
-  Widget build(BuildContext context) => GlideColumn(gap: 2, children: rows);
+  Widget build(BuildContext context) =>
+      KeyList.whole(child: GlideColumn(gap: 2, children: rows));
 }
 
 /// A login's row in the Collaborators list (design page 98's `.pk`): its
@@ -371,9 +374,8 @@ class CollaboratorRow extends HookWidget {
     final tall = TextSize.box(context, height);
     final hovered = useState(false);
     final mono = TextStyle(fontFamily: Fonts.mono, color: palette.ink);
-    return MouseRegion(
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
+    return RestedRow(
+      onRest: (rests) => hovered.value = rests,
       child: SizedBox(
         height: tall,
         child: Stack(
