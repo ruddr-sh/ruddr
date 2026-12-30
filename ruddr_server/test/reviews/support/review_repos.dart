@@ -176,6 +176,7 @@ final class HeldGit {
           '# read, deaf to SIGTERM as it waits once "deaf" is there.\n'
           'printf "%s\\n" "\$*" >> "\$RUDDR_HOLD/calls"\n'
           'for last; do :; done\n'
+          'printf "%s %s\\n" "\$\$" "\$last" >> "\$RUDDR_HOLD/pids"\n'
           '# A batch: each object asked, noted, waits when a hold names it, or\n'
           '# names --batch, before git reads it.\n'
           'case " \$* " in\n'
@@ -344,6 +345,23 @@ final class HeldGit {
   Future<List<String>> calls() async {
     final noted = File('$_folder/calls');
     return await noted.exists() ? noted.readAsLines() : const <String>[];
+  }
+
+  /// Whether a call whose last argument is [last] was made, and each such
+  /// ended, its process gone (S911).
+  Future<bool> ran(String last) async {
+    final noted = File('$_folder/pids');
+    if (!await noted.exists()) return false;
+    final pids = [
+      for (final line in await noted.readAsLines())
+        if (line.split(' ') case [
+          final pid,
+          ...final words,
+        ] when words.join(' ') == last)
+          pid,
+    ];
+    return pids.isNotEmpty &&
+        !pids.any((pid) => Directory('/proc/$pid').existsSync());
   }
 
   /// How many `git cat-file --batch` were started through it (S205).

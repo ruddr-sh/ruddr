@@ -94,8 +94,17 @@ final class ReviewService {
   /// The reviews whose state waits to be told again, by their pages' ids.
   final _stateQueued = <int>{};
 
-  /// Each clone's git work, one at a time, by its folder.
+  /// Each clone's git work, one at a time, by its folder: what [_inClone] lets
+  /// in, and an opening's fetch, which goes before it ([_asOpening]).
   final _clones = KeyedSerial<String>('clones');
+
+  /// The work that waits to be let into each clone, by its folder, one at a
+  /// time ([_inClone]).
+  final _behind = KeyedSerial<String>('clones, behind openings');
+
+  /// The openings that look for their PR's code in each clone, or bring it in,
+  /// by its folder, each done once it did ([_asOpening]; S911).
+  final _openings = <String, Set<Future<void>>>{};
 
   /// Where each note written on an older commit stands now, its lines
   /// carried to its folder's head or base, or outdated (S284), by its
@@ -958,7 +967,7 @@ final class ReviewService {
   /// among it, nor any it gave another of their queues as it ended.
   Future<void> _workEnded() async {
     await _cleared;
-    final queues = [_notesRead, _queues, _bases, _clones];
+    final queues = [_notesRead, _queues, _bases, _behind, _clones];
     while (queues.any((queue) => !queue.isIdle)) {
       await Future.wait([for (final queue in queues) queue.idle]);
     }
@@ -1250,12 +1259,14 @@ final class ReviewService {
     _clone.askAgain();
     await _decisions._read.future;
     final held = _rows[_pages._pageOf(caller.place, topic)?.id];
+    final (review: review, pull: pull) = held != null && held.url == address.url
+        ? (review: held, pull: null)
+        : await _pullReview(address);
     return _openOn(
       caller,
       topic,
-      held != null && held.url == address.url
-          ? held
-          : await _pullReview(address),
+      review,
+      pull: pull,
       asks: asks,
       same: (held) async => held.url == address.url,
     );
@@ -1269,12 +1280,14 @@ final class ReviewService {
   /// The review of the PR at [address] as its row is first written (S712):
   /// what GitHub says it is, its title, its branches and its head, with
   /// the card that draws ([Review.card]), and none of its code, which its
-  /// first read brings in ([_bringCodeIn]).
+  /// first read brings in ([_bringCodeIn]), by the PR as it was read here.
   ///
   /// Throws [AgentException] as [_pullOf] does.
-  Future<Review> _pullReview(_PullAddress address) async {
+  Future<({Review review, _Pull? pull})> _pullReview(
+    _PullAddress address,
+  ) async {
     final pull = await _pullOf(address);
-    return Review(
+    final review = Review(
       pageId: 0,
       source: ReviewSource.pr,
       folder: _cloneOf(address),
@@ -1304,6 +1317,7 @@ final class ReviewService {
         null => null,
       },
     );
+    return (review: review, pull: pull);
   }
 
   /// Whether the code of [row]'s PR never came in (S712): its review was
@@ -1316,13 +1330,20 @@ final class ReviewService {
 
   /// Brings the code of PR's review [pageId] in, unless it came
   /// ([_awaitsCode]; S712): the head and base branch of [pull], its PR as gh
-  /// just read it, read now with none, fetched into the server's clone of
-  /// its repository, which its row takes with its base, where the head
-  /// leaves that branch, and with where its worktree stands, made at its
-  /// head after what it shows was read ([_askHead]; S875). Whatever reads
-  /// the review reads it once it's in ([_readNow]); a server that stops
-  /// halfway brings it in as it starts, as it follows its head
-  /// ([_readHead]). Runs in its review's work.
+  /// just read it, read now with none, in the server's clone of its
+  /// repository, which its row takes with its base, where the head leaves
+  /// that branch, and with where its worktree stands, made at its head after
+  /// what it shows was read ([_askHead]; S875). Whatever reads the review
+  /// reads it once it's in ([_readNow]); a server that stops halfway brings
+  /// it in as it starts, as it follows its head ([_readHead]). Runs in its
+  /// review's work.
+  ///
+  /// Where the clone holds them as [pull] names them, as the PRs list's
+  /// readings fetch those of each open PR ([_PullLanes]), what the review shows
+  /// waits for no fetch, nor for the work under way in the clone (S911): they're
+  /// taken as they are there, and fetched beside ([_fetchBeside]). Where it
+  /// doesn't, they're fetched first, before the clone's other work goes on
+  /// ([_asOpening]).
   ///
   /// Throws [AgentException] for code that can't come, in the words its
   /// review shows, once the agent that holds it was told
@@ -1335,12 +1356,24 @@ final class ReviewService {
     if (row == null || page == null || !_awaitsCode(row)) return;
     // The step under way, which is what failed once one throws.
     var step = UnreadCause.pull;
+    final _Pull read;
+    final bool there;
     try {
-      final read = pull ?? await _pullOf(_addressOf(row.url!)!);
+      read = pull ?? await _pullOf(_addressOf(row.url!)!);
       step = UnreadCause.fetch;
-      final head = await _fetched(row.folder, read, of: pageId);
+      final (:held, :head) = await _asOpening(row.folder, () async {
+        final held = await _baseIn(row.folder, read);
+        return (
+          held: held,
+          head: held != null
+              ? read.headSha
+              : await _fetched(row.folder, read, of: pageId),
+        );
+      });
+      there = held != null;
       step = UnreadCause.apart;
       final base =
+          held ??
           await _git.mergeBase(row.folder, _baseRef(read.address), head) ??
           (throw DecisionService._invalid(
             '${row.url} shares no commit with ${read.baseRef}',
@@ -1375,6 +1408,39 @@ final class ReviewService {
     await _holdFor(pageId, row.folder);
     // Work lists it from now on.
     _workMoved(pageId);
+    if (there) unawaited(_fetchBeside(pageId, read));
+  }
+
+  /// Fetches the head and base branch of [pull] beside what its review [pageId]
+  /// shows of them, as the clone held them (S911). Where the head moved, or where
+  /// it leaves the base branch, the review reads its head again ([_moved]), and
+  /// takes both as a push: by what GitHub says of the PR then, as it may go into
+  /// another branch since, and from what this fetch brought where that's what
+  /// GitHub names ([_pullHead]). Nothing where its follow read the PR first. A
+  /// fetch that fails is logged: the review reads its head again each
+  /// [DecisionService.pullEvery].
+  Future<void> _fetchBeside(int pageId, _Pull pull) async {
+    final folder = _cloneOf(pull.address);
+    bool isAsOpened() => switch (_rows[pageId]) {
+      final row? =>
+        !_closed &&
+            row.closed == null &&
+            row.head == pull.headSha &&
+            row.baseBranch == pull.baseRef,
+      null => false,
+    };
+    try {
+      final head = await _inClone(
+        folder,
+        () async => isAsOpened() ? await _fetchNow(folder, pull) : null,
+      );
+      if (head == null || !isAsOpened()) return;
+      final base = await _git.mergeBase(folder, _baseRef(pull.address), head);
+      final row = _rows[pageId];
+      if (row?.head != head || row?.base != base) _moved(pageId);
+    } on Object catch (error) {
+      _decisions._log('review $pageId: not fetched beside: $error');
+    }
   }
 
   /// The name of the worktree the review on [topic] reads its head's code in.
@@ -1850,12 +1916,15 @@ final class ReviewService {
   /// is written. With [asks], as its agent's `ruddr review open` asks you
   /// to look at it (S130; [openFor]), its ask is written once the reads it
   /// starts are queued, beside its review's work, never behind them, and
-  /// Code's Work counts it from what they read.
+  /// Code's Work counts it from what they read. With [pull], as GitHub just
+  /// said what the PR of a new one is, its first read asks GitHub no more
+  /// (S911).
   Future<({String topic, String line})> _openOn(
     _Caller caller,
     String topic,
     Review review, {
     List<ReviewFolder> folders = const [],
+    _Pull? pull,
     bool asks = false,
     required Future<bool> Function(Review held) same,
   }) async {
@@ -1926,7 +1995,7 @@ final class ReviewService {
     final page = _pages._pageOf(caller.place, topic)!;
     final pageId = page.id!;
     if (back) _readOpenQueued(pageId);
-    _follow(pageId);
+    _follow(pageId, pull: pull);
     // Once its reads are queued: Code's Work counts it again after them,
     // from what they read (S606).
     if (asks) await _askedNow(pageId);
@@ -3819,13 +3888,14 @@ final class ReviewService {
   }
 
   /// Follows review [pageId]'s head, unless it is followed already; either
-  /// way, reads it now ([_moved]). A chat's work's folders are each followed
-  /// as its reads find them ([_followFolders]).
-  void _follow(int pageId) {
+  /// way, reads it now ([_moved]), by [pull] when given, its PR as GitHub just
+  /// said it is. A chat's work's folders are each followed as its reads find
+  /// them ([_followFolders]).
+  void _follow(int pageId, {_Pull? pull}) {
     final row = _rows[pageId];
     if (_closed || row == null) return;
     if (_follows.containsKey(pageId)) return _moved(pageId);
-    final follow = _follows[pageId] = _HeadFollow();
+    final follow = _follows[pageId] = _HeadFollow()..pull = pull;
     if (row.source == ReviewSource.pr) {
       follow.timer = Timer.periodic(
         _decisions.pullEvery,
@@ -4189,7 +4259,10 @@ final class ReviewService {
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
     final awaits = _awaitsCode(row);
     if (!awaits) await _holdFor(pageId, row.folder);
-    final now = await _pullNow(row);
+    final follow = _follows[pageId];
+    final read = follow?.pull;
+    follow?.pull = null;
+    final now = await _pullNow(row, read);
     if (now == null) return;
     var closed = now.closed;
     if (_takesClose.remove(pageId) && closed != null) {
@@ -10609,9 +10682,61 @@ final class ReviewService {
   Future<T> _inReview<T>(int pageId, Future<T> Function() work) =>
       _queues.run(pageId, work);
 
-  /// Runs [work] after the git work before it in the clone at [folder].
+  /// Runs [work] after the git work before it in the clone at [folder], and once
+  /// no opening looks for its PR's code there or brings it in, which goes first
+  /// (S911; [_asOpening]): one piece at a time waits in the clone's own line, so
+  /// an opening waits for no more than the one under way.
   Future<T> _inClone<T>(String folder, Future<T> Function() work) =>
-      _clones.run(folder, work);
+      _behind.run(folder, () async {
+        while (_openings.containsKey(folder)) {
+          await Future.wait([..._openings[folder]!]);
+        }
+        return _clones.run(folder, work);
+      });
+
+  /// Runs [work], by which an opening looks for its PR's code in the clone at
+  /// [folder], and brings it in where it isn't there (S911): from its start to
+  /// its end, nothing else is let into the clone ([_inClone]). Openings go
+  /// beside each other, so one whose code is there waits for none.
+  Future<T> _asOpening<T>(String folder, Future<T> Function() work) async {
+    final ended = Completer<void>();
+    final openings = (_openings[folder] ??= {})..add(ended.future);
+    try {
+      return await work();
+    } finally {
+      openings.remove(ended.future);
+      if (openings.isEmpty) _openings.remove(folder);
+      ended.complete();
+    }
+  }
+
+  /// Where the head of [pull] leaves its base branch, in the clone at [folder],
+  /// where it holds its code as GitHub names it (S911): the head, and the commit
+  /// GitHub says the PR is against, which leaves the head where the base branch
+  /// fetched last does. Null where it doesn't, or the two leave it apart, as
+  /// once the PR was retargeted, or its base branch rewound: the fetch says
+  /// which is so.
+  Future<String?> _baseIn(String folder, _Pull pull) async {
+    final against = pull.baseSha;
+    if (against == null) return null;
+    final head = pull.headSha;
+    try {
+      if (await _git.commitOf(folder, _headRef(pull.address)) != head) {
+        return null;
+      }
+      final named = await _git.mergeBase(folder, against, head);
+      if (named == null) return null;
+      final fetched = await _git.mergeBase(
+        folder,
+        _baseRef(pull.address),
+        head,
+      );
+      return fetched == named ? named : null;
+    } on ReviewGitException {
+      // What git can't read now, the fetch says.
+      return null;
+    }
+  }
 
   /// [name] as a topic's words: lowercase letters and digits, each run of
   /// anything else one `-`, as `feature-picker-2` for `feature/Picker_2`.
@@ -10644,6 +10769,10 @@ final class ReviewService {
   String _cloneOf(_PullAddress address) =>
       '${_decisions.directory}/reviews/github.com/'
       '${address.owner.toLowerCase()}/${address.repository.toLowerCase()}';
+
+  /// The ref the clone keeps [address]'s head in.
+  static String _headRef(_PullAddress address) =>
+      'refs/ruddr/pull/${address.number}/head';
 
   /// The ref the clone keeps [address]'s base branch in.
   static String _baseRef(_PullAddress address) =>
@@ -10678,6 +10807,7 @@ final class ReviewService {
         headSha: head['sha'] as String,
         headRef: head['ref'] as String,
         baseRef: base['ref'] as String,
+        baseSha: base['sha'] as String?,
         cloneUrl: repository['clone_url'] as String,
         title: pull['title'] as String?,
         holds: switch (pull) {
@@ -10722,57 +10852,75 @@ final class ReviewService {
     }
   }
 
+  /// Fetches [pull]'s head and base branch into the clone at [folder], after
+  /// the work before it there, and returns the head's commit ([_fetchNow]). With
+  /// [of], the review whose code it brings in as it opens, it goes before what
+  /// [_inClone] lets in, and fetches nothing where the work before it brought
+  /// them, as a reading of the PRs list does (S911).
+  ///
+  /// Throws [AgentException] as [_fetchNow] does.
+  Future<String> _fetched(String folder, _Pull pull, {int? of}) => of == null
+      ? _inClone(folder, () => _fetchNow(folder, pull))
+      : _clones
+            .run(
+              folder,
+              () async => await _baseIn(folder, pull) != null
+                  ? pull.headSha
+                  : await _fetchNow(folder, pull, of: of),
+            )
+            .whenComplete(() => _fetching.remove(of));
+
   /// Fetches [pull]'s head and base branch into the clone at [folder], made
-  /// as it's first needed, and returns the head's commit. With [of], the
-  /// review whose code it brings in, its devices are told git's count as it
-  /// goes ([_comingOf]).
+  /// as it's first needed, and returns the head's commit, in the clone's turn.
+  /// With [of], the review whose code it brings in, its devices are told git's
+  /// count as it goes ([_comingOf]).
   ///
   /// Throws [AgentException] `unavailable` with what git said, as it may
   /// read them another time; `invalid` for a PR with no head.
-  Future<String> _fetched(String folder, _Pull pull, {int? of}) => _inClone(
-    folder,
-    () async {
-      final number = pull.address.number;
-      try {
-        await _clone.init(folder);
-        await _clone.fetch(
-          folder,
-          pull.cloneUrl,
-          [
-            '+refs/pull/$number/head:refs/ruddr/pull/$number/head',
-            '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
-          ],
-          gh: _decisions.github?.gh ?? 'gh',
-          counted: of == null
-              ? null
-              : (count) {
-                  _fetching[of] = count;
-                  _tellComing(of);
-                },
-        );
-        _ClonesAtRest.neededAgain(folder);
-      } on ReviewGitException catch (error) {
-        throw refusal(
-          AgentErrorKind.unavailable,
-          '${pull.address.url} can\'t be fetched: $error',
-          says: 'This pull request\'s code couldn\'t be fetched. Try again.',
-        );
-      }
-      final head = await _git.commitOf(folder, 'refs/ruddr/pull/$number/head');
-      if (head == null) {
-        throw DecisionService._invalid('${pull.address.url} has no head');
-      }
-      return head;
-    },
-  ).whenComplete(() => _fetching.remove(of));
+  Future<String> _fetchNow(String folder, _Pull pull, {int? of}) async {
+    try {
+      await _clone.init(folder);
+      await _clone.fetch(
+        folder,
+        pull.cloneUrl,
+        [
+          '+refs/pull/${pull.address.number}/head:${_headRef(pull.address)}',
+          '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
+        ],
+        gh: _decisions.github?.gh ?? 'gh',
+        counted: of == null
+            ? null
+            : (count) {
+                _fetching[of] = count;
+                _tellComing(of);
+              },
+      );
+      _ClonesAtRest.neededAgain(folder);
+    } on ReviewGitException catch (error) {
+      throw refusal(
+        AgentErrorKind.unavailable,
+        '${pull.address.url} can\'t be fetched: $error',
+        says: 'This pull request\'s code couldn\'t be fetched. Try again.',
+      );
+    }
+    final head = await _git.commitOf(folder, _headRef(pull.address));
+    if (head == null) {
+      throw DecisionService._invalid('${pull.address.url} has no head');
+    }
+    return head;
+  }
 
   /// [row]'s PR as gh reads it now, its new title kept, and its close, once
   /// it merged or closed since [row] last took one (S291;
-  /// [Review.pullClosedAt]); null when GitHub can't be read, logged.
-  Future<({_Pull pull, _PullClose? closed})?> _pullNow(Review row) async {
+  /// [Review.pullClosedAt]); null when GitHub can't be read, logged. [read]
+  /// is what gh just read of it, when it did.
+  Future<({_Pull pull, _PullClose? closed})?> _pullNow(
+    Review row, [
+    _Pull? read,
+  ]) async {
     final _Pull pull;
     try {
-      pull = await _pullOf(_addressOf(row.url!)!);
+      pull = read ?? await _pullOf(_addressOf(row.url!)!);
     } on AgentException catch (error) {
       _decisions._log('review ${row.pageId}: ${error.message}');
       return null;
@@ -10815,24 +10963,29 @@ final class ReviewService {
     // A PR's own read leaves its base branch's moves out: its tip is read
     // too, as GitHub has it now.
     final tip = await _branchTipOf(address, pull.baseRef);
-    if (!pull.changed &&
+    final isTip =
+        tip != null &&
+        tip == await _git.commitOf(row.folder, _baseRef(address));
+    final stands =
+        !pull.changed &&
         pull.headSha == row.head &&
-        pull.baseRef == row.baseBranch &&
-        (tip == null ||
-            tip == await _git.commitOf(row.folder, _baseRef(address)))) {
-      // Nothing to fetch: its base where the base branch fetched last
-      // leaves the head.
-      final base =
-          await _git.mergeBase(row.folder, _baseRef(address), row.head) ??
-          row.base;
-      return (head: row.head, baseBranch: row.baseBranch, base: base);
-    }
+        pull.baseRef == row.baseBranch;
     final String head;
-    try {
-      head = await _fetched(row.folder, pull);
-    } on AgentException catch (error) {
-      _decisions._log('review ${row.pageId}: ${error.message}');
-      return null;
+    if (stands && (tip == null || isTip) ||
+        isTip &&
+            await _git.commitOf(row.folder, _headRef(address)) ==
+                pull.headSha) {
+      // Nothing to fetch: it stands as it was, or the clone holds both as
+      // GitHub names them now, as a fetch beside its opening brought them
+      // (S911; [_fetchBeside]).
+      head = pull.headSha;
+    } else {
+      try {
+        head = await _fetched(row.folder, pull);
+      } on AgentException catch (error) {
+        _decisions._log('review ${row.pageId}: ${error.message}');
+        return null;
+      }
     }
     final base =
         await _git.mergeBase(row.folder, _baseRef(address), head) ?? row.base;
@@ -11268,6 +11421,10 @@ final class _HeadFollow {
   Timer? timer;
   var queued = false;
 
+  /// Its PR as GitHub said it is as it was opened, until its first read takes
+  /// it (S911).
+  _Pull? pull;
+
   /// Whether a look at its folders waits to run (S736;
   /// [ReviewService._look]).
   var looks = false;
@@ -11354,6 +11511,7 @@ typedef _Pull = ({
   String headSha,
   String headRef,
   String baseRef,
+  String? baseSha,
   String cloneUrl,
   String? title,
   ({int commits, int files})? holds,

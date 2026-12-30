@@ -23,7 +23,9 @@ import 'pull_shapes.dart';
 /// (S556): [number] and [title] by [author], whose association with the
 /// repository is [association], a [draft] or not, asking [requested] and
 /// [teams] to review it, described by [body], opened [at]; its branch's one
-/// commit over main writes [writes], each file's text by its path; GitHub
+/// commit writes [writes], each file's text by its path, over main, or, for
+/// one stacked on another, over the head of PR [over], and it goes into main,
+/// or [into] another branch, there once it's named; GitHub
 /// lists its files as [listed], else each written file with its lines
 /// added; and its [timeline], its head's check [runs] and commit
 /// [statuses], and its [reviews], each in GitHub's shape.
@@ -39,6 +41,8 @@ final class HarborPull {
     this.body,
     required this.at,
     this.writes = const {'lib/dock.dart': 'moor\n'},
+    this.over,
+    this.into = 'main',
     this.listed,
     this.timeline = const [],
     this.runs = const [],
@@ -56,6 +60,8 @@ final class HarborPull {
   final String? body;
   final DateTime at;
   final Map<String, String> writes;
+  final int? over;
+  final String into;
   final List<Map<String, Object?>>? listed;
   final List<Map<String, Object?>> timeline;
   final List<Map<String, Object?>> runs;
@@ -139,7 +145,8 @@ final class HarborPulls {
     }
     final listed = _listed[repository] ??= {};
     for (final pull in pulls) {
-      await gitIn(checkout, ['checkout', '-q', main]);
+      final onto = heads[pull.over] ?? main;
+      await gitIn(checkout, ['checkout', '-q', onto]);
       final head = await commitChanges(
         checkout,
         'feat: ${pull.title}',
@@ -149,6 +156,9 @@ final class HarborPulls {
       );
       heads[pull.number] = head;
       await pushTo(checkout, bare, head, 'refs/pull/${pull.number}/head');
+      if (pull.into != 'main') {
+        await pushTo(checkout, bare, onto, 'refs/heads/${pull.into}');
+      }
       listed[pull.number] = listedPullShape(
         repository: repository,
         number: pull.number,
@@ -163,8 +173,8 @@ final class HarborPulls {
         body: pull.body,
         head: head,
         headRef: 'pr-${pull.number}',
-        base: main,
-        baseRef: 'main',
+        base: pull.into == 'main' ? main : onto,
+        baseRef: pull.into,
         cloneUrl: bare,
       );
       final number = pull.number;
@@ -174,7 +184,7 @@ final class HarborPulls {
           {
             'sha': head,
             'parents': [
-              {'sha': main},
+              {'sha': onto},
             ],
             'commit': {
               'message': 'feat: ${pull.title}',
@@ -728,7 +738,8 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// reviews reading code in [languages], none unless given, with no models;
 /// its chats' pages read by what [pager] makes, when given; GitHub's client
 /// on the clock [gitHubNow], the machine's unless given (S724); and its
-/// decisions, with no models, on [now], as [DecisionWorld.start] takes it.
+/// decisions, with no models, on [now], as [DecisionWorld.start] takes it,
+/// running [git] when given.
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -739,6 +750,7 @@ Future<HarborPulls> harborPulls(
   TranscriptPager Function(TranscriptAdapter adapter)? pager,
   DateTime Function() gitHubNow = DateTime.now,
   DateTime Function()? now,
+  HeldGit? git,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -805,11 +817,14 @@ Future<HarborPulls> harborPulls(
         pullEvery: pullEvery,
         roles: roles,
         typesNotes: typesNotes,
-        gitEnvironment: gitEnvironment,
+        git: git?.git ?? 'git',
+        gitEnvironment: {...gitEnvironment, ...?git?.environment},
         languages: languages,
         pager: pager,
         now: now,
       );
+  // Before the world's stop, which waits for the git under way.
+  if (git != null) addTearDown(git.release);
   final project = await world.projects.make(checkout, name: 'harbor');
   return HarborPulls._(
     world: world,

@@ -93,7 +93,7 @@ final class _ReviewGives {
       return page;
     }
     // Read before the decisions' write, which never waits on GitHub.
-    final review = await _reviews._pullReview(address);
+    final (:review, :pull) = await _reviews._pullReview(address);
     final opened = await _decisions._write(() async {
       if (_pages._pageOf(projectId, topic) != null) return null;
       return _pages._openWithNoFile(
@@ -113,7 +113,7 @@ final class _ReviewGives {
     // Another open made it meanwhile.
     if (opened == null) return (await _heldOf(projectId, topic, address))!;
     final pageId = opened.id!;
-    _reviews._follow(pageId);
+    _reviews._follow(pageId, pull: pull);
     return _pages._rows[pageId]!;
   }
 
