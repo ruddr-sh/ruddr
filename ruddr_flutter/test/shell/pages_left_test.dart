@@ -130,12 +130,33 @@ Widget _paneOf(
   ),
 );
 
+/// The pane goes, and with it what the window lets go of it, whose own scope
+/// outlives the pane in a test alone.
+Future<void> _goes(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpAndSettle();
+}
+
 /// Which versions [web] rendered, in order, as `p1/v2`.
 List<String> _rendered(FakePageWeb web) => [
   for (final url in web.renders) url.pathSegments.take(2).join('/'),
 ];
 
 void main() {
+  test("Given the quay's page, of which nothing is open, "
+      'when what changed from v1 to v2 shows, both read off the window, '
+      'then neither stays served (A740).', () async {
+    final web = _quayOfThree();
+    final window = _window(web);
+
+    await _show(window, _quay, from: 1, to: 2);
+
+    expect(
+      (read: web.renders.length, served: web.openPages.length),
+      (read: 2, served: 0),
+    );
+  });
+
   group(
     'Given room for one page you left, '
     "and the quay's page then the berth's shown and left, each with what changed from v1 to v2,",
@@ -301,6 +322,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_rendered(web), ['p1/v2', 'p1/v3']);
+      await _goes(tester);
     },
   );
 

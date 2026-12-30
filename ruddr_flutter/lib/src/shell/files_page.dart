@@ -43,7 +43,7 @@ class FilesPage extends ChangeNotifier {
     );
     life = AgentPageLife.at(
       web,
-      (version, file, address) => _root.urlOf(version, file, address: address),
+      _root,
       // Files' notes are on lines (A301).
       onLines: true,
       stands: _standIn,
@@ -54,7 +54,7 @@ class FilesPage extends ChangeNotifier {
   final FilesAt at;
 
   final Backend _backend;
-  late final FilePageRoot _root;
+  late final PageRoot _root;
 
   /// Its view's life, and your edit of it ([AgentPageLife.editing]).
   late final AgentPageLife life;
@@ -283,7 +283,6 @@ class FilesPage extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
-    _root.drop();
     life.dispose();
     super.dispose();
   }

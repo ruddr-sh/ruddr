@@ -1000,6 +1000,20 @@ Future<void> showSurface(WidgetTester tester, WebSurface surface) async {
   }
 }
 
+/// A page served at [url], whichever version of it is asked for.
+class _ServedAt implements PageRoot {
+  const _ServedAt(this.url);
+
+  final Uri url;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async =>
+      url;
+
+  @override
+  Future<void> drop() async {}
+}
+
 /// Opens [version] of an agent's page in the window on WebView2, which the
 /// test answers, from [url], as a pane of it does, on a web side of its own:
 /// its view is asked to load it, and its script says nothing yet.
@@ -1010,7 +1024,7 @@ Future<AgentPageLife> loadPage(
 }) async {
   final web = WebPageWeb(FakeBackend(), windows: true);
   addTearDown(web.dispose);
-  final life = AgentPageLife.at(web, (_, _, _) async => url);
+  final life = AgentPageLife.at(web, _ServedAt(url));
   addTearDown(life.dispose);
   await showSurface(tester, life.surface);
   life.show((version: version, file: url.pathSegments.last));

@@ -200,7 +200,7 @@ void main() {
     await view.ready(tester);
     await letPageSettle(tester);
 
-    expect(view.loadsAsked.map((url) => Uri.parse(url).pathSegments[1]), [
+    expect(view.loadsAsked.map((url) => Uri.parse(url).pathSegments[2]), [
       'v1',
       'v2',
     ]);

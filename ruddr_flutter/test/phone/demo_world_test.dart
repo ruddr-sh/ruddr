@@ -768,11 +768,9 @@ void main() {
 
       test('when the welcome page is fetched at the address its view loads, '
           'then it is served whole, as HTML.', () async {
-        final url = await web.urlOf(
-          DemoWorld.welcomePageId,
-          1,
-          DemoWorld.onboardingPageFile,
-        );
+        final url = await web
+            .pageRoot(DemoWorld.welcomePageId)
+            .urlOf(1, DemoWorld.onboardingPageFile);
 
         final fetched = await fetch(url);
 

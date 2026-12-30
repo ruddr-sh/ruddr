@@ -27,12 +27,6 @@ import 'page_web.dart';
 /// opens with.
 typedef PageVersion = ({int version, String file});
 
-/// Where a page's view loads [version] of it, [file], at [address] in it:
-/// an agent's page's from the server's copy of its versions, or a Markdown
-/// file of Files' as the server draws it (A269).
-typedef PageUrlOf =
-    Future<Uri> Function(int version, String file, String address);
-
 /// One page view's life (patches/c1): its view, made with it and let go
 /// with it, awake or suspended as it's told; what the window drew of it
 /// as it left the screen, standing in its place once it's built again
@@ -252,20 +246,16 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 /// each of its texts a version (A269; docs.md, *A Markdown file in
 /// Files*).
 class AgentPageLife extends PageLife<PageSurface> {
-  /// Page [page]'s, each of its versions from the server's copy.
-  AgentPageLife(PageId page, PageWeb web)
-    : this.at(
-        web,
-        (version, file, address) =>
-            web.urlOf(page, version, file, address: address),
-      );
+  /// Page [page]'s, each of its versions from the server's copy, served to it
+  /// alone from now until it goes.
+  AgentPageLife(PageId page, PageWeb web) : this.at(web, web.pageRoot(page));
 
-  /// One whose versions load from where [_urlOf] says, as a Markdown file
-  /// of Files' does, drawn by the server (A269), its notes on the lines of
-  /// the block each is on where [onLines], as Files' are (A301).
+  /// One whose versions load from [_root], which it lets go as it goes, as a
+  /// Markdown file of Files', drawn by the server (A269), its notes on the
+  /// lines of the block each is on where [onLines], as Files' are (A301).
   /// [stands] says where lines of the version shown stand in another, by
   /// which the block you read keeps its place as that one comes (A625).
-  AgentPageLife.at(this._web, this._urlOf, {this.onLines = false, this._stands})
+  AgentPageLife.at(this._web, this._root, {this.onLines = false, this._stands})
     : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
@@ -308,8 +298,8 @@ class AgentPageLife extends PageLife<PageSurface> {
 
   final PageWeb _web;
 
-  /// Where its view loads a version, its file, at an address in it.
-  final PageUrlOf _urlOf;
+  /// What serves its versions to its views.
+  final PageRoot _root;
 
   /// Whether a note on its page is on the lines of the block it's on, as
   /// Files' notes on a Markdown file are (A301), each view dressed so.
@@ -699,7 +689,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     final surface = _surface;
     final address = _handed?.address ?? _opensAt;
     final y = _handed?.y;
-    final url = await _urlOf(view.version, view.file, address);
+    final url = await _root.urlOf(view.version, view.file, address: address);
     if (_stale(surface)) return;
     await surface.load(url);
     if (_stale(surface)) return;
@@ -749,7 +739,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _redraw();
     try {
       var at = _address;
-      final url = await _urlOf(view.version, view.file, at);
+      final url = await _root.urlOf(view.version, view.file, address: at);
       if (_stale(shown)) return;
       await beside.load(url);
       if (_stale(shown)) return;
@@ -990,6 +980,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       unawaited(heard.cancel());
     }
     unawaited(_events.close());
+    unawaited(_root.drop());
     _setLaid(null);
     _leaveHeld();
     editing

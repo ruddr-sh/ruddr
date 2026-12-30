@@ -20,6 +20,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 import '../shell/files_markdown_test.dart' show firstDrawn, threadsDoc;
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
+import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
@@ -291,7 +292,13 @@ void main() {
     "then kestrel's docs/features/thread.png is served, as PNG (A302; S433).",
     (tester) async {
       final backend = docBackend([pictureDoc]);
-      final web = await servingFiles(tester, backend);
+      final web = await servingFile(
+        tester,
+        backend,
+        project: Projects.kestrel.id,
+        worktree: CodeFiles.kestrel,
+        path: pictureDoc.path,
+      );
       await showFilesOnPhone(tester, backend, web: web);
 
       await openInTree(tester, ['docs', 'features', 'picture.md']);

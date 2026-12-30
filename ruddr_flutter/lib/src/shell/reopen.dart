@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show Random;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -34,6 +33,7 @@ import 'pages_state.dart';
 import 'rail_state.dart';
 import 'review_left.dart' show ReviewSpot;
 import 'review_state.dart';
+import 'secret_word.dart';
 import 'system_notifications.dart';
 import 'trail.dart';
 import 'view_keeper.dart';
@@ -212,7 +212,7 @@ class InstalledApp implements Install {
   @override
   Future<StartingApp?> start(List<String> args, {bool closed = false}) async {
     final hears = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final word = _word();
+    final word = newSecretWord();
     try {
       final app = await Process.start(
         executable,
@@ -241,15 +241,6 @@ class InstalledApp implements Install {
       await hears.close();
       rethrow;
     }
-  }
-
-  /// A word no other program would say.
-  static String _word() {
-    final random = Random.secure();
-    return [
-      for (var at = 0; at < 4; at++)
-        random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
-    ].join();
   }
 
   /// Whether what this one was [given] has it take the place of a Ruddr that

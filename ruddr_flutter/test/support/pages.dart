@@ -1007,14 +1007,15 @@ class FakePageWeb implements PageWeb {
   /// The web page's surface the window made last.
   FakeSiteSurface get shownSite => sites.last;
 
+  /// The pages it serves now, one for each place that opened one and hasn't let
+  /// it go ([PageRoot.drop]).
+  final openPages = <PageId>[];
+
   @override
-  Future<Uri> urlOf(
-    PageId page,
-    int version,
-    String file, {
-    String address = '',
-  }) async =>
-      Uri.parse('http://page.test/p${page.value}/v$version/$file$address');
+  PageRoot pageRoot(PageId page) {
+    openPages.add(page);
+    return _FakePageRoot(this, page);
+  }
 
   /// Each Markdown file it serves for Files, by the number its addresses
   /// carry, as the app's server numbers them, and those let go.
@@ -1029,13 +1030,12 @@ class FakePageWeb implements PageWeb {
       >[];
   final filesLetGo = <int>{};
 
-  /// The app's own server for Files' Markdown files, which serves each
-  /// root [fileRoot] makes, over 127.0.0.1, as the app serves them; null
-  /// for the stand-in's own addresses ([servingFiles]).
-  PageWeb? servesFiles;
+  /// The root the app serves the Markdown file at a path at, over 127.0.0.1;
+  /// null for the stand-in's own addresses ([servingFile]).
+  PageRoot? Function(String path)? servesFile;
 
   @override
-  FilePageRoot fileRoot(
+  PageRoot fileRoot(
     ProjectId project,
     String worktree,
     String path, {
@@ -1047,10 +1047,7 @@ class FakePageWeb implements PageWeb {
       path: path,
       drawn: drawn,
     ));
-    if (servesFiles case final served?) {
-      return served.fileRoot(project, worktree, path, drawn: drawn);
-    }
-    return _FakeFileRoot(this, fileRoots.length - 1);
+    return servesFile?.call(path) ?? _FakeFileRoot(this, fileRoots.length - 1);
   }
 
   /// What the app's server would serve at a Markdown file's page's [url]
@@ -1594,26 +1591,35 @@ class KeptLivePages extends LivePagesFile {
   ];
 }
 
-/// A Markdown file [FakePageWeb] serves for Files, at its made-up
-/// addresses.
-/// A stand-in for the web whose Files' pages the app's own server serves,
-/// over 127.0.0.1, reading [backend] as the app's does: its views stand
-/// in, the addresses they load are real. Its server starts now, as a
-/// widget test's clock reaches no socket's answer outside `runAsync`, and
-/// stops when the test ends.
-Future<FakePageWeb> servingFiles(
+/// A stand-in for the web whose page of the Markdown file at [path] of
+/// [worktree] of [project], which Files read, the app itself serves, over
+/// 127.0.0.1, reading [backend] as the app's does: its views stand in, the
+/// addresses they load are real. It serves from now, as a widget test's clock
+/// reaches no socket's answer outside `runAsync`, until the test ends.
+Future<FakePageWeb> servingFile(
   WidgetTester tester,
-  FakeBackend backend,
-) async {
+  FakeBackend backend, {
+  required ProjectId project,
+  required String worktree,
+  required String path,
+}) async {
   final served = WebPageWeb(backend, windows: false);
   addTearDown(served.dispose);
-  await tester.runAsync(() => served.urlOf(const PageId(0), 1, 'index.html'));
-  return FakePageWeb()..servesFiles = served;
+  final web = FakePageWeb();
+  final root = served.fileRoot(
+    project,
+    worktree,
+    path,
+    drawn: (version) => web.fileRoots.last.drawn(version),
+  );
+  web.servesFile = (asked) => asked == path ? root : null;
+  await tester.runAsync(() => root.urlOf(1, '$path.html'));
+  return web;
 }
 
 /// Lets the app's own server's answers come, a turn of their clock at a
 /// time, until [web]'s page has loaded the address it serves: a widget
-/// test's clock runs none of them ([servingFiles]).
+/// test's clock runs none of them ([servingFile]).
 Future<void> untilServedPageLoads(WidgetTester tester, FakePageWeb web) async {
   for (var turn = 0; web.surfaces.isEmpty || web.shown.loads.isEmpty; turn++) {
     if (turn == 20) throw StateError("no page loaded from the app's server");
@@ -1639,7 +1645,25 @@ Future<(int, String?, String)> fetch(Uri url) async {
 /// The platform's own HTTP, as no test changes it.
 class _PlatformHttp extends HttpOverrides {}
 
-class _FakeFileRoot implements FilePageRoot {
+/// A page [FakePageWeb] serves as one place opened it, at its made-up
+/// addresses.
+class _FakePageRoot implements PageRoot {
+  _FakePageRoot(this._web, this._page);
+
+  final FakePageWeb _web;
+  final PageId _page;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async =>
+      Uri.parse('http://page.test/p${_page.value}/v$version/$file$address');
+
+  @override
+  Future<void> drop() async => _web.openPages.remove(_page);
+}
+
+/// A Markdown file [FakePageWeb] serves for Files, at its made-up
+/// addresses.
+class _FakeFileRoot implements PageRoot {
   _FakeFileRoot(this._web, this._number);
 
   final FakePageWeb _web;
@@ -1650,5 +1674,5 @@ class _FakeFileRoot implements FilePageRoot {
       Uri.parse('http://page.test/f$_number/v$version/$file$address');
 
   @override
-  void drop() => _web.filesLetGo.add(_number);
+  Future<void> drop() async => _web.filesLetGo.add(_number);
 }

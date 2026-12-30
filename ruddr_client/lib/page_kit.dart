@@ -101,8 +101,13 @@ const _slants = {
 /// what a stylesheet beside it loads: that has its letters here too, or meets
 /// Google by itself. It's as it's served: its file stays as its agent has it,
 /// and so do its words.
-String withOwnLetters(String text, {required bool isPage}) {
-  if (!_googles.any(text.contains)) return text;
+///
+/// What it loads from the root, as the kit at [kitAddress], it loads under
+/// [root], the start of every address of what serves it, `/` and a name, where
+/// it has one (A740).
+String withOwnLetters(String text, {required bool isPage, String root = ''}) {
+  final underRoot = root.isNotEmpty && text.contains(_kitFolder);
+  if (!underRoot && !_googles.any(text.contains)) return text;
   final loads = loadsIn(text, isPage: isPage);
   final asks = loads.any(
     (load) => _asksGoogle(load) && !_greets(load) && !_isOurs(load),
@@ -113,9 +118,22 @@ String withOwnLetters(String text, {required bool isPage}) {
         if (load.tag case (:final start, :final end)? when !asks)
           (start: start, end: end, text: ''),
       ] else if (_isOurs(load))
-        (start: load.start, end: load.end, text: kitFonts),
+        (start: load.start, end: load.end, text: '$root$kitFonts')
+      else if (underRoot && _isFromRoot(load))
+        (
+          start: load.start,
+          end: load.end,
+          text: '$root${text.substring(load.start, load.end).trim()}',
+        ),
   ]);
 }
+
+/// Where the kit and the letters stand, from the root of what serves them.
+const _kitFolder = '/ruddr/';
+
+/// Whether [load] is from the root of what serves the page, on no host.
+bool _isFromRoot(PageLoad load) =>
+    load.address.startsWith('/') && !load.address.startsWith('//');
 
 /// Google's hosts of letters: of the stylesheets that name them, and of their
 /// files.

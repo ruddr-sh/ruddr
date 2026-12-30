@@ -49,6 +49,7 @@ import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
 import 'page_script.dart';
+import 'secret_word.dart';
 import 'windows_package.dart';
 import '../widgets/key_layout.dart';
 import '../widgets/primary_key.dart';
@@ -1230,18 +1231,19 @@ abstract class SiteSurface implements WebSurface {
 /// one, a surface to show a web page by its address, and a version
 /// rendered off the window.
 abstract class PageWeb {
-  /// Where [version] of page [page] is served, its file [file] at
-  /// [address].
-  Future<Uri> urlOf(PageId page, int version, String file, {String address});
+  /// Serves page [page] as one place opens it, until that lets it go
+  /// ([PageRoot.drop]): each version of it, as the server keeps it. Opened in
+  /// two places, it's served to each apart.
+  PageRoot pageRoot(PageId page);
 
   /// Serves the Markdown file at [path] of [worktree] of [project] as
   /// Files reads it, as its page (A269; docs.md, *A Markdown file in
-  /// Files*), until its root is let go ([FilePageRoot.drop]): each version
+  /// Files*), until its root is let go ([PageRoot.drop]): each version
   /// of it, `<path>.html`, as [drawn] gives that version's drawing, the
   /// server's of the text Files read as it (S433), the same at each load;
   /// beside it, the files it loads by a relative address, read from the
   /// worktree.
-  FilePageRoot fileRoot(
+  PageRoot fileRoot(
     ProjectId project,
     String worktree,
     String path, {
@@ -1373,9 +1375,15 @@ final pageWebProvider = Provider<PageWeb>((ref) {
 const _proxyRealm = 'Ruddr';
 
 /// Pages on WebView2 through flutter_inappwebview (SPEC D9): served over
-/// 127.0.0.1 at a free port, started with the first page, from the
-/// server's copy of each version, with WebView2's data in the app's own
-/// folder, its environment made once, as the app starts ([warm]).
+/// 127.0.0.1, from the server's copy of each version, with WebView2's data in
+/// the app's own folder, its environment made once, as the app starts ([warm]).
+///
+/// What it serves is its own views' alone (A740): each page as it opens, and
+/// each Markdown file of Files', is served at a port of its own ([_Root]), so
+/// that to its browser each is a site apart, whose storage, caches and workers
+/// no other reaches; and under a word of its own, so that nobody finds it who
+/// wasn't given its address, as another account of the computer, or who asks
+/// at another name, as a site whose own name leads here.
 class WebPageWeb implements PageWeb {
   WebPageWeb(
     this.backend, {
@@ -1403,7 +1411,6 @@ class WebPageWeb implements PageWeb {
   static const environmentTries = 40;
   static const environmentAgain = Duration(milliseconds: 500);
 
-  Future<HttpServer>? _server;
   Future<PlatformWebViewEnvironment?>? _environment;
 
   /// One render at a time, as each takes its own renderer.
@@ -1415,35 +1422,29 @@ class WebPageWeb implements PageWeb {
   @override
   Object? whyFailed(Uri url) => _whys[url.path];
 
-  @override
-  Future<Uri> urlOf(
-    PageId page,
-    int version,
-    String file, {
-    String address = '',
-  }) async {
-    final server = await (_server ??= _serve());
-    final path = _encoded(file);
-    return Uri.parse(
-      'http://127.0.0.1:${server.port}/p${page.value}/v$version/$path'
-      '$address',
-    );
-  }
+  /// What it serves now, each at a port of its own, until it's let go.
+  final _roots = <_Root>{};
 
-  /// The Markdown files it serves for Files, by the number their
-  /// addresses carry ([fileRoot]), while their roots stand.
-  final _fileRoots = <int, _FileRoot>{};
-  var _nextRoot = 0;
+  /// The number of the next Markdown file it serves, as its addresses carry.
+  var _nextFile = 0;
+
+  /// The ports it served at in this run. None is taken twice: its browser would
+  /// take the page there for the one before, with all that one kept.
+  final _ports = <int>{};
 
   @override
-  FilePageRoot fileRoot(
+  PageRoot pageRoot(PageId page) => _opens(_AgentPageRoot(this, page));
+
+  @override
+  PageRoot fileRoot(
     ProjectId project,
     String worktree,
     String path, {
     required String? Function(int version) drawn,
-  }) {
-    final root = _FileRoot(this, _nextRoot++, project, worktree, path, drawn);
-    _fileRoots[root.number] = root;
+  }) => _opens(_FileRoot(this, _nextFile++, project, worktree, path, drawn));
+
+  _Root _opens(_Root root) {
+    _roots.add(root);
     return root;
   }
 
@@ -1453,57 +1454,62 @@ class WebPageWeb implements PageWeb {
       if (part.isNotEmpty) Uri.encodeComponent(part),
   ].join('/');
 
-  Future<HttpServer> _serve() async {
+  /// A server of 127.0.0.1's at a free port, one it didn't serve at before.
+  Future<HttpServer> _bind() async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    server.listen((request) => unawaited(_answer(request)));
-    _pagesPort = server.port;
-    // Its pages stay the phone's own, off the server's proxy, before the
-    // first loads (S375; [localhost]): an iPhone's proxy takes no address,
-    // so it has nothing to be told.
-    if (_onAndroid && _proxy != null) await _overrideProxy();
-    return server;
+    if (_ports.add(server.port)) return server;
+    try {
+      // While it holds that one, the next is another.
+      return await _bind();
+    } finally {
+      await server.close(force: true);
+    }
   }
 
-  /// The port its pages are served at, once it serves them ([_serve]).
-  int? _pagesPort;
+  /// One of [_roots] serves at its port from now on, or no more: its page stays
+  /// the phone's own, off the server's proxy, before it first loads (S375;
+  /// [localhost]). An iPhone's proxy takes no address, so it has nothing to be
+  /// told.
+  Future<void> _portsMoved() async {
+    if (_onAndroid && _proxy != null && !_disposed) await _overrideProxy();
+  }
 
-  /// Answers [request] for `/p<page>/v<version>/<path>` with the file the
-  /// server keeps, for `/f<worktree>/v<version>/<path>` with a worktree's
-  /// file for Files ([_answerFile]), and with the kit the server serves
-  /// (S208) and the app's own letters ([answerKit]; A633), or 404.
-  Future<void> _answer(HttpRequest request) async {
+  /// Answers [request], asked at [root]'s port, for `<name>/v<version>/<path>`
+  /// under its word: with the file of that version, as [root] has it
+  /// ([_Root.answers]), and with the kit the server serves (S208) and the app's
+  /// own letters ([answerKit]; A633), which each finds under its own word; or
+  /// 404, as anything at no address it gave, by its host or its word.
+  Future<void> _answer(HttpRequest request, _Root root) async {
     final response = request.response;
     try {
-      if (await answerKit(request, kit: backend.pageKit, letters: _letters)) {
+      final under = '/${root.word}';
+      if (request.headers.value(HttpHeaders.hostHeader) != root.host ||
+          !request.uri.path.startsWith('$under/')) {
+        response.statusCode = HttpStatus.notFound;
         return;
       }
-      final segments = request.uri.pathSegments;
-      if (_FileRoot.serves(request.uri)) {
-        return await _answerFile(request, segments);
+      if (await answerKit(
+        request,
+        root: under,
+        kit: backend.pageKit,
+        letters: _letters,
+      )) {
+        return;
       }
-      final page = segments.isNotEmpty && segments[0].startsWith('p')
-          ? int.tryParse(segments[0].substring(1))
-          : null;
+      final segments = request.uri.pathSegments.sublist(1);
       final version = segments.length > 1 && segments[1].startsWith('v')
           ? int.tryParse(segments[1].substring(1))
           : null;
       final path = segments.length > 2 ? segments.skip(2).join('/') : '';
       if (request.method != 'GET' ||
-          page == null ||
+          segments.first != root.name ||
           version == null ||
           path.isEmpty ||
           segments.contains('..')) {
         response.statusCode = HttpStatus.notFound;
         return;
       }
-      final id = PageId(page);
-      await answerPageFile(
-        request,
-        path,
-        whole: () async =>
-            Stream.value(await backend.agentPageFile(id, version, path)),
-        part: (range) => backend.agentPageFilePart(id, version, path, range),
-      );
+      await root.answers(request, version, path, under: under);
       _whys.remove(request.uri.path);
     } on Refused catch (refused) {
       _whys[request.uri.path] = refused;
@@ -1521,50 +1527,6 @@ class WebPageWeb implements PageWeb {
   /// The app's letters in [file], under its `assets/fonts/`.
   static Future<List<int>> _letters(String file) async =>
       Uint8List.sublistView(await rootBundle.load('assets/fonts/$file'));
-
-  /// Answers [request], whose path's [segments] are
-  /// `f<root>/v<version>/<path>`, for Files (A269): the root's Markdown
-  /// file's page, `<its path>.html`, that version's drawing, the same at
-  /// each load ([fileRoot]); any other file, as a page loads one beside it,
-  /// read from the worktree; or 404, for a root let go or a version it
-  /// keeps no drawing of.
-  Future<void> _answerFile(HttpRequest request, List<String> segments) async {
-    final response = request.response;
-    final root = _fileRoots[int.tryParse(segments[0].substring(1)) ?? -1];
-    final version = segments.length > 1 && segments[1].startsWith('v')
-        ? int.tryParse(segments[1].substring(1))
-        : null;
-    final path = segments.length > 2 ? segments.skip(2).join('/') : '';
-    if (request.method != 'GET' ||
-        root == null ||
-        version == null ||
-        path.isEmpty ||
-        segments.contains('..')) {
-      response.statusCode = HttpStatus.notFound;
-      return;
-    }
-    if (path == '${root.path}.html') {
-      final html = root.drawn(version);
-      if (html == null) {
-        response.statusCode = HttpStatus.notFound;
-        return;
-      }
-      _whys.remove(request.uri.path);
-      response.headers.contentType = contentTypeOf(path);
-      response.add(utf8.encode(withOwnLetters(html, isPage: true)));
-      return;
-    }
-    await answerPageFile(
-      request,
-      path,
-      whole: () async => Stream.value(
-        await backend.filesPageFile(root.project, root.worktree, path),
-      ),
-      part: (range) =>
-          backend.filesPageFilePart(root.project, root.worktree, path, range),
-    );
-    _whys.remove(request.uri.path);
-  }
 
   /// WebView2's environment, its data in the app's own folder
   /// ([windowsKeepsIn]), made once and taken by every page after; on Linux,
@@ -1637,6 +1599,7 @@ class WebPageWeb implements PageWeb {
   /// Files' is read as its view loads it.
   Future<bool> _keeps(Uri url) async {
     if (url.pathSegments case [
+      _,
       final page,
       final version,
       ...final path,
@@ -1790,10 +1753,10 @@ class WebPageWeb implements PageWeb {
   }
 
   /// Whether [url] is one of the app's own pages, which it serves on the
-  /// phone's own 127.0.0.1 ([_pagesPort]).
+  /// phone's own 127.0.0.1 ([_roots]).
   bool _isOwnPage(Uri url) =>
       url.host == InternetAddress.loopbackIPv4.address &&
-      url.port == _pagesPort;
+      _roots.any((root) => root.port == url.port);
 
   /// The runner's own channel on an iPhone, through which every web view
   /// of the app takes the server's proxy (S552;
@@ -1803,10 +1766,10 @@ class WebPageWeb implements PageWeb {
   /// Has every web view go through [_proxy] as it stands now, after the
   /// change before it: only loopback's hosts, as `localhost` and
   /// `127.0.0.1`, go to the server's proxy, and every other host goes
-  /// direct, as before, and so do the app's own pages, once it serves them
-  /// on the phone's own 127.0.0.1 ([_pagesPort]). The bypass rules are
+  /// direct, as before, and so do the app's own pages, each while it serves it
+  /// on the phone's own 127.0.0.1 ([_roots]). The bypass rules are
   /// Chromium's, the last that matches deciding: every host, `*`, but
-  /// loopback's, but the pages' port. With no proxy, it takes the
+  /// loopback's, but the pages' ports. With no proxy, it takes the
   /// override off. A web view that can't take one keeps its own localhost.
   Future<void> _overrideProxy() => _proxying = _proxying
       .then((_) async {
@@ -1822,7 +1785,8 @@ class WebPageWeb implements PageWeb {
             bypassRules: [
               '*',
               '<-loopback>',
-              if (_pagesPort case final port?) '127.0.0.1:$port',
+              for (final root in _roots)
+                if (root.port case final port?) '127.0.0.1:$port',
             ],
           ),
         );
@@ -1890,9 +1854,14 @@ class WebPageWeb implements PageWeb {
     );
   }
 
+  var _disposed = false;
+
   @override
   void dispose() {
-    unawaited(_server?.then((server) => server.close(force: true)));
+    _disposed = true;
+    for (final root in [..._roots]) {
+      unawaited(root.drop());
+    }
   }
 }
 
@@ -2240,15 +2209,15 @@ class _WebSurface implements PageSurface {
   Uri? _refused;
 
   /// Whether [url] is its page's own: a part of it, or another file of the
-  /// version it shows, beside it ([PageWeb.urlOf], [PageWeb.fileRoot]).
+  /// version it shows, beside it ([PageRoot.urlOf]).
   bool _isOwn(Uri url) {
     final loaded = _loaded;
     return loaded != null &&
         url.scheme == loaded.scheme &&
         url.authority == loaded.authority &&
         listEquals(
-          url.pathSegments.take(2).toList(),
-          loaded.pathSegments.take(2).toList(),
+          url.pathSegments.take(3).toList(),
+          loaded.pathSegments.take(3).toList(),
         );
   }
 
@@ -2272,7 +2241,7 @@ class _WebSurface implements PageSurface {
     }
     if (written != null) return written;
     if (_isItsFile(url.path)) return '#${url.fragment}';
-    return '/${'$url'.split('/').skip(_isOwn(url) ? 5 : 3).join('/')}';
+    return '/${'$url'.split('/').skip(_isOwn(url) ? 6 : 3).join('/')}';
   }
 
   /// A link on its page, clicked: another file of an agent's page opens in its
@@ -4079,31 +4048,117 @@ class _WebViewState extends State<_WebView> {
   }
 }
 
-/// A Markdown file the app's server serves for Files, as its page
-/// ([PageWeb.fileRoot]; A269).
-abstract interface class FilePageRoot {
-  /// Where version [version] of the file is served, the file [file] beside
-  /// it, at [address].
+/// A page the app serves as one place opens it: an agent's page
+/// ([PageWeb.pageRoot]), or a Markdown file of Files' ([PageWeb.fileRoot];
+/// A269).
+abstract interface class PageRoot {
+  /// Where version [version] of it is served, its file [file] at [address].
   Future<Uri> urlOf(int version, String file, {String address});
 
-  /// Lets it go: its addresses are served no more.
-  void drop();
+  /// Lets it go: its addresses are served no more, and once this completes,
+  /// nothing listens where they were.
+  Future<void> drop();
 }
 
-/// A Markdown file [WebPageWeb] serves for Files, by the [number] its
-/// addresses carry.
-class _FileRoot implements FilePageRoot {
+/// What [WebPageWeb] serves as one place opens it (A740): at a port of its own,
+/// so that its browser takes it for a site apart from every other's, and under
+/// a word of its own, which its page reads in its address and nobody else is
+/// given. Both are made as it opens, and kept nowhere.
+sealed class _Root implements PageRoot {
+  _Root(this._web, this.name);
+
+  final WebPageWeb _web;
+
+  /// What it goes by in its addresses, as `p1` for page 1, and `f0` for the
+  /// first Markdown file of Files'.
+  final String name;
+  final word = newSecretWord();
+
+  /// Its server, from the first of its addresses asked for on, its port, and
+  /// once it serves there.
+  Future<HttpServer>? _server;
+  int? port;
+  Future<void>? _serving;
+  var _dropped = false;
+
+  /// The host its addresses name: this computer, by number, and its port.
+  String get host => '${InternetAddress.loopbackIPv4.address}:$port';
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async {
+    await (_serving ??= _serves());
+    final path = '$word/$name/v$version/${WebPageWeb._encoded(file)}';
+    return Uri.parse('http://$host/$path$address');
+  }
+
+  Future<void> _serves() async {
+    final server = await (_server = _web._bind());
+    port = server.port;
+    if (_dropped) return server.close(force: true);
+    server.listen((request) => unawaited(_web._answer(request, this)));
+    await _web._portsMoved();
+  }
+
+  @override
+  Future<void> drop() async {
+    if (_dropped) return;
+    _dropped = true;
+    _web._roots.remove(this);
+    if (_server case final server?) {
+      await (await server).close(force: true);
+      await _web._portsMoved();
+    }
+  }
+
+  /// Answers [request] with the file at [path] of its version [version], what
+  /// that loads from the root [under] its word.
+  Future<void> answers(
+    HttpRequest request,
+    int version,
+    String path, {
+    required String under,
+  });
+}
+
+/// An agent's page, each file as the server keeps it.
+final class _AgentPageRoot extends _Root {
+  _AgentPageRoot(WebPageWeb web, this.page) : super(web, 'p${page.value}');
+
+  final PageId page;
+
+  @override
+  Future<void> answers(
+    HttpRequest request,
+    int version,
+    String path, {
+    required String under,
+  }) {
+    final backend = _web.backend;
+    return answerPageFile(
+      request,
+      path,
+      root: under,
+      whole: () async =>
+          Stream.value(await backend.agentPageFile(page, version, path)),
+      part: (range) => backend.agentPageFilePart(page, version, path, range),
+    );
+  }
+}
+
+/// A Markdown file of Files' (A269): its page, `<its path>.html`, that
+/// version's drawing, the same at each load ([PageWeb.fileRoot]), none for a
+/// version it keeps no drawing of; and any other file, as a page loads one
+/// beside it, read from the worktree.
+final class _FileRoot extends _Root {
   _FileRoot(
-    this._web,
-    this.number,
+    WebPageWeb web,
+    int number,
     this.project,
     this.worktree,
     this.path,
     this.drawn,
-  );
+  ) : super(web, 'f$number');
 
-  final WebPageWeb _web;
-  final int number;
   final ProjectId project;
   final String worktree;
   final String path;
@@ -4111,17 +4166,34 @@ class _FileRoot implements FilePageRoot {
 
   /// Whether [url] is one of these, as [urlOf] makes them.
   static bool serves(Uri url) =>
-      url.pathSegments.firstOrNull?.startsWith('f') ?? false;
+      url.pathSegments.elementAtOrNull(1)?.startsWith('f') ?? false;
 
   @override
-  Future<Uri> urlOf(int version, String file, {String address = ''}) async {
-    final server = await (_web._server ??= _web._serve());
-    return Uri.parse(
-      'http://127.0.0.1:${server.port}/f$number/v$version/'
-      '${WebPageWeb._encoded(file)}$address',
-    );
+  Future<void> answers(
+    HttpRequest request,
+    int version,
+    String path, {
+    required String under,
+  }) async {
+    final backend = _web.backend;
+    if (path != '${this.path}.html') {
+      return answerPageFile(
+        request,
+        path,
+        root: under,
+        whole: () async =>
+            Stream.value(await backend.filesPageFile(project, worktree, path)),
+        part: (range) =>
+            backend.filesPageFilePart(project, worktree, path, range),
+      );
+    }
+    final response = request.response;
+    final html = drawn(version);
+    if (html == null) {
+      response.statusCode = HttpStatus.notFound;
+      return;
+    }
+    response.headers.contentType = contentTypeOf(path);
+    response.add(utf8.encode(withOwnLetters(html, isPage: true, root: under)));
   }
-
-  @override
-  void drop() => _web._fileRoots.remove(number);
 }

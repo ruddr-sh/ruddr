@@ -951,8 +951,9 @@ const _script = r'''
   };
   // The address of [link] as its Markdown file has it, in Files.
   const written = (link) => lined.on ? [link.getAttribute('href')] : null;
-  // The files of the version the app serves the page from, /p<page>/v<version>/.
-  const files = location.origin + location.pathname.split('/').slice(0, 3).join('/') + '/';
+  // The files of the version the app serves the page from,
+  // /<its word>/p<page>/v<version>/.
+  const files = location.origin + location.pathname.split('/').slice(0, 4).join('/') + '/';
   // Whether [form], sent by its button [by] or by a script, goes on as it is:
   // to the page's own files, to a frame of its, or to a window of its own,
   // which one sent elsewhere is given here, for that once: the browser names
