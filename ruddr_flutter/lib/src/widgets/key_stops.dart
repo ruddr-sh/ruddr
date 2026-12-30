@@ -60,10 +60,10 @@ class KeyList extends StatelessWidget {
     required ListController this.controller,
     required this.count,
     this.chosenAt,
+    this.on = true,
     required this.child,
   }) : pieces = false,
-       newest = false,
-       on = true;
+       newest = false;
 
   /// One that builds all its rows, as a column. It's a list only while it's
   /// [on], and while you write in none of it: a note in its box again is that
@@ -105,6 +105,8 @@ class KeyList extends StatelessWidget {
 
   /// Whether Tab comes on the last of its rows, as on a thread's newest note.
   final bool newest;
+
+  /// Whether it's a list now: else Tab goes through all that its rows hold.
   final bool on;
   final Widget child;
 
