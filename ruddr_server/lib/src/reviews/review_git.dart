@@ -1197,26 +1197,11 @@ final class ReviewGit {
     }
   }
 
-  /// The paths of the files [commit] holds, each from its repository's
-  /// top (S160).
-  ///
-  /// Throws [ReviewGitException] with what git said.
-  Future<List<String>> pathsAt(String folder, String commit) async => [
-    for (final path in (await _out(folder, [
-      'ls-tree',
-      '-r',
-      '-z',
-      '--full-tree',
-      '--name-only',
-      commit,
-    ])).split('\x00'))
-      if (path.isNotEmpty) path,
-  ];
-
   /// Which of [paths], each from the repository's top, [commit] holds with
   /// a line that [pattern], an extended regular expression, matches among
   /// their first [within] lines, as `git grep` finds them, binary files
-  /// left out (S160).
+  /// left out (S160). On one thread: git reads a commit's files one at a
+  /// time, however many threads search them (S868).
   ///
   /// Throws [ReviewGitException] with what git said.
   Future<Set<String>> headedAt(
@@ -1233,6 +1218,7 @@ final class ReviewGit {
     for (var start = 0; start < paths.length; start += _pathsAtOnce) {
       final result = await _run(folder, [
         'grep',
+        '--threads=1',
         '--full-name',
         '--color=never',
         '-z',

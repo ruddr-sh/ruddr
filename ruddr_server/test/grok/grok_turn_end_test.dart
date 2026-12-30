@@ -10,6 +10,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/mirror_lists.dart';
 import 'support/grok_lines.dart';
 import 'support/grok_mirrors.dart';
 
@@ -340,7 +341,13 @@ void main() {
               jsonDecode(grokTurn(session, 1, at(0, 5), sent: 1))
                   as Map<String, Object?>;
           await appendLines(path, [
-            jsonEncode(mirror.placed(end, held: null, written: written)),
+            jsonEncode(
+              mirror.placed(
+                end,
+                held: null,
+                sent: mirror.sentIn(written).length,
+              ),
+            ),
           ]);
           await rowRead(
             world.list,

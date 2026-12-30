@@ -449,7 +449,6 @@ void main() {
           () async {
             final outAt = DateTime.utc(2026, 12, 8, 9, 1);
             final backAt = DateTime.utc(2026, 12, 8, 9, 1, 1);
-            clock.moveTo(backAt);
             await machine.rollout(
               day,
               'rollout-2026-12-08T09-00-00-harbor.jsonl',
@@ -459,6 +458,7 @@ void main() {
               ],
               modified: backAt,
             );
+            clock.moveTo(backAt);
             await machine.machine.readProviders();
             await until(
               () => machine.machine.machine.remaining!.any(

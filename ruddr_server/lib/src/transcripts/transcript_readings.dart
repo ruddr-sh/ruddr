@@ -339,16 +339,27 @@ final class TranscriptReadings<T extends TranscriptReading> {
     int end,
     LineTaker Function(T reading, AgentKind kind) takerOf,
   ) async {
-    final take = takerOf(reading, kind);
-    final lines = transcriptAt(path)
-        .openRead(reading.readTo, end)
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      if (line.length > maxLine) continue;
-      take(line);
-    }
+    await readLinesOn(path, reading.readTo, end, takerOf(reading, kind));
     reading.readTo = end;
     return reading;
+  }
+}
+
+/// Gives [take] each line of the transcript at [path] from [from] to [to], two
+/// places its lines start at, in order: none longer than
+/// [TranscriptReadings.maxLine].
+Future<void> readLinesOn(
+  String path,
+  int from,
+  int to,
+  LineTaker take,
+) async {
+  final lines = transcriptAt(path)
+      .openRead(from, to)
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .transform(const LineSplitter());
+  await for (final line in lines) {
+    if (line.length > TranscriptReadings.maxLine) continue;
+    take(line);
   }
 }

@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../grok/support/grok_lines.dart' show grokUser;
 import '../transcripts/support/fixtures.dart' show scratchFolder, writeLines;
+import '../transcripts/support/mirror_lists.dart';
 
 /// Which round of which unit a member's request goes to in `ruddr team
 /// report` (S357), from a unit's steps as the server keeps them: a hold

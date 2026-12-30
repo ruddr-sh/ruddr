@@ -9340,9 +9340,9 @@ final class ReviewService {
   /// its `.gitattributes` there marks `linguist-generated` (S556)
   /// ([GeneratedCode]), or by the header their generator wrote in their
   /// first lines ([GeneratedCode.headed]), read at [at], or at [base] for
-  /// one [at] doesn't hold. [others], as renamed files' paths at [base],
-  /// switch adapters on too. A PR's row in its project's PRs view sets
-  /// its files apart here too (S556), so a row's load and its review's
+  /// one [at] doesn't hold ([_headedIn]). [others], as renamed files' paths
+  /// at [base], switch adapters on too. A PR's row in its project's PRs view
+  /// sets its files apart here too (S556), so a row's load and its review's
   /// count the same.
   ///
   /// Throws [ReviewGitException] with what git said.
@@ -9353,30 +9353,29 @@ final class ReviewService {
     required List<String> paths,
     List<String> others = const [],
   }) async {
-    final held = await _git.pathsAt(folder, at);
+    final held = await _git.blobsAt(folder, at);
     final generated = GeneratedCode.of(
-      [...held, ...paths, ...others],
+      [...held.keys, ...paths, ...others],
       review: await _git.show(folder, at, '.review.yaml'),
       attributed: await _git.attributedGenerated(folder, at, paths),
     );
-    final present = held.toSet();
     final rest = [
       for (final path in paths)
         if (!generated.holds(path)) path,
     ];
-    Future<Set<String>> headedAt(String commit, bool there) => _git.headedAt(
-      folder,
-      commit,
-      [
-        for (final path in rest)
-          if (present.contains(path) == there) path,
-      ],
-      pattern: GeneratedCode.headerPattern,
-      within: GeneratedCode.headerLines,
-    );
+    final gone = [
+      for (final path in rest)
+        if (!held.containsKey(path)) path,
+    ];
     final headed = {
-      ...await headedAt(at, true),
-      ...await headedAt(base, false),
+      ...await _headedIn(folder, at, held, rest),
+      if (gone.isNotEmpty)
+        ...await _headedIn(
+          folder,
+          base,
+          await _git.blobsAt(folder, base),
+          gone,
+        ),
     };
     return (
       generated: generated,
@@ -9386,6 +9385,55 @@ final class ReviewService {
       },
     );
   }
+
+  /// Which of [paths] carry the header their generator wrote in their first
+  /// lines ([GeneratedCode.headed]) in [commit], whose [blobs] they are, by
+  /// their paths; none for one it doesn't hold. What a blob holds never
+  /// changes, so git is asked of each once ([_headed]): a folder's new commit
+  /// costs what that commit changed, never all that its branch did (S868).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Set<String>> _headedIn(
+    String folder,
+    String commit,
+    Map<String, String> blobs,
+    List<String> paths,
+  ) async {
+    final carries = {
+      for (final path in paths)
+        if (blobs[path] case final blob?) blob: ?_headed[blob],
+    };
+    final asked = [
+      for (final path in paths)
+        if (blobs[path] case final blob? when !carries.containsKey(blob)) path,
+    ];
+    final found = await _git.headedAt(
+      folder,
+      commit,
+      asked,
+      pattern: GeneratedCode.headerPattern,
+      within: GeneratedCode.headerLines,
+    );
+    for (final path in asked) {
+      carries[blobs[path]!] = found.contains(path);
+    }
+    // The last asked stay the longest.
+    carries.keys.forEach(_headed.remove);
+    _headed.addAll(carries);
+    while (_headed.length > _headedMost) {
+      _headed.remove(_headed.keys.first);
+    }
+    return {
+      for (final path in paths)
+        if (carries[blobs[path]] ?? false) path,
+    };
+  }
+
+  /// Whether each blob asked so far carries a generator's header, by its id
+  /// ([_headedIn]), the least recently asked first, which go past
+  /// [_headedMost], the files of a few of the largest branches.
+  final _headed = <String, bool>{};
+  static const _headedMost = 20000;
 
   /// The ids of [file]'s changes, read in [source]'s folder, by its path
   /// carrying its folder's key: the same change in two folders is two

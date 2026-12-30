@@ -15,7 +15,7 @@ import 'package:ruddr_server/src/machine/memory_log.dart';
 /// What the start logged goes to its error output:
 ///
 /// `trim_load installed|development <blocks> <KiB a block>`
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   final [mode, count, kib] = args;
   final trims = setAllocator(
     installed: mode == 'installed',
@@ -41,7 +41,7 @@ void main(List<String> args) {
     if (i % 32 != 31) free(blocks[i]);
   }
   stdout.writeln('resident before ${ProcessInfo.currentRss}');
-  trims?.trimNow();
+  await trims?.trimNow();
   stdout.writeln(
     MemoryLog.lineOf(memoryNow(), returned: trims?.takeReturned()),
   );

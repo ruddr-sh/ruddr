@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../../contract/support/kit.dart';
 import '../../support/scratch_files.dart' show takeAway;
+import '../../transcripts/support/mirror_lists.dart';
 import 'grok_kit.dart';
 
 /// The transcripts a test's server writes itself for its Grok chats

@@ -133,6 +133,34 @@ GoalStands? codexGoalHeld(String home, String session, {String? logins}) {
   }
 }
 
+/// When the goal of each of [sessions] that isn't over last changed, by its
+/// session, as [home]'s database holds them now, in one read of it (S868);
+/// none for a session with none there, nor where the database can't tell.
+Map<String, DateTime> codexGoalsHeldAt(String home, List<String> sessions) {
+  final path = '$home/goals_1.sqlite';
+  if (!File(path).existsSync()) return const {};
+  try {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA busy_timeout = 100');
+      final rows = db.select(
+        'SELECT thread_id, status, updated_at_ms FROM thread_goals '
+        'WHERE thread_id IN (${List.filled(sessions.length, '?').join(', ')})',
+        sessions,
+      );
+      return {
+        for (final row in rows)
+          if (_stateOf(row['status'] as String) != null)
+            row['thread_id'] as String: _atMs(row['updated_at_ms'] as int),
+      };
+    } finally {
+      db.close();
+    }
+  } on Object {
+    return const {};
+  }
+}
+
 final _epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
 DateTime _atMs(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);

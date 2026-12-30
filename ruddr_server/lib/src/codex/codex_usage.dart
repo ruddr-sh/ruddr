@@ -4,6 +4,7 @@ import 'dart:math';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
 import '../machine/usage_reading.dart';
+import '../server_clock.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/file_tail.dart';
 import '../transcripts/packed_transcript.dart';
@@ -188,14 +189,35 @@ abstract final class CodexUsage {
 /// transcripts. The rollout last read is kept, up to where its whole lines
 /// ended then, in which of its writings, and the newest rollout last
 /// looked at, as long and as written as it was.
+///
+/// A read looks at the rollouts it knows, its agents' and the newest of its
+/// reads before, never at all that a week holds: it lists the day folders as
+/// it knows none, as a day turns, as an agent starts, and [listedEvery]
+/// (S868), so a session of your own terminal's is seen by then.
 final class CodexRollouts implements UsageFiles {
-  CodexRollouts(this.folder, {void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  CodexRollouts(
+    this.folder, {
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) : _now = now ?? serverNow,
+       _log = log ?? ((_) {});
 
   /// Codex's sessions, `$CODEX_HOME/sessions`.
   final String folder;
 
+  final DateTime Function() _now;
   final void Function(String message) _log;
+
+  /// How long its day folders' last listing stands, at most.
+  static const listedEvery = Duration(minutes: 1);
+
+  /// When its day folders were last listed, by your PC's clock and its zone,
+  /// for the agents' transcripts then; null before the first.
+  ({DateTime at, Set<String> transcripts})? _listed;
+
+  /// The newest rollout that listing gave, and the newest of its last read.
+  String? _newestListed;
+  String? _newestRead;
 
   ({String path, int to, int writing})? _read;
   ({String path, int size, DateTime written})? _seen;
@@ -214,7 +236,7 @@ final class CodexRollouts implements UsageFiles {
   @override
   Future<UsageReading?> read(List<String> transcripts) async {
     try {
-      final newest = await _newestRollout(Directory(folder), transcripts);
+      final newest = await _newestRollout(transcripts);
       if (newest == null) return null;
       final (path, stat) = newest;
       // Looked at already, as it is: nothing to read again, though what
@@ -241,26 +263,60 @@ final class CodexRollouts implements UsageFiles {
     }
   }
 
-  /// The most recently written rollout's path, with its stat, of the newest week
-  /// of day folders (`sessions/YYYY/MM/DD/`) and the app's Codex agents'
-  /// [transcripts]: a session keeps writing to the folder of the day it
-  /// started.
-  static Future<(String, FileStat)?> _newestRollout(
-    Directory root,
-    List<String> transcripts,
-  ) async {
-    (String, FileStat)? newest;
-    void take(String path, FileStat stat) {
-      if (stat.type != FileSystemEntityType.file) return;
-      if (newest == null || stat.modified.isAfter(newest!.$2.modified)) {
-        newest = (path, stat);
-      }
+  /// The most recently written rollout's path, with its stat, of those it
+  /// knows, the app's Codex agents' [transcripts] among them, and of its day
+  /// folders where they're listed again ([_listsAgain]).
+  Future<(String, FileStat)?> _newestRollout(List<String> transcripts) async {
+    var newest = await _newestOf({
+      ...transcripts,
+      ?_newestRead,
+      ?_newestListed,
+    });
+    final now = _now().toLocal();
+    if (newest == null || _listsAgain(now, transcripts)) {
+      final listed = await _newestOf(await _rollouts(Directory(folder)));
+      _listed = (at: now, transcripts: {...transcripts});
+      _newestListed = listed?.$1;
+      newest = _newerOf(newest, listed);
     }
+    _newestRead = newest?.$1;
+    return newest;
+  }
 
-    for (final path in transcripts) {
-      take(path, await transcriptAt(path).stat());
+  /// Whether its day folders are listed again at [now], with [transcripts]
+  /// its agents'.
+  bool _listsAgain(DateTime now, List<String> transcripts) => switch (_listed) {
+    null => true,
+    (:final at, transcripts: final then) =>
+      now.isBefore(at) ||
+          now.difference(at) >= listedEvery ||
+          now.day != at.day ||
+          !then.containsAll(transcripts),
+  };
+
+  /// The most recently written of the rollouts at [paths], with its stat; null
+  /// for none there.
+  static Future<(String, FileStat)?> _newestOf(Iterable<String> paths) async {
+    (String, FileStat)? newest;
+    for (final path in paths) {
+      final stat = await transcriptAt(path).stat();
+      if (stat.type != FileSystemEntityType.file) continue;
+      newest = _newerOf(newest, (path, stat));
     }
-    if (!await root.exists()) return newest;
+    return newest;
+  }
+
+  /// The one written later, [a] where both were at once.
+  static (String, FileStat)? _newerOf(
+    (String, FileStat)? a,
+    (String, FileStat)? b,
+  ) => a == null || (b != null && b.$2.modified.isAfter(a.$2.modified)) ? b : a;
+
+  /// The rollouts of the newest week of day folders (`sessions/YYYY/MM/DD/`)
+  /// under [root], by their paths: a session keeps writing to the folder of
+  /// the day it started.
+  static Future<List<String>> _rollouts(Directory root) async {
+    if (!await root.exists()) return const [];
     Future<List<Directory>> folders(Directory parent) async =>
         (await parent.list().where((entry) => entry is Directory).toList())
             .cast<Directory>()
@@ -275,13 +331,11 @@ final class CodexRollouts implements UsageFiles {
         }
       }
     }
-    for (final day in days) {
-      await for (final entry in day.list()) {
-        final path = entry is File ? transcriptNamed(entry.path) : null;
-        if (path != null) take(path, await transcriptAt(path).stat());
-      }
-    }
-    return newest;
+    return [
+      for (final day in days)
+        await for (final entry in day.list())
+          if (entry is File) ?transcriptNamed(entry.path),
+    ];
   }
 
   /// The windows of [file]'s newest `token_count` that carries them among

@@ -398,6 +398,13 @@ abstract base class AgentProgram {
   /// whose lines alone tell its goal, and where its store can't be read.
   GoalStands? goalHeldIn(String home, String session, {String? logins}) => null;
 
+  /// When the goal of each of [sessions] that isn't over last changed in its
+  /// own store under [home], by its session: what [goalHeldIn] tells of each,
+  /// in one read of that store for them all (S868), made off the server's
+  /// loop. None for a session with none there.
+  Map<String, DateTime> goalsHeldAt(String home, List<String> sessions) =>
+      const {};
+
   /// Whether its own store tells its goal as it stands ([goalHeldIn]), its
   /// lines only who changed it (S534): Codex's.
   bool get storeTellsGoal => false;
@@ -830,8 +837,11 @@ abstract base class AgentProgram {
 
   /// What reads its windows from its sessions under its [home], as Codex's
   /// newest rollout (S194); null for an agent whose sessions hold none.
-  UsageFiles? usageFilesIn(String home, {void Function(String message)? log}) =>
-      null;
+  UsageFiles? usageFilesIn(
+    String home, {
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) => null;
 
   // 9. Its version and log in.
 

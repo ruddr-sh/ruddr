@@ -1,18 +1,20 @@
+import 'lines_read.dart';
+
 /// A transcript the server writes itself (S317; grok/p2 B), for an agent
 /// that writes none of its own conversation as lines it can read, as
 /// Grok's (AgentProgram.mirror): what the agent keeps of its session is
 /// followed live ([follow]), each line of it written to the server's file
 /// as it comes, which the agent's adapter reads as any agent's transcript;
 /// and at each rest hc reports, what it keeps beside its conversation is
-/// read ([read]), and the lines it adds ([linesFor]) go to a file of the
-/// server's own that [follow] takes in where their times fall among the
+/// read ([read]), and the lines it adds ([MirrorRests.linesFor]) go to a file
+/// of the server's own that [follow] takes in where their times fall among the
 /// conversation's. Only [follow] and [read] know where the agent keeps its
 /// session: another source replaces them alone.
 abstract interface class TranscriptMirror {
   /// [session]'s conversation, under [home], the agent's own folder: each
   /// line of it, then each that's new or changed since, by its `id`, as
   /// the agent writes it, until the subscription is cancelled; with the
-  /// lines of [restLines], the server's own file of them ([linesFor]),
+  /// lines of [restLines], the server's own file of them ([rests]),
   /// each where its time falls among the conversation's, once a read that
   /// started after it was written has gone through.
   ///
@@ -48,24 +50,25 @@ abstract interface class TranscriptMirror {
   /// left out.
   Future<Map<String, String>> read(String home, String session);
 
-  /// When each message of a session went in, in order, as its
-  /// [transcript]'s lines so far tell it.
-  List<DateTime> sentIn(List<String> transcript);
+  /// When the message that [line], one of a session's transcript, tells went
+  /// in; null for any other line.
+  DateTime? sentAt(String line);
 
-  /// What a session's turns ran on, as its [transcript]'s lines so far
-  /// tell it: the model, and the context it gave them, its reader read in
-  /// its store (S499); null where they tell none.
-  MirrorRunsOn? runsOnIn(List<String> transcript);
+  /// What a session's turns ran on, as [line], one of its transcript, tells
+  /// it: the model, and the context it gave them, its reader read in its
+  /// store (S499); null for any other line.
+  MirrorRunsOn? ranOn(String line);
 
-  /// [line] as it's written after the lines [written] so far, or over
-  /// [held], the line of its id among them (S674): a transcript only grows,
-  /// so a line read late stands after ones it comes before, and says so, as
-  /// the end of a turn of Grok's does once the next message is written.
-  /// [line] itself for one that stands where it comes.
+  /// [line] as it's written after the transcript's lines so far, [sent] of
+  /// which are messages that went in ([sentAt]), or over [held], the line of
+  /// its id among them (S674): a transcript only grows, so a line read late
+  /// stands after ones it comes before, and says so, as the end of a turn of
+  /// Grok's does once the next message is written. [line] itself for one that
+  /// stands where it comes.
   Map<String, Object?> placed(
     Map<String, Object?> line, {
     required String? held,
-    required Iterable<String> written,
+    required int sent,
   });
 
   /// The lines [line] adds before it as it's written over [held], the
@@ -88,27 +91,48 @@ abstract interface class TranscriptMirror {
   /// once, as it came.
   Map<String, Object?>? endedBefore(Map<String, Object?> step);
 
-  /// The lines [session]'s rest lines, those so far [written], gain from
-  /// [rest], one read of [read]'s at a rest hc reported: none when it adds
-  /// nothing. Each has an `id` and the time it falls at, `at`. What it
-  /// wrote is told by its lines alone, so a read again, or after a
-  /// restart, adds nothing twice.
-  List<String> linesFor(
-    String session, {
-    required List<String> written,
-    required MirrorRest rest,
-  });
+  /// What a session's rest lines told before any was written: each goes into
+  /// it as it's read ([MirrorRests.take]).
+  MirrorRests rests();
 }
 
-/// One rest of a mirrored agent (TranscriptMirror.linesFor): the state hc
+/// What the rest lines of a mirrored session told so far, each taken in order
+/// (S868): what was written is told by those lines alone, so a read again, or
+/// after a restart, adds nothing twice.
+abstract interface class MirrorRests implements LinesTold {
+  /// The lines [session]'s rest lines gain from [rest], one read of
+  /// [TranscriptMirror.read]'s at a rest hc reported: none when it adds
+  /// nothing. Each has an `id` and the time it falls at, `at`; it's taken once
+  /// it's read back, as any other.
+  List<String> linesFor(String session, MirrorRest rest);
+}
+
+/// What the transcript of a mirrored session told so far, each line taken in
+/// order (S868), as its [mirror] reads it: when each message went in, [sent],
+/// and what its turns ran on last, [runsOn].
+final class MirrorTold implements LinesTold {
+  MirrorTold(this.mirror);
+
+  final TranscriptMirror mirror;
+  final sent = <DateTime>[];
+  MirrorRunsOn? runsOn;
+
+  @override
+  void take(String line) {
+    if (mirror.sentAt(line) case final at?) sent.add(at);
+    runsOn = mirror.ranOn(line) ?? runsOn;
+  }
+}
+
+/// One rest of a mirrored agent (MirrorRests.linesFor): the state hc
 /// reported, `done`, `idle` or `blocked`, and what a block is on, [kind],
 /// as hc says it (S318); when, [at]; when its agent
 /// started to work before it, [started], where the server saw it; when
 /// each message of its session went in by then, [sent], and what its
 /// turns ran on, [runsOn], as its transcript tells them
-/// (TranscriptMirror.sentIn, TranscriptMirror.runsOnIn); and what the
-/// agent kept then beside its conversation ([files], TranscriptMirror.read).
-/// As JSON, a line of a kit's rests recording (S317).
+/// ([MirrorTold]); and what the agent kept then beside its conversation
+/// ([files], TranscriptMirror.read). As JSON, a line of a kit's rests
+/// recording (S317).
 final class MirrorRest {
   const MirrorRest({
     required this.state,
@@ -192,7 +216,7 @@ final class MirrorRest {
 }
 
 /// What a session's turns ran on, as its transcript tells it
-/// (TranscriptMirror.runsOnIn): its model, and the context it gave them,
+/// (TranscriptMirror.ranOn): its model, and the context it gave them,
 /// `272k`, null for none.
 typedef MirrorRunsOn = ({String model, String? context});
 

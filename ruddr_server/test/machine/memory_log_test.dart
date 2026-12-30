@@ -101,11 +101,10 @@ void main() {
         lines = [];
         var resident = 1000 * mib;
         trims = AllocatorTrims(
-          trim: (pad) {
+          trim: () async {
             resident -= 40 * mib;
-            return 1;
+            return 40 * mib;
           },
-          resident: () => resident,
         );
         memory = MemoryLog(
           log: lines.add,

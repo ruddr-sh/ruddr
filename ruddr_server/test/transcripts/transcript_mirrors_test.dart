@@ -25,7 +25,9 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../machine/support/disk_heard.dart';
 import '../support/scratch_files.dart' show newScratch, writeFiles;
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart' show fixtureLines, writeLines;
+import 'support/mirror_lists.dart';
 
 /// The transcripts the server writes itself (S317; grok/p2 B), for an agent
 /// that writes none of its own conversation as lines, as Grok's: it labels
@@ -810,6 +812,102 @@ void main() {
       );
     },
   );
+  group(
+    'Given a Grok on session 8cd064c0-d6b0-4345-8351-548bfd753347, whose transcript holds two thousand lines of before and its recorded first turn\'s, that turn\'s rest read (S868),',
+    () {
+      late CountedReads reads;
+      late GrokMirrors grok;
+      late String address;
+      late RunningGrok running;
+
+      /// How many of its rests were read.
+      late int rests;
+
+      /// The turns [session]'s rest lines end, by their numbers, each with how
+      /// many messages went in by its end.
+      List<(int, int)> turnsEnded() => [
+        for (final line in grok.restLinesOf(session))
+          if (jsonDecode(line) case {
+            'grok': 'turn',
+            'turn': final int turn,
+            'sent': final int sent,
+          })
+            (turn, sent),
+      ];
+
+      /// Has Grok write its recorded second turn and end it, and hc report it
+      /// working, then done, that rest read (mechanics only).
+      Future<void> endsItsSecond() async {
+        await running.writes('image');
+        await grok.keepsAsAt(session, grokRest(2));
+        terminals.status(address, 'working');
+        terminals.status(address, 'done');
+        await until(() => rests == 2, what: 'its second rest read');
+        await grok.mirrors.settled;
+      }
+
+      setUp(() async {
+        reads = CountedReads(only: (path) => path.endsWith('$session.jsonl'));
+        rests = 0;
+        grok = await reads.run(
+          () => GrokMirrors.follow(gateway, onRead: (_, _) => rests++),
+        );
+        await Directory(grok.mirrors.folder).create(recursive: true);
+        await writeLines(grok.mirrors.fileOf(session), [
+          for (var line = 1; line <= 2000; line++)
+            jsonEncode({
+              'type': 'assistantText',
+              'id': 'before-$line',
+              'at': '2026-12-17T06:00:00.000Z',
+              'text': 'The file $line is read.',
+            }),
+        ]);
+        await grok.storesAsAt(session, 'turn');
+        await grok.keepsAsAt(session, grokRest(1));
+        address = await runs('grok', ['grok', '-s', session, '--trust']);
+        await toldOn(address, session);
+        terminals.status(address, 'working');
+        terminals.status(address, 'done');
+        await until(() => rests == 1, what: 'its first rest read');
+        await grok.mirrors.settled;
+        running = RunningGrok(grokSessionsFolder(grok.home), session);
+        addTearDown(running.end);
+      });
+
+      group('when it writes its second turn, and hc reports it done,', () {
+        late int held;
+
+        setUp(() async {
+          held = await File(grok.mirrors.fileOf(session)).length();
+          reads.ranges.clear();
+          await endsItsSecond();
+        });
+
+        test('then its rest lines end each turn once, in order.', () {
+          expect(turnsEnded(), [(1, 1), (2, 2)]);
+        });
+
+        test(
+          'then less of its transcript was read than it held before.',
+          () {
+            expect(reads.bytes, lessThan(held));
+          },
+        );
+      });
+
+      test(
+        'when its rest lines are lost, and it writes its second turn, and hc reports it done, '
+        'then its rest lines end both turns at once, after its two messages.',
+        () async {
+          await writeLines(grok.mirrors.restLinesOf(session), const []);
+          await endsItsSecond();
+
+          expect(turnsEnded(), [(1, 2)]);
+        },
+      );
+    },
+  );
+
   group(
     'Given a Grok whose transcript holds its recorded first turn\'s eight lines, on a disk that\'s full since (S749),',
     () {
@@ -2032,6 +2130,13 @@ final class _FullFile implements File {
 
   @override
   bool existsSync() => _file.existsSync();
+
+  @override
+  Future<FileStat> stat() => _file.stat();
+
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      _file.openRead(start, end);
 
   @override
   Future<List<String>> readAsLines({Encoding encoding = utf8}) =>

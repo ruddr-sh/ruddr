@@ -23,6 +23,7 @@ import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
+import '../reads_aside.dart' show ReadAside, readOnLoop;
 import '../refusals.dart';
 import '../roles/roles.dart';
 import '../said_time.dart';
@@ -2255,10 +2256,43 @@ final class AgentService {
     return held?.state == null ? null : held;
   }
 
-  /// When the goal of chat [chatId]'s session that isn't over last changed in
-  /// its agent's own store, as it holds it now (S534; ChatGoals); null as
-  /// [_goalHeldNow] is.
-  DateTime? goalHeldAt(int chatId) => _goalHeldNow(chatId)?.at;
+  /// When the goal of each of [chatIds]' sessions that isn't over last changed
+  /// in its agent's own store, by its chat, as that store holds it now (S534;
+  /// ChatGoals); none for a chat [_goalHeldNow] has none of. One read for all
+  /// the chats of a store, made by [aside], off the server's loop (S868).
+  Future<Map<int, DateTime>> goalsHeldAt(
+    Iterable<int> chatIds, {
+    ReadAside aside = readOnLoop,
+  }) async {
+    final chatsOf = <(AgentProgram, String), Map<String, int>>{};
+    for (final chatId in chatIds) {
+      final chat = _chats[chatId];
+      final session = chat?.sessionId;
+      if (chat == null || session == null) continue;
+      final program = programOf(chat.agentKind);
+      final home = homes[chat.agentKind];
+      if (program == null || home == null) continue;
+      (chatsOf[(program, home)] ??= {})[session] = chatId;
+    }
+    final held = <int, DateTime>{};
+    for (final MapEntry(key: (program, home), value: chats)
+        in chatsOf.entries) {
+      final heldAt = await _goalsAside(aside, program, home, [...chats.keys]);
+      for (final MapEntry(key: session, value: at) in heldAt.entries) {
+        held[chats[session]!] = at;
+      }
+    }
+    return held;
+  }
+
+  /// [AgentProgram.goalsHeldAt], made by [aside]: a function of its own, so
+  /// that nothing but what it reads with goes there.
+  static Future<Map<String, DateTime>> _goalsAside(
+    ReadAside aside,
+    AgentProgram program,
+    String home,
+    List<String> sessions,
+  ) => aside(() => program.goalsHeldAt(home, sessions));
 
   /// Whether its account's limit stopped the goal of chat [chatId]'s session,
   /// and that limit is over, or its chat moved to an account with room (S534):

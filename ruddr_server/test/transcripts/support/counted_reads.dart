@@ -118,6 +118,17 @@ final class _CountedFile implements File {
   @override
   FileStat statSync() => _file.statSync();
 
+  @override
+  Future<File> create({bool recursive = false, bool exclusive = false}) =>
+      _file.create(recursive: recursive, exclusive: exclusive);
+
+  /// Its lines, every byte of it read.
+  @override
+  Future<List<String>> readAsLines({Encoding encoding = utf8}) async {
+    _reads.ranges.add((path: path, start: 0, end: await _file.length()));
+    return _file.readAsLines(encoding: encoding);
+  }
+
   /// What a scenario writes in it: no read.
   @override
   Future<File> writeAsString(
@@ -185,6 +196,14 @@ final class _CountedHandle implements RandomAccessFile {
     _reads.ranges.add((path: path, start: _at, end: _at + bytes.length));
     _at += bytes.length;
     return bytes;
+  }
+
+  @override
+  Future<int> readByte() async {
+    final byte = await _handle.readByte();
+    _reads.ranges.add((path: path, start: _at, end: _at + 1));
+    _at++;
+    return byte;
   }
 
   @override

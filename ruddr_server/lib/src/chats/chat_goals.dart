@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../generated/protocol.dart' show ChatGoal, ChatGoalState;
+import '../reads_aside.dart' show ReadsOver;
 import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailWrote;
 import '../transcripts/goal_book.dart';
@@ -16,7 +17,7 @@ import 'met_goals.dart';
 ///
 /// A goal its agent's own store tells changes there with no line to say so
 /// (S534), as Codex's at its budget: while one goes on, it's read again as that
-/// store changes it ([heldAt], looked at each [every]).
+/// store changes it ([heldAt], one look at them all each [every]).
 final class ChatGoals {
   ChatGoals({
     required this.read,
@@ -30,21 +31,25 @@ final class ChatGoals {
   /// (TranscriptService.goals).
   final Future<GoalStand> Function(int chatId) read;
 
-  /// When chat [chatId]'s goal last changed in its agent's own store
-  /// (AgentService.goalHeldAt), null for none that stands there.
-  final DateTime? Function(int chatId)? heldAt;
+  /// When each of [chatIds]' goals last changed in its agent's own store, by
+  /// its chat (AgentService.goalsHeldAt); none for one that stands there no
+  /// more.
+  final Future<Map<int, DateTime>> Function(Iterable<int> chatIds)? heldAt;
 
   /// Takes each goal met that no line of its chat's says so of; none without
   /// it.
   final MetGoals? met;
 
-  /// How often a goal that goes on in its agent's own store is looked at.
+  /// How often the goals that go on in their agents' own stores are looked at.
   final Duration every;
 
   /// The chats whose goal goes on in their agent's own store, each with when
   /// that store last changed it, as read.
   final _goesOn = <int, DateTime>{};
   Timer? _looks;
+
+  /// Whether a look at them is under way ([_lookAgain]).
+  var _looking = false;
 
   final void Function(String message) _log;
 
@@ -125,17 +130,34 @@ final class ChatGoals {
       met: _,
     ) when heldAt != null) {
       _goesOn[chatId] = at;
-      _looks ??= Timer.periodic(every, (_) => _lookAgain());
+      _looks ??= Timer.periodic(every, (_) => unawaited(_lookAgain()));
     } else if (_goesOn.remove(chatId) != null && _goesOn.isEmpty) {
       _looks?.cancel();
       _looks = null;
     }
   }
 
-  /// Reads again each goal its agent's own store changed since it was read.
-  void _lookAgain() {
-    for (final MapEntry(key: chatId, value: at) in [..._goesOn.entries]) {
-      if (heldAt!(chatId) != at) unawaited(readNow(chatId));
+  /// Reads again each goal its agent's own store changed since it was read, as
+  /// one look at them all tells: none while the one before is under way, nor
+  /// of one read again meanwhile.
+  Future<void> _lookAgain() async {
+    if (_looking) return;
+    _looking = true;
+    try {
+      final looked = {..._goesOn};
+      final held = await heldAt!(looked.keys);
+      if (_closed) return;
+      for (final MapEntry(key: chatId, value: at) in looked.entries) {
+        if (_goesOn[chatId] == at && held[chatId] != at) {
+          unawaited(readNow(chatId));
+        }
+      }
+    } on ReadsOver {
+      // The server stops.
+    } on Object catch (error) {
+      _log('could not look at the goals that go on: $error');
+    } finally {
+      _looking = false;
     }
   }
 

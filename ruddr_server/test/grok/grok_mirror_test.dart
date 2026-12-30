@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
+import '../transcripts/support/mirror_lists.dart';
 import 'support/grok_lines.dart';
 import 'support/grok_mirrors.dart';
 
@@ -403,7 +404,11 @@ void main() {
         'when the end of the first one\'s turn is written after both, '
         'then it says it comes before one message (S674).',
         () {
-          final placed = mirror.placed(end, held: null, written: written);
+          final placed = mirror.placed(
+            end,
+            held: null,
+            sent: mirror.sentIn(written).length,
+          );
 
           expect(placed, {...end, 'before': 1});
         },
@@ -418,7 +423,7 @@ void main() {
           final again = mirror.placed(
             end,
             held: held,
-            written: [
+            sent: mirror.sentIn([
               ...written,
               held,
               grokUser(
@@ -427,7 +432,7 @@ void main() {
                 'Thanks.',
                 DateTime.utc(2026, 12, 11, 13, 0, 9),
               ),
-            ],
+            ]).length,
           );
 
           expect(jsonEncode(again), held);
