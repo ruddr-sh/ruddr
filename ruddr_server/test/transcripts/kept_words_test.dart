@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_finds.dart';
@@ -42,7 +43,7 @@ Future<KeptWords> keptIn(String folder, AgentMoves moves) async {
   final kept = KeptWords(
     folder: folder,
     transcripts: moves.service,
-    rests: false,
+    rest: (_) async {},
   );
   addTearDown(kept.close);
   await kept.start([moves.chat.id!], moves: const Stream.empty());
@@ -209,7 +210,7 @@ void main() {
           transcripts: moves.service,
           // Some three of its lines.
           part: 400,
-          rests: false,
+          rest: (_) async {},
         );
         addTearDown(kept.close);
         await kept.start([moves.chat.id!], moves: const Stream.empty());
@@ -218,6 +219,65 @@ void main() {
         final items = await found('tide', moves, kept);
 
         expect(items, [for (var n = 20; n >= 1; n--) 'p$n']);
+      },
+    );
+
+    group(
+      'Given a server that keeps what is said a few messages at a time, resting after each few, and has started with no chat,',
+      () {
+        late KeptWords kept;
+        late StreamController<int> moves;
+        late Completer<void> rested;
+        late Completer<void> rests;
+        late AgentMoves chat;
+
+        setUpAll(() async {
+          chat = await chatOf(builder, [
+            for (var n = 1; n <= 20; n++) claudePrompt('p$n', 'Tide $n', at(n)),
+          ]);
+          moves = StreamController<int>();
+          rested = Completer<void>();
+          rests = Completer<void>();
+          kept = KeptWords(
+            folder: '${(await scratchFolder()).path}/words',
+            transcripts: chat.service,
+            settles: Duration.zero,
+            // Some three of its lines.
+            part: 400,
+            rest: (_) {
+              if (!rests.isCompleted) rests.complete();
+              return rested.future;
+            },
+          );
+          addTearDown(moves.close);
+          addTearDown(kept.close);
+          await kept.start(const [], moves: moves.stream);
+        });
+
+        group('when a chat of twenty messages comes in,', () {
+          late int whole;
+          late int atRest;
+          late int atLast;
+
+          setUpAll(() async {
+            final chatId = chat.chat.id!;
+            whole = File(chat.pathOf('s-1')).lengthSync();
+            moves.add(chatId);
+            await untilDone(rests.future, 'its first few to be kept');
+            atRest = kept.stateOf(chatId)!.sources.single.to;
+            rested.complete();
+            await untilDone(kept.settled, 'all of it to be kept');
+            atLast = kept.stateOf(chatId)!.sources.single.to;
+          });
+
+          test('then it rests with only the first of them kept (S945).', () {
+            expect(atRest, inExclusiveRange(0, whole));
+          });
+
+          test('then it goes on to the last of them.', () {
+            expect(atLast, whole);
+          });
+        });
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

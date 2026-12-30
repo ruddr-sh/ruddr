@@ -56,7 +56,8 @@ final class AgentMoves {
   /// kept in [images], and [others], chats another agent's message can come
   /// from or go to, each by the terminal it ran in; its pages' lines read by
   /// [readAside] when given. Its map is kept in the folder [maps] when given,
-  /// else in memory alone.
+  /// else in memory alone, and cut from [mapPart] bytes at a time, as the
+  /// server's unless given, their lines read by [readPartsAside] when given.
   static Future<AgentMoves> start(
     TestSessionBuilder sessionBuilder, {
     required AgentKind agent,
@@ -69,6 +70,8 @@ final class AgentMoves {
     Map<AgentKind, String> homes = const {},
     String Function(AgentKind kind)? loginsOf,
     ReadAside readAside = readOnLoop,
+    ReadAside? readPartsAside,
+    int mapPart = 8 * 1024 * 1024,
   }) async {
     final folder = await Directory.systemTemp.createTemp('moves.');
     addTearDown(() => folder.delete(recursive: true));
@@ -106,6 +109,8 @@ final class AgentMoves {
       teamTarget: (_, _, printed) =>
           others.values.any((chat) => chat.id == printed) ? printed : null,
       readAside: readAside,
+      readPartsAside: readPartsAside,
+      mapPart: mapPart,
     );
     final service = serviceOn(itsMaps: true);
     moves = AgentMoves._(

@@ -117,9 +117,10 @@ final class KeptState {
 /// words come here within [settles], many at once, in an isolate; and a disk
 /// that takes no writes only leaves more to read, caught up once it does.
 ///
-/// - **At a start** each chat is brought up to now, the latest first, resting
-///   after each part as long as the part took. The first of all reads every
-///   transcript once.
+/// - **At a start** each chat is brought up to now, the latest first. The
+///   first of all reads every transcript once.
+/// - **A long chat's come a part at a time,** resting after each as long as the
+///   part took: at a start, and as a chat comes in later (S945).
 /// - **The words' file only grows,** and the one beside it says how much of it
 ///   is whole: what a stop left past that is cut off and read again.
 /// - **A transcript that's gone** keeps its words here, as its agent deletes a
@@ -135,9 +136,10 @@ final class KeptWords {
     this.threads,
     this.settles = const Duration(seconds: 10),
     this.part = 8 * 1024 * 1024,
-    this.rests = true,
+    Future<void> Function(Duration took)? rest,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+  }) : rest = rest ?? Future<void>.delayed,
+       _log = log ?? ((_) {});
 
   final String folder;
   final TranscriptService transcripts;
@@ -154,8 +156,9 @@ final class KeptWords {
   /// stops the server's loop too, whose memory this isolate shares.
   final int part;
 
-  /// Whether it rests as it brings each chat up to now.
-  final bool rests;
+  /// What it waits for between two parts of a chat, told how long the first
+  /// took: as long again, unless given.
+  final Future<void> Function(Duration took) rest;
 
   final void Function(String message) _log;
   late final _aside = ReadsAside(log: _log);
@@ -281,8 +284,8 @@ final class KeptWords {
 
   Future<void> _keepAll() async {
     final failed = <int>{};
-    Future<void> keep(int chatId, {bool rests = false}) async {
-      if (!await _keepOne(chatId, rests: rests)) failed.add(chatId);
+    Future<void> keep(int chatId) async {
+      if (!await _keepOne(chatId)) failed.add(chatId);
     }
 
     while (!_closed && !_diskStopped) {
@@ -294,20 +297,20 @@ final class KeptWords {
         await keep(chatId);
       }
       if (_first.isEmpty) return;
-      await keep(_first.removeAt(0), rests: rests);
+      await keep(_first.removeAt(0));
     }
   }
 
   static bool get _diskStopped => DiskWrites.here?.stop != null;
 
   /// Brings chat [chatId] up to now; whether it could.
-  Future<bool> _keepOne(int chatId, {required bool rests}) async {
+  Future<bool> _keepOne(int chatId) async {
     // What comes from here on is told again.
     if (!_behind.remove(chatId)) return true;
     var kept = false;
     _now = chatId;
     try {
-      await _bringUp(chatId, rests: rests);
+      await _bringUp(chatId);
       kept = true;
     } on FileSystemException catch (error) {
       DiskWrites.heard(error);
@@ -321,8 +324,9 @@ final class KeptWords {
     return kept;
   }
 
-  /// Keeps what chat [chatId] holds that its words don't, [part] by part.
-  Future<void> _bringUp(int chatId, {required bool rests}) async {
+  /// Keeps what chat [chatId] holds that its words don't, [part] by part, with
+  /// a [rest] between two.
+  Future<void> _bringUp(int chatId) async {
     if (transcripts.chatOf(chatId) == null) return;
     final (:files, :own) = holdsOf(
       await transcripts.allOf(chatId),
@@ -352,12 +356,7 @@ final class KeptWords {
       if (_forgotten.contains(chatId)) return;
       _kept[chatId] = now;
       if (done) return;
-      if (rests) {
-        await Future.any([
-          Future<void>.delayed(took.elapsed),
-          _closing.future,
-        ]);
-      }
+      await Future.any([rest(took.elapsed), _closing.future]);
     }
   }
 

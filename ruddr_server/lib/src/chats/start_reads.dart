@@ -225,6 +225,9 @@ final class StartReads {
 
   bool _shows(int chatId) => placeOf(chatId) > 0;
 
+  /// The chats the devices show now, each device's.
+  Iterable<int> get shown => _shown.devices.values.map((shown) => shown.chatId);
+
   /// Whether a shown chat's read, or its own, runs, or a shown chat's read
   /// waits to be ready: the others wait.
   bool get _holding =>
