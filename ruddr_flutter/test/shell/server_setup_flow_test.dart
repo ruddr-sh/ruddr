@@ -394,6 +394,41 @@ void main() {
         expect(setup.installs, [null]);
       });
 
+      testWidgets('and you having gone back from b7, '
+          'when the window starts, '
+          'then it installs nothing, and the foot says why.', (tester) async {
+        setup.wentBack = true;
+
+        await showDesktop(
+          tester,
+          backend,
+          overrides: linuxCarrying('b7', number: 7, setup: setup),
+        );
+
+        expect(
+          [setup.installs, footSays(tester)],
+          [
+            <String?>[],
+            "Couldn't update the server · You went back from this version",
+          ],
+        );
+      });
+
+      testWidgets('and you having gone back from b7, '
+          'when the window starts, and its words are clicked, '
+          'then it installs b7.', (tester) async {
+        setup.wentBack = true;
+        await showDesktop(
+          tester,
+          backend,
+          overrides: linuxCarrying('b7', number: 7, setup: setup),
+        );
+
+        await clickOnFoot(tester, "Couldn't update the server");
+
+        expect(setup.installs, [null]);
+      });
+
       testWidgets(
         'when the window starts, the server restarts, and comes back 10 s later running b7, '
         'then the foot says Updating the server… while it\'s away, then nothing.',

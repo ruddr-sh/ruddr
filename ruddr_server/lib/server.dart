@@ -107,6 +107,7 @@ import 'src/machine/disk_note.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/disk_troubles.dart';
 import 'src/machine/disk_writes.dart';
+import 'src/machine/last_run.dart';
 import 'src/machine/late_start.dart';
 import 'src/machine/machine_holders.dart';
 import 'src/machine/login_folders.dart';
@@ -258,15 +259,18 @@ Future<Serverpod> run(
 /// [holdWrites]).
 void _updateDone(WayBack wayBack) {
   unawaited(
-    wayBack.answered().onError<FileSystemException>((error, _) async {
-      final why =
-          'saying that it answers failed: '
-          '${error.osError?.message ?? error.message}';
-      // Its install would take it for one that never answered.
-      if (wayBack.installing) await _cantStart(wayBack, why);
-      stderr.writeln('update: $why');
-      wayBack.stays();
-    }),
+    wayBack
+        .answered()
+        .then((_) => wayBack.stands())
+        .onError<FileSystemException>((error, _) async {
+          final why =
+              'saying that it answers failed: '
+              '${error.osError?.message ?? error.message}';
+          // Its install would take it for one that never answered.
+          if (wayBack.installing) await _cantStart(wayBack, why);
+          stderr.writeln('update: $why');
+          wayBack.stays();
+        }),
   );
 }
 
@@ -441,6 +445,19 @@ Future<Serverpod> _start(
       ),
     _ => null,
   };
+  // How its last run ended, where nobody asked it to (S862): that one's
+  // log couldn't say.
+  if (installed) {
+    final lastRun = LastRun(thisMachine.dataFolder);
+    try {
+      if (await lastRun.began() case final how?) {
+        stderr.writeln('start: the last run ended with nobody asking: $how');
+      }
+      pod.experimental.shutdownTasks.addTask('Last run', lastRun.asked);
+    } on FileSystemException catch (error) {
+      stderr.writeln('start: how the last run ended isn\'t kept: $error');
+    }
+  }
   if (wayBack != null) {
     tellWayBack(wayBack);
     if (await wayBack.keep() case final why?) await _cantStart(wayBack, why);

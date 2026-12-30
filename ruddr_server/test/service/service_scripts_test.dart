@@ -99,8 +99,9 @@ Description=The app's server, on 127.0.0.1
 [Service]
 Type=simple
 WorkingDirectory=${scripts.serviceDir.replaceAll('%', '%%')}
-ExecStartPre=/bin/sh -c '[ ! -d build.old ] || exec /bin/sh ./install.sh --before-start'
+ExecStartPre=/bin/sh -c '[ ! -d build.old ] && [ ! -e build.before/.back ] || exec /bin/sh ./install.sh --before-start'
 ExecStart="${scripts.serviceDir.replaceAll('%', '%%')}/bundle/bin/main" --mode production --apply-migrations
+ExecStopPost=/bin/sh -c 'printf "%%s %%s %%s\\n" "\$\$SERVICE_RESULT" "\$\$EXIT_CODE" "\$\$EXIT_STATUS" > last-end'
 Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/bin/dart"
 Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/${scripts.dataFolder}"
 Restart=on-failure
@@ -1189,7 +1190,10 @@ WantedBy=default.target
             expect(installed.exitCode, 0, reason: '${installed.stderr}');
             expect(
               scripts.serviceFiles().where(
-                (file) => file.contains('node_modules/'),
+                (file) =>
+                    file.contains('node_modules/') &&
+                    // The version before keeps its own.
+                    !file.startsWith('build.before/'),
               ),
               [
                 for (final file in [
@@ -1322,7 +1326,7 @@ WantedBy=default.target
                 'The new server couldn\'t be started.\n'
                     'install.sh: The update didn\'t start, so the version '
                     'before it runs again, with your data. Its log: '
-                    'journalctl --user -u ruddr-server\n',
+                    'journalctl --user-unit=ruddr-server\n',
               ),
             );
           },
@@ -1470,7 +1474,10 @@ exec /usr/bin/mv "$@"
               'config/installers',
               'config/models.yaml',
               'config/production.yaml',
+              'install.sh',
+              'restore.sh',
               'ruddr-server.service',
+              'uninstall.sh',
             ]);
           },
         );
@@ -1513,8 +1520,8 @@ exec /usr/bin/mv "$@"
                 31,
                 'The new server couldn\'t be started.\n'
                     'install.sh: Ruddr\'s server didn\'t start, so nothing '
-                    'was installed. Its log: journalctl --user -u '
-                    'ruddr-server\n',
+                    'was installed. Its log: journalctl '
+                    '--user-unit=ruddr-server\n',
               ),
             );
           },
@@ -4128,11 +4135,11 @@ exec /usr/bin/mv "$@"
           (
             2,
             '''
-usage: restore.sh <backup>.tar.gz
+usage: restore.sh <backup>.tar.gz | ruddr.db.before-update
 
-Puts the backup in place in the data folder restore.sh is in: what it
-replaces is set aside in before-restore-<UTC time>/ there, and the service
-starts again on the backup.
+Puts the backup, or your data's copy from before the last update, in place in
+the data folder restore.sh is in: what it replaces is set aside in
+before-restore-<UTC time>/ there, and the service starts again on it.
 
 The folder kept/ beside the backup goes with it: it holds the files the
 backups keep once, and a backup can't be put back without them. To copy a

@@ -531,6 +531,7 @@ class StartupState extends Notifier<Startup> {
           _step(StartStep.update, endsItself: true),
           update: true,
           distro: distro,
+          unasked: true,
         ),
       );
       return;
@@ -624,20 +625,27 @@ class StartupState extends Notifier<Startup> {
   /// as a set-up or, when [update], an update, within its own time
   /// ([installWithin]), which its end alone ends (S282): the server stopped,
   /// started or put back meanwhile changes nothing. One that fails says so in
-  /// its own words, which try again. A set-up then waits for the server's
+  /// its own words, which try again; so does one that goes by itself
+  /// ([unasked]) where you went back from the version it would put in
+  /// (S862). A set-up then waits for the server's
   /// start, and its core, as a return does; an update, in the server's time,
   /// for the server to say it runs the app's build.
   Future<void> _install(
     int course, {
     required bool update,
     required String? distro,
+    bool unasked = false,
   }) async {
     final setup = ref.read(serverSetupProvider);
     if (setup == null) return;
     String? why;
     _installing = true;
     try {
-      await setup.install(distro: distro, within: installWithin);
+      await setup.install(
+        distro: distro,
+        within: installWithin,
+        unasked: unasked,
+      );
     } on SetupFailed catch (failed) {
       why = failed.words;
     } catch (error, stack) {

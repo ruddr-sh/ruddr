@@ -8,13 +8,16 @@
 #   install.sh [<bundle folder> | <bundle>.tar.gz]
 #   install.sh --recover
 #   install.sh --before-start
+#   install.sh --back [--data-before]
+#   install.sh --stood
 #
 # With no bundle named, it installs the one it sits in. With --recover, it
 # only takes up an install cut short, as every install does first:
 # tool/install_service.sh runs it before it builds. With --before-start, the
 # service itself has it do so before its server starts, and uninstall.sh and
 # restore.sh before their own work, in the data folder it sits in, starting
-# nothing. tool/build_bundle.sh
+# nothing. --back puts the version before the last update back (below), and
+# --stood, the server's own word, lets that version go. tool/build_bundle.sh
 # builds one from a checkout, and tool/install_service.sh builds one and
 # installs it. Run it again with a newer bundle to update in place: the
 # agents running keep running, and the server reconnects to them (SPEC §8.6).
@@ -40,9 +43,9 @@
 # answers, as the app asks a server who it is, and until then the one before
 # can come back whole (S814):
 #
-# - The new server copies the database before it migrates it, to
-#   ruddr.db.way-back (lib/src/backups/way_back.dart). With no room for that
-#   copy, the install stops before it changes anything.
+# - The new server copies the database before it changes it, migrates it or
+#   not, to ruddr.db.way-back (lib/src/backups/way_back.dart). With no room
+#   for that copy, the install stops before it changes anything.
 # - The install waits for its answer, ANSWER_WITHIN seconds at most, 120
 #   unless named: on a busy PC, with 120 MB of data, a server answers in under
 #   2 s, its migrations applied (S809), and a longer migration has the rest.
@@ -50,8 +53,24 @@
 #   what build.old/ holds and the database's copy go back, what the install
 #   added where there was none goes, and the server before it starts again.
 #   The install says so, and fails.
-# - Once it answers, build.old/ goes, and the copy stays as
-#   ruddr.db.before-update until the next update, one at most.
+# - Once it answers, what ran before it stays whole in build.before/ until
+#   the new server has run for an hour without a stop, or the next update is
+#   done (S862), and the copy stays as ruddr.db.before-update until that one,
+#   one of each at most.
+#
+# From then on nothing goes back by itself: the new server sends, answers and
+# pauses, and its agents act on it. `install.sh --back`, which you run, puts
+# the version before back on your data as it is today, or with --data-before
+# on the copy from before the update, which has nothing done since. What it
+# replaces, the build and with --data-before the data, its journal too, is
+# set aside whole in went-back-<time>/, a bundle that install.sh puts in
+# again. It only renames, so it works on a full disk, and all it has to do is
+# noted in build.before/.back first: one cut short is gone on with by the
+# service's next start or the next install, never undone. On today's data it
+# goes only to a version whose server was started on such data, as the new
+# one's names them, and says so of any other. The app doesn't put
+# in by itself the version you went back from, or an older one (--unasked,
+# as the app runs this), as went-back in the data folder names it.
 #
 # An install cut short, killed or with the machine down, is taken up by the
 # service's next start or the next install, whichever comes first, so no
@@ -136,6 +155,21 @@ before_start=""
 if [ "${1:-}" = --before-start ]; then before_start=1; shift; fi
 systemd_only=""
 if [ "${1:-}" = --systemd ]; then systemd_only=1; shift; fi
+stood=""
+if [ "${1:-}" = --stood ]; then stood=1; shift; fi
+unasked=""
+if [ "${1:-}" = --unasked ]; then unasked=1; shift; fi
+go_back=""
+data_before=""
+if [ "${1:-}" = --back ]; then
+  go_back=1
+  shift
+  if [ "${1:-}" = --data-before ]; then data_before=1; shift; fi
+  if [ $# -gt 0 ]; then
+    printf '%s\n' "install.sh: --back takes --data-before or nothing after it, not $1; nothing changed." >&2
+    exit 1
+  fi
+fi
 from=${1:-$here}
 cli=ruddr
 bin_home=$HOME/.local/bin
@@ -189,15 +223,23 @@ case ${XDG_DATA_HOME:-} in
 esac
 service_dir=$data_home/ruddr
 # The data folder's own copy of this script takes up what's in that folder.
-if [ -n "$before_start" ]; then service_dir=$here; fi
+if [ -n "$before_start$stood" ]; then service_dir=$here; fi
 stage=$service_dir/build.new
 old=$service_dir/build.old
 # Where build.old/ goes at once as its install ends, on its way out.
 gone=$service_dir/build.gone.old
 unpacked=$service_dir/archive.new
 db=$service_dir/ruddr.db
-# The new server's copy of the database, while its update isn't done.
+# The new server's copy of the database, while its update isn't done, and
+# once it is.
 way_back=$db.way-back
+db_before=$db.before-update
+# The version before the last update, whole, once that update is done, and
+# where it goes at once as it's let go, on its way out.
+before=$service_dir/build.before
+before_gone=$service_dir/build.gone.before
+# The build you went back from, as its changes.json has it.
+went_back=$service_dir/went-back
 # Why a server couldn't start, as it says there itself (way_back.dart).
 not_started=$service_dir/not-started
 answer_within=${ANSWER_WITHIN:-120}
@@ -363,7 +405,8 @@ drop_old() {
 
 # Puts back what an install set aside in build.old/: each part it moved
 # there, over what replaced it, the agents' CLI and the unit it replaced,
-# and the database, from the copy the new server made before it migrated it;
+# and the database, from the copy the new server made before it migrated it
+# (one it didn't migrate stays, with what was done in it, as .data says);
 # and takes away each part, the CLI, the unit and the database it added
 # where there was none, as build.old/ marks them with a .none file. A part
 # the swap hadn't reached is still the one that ran, and stays. Each part is
@@ -372,7 +415,9 @@ drop_old() {
 # has: the new one is what has a start take this up.
 put_back() {
   back=0
-  if [ -e "$way_back" ]; then
+  if [ -e "$way_back" ] && grep -qsx 'as it was' "$old/.data"; then
+    rm -f "$way_back" || back=1
+  elif [ -e "$way_back" ]; then
     # The marks' key first (MarkMaker.keyAt): the server makes another, so
     # that no mark given since the copy says anything of its older data. One
     # that can't go never keeps your data from coming back.
@@ -410,13 +455,115 @@ put_back() {
   drop_old
 }
 
+# Lets the version before go whole, the same way: its database's copy stays.
+drop_before() {
+  rm -rf "$before_gone"
+  [ -d "$before" ] || return 0
+  mv "$before" "$before_gone" && rm -rf "$before_gone"
+}
+
 # Ends an update whose server has answered: the database's copy becomes the
-# one from before the update, and what the update replaced goes.
+# one from before the update, which .data says is this one's, and what the
+# update replaced becomes the version before, in the place of an earlier one.
+# A first install replaced none.
 keep_new() {
   if [ -e "$way_back" ]; then
-    mv -f "$way_back" "$db.before-update" || return 1
+    { { [ -e "$old/.data" ] || : > "$old/.data"; } &&
+      mv -f "$way_back" "$db_before"; } || return 1
   fi
-  drop_old
+  if [ -e "$old/bundle" ]; then
+    { drop_before && mv "$old" "$before"; } || return 1
+    rm -f "$not_started"
+  else
+    drop_old || return 1
+  fi
+  rm -f "$went_back"
+}
+
+# The build in $1, a bundle or a version set aside, as its changes.json has
+# it (build_bundle.sh): its id, then its number. Nothing for one with none.
+build_in() {
+  sed -n 's/^{"build": "\([^"]*\)", "buildNumber": \([0-9][0-9]*\).*/\1 \2/p' \
+    "$1/config/changes.json" 2> /dev/null | head -n 1
+}
+
+# Moves $1, by its name in the data folder, as --back has to: what's there
+# goes to $out, and the version before's in its place, or none where that one
+# had none. Done again, it goes on from where it was cut short.
+swap_back() {
+  if [ -e "$before/$1" ] || [ -L "$before/$1" ]; then
+    if [ -e "$service_dir/$1" ] || [ -L "$service_dir/$1" ]; then
+      mv "$service_dir/$1" "$out/$1" || return 1
+    fi
+    mv "$before/$1" "$service_dir/$1"
+  elif [ -e "$before/$1.none" ]; then
+    if [ -e "$service_dir/$1" ] || [ -L "$service_dir/$1" ]; then
+      mv "$service_dir/$1" "$out/$1" || return 1
+    fi
+    rm -f "$before/$1.none"
+  fi
+}
+
+# Gives the file $1 the name $2 too, which takes no room, or a copy where
+# that's on another disk.
+name_too() {
+  rm -f "$2"
+  ln "$1" "$2" 2> /dev/null && return
+  cp -p "$1" "$2.part" && mv "$2.part" "$2"
+}
+
+# The same as swap_back for $1's file $2, by way of $3 beside it: whole there
+# at every moment, as the agents run the CLI, and the service's start the unit
+# and this script.
+swap_back_at() {
+  [ -e "$before/$1" ] || [ -e "$before/$1.none" ] || return 0
+  if [ -e "$2" ] && [ ! -e "$out/$1" ]; then
+    name_too "$2" "$out/$1" || return 1
+  fi
+  if [ -e "$before/$1" ]; then
+    # In place already where it was cut short after that: one file by two
+    # names, which mv refuses to put over each other.
+    [ "$before/$1" -ef "$2" ] ||
+      { name_too "$before/$1" "$3" && mv -f "$3" "$2"; } || return 1
+    rm -f "$before/$1" "$3"
+  else
+    rm -f "$2" "$before/$1.none"
+  fi
+}
+
+# Goes on with a --back to its end, from where it is: build.before/.back
+# holds the folder that what it replaces goes to, and `data` where the data
+# from before the update goes back too. Renames alone, so it needs no room.
+# The unit goes back near the end, since the one before may not have a start
+# take this up, and this script after it, for the start that does.
+finish_back() {
+  { read -r name && { read -r what || :; }; } < "$before/.back" || return 1
+  out=$service_dir/$name
+  mkdir -p "$out" || return 1
+  for part in $parts $retired; do swap_back "$part" || return 1; done
+  # The database with its journal, which no other database may read.
+  if [ "$what" = data ] && [ -e "$db_before" ]; then
+    for name in ruddr.db ruddr.db-wal ruddr.db-shm ruddr.db-journal; do
+      [ ! -e "$service_dir/$name" ] ||
+        mv "$service_dir/$name" "$out/$name" || return 1
+    done
+    # With the marks' key, as in put_back.
+    rm -f "$service_dir/marks.key" || :
+    mv "$db_before" "$db" || return 1
+  fi
+  for script in restore.sh uninstall.sh; do
+    swap_back "$script" || return 1
+  done
+  swap_back_at "$cli" "$bin_home/$cli" "$bin_home/.$cli.new" || return 1
+  build=$(build_in "$out")
+  if [ -n "$build" ]; then
+    { printf '%s\n' "$build" > "$went_back.part" &&
+      mv "$went_back.part" "$went_back"; } || return 1
+  fi
+  swap_back_at "$unit" "$unit_dir/$unit" "$unit_dir/$unit.new" || return 1
+  swap_back_at install.sh "$service_dir/install.sh" \
+    "$service_dir/install.sh.new" || return 1
+  drop_before
 }
 
 # Takes up an install cut short, by what it left in build.old/: done where
@@ -425,10 +572,65 @@ take_up() {
   if [ -e "$old/.answered" ]; then keep_new; else put_back; fi
 }
 
-# The service's own start (ExecStartPre), which runs this only with a
-# build.old/ there. An install at work has the lock, and starts its new
+# How long this machine has been up, in seconds: setting its clock changes no
+# wait.
+up() {
+  read -r since rest < /proc/uptime
+  printf '%s' "${since%%.*}"
+}
+
+# Whether the server the service started has ended, as systemd has it,
+# whether or not it starts it again.
+ended() {
+  "$systemctl" --user show "$unit" --property=ActiveState \
+    --property=SubState --property=NRestarts 2> /dev/null |
+    awk -F= '
+      $1 == "ActiveState" && ($2 == "failed" || $2 == "inactive") { over = 1 }
+      $1 == "SubState" && $2 ~ /^auto-restart/ { over = 1 }
+      $1 == "NRestarts" && $2 > 0 { over = 1 }
+      END { exit !over }'
+}
+
+# The service's log, which its user's journal may keep by its unit alone.
+log="journalctl --user-unit=ruddr-server"
+
+# Waits for the server the service started to answer, asked by the one in
+# $bundle; $why says how one that doesn't fared.
+cut=""
+answered() {
+  deadline=$(($(up) + answer_within))
+  while ! (cd "$bundle" && ./bundle/bin/main --answers "$service_dir") > /dev/null 2>&1; do
+    if ended; then
+      why="ended as it started"
+      return 1
+    elif [ -n "$cut" ]; then
+      why="hadn't answered when this install was stopped"
+      return 1
+    elif [ "$(up)" -ge "$deadline" ]; then
+      why="hadn't answered after $answer_within s"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# The server's word that it has run for an hour without a stop: the version
+# before goes. An install at work has the lock, and says itself what goes.
+if [ -n "$stood" ]; then
+  if [ ! -d "$old" ] && [ ! -e "$before/.back" ] && flock -n 9; then
+    drop_before
+  fi
+  exit
+fi
+
+# The service's own start (ExecStartPre), which runs this only with an
+# install or a --back not done. One at work has the lock, and starts its
 # server itself. Nothing is reloaded, as systemd is in the middle of a start.
 if [ -n "$before_start" ]; then
+  if [ -e "$before/.back" ] && flock -s -n 9 && ! finish_back; then
+    printf '%s\n' "install.sh: going on back to the version before failed, so ruddr-server doesn't start; what's left to put back is in $before. Run install.sh --back again to go on." >&2
+    exit 1
+  fi
   if [ -d "$old" ] && flock -s -n 9; then
     if ! take_up; then
       printf '%s\n' "install.sh: putting back what an install cut short set aside in $old failed, so ruddr-server doesn't start. Run the install again to put it back." >&2
@@ -449,9 +651,25 @@ fi
 # of the set, or all of it before its server answered. Before anything else,
 # put the whole set that ran back, so the hooks the agents run are there and
 # the service is one release whatever this install does, and start it; one
-# whose server had answered is done, and runs on.
+# whose server had answered is done, and runs on. A --back cut short is gone
+# on with to its end first.
+went=""
+if [ -e "$before/.back" ]; then
+  if [ -e "$unit_dir/$unit" ] && ! "$systemctl" --user stop "$unit"; then
+    printf '%s\n' "install.sh: stopping $unit, to go on back to the version before, failed; nothing changed." >&2
+    exit 1
+  fi
+  if ! finish_back; then
+    printf '%s\n' "install.sh: going on back to the version before failed: the service is stopped, and what's left to put back is in $before. Run install.sh --back again to go on." >&2
+    exit 1
+  fi
+  went=1
+  { "$systemctl" --user daemon-reload &&
+    "$systemctl" --user restart "$unit"; } ||
+    printf '%s\n' "install.sh: starting $unit again, on the version before, failed." >&2
+fi
+again=""
 if [ -d "$old" ]; then
-  again=""
   if [ ! -e "$old/.answered" ] && [ -e "$unit_dir/$unit" ]; then
     if ! "$systemctl" --user stop "$unit"; then
       printf '%s\n' "install.sh: An earlier update was interrupted and couldn't be undone. Run this again." >&2
@@ -472,6 +690,64 @@ fi
 rm -rf "$gone" "$unpacked"
 drop_staged
 if [ -n "$recover_only" ]; then exit 0; fi
+
+# Going back, by your hand: the version before in, on your data as it is
+# today or on its copy from before the update, and what runs now set aside.
+if [ -n "$go_back" ]; then
+  stay() {
+    printf '%s\n' "install.sh: $1; nothing changed." >&2
+    exit 1
+  }
+  if [ -n "$again" ]; then
+    printf '%s\n' "install.sh: an install cut short was taken back, so the version before it runs again. To go back from that one too, run install.sh --back again." >&2
+    exit 1
+  fi
+  if [ -z "$went" ]; then
+    if [ ! -e "$before/bundle" ]; then
+      if [ -n "$data_before" ] && [ -e "$db_before" ]; then
+        stay "the version before is gone, and its data from before the update is what's left, in $db_before. To put that under the version that runs, run: sh '$service_dir/restore.sh' '$db_before'"
+      fi
+      stay "there's no version before to go back to: it stays until the one after it has run for an hour"
+    fi
+    [ -e "$unit_dir/$unit" ] || stay "there's no $unit to go back with"
+    if [ -n "$data_before" ]; then
+      [ -e "$before/.data" ] && [ -e "$db_before" ] ||
+        stay "there's no copy of your data from before that update in $db_before"
+    else
+      why=$("$service_dir/bundle/bin/main" --back-on-data "$before" 2> /dev/null) ||
+        why="the server that runs couldn't say whether it can"
+      [ -z "$why" ] ||
+        stay "the version before can't go back on your data as it is today: $why. install.sh --back --data-before goes back on the data from before the update, with nothing done since"
+    fi
+    "$systemctl" --user stop "$unit" || stay "stopping $unit failed"
+    # Whole at once: from here on, it's gone on with to its end.
+    name=went-back-$(date -u +%Y-%m-%dT%H%M%SZ)
+    if ! { printf '%s\n%s\n' "$name" "${data_before:+data}" > "$before/.back.part" &&
+      mv "$before/.back.part" "$before/.back"; }; then
+      "$systemctl" --user start "$unit" || :
+      stay "writing in $before failed"
+    fi
+    sync -f "$before" 2> /dev/null || sync || :
+    trap '' HUP INT TERM
+    if ! finish_back; then
+      printf '%s\n' "install.sh: going back to the version before failed: the service is stopped, and what's left to put back is in $before. Run install.sh --back again to go on." >&2
+      exit 1
+    fi
+    trap - HUP INT TERM
+    "$systemctl" --user daemon-reload || :
+    "$systemctl" --user reset-failed "$unit" > /dev/null 2>&1 || :
+    "$systemctl" --user start "$unit" || :
+  fi
+  # Asked by the one it replaced: a server from before S814 starts as one on
+  # an ask it doesn't know.
+  bundle=$out
+  if ! answered; then
+    printf '%s\n' "install.sh: the version before is back, but it $why; its log: $log. What it replaced is in $out; to put that in again, run: sh '$out/install.sh'" >&2
+    exit 1
+  fi
+  printf '%s\n' "The version before runs again. What it replaced is in $out; to put that in again, run: sh '$out/install.sh'"
+  exit 0
+fi
 
 # The bundle: the folder named, or what the archive named holds, at its top
 # or in the one folder there.
@@ -496,6 +772,22 @@ for need in $parts; do
   [ -d "$bundle/$need" ] ||
     fail "$from is no bundle of Ruddr's: it has no $need/"
 done
+
+# The app puts in by itself what it carries, but not the build you went back
+# from, nor an older one: by your hand alone.
+if [ -n "$unasked" ] && [ -f "$went_back" ]; then
+  read -r gone_id gone_number < "$went_back" || :
+  build=$(build_in "$bundle")
+  its_id=${build%% *}
+  its_number=${build##* }
+  if [ -n "$build" ] &&
+    { [ "$its_id" = "$gone_id" ] || [ "$its_number" -le "$gone_number" ]; }; then
+    drop_staged
+    rm -rf "$unpacked"
+    printf '%s\n' "install.sh: You went back from this version, so it's installed again only when you ask." >&2
+    exit 1
+  fi
+fi
 
 # What this machine lacks, as the bundle's server finds it at each start:
 # its check's lines (lib/src/machine/machine_check.dart), fields split by
@@ -639,7 +931,16 @@ staged_old=$stage/old
 mark_none() { touch "$staged_old/$1.none" || fail "writing in $staged_old failed"; }
 mkdir "$staged_old" || fail "making $staged_old failed"
 [ -e "$db" ] || mark_none ruddr.db
-[ -e "$service_dir/install.sh" ] || mark_none install.sh
+# The scripts too, for the version before to come back with its own (S862):
+# one that asks a server what an older one doesn't know starts it instead.
+for script in install.sh restore.sh uninstall.sh; do
+  if [ -e "$service_dir/$script" ]; then
+    cp -p "$service_dir/$script" "$staged_old/$script" ||
+      fail "copying $script failed"
+  else
+    mark_none "$script"
+  fi
+done
 if [ -e "$unit_dir/$unit" ]; then
   cp -p "$unit_dir/$unit" "$staged_old/$unit" || fail "copying $unit failed"
 else
@@ -695,8 +996,9 @@ Description=The app's server, on 127.0.0.1
 [Service]
 Type=simple
 WorkingDirectory=$(unit_path "$service_dir")
-ExecStartPre=/bin/sh -c '[ ! -d build.old ] || exec /bin/sh ./install.sh --before-start'
+ExecStartPre=/bin/sh -c '[ ! -d build.old ] && [ ! -e build.before/.back ] || exec /bin/sh ./install.sh --before-start'
 ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --apply-migrations
+ExecStopPost=/bin/sh -c 'printf "%%s %%s %%s\n" "\$\$SERVICE_RESULT" "\$\$EXIT_CODE" "\$\$EXIT_STATUS" > last-end'
 ${dart_env}${data_env}${app_env}Restart=on-failure
 RestartSec=2
 
@@ -717,7 +1019,7 @@ fi
 # new set is in finds it whole.
 sync -f "$stage" 2> /dev/null || sync || :
 
-# The new server copies the database before it migrates it: with no room for
+# The new server copies the database before it changes it: with no room for
 # that beside all that's staged, nothing changes. Every copy this install
 # makes before that server starts is made by now, and the swap only renames,
 # so the room it finds is the server's. A look that fails leaves it to the
@@ -799,53 +1101,15 @@ if ! swap; then
   exit 1
 fi
 
-# How long this machine has been up, in seconds: setting its clock changes no
-# wait.
-up() {
-  read -r since rest < /proc/uptime
-  printf '%s' "${since%%.*}"
-}
-
-# Whether the server the service started has ended, as systemd has it,
-# whether or not it starts it again.
-ended() {
-  "$systemctl" --user show "$unit" --property=ActiveState \
-    --property=SubState --property=NRestarts 2> /dev/null |
-    awk -F= '
-      $1 == "ActiveState" && ($2 == "failed" || $2 == "inactive") { over = 1 }
-      $1 == "SubState" && $2 ~ /^auto-restart/ { over = 1 }
-      $1 == "NRestarts" && $2 > 0 { over = 1 }
-      END { exit !over }'
-}
-
-# Waits for the server the service started to answer, asked by the bundle's
-# own; $why says how one that doesn't fared.
-answered() {
-  deadline=$(($(up) + answer_within))
-  while ! (cd "$bundle" && ./bundle/bin/main --answers "$service_dir") > /dev/null 2>&1; do
-    if ended; then
-      why="ended as it started"
-      return 1
-    elif [ -n "$cut" ]; then
-      why="hadn't answered when this install was stopped"
-      return 1
-    elif [ "$(up)" -ge "$deadline" ]; then
-      why="hadn't answered after $answer_within s"
-      return 1
-    fi
-    sleep 1
-  done
-}
-
 # Takes the update back, as its server $1: that server is killed, since
 # nothing it holds stays, then what ran before it comes back and answers.
 # Why is a line of its own, before what it comes to, which the app shows.
 take_back() {
-  log="Its log: journalctl --user -u ruddr-server"
+  its_log="Its log: $log"
   "$systemctl" --user kill --signal=KILL "$unit" > /dev/null 2>&1 || :
   if ! "$systemctl" --user stop "$unit"; then
     printf '%s\n' "The new server $1." \
-      "install.sh: The update didn't start and couldn't be undone. Run this again. $log" >&2
+      "install.sh: The update didn't start and couldn't be undone. Run this again. $its_log" >&2
     return
   fi
   "$systemctl" --user reset-failed "$unit" > /dev/null 2>&1 || :
@@ -855,21 +1119,22 @@ take_back() {
   printf '%s\n' "The new server $1${said:+, as $said}." >&2
   restore || return 0
   if [ -z "$stopped" ]; then
-    printf '%s\n' "install.sh: Ruddr's server didn't start, so nothing was installed. $log" >&2
+    printf '%s\n' "install.sh: Ruddr's server didn't start, so nothing was installed. $its_log" >&2
     return
   fi
   cut=""
   if answered; then
-    printf '%s\n' "install.sh: The update didn't start, so the version before it runs again, with your data. $log" >&2
+    printf '%s\n' "install.sh: The update didn't start, so the version before it runs again, with your data. $its_log" >&2
   else
     printf '%s\n' "The one before it $why." \
-      "install.sh: The update didn't start, and neither did the version before it. Your data is as it was. $log" >&2
+      "install.sh: The update didn't start, and neither did the version before it. Your data is as it was. $its_log" >&2
   fi
 }
 
 # The new server, started: the update is done once it answers. The copy of
-# the data that the update before kept goes as this one starts.
-rm -f "$db.before-update" "$not_started"
+# the data that the update before kept stays until then, or until the server
+# finds no room for its own beside it.
+rm -f "$not_started"
 status=0
 { "$systemctl" --user enable "$unit" &&
   "$systemctl" --user restart "$unit"; } || status=$?

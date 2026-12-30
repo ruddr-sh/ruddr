@@ -64,7 +64,13 @@ Future<void> main(List<String> args) async {
     final why = await WayBack(
       database: '$folder/ruddr.db',
       server: Directory.current.absolute,
-    ).room();
+    ).room(installs: true);
+    if (why != null) stdout.writeln(why);
+    await stdout.flush();
+    exit(0);
+  }
+  if (args case [backOnDataArgument, final build]) {
+    final why = await whyNotBackOnData(build);
     if (why != null) stdout.writeln(why);
     await stdout.flush();
     exit(0);

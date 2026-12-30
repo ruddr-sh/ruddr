@@ -43,10 +43,17 @@ void main() {
           expect(FileStat.statSync(copy).modeString(), 'rw-------');
         });
 
-        test('then it is the only copy, and the data is there as it was.', () {
-          expect(_namesIn(folder), ['ruddr.db', 'ruddr.db.way-back']);
-          expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
-        });
+        test(
+          'then the one from before the last update stays, and the data is there as it was.',
+          () {
+            expect(_namesIn(folder), [
+              'ruddr.db',
+              'ruddr.db.before-update',
+              'ruddr.db.way-back',
+            ]);
+            expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
+          },
+        );
       });
     },
   );
@@ -111,6 +118,78 @@ void main() {
 
       expect(failed, isNull);
       expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  group(
+    'Given data of migration 2, a note "atlas" in it, and an install.sh putting in a server whose last migration is 2,',
+    () {
+      late String folder;
+      late WayBack wayBack;
+
+      setUp(() async {
+        folder = await _data(version: '2', notes: ['atlas']);
+        await writeFiles(folder, {'build.old/bundle/version': 'old'});
+        wayBack = await _serverWith(['1', '2'], folder: folder);
+      });
+
+      test(
+        'when it keeps the data before it starts, '
+        'then a copy of it is there, for the version before to go back on.',
+        () async {
+          final failed = await wayBack.keep();
+
+          expect(failed, isNull);
+          expect(rowsOf('$folder/ruddr.db.way-back', 'note', 'text'), [
+            'atlas',
+          ]);
+        },
+      );
+
+      test(
+        'when it wrote in the data, ended, and keeps it as it starts again, '
+        'then the copy stays the one from before it.',
+        () async {
+          await wayBack.keep();
+          await File('$folder/ruddr.db').delete();
+          _makeData(
+            '$folder/ruddr.db',
+            version: '2',
+            notes: ['atlas', 'the new server\'s'],
+          );
+
+          final failed = await wayBack.keep();
+
+          expect(failed, isNull);
+          expect(
+            rowsOf('$folder/ruddr.db.way-back', 'note', 'text'),
+            ['atlas'],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given data of migration 2, a note "atlas" in it, and an install.sh putting in a server with migration 3 too, which failed halfway in it, the data put back since, '
+    'when that server starts again, and fails halfway in it again, '
+    'then the data is as it was.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await writeFiles(folder, {'build.old/bundle/version': 'old'});
+      final first = await _serverWith(['1', '2', '3'], folder: folder);
+      addTearDown(first.close);
+      await first.keep();
+      _addNote('$folder/ruddr.db', 'half');
+      await first.putBack();
+
+      final second = await _serverWith(['1', '2', '3'], folder: folder);
+      addTearDown(second.close);
+      await second.keep();
+      _addNote('$folder/ruddr.db', 'half');
+      await second.putBack();
+
+      expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
     },
   );
 
@@ -206,6 +285,28 @@ void main() {
       final none = await wayBack.room();
 
       expect(none, isNull);
+    },
+  );
+
+  test(
+    'Given data of migration 2 on a full disk, a copy as large from before the last update, and a server with migration 3 too, '
+    'when it keeps the data before it migrates it, '
+    'then that copy goes, and the new one is there.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await File(
+        '$folder/ruddr.db',
+      ).copy('$folder/ruddr.db.before-update');
+      final wayBack = await _serverWith(
+        ['1', '2', '3'],
+        folder: folder,
+        free: 0,
+      );
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(_namesIn(folder), ['ruddr.db', 'ruddr.db.way-back']);
     },
   );
 
@@ -363,6 +464,64 @@ void main() {
           ],
         ],
       );
+    },
+  );
+
+  group(
+    'Given data of migration 2, and a server with migration 3 too, whose port could not be written, and no server before it that comes back in time,',
+    () {
+      late String folder;
+      late WayBack wayBack;
+
+      setUp(() async {
+        folder = await _data(version: '2', notes: ['atlas']);
+        wayBack = await _serverWith(
+          ['1', '2', '3'],
+          folder: folder,
+          takenBackBy: Duration.zero,
+        );
+      });
+
+      test(
+        'when it keeps the data as it starts, and asks itself, '
+        'then the update is done, and the copy is the one from before it.',
+        () async {
+          await wayBack.keep();
+
+          await untilDone(wayBack.answered(), 'the update to be done');
+
+          expect(_namesIn(folder), ['ruddr.db', 'ruddr.db.before-update']);
+        },
+      );
+
+      test(
+        'when it keeps the data as an install.sh cut short had put it in, and asks itself, '
+        'then it says there that the update is done.',
+        () async {
+          await writeFiles(folder, {'build.old/bundle/version': 'old'});
+          await wayBack.keep();
+
+          await untilDone(wayBack.answered(), 'the update to be done');
+
+          expect(File('$folder/build.old/.answered').existsSync(), isTrue);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given data of migration 2, and an install.sh putting in a server whose last migration is 2, '
+    'when it has kept the data, '
+    'then nothing that writes waits, as the data stays whatever becomes of the update.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await writeFiles(folder, {'build.old/bundle/version': 'old'});
+      final wayBack = await _serverWith(['1', '2'], folder: folder);
+      addTearDown(wayBack.close);
+
+      await wayBack.keep();
+
+      expect(wayBack.settled, isNull);
     },
   );
 
@@ -577,6 +736,17 @@ void _makeData(
       'ruddr',
       version,
     ]);
+  } finally {
+    db.close();
+  }
+}
+
+/// Adds the note [text] to the data at [path], as a migration cut halfway
+/// leaves what it had done.
+void _addNote(String path, String text) {
+  final db = sqlite3.open(path);
+  try {
+    db.execute('INSERT INTO note (text) VALUES (?)', [text]);
   } finally {
     db.close();
   }

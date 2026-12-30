@@ -16,18 +16,23 @@
 # the server it stopped.
 #
 # An update cut short is taken up first (S814), as the service's next start
-# would, which would put the data it kept over the backup's.
+# would, which would put the data it kept over the backup's; and so is a way
+# back to the version before (S862).
+#
+# The copy of the database that an update keeps, ruddr.db.before-update
+# beside it (S814), goes in place the same way, given in a backup's stead: the
+# database alone, as the version that runs then brings it to its own.
 #
 # SYSTEMCTL names another command to run, for tests.
 set -eu
 
 help() {
   cat <<'HELP'
-usage: restore.sh <backup>.tar.gz
+usage: restore.sh <backup>.tar.gz | ruddr.db.before-update
 
-Puts the backup in place in the data folder restore.sh is in: what it
-replaces is set aside in before-restore-<UTC time>/ there, and the service
-starts again on the backup.
+Puts the backup, or your data's copy from before the last update, in place in
+the data folder restore.sh is in: what it replaces is set aside in
+before-restore-<UTC time>/ there, and the service starts again on it.
 
 The folder kept/ beside the backup goes with it: it holds the files the
 backups keep once, and a backup can't be put back without them. To copy a
@@ -82,13 +87,6 @@ fail() {
 rm -rf "$unpacked"
 mkdir "$unpacked" || fail "making $unpacked failed"
 
-# The backup's copy, read in pieces of 28 KB. WSL reaches Windows' disk over
-# 9p, which takes one stretch of memory for each read: Linux keeps trying for
-# one of up to 32 KB, the read's header in it, and gives up on a larger one
-# when none is free, as gzip's own reads did, with "Cannot allocate memory"
-# (S817).
-copy=$unpacked/.backup.tar.gz
-
 size_of() {
   ls -dnL "$1" | awk 'NR == 1 { print $5 }'
 }
@@ -97,35 +95,46 @@ copy_failed() {
   fail "copying $backup to $service_dir failed ($1), so check that its disk answers and that yours has room for it, then run it again"
 }
 
-# Its size as it's asked for: the hourly backup may drop it once it's copied.
-size=$(size_of "$backup" 2> /dev/null)
-[ -n "$size" ] || copy_failed "it can't be found any more"
-if ! said=$(dd if="$backup" of="$copy" bs=28672 2>&1); then
-  # The system's words for it end dd's own line.
-  copy_failed "$(printf '%s\n' "$said" | awk '/^dd: / { sub(/.*: /, ""); print; exit }')"
-fi
-copied=$(size_of "$copy")
-[ "$copied" = "$size" ] ||
-  copy_failed "the copy holds $copied bytes of its $size"
-# gzip holds the digest of what it packed, and checks it here.
-gzip -t "$copy" 2> /dev/null ||
-  fail "$backup is damaged and can't be read whole, so run it again with another backup"
-tar -xzf "$copy" -C "$unpacked" || fail "unpacking $backup failed"
-rm -f "$copy"
-# What it names of the files the backups keep once, in kept/ beside them
-# (S841), read back whole and put where it had them. Its database has another
-# name there, so that a restore.sh from before that refuses it. One with no
-# such files holds everything itself.
-if [ -f "$unpacked/.kept" ]; then
-  server=$service_dir/bundle/bin/main
-  # A server from before that would take the argument for none, and serve.
-  grep -qF -e --put-kept "$server" ||
-    fail "the server installed here is older than $backup and can't read what it keeps in kept/, so update Ruddr, then run it again"
-  why=$("$server" --put-kept "$unpacked" "$(dirname -- "$backup")") ||
-    fail "unpacking $backup failed: $why"
-  mv "$unpacked/ruddr.needs-kept.db" "$unpacked/ruddr.db" ||
-    fail "unpacking $backup failed"
-  rm -f "$unpacked/.kept"
+if [ "${backup##*/}" = ruddr.db.before-update ]; then
+  # The copy an update keeps is the database itself (S862).
+  cp -p "$backup" "$unpacked/ruddr.db" || fail "copying $backup failed"
+else
+  # The backup's copy, read in pieces of 28 KB. WSL reaches Windows' disk over
+  # 9p, which takes one stretch of memory for each read: Linux keeps trying for
+  # one of up to 32 KB, the read's header in it, and gives up on a larger one
+  # when none is free, as gzip's own reads did, with "Cannot allocate memory"
+  # (S817).
+  copy=$unpacked/.backup.tar.gz
+  # Its size as it's asked for: the hourly backup may drop it once it's copied.
+  size=$(size_of "$backup" 2> /dev/null)
+  [ -n "$size" ] || copy_failed "it can't be found any more"
+  if ! said=$(dd if="$backup" of="$copy" bs=28672 2>&1); then
+    # The system's words for it end dd's own line.
+    copy_failed "$(printf '%s\n' "$said" | awk '/^dd: / { sub(/.*: /, ""); print; exit }')"
+  fi
+  copied=$(size_of "$copy")
+  [ "$copied" = "$size" ] ||
+    copy_failed "the copy holds $copied bytes of its $size"
+  # gzip holds the digest of what it packed, and checks it here.
+  gzip -t "$copy" 2> /dev/null ||
+    fail "$backup is damaged and can't be read whole, so run it again with another backup"
+  tar -xzf "$copy" -C "$unpacked" || fail "unpacking $backup failed"
+  rm -f "$copy"
+  # What it names of the files the backups keep once, in kept/ beside them
+  # (S841), read back whole and put where it had them. Its database has another
+  # name there, so that a restore.sh from before that refuses it. One with no
+  # such files holds everything itself.
+  if [ -f "$unpacked/.kept" ]; then
+    server=$service_dir/bundle/bin/main
+    # A server from before that would take the argument for none, and serve.
+    grep -qF -e --put-kept "$server" ||
+      fail "the server installed here is older than $backup and can't read what it keeps in kept/, so update Ruddr, then run it again"
+    why=$("$server" --put-kept "$unpacked" "$(dirname -- "$backup")") ||
+      fail "unpacking $backup failed: $why"
+    mv "$unpacked/ruddr.needs-kept.db" "$unpacked/ruddr.db" ||
+      fail "unpacking $backup failed"
+    rm -f "$unpacked/.kept"
+  fi
 fi
 [ -f "$unpacked/ruddr.db" ] ||
   fail "$backup is no backup of Ruddr's: it holds no ruddr.db"
@@ -147,7 +156,9 @@ elif command -v "$systemctl" > /dev/null 2>&1 &&
   rmdir "$aside"
   fail "systemd's user manager doesn't answer here, so $unit can't be stopped: run it from your own login, where systemctl --user works"
 fi
-if [ -d "$service_dir/build.old" ] && [ -e "$service_dir/install.sh" ] &&
+if { [ -d "$service_dir/build.old" ] ||
+  [ -e "$service_dir/build.before/.back" ]; } &&
+  [ -e "$service_dir/install.sh" ] &&
   ! sh "$service_dir/install.sh" --before-start; then
   rmdir "$aside"
   fail "an update cut short couldn't be taken up"

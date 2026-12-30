@@ -324,7 +324,7 @@ cut short, is left for the next install to update. `team.yaml` is copied in only
 when the folder has none. The install puts the agents' CLI on PATH as
 `~/.local/bin/ruddr`, the one file it writes there, whole or not at all: a
 failed move there leaves the server running and says so, and removal takes
-it out. Its log is the journal: `journalctl --user -u ruddr-server`.
+it out. Its log is the journal: `journalctl --user-unit=ruddr-server`.
 `systemctl --user status ruddr-server` shows how it runs.
 
 ## Backups
