@@ -2041,6 +2041,14 @@ void main() {
             late ChatPage fresh;
 
             setUpAll(() async {
+              // What comes has its kept turn built anew, which reads pages of
+              // its own: it stands there until the page is asked.
+              final building = Completer<void>();
+              final built = Completer<void>();
+              world.transcripts.olderWait = () {
+                if (!building.isCompleted) building.complete();
+                return built.future;
+              };
               await appendLines(path, [
                 codexCommandOutput(
                   'call-1',
@@ -2058,9 +2066,11 @@ void main() {
                     world.list.rowOf(agent.chatId)?.latestMessage ==
                     'Finished.',
               );
+              await untilDone(building.future, 'its kept turn built anew');
               reads.count = 0;
               kept = await world.streams.page(agent.chatId, before: cursor);
               read = reads.count;
+              built.complete();
               world.transcripts.keepsNewest = (_) => false;
               fresh = await world.streams.page(agent.chatId, before: cursor);
             });
@@ -2140,6 +2150,14 @@ void main() {
             late ChatPage fresh;
 
             setUpAll(() async {
+              // What comes has its kept turn built anew, which reads pages of
+              // its own: it stands there until the page is asked.
+              final building = Completer<void>();
+              final built = Completer<void>();
+              world.transcripts.olderWait = () {
+                if (!building.isCompleted) building.complete();
+                return built.future;
+              };
               await appendLines(path, [
                 claudeWork(
                   'call-1',
@@ -2158,9 +2176,11 @@ void main() {
                     world.list.rowOf(agent.chatId)?.latestMessage ==
                     'Finished.',
               );
+              await untilDone(building.future, 'its kept turn built anew');
               reads.count = 0;
               kept = await world.streams.page(agent.chatId, before: cursor);
               read = reads.count;
+              built.complete();
               world.transcripts.keepsNewest = (_) => false;
               fresh = await world.streams.page(agent.chatId, before: cursor);
             });

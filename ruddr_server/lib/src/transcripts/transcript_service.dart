@@ -3078,6 +3078,8 @@ final class TranscriptService {
           first.complete(true);
           return await _keepWhole(chat, chatId, kept, read, rows);
         }
+        await (olderWait?.call() ?? Future<void>.value());
+        if (!build.lands) return false;
         final turn = await _turnBefore(chat, chatId, read, rows);
         if (!build.lands) return false;
         // Its fill (A170), the turn before's joined to it when it's still
@@ -3268,7 +3270,8 @@ final class TranscriptService {
   }
 
   /// What each kept turn's read of what it holds besides its newest page
-  /// waits for before it begins (S519; [_keepWhole]): nothing, else.
+  /// waits for before it begins (S519; [_keepWhole]), one built in a kept
+  /// turn's place too ([_buildNewest]): nothing, else.
   Future<void> Function()? olderWait;
 
   /// Done once chat [chatId]'s turn is kept whole (S519): its pages older
