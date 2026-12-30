@@ -14,7 +14,7 @@ import 'disk_writes.dart';
 /// What Ruddr tells of your PC's disk (S749; loading.md, *A disk that takes
 /// no writes*): that it takes no writes ([DiskWrites]), full or not, and
 /// before that, that the drive your agents' work stands on has [lowAt] left
-/// at most ([left]).
+/// at most ([left]), which is over once their work stands on another (S920).
 ///
 /// - **Every device** has it on the machine's stream ([now]), from memory.
 /// - **Your phone is called once** as each begins, whatever's in front
@@ -77,8 +77,10 @@ final class DiskTroubles {
   /// The time it's low, now; null while it isn't.
   DiskOutage? _low;
 
-  /// What the drive has left, as last read.
+  /// What the drive your agents' work stands on, [_drive], has left, as last
+  /// read; null for one not read yet.
   ({int bytes, String? drive, bool growsHere})? _left;
+  String? _drive;
 
   /// When the stop your phone was called for began, and the devices that
   /// call reached.
@@ -148,6 +150,9 @@ final class DiskTroubles {
       }
     }
     _read = true;
+    // One kept before S920 names no drive, and your agents' work may stand on
+    // another by now: it's over, and the first reading decides anew.
+    if (_low case final low? when low.drive == null) _end();
     // What came before the server had this.
     if (disk.stop != null) _onDisk();
     _weigh();
@@ -171,19 +176,36 @@ final class DiskTroubles {
 
   /// Takes what the drive your agents' work stands on has left, [bytes], as
   /// the machine's reading has it, by its name, [drive], and whether WSL's
-  /// disk grows on it.
-  void left(int bytes, {String? drive, bool growsHere = false}) {
+  /// disk grows on it. Null [bytes], for one that couldn't be read, leaves
+  /// what that drive had left as last read.
+  void left(int? bytes, {String? drive, bool growsHere = false}) {
     final was = now;
-    _left = (bytes: bytes, drive: drive, growsHere: growsHere);
+    if (drive != _drive) _left = null;
+    _drive = drive;
+    if (bytes != null) {
+      _left = (bytes: bytes, drive: drive, growsHere: growsHere);
+    }
     _weigh();
-    if (was?.kind != now?.kind || _saidLeft(was) != _saidLeft(now)) _tell();
+    if (was?.kind != now?.kind ||
+        was?.since != now?.since ||
+        _saidLeft(was) != _saidLeft(now)) {
+      _tell();
+    }
   }
 
-  /// Whether what the drive has left makes it low, or low no more: never
-  /// while the disk takes no writes, which says more.
+  /// Whether what the drive has left makes it low, or low no more, as it is
+  /// once your agents' work stands on another drive (S920): never while the
+  /// disk takes no writes, which says more.
   void _weigh() {
+    if (!_read || disk.stop != null) return;
+    if ((_low, _drive) case (
+      final low?,
+      final drive?,
+    ) when low.drive != drive) {
+      _end();
+    }
     final left = _left;
-    if (left == null || !_read || disk.stop != null) return;
+    if (left == null) return;
     if (_low == null && left.bytes <= lowAt) {
       _begin();
     } else if (_low != null && left.bytes > lowOver) {
@@ -202,17 +224,18 @@ final class DiskTroubles {
   /// It's low from now: kept at once, as the disk takes it, so that a
   /// restart calls you no second time.
   void _begin() {
+    final left = _left!;
     final low = _low = DiskOutage(
       kind: DiskTroubleKind.low,
       since: _now().toUtc(),
       chatIds: [],
+      drive: left.drive,
     );
     _inTurn('keep that the disk is low', () async {
       final kept = await withSession(
         (session) => DiskOutage.db.insertRow(session, low),
       );
       low.id = kept.id;
-      final left = _left!;
       low.pushedTo = await _call(low.since, (
         heading: words.diskHeading(
           words.DiskTroubleKind.low,

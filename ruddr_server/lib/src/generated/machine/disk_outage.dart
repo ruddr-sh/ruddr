@@ -26,6 +26,7 @@ abstract class DiskOutage
     required this.kind,
     required this.since,
     this.until,
+    this.drive,
     required this.chatIds,
     this.pushedTo,
   });
@@ -35,6 +36,7 @@ abstract class DiskOutage
     required _il4jk1ms.DiskTroubleKind kind,
     required DateTime since,
     DateTime? until,
+    String? drive,
     required List<int> chatIds,
     List<int>? pushedTo,
   }) = _DiskOutageImpl;
@@ -49,6 +51,7 @@ abstract class DiskOutage
       until: jsonSerialization['until'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['until']),
+      drive: jsonSerialization['drive'] as String?,
       chatIds: _i9eg9cwp.Protocol().deserialize<List<int>>(
         jsonSerialization['chatIds'],
       ),
@@ -74,6 +77,11 @@ abstract class DiskOutage
   /// When it was over; null while it lasts.
   DateTime? until;
 
+  /// The drive that had little left, as its system names it, "C:" (S920):
+  /// it's over once your agents' work stands on another. Null for one that
+  /// took no writes, for a disk with no name, and in a row from before S920.
+  String? drive;
+
   /// The chats something was lost in, each of which says from when to when.
   List<int> chatIds;
 
@@ -92,6 +100,7 @@ abstract class DiskOutage
     _il4jk1ms.DiskTroubleKind? kind,
     DateTime? since,
     DateTime? until = const _is.$UndefinedDateTime(),
+    String? drive,
     List<int>? chatIds,
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
   });
@@ -103,6 +112,7 @@ abstract class DiskOutage
       'kind': kind.toJson(),
       'since': since.toJson(),
       if (until != null) 'until': until?.toJson(),
+      if (drive != null) 'drive': drive,
       'chatIds': chatIds.toJson(),
       if (pushedTo != null) 'pushedTo': pushedTo?.toJson(),
     };
@@ -149,6 +159,7 @@ class _DiskOutageImpl extends DiskOutage {
     required _il4jk1ms.DiskTroubleKind kind,
     required DateTime since,
     DateTime? until,
+    String? drive,
     required List<int> chatIds,
     List<int>? pushedTo,
   }) : super._(
@@ -156,6 +167,7 @@ class _DiskOutageImpl extends DiskOutage {
          kind: kind,
          since: since,
          until: until,
+         drive: drive,
          chatIds: chatIds,
          pushedTo: pushedTo,
        );
@@ -169,6 +181,7 @@ class _DiskOutageImpl extends DiskOutage {
     _il4jk1ms.DiskTroubleKind? kind,
     DateTime? since,
     DateTime? until = const _is.$UndefinedDateTime(),
+    Object? drive = _Undefined,
     List<int>? chatIds,
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
   }) {
@@ -177,6 +190,7 @@ class _DiskOutageImpl extends DiskOutage {
       kind: kind ?? this.kind,
       since: since ?? this.since,
       until: until is _is.UndefinedSentinel ? this.until : until,
+      drive: drive is String? ? drive : this.drive,
       chatIds: chatIds ?? this.chatIds.map((e0) => e0).toList(),
       pushedTo: pushedTo is _is.UndefinedSentinel
           ? this.pushedTo?.map((e0) => e0).toList()
@@ -202,6 +216,11 @@ class DiskOutageUpdateTable extends _is.UpdateTable<DiskOutageTable> {
 
   _is.ColumnValue<DateTime, DateTime> until(DateTime? value) => _is.ColumnValue(
     table.until,
+    value,
+  );
+
+  _is.ColumnValue<String, String> drive(String? value) => _is.ColumnValue(
+    table.drive,
     value,
   );
 
@@ -234,6 +253,10 @@ class DiskOutageTable extends _is.Table<int?> {
       'until',
       this,
     );
+    drive = _is.ColumnString(
+      'drive',
+      this,
+    );
     chatIds = _is.ColumnSerializable<List<int>>(
       'chatIds',
       this,
@@ -253,6 +276,11 @@ class DiskOutageTable extends _is.Table<int?> {
   /// When it was over; null while it lasts.
   late final _is.ColumnDateTime until;
 
+  /// The drive that had little left, as its system names it, "C:" (S920):
+  /// it's over once your agents' work stands on another. Null for one that
+  /// took no writes, for a disk with no name, and in a row from before S920.
+  late final _is.ColumnString drive;
+
   /// The chats something was lost in, each of which says from when to when.
   late final _is.ColumnSerializable<List<int>> chatIds;
 
@@ -266,6 +294,7 @@ class DiskOutageTable extends _is.Table<int?> {
     kind,
     since,
     until,
+    drive,
     chatIds,
     pushedTo,
   ];

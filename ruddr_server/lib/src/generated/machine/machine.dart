@@ -17,6 +17,7 @@ import '../machine/agent_sign_in.dart' as _iiiek3cw;
 import '../machine/agent_sign_in_way.dart' as _i5758cut;
 import '../machine/disk_trouble.dart' as _ildqwbkd;
 import '../machine/machine_adding.dart' as _ifa2uqkt;
+import '../machine/machine_drive.dart' as _ieumx7tc;
 import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/machine_holder.dart' as _ifhearcp;
 import '../machine/provider_reading.dart' as _i2o193py;
@@ -40,6 +41,8 @@ abstract class Machine
     this.diskTotal,
     this.diskFree,
     this.diskName,
+    this.diskUnread,
+    this.windowsDrive,
     this.wslDiskHolds,
     this.wslDiskUses,
     this.remaining,
@@ -74,6 +77,8 @@ abstract class Machine
     int? diskTotal,
     int? diskFree,
     String? diskName,
+    String? diskUnread,
+    _ieumx7tc.MachineDrive? windowsDrive,
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
@@ -111,6 +116,12 @@ abstract class Machine
       diskTotal: jsonSerialization['diskTotal'] as int?,
       diskFree: jsonSerialization['diskFree'] as int?,
       diskName: jsonSerialization['diskName'] as String?,
+      diskUnread: jsonSerialization['diskUnread'] as String?,
+      windowsDrive: jsonSerialization['windowsDrive'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ieumx7tc.MachineDrive>(
+              jsonSerialization['windowsDrive'],
+            ),
       wslDiskHolds: jsonSerialization['wslDiskHolds'] as int?,
       wslDiskUses: jsonSerialization['wslDiskUses'] as int?,
       remaining: jsonSerialization['remaining'] == null
@@ -200,21 +211,38 @@ abstract class Machine
   /// What WSL itself uses, its cache aside, in bytes.
   int? wslUses;
 
-  /// The main disk's size, in bytes: C:'s where WSL runs inside Windows,
-  /// as the loop reads it; else the machine's own, the Mac's data volume
-  /// or Linux's `/`, read at most once a minute (S271).
+  /// The main disk's size, in bytes: where WSL runs inside Windows, that of
+  /// the drive your agents' work stands on, the one WSL's disk image is on
+  /// (S920), C: while none is known, as the loop reads it; else the
+  /// machine's own, the Mac's data volume or Linux's `/`, read at most once
+  /// a minute (S271).
   int? diskTotal;
 
   /// The main disk's free space, in bytes, as [diskTotal] reads it.
   int? diskFree;
 
   /// The main disk's name, as its system names it (S271): "C:" where WSL
-  /// runs inside Windows; the Mac's volume, such as "Macintosh HD"; "/" on
-  /// Linux; null while its figures aren't read.
+  /// runs inside Windows, or the drive WSL's disk image is on, "L:" (S920);
+  /// the Mac's volume, such as "Macintosh HD"; "/" on Linux; null while
+  /// its figures aren't read.
   String? diskName;
 
-  /// What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
-  /// blocks its file takes there, in bytes (S65), never its length (S332).
+  /// The main disk's name while it can't be read, inside Windows (S920):
+  /// [diskName], [diskTotal], [diskFree] and [wslDiskHolds] are all null
+  /// then, as an app keeps its last reading of a figure that's null, and
+  /// one from before S920 would say another drive's under this name. Null
+  /// while it's read, or none is, and from a server before S920.
+  String? diskUnread;
+
+  /// Windows' own drive, C:, where the main disk is another (S920): all
+  /// that's used on it is Windows' and its apps'. Null where the main disk
+  /// is Windows' own, while Windows' figures aren't read, off Windows, and
+  /// from a server before S920.
+  _ieumx7tc.MachineDrive? windowsDrive;
+
+  /// What WSL's disk image (its distro's `ext4.vhdx`) holds of the main
+  /// disk: the blocks its file takes there, in bytes (S65), never its
+  /// length (S332).
   /// Freeing space inside frees none of them until a trim does, on an
   /// image set sparse, or compacting it from Windows does.
   int? wslDiskHolds;
@@ -348,6 +376,9 @@ abstract class Machine
     int? diskTotal,
     int? diskFree,
     String? diskName,
+    String? diskUnread,
+    _ieumx7tc.MachineDrive? windowsDrive =
+        const _UndefinedMachine$windowsDrive(),
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining =
@@ -391,6 +422,8 @@ abstract class Machine
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
       if (diskName != null) 'diskName': diskName,
+      if (diskUnread != null) 'diskUnread': diskUnread,
+      if (windowsDrive != null) 'windowsDrive': windowsDrive?.toJson(),
       if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
@@ -436,6 +469,9 @@ abstract class Machine
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
       if (diskName != null) 'diskName': diskName,
+      if (diskUnread != null) 'diskUnread': diskUnread,
+      if (windowsDrive != null)
+        'windowsDrive': windowsDrive?.toJsonForProtocol(),
       if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
@@ -481,6 +517,11 @@ abstract class Machine
 
 class _Undefined {}
 
+class _UndefinedMachine$windowsDrive extends _is.UndefinedSentinel
+    implements _ieumx7tc.MachineDrive {
+  const _UndefinedMachine$windowsDrive();
+}
+
 class _UndefinedMachine$adding extends _is.UndefinedSentinel
     implements _ifa2uqkt.MachineAdding {
   const _UndefinedMachine$adding();
@@ -503,6 +544,8 @@ class _MachineImpl extends Machine {
     int? diskTotal,
     int? diskFree,
     String? diskName,
+    String? diskUnread,
+    _ieumx7tc.MachineDrive? windowsDrive,
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
@@ -535,6 +578,8 @@ class _MachineImpl extends Machine {
          diskTotal: diskTotal,
          diskFree: diskFree,
          diskName: diskName,
+         diskUnread: diskUnread,
+         windowsDrive: windowsDrive,
          wslDiskHolds: wslDiskHolds,
          wslDiskUses: wslDiskUses,
          remaining: remaining,
@@ -573,6 +618,9 @@ class _MachineImpl extends Machine {
     Object? diskTotal = _Undefined,
     Object? diskFree = _Undefined,
     Object? diskName = _Undefined,
+    Object? diskUnread = _Undefined,
+    _ieumx7tc.MachineDrive? windowsDrive =
+        const _UndefinedMachine$windowsDrive(),
     Object? wslDiskHolds = _Undefined,
     Object? wslDiskUses = _Undefined,
     List<_iig8yivk.UsageWindow>? remaining =
@@ -615,6 +663,10 @@ class _MachineImpl extends Machine {
       diskTotal: diskTotal is int? ? diskTotal : this.diskTotal,
       diskFree: diskFree is int? ? diskFree : this.diskFree,
       diskName: diskName is String? ? diskName : this.diskName,
+      diskUnread: diskUnread is String? ? diskUnread : this.diskUnread,
+      windowsDrive: windowsDrive is _is.UndefinedSentinel
+          ? this.windowsDrive?.copyWith()
+          : windowsDrive,
       wslDiskHolds: wslDiskHolds is int? ? wslDiskHolds : this.wslDiskHolds,
       wslDiskUses: wslDiskUses is int? ? wslDiskUses : this.wslDiskUses,
       remaining: remaining is _is.UndefinedSentinel

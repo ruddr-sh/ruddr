@@ -317,7 +317,7 @@ void main() {
   );
 
   group(
-    'Given the loop\'s image lookup and line in Windows\' PowerShell for the distro "Probe", reading CPU 20, RAM 80 with 27 available, the VM holding 22, C: 930 with 105 free, and the drive its image is on with 40 free,',
+    'Given the loop\'s image lookup and line in Windows\' PowerShell for the distro "Probe", reading CPU 20, RAM 80 with 27 available, the VM holding 22, C: 930 with 105 free, and the drive its image is on 1863 with 40 free,',
     () {
       late String readings;
 
@@ -331,6 +331,7 @@ void main() {
               diskTotal: 930,
               diskFree: 105,
               imageDriveFree: 40,
+              imageDriveTotal: 1863,
             ) +
             distroIs('Probe');
       });
@@ -358,11 +359,33 @@ void main() {
             'diskFree': 105,
             'image': r'C:\scratch-s65-never-created\ext4.vhdx',
             'imageDriveFree': 40,
+            'imageDriveTotal': 1863,
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,
             'procs': null,
           });
+        },
+      );
+
+      test(
+        'when the registry names "Probe"\'s base path "\\\\?\\L:\\scratch-s920-never-created", and the line is written, '
+        'then it names the image "L:\\scratch-s920-never-created\\ext4.vhdx", whether Windows has a drive L: or not.',
+        () async {
+          final line = await powershellWrites(
+            readings +
+                registryHolding(
+                  name: 'Probe',
+                  basePath: '\\\\?\\L:\\scratch-s920-never-created',
+                ) +
+                MachineService.imageLookup +
+                MachineService.lineWriter,
+          );
+
+          expect(
+            (jsonDecode(line) as Map)['image'],
+            r'L:\scratch-s920-never-created\ext4.vhdx',
+          );
         },
       );
 
@@ -386,6 +409,7 @@ void main() {
             'diskFree': 105,
             'image': null,
             'imageDriveFree': 40,
+            'imageDriveTotal': 1863,
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,
@@ -393,6 +417,42 @@ void main() {
           });
         },
       );
+    },
+    tags: 'here',
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
+  );
+
+  test(
+    'Given WSL\'s disk image on C:, '
+    'when the loop reads the drive the image is on, '
+    'then its size is C:\'s.',
+    () async {
+      final read = await powershellWrites(
+        '${imageAt(r'C:\scratch-s920-never-created\ext4.vhdx')}'
+        '${MachineService.imageDriveReader}'
+        r"$c = [System.IO.DriveInfo]::new('C')"
+        '\n'
+        r"$out.Write($imageDriveTotal + ' of ' + $c.TotalSize)",
+      );
+
+      final [size, c] = read.split(' of ');
+      expect([int.tryParse(size), size], [isPositive, c]);
+    },
+    tags: 'here',
+    skip: windowsPowerShell ? false : 'no Windows PowerShell here',
+  );
+
+  test(
+    'Given WSL\'s disk image on a drive that isn\'t there, '
+    'when the loop reads the drive the image is on, '
+    'then it has no figure for its free space or its size.',
+    () async {
+      final read = await powershellWrites(
+        '$imageOnNoDrive${MachineService.imageDriveReader}'
+        r"$out.Write($imageDrive + ' of ' + $imageDriveTotal)",
+      );
+
+      expect(read, 'null of null');
     },
     tags: 'here',
     skip: windowsPowerShell ? false : 'no Windows PowerShell here',

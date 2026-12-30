@@ -13,8 +13,12 @@ fields:
   ### Where WSL runs inside Windows: what WSL uses inside its disk, less
   ### the projects and Ruddr; null on a machine of its own.
   wslOther: int?
-  ### Where WSL runs inside Windows: C:'s used space, less WSL's disk
-  ### image; null on a machine of its own, or without Windows' loop.
+  ### Where WSL runs inside Windows: the main disk's used space, less WSL's
+  ### disk image. That's Windows' part where the main disk is its own, C:;
+  ### where it's another ([Machine.windowsDrive]; S920), what else lies on
+  ### that one, and Windows' part is all that's used on its own. Which disk
+  ### it was is [diskName]'s to say. Null on a machine of its own, or
+  ### without Windows' loop.
   windowsOther: int?
   ### Where WSL runs inside Windows: what WSL's disk image holds beyond
   ### what WSL uses inside it, free until it's compacted.
@@ -22,3 +26,8 @@ fields:
   ### On a machine of its own, a Mac or Linux: its main disk's used
   ### space, less the projects and Ruddr; null where WSL runs in Windows.
   other: int?
+  ### The main disk as this walk had it, by the name [Machine.diskName]
+  ### gives it, "C:" or "L:" (S920): the one [windowsOther] and [other] are
+  ### of, whatever the machine's own readings say by now. Null where it
+  ### wasn't read, and from a server before S920.
+  diskName: String?

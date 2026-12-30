@@ -301,6 +301,7 @@ import 'machine/disk_trouble.dart' as _i4qyehz7;
 import 'machine/disk_trouble_kind.dart' as _i4apepl4;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_adding.dart' as _idzml7vp;
+import 'machine/machine_drive.dart' as _irhdi6ve;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
 import 'machine/machine_gap.dart' as _i2lzizib;
@@ -786,6 +787,7 @@ export 'machine/disk_trouble.dart';
 export 'machine/disk_trouble_kind.dart';
 export 'machine/machine.dart';
 export 'machine/machine_adding.dart';
+export 'machine/machine_drive.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
 export 'machine/machine_gap.dart';
@@ -1286,6 +1288,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4apepl4.DiskTroubleKind>,
           _is.getType<_ihja130y.Machine>,
           _is.getType<_idzml7vp.MachineAdding>,
+          _is.getType<_irhdi6ve.MachineDrive>,
           _is.getType<_ii4j2dhl.MachineEvent>,
           _is.getType<_icbqejlz.MachineEventKind>,
           _is.getType<_i2lzizib.MachineGap>,
@@ -1772,6 +1775,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4apepl4.DiskTroubleKind?>,
           _is.getType<_ihja130y.Machine?>,
           _is.getType<_idzml7vp.MachineAdding?>,
+          _is.getType<_irhdi6ve.MachineDrive?>,
           _is.getType<_ii4j2dhl.MachineEvent?>,
           _is.getType<_icbqejlz.MachineEventKind?>,
           _is.getType<_i2lzizib.MachineGap?>,
@@ -2515,6 +2519,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'DiskTroubleKind',
           'Machine',
           'MachineAdding',
+          'MachineDrive',
           'MachineEvent',
           'MachineEventKind',
           'MachineGap',
@@ -5314,6 +5319,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'drive',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
         _isp.ColumnDefinition(
           name: 'chatIds',
@@ -11793,6 +11804,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _idzml7vp.MachineAdding) {
       return _idzml7vp.MachineAdding.fromJson(data) as T;
     }
+    if (t == _irhdi6ve.MachineDrive) {
+      return _irhdi6ve.MachineDrive.fromJson(data) as T;
+    }
     if (t == _ii4j2dhl.MachineEvent) {
       return _ii4j2dhl.MachineEvent.fromJson(data) as T;
     }
@@ -13362,6 +13376,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_idzml7vp.MachineAdding?>()) {
       return (data != null ? _idzml7vp.MachineAdding.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_irhdi6ve.MachineDrive?>()) {
+      return (data != null ? _irhdi6ve.MachineDrive.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ii4j2dhl.MachineEvent?>()) {
       return (data != null ? _ii4j2dhl.MachineEvent.fromJson(data) : null) as T;
@@ -16152,6 +16169,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i4apepl4.DiskTroubleKind => 'DiskTroubleKind',
       _ihja130y.Machine => 'Machine',
       _idzml7vp.MachineAdding => 'MachineAdding',
+      _irhdi6ve.MachineDrive => 'MachineDrive',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
       _i2lzizib.MachineGap => 'MachineGap',
@@ -16894,6 +16912,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Machine';
       case _idzml7vp.MachineAdding():
         return 'MachineAdding';
+      case _irhdi6ve.MachineDrive():
+        return 'MachineDrive';
       case _ii4j2dhl.MachineEvent():
         return 'MachineEvent';
       case _icbqejlz.MachineEventKind():
@@ -18125,6 +18145,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'MachineAdding') {
       return deserialize<_idzml7vp.MachineAdding>(data['data']);
+    }
+    if (dataClassName == 'MachineDrive') {
+      return deserialize<_irhdi6ve.MachineDrive>(data['data']);
     }
     if (dataClassName == 'MachineEvent') {
       return deserialize<_ii4j2dhl.MachineEvent>(data['data']);

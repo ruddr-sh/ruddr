@@ -491,7 +491,8 @@ String dfOf({required double used}) =>
 /// One of the loop's lines: Windows' [cpu], [ramTotal] GiB with [available]
 /// of it, the VM holding [vm] GiB, C:'s [diskTotal] GiB with [diskFree], and
 /// WSL's disk image, its path as Windows names it ([windowsNameOf]), null
-/// for none found. With
+/// for none found, on a drive of [imageDriveTotal] GiB with [imageDriveFree],
+/// null for what couldn't be read. With
 /// them, Windows' [cpus] and its [caption], and the app's processes and its
 /// pages' web views, [procs] ([processRow]), read at [ms] of Windows'
 /// steady clock.
@@ -504,6 +505,7 @@ Map<String, Object?> windowsLine({
   required double diskFree,
   String? image,
   double? imageDriveFree,
+  double? imageDriveTotal,
   int? cpus,
   String? caption,
   int? ms,
@@ -518,6 +520,10 @@ Map<String, Object?> windowsLine({
   'image': image,
   'imageDriveFree': ?switch (imageDriveFree) {
     final free? => (free * gib).round(),
+    null => null,
+  },
+  'imageDriveTotal': ?switch (imageDriveTotal) {
+    final total? => (total * gib).round(),
     null => null,
   },
   'cpus': ?cpus,
@@ -698,8 +704,8 @@ Future<String> powershellWrites(String source) async {
 /// PowerShell's stand-ins for what the loop reads before its line: its
 /// counters reading [cpu] and [available], RAM's [total], the VM's [held],
 /// C:'s [diskTotal] with [diskFree], what the drive WSL's image is on has
-/// free, [imageDriveFree], Windows' [cpus] and its caption [captionJson], as
-/// JSON, and the processes read at [ms] as [procsJson], under the loop's own
+/// free, [imageDriveFree], and its size, [imageDriveTotal], Windows' [cpus]
+/// and its caption [captionJson], as JSON, and the processes read at [ms] as [procsJson], under the loop's own
 /// settings of errors and progress.
 String readingsOf({
   required int cpu,
@@ -709,6 +715,7 @@ String readingsOf({
   required int diskTotal,
   required int diskFree,
   int? imageDriveFree,
+  int? imageDriveTotal,
   int cpus = 8,
   String captionJson = '"Microsoft Windows 11 Pro"',
   int ms = 1000,
@@ -724,6 +731,7 @@ String readingsOf({
     '\$held = $held\n'
     '\$c = [pscustomobject]@{ TotalSize = $diskTotal; AvailableFreeSpace = $diskFree }\n'
     '\$imageDrive = \'${imageDriveFree ?? 'null'}\'\n'
+    '\$imageDriveTotal = \'${imageDriveTotal ?? 'null'}\'\n'
     '\$cpus = $cpus\n'
     '\$caption = ${_quoted(captionJson)}\n'
     '\$ms = $ms\n'
@@ -764,6 +772,17 @@ String registryHolding({required String name, required String basePath}) =>
 
 /// PowerShell's stand-in for a registry that can't be read.
 const failingRegistry = 'function Get-ChildItem { throw \'no registry\' }\n';
+
+/// PowerShell's `$image`, WSL's disk image at [path], as the loop's lookup
+/// sets it.
+String imageAt(String path) => '\$image = ${_quoted(path)}\n';
+
+/// PowerShell's `$image` on the first letter Windows has no drive for.
+const imageOnNoDrive =
+    '\$letter = [char[]](68..90) | Where-Object { '
+    '[System.IO.DriveInfo]::GetDrives().Name -notcontains "\${_}:\\" '
+    '} | Select-Object -First 1\n'
+    '\$image = "\${letter}:\\WSL\\ext4.vhdx"\n';
 
 /// PowerShell's `$distro`, as the loop's first line sets it.
 String distroIs(String name) => '\$distro = ${_quoted(name)}\n';

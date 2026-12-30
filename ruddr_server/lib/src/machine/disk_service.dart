@@ -73,9 +73,11 @@ typedef PartsMeasurer =
 ///   each folder's count.
 /// - **Ruddr:** its own data folder.
 /// - **The rest:** where WSL runs inside Windows, what WSL uses inside its
-///   disk less the projects and Ruddr, C:'s used space less what WSL's
-///   image holds of it, the blocks its file takes (S332), and what the
-///   image holds beyond what WSL uses; on a machine of its
+///   disk less the projects and Ruddr, the main disk's used space less
+///   what WSL's image holds of it, the blocks its file takes (S332), which
+///   is Windows' part on C: and what else lies there on another drive
+///   (S920), and what the image holds beyond what WSL uses; on a machine
+///   of its
 ///   own, what its main disk holds, its size less its free space as the
 ///   machine's head shows them, less the projects and Ruddr: on a Mac,
 ///   what the System volume and the others sharing the data volume's
@@ -129,7 +131,7 @@ final class DiskService {
   /// Ruddr's own data folder (S137).
   final String dataFolder;
 
-  /// The machine's figures now, for Windows' C: and WSL's disk image.
+  /// The machine's figures now, for its main disk and WSL's disk image.
   final Machine Function() machine;
 
   /// Whether WSL runs this server inside Windows.
@@ -313,6 +315,7 @@ final class DiskService {
         other: inVm || total == null || free == null
             ? null
             : less(total - free, kept),
+        diskName: figures.diskName,
       );
       _reading = reading;
     } catch (error) {

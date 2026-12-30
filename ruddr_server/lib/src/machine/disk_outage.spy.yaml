@@ -10,6 +10,10 @@ fields:
   since: DateTime
   ### When it was over; null while it lasts.
   until: DateTime?
+  ### The drive that had little left, as its system names it, "C:" (S920):
+  ### it's over once your agents' work stands on another. Null for one that
+  ### took no writes, for a disk with no name, and in a row from before S920.
+  drive: String?
   ### The chats something was lost in, each of which says from when to when.
   chatIds: List<int>
   ### The devices your phone's call reached, by their `device` rows' ids,

@@ -21,18 +21,33 @@ fields:
   wslHolds: int?
   ### What WSL itself uses, its cache aside, in bytes.
   wslUses: int?
-  ### The main disk's size, in bytes: C:'s where WSL runs inside Windows,
-  ### as the loop reads it; else the machine's own, the Mac's data volume
-  ### or Linux's `/`, read at most once a minute (S271).
+  ### The main disk's size, in bytes: where WSL runs inside Windows, that of
+  ### the drive your agents' work stands on, the one WSL's disk image is on
+  ### (S920), C: while none is known, as the loop reads it; else the
+  ### machine's own, the Mac's data volume or Linux's `/`, read at most once
+  ### a minute (S271).
   diskTotal: int?
   ### The main disk's free space, in bytes, as [diskTotal] reads it.
   diskFree: int?
   ### The main disk's name, as its system names it (S271): "C:" where WSL
-  ### runs inside Windows; the Mac's volume, such as "Macintosh HD"; "/" on
-  ### Linux; null while its figures aren't read.
+  ### runs inside Windows, or the drive WSL's disk image is on, "L:" (S920);
+  ### the Mac's volume, such as "Macintosh HD"; "/" on Linux; null while
+  ### its figures aren't read.
   diskName: String?
-  ### What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
-  ### blocks its file takes there, in bytes (S65), never its length (S332).
+  ### The main disk's name while it can't be read, inside Windows (S920):
+  ### [diskName], [diskTotal], [diskFree] and [wslDiskHolds] are all null
+  ### then, as an app keeps its last reading of a figure that's null, and
+  ### one from before S920 would say another drive's under this name. Null
+  ### while it's read, or none is, and from a server before S920.
+  diskUnread: String?
+  ### Windows' own drive, C:, where the main disk is another (S920): all
+  ### that's used on it is Windows' and its apps'. Null where the main disk
+  ### is Windows' own, while Windows' figures aren't read, off Windows, and
+  ### from a server before S920.
+  windowsDrive: MachineDrive?
+  ### What WSL's disk image (its distro's `ext4.vhdx`) holds of the main
+  ### disk: the blocks its file takes there, in bytes (S65), never its
+  ### length (S332).
   ### Freeing space inside frees none of them until a trim does, on an
   ### image set sparse, or compacting it from Windows does.
   wslDiskHolds: int?

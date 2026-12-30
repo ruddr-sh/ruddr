@@ -42,6 +42,10 @@ void main() {
             ['/', 1000 * gib, 250 * gib],
           );
         });
+
+        test('then no drive of Windows\' is told beside it.', () {
+          expect(machine.windowsDrive, isNull);
+        });
       });
     },
   );
