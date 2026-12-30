@@ -981,6 +981,8 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     },
     issue: row.issue,
     repository: row.repository,
+    reviewRepository: row.reviewRepository,
+    reviewPull: row.reviewPull,
     openedAt: row.openedAt,
     seenVersion: row.seenVersion,
     replyUnseen: row.replyUnseen,

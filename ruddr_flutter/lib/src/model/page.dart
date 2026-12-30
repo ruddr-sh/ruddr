@@ -88,6 +88,8 @@ class AgentPage {
     this.waitsOnYouSince,
     this.issue,
     this.repository,
+    this.reviewRepository,
+    this.reviewPull,
     this.notesLine,
   });
 
@@ -134,6 +136,27 @@ class AgentPage {
   /// An issue's page's repository on GitHub, as `owner/name` in lower case,
   /// whichever its project reads now (S591); null for any other page.
   final String? repository;
+
+  /// A review's repository, by its own name, as `rocket-sled`, and its PR's
+  /// number (L752): a local branch's has no number, and a chat's work's and a
+  /// team's, which read several folders, neither. Null for any other page, and
+  /// from a server that says none.
+  final String? reviewRepository;
+  final int? reviewPull;
+
+  /// What tells a review from another beside it, its title or its branch the
+  /// same (L752): its repository and its PR's number, as `rocket-sled#212`; a
+  /// local branch's, its repository alone, as `rocket-sled`. Null for none
+  /// ([reviewRepository]).
+  String? get reviewName => switch ((reviewRepository, reviewPull)) {
+    (final repository?, final pull?) => '$repository#$pull',
+    (final repository, _) => repository,
+  };
+
+  /// What a line of words calls it: a PR's review by its [reviewName], any
+  /// other page by its [topicLabel], as a repository alone names no page.
+  String get nameLabel =>
+      reviewPull == null ? topicLabel : reviewName ?? topicLabel;
 
   /// The line that goes after your notes on it as they go to an agent with an
   /// ask, a review's or an issue's (A675; github.md, *The box holds the ask*):
@@ -271,6 +294,8 @@ class AgentPage {
     waitsOnYouSince: waitsOnYouSince,
     issue: issue,
     repository: repository,
+    reviewRepository: reviewRepository,
+    reviewPull: reviewPull,
     notesLine: notesLine,
   );
 
@@ -309,6 +334,8 @@ class AgentPage {
         : waitsOnYouSince(),
     issue: issue,
     repository: repository,
+    reviewRepository: reviewRepository,
+    reviewPull: reviewPull,
     notesLine: notesLine ?? this.notesLine,
   );
 
@@ -334,6 +361,8 @@ class AgentPage {
       other.waitsOnYouSince == waitsOnYouSince &&
       other.issue == issue &&
       other.repository == repository &&
+      other.reviewRepository == reviewRepository &&
+      other.reviewPull == reviewPull &&
       other.notesLine == notesLine;
 
   @override
@@ -354,7 +383,14 @@ class AgentPage {
     watchedUpTo,
     droppedAt,
     waitsOnYou,
-    Object.hash(waitsOnYouSince, issue, repository, notesLine),
+    Object.hash(
+      waitsOnYouSince,
+      issue,
+      repository,
+      reviewRepository,
+      reviewPull,
+      notesLine,
+    ),
   );
 
   @override

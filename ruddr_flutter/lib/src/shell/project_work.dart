@@ -8,6 +8,7 @@ import 'package:ruddr_client/message_words.dart'
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/count_label.dart';
+import '../model/page.dart' show PageId;
 import '../model/project.dart';
 import '../model/review.dart';
 import '../model/work.dart';
@@ -30,6 +31,7 @@ import 'list_groups.dart';
 import 'list_spots.dart';
 import 'message_text.dart' show titleSpansOf;
 import 'on_its_way.dart';
+import 'pages_state.dart' show agentPageProvider;
 import 'team.dart' show hasEnded;
 import 'time.dart';
 import 'trail.dart';
@@ -242,33 +244,39 @@ String teamCountsOf({required int inFlight, required int landedToday}) {
 }
 
 /// [folder] as its chip names it: its name and branch, or that what it
-/// holds isn't committed yet.
-String workFolderLabel(WorkFolder folder) => folder.uncommitted
+/// holds isn't committed yet; a PR's, which is [named] by its repository and
+/// number (L752), by those in its folder's place.
+String workFolderLabel(WorkFolder folder, {String? named}) => folder.uncommitted
     ? '${folder.name} · not committed'
-    : '${folder.name} · ${folder.branch}';
+    : '${named ?? folder.name} · ${folder.branch}';
 
 /// Whether [row], of the chat named [name], holds what Find looks for: in
-/// its chat's name, a folder's name or branch, a unit, or its PR's title,
-/// as it's drawn or as it was typed ([titleTextsOf]).
-bool workFinds(String find, WorkRow row, String name) => findsIn(find, [
-  name,
-  for (final folder in row.folders) ...[folder.name, folder.branch],
-  ...row.units,
-  if (row.title case final title?) ...titleTextsOf(title),
-]);
+/// its chat's name, a folder's name or branch, a unit, what its PR is [named]
+/// by, or its PR's title, as it's drawn or as it was typed ([titleTextsOf]).
+bool workFinds(String find, WorkRow row, String name, {String? named}) =>
+    findsIn(find, [
+      name,
+      ?named,
+      for (final folder in row.folders) ...[folder.name, folder.branch],
+      ...row.units,
+      if (row.title case final title?) ...titleTextsOf(title),
+    ]);
 
 /// The rows of a project's work by their group, each the latest first and
 /// those of no time last, and only those whose chat the window has, by its
-/// name in [names].
+/// name in [names]; Find reads what [pulls] names a PR's by too.
 Map<ReviewGroup, List<WorkRow>> workByGroup(
   List<WorkRow> rows,
   Map<ChatId, String> names, {
+  Map<PageId, String> pulls = const {},
   String find = '',
 }) {
   final groups = <ReviewGroup, List<WorkRow>>{};
   for (final row in rows) {
     final name = names[row.chat];
-    if (name == null || !workFinds(find, row, name)) continue;
+    if (name == null || !workFinds(find, row, name, named: pulls[row.page])) {
+      continue;
+    }
     (groups[row.group] ??= []).add(row);
   }
   for (final group in groups.values) {
@@ -289,6 +297,22 @@ Map<ReviewGroup, List<WorkRow>> workByGroup(
 Map<ChatId, String> workNames(WidgetRef ref, List<WorkRow> rows) => {
   for (final id in {for (final row in rows) row.chat})
     id: ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, id)?.name)),
+};
+
+/// What names each PR's review that [rows] hold, by its page, as its card says
+/// it ([AgentPage.reviewName]; L752): none from a server that says none.
+Map<PageId, String> workPulls(WidgetRef ref, List<WorkRow> rows) => {
+  for (final row in rows) ?row.page: ?_pullNamed(ref, row),
+};
+
+/// What names [row]'s review, a PR's; null for any other.
+String? _pullNamed(WidgetRef ref, WorkRow row) => switch (row) {
+  WorkRow(kind: WorkKind.pr, :final page?) => ref.watch(
+    agentPageProvider(
+      page,
+    ).select((page) => page?.reviewPull == null ? null : page!.reviewName),
+  ),
+  _ => null,
 };
 
 /// Chat [id] among [chats], once the window has it.
@@ -369,7 +393,12 @@ class ProjectWork extends HookConsumerWidget {
     final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
     final spots = ref.read(listSpotsProvider);
-    final groups = workByGroup(rows, workNames(ref, rows), find: find);
+    final groups = workByGroup(
+      rows,
+      workNames(ref, rows),
+      pulls: finding ? workPulls(ref, rows) : const {},
+      find: find,
+    );
     // A chat's Reviewed stands as you left it in it (A344); a project's is
     // its list's own.
     final reviewedOpen = useKept(
@@ -569,6 +598,7 @@ class WorkFind extends ConsumerWidget {
         : workByGroup(
             rows,
             workNames(ref, rows),
+            pulls: workPulls(ref, rows),
             find: find,
           ).values.fold<int>(0, (sum, group) => sum + group.length);
     return FindField(
@@ -622,12 +652,13 @@ class WorkRowTile extends ConsumerWidget {
         ? const EdgeInsets.all(10)
         : const EdgeInsets.symmetric(horizontal: 12, vertical: 10);
     final at = row.at;
+    final named = _pullNamed(ref, row);
     final chips = [
       for (final unit in row.units) WorkChip(label: unit, mono: false),
       for (final folder in row.folders)
         WorkChip(
           glyph: folder.uncommitted ? Glyphs.folder : Glyphs.branch,
-          label: workFolderLabel(folder),
+          label: workFolderLabel(folder, named: named),
           outlined: folder.uncommitted,
         ),
     ];

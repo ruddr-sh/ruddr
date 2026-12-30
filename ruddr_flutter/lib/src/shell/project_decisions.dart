@@ -757,7 +757,7 @@ List<Widget> _byPage(
           GroupRow(
             key: ValueKey(('page', page.id, standingOf(question))),
             glyph: Glyphs.web,
-            label: page.topicLabel,
+            label: page.nameLabel,
             info:
                 '${page.file} · ${questions.length} '
                 '${questions.length == 1 ? 'waits' : 'wait'} '

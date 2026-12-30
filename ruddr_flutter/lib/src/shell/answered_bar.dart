@@ -28,12 +28,13 @@ import 'pages_state.dart' show agentPageProvider;
 
 /// What [thread] is on, as your note's line in the chat names it (S356;
 /// threads.md, *A reply to your note says where it is*): a review's lines
-/// as `picker.dart 42–43`, else the review; a page by its topic; a
+/// as `picker.dart 42–43`, else the review, a PR's by its repository and
+/// number (L752); a page by its topic; a
 /// decision by its topic and code; and by the server's title where the
 /// window holds no row of it.
 String answeredNameOf(WidgetRef ref, AnsweredThread thread) {
   String? pageName(PageId page) =>
-      ref.watch(agentPageProvider(page).select((page) => page?.topicLabel));
+      ref.watch(agentPageProvider(page).select((page) => page?.nameLabel));
   return switch (thread) {
     AnsweredThread(kind: AnsweredKind.review, :final title)
         when reviewLinesOf(title) != null =>

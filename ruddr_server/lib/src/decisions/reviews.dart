@@ -10799,6 +10799,23 @@ final class ReviewService {
     );
   }
 
+  /// What names review [row] beside others (L752): its PR's repository, as
+  /// its URL has it, and its number; or a local branch's repository alone
+  /// ([_repositoryNameOf]). Null for a chat's work and a team's, which read
+  /// several folders.
+  static ({String repository, int? pull})? _namesOf(Review row) {
+    if (_addressOf(row.url ?? '') case final address?) {
+      return (repository: address.repository, pull: address.number);
+    }
+    return switch (row) {
+      Review(source: ReviewSource.local, repository: final common?) => (
+        repository: _repositoryNameOf(common),
+        pull: null,
+      ),
+      _ => null,
+    };
+  }
+
   /// The folder of the server's clone of [address]'s repository.
   String _cloneOf(_PullAddress address) =>
       '${_decisions.directory}/reviews/github.com/'

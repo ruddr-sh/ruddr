@@ -43,6 +43,8 @@ abstract class Page
     this.repository,
     this.notesLine,
     this.title,
+    this.reviewRepository,
+    this.reviewPull,
     this.waits,
     this.waitsSince,
   }) : kind = kind ?? _intqx8ga.PageKind.file,
@@ -73,6 +75,8 @@ abstract class Page
     String? repository,
     String? notesLine,
     String? title,
+    String? reviewRepository,
+    int? reviewPull,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
   }) = _PageImpl;
@@ -113,6 +117,8 @@ abstract class Page
       repository: jsonSerialization['repository'] as String?,
       notesLine: jsonSerialization['notesLine'] as String?,
       title: jsonSerialization['title'] as String?,
+      reviewRepository: jsonSerialization['reviewRepository'] as String?,
+      reviewPull: jsonSerialization['reviewPull'] as int?,
       waits: jsonSerialization['waits'] == null
           ? null
           : _i1bp5t7n.WorkWaits.fromJson(
@@ -229,6 +235,16 @@ abstract class Page
   /// row is sent, never kept in its table: null for none.
   String? title;
 
+  /// A review's repository, by its own name, as `rocket-sled`, and its PR's
+  /// number, which name it beside others (L752): worked out from the
+  /// review each time the row is sent, never kept in its table. A local
+  /// branch's has no number; a chat's work's and a team's, which read
+  /// several folders, neither. Null for any other page, and from a server
+  /// before it.
+  String? reviewRepository;
+
+  int? reviewPull;
+
   /// A review's (S115): why it waits on you, as its row in Code's Work
   /// says it, worked out each time the row is sent, never kept in its
   /// table (A188): its agent asked you to look since you last opened
@@ -264,6 +280,8 @@ abstract class Page
     String? repository,
     String? notesLine,
     String? title,
+    String? reviewRepository,
+    int? reviewPull,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
   });
@@ -291,6 +309,8 @@ abstract class Page
       if (repository != null) 'repository': repository,
       if (notesLine != null) 'notesLine': notesLine,
       if (title != null) 'title': title,
+      if (reviewRepository != null) 'reviewRepository': reviewRepository,
+      if (reviewPull != null) 'reviewPull': reviewPull,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
     };
@@ -320,6 +340,8 @@ abstract class Page
       if (repository != null) 'repository': repository,
       if (notesLine != null) 'notesLine': notesLine,
       if (title != null) 'title': title,
+      if (reviewRepository != null) 'reviewRepository': reviewRepository,
+      if (reviewPull != null) 'reviewPull': reviewPull,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
     };
@@ -355,6 +377,8 @@ class _PageImpl extends Page {
     String? repository,
     String? notesLine,
     String? title,
+    String? reviewRepository,
+    int? reviewPull,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
   }) : super._(
@@ -378,6 +402,8 @@ class _PageImpl extends Page {
          repository: repository,
          notesLine: notesLine,
          title: title,
+         reviewRepository: reviewRepository,
+         reviewPull: reviewPull,
          waits: waits,
          waitsSince: waitsSince,
        );
@@ -407,6 +433,8 @@ class _PageImpl extends Page {
     Object? repository = _Undefined,
     Object? notesLine = _Undefined,
     Object? title = _Undefined,
+    Object? reviewRepository = _Undefined,
+    Object? reviewPull = _Undefined,
     Object? waits = _Undefined,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
   }) {
@@ -433,6 +461,10 @@ class _PageImpl extends Page {
       repository: repository is String? ? repository : this.repository,
       notesLine: notesLine is String? ? notesLine : this.notesLine,
       title: title is String? ? title : this.title,
+      reviewRepository: reviewRepository is String?
+          ? reviewRepository
+          : this.reviewRepository,
+      reviewPull: reviewPull is int? ? reviewPull : this.reviewPull,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       waitsSince: waitsSince is _isc.UndefinedSentinel
           ? this.waitsSince

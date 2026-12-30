@@ -1244,7 +1244,10 @@ class FakeBackend implements Backend {
             decision.topic == page.topic)
           decision.id,
     ],
-    review: page.review ? _reviews[page.id] : null,
+    review: switch (_reviews[page.id]) {
+      final review? when page.review => ChatReview.of(review),
+      _ => null,
+    },
   );
 
   /// What the history above each chat's turn that fills the devices' view
