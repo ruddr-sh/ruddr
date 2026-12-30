@@ -1905,9 +1905,137 @@ final class ReviewGit {
     await alternates.writeAsString('$borrows\n');
   }
 
+  /// Whether [folder], a working tree, holds its head's files alone but for what
+  /// git ignores: none changed, staged or added.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<bool> isClean(String folder) async => (await _out(folder, [
+    'status',
+    '--porcelain',
+    '--untracked-files=normal',
+  ])).isEmpty;
+
+  /// Takes each file of its head's out of [folder], a working tree, which
+  /// `git reset --hard` brings back, and leaves every other there, those git
+  /// ignores among them. Returns whether it did: git takes nothing when a file
+  /// isn't as its head has it.
+  ///
+  /// Throws [ReviewGitException] with what git said when it took only some.
+  Future<bool> takeOut(String folder) async {
+    final empty = (await _out(folder, [
+      'hash-object',
+      '-t',
+      'tree',
+      '--stdin',
+    ], input: const [])).trim();
+    // One whose time alone moved is as its head has it.
+    await _run(folder, ['update-index', '-q', '--refresh']);
+    final taking = ['read-tree', '-m', '-u', 'HEAD', empty];
+    final took = await _run(folder, taking);
+    if (took.exitCode != 0 &&
+        (await _out(folder, ['ls-files', '--deleted'])).isEmpty) {
+      return false;
+    }
+    _said(taking, took);
+    return true;
+  }
+
+  /// Whether the commit [folder]'s HEAD is at is one that the server's own refs
+  /// in its repository hold (`refs/ruddr/`).
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<bool> isAtFetched(String folder) async => (await _out(folder, [
+    'rev-list',
+    '--max-count=1',
+    'HEAD',
+    '--not',
+    '--glob=refs/ruddr/*',
+  ])).trim().isEmpty;
+
+  /// Whether [folder]'s repository, one of the server's clones, holds a ref the
+  /// server didn't make: a branch, a tag or a stash of somebody's.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<bool> hasOthersRefs(String folder) async => (await _out(
+    folder,
+    [
+      'for-each-ref',
+      '--format=%(refname)',
+    ],
+  )).split('\n').any((ref) => ref.isNotEmpty && !ref.startsWith('refs/ruddr/'));
+
+  /// How many objects [folder]'s repository holds loose, a file each, and how
+  /// many packs, one a fetch.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<({int loose, int packs})> piecesIn(String folder) async {
+    final counts = {
+      for (final line in (await _out(folder, [
+        'count-objects',
+        '-v',
+      ])).split('\n'))
+        if (line.split(': ') case [final what, final count]) what: count,
+    };
+    return (
+      loose: int.parse(counts['count']!),
+      packs: int.parse(counts['packs']!),
+    );
+  }
+
+  /// Packs what [folder]'s repository holds loose, and its small packs into one
+  /// (S863), at one core: each object they hold is in it, one no ref reaches
+  /// too, so nothing is lost, and what another repository lends it stays there.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<void> pack(String folder) => _out(folder, [
+    ...['-c', 'pack.threads=1'],
+    ...['repack', '-d', '-l', '-q', '--geometric=2'],
+  ]);
+
+  /// Packs what [store] holds loose, an object folder of the server's own
+  /// ([notCommitted]), once that's [atLeast] objects (S863): by their names, as
+  /// no ref reaches them, at one core. Each goes from where it was once its pack
+  /// holds it, so whoever reads or writes there goes on meanwhile. Those named
+  /// by sha256 stay as they are.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<void> packStore(String store, {required int atLeast}) async {
+    final names = <String>[];
+    if (!await Directory(store).exists()) return;
+    await for (final part in Directory(store).list(followLinks: false)) {
+      final two = part.path.substring(part.path.lastIndexOf('/') + 1);
+      if (part is! Directory || two.length != 2) continue;
+      await for (final object in part.list(followLinks: false)) {
+        final rest = object.path.substring(object.path.lastIndexOf('/') + 1);
+        if (rest.length == 38) names.add('$two$rest');
+      }
+    }
+    if (names.length < atLeast) return;
+    // Git packs from a repository: an empty one, whose objects are the store's.
+    final scratch = await Directory.systemTemp.createTemp('ruddr-store.');
+    try {
+      await _out(scratch.path, ['init', '-q', '--bare']);
+      await Directory('$store/pack').create(recursive: true);
+      final of = {'GIT_OBJECT_DIRECTORY': store};
+      await _out(
+        scratch.path,
+        ['-c', 'pack.threads=1', 'pack-objects', '-q', '$store/pack/pack'],
+        adding: of,
+        input: utf8.encode('${names.join('\n')}\n'),
+      );
+      await _out(scratch.path, ['prune-packed', '-q'], adding: of);
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
   /// Fetches [refspecs] from [url] into [folder]'s repository, asking
   /// [gh] for GitHub's credentials, never a prompt. With [counted], it's told
   /// each count of the objects git received as git says it (S875).
+  ///
+  /// Git tidies nothing by itself after it, as it would past 50 packs: that
+  /// drops, two weeks on, the commits a force push replaced, which their
+  /// review's History shows and no ref holds. [pack] is what tidies there.
   Future<void> fetch(
     String folder,
     String url,
@@ -1923,6 +2051,7 @@ final class ReviewGit {
       // Git counts what it keeps in a pack, and never the few it would
       // unpack, however large they are.
       if (counted != null) ...['-c', 'fetch.unpackLimit=1'],
+      ...['-c', 'gc.auto=0', '-c', 'maintenance.auto=false'],
       'fetch',
       if (counted == null) '-q' else '--progress',
       '--no-tags',

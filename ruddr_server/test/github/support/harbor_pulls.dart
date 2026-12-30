@@ -726,8 +726,9 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// a chat typed into its agent, as [DecisionWorld.start] types it; with
 /// [models], the chats' models over them too ([HarborPulls.models]); its
 /// reviews reading code in [languages], none unless given, with no models;
-/// its chats' pages read by what [pager] makes, when given; and GitHub's
-/// client on the clock [gitHubNow], the machine's unless given (S724).
+/// its chats' pages read by what [pager] makes, when given; GitHub's client
+/// on the clock [gitHubNow], the machine's unless given (S724); and its
+/// decisions, with no models, on [now], as [DecisionWorld.start] takes it.
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -737,6 +738,7 @@ Future<HarborPulls> harborPulls(
   Languages languages = Languages.none,
   TranscriptPager Function(TranscriptAdapter adapter)? pager,
   DateTime Function() gitHubNow = DateTime.now,
+  DateTime Function()? now,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -806,6 +808,7 @@ Future<HarborPulls> harborPulls(
         gitEnvironment: gitEnvironment,
         languages: languages,
         pager: pager,
+        now: now,
       );
   final project = await world.projects.make(checkout, name: 'harbor');
   return HarborPulls._(

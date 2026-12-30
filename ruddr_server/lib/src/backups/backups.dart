@@ -5,6 +5,7 @@ import 'dart:math' show max;
 
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
+import '../disk_turns.dart';
 import '../machine/libc.dart';
 import '../reads_aside.dart';
 import '../server_clock.dart';
@@ -75,8 +76,10 @@ final class Backups {
     DateTime Function()? now,
     void Function(String message)? log,
     this.link = hardLink,
+    DiskTurns? turns,
   }) : dataFolder = Directory(dataFolder).absolute.path,
        database = File(database).absolute.path,
+       turns = turns ?? DiskTurns(),
        _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
@@ -102,6 +105,10 @@ final class Backups {
 
   /// Gives the file at a path one more name.
   final LinkFile link;
+
+  /// Its turn with what the server tidies in the data folder: a backup and a
+  /// step of that never run at once (S863).
+  final DiskTurns turns;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -264,7 +271,7 @@ final class Backups {
   /// Takes a backup now, or gives the one under way; its path in [folder]
   /// once it's there, whole and checked, or null when it failed.
   Future<String?> take() =>
-      _taking ??= _take().whenComplete(() => _taking = null);
+      _taking ??= turns.undisturbed(_take).whenComplete(() => _taking = null);
 
   /// What [step] gives, or [_Stopped] once the backups stop: at once, with
   /// [step] not begun, or with what it was at left to end by itself, as

@@ -13620,6 +13620,12 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // What its row last read of its transcripts (S301, S863).
+        await ChatRowRead.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         // Its agent's stops (S747).
         await ChatStop.db.deleteWhere(
           db,

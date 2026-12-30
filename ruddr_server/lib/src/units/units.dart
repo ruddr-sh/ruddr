@@ -24,6 +24,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/chat_place.dart';
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
+import '../disk_turns.dart';
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
@@ -49,6 +50,7 @@ import 'landing.dart';
 import 'pinned_tests.dart';
 import 'remote_checks.dart';
 import 'migration_remake.dart';
+import 'packed_patches.dart';
 import 'review_worktrees.dart';
 import 'team_check.dart';
 import 'team_settings.dart';
@@ -196,12 +198,14 @@ final class Units implements OwedLines, TeamUnits {
     this.gather = const Duration(minutes: 1),
     this.freshWait = const Duration(minutes: 5),
     UnitRows? held,
+    DiskTurns? disk,
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : worktrees = worktrees ?? ReviewWorktrees(),
        landing = landing ?? Landing(),
        _units = held ?? UnitRows(),
+       disk = disk ?? DiskTurns(),
        _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _timerAt = timer ?? serverTimer,
@@ -230,6 +234,10 @@ final class Units implements OwedLines, TeamUnits {
 
   /// A land's git and its commands (S80).
   final Landing landing;
+
+  /// The lands' turn with what's tidied at rest (S863), the old patches' packing
+  /// among it: that runs beside no land, nor beside a backup, which reads them.
+  final DiskTurns disk;
 
   /// What tells a member rests, compacts it, and gives its context; set by
   /// `run` before [follow], as it's made after the decisions. Without it, a
@@ -954,6 +962,7 @@ final class Units implements OwedLines, TeamUnits {
     _stallTimer?.cancel();
     _pullTimer?.cancel();
     _pullTimer = null;
+    _packTimer?.cancel();
     for (final timer in _hostAgain.values) {
       timer.cancel();
     }
@@ -1012,8 +1021,12 @@ final class Units implements OwedLines, TeamUnits {
       now.name,
       round,
     );
-    if (kept != null && await files.shaOf(passed) == kept) return passed;
-    return patchOf(now, round);
+    final patch = kept != null && await files.shaOf(passed) == kept
+        ? passed
+        : patchOf(now, round);
+    // Git and the members read it there (S863).
+    await PackedPatches.putBack(patch);
+    return patch;
   }
 
   @override
@@ -2654,6 +2667,8 @@ final class Units implements OwedLines, TeamUnits {
       ),
     );
     final brief = await files.readBrief(shown.coordinatorChatId, shown.name);
+    // Counted first: what's read next has its round's put back too.
+    final putBack = await _putBack(shown);
     final remade = await _remadeOf(shown);
     return [
       _headOf(shown),
@@ -2663,12 +2678,106 @@ final class Units implements OwedLines, TeamUnits {
       if (remade != null)
         '${_remadeWords(remade)} · its land applies ${remade.patch} · '
             'sha256 ${remade.sha}',
+      if (putBack > 0)
+        'its patches were packed away: '
+            '${putBack == 1 ? 'one is' : 'all $putBack are'} back at '
+            '${putBack == 1 ? 'its path' : 'their paths'} for a week',
       'steps:',
       for (final step in steps) ..._stepLinesOf(shown, step, whole: notes),
       '',
       brief?.trimRight() ??
           '(its brief is gone: ${files.briefOf(shown.coordinatorChatId, shown.name)})',
     ].join('\n');
+  }
+
+  /// Has every patch of [unit], once it's over, stand at its path for a week
+  /// ([PackedPatches.putBack]), as an old mail or a note names one: how many
+  /// were packed away. An open unit's are never packed.
+  Future<int> _putBack(TeamUnit unit) async {
+    if (!_isOver(unit)) return 0;
+    var back = 0;
+    final patches = await files.patchesIn(
+      unit.coordinatorChatId,
+      packed: true,
+    );
+    for (final MapEntry(key: path, value: name) in patches.entries) {
+      if (name != unit.name) continue;
+      if (await PackedPatches.putBack(path)) back++;
+    }
+    return back;
+  }
+
+  /// How often the patches nobody works on are looked for ([packsAtRest]), and how
+  /// many are packed each time: a server's first look finds thousands, and
+  /// they go a little at a time.
+  static const packEvery = Duration(minutes: 10);
+  static const packAtOnce = 40;
+
+  Timer? _packTimer;
+
+  /// Looks for the patches nobody works on every [packEvery] from now on
+  /// ([packOldPatches]), until the units close.
+  void packsAtRest() {
+    if (_closed) return;
+    _packTimer = _timer(packEvery, () {
+      unawaited(packOldPatches().whenComplete(packsAtRest));
+    });
+  }
+
+  /// Packs the patches nobody works on (S863; [PackedPatches]), [packAtOnce]
+  /// at most: a unit's a week after it landed or was dropped, unless one
+  /// that's open is built over it, and a commit's a week after it was kept,
+  /// unless a land holds it still. None while a land runs, whose checks have
+  /// the PC, or while a backup reads them ([disk]).
+  Future<void> packOldPatches() async {
+    final before = _now().subtract(PackedPatches.after);
+    try {
+      final needed = {for (final unit in _basesOfOpen()) unit.id};
+      final held = {
+        for (final land in _open.values)
+          for (final entry in land.entries ?? const <LandEntry>[]) ...[
+            entry.patch,
+            ?entry.remade?.patch,
+          ],
+      };
+      final teams = {for (final unit in _units.values) unit.coordinatorChatId};
+      var left = packAtOnce;
+      for (final team in teams) {
+        final patches = await files.patchesIn(team, packed: false);
+        final packable = <String>[];
+        for (final MapEntry(key: path, value: name) in patches.entries) {
+          if (packable.length == left) break;
+          if (held.contains(path)) continue;
+          if (name != null) {
+            final unit = _named(team, name);
+            if (unit == null ||
+                !_isOver(unit) ||
+                needed.contains(unit.id) ||
+                !(unit.landedAt ?? unit.steppedAt).isBefore(before)) {
+              continue;
+            }
+          }
+          final stat = await File(path).stat();
+          if (stat.type == FileSystemEntityType.file &&
+              stat.size >= PackedPatches.leastPacked &&
+              stat.modified.isBefore(before)) {
+            packable.add(path);
+          }
+        }
+        for (final path in packable) {
+          if (_closed) return;
+          final done = await disk.tidy(() async {
+            final why = await PackedPatches.pack(path, before: before);
+            if (why != null) _log('$path not packed: $why');
+          });
+          if (!done) return;
+          left--;
+        }
+        if (left == 0) return;
+      }
+    } on Object catch (error) {
+      _log('the old patches not packed: $error');
+    }
   }
 
   /// What [remade], a land's, says was made again of its patch, as
@@ -3474,6 +3583,7 @@ final class Units implements OwedLines, TeamUnits {
       throw _invalid('no tests patch at $tests');
     }
     final own = files.patchOf(unit.coordinatorChatId, unit.name, unit.round);
+    await PackedPatches.putBack(own);
     final List<String> tested;
     try {
       tested = testedFilesOf(
@@ -5242,13 +5352,14 @@ final class Units implements OwedLines, TeamUnits {
   ];
 
   /// Runs [task] for the lands (S280), counted till it ends, so [lands]
-  /// completes once none runs: a check, or the commits' run.
+  /// completes once none runs: a check, or the commits' run. Nothing is tidied
+  /// beside it ([disk]).
   void _run(Future<void> Function() task) {
     _running++;
     _idle ??= Completer<void>();
     unawaited(() async {
       try {
-        await task();
+        await disk.undisturbed(task);
       } on Object catch (error) {
         _log('a land\'s run stopped: $error');
       } finally {
@@ -12169,7 +12280,8 @@ final class Units implements OwedLines, TeamUnits {
   void _runSteps() {
     if (_stepsRun || _closed) return;
     _stepsRun = true;
-    _steps = () async {
+    // Nothing is tidied beside them, as beside a land (S863).
+    _steps = disk.undisturbed(() async {
       try {
         while (!_closed) {
           final next = (_stepping.values.toList()..sort(_byLanded)).firstOrNull;
@@ -12178,7 +12290,7 @@ final class Units implements OwedLines, TeamUnits {
       } finally {
         _stepsRun = false;
       }
-    }();
+    });
   }
 
   /// Runs [first]'s after-steps from where it stands to its last (S227),

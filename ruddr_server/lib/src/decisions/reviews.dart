@@ -227,6 +227,17 @@ final class ReviewService {
   /// a review shows was read (S875).
   late final _heads = _HeadFolders(this);
 
+  /// The clones they're read in, once nobody needs them (S863).
+  late final _atRest = _ClonesAtRest(this);
+
+  /// Sees to the clones now, as the server does at rest: one nothing needed
+  /// for 30 days goes, and one that holds many loose objects has them packed.
+  Future<void> seeToClones() => _atRest.look();
+
+  /// Sees to them ([seeToClones]) every hour from now on, until the reviews
+  /// close.
+  void seesToClonesAtRest() => _atRest.start();
+
   /// What git's fetch of each PR's code says it holds so far, by its
   /// review's page's id, while it's under way.
   final _fetching = <int, GitCount>{};
@@ -921,6 +932,7 @@ final class ReviewService {
     await _servers.close();
     await _work.close();
     await _heads.close();
+    await _atRest.close();
     await _workEnded();
     await Future.wait([..._waitsTold.values]);
     await _github.close();
@@ -10666,6 +10678,7 @@ final class ReviewService {
                   _tellComing(of);
                 },
         );
+        _ClonesAtRest.neededAgain(folder);
       } on ReviewGitException catch (error) {
         throw refusal(
           AgentErrorKind.unavailable,

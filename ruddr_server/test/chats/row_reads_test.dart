@@ -399,6 +399,74 @@ void main() {
           });
         },
       );
+
+      group(
+        'Given a Claude chat whose row\'s read of its agent\'s "Ready." is kept,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          /// How many reads of the chat's row are kept.
+          Future<int> kept() => ChatRowRead.db.count(
+            builder.build(),
+            where: (t) => t.chatId.equals(agent.chatId),
+          );
+
+          setUp(() async {
+            world = await ChatWorld.start(builder, keepsReads: true);
+            agent = await world.launch();
+            await world.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'read-of-a-deleted-chat');
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            await until(
+              () async => await kept() == 1,
+              what: 'its row\'s read kept',
+            );
+          });
+
+          test(
+            'when the chat is deleted, '
+            'then its row\'s read goes with it (S863).',
+            () async {
+              await world.agents.forget([agent.chatId], keepImages: const {});
+
+              expect(await kept(), 0);
+            },
+          );
+
+          test(
+            'when the server starts on a database where a server before deleted the chat and left its row\'s read, '
+            'then that read goes.',
+            () async {
+              await world.close();
+              await Chat.db.updateWhere(
+                builder.build(),
+                where: (t) => t.id.equals(agent.chatId),
+                columnValues: (t) => [t.deletedAt(at(2))],
+              );
+              final after = await ChatWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+                keepsReads: true,
+              );
+              await untilDone(
+                after.list.watchList().first,
+                'the list\'s first snapshot',
+              );
+
+              expect(await kept(), 0);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
