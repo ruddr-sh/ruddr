@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import 'still_read.dart';
 import 'wheel_glide.dart' show WheelGlidePosition;
+import 'written_field.dart';
 
 /// A list down a scroll, [child], that never moves under you by itself
 /// (threads.md, *Nothing opens as the pointer passes*; small-r3/p1 A), each
@@ -63,7 +64,10 @@ class StillList extends StatefulWidget {
   /// changes around it, one of them stays where it stands in the view, its
   /// top where it is itself what changes (A434, A567):
   ///
-  /// - the one the pointer or your finger rests on, at the scroll's top too;
+  /// - the field you write in, itself, while it's in sight, at the scroll's
+  ///   top too, and at its foot with a block under it, as a draft you edit in
+  ///   its thread as its agent replies (A721);
+  /// - else, the one the pointer or your finger rests on, there too;
   /// - else, once you scrolled, the one you tapped last, or the first whole
   ///   in sight, or the first whose head is, or the one that fills the view,
   ///   until you scroll again;
@@ -290,10 +294,16 @@ mixin StillBlocks on RenderBox {
 
   /// The block [within] is in, as it was last laid out; null for none.
   StillStood? blockOf(RenderObject within) {
+    final id = _itemOver(within)?.id;
+    return id == null
+        ? null
+        : blocks.where((each) => each.id == id).firstOrNull;
+  }
+
+  /// The nearest of its blocks over [within]; null for none.
+  _RenderStillItem? _itemOver(RenderObject within) {
     for (RenderObject? at = within; at != null && at != this; at = at.parent) {
-      if (at is! _RenderStillItem || at._holder != this) continue;
-      final id = at.id;
-      return blocks.where((each) => each.id == id).firstOrNull;
+      if (at is _RenderStillItem && at._holder == this) return at;
     }
     return null;
   }
@@ -649,6 +659,32 @@ class _RenderStillList extends RenderProxyBox with StillBlocks {
     return null;
   }
 
+  /// The field you write in and the block it's in, while they were last laid
+  /// out in sight with the scroll at [pixels]; null for none.
+  ({RenderObject field, _RenderStillItem block})? _written(double pixels) {
+    if (!position.hasContentDimensions) return null;
+    final field = writtenField();
+    final block = field == null ? null : _itemOver(field);
+    final place = block == null ? null : _placeOf(block);
+    final at = field == null ? null : _downTo(field);
+    if (place == null || at == null) return null;
+    return place.bottom > pixels && at < pixels + position.viewportDimension
+        ? (field: field!, block: block!)
+        : null;
+  }
+
+  /// How far down its scroll [part] of it was last laid out.
+  double? _downTo(RenderObject part) => switch (laidOutIn(this, part)) {
+    final down? => down + _roomOver,
+    null => null,
+  };
+
+  /// Whether a block of it stands under [block], as they were last laid out.
+  bool _hasUnder(_RenderStillItem block) {
+    final foot = _placeOf(block)?.bottom;
+    return foot != null && _read.any((each) => each.$2.top >= foot - .5);
+  }
+
   /// The block that stays with the scroll at [pixels], as they were last
   /// laid out ([StillList.read]); null for none.
   _RenderStillItem? _staysRead(double pixels) {
@@ -711,17 +747,33 @@ class _RenderStillList extends RenderProxyBox with StillBlocks {
       final WheelGlidePosition position => position.headsToFoot,
       _ => false,
     };
-    final stays = heads || (atFoot && scrolls) ? null : _staysRead(pixels);
-    final stood = stays == null ? 0.0 : _placeOf(stays)!.top;
+    final written = heads || _items.contains(_heading)
+        ? null
+        : _written(pixels);
+    var stays = heads || (atFoot && scrolls && written == null)
+        ? null
+        : written?.block ?? _staysRead(pixels);
+    double? stands() => switch ((written, stays)) {
+      (final written?, _) => _downTo(written.field),
+      (_, final stays?) => _placeOf(stays)?.top,
+      _ => null,
+    };
+    final stood = stands();
     final tall = child!.hasSize ? child!.size.height : null;
     _holding(stays, () => child!.layout(constraints, parentUsesSize: true));
+    // At its foot, with nothing under it, it goes with the foot.
+    final overMore = written != null && _hasUnder(written.block);
+    if (atFoot && written != null && !overMore) stays = null;
     _over = _list.padding.top;
     final started = _started;
     _started = _list.starts?.value ?? 0;
     final place = stays == null ? null : _placeOf(stays);
-    final by = place == null ? 0.0 : place.top - stood + _started - started;
+    final now = place == null ? null : stands();
+    final by = now == null || stood == null
+        ? 0.0
+        : now - stood + _started - started;
     var to = by == 0 ? pixels : math.max(0.0, pixels + by);
-    if (place != null) to = _headed(stays!, place, to);
+    if (place != null && written == null) to = _headed(stays!, place, to);
     final content = child!.size.height + _list.padding.vertical;
     final (most, full) = _mostOf(content);
     // Not for what an overscroll has it past its end.
@@ -745,7 +797,7 @@ class _RenderStillList extends RenderProxyBox with StillBlocks {
             scrolls ||
             _list.thread == null ||
             (stays == null && _threadGrew(thread));
-        position.keepsRead(by: moved, atFoot: atFoot && follows);
+        position.keepsRead(by: moved, atFoot: atFoot && follows && !overMore);
       } else if (moved != 0) {
         position.correctBy(moved);
       }

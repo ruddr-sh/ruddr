@@ -29,7 +29,6 @@ import '../widgets/unselected.dart';
 import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/still_list.dart' show StillRow;
-import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'card_in_code.dart' show BoxesCarried;
@@ -49,8 +48,8 @@ import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_left.dart' show cardLandsAt;
 import 'review_post.dart';
 import 'review_state.dart';
-import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
 import 'thread_says.dart' show resolvedLabel;
+import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
 import 'kept_sends.dart' show keptSendsProvider;
 import 'margin.dart' show OwnClick;
 import 'send_to.dart' show ToReviewSummary;
@@ -413,7 +412,11 @@ class ReviewTalkItem extends HookConsumerWidget {
     // changes.
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => DateTime(now.year + 1),
+      (now) => stampLabelsChange([
+        item.at,
+        for (final thread in item.threads)
+          for (final answer in thread.answers) answer.at,
+      ], now),
     );
     final talk = item.talk;
     final day = stampLabel(item.at, now, Hours.of(context));
