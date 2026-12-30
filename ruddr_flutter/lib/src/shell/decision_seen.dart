@@ -45,7 +45,12 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
     (final shown?, final seen?) when shown > seen => shown,
     _ => null,
   };
-  final seeing = OnShow.seenOf(useContext()) && showing;
+  // As the phone kept it, it may miss what came to it since (A619).
+  final told =
+      ref.watch(serverToldProvider(KeptList.decisions)) &&
+      (!ref.watch(backendProvider).decisionsKept.containsKey(id) ||
+          ref.watch(decisionViewToldProvider(id)));
+  final seeing = OnShow.seenOf(useContext()) && showing && told;
   // A reply that comes while a call is on its way is seen once it's drawn
   // too, by a call of its own (S830); nothing is before any of it is.
   useEffect(() {

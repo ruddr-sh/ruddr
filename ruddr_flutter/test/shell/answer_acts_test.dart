@@ -371,8 +371,9 @@ class _ModelTrails extends FakeBackend {
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
+    ChatId? Function()? opens,
   }) => super
-      .watchModels(view: view, holds: holds)
+      .watchModels(view: view, holds: holds, opens: opens)
       .where(
         (change) =>
             !(trails &&

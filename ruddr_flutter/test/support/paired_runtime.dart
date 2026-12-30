@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/device_pictures.dart';
+import 'package:ruddr_flutter/src/backend/phone_copy.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart' show PhoneMove;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
@@ -168,15 +170,18 @@ void standNotifications(
 /// The phone's roots as the app launches them on [platform]'s phone,
 /// Android's unless given, its keychain [keep], its build naming no server,
 /// its paired runtimes made with [starts], each root starting from what
-/// [kept] reads, nothing unless given, and its demo on the drawing's
-/// clock, its world made [demoAt], the page's evening unless given: the
-/// https its ways stand put back, and the runtime its root then holds
-/// ended, or its demo, as the test ends.
+/// [kept] reads, nothing unless given, on your chats in [copy] and what it
+/// has of their [pictures], none unless given, and its demo on the
+/// drawing's clock, its world made [demoAt], the page's evening unless
+/// given: the https its ways stand put back, and the runtime its root then
+/// holds ended, or its demo, as the test ends.
 Future<PhoneRuntimes> launchRoots(
   TokenKeep keep,
   PairedStarts starts, {
   TargetPlatform platform = TargetPlatform.android,
   Future<List<Override>> Function()? kept,
+  PhoneCopy? copy,
+  DevicePictures? pictures,
   DateTime? demoAt,
 }) async {
   final https = HttpOverrides.current;
@@ -187,6 +192,9 @@ Future<PhoneRuntimes> launchRoots(
     platform: platform,
     starts: starts,
     kept: kept,
+    copy: copy,
+    pictures: pictures,
+    unpaired: () => copy?.forget(),
     demo: () => DemoBackend(clock: drawingClock(demoAt)),
   );
   addTearDown(() async {

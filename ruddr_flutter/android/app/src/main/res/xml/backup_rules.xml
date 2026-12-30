@@ -3,10 +3,11 @@
      preferences stay out of it, as the plugin's guidance says. The token
      they hold is wrapped by a Keystore key that never leaves this phone,
      so one restored elsewhere fails to unwrap; the phone pairs anew. What
-     you sent that waits for your computer stays out too (A515): it goes
-     with that pairing. -->
+     you sent that waits for your computer stays out too (A515), and so do
+     your chats as you last saw them (A619): both go with that pairing. -->
 <full-backup-content>
     <exclude domain="file" path="ruddr/unsent"/>
+    <exclude domain="file" path="ruddr/chats"/>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml"/>

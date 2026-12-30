@@ -186,7 +186,9 @@ class BringIn extends Notifier<BringInState?> {
     ref.listen(chatsProvider, (_, chats) {
       if (_launched) return;
       final listed = chats.value;
-      if (listed == null) return;
+      if (listed == null || !ref.read(serverToldProvider(KeptList.chats))) {
+        return;
+      }
       _launched = true;
       if (listed.isEmpty) _follow(atLaunch: true);
     }, fireImmediately: true);

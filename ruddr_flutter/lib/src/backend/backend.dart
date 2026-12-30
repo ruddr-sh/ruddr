@@ -90,9 +90,14 @@ abstract interface class Backend {
   /// as it first opens: the server compares each, and tells what stands as
   /// held in place of telling it again ([ChatModelHeld]; A460). With none
   /// given, no chat is marked, and each comes whole.
+  ///
+  /// A phone's first one tells the chats it kept before the server's (A619),
+  /// as of no server yet ([ChatsListed.asKept]), the one you have open ahead
+  /// of the others, which [opens] says, however you opened it.
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
+    ChatId? Function()? opens,
   });
 
   /// [chat]'s model as it stands (S154, `chat.model`), in the stream's
@@ -2476,6 +2481,20 @@ abstract interface class Backend {
   /// a phone that keeps none.
   ValueListenable<PairedPc?> get pairedPc;
 
+  /// The lists it tells as the phone kept them, which the server hasn't told
+  /// since Ruddr started (A619; chat.md, *The phone keeps your chats as you
+  /// last saw them*). None on a computer.
+  ValueListenable<Set<KeptList>> get asKept;
+
+  /// The machine's last reading the phone kept, which stands on Home's foot
+  /// until the server's first one; none on a computer. [watchMachine] never
+  /// tells it, as it says that the server answers.
+  Machine? get machineKept;
+
+  /// Each open decision's view the phone kept as you had opened it, for it
+  /// to open on until the server tells it.
+  Map<DecisionId, DecisionView> get decisionsKept;
+
   /// Whether one of the phone's ways in to [pairedPc] answered as Ruddr's
   /// at its last look (phone.md, *On your own Wi-Fi*; A315): false once a
   /// look found none, as when the PC moved; true on the desktop, and while
@@ -2713,6 +2732,9 @@ class OutOfReach implements Exception {
   String toString() => "The PC can't be reached";
 }
 
+/// A list a phone keeps as the server last told it ([Backend.asKept]).
+enum KeptList { chats, projects, decisions, pages, machine }
+
 /// The backend the app runs on, which `main` sets.
 final backendProvider = Provider<Backend>(
   (ref) => throw UnimplementedError('The app sets its backend at startup.'),
@@ -2724,6 +2746,27 @@ final backendProvider = Provider<Backend>(
 /// backend reaches nothing outside the phone (A382's map, §4, row 7;
 /// A387).
 final rootReadsProvider = Provider<bool>((ref) => true);
+
+/// Whether the server told a [KeptList] since Ruddr started: false while the
+/// phone shows it as it kept it ([Backend.asKept]; A619). What takes a list's
+/// word as the server's, as that a chat is gone or that nothing waits on you,
+/// waits for it.
+final serverToldProvider = Provider.family<bool, KeptList>(
+  (ref, kept) => !ref.watch(_asKeptProvider).contains(kept),
+);
+
+final _asKeptProvider = NotifierProvider<_AsKept, Set<KeptList>>(_AsKept.new);
+
+class _AsKept extends Notifier<Set<KeptList>> {
+  @override
+  Set<KeptList> build() {
+    final kept = ref.watch(backendProvider).asKept;
+    void heard() => state = kept.value;
+    kept.addListener(heard);
+    ref.onDispose(() => kept.removeListener(heard));
+    return kept.value;
+  }
+}
 
 /// Each agent Ruddr runs, as the server's registry describes it
 /// ([Backend.agents]): none described until it is read, and while the

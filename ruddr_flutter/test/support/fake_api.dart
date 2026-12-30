@@ -4299,7 +4299,9 @@ class FakeApi implements ServerApi {
     final stream = StreamController<wire.CallEvent>();
     final places = <wire.AppPlace>[];
     final heard = place.listen(places.add);
-    stream.onCancel = heard.cancel;
+    // Its future is the root zone's, which a widget test never runs: handed on,
+    // the stream's end would wait for it and never come.
+    stream.onCancel = () => unawaited(heard.cancel());
     callWatches.add((stream: stream, places: places));
     final opened = _callsOpened;
     _callsOpened = null;
@@ -4572,7 +4574,11 @@ class FakeApi implements ServerApi {
     for (final stream in [..._opened]) {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());
-      await stream.close();
+      final ended = stream.close();
+      // One that tells its end at once, as a chat's does, has nobody on it by
+      // now, and gives a future of the root zone's: past that one, a widget
+      // test runs nothing it waits for.
+      if (stream.hasListener) await ended;
     }
     // The pairing's watches the app still listens to.
     for (final watch in pairingWatches) {

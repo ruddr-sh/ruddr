@@ -113,6 +113,15 @@ class ChatModel {
   /// No change of it carries the key on: what holds the model keeps it.
   final String? answerKey;
 
+  /// Whether its [turn] holds its agent's message [id], which came at
+  /// [cameAt], or one its agent wrote after it: those come in their order.
+  /// What else stands under them says nothing of them, as a message of yours
+  /// that waits, which the server reads apart from them.
+  bool holds(String id, {required DateTime cameAt}) => turn.items.reversed.any(
+    (item) =>
+        item.id == id || item is AgentMessage && !item.at.isBefore(cameAt),
+  );
+
   ChatModel copyWith({
     ThreadPage? turn,
     Map<DecisionId, ChatDecision>? decisions,
@@ -406,9 +415,13 @@ sealed class ChatModelChange {
 /// The chats listed now, most recently active first; their models follow,
 /// each in the place of the one held, or that one stands ([ChatModelHeld]).
 final class ChatsListed extends ChatModelChange {
-  const ChatsListed(this.chats);
+  const ChatsListed(this.chats, {this.asKept = false});
 
   final List<ChatId> chats;
+
+  /// Whether they and their models are told as a phone kept them, until the
+  /// stream drops, and not by the server (A619).
+  final bool asKept;
 }
 
 /// A chat's model whole: after [ChatsListed], and for a chat newly listed.

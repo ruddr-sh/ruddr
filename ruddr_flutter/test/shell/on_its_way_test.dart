@@ -92,6 +92,7 @@ class ModelsCutShort extends Unwritten {
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
+    ChatId? Function()? opens,
   }) => Stream.fromIterable([
     ChatsListed([ChatState.search.id]),
     const ChatModelsDropped(),

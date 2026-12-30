@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
 import '../backend/device_pictures.dart';
+import '../backend/phone_copy.dart';
 import '../backend/phone_ways.dart';
 import '../backend/server_address.dart';
 import '../backend/server_api.dart';
@@ -74,7 +75,8 @@ final class PairedRuntime {
   /// build's address [built], made with [starts], its push's steps at
   /// Firebase in [identity]'s queue: its ways hold the PC
   /// [keep] keeps, read on the phone alone, and nothing is looked at,
-  /// dialled, watched or registered until [start].
+  /// dialled, watched or registered until [start]. Its backend starts from
+  /// your chats as [kept], and keeps them in [copy] (A619).
   static Future<PairedRuntime> make({
     required TokenKeep keep,
     required Uri? built,
@@ -82,14 +84,15 @@ final class PairedRuntime {
     required PushIdentity identity,
     PairedStarts? starts,
     DevicePictures? pictures,
+    PhoneCopy? copy,
+    Future<KeptCopy?>? kept,
   }) async {
     starts ??= phoneStarts;
     final anywhere = starts.anywhere(keep);
-    final ways = await PhoneWays.ready(
-      keep: keep,
-      built: built,
-      anywhere: anywhere,
-    );
+    final (ways, chats) = await (
+      PhoneWays.ready(keep: keep, built: built, anywhere: anywhere),
+      kept ?? Future<KeptCopy?>.value(),
+    ).wait;
     final api = starts.api(ways.server);
     return PairedRuntime._(
       keep,
@@ -98,7 +101,7 @@ final class PairedRuntime {
       anywhere,
       starts.moves,
       ways,
-      ServerBackend(api, pictures: pictures),
+      ServerBackend(api, pictures: pictures, copy: copy, kept: chats),
     );
   }
 
@@ -151,8 +154,13 @@ final class PairedRuntime {
   /// Its push's start; none before [start].
   Future<Push?>? _pushStarts;
 
+  /// Hears Ruddr go behind, where its system may end it: your chats are kept
+  /// as they stand then (A619).
+  AppLifecycleListener? _behind;
+
   Future<void> _start() async {
     if (ended) return _tookUp.complete();
+    _behind = AppLifecycleListener(onHide: backend.keepCopy);
     final push = _pushStarts = _startPush();
     if (_anywhere case final IrohAnywhere iroh) iroh.lendBehind();
     ways.hear(_moves(), backend.reach);
@@ -204,6 +212,7 @@ final class PairedRuntime {
   Future<void> end() => _ending ??= _end();
 
   Future<void> _end() async {
+    _behind?.dispose();
     await backend.end();
     await ways.end();
     // A push's start still under way ends what it started as it comes
@@ -357,6 +366,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     this._demo,
     this._forgets,
     this._pictures,
+    this._copy,
   );
 
   /// The roots of the phone on [platform] that keeps [keep], with its
@@ -372,7 +382,8 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// its phone holding no token, calls [unpaired] as it's made, for what
   /// goes with a pairing to go, as what you sent that never went (A515).
   /// Each paired runtime keeps the pictures it reads in [pictures], those
-  /// this device has.
+  /// this device has, and your chats in [copy], which the launch opens on
+  /// (A619).
   static Future<PhoneRuntimes> launch({
     required TokenKeep keep,
     required Uri? built,
@@ -382,6 +393,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     DemoBackend Function()? demo,
     void Function()? unpaired,
     DevicePictures? pictures,
+    PhoneCopy? copy,
   }) async {
     final runtimes = PhoneRuntimes._(
       keep,
@@ -392,8 +404,10 @@ final class PhoneRuntimes extends ChangeNotifier {
       demo ?? DemoBackend.new,
       unpaired,
       pictures,
+      copy,
     );
-    if (await _holdsToken(keep)) {
+    if (await _tokenIn(keep) case final token?) {
+      final chats = copy?.read(token);
       // A phone paired owes Google no forgetting: one a reset wrote before
       // the app stopped, its token still kept, goes, and the reset, heard
       // again, owes it again (L497).
@@ -402,13 +416,14 @@ final class PhoneRuntimes extends ChangeNotifier {
       } catch (_) {
         // Owed still, till a pairing kept or a forgetting done clears it.
       }
-      final runtime = await runtimes._make();
+      final runtime = await runtimes._make(kept: chats);
       // All of it on the phone alone, as its window waits for it (A614).
       final (startedBy, _, kept) = await (
         runtime.startedBy(),
         runtime.start().then((_) => runtime.tookUp),
         runtimes._kept(),
       ).wait;
+      runtime.backend.opensOn = startedBy?.chat;
       runtimes._root = PhoneRoot._(
         runtimes,
         runtime.backend,
@@ -428,6 +443,7 @@ final class PhoneRuntimes extends ChangeNotifier {
 
   final TokenKeep _keep;
   final DevicePictures? _pictures;
+  final PhoneCopy? _copy;
   final Uri? _built;
   final TargetPlatform _platform;
   final PairedStarts _starts;
@@ -462,15 +478,16 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// Whether Scan or Type it is making a runtime to open in.
   var _opening = false;
 
-  static Future<bool> _holdsToken(TokenKeep keep) async {
+  /// The token the phone holds; none for a keychain it can't read.
+  static Future<String?> _tokenIn(TokenKeep keep) async {
     try {
-      return await keep.read() != null;
+      return await keep.read();
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
-  Future<PairedRuntime> _make() async {
+  Future<PairedRuntime> _make({Future<KeptCopy?>? kept}) async {
     final runtime = await PairedRuntime.make(
       keep: _keep,
       built: _built,
@@ -478,12 +495,17 @@ final class PhoneRuntimes extends ChangeNotifier {
       identity: _identity,
       starts: _starts,
       pictures: _pictures,
+      copy: _copy,
+      kept: kept,
     );
     // A reset heard ends it at once: what it reaches outside the phone
     // goes as Pair with your PC fades in, and its root gives way once it
-    // rests there.
+    // rests there. What the phone keeps of your chats goes the moment it's
+    // heard (A619).
     void forgot() {
-      if (runtime.backend.tokenForgotten.value) unawaited(runtime.end());
+      if (!runtime.backend.tokenForgotten.value) return;
+      unawaited(runtime.end());
+      _forgets?.call();
     }
 
     runtime.backend.tokenForgotten.addListener(forgot);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show KeptList;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show Chat;
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -103,6 +104,19 @@ void main() {
       expect(faceRead(tester, decisionsView), ['Nothing waits on you']);
       expect(faceWorks(tester, decisionsView), isFalse);
     });
+
+    testWidgets(
+      'when its Decisions shows as the phone kept it, its server having yet to tell it, and a second passes, '
+      'then the face works over Reading the decisions.',
+      (tester) async {
+        backend.asKept.value = {KeptList.decisions};
+        await startPhoneOnHarbor(tester, backend, page: ProjectPage.decisions);
+
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(faceRead(tester, decisionsView), ['Reading the decisions…']);
+      },
+    );
 
     testWidgets('when you click Open in its Decisions, '
         "then Ruddr's face rests over Nothing waits on you.", (tester) async {

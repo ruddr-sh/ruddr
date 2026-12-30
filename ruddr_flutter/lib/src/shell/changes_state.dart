@@ -707,7 +707,10 @@ class ChangesKnown extends Notifier<KnownChanges> {
     // it was installed anew.
     ref.listen(chatsProvider, (_, chats) {
       final listed = chats.value;
-      if (listed == null) return;
+      // The chats as the phone kept them are no word of the server's (A619).
+      if (listed == null || !ref.read(serverToldProvider(KeptList.chats))) {
+        return;
+      }
       if (_reached && !(listed is ChatListing && listed.resync)) return;
       _reached = true;
       unawaited(_ask());

@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import 'calls.dart' show appInSightProvider;
+import 'chat_models.dart' show chatCurrentProvider;
 import 'in_turn.dart' show Opens;
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -136,10 +137,15 @@ class SeesChat extends HookConsumerWidget {
 /// comes while it's on its way is news still (S830). What comes while a chat
 /// shows with nobody there ([AppInSight.attended]) is news too, until you
 /// are (S838).
+///
+/// Nothing of a chat is seen before it's drawn, whichever way it comes: one
+/// that shows is told once its messages are as the server has them
+/// ([chatCurrentProvider]), and what its row tells of it while they aren't, as
+/// after a drop, is seen once they are again (A619).
 final chatSeenProvider = Provider<void>((ref) {
   final attended = ref.watch(appInSightProvider.notifier).attended;
-  // The latest news you were there for of the chat the server last heard you
-  // see.
+  // The latest news of the chat the server last heard you see that you were
+  // there for, its messages drawn.
   DateTime? read;
   Future<void> see(ChatId id, {bool? shows}) async {
     final upTo = read;
@@ -163,19 +169,22 @@ final chatSeenProvider = Provider<void>((ref) {
       inSight: inSight ?? ref.read(appInSightProvider),
       onScreen: ref.read(chatsOnScreenProvider),
     );
+    if (told case final shown? when shown != showing) {
+      told = null;
+      unawaited(see(shown, shows: false));
+    }
+    if (showing == null || !ref.read(chatCurrentProvider(showing))) return;
     final chats = ref.read(chatsProvider).value;
     final there = attended.value;
-    final news = showing == null || !there
-        ? null
-        : _latestNewsOf(showing, chats, ref.read(decisionsProvider).value);
-    if (showing != told) {
-      if (told case final shown?) unawaited(see(shown, shows: false));
+    final news = there
+        ? _latestNewsOf(showing, chats, ref.read(decisionsProvider).value)
+        : null;
+    if (told == null) {
       told = showing;
       toldNews = news;
-      if (showing == null) return;
       read = there ? _latestForYou(showing, chats) : _noNews;
       unawaited(see(showing, shows: true));
-    } else if (showing != null && there) {
+    } else if (there) {
       read = _latestForYou(showing, chats);
       if (news != null && (toldNews?.isBefore(news) ?? true)) {
         toldNews = news;
@@ -190,10 +199,19 @@ final chatSeenProvider = Provider<void>((ref) {
 
   ref
     ..listen(shownChatProvider, (_, _) => tell(), fireImmediately: true)
+    ..listen(_shownCurrentProvider, (_, _) => tell())
     ..listen(appInSightProvider, (_, inSight) => tell(inSight: inSight))
     ..listen(chatsProvider, (_, _) => tell())
     ..listen(decisionsProvider, (_, _) => tell());
 });
+
+/// [chatCurrentProvider] of the chat you see; false for none.
+final _shownCurrentProvider = Provider<bool>(
+  (ref) => switch (ref.watch(shownChatProvider)) {
+    final chat? => ref.watch(chatCurrentProvider(chat)),
+    null => false,
+  },
+);
 
 /// Whether [chat]'s team has news that needs you as [chats] and [decisions]
 /// have it: for the chat or a member's, its machine's event for you since

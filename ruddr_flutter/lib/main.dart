@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'src/app.dart';
 import 'src/backend/backend.dart';
 import 'src/backend/device_pictures.dart';
+import 'src/backend/phone_copy.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
@@ -328,12 +329,23 @@ Future<void> main(List<String> given) async {
   // where this one ends before it's back (chat.md, *Your message shows as
   // you send it*).
   final sends = KeptSendsFile.here();
+  // On Linux, where a desktop's keyring may be none, or locked, a file you
+  // alone can read stands in for it (A537).
+  final keep = switch (defaultTargetPlatform) {
+    TargetPlatform.linux => switch (keptFileHere('pairing.json')) {
+      final file? => KeychainTokens.onLinux(file),
+      null => KeychainTokens(),
+    },
+    _ => KeychainTokens(),
+  };
+  // Your chats as you last saw them, on the phone alone (A619).
+  final copy = phone ? PhoneCopy.here(build: installedBuild, keep: keep) : null;
   // The pictures this device has, those you sent from it and those it read,
-  // so that none crosses your connection twice (A585): on the phone, those
-  // of this run alone.
-  final pictures = DevicePictures.here(
-    phone: phone,
+  // so that none crosses your connection twice (A585): sealed on the phone,
+  // as all it keeps of your chats is (A619).
+  final pictures = DevicePictures(
     folder: cacheFolderHere('pictures'),
+    seal: phone ? () async => Seal(await keep.copyKey()) : null,
   );
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
@@ -360,15 +372,6 @@ Future<void> main(List<String> given) async {
       keeps: offer == null,
     ),
   );
-  // On Linux, where a desktop's keyring may be none, or locked, a file you
-  // alone can read stands in for it (A537).
-  final keep = switch (defaultTargetPlatform) {
-    TargetPlatform.linux => switch (keptFileHere('pairing.json')) {
-      final file? => KeychainTokens.onLinux(file),
-      null => KeychainTokens(),
-    },
-    _ => KeychainTokens(),
-  };
   // What the launch read and keeps, which every root takes but the demo's,
   // which starts from none of it, its values at their defaults, and writes
   // none of the device's files, which [kept] gives the others (A382's map,
@@ -415,8 +418,10 @@ Future<void> main(List<String> given) async {
           unpaired: () {
             sends?.forget();
             pictures.forget();
+            copy?.forget();
           },
           pictures: pictures,
+          copy: copy,
         )
       : null;
   // What you send in your voice carries the token this app was given at

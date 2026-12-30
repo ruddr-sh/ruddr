@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/token_keep.dart' show pairingNameOf;
 import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/pairing.dart' show AppPairing;
@@ -29,9 +29,9 @@ import 'window_place.dart';
 // ended, sends it at its next start, under the same id. What you typed in a
 // box that the server doesn't have is kept beside them (A533), until it
 // does, and so is why what's back in one didn't go, while it stands there
-// (A592). They're the one thing of your chats that rests on a phone (chat.md,
-// *The phone keeps none of your chats on itself*), so only what waits is in
-// the file, it goes with its pairing, and no backup of the phone holds it.
+// (A592). Only what waits is in the file, it goes with its pairing, and no
+// backup of the phone holds it: your chats themselves rest beside it on a
+// phone, sealed (phone_copy.dart; A619).
 
 /// How long a message of yours, or what you typed in a box, is on its way
 /// before this device keeps it, whether or not the server was lost
@@ -159,7 +159,7 @@ final keptSendsAtStartProvider = Provider<KeptSends>((ref) => KeptSends.none);
 final pairingNameProvider = Provider<String?>((ref) {
   if (ref.watch(appPairingProvider) != AppPairing.paired) return null;
   return switch (ref.read(backendProvider).pairedToken) {
-    final token? => '${sha256.convert(utf8.encode(token))}',
+    final token? => pairingNameOf(token),
     null => null,
   };
 });

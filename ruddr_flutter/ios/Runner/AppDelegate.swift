@@ -16,22 +16,25 @@ import UserNotifications
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
-    keepUnsentOutOfBackups()
+    keepOutOfBackups()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  /// Has the folder the app keeps what you sent in, while it waits for your
-  /// computer (kept_sends.dart), stay out of the iPhone's backups (A515).
-  private func keepUnsentOutOfBackups() {
+  /// Has the folders the app keeps what you sent in, while it waits for your
+  /// computer (kept_sends.dart), and your chats as you last saw them
+  /// (phone_copy.dart), stay out of the iPhone's backups (A515; A619).
+  private func keepOutOfBackups() {
     let files = FileManager.default
     guard
       let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     else { return }
-    var unsent = support.appendingPathComponent("ruddr/unsent", isDirectory: true)
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
-    try? files.createDirectory(at: unsent, withIntermediateDirectories: true)
-    try? unsent.setResourceValues(values)
+    for name in ["ruddr/unsent", "ruddr/chats"] {
+      var folder = support.appendingPathComponent(name, isDirectory: true)
+      try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+      try? folder.setResourceValues(values)
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
