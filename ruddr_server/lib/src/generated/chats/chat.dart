@@ -308,13 +308,12 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// null for the agent's default, on for Claude and off for Codex.
   bool? autoCompact;
 
-  /// The id of the transcript line that last let one of its held messages
-  /// go (SPEC §21): each line lets one go, in the order they were typed, so
-  /// a line up to it, read again as after a restart, lets none go.
+  /// The transcript line that last let one of its held messages go, and what
+  /// Claude's queue took of them, before each message had its own ask (S857):
+  /// neither read nor written since. S908 drops both columns, and
+  /// HeldDequeue, once no version that names them is one to go back to (S995).
   String? heldLineId;
 
-  /// What Claude's queue took of its held messages, whose dequeued lines
-  /// let none go (SPEC §21, HeldDequeue).
   List<_iu7lobw4.HeldDequeue>? heldDequeues;
 
   /// What you're writing in its composer (SPEC §6): the last write from
@@ -1487,13 +1486,12 @@ class ChatTable extends _is.Table<int?> {
   /// null for the agent's default, on for Claude and off for Codex.
   late final _is.ColumnBool autoCompact;
 
-  /// The id of the transcript line that last let one of its held messages
-  /// go (SPEC §21): each line lets one go, in the order they were typed, so
-  /// a line up to it, read again as after a restart, lets none go.
+  /// The transcript line that last let one of its held messages go, and what
+  /// Claude's queue took of them, before each message had its own ask (S857):
+  /// neither read nor written since. S908 drops both columns, and
+  /// HeldDequeue, once no version that names them is one to go back to (S995).
   late final _is.ColumnString heldLineId;
 
-  /// What Claude's queue took of its held messages, whose dequeued lines
-  /// let none go (SPEC §21, HeldDequeue).
   late final _is.ColumnSerializable<List<_iu7lobw4.HeldDequeue>> heldDequeues;
 
   /// What you're writing in its composer (SPEC §6): the last write from
