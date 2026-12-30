@@ -13,7 +13,8 @@
 /// verdict (S556, round 3).
 library;
 
-/// What of a PR's timeline its tag reads ([eventsOf]).
+/// What of a PR's timeline its tag reads, and what brings back one you
+/// ignored ([eventsOf], [bringsBackIn]).
 enum PullEventKind {
   /// A review submitted, with its state and the commit it was on.
   reviewed,
@@ -29,13 +30,16 @@ enum PullEventKind {
 
   /// A review asked of a login or a team.
   requested,
+
+  /// It opened again, after it was closed.
+  reopened,
 }
 
 /// One event of a PR's timeline as its tag reads it: [who] the login that
 /// acted, none for a commit, which [name] and [email] name as git does;
 /// [at] when; a review's [state], in lower case, and the [commit] it was
 /// on, or the commit a force push or a commit put at the head; and the
-/// login a request asked, none when it asked a team.
+/// login a request asked, or the [team], by its slug.
 final class PullEvent {
   const PullEvent({
     required this.kind,
@@ -45,6 +49,7 @@ final class PullEvent {
     this.commit,
     this.name,
     this.email,
+    this.team,
   });
 
   final PullEventKind kind;
@@ -54,6 +59,7 @@ final class PullEvent {
   final String? commit;
   final String? name;
   final String? email;
+  final String? team;
 }
 
 /// You, as a PR's tag reads you: your login on GitHub, and the names and
@@ -101,8 +107,8 @@ bool isPullBot(String login) =>
 /// The events of [timeline], a PR's issue timeline as GitHub gives it
 /// (`issues/{n}/timeline`), that its tag reads, oldest first: reviews
 /// submitted (a pending one has no `submitted_at`, and is passed by),
-/// comments, commits timed by their committer's date, force pushes and
-/// requests. Bots' reviews and comments are passed by too.
+/// comments, commits timed by their committer's date, force pushes, requests
+/// and its openings again. Bots' reviews and comments are passed by too.
 List<PullEvent> eventsOf(List<Object?> timeline) {
   final events = <PullEvent>[];
   for (final item in timeline) {
@@ -165,6 +171,14 @@ List<PullEvent> eventsOf(List<Object?> timeline) {
           {'login': final String login} => login,
           _ => null,
         },
+        team: switch (item['requested_team']) {
+          {'slug': final String slug} => slug,
+          _ => null,
+        },
+      ),
+      {'event': 'reopened', 'created_at': final String at} => PullEvent(
+        kind: PullEventKind.reopened,
+        at: DateTime.parse(at),
       ),
       _ => null,
     };
@@ -177,6 +191,35 @@ List<PullEvent> eventsOf(List<Object?> timeline) {
   }
   return events;
 }
+
+/// What of [events] ([eventsOf]), oldest first, brings back a PR you ignored
+/// (S876), by GitHub's own time of each: [at], when the review of [login],
+/// yours, was last asked for, or the PR last opened again, whichever came
+/// last, null for neither; and [teams], when each team's review was last
+/// asked for, by its slug, which counts for those you're in. With no [login],
+/// as GitHub hasn't told it, no request is yours.
+({DateTime? at, Map<String, DateTime> teams}) bringsBackIn(
+  List<PullEvent> events, {
+  required String? login,
+}) => (
+  at: [
+    for (final event in events)
+      if (event.kind == PullEventKind.reopened ||
+          (event.kind == PullEventKind.requested &&
+              login != null &&
+              event.who == login))
+        event.at,
+  ].lastOrNull,
+  teams: {
+    for (final event in events)
+      if (event case PullEvent(
+        kind: PullEventKind.requested,
+        :final team?,
+        :final at,
+      ))
+        team: at,
+  },
+);
 
 /// Whose move PR [author]'s is, by [events] ([eventsOf]), oldest first, as
 /// [you] read it: from the reviewers' side on your own PR, and on someone

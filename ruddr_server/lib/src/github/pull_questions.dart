@@ -68,7 +68,7 @@ fragment parts on PullRequest {
   }
   timelineItems(last: 100, itemTypes: [PULL_REQUEST_REVIEW, ISSUE_COMMENT,
       PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT,
-      REVIEW_REQUESTED_EVENT]) {
+      REVIEW_REQUESTED_EVENT, REOPENED_EVENT]) {
     pageInfo { hasPreviousPage }
     nodes {
       __typename
@@ -89,8 +89,10 @@ fragment parts on PullRequest {
           ... on User { login }
           ... on Bot { login }
           ... on Mannequin { login }
+          ... on Team { slug }
         }
       }
+      ... on ReopenedEvent { createdAt }
     }
   }
   files(first: 100) {
@@ -152,6 +154,18 @@ fragment card on Issue {
   number title state createdAt
   comments { totalCount }
   labels(first: 100) { nodes { name } }
+}''';
+
+/// The teams of organization `$owner` that `$you` is in, each with those
+/// above it, whose requests are its own too ([teamsIn]; S876): a point.
+const yourTeamsQuery = r'''
+query YourTeams($owner: String!, $you: String!) {
+  organization(login: $owner) {
+    teams(first: 100, userLogins: [$you]) {
+      pageInfo { hasNextPage }
+      nodes { slug ancestors(first: 100) { nodes { slug } } }
+    }
+  }
 }''';
 
 String _each(Iterable<int> numbers, String as, String field, String part) => [
@@ -240,6 +254,27 @@ Map<String, Object?>? foundIn(Map<String, Object?> data, String name) =>
         repository[name] as Map<String, Object?>?,
       _ => null,
     };
+
+/// The slugs of the teams that [data], [yourTeamsQuery]'s answer, holds, and
+/// whether they're [whole]: false where GitHub gave some alone, or none of
+/// the organization, which says nothing of the teams you aren't in.
+({Set<String> slugs, bool whole}) teamsIn(Map<String, Object?> data) {
+  final teams = switch (data['organization']) {
+    {'teams': final Map<String, Object?> teams} => teams,
+    _ => null,
+  };
+  return (
+    slugs: {
+      for (final team in _nodesOf(teams))
+        for (final each in [team, ..._nodesOf(team['ancestors'])])
+          if (each case {'slug': final String slug}) slug,
+    },
+    whole: switch (teams) {
+      {'pageInfo': {'hasNextPage': false}} => true,
+      _ => false,
+    },
+  );
+}
 
 /// How many PRs are open, by [pullChecksQuery]'s answer [data]; null when it
 /// doesn't say.
@@ -331,6 +366,14 @@ Map<String, Object?> listedPullOf(Map<String, Object?> pull) {
             'event': 'review_requested',
             'created_at': item['createdAt'],
             'requested_reviewer': _userOf(item['requestedReviewer']),
+            'requested_team': switch (item['requestedReviewer']) {
+              {'slug': final String slug} => {'slug': slug},
+              _ => null,
+            },
+          },
+          'ReopenedEvent' => {
+            'event': 'reopened',
+            'created_at': item['createdAt'],
           },
           _ => const {},
         },

@@ -154,6 +154,10 @@ final class FakeGitHub {
   /// (S673).
   final ssoRepositories = <String>{};
 
+  /// The teams [login] is in, by their organization, each by its slug with
+  /// the slugs of those above it, as GraphQL gives them (S876).
+  final teams = <String, Map<String, List<String>>>{};
+
   /// The notifications, in any order.
   final threads = <Map<String, Object?>>[];
 
@@ -1231,6 +1235,27 @@ final class FakeGitHub {
                 statuses: statuses,
               )
             : null,
+        'organization': (Map<String, Object?> args) =>
+            switch (teams[args['login']]) {
+              final held? => {
+                '__typename': 'Organization',
+                'teams': (Map<String, Object?> args) => connectionOf([
+                  if ((args['userLogins']! as List).contains(login))
+                    for (final MapEntry(key: slug, value: above)
+                        in held.entries)
+                      {
+                        '__typename': 'Team',
+                        'slug': slug,
+                        'ancestors': (Map<String, Object?> args) =>
+                            connectionOf([
+                              for (final each in above)
+                                {'__typename': 'Team', 'slug': each},
+                            ], args),
+                      },
+                ], args),
+              },
+              null => null,
+            },
       },
     );
   }

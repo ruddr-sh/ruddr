@@ -204,6 +204,10 @@ Map<String, Object?>? _actor(Object? user, String type) => switch (user) {
               },
       },
     ),
+    'reopened' => (
+      type: 'REOPENED_EVENT',
+      of: {'__typename': 'ReopenedEvent', 'createdAt': event['created_at']},
+    ),
     _ => null,
   };
 }

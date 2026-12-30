@@ -62,6 +62,15 @@ part of 'decision_service.dart';
 /// **Pins** are kept in the database ([PullRequestPin]), in the order you
 /// pinned them; a PR's goes once a read of the list finds it closed.
 ///
+/// **Ignored** (S876; prs-open/p2 A). One you ignore is kept in the database
+/// with when you did ([PullRequestIgnore]), and goes as a pin does. A request
+/// of your review since brings it back, for good, and so does its being
+/// opened again: by GitHub's own time of each, kept with the PR's copy
+/// ([PullCopy.backAt], [PullCopy.teamsAsked]), however late it's read. A row
+/// tells a request of you as it's read ([_ignoredIn]); one of a team waits,
+/// once every row was told, for GitHub to say whether you're in it
+/// ([_endIgnores]). A PR is pinned or ignored, the last you gave it.
+///
 /// **The copy** (S672). Each PR is kept in the database as it's read, by
 /// repository, beside its issues ([PullCopy]; [_IssueLists.keepPulls]), so
 /// a watch sends a project's rows at once after a restart too, stale or
@@ -101,7 +110,7 @@ final class _PullLanes {
   /// Each project's reads, one after another.
   final _reads = KeyedSerial<int>('PR reads');
 
-  /// Each project's pins and list moves, one after another.
+  /// Each project's pins, ignores and list moves, one after another.
   final _moves = KeyedSerial<int>('PR pins and moves');
 
   /// The projects whose read waits to start: a poll while one waits asks
@@ -276,57 +285,227 @@ final class _PullLanes {
   }
 
   /// Pins project [projectId]'s open PR [number] after those pinned, or
-  /// with [pinned] false unpins it, and tells every watch its row.
+  /// with [pinned] false unpins it, and tells every watch its row. One you
+  /// ignored comes back as it's pinned.
+  ///
+  /// Throws [AgentException] as [_mark] does.
+  Future<void> pin(int projectId, int number, {required bool pinned}) =>
+      _mark(projectId, number, (project, _) async {
+        if (pinned == project.pins.containsKey(number)) return false;
+        await _keepMark(
+          projectId,
+          project,
+          number,
+          place: pinned ? project.pins.values.fold(0, math.max) + 1 : null,
+        );
+        return true;
+      });
+
+  /// Ignores project [projectId]'s open PR [number], its pin taken away, or
+  /// with [ignored] false brings it back, and tells every watch its row
+  /// (S876). One that's ignored already keeps the time it was.
+  ///
+  /// Throws [AgentException] as [_mark] does.
+  Future<void> ignore(int projectId, int number, {required bool ignored}) =>
+      _mark(projectId, number, (project, pull) async {
+        if (ignored == _ignoredIn(project, pull)) return false;
+        // What it was ignored with never brings it back, whatever this
+        // computer's clock says.
+        final since = [
+          _decisions._now().toUtc(),
+          ?pull.backAt,
+          ...?pull.teamsAsked?.values,
+        ].reduce((last, at) => at.isAfter(last) ? at : last);
+        await _keepMark(
+          projectId,
+          project,
+          number,
+          ignoredAt: ignored ? since : null,
+        );
+        return true;
+      });
+
+  /// Whether [pull], one of [project]'s, stays aside: you ignored it, and
+  /// since then your review wasn't asked for by your login, nor was it opened
+  /// again ([PullCopy.backAt]).
+  static bool _ignoredIn(_ProjectPulls project, PullCopy pull) =>
+      switch (project.ignores[pull.number]) {
+        final at? => !(pull.backAt?.isAfter(at) ?? false),
+        null => false,
+      };
+
+  /// Ends the ignore of each of project [projectId]'s PRs, [project]'s, that
+  /// something since brought back: what [_ignoredIn] reads, or a request of a
+  /// team that you're in, as GitHub says now. For good: leaving that team
+  /// after, or GitHub no longer telling it, puts none aside again.
+  ///
+  /// GitHub is asked your teams once, in [calls], and only for an ignored PR
+  /// with a team's request since that it hasn't answered for yet. Where it
+  /// doesn't say, or says only some, the PR stays aside, and the next reading
+  /// asks again.
+  Future<void> _endIgnores(
+    int projectId,
+    _ProjectPulls project,
+    GitHubCalls calls,
+  ) async {
+    // Each that came back, by its number, with the ignore it ends.
+    final back = <int, DateTime>{};
+    final asked = <int, ({DateTime ignoredAt, Map<String, DateTime> teams})>{};
+    for (final MapEntry(key: number, value: at) in project.ignores.entries) {
+      final pull = project.pulls[number];
+      if (pull == null) continue;
+      if (!_ignoredIn(project, pull)) {
+        back[number] = at;
+        continue;
+      }
+      final teams = {
+        for (final MapEntry(key: team, value: askedAt)
+            in (pull.teamsAsked ?? const <String, DateTime>{}).entries)
+          if (askedAt.isAfter(at)) team: askedAt,
+      };
+      final judged = project.judged[number];
+      if (teams.entries.any((each) => judged?[each.key] != each.value)) {
+        asked[number] = (ignoredAt: at, teams: teams);
+      }
+    }
+    if (project.you case final login? when asked.isNotEmpty) {
+      try {
+        final (slugs: yours, :whole) = await _PullReads(
+          _decisions.github!,
+          project.repository,
+          calls,
+        ).teamsOf(login);
+        for (final MapEntry(key: number, value: (:ignoredAt, :teams))
+            in asked.entries) {
+          if (teams.keys.any(yours.contains)) {
+            back[number] = ignoredAt;
+          } else if (whole && project.ignores[number] == ignoredAt) {
+            project.judged[number] = teams;
+          }
+        }
+      } on GitHubException catch (error) {
+        _decisions._log(
+          'project $projectId\'s PRs: your teams not read now: $error',
+        );
+      }
+    }
+    if (back.isEmpty) return;
+    await _moves.run(projectId, () async {
+      // Its repository moved meanwhile, and maybe back: what's held anew has
+      // its own, which its next reading ends.
+      if (!_holds(projectId, project)) return;
+      for (final MapEntry(key: number, value: ignoredAt) in back.entries) {
+        // Ignored again meanwhile, that one stands.
+        if (project.ignores[number] != ignoredAt) continue;
+        final pull = project.pulls[number];
+        final told = pull != null && !_ignoredIn(project, pull);
+        await _keepMark(projectId, project, number);
+        if (project.pulls[number] case final now? when !told) {
+          _tellRow(projectId, project, now);
+        }
+      }
+    });
+  }
+
+  /// Has [mark] pin or ignore project [projectId]'s open PR [number], after
+  /// those under way, and tells every watch its row when it moved, as [mark]
+  /// says.
   ///
   /// Throws [AgentException] `notFound` for a PR the project's PRs don't
   /// hold open.
-  Future<void> pin(int projectId, int number, {required bool pinned}) =>
-      _moves.run(projectId, () async {
-        await _decisions._read.future;
-        final project = _projects[projectId];
-        final pull = project?.pulls[number];
-        if (project == null || pull == null) {
-          throw refusal(
-            AgentErrorKind.notFound,
-            'project $projectId holds no open PR #$number',
-            says: '#$number is no longer an open pull request.',
+  Future<void> _mark(
+    int projectId,
+    int number,
+    Future<bool> Function(_ProjectPulls project, PullCopy pull) mark,
+  ) => _moves.run(projectId, () async {
+    await _decisions._read.future;
+    final project = _projects[projectId];
+    final pull = project?.pulls[number];
+    if (project == null || pull == null) {
+      throw refusal(
+        AgentErrorKind.notFound,
+        'project $projectId holds no open PR #$number',
+        says: '#$number is no longer an open pull request.',
+      );
+    }
+    if (!await mark(project, pull)) return;
+    // A read that found it closed meanwhile told it gone: nothing more.
+    if (project.pulls[number] case final now?) {
+      _tellRow(projectId, project, now);
+    }
+  });
+
+  /// Keeps what you did last with PR [number] of [project], project
+  /// [projectId]'s, in place of what was kept of it: pinned it, at [place];
+  /// ignored it, at [ignoredAt]; or neither.
+  Future<void> _keepMark(
+    int projectId,
+    _ProjectPulls project,
+    int number, {
+    int? place,
+    DateTime? ignoredAt,
+  }) async {
+    final repository = project.repository;
+    await _decisions.withSession(
+      (session) => session.db.transaction((tx) async {
+        await _dropMarks(session, tx, projectId, repository, {number});
+        if (place != null) {
+          await PullRequestPin.db.insertRow(
+            session,
+            PullRequestPin(
+              projectId: projectId,
+              repository: repository,
+              number: number,
+              place: place,
+            ),
+            transaction: tx,
           );
         }
-        if (pinned == project.pins.containsKey(number)) return;
-        await _decisions.withSession((session) async {
-          if (pinned) {
-            final place =
-                project.pins.values.fold(
-                  0,
-                  (last, at) => at > last ? at : last,
-                ) +
-                1;
-            await PullRequestPin.db.insertRow(
-              session,
-              PullRequestPin(
-                projectId: projectId,
-                repository: project.repository,
-                number: number,
-                place: place,
-              ),
-            );
-            project.pins[number] = place;
-          } else {
-            await PullRequestPin.db.deleteWhere(
-              session,
-              where: (t) =>
-                  t.projectId.equals(projectId) &
-                  t.repository.equals(project.repository) &
-                  t.number.equals(number),
-            );
-            project.pins.remove(number);
-          }
-        });
-        // A read that found it closed meanwhile told it gone: nothing more.
-        if (project.pulls[number] case final now?) {
-          _tellRow(projectId, project, now);
+        if (ignoredAt != null) {
+          await PullRequestIgnore.db.insertRow(
+            session,
+            PullRequestIgnore(
+              projectId: projectId,
+              repository: repository,
+              number: number,
+              ignoredAt: ignoredAt,
+            ),
+            transaction: tx,
+          );
         }
-      });
+      }),
+    );
+    project.unmark(number);
+    if (place != null) project.pins[number] = place;
+    if (ignoredAt != null) project.ignores[number] = ignoredAt;
+  }
+
+  /// Deletes the pins and the ignores of PRs [numbers] of [repository] in
+  /// project [projectId], in [transaction].
+  static Future<void> _dropMarks(
+    Session session,
+    Transaction transaction,
+    int projectId,
+    String repository,
+    Set<int> numbers,
+  ) async {
+    await PullRequestPin.db.deleteWhere(
+      session,
+      where: (t) =>
+          t.projectId.equals(projectId) &
+          t.repository.equals(repository) &
+          t.number.inSet(numbers),
+      transaction: transaction,
+    );
+    await PullRequestIgnore.db.deleteWhere(
+      session,
+      where: (t) =>
+          t.projectId.equals(projectId) &
+          t.repository.equals(repository) &
+          t.number.inSet(numbers),
+      transaction: transaction,
+    );
+  }
 
   /// Project [projectId]'s Collaborators list, as `pullRequests.collaborators`
   /// streams it (S556; A385): each login on it, where it stands and its
@@ -546,14 +725,19 @@ final class _PullLanes {
   }
 
   /// Project [projectId]'s PRs as held: [repository]'s, as `owner/name`, as
-  /// its copy keeps them (S672), with the project's pins there and its
-  /// list's moves, read from the database once, as its first watch or move
-  /// asks.
+  /// its copy keeps them (S672), with the project's pins and ignores there
+  /// and its list's moves, read from the database once, as its first watch
+  /// or move asks.
   Future<_ProjectPulls> _loaded(int projectId, String repository) async {
     if (_projects[projectId] case final held?) return held;
-    final (pins, logins, copy) = await _decisions.withSession(
+    final (pins, ignores, logins, copy) = await _decisions.withSession(
       (session) async => (
         await PullRequestPin.db.find(
+          session,
+          where: (t) =>
+              t.projectId.equals(projectId) & t.repository.equals(repository),
+        ),
+        await PullRequestIgnore.db.find(
           session,
           where: (t) =>
               t.projectId.equals(projectId) & t.repository.equals(repository),
@@ -574,6 +758,9 @@ final class _PullLanes {
           )
           ..pulls.addAll({for (final pull in copy.pulls) pull.number: pull})
           ..pins.addAll({for (final pin in pins) pin.number: pin.place})
+          ..ignores.addAll({
+            for (final ignore in ignores) ignore.number: ignore.ignoredAt,
+          })
           ..standings.addAll({
             for (final login in logins)
               login.login.toLowerCase(): (
@@ -634,6 +821,8 @@ final class _PullLanes {
         }
         // The issues its PRs close, on the Issues view's rows (S579).
         _reviews._issueLists.lanesMoved(projectId);
+        // Last, so that none of it waits for GitHub to say your teams.
+        await _endIgnores(projectId, project, calls);
       } on GitHubException catch (error) {
         first?.calls.add(calls);
         _decisions._log('project $projectId\'s PRs: not read now: $error');
@@ -707,9 +896,13 @@ final class _PullLanes {
     project.you = you.login;
     if (!_holds(projectId, project)) return;
     // What closed goes first: a PR's part that GitHub fails to give keeps no
-    // closed row, nor its pin.
+    // closed row, nor its pin or that you ignored it.
     await _close(projectId, project, {
-      for (final number in {...project.pulls.keys, ...project.pins.keys})
+      for (final number in {
+        ...project.pulls.keys,
+        ...project.pins.keys,
+        ...project.ignores.keys,
+      })
         if (moved.closed.contains(number) ||
             (moved.whole && !moved.pulls.containsKey(number)))
           number,
@@ -1234,8 +1427,8 @@ final class _PullLanes {
   }
 
   /// Drops [numbers], closed, from project [projectId]'s PRs, [project]'s,
-  /// their pins with them, and from its repository's copy, each row told
-  /// gone.
+  /// their pins and ignores with them, and from its repository's copy, each
+  /// row told gone.
   Future<void> _close(
     int projectId,
     _ProjectPulls project,
@@ -1259,18 +1452,18 @@ final class _PullLanes {
     if (gone.isNotEmpty) {
       await _reviews._issueLists.dropPulls(repository.toLowerCase(), gone);
     }
-    final unpinned = numbers.where(project.pins.containsKey).toSet();
-    if (unpinned.isEmpty) return;
-    await _decisions.withSession(
-      (session) => PullRequestPin.db.deleteWhere(
-        session,
-        where: (t) =>
-            t.projectId.equals(projectId) &
-            t.repository.equals(repository) &
-            t.number.inSet(unpinned),
-      ),
-    );
-    unpinned.forEach(project.pins.remove);
+    if (numbers.isEmpty) return;
+    // After a press under way, so that what it kept goes too.
+    await _moves.run(projectId, () async {
+      final marked = numbers.where(project.marked).toSet();
+      if (marked.isEmpty) return;
+      await _decisions.withSession(
+        (session) => session.db.transaction(
+          (tx) => _dropMarks(session, tx, projectId, repository, marked),
+        ),
+      );
+      marked.forEach(project.unmark);
+    });
   }
 
   /// Tells project [projectId]'s watches the rows of [pulls], held of
@@ -1431,30 +1624,44 @@ final class _PullLanes {
       }
     }
 
-    final move = await part('timeline', () async {
-      final last = timelineOf(pull);
-      return moveOf(
-        author: author,
-        events: eventsOf(
+    final (:move, :backAt, :teamsAsked) = await part(
+      'timeline',
+      () async {
+        final last = timelineOf(pull);
+        final events = eventsOf(
           last.whole
               ? last.events
               : (await github.readPages(
                   'issues/$number/timeline?per_page=100',
                 )).items,
-        ),
-        you: you,
-        requested: [
-          for (final reviewer in item['requested_reviewers'] as List? ?? [])
-            if (reviewer case {'login': final String login}) login,
-        ],
-        teams: [
-          for (final team in item['requested_teams'] as List? ?? [])
-            if (team case {'slug': final String slug}) slug,
-        ],
-        head: head,
-        draft: item['draft'] == true,
-      );
-    }, _moveOn);
+        );
+        final back = bringsBackIn(events, login: you.login);
+        return (
+          move: moveOf(
+            author: author,
+            events: events,
+            you: you,
+            requested: [
+              for (final reviewer in item['requested_reviewers'] as List? ?? [])
+                if (reviewer case {'login': final String login}) login,
+            ],
+            teams: [
+              for (final team in item['requested_teams'] as List? ?? [])
+                if (team case {'slug': final String slug}) slug,
+            ],
+            head: head,
+            draft: item['draft'] == true,
+          ),
+          backAt: back.at,
+          teamsAsked: back.teams,
+        );
+      },
+      (held) => (
+        move: _moveOn(held),
+        backAt: held.backAt,
+        teamsAsked: held.teamsAsked,
+      ),
+    );
     final (:load, :withGit) = await part('files', () async {
       final first = filesListedOf(pull);
       return _loadOf(
@@ -1511,6 +1718,8 @@ final class _PullLanes {
       move: move.words,
       onYou: move.onYou,
       requestedAgain: move.requestedAgain,
+      backAt: backAt,
+      teamsAsked: teamsAsked,
       lines: load.lines,
       files: load.files,
       generatedLines: load.generatedLines,
@@ -1728,7 +1937,7 @@ final class _PullLanes {
   );
 
   /// [pull]'s row, in project [projectId]'s lanes, [project], with its pin,
-  /// and your review pending, begun on GitHub or here
+  /// whether it's ignored, and your review pending, begun on GitHub or here
   /// ([_ProjectPulls.drafted]).
   PullRequestRow _rowOf(
     int projectId,
@@ -1757,6 +1966,7 @@ final class _PullLanes {
     failingCheck: pull.failingCheck,
     openedAt: pull.openedAt,
     pin: project.pins[pull.number],
+    ignored: _ignoredIn(project, pull),
     reviewPending:
         pull.reviewPending || (project.drafted?.contains(pull.number) ?? false),
   );
@@ -2010,6 +2220,20 @@ final class _PullReads {
   }
 
   Future<String> login() => _github.login(calls: calls, sparing: true);
+
+  /// The slugs of the teams of the repository's organization that [login],
+  /// you, is in, those above each among them, and whether GitHub gave them
+  /// [whole] ([yourTeamsQuery]; S876). An organization that GitHub doesn't
+  /// find is no answer: it fails as any error does.
+  Future<({Set<String> slugs, bool whole})> teamsOf(String login) async =>
+      teamsIn(
+        await _github.graphql(
+          yourTeamsQuery,
+          variables: {'owner': repository.split('/').first, 'you': login},
+          calls: calls,
+          sparing: true,
+        ),
+      );
 }
 
 /// A watched project's first reading of its PRs (S556; S672): from its
@@ -2037,10 +2261,11 @@ final class _FirstReading {
 }
 
 /// A project's PRs as held: its repository on GitHub, each open PR as last
-/// read by its number, its pins' places by their PRs' numbers, its PRs with
-/// a draft, and the logins its Collaborators list moved, with where. A
-/// project that moves to another repository is held anew
-/// ([_PullLanes._movedTo]), so what goes by a PR's number stands here.
+/// read by its number, its pins' places by their PRs' numbers, when you
+/// ignored those you did, its PRs with a draft, and the logins its
+/// Collaborators list moved, with where. A project that moves to another
+/// repository is held anew ([_PullLanes._movedTo]), so what goes by a PR's
+/// number stands here.
 final class _ProjectPulls {
   _ProjectPulls(
     this.repository, {
@@ -2054,6 +2279,26 @@ final class _ProjectPulls {
   /// Each open PR as the repository's copy keeps it.
   final pulls = <int, PullCopy>{};
   final pins = <int, int>{};
+
+  /// When you ignored each PR you did, by its number (S876); never one of
+  /// [pins].
+  final ignores = <int, DateTime>{};
+
+  /// The teams' requests that GitHub said bring none of [ignores] back, as
+  /// you're in none of them, each by its team's slug with its time, by the
+  /// PR's number, since the server started ([_PullLanes._endIgnores]).
+  final judged = <int, Map<String, DateTime>>{};
+
+  /// Whether PR [number] is pinned, or was ignored.
+  bool marked(int number) =>
+      pins.containsKey(number) || ignores.containsKey(number);
+
+  /// PR [number] is neither any more.
+  void unmark(int number) {
+    pins.remove(number);
+    ignores.remove(number);
+    judged.remove(number);
+  }
 
   /// The PRs whose review holds a draft waiting for Post (S567; github.md:
   /// "Left unposted, the row reads 'your review, pending'"), whether a chat

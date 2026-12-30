@@ -34,6 +34,13 @@ fields:
   move: String
   onYou: bool
   requestedAgain: bool
+  ### What brings back one you ignored ([PullRequestIgnore]; S876), each by
+  ### GitHub's own time of it: when your review was last asked for by your
+  ### login, or the PR opened again, whichever came last, null for neither;
+  ### and when each team's was, by its slug, which counts for those you're
+  ### in. Both null as a server before S876 read it.
+  backAt: DateTime?
+  teamsAsked: Map<String, DateTime>?
   ### Its review load, as its row counts it ([PullRequestRow]).
   lines: int
   files: int

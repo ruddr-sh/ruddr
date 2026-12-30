@@ -1,0 +1,23 @@
+### A pull request you ignored in its project's PRs view (S876; SPEC §6;
+### github.md, *Pull requests, Collaborators*): it waits in its lane's fold
+### on every device. Beside your pins, as one is a time and the other a
+### place: a PR has one or the other, the last you gave it. Gone once you
+### bring it back or pin it; once your review is asked for again after
+### [ignoredAt], or it's closed and opened again ([PullCopy.backAt],
+### [PullCopy.teamsAsked]), for good; or once it's no longer open.
+class: PullRequestIgnore
+serverOnly: true
+table: pull_request_ignore
+fields:
+  projectId: int
+  ### Its repository on GitHub, as `owner/name`, as the project's was when
+  ### you ignored it.
+  repository: String
+  number: int
+  ### When you ignored it; or, where GitHub dates a request it already had
+  ### past that, this computer's clock behind GitHub's, that request's time.
+  ignoredAt: DateTime
+indexes:
+  pull_request_ignore_number_idx:
+    fields: projectId, repository, number
+    unique: true

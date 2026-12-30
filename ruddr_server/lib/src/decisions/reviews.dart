@@ -484,6 +484,15 @@ final class ReviewService {
     required bool pinned,
   }) => _lanes.pin(projectId, number, pinned: pinned);
 
+  /// Ignores project [projectId]'s open PR [number] until your review is
+  /// asked for again, or with [ignored] false brings it back, for every
+  /// device (S876).
+  Future<void> ignorePullRequest(
+    int projectId,
+    int number, {
+    required bool ignored,
+  }) => _lanes.ignore(projectId, number, ignored: ignored);
+
   /// Project [projectId]'s Collaborators list, as
   /// `pullRequests.collaborators` streams it (S556): the list whole, then
   /// again as a login comes, goes or moves.

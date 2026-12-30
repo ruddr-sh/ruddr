@@ -261,6 +261,18 @@ Map<String, Object?> requestedEvent({
   'created_at': gitHubTime(at),
 };
 
+/// A timeline's opening again of a closed PR (S876), by [by] at [at].
+Map<String, Object?> reopenedEvent({
+  required String by,
+  required DateTime at,
+}) => {
+  'id': at.millisecondsSinceEpoch,
+  'event': 'reopened',
+  'actor': gitHubUser(by),
+  'state_reason': null,
+  'created_at': gitHubTime(at),
+};
+
 /// An open PR of [repository]'s list (`pulls?state=open`; S556), as the
 /// PRs view reads it: [number] and [title] by [author], whose association
 /// with the repository is [association], opened [at] and last updated

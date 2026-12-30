@@ -41,6 +41,8 @@ abstract class PullCopy
     required this.move,
     required this.onYou,
     required this.requestedAgain,
+    this.backAt,
+    this.teamsAsked,
     required this.lines,
     required this.files,
     required this.generatedLines,
@@ -74,6 +76,8 @@ abstract class PullCopy
     required String move,
     required bool onYou,
     required bool requestedAgain,
+    DateTime? backAt,
+    Map<String, DateTime>? teamsAsked,
     required int lines,
     required int files,
     required int generatedLines,
@@ -117,6 +121,14 @@ abstract class PullCopy
       requestedAgain: _is.BoolJsonExtension.fromJson(
         jsonSerialization['requestedAgain'],
       ),
+      backAt: jsonSerialization['backAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['backAt']),
+      teamsAsked: jsonSerialization['teamsAsked'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<Map<String, DateTime>>(
+              jsonSerialization['teamsAsked'],
+            ),
       lines: jsonSerialization['lines'] as int,
       files: jsonSerialization['files'] as int,
       generatedLines: jsonSerialization['generatedLines'] as int,
@@ -185,6 +197,15 @@ abstract class PullCopy
 
   bool requestedAgain;
 
+  /// What brings back one you ignored ([PullRequestIgnore]; S876), each by
+  /// GitHub's own time of it: when your review was last asked for by your
+  /// login, or the PR opened again, whichever came last, null for neither;
+  /// and when each team's was, by its slug, which counts for those you're
+  /// in. Both null as a server before S876 read it.
+  DateTime? backAt;
+
+  Map<String, DateTime>? teamsAsked;
+
   /// Its review load, as its row counts it ([PullRequestRow]).
   int lines;
 
@@ -250,6 +271,9 @@ abstract class PullCopy
     String? move,
     bool? onYou,
     bool? requestedAgain,
+    DateTime? backAt = const _is.$UndefinedDateTime(),
+    Map<String, DateTime>? teamsAsked =
+        const _is.$UndefinedMap<String, DateTime>(),
     int? lines,
     int? files,
     int? generatedLines,
@@ -285,6 +309,9 @@ abstract class PullCopy
       'move': move,
       'onYou': onYou,
       'requestedAgain': requestedAgain,
+      if (backAt != null) 'backAt': backAt?.toJson(),
+      if (teamsAsked != null)
+        'teamsAsked': teamsAsked?.toJson(valueToJson: (v) => v.toJson()),
       'lines': lines,
       'files': files,
       'generatedLines': generatedLines,
@@ -355,6 +382,8 @@ class _PullCopyImpl extends PullCopy {
     required String move,
     required bool onYou,
     required bool requestedAgain,
+    DateTime? backAt,
+    Map<String, DateTime>? teamsAsked,
     required int lines,
     required int files,
     required int generatedLines,
@@ -386,6 +415,8 @@ class _PullCopyImpl extends PullCopy {
          move: move,
          onYou: onYou,
          requestedAgain: requestedAgain,
+         backAt: backAt,
+         teamsAsked: teamsAsked,
          lines: lines,
          files: files,
          generatedLines: generatedLines,
@@ -423,6 +454,9 @@ class _PullCopyImpl extends PullCopy {
     String? move,
     bool? onYou,
     bool? requestedAgain,
+    DateTime? backAt = const _is.$UndefinedDateTime(),
+    Map<String, DateTime>? teamsAsked =
+        const _is.$UndefinedMap<String, DateTime>(),
     int? lines,
     int? files,
     int? generatedLines,
@@ -455,6 +489,18 @@ class _PullCopyImpl extends PullCopy {
       move: move ?? this.move,
       onYou: onYou ?? this.onYou,
       requestedAgain: requestedAgain ?? this.requestedAgain,
+      backAt: backAt is _is.UndefinedSentinel ? this.backAt : backAt,
+      teamsAsked: teamsAsked is _is.UndefinedSentinel
+          ? this.teamsAsked?.map(
+              (
+                key0,
+                value0,
+              ) => MapEntry(
+                key0,
+                value0,
+              ),
+            )
+          : teamsAsked,
       lines: lines ?? this.lines,
       files: files ?? this.files,
       generatedLines: generatedLines ?? this.generatedLines,
@@ -556,6 +602,19 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
 
   _is.ColumnValue<bool, bool> requestedAgain(bool value) => _is.ColumnValue(
     table.requestedAgain,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> backAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.backAt,
+        value,
+      );
+
+  _is.ColumnValue<Map<String, DateTime>, Map<String, DateTime>> teamsAsked(
+    Map<String, DateTime>? value,
+  ) => _is.ColumnValue(
+    table.teamsAsked,
     value,
   );
 
@@ -694,6 +753,14 @@ class PullCopyTable extends _is.Table<int?> {
       'requestedAgain',
       this,
     );
+    backAt = _is.ColumnDateTime(
+      'backAt',
+      this,
+    );
+    teamsAsked = _is.ColumnSerializable<Map<String, DateTime>>(
+      'teamsAsked',
+      this,
+    );
     lines = _is.ColumnInt(
       'lines',
       this,
@@ -794,6 +861,15 @@ class PullCopyTable extends _is.Table<int?> {
 
   late final _is.ColumnBool requestedAgain;
 
+  /// What brings back one you ignored ([PullRequestIgnore]; S876), each by
+  /// GitHub's own time of it: when your review was last asked for by your
+  /// login, or the PR opened again, whichever came last, null for neither;
+  /// and when each team's was, by its slug, which counts for those you're
+  /// in. Both null as a server before S876 read it.
+  late final _is.ColumnDateTime backAt;
+
+  late final _is.ColumnSerializable<Map<String, DateTime>> teamsAsked;
+
   /// Its review load, as its row counts it ([PullRequestRow]).
   late final _is.ColumnInt lines;
 
@@ -854,6 +930,8 @@ class PullCopyTable extends _is.Table<int?> {
     move,
     onYou,
     requestedAgain,
+    backAt,
+    teamsAsked,
     lines,
     files,
     generatedLines,
