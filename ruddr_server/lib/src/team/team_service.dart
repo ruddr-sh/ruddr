@@ -856,6 +856,8 @@ final class TeamService {
     final named = on.model!;
     final takesNone =
         agents.models?.takesNoEffort(member.agentKind, named) ?? false;
+    // At the effort it runs at, once that's read (S987).
+    if (on.effort == null && !takesNone) await agents.ranOnRead(chatId);
     final at =
         on.effort ??
         (takesNone ? noEffort : null) ??
@@ -1216,6 +1218,12 @@ final class TeamService {
         says: 'This chat is in a team. Save its coordinator\'s team instead.',
       );
     }
+    // What each runs on, once that's read (S987).
+    await Future.wait([
+      agents.ranOnRead(coordinatorChatId),
+      for (final member in membersOf(coordinatorChatId))
+        agents.ranOnRead(member.id!),
+    ]);
     TeamTemplateAgent agentOf(Chat chat, {String? name}) {
       final runs = agents.runsOnOf(chat.id!);
       return TeamTemplateAgent(
@@ -1229,7 +1237,7 @@ final class TeamService {
 
     return TeamTemplate(
       name: name,
-      coordinator: agentOf(lead),
+      coordinator: agentOf(agents.chat(coordinatorChatId) ?? lead),
       members: [
         for (final member in membersOf(
           coordinatorChatId,

@@ -391,6 +391,10 @@ final class AutoResume {
   final _ownRead = <int, bool>{};
   var _readIn = Completer<void>();
 
+  /// The chats a usage limit holds that room changed for before what they go
+  /// by was read ([_unread]): each is decided once it is ([_roomChanged]).
+  final _roomLater = <int>{};
+
   /// When a resume of each cause last went in: the next of its cause goes
   /// a minute after it, whatever its time said.
   final _sentAt = <InterruptionCause?, DateTime>{};
@@ -430,14 +434,26 @@ final class AutoResume {
     return done;
   }
 
-  /// Makes [change], what came for chat [chatId], in its turn ([_inTurn]): as
-  /// the server starts, once that chat is taken up ([_takeUp]; S984), whatever
-  /// the others wait for.
-  Future<T> _inTurnOf<T>(int chatId, Future<T> Function() change) =>
-      switch (_toTakeUp[chatId]) {
-        final taken? => taken.future.then((_) => _inTurn(change)),
-        null => _inTurn(change),
-      };
+  /// Makes [change], what came for chat [chatId], in its turn ([_inTurn]),
+  /// once what that chat goes by is read ([_unread]), whatever the others wait
+  /// for: a chat's wait holds no turn.
+  Future<T> _inTurnOf<T>(int chatId, Future<T> Function() change) {
+    final unread = _unread(chatId);
+    if (unread == null) return _inTurn(change);
+    final done = unread.then((_) => _inTurn(change));
+    _track(done.then<void>((_) {}, onError: (Object _) {}));
+    return done;
+  }
+
+  /// What is still being read of what chat [chatId] is decided by, done once
+  /// it's in; null for nothing: as the server starts, till that chat is taken
+  /// up ([_takeUp]; S984), and whenever hc lost its agent, with this server
+  /// open too, till its transcript says what it ran on (S987).
+  Future<void>? _unread(int chatId) => switch (_toTakeUp[chatId]) {
+    final taken? => taken.future,
+    null when agents.ranOnUnread(chatId) => agents.ranOnRead(chatId),
+    null => null,
+  };
 
   /// Follows the transcripts, the chats and the fleet from now on, then
   /// takes up what was kept: each chat's interruption, its check and its
@@ -587,6 +603,9 @@ final class AutoResume {
   /// - **A turn since its stop,** which its row's first read tells its record
   ///   ([ChatList.readOnce]): one that got through while the server was away
   ///   ends its interruption, and its run at that turn's end (S346).
+  /// - **What its agent ran on** ([AgentService.ranOnRead]; S987): a model you
+  ///   pick, and whether its limit has room, are held against that one, never
+  ///   against what its row says until it's read.
   /// - **Whether nobody asked for its turn,** as a server before S782 left
   ///   some. A restart's was told so by what its row read ([_readLosses]).
   ///
@@ -617,6 +636,7 @@ final class AutoResume {
     } on Object catch (error) {
       _log('auto resume: chat $chatId\'s transcript wasn\'t read: $error');
     }
+    await agents.ranOnRead(chatId);
     if (_closed) return;
     _ownRead[chatId] = unasked;
     _tellReadIn();
@@ -1830,7 +1850,8 @@ final class AutoResume {
   /// where it runs before its reset goes on now, with every other such
   /// ([_windowsBack]; [_readsBack]). At or past its reset it keeps its
   /// time, its question's answer and Ruddr's try going on there as they
-  /// would.
+  /// would. One whose agent's model, whose own week counts for it, is still
+  /// being read is decided once it's in ([_unread]; S987).
   Future<void> _roomChanged() async {
     agents.roomChanged();
     final now = _now().toUtc();
@@ -1845,6 +1866,17 @@ final class AutoResume {
           held.nextTryAt == null ||
           _forced.contains(chatId) ||
           _typing.contains(chatId)) {
+        continue;
+      }
+      if (_unread(chatId) != null) {
+        if (_roomLater.add(chatId)) {
+          unawaited(
+            _inTurnOf(chatId, () async {
+              _roomLater.remove(chatId);
+              if (!_closed) await _roomChanged();
+            }),
+          );
+        }
         continue;
       }
       final ruled = await _ruledOf(chat, held, rooms);
@@ -2843,9 +2875,14 @@ final class AutoResume {
   /// never lost. One hc refused waits for what changes next. As the server
   /// starts, one whose own transcripts aren't read yet, as your Resume or its
   /// login working times it by then, is timed again as it's taken up
-  /// ([_takeUp]; S984).
+  /// ([_takeUp]; S984). One whose agent hc lost waits till what that ran on is
+  /// read, as its limit's room goes by its model (S987).
   Future<void> _tryDue(int chatId) async {
     if (_toTakeUp.containsKey(chatId)) return;
+    if (agents.ranOnUnread(chatId)) {
+      await agents.ranOnRead(chatId);
+      if (_closed) return;
+    }
     final chat = agents.chat(chatId);
     final interruption = _interruptionOf(chatId);
     final due = interruption?.nextTryAt;

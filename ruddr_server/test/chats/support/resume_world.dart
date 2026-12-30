@@ -93,7 +93,8 @@ final class ResumeWorld {
   /// [rowsAfterHc], its chats' rows are built only once its records went on
   /// from hc's first word, as `run` builds them after it. What
   /// went into an agent with hc's answer lost is looked for [settleAfter]
-  /// later (S750).
+  /// later (S750). With [ranOnPace], what each agent last ran on is read from
+  /// its transcript at that pace (ChatWorld.start).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -135,6 +136,7 @@ final class ResumeWorld {
     Duration settleAfter = const Duration(seconds: 10),
     bool pausesAtOnce = false,
     bool rowsAfterHc = false,
+    Future<void> Function(int chatId)? ranOnPace,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -283,6 +285,7 @@ final class ResumeWorld {
         runTimeout: runTimeout,
         startLimit: startLimit,
         settleAfter: settleAfter,
+        ranOnPace: ranOnPace,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.

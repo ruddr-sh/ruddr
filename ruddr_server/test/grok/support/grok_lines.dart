@@ -51,6 +51,22 @@ String grokTurn(
   'model': ?model,
 });
 
+/// What its session runs on from [at], its [pick]th, as the server tells it
+/// at its rest: [model] by its id in Grok's list, at [effort].
+String grokPicked(
+  String session,
+  int pick,
+  DateTime at, {
+  required String model,
+  required String effort,
+}) => jsonEncode({
+  'grok': 'runs_on',
+  'id': 'grok:$session:runs_on:$pick',
+  'model': model,
+  'effort': effort,
+  'at': at.toUtc().toIso8601String(),
+});
+
 /// Its context, [tokens] at [at], as the server tells it at its rest.
 String grokContext(String session, int tokens, DateTime at) => jsonEncode({
   'grok': 'context',

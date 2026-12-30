@@ -2666,12 +2666,14 @@ final class AgentService {
       };
 
   /// Completes once the server's state is whole (S216): the chat rows
-  /// read, hc's first snapshot in, its recovery applied and stored (S213),
-  /// so a stop it restores is whole, and the choices the pauses it made
-  /// read from their transcripts kept. What acts on the agents as the
+  /// read, hc's first snapshot in, and its recovery applied and stored
+  /// (S213), so a stop it restores is whole. What acts on the agents as the
   /// server starts waits for it, and so do the rows ([ChatList.ready]):
-  /// none acts on views hc hasn't told, or on choices not yet kept. Fails
-  /// as `unavailable` once the service closes first, as [loaded] does.
+  /// none acts on views hc hasn't told. It waits for no transcript (S987):
+  /// what an agent that hc lost ran on is read behind it, its chat saying
+  /// meanwhile what its row kept, and what goes by its model or its effort
+  /// waits for that chat's own read ([ranOnRead]). Fails as `unavailable`
+  /// once the service closes first, as [loaded] does.
   Future<void> get ready => _ready.future;
   final _ready = Completer<void>()..future.ignore();
 
@@ -3508,9 +3510,10 @@ final class AgentService {
     // paused (S104).
     _dropEndedOf(chatId);
     // Gone with hc on its own, with no handover: what it ran with, from
-    // its transcript, for its resume (S48, S99).
+    // its transcript, for its resume (S48, S99), which alone waits for it
+    // (S987).
     if (record.latestTerminal?.phase == m.TerminalPhase.lost) {
-      await _keepChoices(chatId);
+      unawaited(_keepChoices(chatId));
     }
     final at = record.pausedAt ?? _now();
     // A restart's: hc's reason for the terminal it lost, which its line
@@ -14635,7 +14638,9 @@ final class AgentService {
   /// pick of what it runs on takes away the one waiting, and otherwise
   /// changes nothing, but while a pick goes in: the newest choice waits
   /// then, to go in after it. Its row says it once this returns. A pick made as the
-  /// server starts waits for the chat rows to be read. Once its agent takes
+  /// server starts waits for the chat rows to be read, and one made while what
+  /// its agent ran on is still read waits for that ([ranOnRead]; S987), as the
+  /// row may name another by then. Once its agent takes
   /// it, the chat follows the tab whose latest it was as you picked it,
   /// though that tab's latest moved meanwhile, and none for any other model
   /// (S568; RunsOn.tab); a pick refused leaves what it follows.
@@ -14669,6 +14674,9 @@ final class AgentService {
       model: model,
       effort: effort,
     ))!;
+    // Compared with what its agent ran on, not with what its row says until
+    // that's read (S987).
+    await ranOnRead(chatId);
     // While a pick goes in, what the session names is about to change: the
     // newest choice waits, to go in from where that one leaves it.
     final same =
@@ -17003,9 +17011,23 @@ final class AgentService {
   /// A failed read is logged, and what was read is kept. What a session
   /// started with its model or its effort unnamed first names is its
   /// agent's own (S98). Each read follows the one before it, and a launch
-  /// of the chat waits for it ([_choiceReads]), as the start does.
+  /// of the chat waits for it, as does all that goes by what it ran on
+  /// ([ranOnRead]), and nothing of any other chat (S987): its row takes what
+  /// it says as it's read.
   Future<void> _keepChoices(int chatId) =>
       _choiceReads.run(chatId, () => _readChoices(chatId));
+
+  /// Done once what chat [chatId]'s agent last ran on is known (S987): once
+  /// the reads of it under way are in ([_keepChoices]), as after the PC
+  /// restarts, till when its row says what it last kept. What goes by its
+  /// model or its effort, as a pick that may change nothing, or whether its
+  /// plan or its model's own week has room, waits for this, as its launch
+  /// does, and for no other chat's.
+  Future<void> ranOnRead(int chatId) => _choiceReads.idleOf(chatId);
+
+  /// Whether what chat [chatId]'s agent last ran on is still being read
+  /// ([ranOnRead]).
+  bool ranOnUnread(int chatId) => !_choiceReads.isIdleOf(chatId);
 
   /// The chats' reads of the choices their agents last ran with
   /// ([_keepChoices]), one after another for each: a launch builds on what
@@ -17095,15 +17117,20 @@ final class AgentService {
         : null;
     final model = labelled?.model ?? read.model;
     final effort = labelled?.effort ?? read.effort;
-    if (_chats[chatId] case final now?) {
-      _toldOwn(now, model: model, effort: effort);
-    }
-    await _keepChosen(
+    final before = _chats[chatId];
+    if (before != null) _toldOwn(before, model: model, effort: effort);
+    final keeping = _keepChosen(
       chatId,
       model: model,
       effort: effort,
       permissionMode: read.permissionMode,
     );
+    // In memory by now: its row says it, where it said another (S987).
+    if (_chats[chatId] case final now?
+        when now.model != before?.model || now.effort != before?.effort) {
+      _announce(now);
+    }
+    await keeping;
   }
 
   /// Keeps on [chatId]'s row, a session brought in, what that session ran
@@ -17531,8 +17558,9 @@ final class AgentService {
       // Logged where it ran ([_runLogged]).
     }
     // On the choices its session ran with, as a read under way keeps them
-    // (S216): a pause of a terminal hc lost reads them as it begins.
-    await _choiceReads.idleOf(chatId);
+    // (S216): a pause of a terminal hc lost reads them as it begins, and no
+    // other chat's launch waits for them (S987).
+    await ranOnRead(chatId);
     // A session at rest till now runs as it ran before (S944), whatever a
     // stop left to be read of it.
     if (_moves.recordOf(chatId)?.yetToRunHere ?? false) {
@@ -18670,15 +18698,12 @@ final class AgentService {
             _held.keys.toList().forEach(_enterInBox);
           }),
         );
-        // The first makes the server's state whole once the pauses it made
-        // kept their choices too, and its running agents' rules are
-        // written as it reads them now (S337).
+        // The first makes the server's state whole once its running agents'
+        // rules are written as it reads them now (S337), whatever the reads of
+        // what hc's lost agents ran on take (S987).
         if (!_ready.isCompleted) {
           unawaited(
-            recovering
-                .then((_) => _choiceReads.idle)
-                .whenComplete(_writeLiveRules)
-                .whenComplete(_whole),
+            recovering.whenComplete(_writeLiveRules).whenComplete(_whole),
           );
         }
         _fleet.add(_snapshot());
