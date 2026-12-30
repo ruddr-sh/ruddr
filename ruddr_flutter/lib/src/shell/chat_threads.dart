@@ -61,6 +61,7 @@ import '../widgets/whole_or_none.dart';
 import '../widgets/zoom.dart' show inShortWindow;
 import 'box_first.dart';
 import 'card_comes.dart';
+import 'card_lines.dart' show CardEntry;
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
@@ -1597,10 +1598,9 @@ class _Ground extends StatelessWidget {
 /// A thread's card (design page 11's `.tc`): the margin's one card
 /// ([MarginThreadCard]; threads.md, *One core*; A187) with a chat's
 /// thread's parts. Its head: its topic, how many replies and when, a dot for
-/// one you haven't read. Open, its first message and its last, those
-/// between folded under N more, and its box; whole, every message, who
-/// resolved it once resolved, and its box, its head's Resolve and Open in
-/// the panel shown; or at its line, with its last words under it in the
+/// one you haven't read. Open, its messages, each earlier one a line, and its
+/// box, in half the room; whole, in all of it, with who resolved it once
+/// resolved, its head's Resolve and Open in the panel shown; or at its line, with its last words under it in the
 /// chat's Threads ([_LastWords]). Its messages are the chat's in a
 /// page note's look ([ThreadNote]), a dot before each reply you hadn't read
 /// as it showed whole ([useUnreadMarks]), what its turns ran folded as the
@@ -1728,6 +1728,7 @@ class ThreadCard extends HookConsumerWidget {
         chat: chat,
         thread: thread,
         whole: whole,
+        inIt: focused,
         // One you left open waits for you to be in it again, as one that
         // rests open does.
         reads: whole && (focused || !inPanel),
@@ -1737,7 +1738,6 @@ class ThreadCard extends HookConsumerWidget {
         boxed: !whole || focused || restsBoxed || inPanel,
         head: headed,
         foot: foot,
-        onMore: focus,
         padding: boxed
             ? ThreadCardBody.threadPadding
             : ThreadCardBody.sheetPadding,
@@ -2276,23 +2276,22 @@ Future<void> _starts(
 }
 
 /// An open or whole card's thread (`.tc` open and `.tc.focus`), as the
-/// one card draws it ([ThreadCardBody]): [head], then its messages, a dot
-/// before each reply you hadn't read as it showed whole, the first and the
-/// last with N more between unless [whole], under them the line of a turn
-/// its agent runs in it ([LiveLine]), a band saying who resolved it
-/// once resolved, the box while [boxed], and [foot] under it; its replies
-/// are read while it [reads] them. While they're
-/// on their way, its agent's face heads them, and they rise in under it as
+/// one card draws it ([ThreadCardBody]): [head], then its messages, each
+/// earlier one a line, a dot before each reply you hadn't read as it showed
+/// [whole], in all its room, under them the line of a turn its agent runs in
+/// it ([LiveLine]), a band saying who resolved it once resolved, the box
+/// while [boxed], and [foot] under it; its replies are read while it [reads]
+/// them. While they're on their way, its agent's face heads them, and they rise in under it as
 /// it leaves ([useThreadFace]).
 class _CardBody extends HookConsumerWidget {
   const _CardBody({
     required this.chat,
     required this.thread,
     required this.whole,
+    required this.inIt,
     required this.reads,
     required this.boxed,
     required this.head,
-    required this.onMore,
     required this.padding,
     this.foot,
   });
@@ -2301,10 +2300,12 @@ class _CardBody extends HookConsumerWidget {
   final ChatThread thread;
   final EdgeInsets padding;
   final bool whole;
+
+  /// Whether you're in it.
+  final bool inIt;
   final bool reads;
   final bool boxed;
   final Widget head;
-  final VoidCallback onMore;
   final Widget? foot;
 
   @override
@@ -2338,18 +2339,38 @@ class _CardBody extends HookConsumerWidget {
     final toRead = reads && seesLatest && thread.unread;
     final read = useSeen(listens: toRead) && toRead;
     useReadThread(ref, thread, reads: read, open: reads, drawn: seesLatest);
+    final unread = {...unreadRepliesOf(thread, items), ...marks};
+    final find = ref.watch(threadsFindProvider(chat)).trim();
     return ThreadCardBody(
       padding: padding,
       head: head,
       above: face.top,
       over: face.leaving,
-      entries: risenIn(notes, face),
+      entries: [
+        for (final (at, each) in risenIn(notes, face).indexed)
+          switch (notes[at]) {
+            final ThreadNote note => CardEntry(
+              note,
+              note: note,
+              stands: note.bubble.blocks.any(
+                (block) => unread.contains(block.id),
+              ),
+              // Find leads to it, whose words it holds.
+              shown: find.isNotEmpty && findsIn(find, [note.words]),
+              around: (drawn) =>
+                  RisesIn(rise: (each as RisesIn).rise, child: drawn),
+            ),
+            _ => CardEntry(each),
+          },
+      ],
+      thread: thread.id,
+      inIt: inIt,
+      fromStart: items.atStart,
       live: risenIn(live, face),
       onAway: (stands) => away.value = stands,
       calls: {...arrivedCalls(items), ...held},
       sends: (box: threadDraft(thread.id), times: items.sends),
       whole: whole,
-      onMore: onMore,
       band: thread.open
           ? null
           : ResolvedBand(
@@ -2401,7 +2422,8 @@ void useReadThread(
 }) {
   useOpenThread(
     ref,
-    open && OnShow.of(useContext()) ? sideThreadNamed(thread.id.value) : null,
+    open ? sideThreadNamed(thread.id.value) : null,
+    shown: OnShow.shownIn(useContext()),
     drawn: drawn,
     // Its agent hasn't written since in the chat's own record of it.
     holds: () =>
@@ -2978,11 +3000,13 @@ class ReplyCard extends HookConsumerWidget {
             entries: [
               // One asked for stands as bars until it comes.
               if (message != null || asked != null)
-                CardComes(
-                  key: ValueKey(from),
-                  coming: asked?.isLoading ?? false,
-                  bars: const StillBars(count: 2, rowHeight: _bar),
-                  child: message,
+                CardEntry(
+                  CardComes(
+                    key: ValueKey(from),
+                    coming: asked?.isLoading ?? false,
+                    bars: const StillBars(count: 2, rowHeight: _bar),
+                    child: message,
+                  ),
                 ),
             ],
             opensAtFoot: false,

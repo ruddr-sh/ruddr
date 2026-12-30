@@ -18,16 +18,16 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_lines.dart' show standsIn;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart'
-    show clickRowInThreads, line45, quotedIn, short;
+    show clickRowInThreads, quotedIn, short, standsRightUnder;
 
 // A review's threads stand open until resolved (review-threads/p1 A;
 // review.md, *Threads stand open until resolved*; design page 62's code,
 // state a): each not resolved stands open under its lines as a chat's
-// thread that waits on you does, your note, the replies between folded
-// under N more, the newest and its box; N more opens it whole where it
-// stands. One resolved folds to its line, a check and your note's words
+// thread that waits on you does, your note, its replies and its box, each
+// earlier message a line (thread_lines_test.dart). One resolved folds to its line, a check and your note's words
 // whole, and a click opens it. The thread you're in holds the review's
 // head until you leave it, and a reply keeps its dot until it shows in its
 // card.
@@ -203,7 +203,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then the thread on lines 42 to 43 stands open between line 43 and line 44, your note and its answer shown, 2 more between them, and its box.',
+        'then the thread on lines 42 to 43 stands open between line 43 and line 44, your note, its exchange and its box (thread-lines/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -218,18 +218,12 @@ void main() {
                 below: line44,
               ),
               words: wordsIn(tester, card42, exchange),
-              more: inCard(card42, find.text('2 more')).evaluate().length,
               box: inCard(
                 card42,
                 find.text('Write a note for Design pages'),
               ).evaluate().length,
             ),
-            (
-              between: true,
-              words: wordsOf([ReviewPage.note, ReviewPage.answer]),
-              more: 1,
-              box: 1,
-            ),
+            (between: true, words: wordsOf(exchange), box: 1),
           );
         },
       );
@@ -289,113 +283,6 @@ void main() {
       );
 
       testWidgets(
-        'when 2 more is clicked, '
-        'then its thread shows whole in place, between line 43 and line 44.',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-
-          await tester.tap(inCard(card42, find.text('2 more')));
-          await letPageSettle(tester);
-
-          expect(
-            (
-              between:
-                  tester.getRect(codeLine(line43)).bottom <=
-                      tester.getTopLeft(card42).dy &&
-                  tester.getBottomLeft(card42).dy <=
-                      tester.getTopLeft(lineLaidOut(line44)).dy,
-              words: wordsIn(tester, card42, exchange),
-              more: inCard(card42, find.text('2 more')).evaluate().length,
-            ),
-            (between: true, words: wordsOf(exchange), more: 0),
-          );
-        },
-      );
-
-      testWidgets(
-        'when 2 more is clicked, '
-        'then line 44 glides down as its thread opens whole, within the motion limit.',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          final before = tester.getTopLeft(lineLaidOut(line44)).dy;
-
-          await tester.tap(inCard(card42, find.text('2 more')));
-          await tester.pump();
-          await tester.pump(midMotion);
-          final midway = tester.getTopLeft(lineLaidOut(line44)).dy;
-          await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(lineLaidOut(line44)).dy;
-          await letPageSettle(tester);
-          final settled = tester.getTopLeft(lineLaidOut(line44)).dy;
-
-          expect(
-            (midway: before < midway && midway < settled, atLimit: atLimit),
-            (midway: true, atLimit: settled),
-          );
-        },
-      );
-
-      testWidgets(
-        'when 2 more is clicked, and Escape then pressed, '
-        'then its thread stands folded under 2 more again, between line 43 and line 44.',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(inCard(card42, find.text('2 more')));
-          await letPageSettle(tester);
-
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await letPageSettle(tester);
-
-          expect(
-            (
-              between: standsBetween(
-                tester,
-                card42,
-                above: line43,
-                below: line44,
-              ),
-              words: wordsIn(tester, card42, exchange),
-              more: inCard(card42, find.text('2 more')).evaluate().length,
-            ),
-            (
-              between: true,
-              words: wordsOf([ReviewPage.note, ReviewPage.answer]),
-              more: 1,
-            ),
-          );
-        },
-      );
-
-      testWidgets(
-        'when 2 more is clicked, and Escape then pressed, '
-        'then line 44 glides back up as it folds under 2 more, within the motion limit.',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
-          await tester.tap(inCard(card42, find.text('2 more')));
-          await letPageSettle(tester);
-          final before = tester.getTopLeft(lineLaidOut(line44)).dy;
-
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await tester.pump();
-          await tester.pump(midMotion);
-          final midway = tester.getTopLeft(lineLaidOut(line44)).dy;
-          await tester.pump(motionLimit - midMotion);
-          final atLimit = tester.getTopLeft(lineLaidOut(line44)).dy;
-          await letPageSettle(tester);
-          final settled = tester.getTopLeft(lineLaidOut(line44)).dy;
-
-          expect(
-            (midway: settled < midway && midway < before, atLimit: atLimit),
-            (midway: true, atLimit: settled),
-          );
-        },
-      );
-
-      testWidgets(
         'when its card is clicked and Resolve on it, '
         'then line 44 glides up as it folds to its line, within the motion limit.',
         (tester) async {
@@ -426,9 +313,7 @@ void main() {
       );
 
       testWidgets('when its answer is clicked, '
-          'then its thread stands as it stood, folded under 2 more.', (
-        tester,
-      ) async {
+          'then its thread stands as it stood.', (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
         final stood = tester.getRect(card42);
@@ -436,13 +321,7 @@ void main() {
         await tester.tap(inCard(card42, find.text(ReviewPage.answer.words!)));
         await letPageSettle(tester);
 
-        expect(
-          (
-            rect: tester.getRect(card42),
-            more: inCard(card42, find.text('2 more')).evaluate().length,
-          ),
-          (rect: stood, more: 1),
-        );
+        expect(tester.getRect(card42), stood);
       });
 
       testWidgets(
@@ -606,7 +485,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit moves it to line 44, and Escape is then pressed, "
-        'then the commit goes in, its thread standing open between line 44 and line 45, the one on line 12 open too.',
+        'then the commit goes in, its thread standing open right under line 44, the one on line 12 open too.',
         (tester) async {
           await startInIt(tester);
           backend.tellReview(movedTo44());
@@ -617,15 +496,11 @@ void main() {
 
           expect(
             (
-              between:
-                  tester.getRect(codeLine(line44)).bottom <=
-                      tester.getTopLeft(card42).dy &&
-                  tester.getBottomLeft(card42).dy <=
-                      tester.getTopLeft(line45).dy,
+              under: standsRightUnder(tester, card42, line44),
               waits: commitWaits.evaluate().length,
               line12: wordsIn(tester, card12, [ReviewPage.removedNote]),
             ),
-            (between: true, waits: 0, line12: ReviewPage.removedNote.words!),
+            (under: true, waits: 0, line12: ReviewPage.removedNote.words!),
           );
         },
       );
@@ -653,7 +528,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then its answer shows with its dot, and nothing is read, its first reply folded under 1 more.',
+        'then both its replies show whole, each with its dot, and are read (thread-lines/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -661,32 +536,22 @@ void main() {
 
           expect(
             (
+              stands: standsIn(tester, card42).join('\n'),
               dots: inCard(card42, find.byType(UnreadDot)).evaluate().length,
               reads: readsOf(backend),
             ),
-            (dots: 1, reads: ''),
+            (
+              stands: wordsOf([
+                ReviewPage.note,
+                ReviewPage.reply,
+                ReviewPage.answer,
+              ]),
+              dots: 2,
+              reads: ReviewPage.note.id!,
+            ),
           );
         },
       );
-
-      testWidgets('when 1 more is clicked, '
-          'then its replies are read, each keeping its dot in its card.', (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-
-        await tester.tap(inCard(card42, find.text('1 more')));
-        await letPageSettle(tester);
-
-        expect(
-          (
-            dots: inCard(card42, find.byType(UnreadDot)).evaluate().length,
-            reads: readsOf(backend),
-          ),
-          (dots: 2, reads: ReviewPage.note.id!),
-        );
-      });
     },
   );
 
@@ -827,7 +692,7 @@ void main() {
 
       testWidgets(
         "when its pile at the picker's foot is clicked, "
-        'then its thread stands open in it, its lines as they were, then your note and its answer, 2 more between them.',
+        'then its thread stands open in it, its lines as they were, then your note and its exchange (thread-lines/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -850,12 +715,15 @@ void main() {
                 ReviewPage.write,
                 ReviewPage.answer,
               ]),
-              more: inCard(card, find.text('2 more')).evaluate().length,
             ),
             (
               quoted: true,
-              words: wordsOf([ReviewPage.changedNote, ReviewPage.answer]),
-              more: 1,
+              words: wordsOf([
+                ReviewPage.changedNote,
+                ReviewPage.reply,
+                ReviewPage.write,
+                ReviewPage.answer,
+              ]),
             ),
           );
         },
@@ -900,7 +768,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then the thread stands open, tvaldez's comment, then the draft, Pending under it, then 1 more, then its agent's answer (gh-reply/p1 A).",
+        "then the thread stands open, tvaldez's comment, then the draft, Pending under it, then your question and its agent's answer (gh-reply/p1 A; thread-lines/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -908,23 +776,18 @@ void main() {
 
           final card = inReviewCode(find.byType(GitHubThreadCard));
           expect(
-            (
-              texts: textsIn(tester, card, [
-                PullReview.thread.comments.single.body,
-                'Why return before keeping it?',
-                'So that a second pick of the same model keeps nothing.',
-                'It returns so that a second pick keeps nothing.',
-              ]),
-              more: inCard(card, find.text('1 more')).evaluate().length,
-            ),
-            (
-              texts: [
-                PullReview.thread.comments.single.body,
-                'It returns so that a second pick keeps nothing.',
-                'So that a second pick of the same model keeps nothing.',
-              ].join('\n'),
-              more: 1,
-            ),
+            textsIn(tester, card, [
+              PullReview.thread.comments.single.body,
+              'Why return before keeping it?',
+              'So that a second pick of the same model keeps nothing.',
+              'It returns so that a second pick keeps nothing.',
+            ]),
+            [
+              PullReview.thread.comments.single.body,
+              'It returns so that a second pick keeps nothing.',
+              'Why return before keeping it?',
+              'So that a second pick of the same model keeps nothing.',
+            ].join('\n'),
           );
         },
       );

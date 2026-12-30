@@ -64,8 +64,10 @@ final readReply = n4Talk[4].words!;
 
 /// tvaldez's thread on GitHub in the review: nine comments, the first
 /// [first] paragraphs long and each after it two, longer than its card or
-/// the phone's sheet holds.
+/// the phone's sheet holds. The second is yours, which the rest answer, so
+/// that each stands whole.
 ReviewGitHub longGitHubTalk({required int first}) => PullReview.githubOf(
+  login: 'you-there',
   threads: [
     ReviewGitHubThread(
       id: PullReview.thread.id,
@@ -78,7 +80,7 @@ ReviewGitHub longGitHubTalk({required int first}) => PullReview.githubOf(
         for (var number = 1; number <= 9; number++)
           ReviewGitHubComment(
             id: PullReview.thread.id + number - 1,
-            who: 'tvaldez',
+            who: number == 2 ? 'you-there' : 'tvaldez',
             at: DateTime.utc(2026, 11, 22, 16, number),
             body: paragraphs('Comment $number', number == 1 ? first : 2),
           ),

@@ -15,7 +15,8 @@ import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show CardFoot, CommitWaits, NoteCard, PageBar;
-import 'package:ruddr_flutter/src/shell/margin.dart' show CardHead, MoreRow;
+import 'package:ruddr_flutter/src/shell/margin.dart'
+    show CardHead, MarginThreadCard;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
     show CodeLayout, CodeRowBox;
@@ -207,18 +208,19 @@ Finder noteCardOf(String note) => inReviewCode(
 bool inThreadOf(WidgetTester tester, String note) =>
     tester.widget<NoteCard>(noteCardOf(note)).focused;
 
-/// Opens [card], a thread's standing open in the review, whole, which puts
-/// you in its thread (review-threads/p1 A): a click on its N more, as it
-/// folds entries under it, else on its head's words; and waits out what
-/// that moves.
+/// Puts you in the thread of [card], standing open in the review
+/// (review-threads/p1 A), by a click on its head's words, and waits out what
+/// that moves. In it already, as after you wrote in its box, that click would
+/// take you out of it, so there's none.
 Future<void> openWhole(WidgetTester tester, Finder card) async {
-  final more = descendant(of: card, matching: find.byType(MoreRow));
+  final threads = find.byType(MarginThreadCard);
+  final thread = [
+    ...descendant(of: card, matching: threads, matchRoot: true).evaluate(),
+    ...find.ancestor(of: card, matching: threads).evaluate(),
+  ].first;
+  if ((thread.widget as MarginThreadCard).focused) return;
   final head = descendant(of: card, matching: find.byType(CardHead));
-  await tester.tap(
-    more.evaluate().isNotEmpty
-        ? more
-        : descendant(of: head, matching: find.byType(RichText)).first,
-  );
+  await tester.tap(descendant(of: head, matching: find.byType(RichText)).first);
   await letPageSettle(tester);
 }
 

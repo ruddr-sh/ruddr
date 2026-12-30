@@ -103,12 +103,16 @@ void main() {
     },
   );
 
-  group('Given A context with no window open, its messages short, '
+  // Half its list's room there is more than its messages take as A722 draws them.
+  // With less, the card stands on its foot, and its first message is scrolled up.
+  const tall = Size(1280, 1000);
+
+  group('Given A context with no window open and short, in a tall window, '
       'when the Threads panel shows,', () {
     testWidgets('then its first message stands one gap under its head.', (
       tester,
     ) async {
-      await showThreads(tester, Threaded.backend());
+      await showThreads(tester, Threaded.backend(), size: tall);
       final notes = find.descendant(
         of: cardOf(Threaded.context),
         matching: find.byType(ThreadNote),
@@ -124,7 +128,7 @@ void main() {
     testWidgets('then the box stands one gap under its last message.', (
       tester,
     ) async {
-      await showThreads(tester, Threaded.backend());
+      await showThreads(tester, Threaded.backend(), size: tall);
       final notes = find.descendant(
         of: cardOf(Threaded.context),
         matching: find.byType(ThreadNote),

@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
+import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadCardBody;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionsFor;
 import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -390,7 +391,7 @@ void main() {
       final work = await workUnder(
         find.descendant(
           of: find.byType(NoteCard, skipOffstage: false),
-          matching: find.byType(FollowsFoot, skipOffstage: false),
+          matching: find.byType(ThreadCardBody, skipOffstage: false),
         ),
         () async {
           await chooseNewChat(tester);

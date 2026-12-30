@@ -250,18 +250,16 @@ void main() {
     }
 
     testWidgets("when A context with no window's card is clicked, "
-        'then the one card shows it whole, taller, Resolve on its head.', (
+        'then the one card shows it whole, Resolve on its head.', (
       tester,
     ) async {
       await show(tester);
-      final atRest = tester.getSize(cardOf(Threaded.context)).height;
 
       await tapThenSettle(tester, cardOf(Threaded.context));
 
       expect(
         (
           look: oneCardIn(tester, cardOf(Threaded.context)).look,
-          taller: tester.getSize(cardOf(Threaded.context)).height > atRest,
           resolve: find
               .descendant(
                 of: cardOf(Threaded.context),
@@ -270,7 +268,7 @@ void main() {
               .evaluate()
               .length,
         ),
-        (look: ThreadCardLook.whole, taller: true, resolve: 1),
+        (look: ThreadCardLook.whole, resolve: 1),
       );
     });
 
@@ -312,7 +310,7 @@ void main() {
   testWidgets(
     'Given Design pages, A context with no window read up to its reply at 15:14 and its reply at 15:21 unread, '
     "when A context with no window's line is clicked, "
-    'then a dot leads its reply at 15:21, and none its reply at 15:14.',
+    'then a dot leads its reply at 15:21, the one dot in its card.',
     (tester) async {
       await startThreaded(tester, Threaded.backend());
 
@@ -327,18 +325,12 @@ void main() {
               )
               .evaluate()
               .length,
-          at1514: contextReply(
-            "No: without a window there's nothing",
-          ).evaluate().length,
-          at1514Dots: find
-              .descendant(
-                of: contextReply("No: without a window there's nothing"),
-                matching: unreadDot,
-              )
+          inCard: find
+              .descendant(of: cardOf(Threaded.context), matching: unreadDot)
               .evaluate()
               .length,
         ),
-        (at1521: 1, at1514: 1, at1514Dots: 0),
+        (at1521: 1, inCard: 1),
       );
     },
   );

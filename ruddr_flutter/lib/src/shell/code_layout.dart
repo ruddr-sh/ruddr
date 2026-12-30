@@ -90,6 +90,10 @@ abstract interface class CodeCard {
   /// null for none of it.
   Object? get written;
 
+  /// The block you open or fold something in, while that moves
+  /// ([StillOpens]); null while you do nothing of it.
+  Object? get opened;
+
   /// How tall it stands with all it shows.
   double get tall;
 
@@ -397,6 +401,7 @@ class CodeLayout extends ChangeNotifier {
     if (_notedAs(stood, down) case final noted?) {
       return (at: noted, block: null);
     }
+    if (_openedAt(stood) case final opened?) return opened;
     if (_writtenAt(stood, down) case final written?) return written;
     final atTop = down <= _metrics.top;
     // Where still bars fill the view's top and their lines come, the line in
@@ -475,6 +480,21 @@ class CodeLayout extends ChangeNotifier {
       }
     }
     return line;
+  }
+
+  /// The block of a thread's card you open or fold something in, among the
+  /// rows as they [stood]: it stays before all else, what you write in too, so
+  /// that what you pressed is still under the pointer (A722). Null for none.
+  ({int at, Object block})? _openedAt(CodeStood stood) {
+    for (final MapEntry(key: at, value: (:card, :blocks))
+        in stood.cards.entries) {
+      final opened = card.opened;
+      if (opened == null || _folds(stood.rows, at)) continue;
+      if (blocks.any((each) => each.id == opened)) {
+        return (at: at, block: opened);
+      }
+    }
+    return null;
   }
 
   /// What you write in, in sight as the rows [stood], the view [down] them: a
@@ -1589,17 +1609,19 @@ class CodeLayout extends ChangeNotifier {
   /// so still as what comes at its thread's end grows it (A708), but never so
   /// far that the first line of what came leaves the view, under the card's
   /// head. None for a row that shows no card, as a line you read, which stays
-  /// (A575). What you open in it, as N more, shows another of its looks, whose
-  /// foot it leaves; and what you write in its box, which grows that alone, is
-  /// followed by the box itself ([BoxesCarried]), as in a draft you edit.
+  /// (A575). What you open in it leaves its foot, which follows what comes and
+  /// never what you open (A722); and what you write in its box, which grows
+  /// that alone, is followed by the box itself ([BoxesCarried]), as in a draft
+  /// you edit.
   double _footBy(CodeStood stood, int at, double pixels) {
     final was = stood.cards[at];
     final index = was == null ? null : indexOf(stood.rows[at].id);
     final card = index == null ? null : _openAt(index);
     if (was == null || index == null || !identical(card, was.card)) return 0;
+    if (card!.opened != null) return 0;
     final tall = stood.laid.firstWhere((each) => each.at == at).tall;
     if (heightAt(index) <= tall ||
-        card!.stands.last.top <= was.blocks.last.top ||
+        card.stands.last.top <= was.blocks.last.top ||
         !_footStood(stood, at)) {
       return 0;
     }

@@ -547,11 +547,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// up into it).
   final _threadsMoving = <String?>{};
 
-  /// The thread you're in that *N more* opened whole, or your pick of it, with
-  /// a reply you haven't read under that (A708), by its key, while you're in it
-  /// (review-threads/p1 A): leaving it, it stands folded under N more again.
-  String? _wholeThread;
-
   /// The thread on a PR's review itself that its row in Threads opened, by
   /// its key, while you're in it, as its card says
   /// ([ReviewThreadCard.alone]), in every pane of the review: it stands at
@@ -1371,8 +1366,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// folds glides shut and the one it opens glides open, its pile opening
   /// around it, each on the code's one clock; a new note's box goes or
   /// comes, its words focused. A thread not resolved stands open whichever
-  /// you're in (review-threads/p1 A): leaving it, it stands folded under N
-  /// more again, and going in, it stays as it stands.
+  /// you're in (review-threads/p1 A).
   void _cardMoved(ReviewCard? was, ReviewCard? now) {
     if (!mounted || was == now) return;
     String? keyIn(ReviewCard? card) => switch (card) {
@@ -1381,7 +1375,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     final from = keyIn(was);
     final into = keyIn(now);
-    if (into != _wholeThread) _wholeThread = null;
     // Leaving the thread whose box has your cursor, as Escape does, takes
     // the cursor out of it, to the code's keys: the thread you're in is the
     // one your cursor holds (review.md, *The thread you're in holds still
@@ -2113,7 +2106,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         widget.page,
         _threadNamed(id),
         id == _threadOpen,
-        id == _wholeThread,
         _threadsMoving.contains(id),
       ),
     },
@@ -2171,12 +2163,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// [thread]'s card, open where it stands, your note's or GitHub's (A197),
   /// its words selectable, a click on its head folding it; a pointer down
   /// in it keeps it open, the review's card (A213). In the code's place,
-  /// where it [stands] (review-threads/p1 A), it stands open, its entries
-  /// between its first and its last folded under N more, whose click puts
-  /// you in it whole; a click into it, on an icon or a link of it too, or
-  /// your cursor in its box, puts you in it as it stands, in its ring, and
-  /// a click on its head then folds it again. One resolved opens whole from
-  /// its line, as one alone in the code's place, or a closed review's, does.
+  /// where it [stands] (review-threads/p1 A), it stands open; a click into it,
+  /// on an icon or a link of it too, or your cursor in its box, puts you in it
+  /// as it stands, in its ring, and a click on its head then folds it again.
+  /// One resolved opens from its line, as one alone in the code's place, or a
+  /// closed review's, does.
   Widget _cardOf(ReviewThread thread, {bool stands = false}) {
     final key = thread.key;
     final panel = ref.read(sidePanelProvider.notifier);
@@ -2186,15 +2177,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
 
     void fold() => panel.focusOnPage(const PageList());
-    void whole() {
-      enter();
-      setState(() => _wholeThread = key);
-    }
-
-    final look =
-        !stands || !reviewThreadOpen(thread) || (inIt && _wholeThread == key)
-        ? ThreadCardLook.whole
-        : ThreadCardLook.open;
     // Each reads its replies only once each you haven't read has shown in
     // it, in the code's view too, never as the list builds it past the
     // view's ends: a reply keeps its dot until you've seen it in its card.
@@ -2202,23 +2184,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ReviewThread(github: _?) => GitHubThreadCard(
         page: widget.page,
         thread: thread,
-        look: look,
         focused: inIt,
         raised: stands,
         onOpen: enter,
         onHead: inIt ? fold : null,
-        onMore: whole,
       ),
       ReviewThread(:final note?) => NoteCard(
         page: widget.page,
         note: note,
-        look: look,
+        look: ThreadCardLook.whole,
         focused: inIt,
         raised: stands,
         onFocus: enter,
         onShowVersion: () {},
         onHead: inIt ? fold : null,
-        onMore: whole,
         readsWhenSeen: true,
       ),
       _ => const SizedBox.shrink(),
@@ -2239,7 +2218,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       },
       child: Listener(
         onPointerDown: _downInCard,
-        // The click it ends went into it, as N more's or its head's, which
+        // The click it ends went into it, as a line's or its head's, which
         // take it after.
         onPointerUp: (_) => enter(),
         child: ReadSelection(child: card),
@@ -6530,14 +6509,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // pile open (A196); on the phone, it opens in the sheet alone.
     if (_pileFileOf(note) case final file?) {
       _movePile(file.path, open: true);
-      if (found != null) _wholeForNews(found);
       return _goToPile(file, again: again, lands: _threadLands(note));
     }
     // One whose file left the review stands alone in the code's place.
     if (!_phone && _opensAlone(note)) return;
     final lines = found == null ? null : reviewThreadLinesOf(found, review);
     if (lines == null || review == null) return;
-    _wholeForNews(found!);
     _foldOverCode();
     _goToLines(
       lines,
@@ -6546,13 +6523,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toThread: true,
       lands: _threadLands(note),
     );
-  }
-
-  /// Opens [thread] whole as the code goes to it, where N more folds a reply
-  /// you haven't read, for it to stand in sight (A708; [foldsNewsIn]).
-  void _wholeForNews(ReviewThread thread) {
-    if (_phone || _wholeThread == thread.key || !foldsNewsIn(thread)) return;
-    setState(() => _wholeThread = thread.key);
   }
 
   /// How far down the code's view a row over [note]'s thread stands as the

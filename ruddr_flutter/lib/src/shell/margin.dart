@@ -36,6 +36,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'card_in_code.dart';
+import 'card_lines.dart' show CardEntry, cardLinesOf;
 import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'composer.dart' show BoxInRoom;
 import 'decision_view.dart' show BackButtonGhost;
@@ -1318,6 +1319,9 @@ class _MarginCardsState extends State<MarginCards>
   }
 }
 
+/// The type of the words in a margin's card, yours and an agent's.
+const noteWords = TextStyle(fontSize: 13, height: 1.5);
+
 /// Your words in a margin's card (design page 9's thread, design page 11's
 /// `.nt-y`): as you wrote them, with no bubble, [children] one under
 /// another.
@@ -1328,7 +1332,7 @@ class YourNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: TextStyle(fontSize: 13, height: 1.5, color: Palette.of(context).ink),
+    style: noteWords.copyWith(color: Palette.of(context).ink),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 6,
@@ -1454,11 +1458,7 @@ class AgentNote extends HookConsumerWidget {
                   ],
                 ),
               DefaultTextStyle.merge(
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: palette.ink2,
-                ),
+                style: noteWords.copyWith(color: palette.ink2),
                 child: UnreadLead(unread: unread, child: child),
               ),
             ],
@@ -1687,8 +1687,8 @@ class _GrowState extends State<Grow> with SingleTickerProviderStateMixin {
   );
 }
 
-/// What a thread's card shows (threads.md): its line, its first and last
-/// messages with its box, or the whole thread.
+/// What a thread's card shows (threads.md): its line, its thread and its box
+/// in half the room its place has, or in all of it.
 enum ThreadCardLook { line, open, whole }
 
 /// A thread's card in a margin, a page's note's and a chat's thread's
@@ -1777,8 +1777,10 @@ class MarginThreadCard extends HookWidget {
         : null;
     final open = this.open ?? focused;
     final onTap = open ? fold : onOpen;
+    // Open or whole, the one thread, which keeps its scroll from the one to
+    // the other, so that what you clicked in it stays where it was.
     final shown = KeyedSubtree(
-      key: ValueKey(look),
+      key: ValueKey(look == ThreadCardLook.line),
       child: look == ThreadCardLook.line ? line : body,
     );
     return Semantics(
@@ -1819,18 +1821,19 @@ class MarginThreadCard extends HookWidget {
 /// send from its box, which [sends] counts, takes them there. Whole, it takes
 /// the room the margin gives it, and a reply that comes grows it to hold
 /// it, as your click opens it (the owner, 2026-12-02; L310).
-/// Not [whole], it shows its first entry, then its newest reply, at
-/// [newest] among them, its last where none is said, and each after it,
-/// those between folded under N more ([MoreRow]), whose click is [onMore],
-/// but for those [stays] names, which stand in their places among them, as
-/// your reply in your review under GitHub's comments (gh-reply/p1 A);
-/// what stands [before] its entries, which is none of them, shown whole over
-/// them, as a review's lines as they were and its draft for GitHub
-/// (review-threads/p1 A; page 141); and takes at most
-/// [openRoom] of the room the margin gives it, half, so that it stands under
-/// its group's head rather than in a pile, its head and box in sight
-/// (L171); all of it where it stands alone; on the phone's screen, which scrolls, it
-/// is as tall as it is. Under a review's lines ([CardInCode]; A708), where the
+/// Not [whole], it takes at most half the room the margin gives it, so that it
+/// stands under its group's head rather than in a pile, its head and box in
+/// sight (L171); on the phone's screen, which scrolls, it's as tall as it is.
+///
+/// Each earlier message of it stands as a line, which a click opens where it
+/// stands, the oldest under one row, the same in each of its looks and places
+/// ([cardLinesOf]; threads.md, *A long thread, at a glance*; thread-lines/p1
+/// A). What you opened is kept by what the thread is known by, [thread], and
+/// while you're [inIt] nothing of it folds. What stands [before] its entries,
+/// which is none of them, stands whole over them, as a review's lines as they
+/// were and its draft for GitHub (review-threads/p1 A; page 141).
+///
+/// Under a review's lines ([CardInCode]; A708), where the
 /// code scrolls, it's as tall as what it shows too, with no scroll, bar or To
 /// the latest of its own: its head stays in sight as one taller than the
 /// code's room passes ([HeadInSight]), and the code goes to what's new in it,
@@ -1843,7 +1846,7 @@ class MarginThreadCard extends HookWidget {
 /// from (L288); an ask that waits to bring its newest reply into sight,
 /// [toFoot], takes them to their foot, served through [onToFoot] (A236;
 /// [FollowsFoot.toFoot]).
-class ThreadCardBody extends StatelessWidget {
+class ThreadCardBody extends ConsumerWidget {
   const ThreadCardBody({
     super.key,
     required this.head,
@@ -1857,9 +1860,9 @@ class ThreadCardBody extends StatelessWidget {
     this.calls = const {},
     this.sends,
     this.whole = true,
-    this.onMore,
-    this.newest,
-    this.stays = const {},
+    this.thread,
+    this.inIt = true,
+    this.fromStart = true,
     this.band,
     this.box,
     this.foot,
@@ -1867,7 +1870,6 @@ class ThreadCardBody extends StatelessWidget {
     this.opensAtFoot = true,
     this.toFoot,
     this.onToFoot,
-    this.openRoom = .5,
     this.news = const {},
   });
 
@@ -1883,7 +1885,7 @@ class ThreadCardBody extends StatelessWidget {
   final Widget? over;
 
   final List<Widget> before;
-  final List<Widget> entries;
+  final List<CardEntry> entries;
 
   /// What stands under its entries while its agent works on a turn run in
   /// its thread: the run over the line, folded into it, the line of what
@@ -1894,12 +1896,16 @@ class ThreadCardBody extends StatelessWidget {
   final Set<Object> calls;
   final BoxSends? sends;
   final bool whole;
-  final VoidCallback? onMore;
-  final int? newest;
 
-  /// Its entries that stand shown, by their places among them, while those
-  /// around them fold, as your reply in your review in GitHub's thread.
-  final Set<int> stays;
+  /// What its thread is known by, for what you open of it to stay open; null
+  /// for one with nothing to open, as a new thread's.
+  final Object? thread;
+
+  /// Whether you're in it.
+  final bool inIt;
+
+  /// Whether its [entries] hold its first message, no older ones to come.
+  final bool fromStart;
 
   final Widget? band;
   final Widget? box;
@@ -1911,7 +1917,6 @@ class ThreadCardBody extends StatelessWidget {
   final bool opensAtFoot;
   final int? toFoot;
   final ValueChanged<int>? onToFoot;
-  final double openRoom;
 
   /// The blocks of it you haven't read, by their keys, which the code goes to
   /// as it opens under a review's lines.
@@ -1919,33 +1924,6 @@ class ThreadCardBody extends StatelessWidget {
 
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
-
-  /// Its entries open: the first, those before [from] folded under N more
-  /// but each [stays] names, standing in its place, and each from [from]
-  /// on.
-  List<Widget> _folded(int from, VoidCallback onMore) {
-    final shown = [entries.first];
-    var folded = 0;
-    for (var at = 1; at < from; at++) {
-      if (!stays.contains(at)) {
-        folded++;
-        continue;
-      }
-      if (folded > 0) {
-        shown.add(
-          MoreRow(key: ValueKey(('more', at)), count: folded, onTap: onMore),
-        );
-      }
-      folded = 0;
-      shown.add(entries[at]);
-    }
-    if (folded > 0) {
-      shown.add(
-        MoreRow(key: const ValueKey('more'), count: folded, onTap: onMore),
-      );
-    }
-    return [...shown, ...entries.skip(from)];
-  }
 
   /// A page's note's card's (page 9's `.card`).
   static const notePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 9);
@@ -1962,16 +1940,16 @@ class ThreadCardBody extends StatelessWidget {
   static const gap = 8.0;
 
   @override
-  Widget build(BuildContext context) {
-    final onMore = this.onMore;
-    // Open, what stands from its newest reply on, under N more.
-    final from = math.min(newest ?? entries.length - 1, entries.length - 1);
+  Widget build(BuildContext context, WidgetRef ref) {
     final shown = [
       ...before,
-      if (whole || from <= 1 || onMore == null)
-        ...entries
-      else
-        ..._folded(from, onMore),
+      ...cardLinesOf(
+        ref,
+        entries,
+        thread: thread,
+        inIt: inIt,
+        fromStart: fromStart,
+      ),
     ];
     final box = this.box;
     final foot = this.foot;
@@ -1991,7 +1969,7 @@ class ThreadCardBody extends StatelessWidget {
     );
     // It rests on its newest entry as the chat does, so that what comes at
     // its foot opens there (motion.md, *The thread*).
-    final thread = RestsOnFoot(
+    final column = RestsOnFoot(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2056,7 +2034,7 @@ class ThreadCardBody extends StatelessWidget {
         child: HeadInSight(
           code: code,
           line: Palette.of(context).line,
-          said: {for (final entry in entries) ?entry.key},
+          said: {for (final entry in entries) entry.key},
           news: news,
           head: RepaintBoundary(
             child: ColoredBox(
@@ -2083,7 +2061,7 @@ class ThreadCardBody extends StatelessWidget {
               children: [
                 _Over(
                   over: over,
-                  child: Padding(padding: around, child: thread),
+                  child: Padding(padding: around, child: column),
                 ),
                 under,
               ],
@@ -2106,7 +2084,7 @@ class ThreadCardBody extends StatelessWidget {
           onToFoot: onToFoot,
           onAway: onAway,
           padding: around,
-          child: thread,
+          child: column,
         ),
       ),
       foot: under,
@@ -2114,7 +2092,7 @@ class ThreadCardBody extends StatelessWidget {
     if (whole) return body;
     return LayoutBuilder(
       builder: (context, room) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: room.maxHeight * openRoom),
+        constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
         child: body,
       ),
     );
@@ -2425,53 +2403,6 @@ class HeadClicks extends StatelessWidget {
     ),
     null => child,
   };
-}
-
-/// N more between a card's first and last entries (`.tc-fold`): a line
-/// each side; a click shows the thread whole.
-class MoreRow extends StatelessWidget {
-  const MoreRow({super.key, required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final line = Expanded(child: Container(height: 1, color: palette.line));
-    final label = '$count more';
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: label,
-        onTap: onTap,
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Row(
-                spacing: 8,
-                children: [
-                  line,
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                  line,
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The replies a thread's card marks with a dot, one rule for a page's

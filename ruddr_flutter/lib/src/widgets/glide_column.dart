@@ -75,10 +75,13 @@ class GlideColumn extends StatefulWidget {
 /// of the column's gap, so that the room folds with what it holds: as a run
 /// does into the live line under it while its lines arrive (chat.md,
 /// *Thinking*, 7), as the chat's thread draws it. It stands where the gap
-/// would have put it, its own room over it.
+/// would have put it, its own room over it. Or, with [room], one the column
+/// keeps as much over as that in place of its gap, as a thread's earlier
+/// messages stand close as lines (A722).
 class OwnRoom extends StatelessWidget {
-  const OwnRoom({required super.key, required this.child});
+  const OwnRoom({required super.key, this.room = 0, required this.child});
 
+  final double room;
   final Widget child;
 
   @override
@@ -280,7 +283,10 @@ class _GlideColumnState extends State<GlideColumn>
   }
 
   /// The room over what [item] holds, which opens and folds with it.
-  double _over(GlideItem item) => item.child is OwnRoom ? 0 : widget.gap;
+  double _over(GlideItem item) => switch (item.child) {
+    OwnRoom(:final room) => room,
+    _ => widget.gap,
+  };
 
   /// [item]'s [child], one of the blocks you read where the column is
   /// [GlideColumn.still].

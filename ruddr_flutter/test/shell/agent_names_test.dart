@@ -65,7 +65,7 @@ void main() {
     });
 
     testWidgets('when A context with no window\'s card opens, '
-        'then its agent\'s reply at 15:14 is headed Design pages.', (
+        'then its agent\'s reply at 15:21 is headed Design pages.', (
       tester,
     ) async {
       await startThreaded(tester, backend);
@@ -75,7 +75,7 @@ void main() {
       expect(
         find.descendant(
           of: cardOf(Threaded.context),
-          matching: find.text('Design pages · 15:14'),
+          matching: find.text('Design pages · 15:21'),
         ),
         findsOneWidget,
       );
@@ -137,7 +137,7 @@ void main() {
 
       testWidgets(
         'when A context with no window\'s card opens, '
-        'then its agent\'s reply at 15:14 is headed Design pages, by its chat\'s name (L539).',
+        'then its agent\'s reply at 15:21 is headed Design pages, by its chat\'s name (L539).',
         (tester) async {
           await startThreaded(tester, backend);
 
@@ -146,7 +146,7 @@ void main() {
           expect(
             find.descendant(
               of: cardOf(Threaded.context),
-              matching: find.text('Design pages · 15:14'),
+              matching: find.text('Design pages · 15:21'),
             ),
             findsOneWidget,
           );
@@ -209,7 +209,7 @@ void main() {
       });
 
       testWidgets('when A context with no window\'s card opens, '
-          'then its agent\'s reply at 15:14 is headed reviewer.', (
+          'then its agent\'s reply at 15:21 is headed reviewer.', (
         tester,
       ) async {
         await startThreaded(tester, backend);
@@ -219,7 +219,7 @@ void main() {
         expect(
           find.descendant(
             of: cardOf(Threaded.context),
-            matching: find.text('reviewer · 15:14'),
+            matching: find.text('reviewer · 15:21'),
           ),
           findsOneWidget,
         );

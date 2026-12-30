@@ -133,6 +133,11 @@ int countIn(ChatThread thread, Finder finder) =>
 Finder boxIn(ChatThread thread) =>
     find.descendant(of: cardOf(thread), matching: find.byType(ThreadBox));
 
+/// How far down [manyThreads] stands with both Part 1's card open and Part 2's
+/// under it whole in sight, so that Part 2's, as it opens, has no foot to bring
+/// there.
+const roomUnderPart2 = 400.0;
+
 void main() {
   readsSemantics();
 
@@ -212,12 +217,11 @@ void main() {
 
     testWidgets(
       "when A context with no window's card, which waits on you, is clicked and Escape then pressed, "
-      'then it opens whole, and closes to the form it rests in, 3 more folded and its box in it (small-r3/p1 A).',
+      'then it opens whole, and closes to the form it rests in, its box in it (small-r3/p1 A).',
       (tester) async {
         await showThreads(tester, Threaded.backend());
-        ({ThreadCardLook look, int more, int box}) shown() => (
+        ({ThreadCardLook look, int box}) shown() => (
           look: lookOf(tester, Threaded.context),
-          more: countIn(Threaded.context, find.text('3 more')),
           box: boxIn(Threaded.context).evaluate().length,
         );
 
@@ -229,8 +233,8 @@ void main() {
         expect(
           [clicked, shown()],
           [
-            (look: ThreadCardLook.whole, more: 0, box: 1),
-            (look: ThreadCardLook.open, more: 1, box: 1),
+            (look: ThreadCardLook.whole, box: 1),
+            (look: ThreadCardLook.open, box: 1),
           ],
         );
       },
@@ -644,7 +648,7 @@ void main() {
         "when Part 2's card is clicked, Part 1's open above it, "
         'then its head stays where it was in every frame, the other still open (small-r3/p1 A).',
         (tester) async {
-          await showManyThreads(tester, to: middle);
+          await showManyThreads(tester, to: roomUnderPart2);
           await tapThenSettle(tester, cardOf(part(1)));
           final before = topOf(tester, part(2));
 
@@ -1494,7 +1498,7 @@ void main() {
     'then one frame shows it whole where it stays, its head where it was (small-r3/p1 A).',
     (tester) async {
       setReducedMotion(tester);
-      await showManyThreads(tester, to: 340);
+      await showManyThreads(tester, to: roomUnderPart2);
       await tapThenSettle(tester, cardOf(part(1)));
       final before = topOf(tester, part(2));
 

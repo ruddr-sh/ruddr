@@ -2513,7 +2513,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       ref.opening(() => _panel = state._threading(chat, const ThreadList()));
 
   /// Shows [thread], chat [chat]'s, whole in its card, from its line in
-  /// the chat, its head or N more; or, [panel], given the whole panel.
+  /// the chat, its head or a line in it; or, [panel], given the whole panel.
   void openThread(ChatId chat, ChatThreadId thread, {bool panel = false}) =>
       ref.opening(
         () =>
