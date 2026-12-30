@@ -69,8 +69,8 @@ final class AnsweringDisk {
     if (_answer.existsSync()) _answer.deleteSync();
   }
 
-  /// From now on, each read of the file at [path] takes [each] more, however
-  /// much of it is asked for.
+  /// From now on, each read of a file whose path ends with [path] takes [each]
+  /// more, however much of it is asked for.
   void readsSlowly(String path, {required Duration each}) =>
       _slow.writeAsStringSync('${each.inMicroseconds} $path', flush: true);
 
@@ -161,8 +161,10 @@ static void slowly(int fd) {
     if (syscall(SYS_read, file, text, sizeof text - 1) > 0) {
       useconds_t more = strtoul(text, &slow, 10);
       snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
-      if (readlink(link, path, sizeof path - 1) > 0 && !strcmp(path, slow + 1))
-        usleep(more);
+      if (readlink(link, path, sizeof path - 1) > 0) {
+        size_t all = strlen(path), end = strlen(++slow);
+        if (all >= end && !strcmp(path + all - end, slow)) usleep(more);
+      }
     }
     syscall(SYS_close, file);
   }

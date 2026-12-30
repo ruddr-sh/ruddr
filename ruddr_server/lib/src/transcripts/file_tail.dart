@@ -224,8 +224,9 @@ final class FileTail {
   /// it held is told (S219): what a reader needs read before it decides,
   /// as hc's error on its agent. For a file that's there and that it
   /// doesn't follow yet, that's its first read (S847). Nothing to wait for
-  /// with no file there, one it can't follow, or once it's closed: what
-  /// waits then goes on.
+  /// with no file there, one it can't follow, or once it's closed or the
+  /// server stops: what waits then goes on, and what settles something by its
+  /// lines reads them itself, which a stop cuts ([ReadsOver]; S983).
   Future<void> caughtUp() {
     if (_follows) return _drain();
     if (_closed || _started || !transcriptAt(path).existsSync()) {
@@ -239,9 +240,10 @@ final class FileTail {
 
   /// Reads what the file gained since the last read. Runs one at a time;
   /// an event during a read runs it once more after, which the read under
-  /// way's future waits for too.
+  /// way's future waits for too. None once the server stops (S983): what's
+  /// written from then on is the next start's to read.
   Future<void> _drain() {
-    if (_closed) return Future.value();
+    if (_closed || ReadsOver.stands) return Future.value();
     if (_draining) {
       _again = true;
       return _reading;
@@ -254,7 +256,7 @@ final class FileTail {
           // Watched first, so nothing written past what it reads is missed.
           _watchWritten();
           await _readNew();
-        } while (_again && !_closed);
+        } while (_again && !_closed && !ReadsOver.stands);
       } on FileSystemException catch (error) {
         _log('could not read $path: $error');
       } finally {

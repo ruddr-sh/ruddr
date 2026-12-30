@@ -184,6 +184,35 @@ final class ReadAlone<R> {
   }
 }
 
+/// Those [readUntilStop] makes now.
+final _untilStop = <ReadAlone<Object?>>{};
+
+/// What [read] gives, made in an isolate of its own, as [ReadAlone] is: a long
+/// one that the server's stop ends where it stands (S983; [endReads]), as a
+/// long file's of a review.
+///
+/// Throws what [read] throws; [ReadsOver] once the server stops, in the middle
+/// of it too.
+Future<R> readUntilStop<R>(FutureOr<R> Function() read) async {
+  if (ReadsOver.stands) throw ReadsOver();
+  final alone = ReadAlone(read);
+  _untilStop.add(alone);
+  try {
+    return await alone.answer;
+  } finally {
+    _untilStop.remove(alone);
+  }
+}
+
+/// No more is read, as the server stops ([ReadsOver.stands]): what
+/// [readUntilStop] reads ends where it stands.
+void endReads() {
+  ReadsOver.stands = true;
+  for (final read in _untilStop) {
+    read.end();
+  }
+}
+
 /// What a read made by [readTelling] is given as it goes: [tell] what it found,
 /// and whether it's to stop ([stopped]), which it learns between two waits.
 typedef ReadTold<T> = ({void Function(T told) tell, bool Function() stopped});

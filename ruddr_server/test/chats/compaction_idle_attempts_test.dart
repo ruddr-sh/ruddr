@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/cut_reads.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart';
 
@@ -107,6 +108,69 @@ void main() {
               test('then its /compact goes in once it rests.', () {
                 expect(atRest, ['/compact']);
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat at 160000 tokens whose turn ended 51 minutes ago, its server asked to end,',
+        () {
+          late CompactionWorld before;
+          late AgentView agent;
+
+          setUp(() async {
+            before = await CompactionWorld.start(
+              builder,
+              idleAfter: const Duration(hours: 1),
+            );
+            (agent, _) = await chatOf(
+              before,
+              tokens: 160000,
+              ended: DateTime.now().toUtc().subtract(
+                const Duration(minutes: 51),
+              ),
+              state: 'idle',
+            );
+          });
+
+          test(
+            'when its idle compaction comes due before the server is gone, and the server starts again, '
+            'then the next server alone types its /compact, once (S983).',
+            () async {
+              late List<String> typedByFirst;
+              await withReadsCut(() async {
+                await idleDue(before, agent);
+                // Its turn to go in comes: typed, or left for the next start.
+                await until(
+                  () =>
+                      before.typedInto(agent.id).isNotEmpty ||
+                      before.agentLines.any(
+                        (line) => line.contains('waits for the next start'),
+                      ),
+                  what: 'its /compact typed, or left',
+                );
+                typedByFirst = before.typedInto(agent.id);
+                await before.close();
+              });
+              final after = await CompactionWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                idleAfter: const Duration(hours: 1),
+              );
+              await until(
+                () => after.typedInto(agent.id).isNotEmpty,
+                what: 'its /compact typed',
+              );
+
+              expect(
+                [typedByFirst, after.typedInto(agent.id)],
+                [
+                  <String>[],
+                  ['/compact'],
+                ],
+              );
             },
           );
         },

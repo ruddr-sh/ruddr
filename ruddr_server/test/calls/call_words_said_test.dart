@@ -74,21 +74,22 @@ void main() {
           "then one push goes, and says the thread's answer (S983).",
           () async {
             final transcript = await world.transcriptOf(agent);
+            await world.write(agent, transcript, [
+              claudePrompt(
+                'p2',
+                '[thread t1 · Docs] And the docs?',
+                after(6),
+              ),
+              claudeReply(
+                'r2',
+                'The docs have them too.',
+                after(7),
+                tokens: 9,
+              ),
+              claudeTurnEnd('e2', after(8)),
+            ], end: after(8));
+            // Its turn's end is read, and the thread's own words aren't yet.
             await withReadsCut(() async {
-              await world.write(agent, transcript, [
-                claudePrompt(
-                  'p2',
-                  '[thread t1 · Docs] And the docs?',
-                  after(6),
-                ),
-                claudeReply(
-                  'r2',
-                  'The docs have them too.',
-                  after(7),
-                  tokens: 9,
-                ),
-                claudeTurnEnd('e2', after(8)),
-              ], end: after(8));
               await world.made();
               await world.stop();
             });

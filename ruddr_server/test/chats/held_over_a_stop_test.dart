@@ -7,6 +7,7 @@ import '../agents/support/timer_gate.dart';
 import '../hc/support/unsure_answers.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/cut_reads.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart' show claudePrompt, claudeTurnEnd;
 import 'support/held_stops.dart';
@@ -127,6 +128,52 @@ void main() {
               expect(
                 [...notSent(), ...typed],
                 ['Fix the parser.'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your "Fix the parser." for an agent that has just come up, the server asked to end,',
+        () {
+          late PauseWorld before;
+          late AgentView agent;
+
+          setUp(() async {
+            before = await server();
+            agent = await before.launch();
+            await before.agents.sendToChat(agent.chatId, 'Fix the parser.');
+          });
+
+          test(
+            'when its agent is ready for it before the server is gone, and the server starts again, '
+            'then the next server alone types it, once (S983).',
+            () async {
+              late List<String> typedByFirst;
+              await withReadsCut(() async {
+                await before.status(agent.id, 'idle');
+                // Its turn to go in comes: typed, or left for the next start.
+                await until(
+                  () =>
+                      typed.isNotEmpty ||
+                      before.logLines.any(
+                        (line) => line.contains('wait for the next start'),
+                      ),
+                  what: 'its message typed, or left',
+                );
+                typedByFirst = [...typed];
+                await before.close();
+              });
+              await startsAgain(before);
+              await untilTyped(1);
+
+              expect(
+                [typedByFirst, typed],
+                [
+                  <String>[],
+                  ['Fix the parser.'],
+                ],
               );
             },
           );

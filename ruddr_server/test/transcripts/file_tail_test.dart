@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/cut_reads.dart';
 import '../support/file_watchers.dart';
 import 'support/fixtures.dart';
 
@@ -23,6 +24,26 @@ void main() {
   List<(int, String?)> asPairs(List<TailLine> lines) => [
     for (final line in lines) (line.offset, line.text),
   ];
+
+  test(
+    'Given a transcript of one line that a tail follows, '
+    'when a second line is written once the server is asked to end, and the tail is asked to catch up, '
+    'then it hands on the first alone (S983).',
+    () async {
+      final path = '${(await scratchFolder()).path}/s-1.jsonl';
+      await writeLines(path, ['{"a":1}']);
+      final tail = FileTail(path, from: 0);
+      final lines = collect(tail);
+      await tail.caughtUp();
+
+      await withReadsCut(() async {
+        await appendLines(path, ['{"b":2}']);
+        await tail.caughtUp();
+      });
+
+      expect(asPairs(lines), [(0, '{"a":1}')]);
+    },
+  );
 
   group('Given a transcript that does not exist yet,', () {
     late String path;
