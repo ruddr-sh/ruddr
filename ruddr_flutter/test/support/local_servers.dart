@@ -79,7 +79,8 @@ typedef MadeCall = ({String path, String? key});
 /// gives as it comes, and each stream's opening for what [opens] gives, when
 /// given; each WebSocket's end is told to [ended]; and it answers a stream
 /// [tells] holds, by its endpoint and method, as
-/// `machine.signInSubscription`, with the event it holds. With [readsEvery],
+/// `machine.signInSubscription`, with the event it holds, or each of a list
+/// of them, in order. With [readsEvery],
 /// its `machine.watch` tells a reading again each so long, as the owner's PC
 /// does every 5 s; and it takes each stream of [mute], and brings nothing on
 /// it. Its stop, which
@@ -107,7 +108,7 @@ Future<FakeServer> fakeRuddr(
   Future<void> Function()? upgrades,
   Future<void> Function(OpenedStream stream)? opens,
   Sink<void>? ended,
-  Map<String, wire.SerializableModel> tells = const {},
+  Map<String, Object> tells = const {},
   Duration? readsEvery,
   Set<String> mute = const {},
 }) async {
@@ -166,7 +167,14 @@ Future<FakeServer> fakeRuddr(
       }, onDone: () => ended?.add(null));
       return;
     }
-    final body = await utf8.decoder.bind(request).join();
+    final String body;
+    try {
+      body = await utf8.decoder.bind(request).join();
+    } on HttpException {
+      // One its own stop cut as it came.
+      if (stopped) return;
+      rethrow;
+    }
     final key = request.headers.value(HttpHeaders.authorizationHeader);
     made?.add((path: request.uri.path, key: key));
     if (taking != null && key != 'Bearer $taking') {
@@ -307,7 +315,7 @@ Future<void> _answerStreams(
   Set<String> revoking = const {},
   Sink<OpenedStream>? opened,
   Future<void> Function(OpenedStream stream)? opens,
-  Map<String, wire.SerializableModel> tells = const {},
+  Map<String, Object> tells = const {},
   Duration? readsEvery,
   Set<String> mute = const {},
 }) async {
@@ -358,15 +366,20 @@ Future<void> _answerStreams(
         ),
       );
       if (first == null || mute.contains('$endpoint.$method')) return;
-      void tell() => socket.add(
-        wire.MethodStreamMessage.buildMessage(
-          connectionId: message.connectionId,
-          endpoint: endpoint,
-          method: method,
-          object: first,
-          serializationManager: wire.Protocol(),
-        ),
-      );
+      void tell() {
+        for (final event in first is List<Object> ? first : [first]) {
+          socket.add(
+            wire.MethodStreamMessage.buildMessage(
+              connectionId: message.connectionId,
+              endpoint: endpoint,
+              method: method,
+              object: event,
+              serializationManager: wire.Protocol(),
+            ),
+          );
+        }
+      }
+
       tell();
       if (readsEvery != null && (endpoint, method) == ('machine', 'watch')) {
         Timer.periodic(readsEvery, (reading) {

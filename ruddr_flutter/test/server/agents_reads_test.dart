@@ -10,6 +10,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/box_lists.dart';
 
@@ -23,9 +24,13 @@ const _patience = Duration(seconds: 30);
 /// The server's endpoints, keeping when each read of its agents' registry
 /// began and ended, when each of the app's watches here, the rail's rows,
 /// the projects and the box's lists, heard the server, and how many times
-/// the server ended the box's lists.
+/// the server ended the box's lists. With [tellsAgents] false, the server
+/// answers for the rail's rows as one from before A621, which knows nothing of
+/// the agents ahead of them: it isn't asked for them.
 class _CountingApi extends ClientApi {
-  _CountingApi.at(super.uri) : super.at();
+  _CountingApi.at(super.uri, {required this.tellsAgents}) : super.at();
+
+  final bool tellsAgents;
 
   final _clock = Stopwatch()..start();
 
@@ -53,7 +58,10 @@ class _CountingApi extends ClientApi {
   }
 
   @override
-  Stream<wire.ChatListEvent> watchList() => _hearing('rows', super.watchList());
+  Stream<wire.ChatListEvent> watchList() => _hearing(
+    'rows',
+    tellsAgents ? super.watchList() : streams.chats.watchList(),
+  );
 
   @override
   Stream<wire.ProjectEvent> watchProjects() =>
@@ -110,7 +118,8 @@ class _CountingApi extends ClientApi {
 /// fake Claude lists [commands], paired with it as a desktop, its agents
 /// read, with chat [chat] started in it, ready, and its box watching its
 /// lists: `flutter test --tags server --run-skipped`. A watch of the app's
-/// that ends opens again [reopensAfter] it did. It stops with the group
+/// that ends opens again [reopensAfter] it did. With [tellsAgents] false,
+/// it's a server from before A621 ([_CountingApi]). It stops with the group
 /// that started it.
 final class _AppOnServer {
   _AppOnServer._(this.server, this.api, this.backend, this.app, this.chat);
@@ -124,6 +133,7 @@ final class _AppOnServer {
   static Future<_AppOnServer> start({
     required List<String> commands,
     required Duration reopensAfter,
+    required bool tellsAgents,
   }) async {
     // flutter_test answers every HTTP request with 400 so that widget tests
     // reach no network; these reach a real server, on the loopback.
@@ -135,7 +145,10 @@ final class _AppOnServer {
     await installFakeClaude(core, commands: commands);
     final server = await StartedServer.start(core: core);
     addTearDown(server.stop);
-    final api = _CountingApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
+    final api = _CountingApi.at(
+      Uri.parse('http://127.0.0.1:${server.port}/'),
+      tellsAgents: tellsAgents,
+    );
     addTearDown(api.close);
     final backend = ServerBackend(api, wait: (_) => reopensAfter);
     await pairAsDesktop(api);
@@ -143,9 +156,10 @@ final class _AppOnServer {
       overrides: [backendProvider.overrideWithValue(backend)],
     );
     addTearDown(app.dispose);
+    // The rail's rows first, as the app's window opens.
+    app.listen(chatsProvider, (_, _) {});
     app.listen(agentsProvider, (_, _) {});
     await app.read(agentsProvider.future).timeout(_patience);
-    app.listen(chatsProvider, (_, _) {});
     final folder = await Directory('${core.home}/search').create();
     final chat = await backend.launch(
       kind: AgentKind.claude,
@@ -189,13 +203,17 @@ void main() {
         world = await _AppOnServer.start(
           commands: ['compact'],
           reopensAfter: Duration.zero,
+          tellsAgents: true,
         );
       });
 
       group(
         'when you turn its auto-compact the other way and back five times, each turn listed back,',
         () {
+          late int readBefore;
+
           setUpAll(() async {
+            readBefore = world.api.reads.length;
             var on = world.app
                 .read(chatsProvider)
                 .value!
@@ -209,8 +227,8 @@ void main() {
             }
           });
 
-          test('then the app read the agents once, as it started.', () {
-            expect(world.api.reads, hasLength(1));
+          test('then the app asked for no agents again.', () {
+            expect(world.api.reads.length, readBefore);
           });
 
           test('then the box\'s lists stayed open on the server.', () {
@@ -222,7 +240,7 @@ void main() {
   );
 
   group(
-    'Given the app paired with a server whose Claude lists compact, opening a watch that ends again after 200 ms, a chat started in it, its agents read, and its box told its lists,',
+    'Given the app paired with a server from before A621 whose Claude lists compact, opening a watch that ends again after 200 ms, a chat started in it, its agents read, and its box told its lists,',
     () {
       late _AppOnServer world;
 
@@ -230,6 +248,7 @@ void main() {
         world = await _AppOnServer.start(
           commands: ['compact'],
           reopensAfter: const Duration(milliseconds: 200),
+          tellsAgents: false,
         );
       });
 
@@ -285,4 +304,109 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given the app paired with a server that tells its agents ahead of its chats, a chat started in it, and its box told its lists,',
+    () {
+      late _AppOnServer world;
+
+      setUpAll(() async {
+        world = await _AppOnServer.start(
+          commands: ['compact'],
+          reopensAfter: const Duration(milliseconds: 200),
+          tellsAgents: true,
+        );
+      });
+
+      group(
+        "when the server restarts, and the rail's rows, the projects and the box's lists each hear it back,",
+        () {
+          late Agents before;
+          late Agents after;
+          late int readSince;
+
+          setUpAll(() async {
+            Future<Agents> read() =>
+                world.app.read(agentsProvider.future).timeout(_patience);
+            before = await read();
+            final restarted = world.api.now;
+            await world.server.restart();
+            for (final watch in ['rows', 'projects', 'lists']) {
+              await world.api.heardSince(watch, restarted);
+            }
+            after = await read();
+            readSince = world.api.reads
+                .where((read) => read.began > restarted)
+                .length;
+          });
+
+          test('then the app asked for no agents (A621).', () {
+            expect(readSince, 0);
+          });
+
+          test('then its agents are as they were.', () {
+            expect(after, before);
+          });
+        },
+      );
+    },
+  );
+
+  test('Given a server from before A621 on a computer with no hc yet, '
+      'when an app opens on it, '
+      'then it has the agents, no list of chats come yet.', () async {
+    final previousHttpOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousHttpOverrides);
+    final core = await ScratchCore.silent();
+    addTearDown(core.stop);
+    final server = await StartedServer.start(core: core);
+    addTearDown(server.stop);
+    final api = _CountingApi.at(
+      Uri.parse('http://127.0.0.1:${server.port}/'),
+      tellsAgents: false,
+    );
+    addTearDown(api.close);
+    await pairAsDesktop(api);
+    final app = ProviderContainer(
+      overrides: [backendProvider.overrideWithValue(ServerBackend(api))],
+    );
+    addTearDown(app.dispose);
+
+    app.listen(chatsProvider, (_, _) {});
+    app.listen(agentsProvider, (_, _) {});
+    final agents = await app.read(agentsProvider.future).timeout(_patience);
+
+    expect(
+      (
+        chats: app.read(chatsProvider).hasValue,
+        claude: agents.all.any((agent) => agent.kind == AgentKind.claude),
+      ),
+      (chats: false, claude: true),
+    );
+  });
+
+  test('Given a server, '
+      "when an app follows its chats naming what the server doesn't know, as a later app does, "
+      'then they come first, as for an app from before A621.', () async {
+    final previousHttpOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousHttpOverrides);
+    final core = await ScratchCore.start();
+    addTearDown(core.stop);
+    final server = await StartedServer.start(core: core);
+    addTearDown(server.stop);
+    final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
+    addTearDown(api.close);
+    await pairAsDesktop(api);
+
+    final Stream<wire.ChatListEvent> chats = api.streams
+        .callStreamingServerEndpoint<
+          Stream<wire.ChatListEvent>,
+          wire.ChatListEvent
+        >('chats', 'watchList', {'later': true}, {});
+    final first = await chats.first.timeout(_patience);
+
+    expect((first.kind, first.agents), (wire.ChatListEventKind.snapshot, null));
+  });
 }

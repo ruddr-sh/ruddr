@@ -13,11 +13,14 @@ class ChatsEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
-  /// Every chat, the most recently active first, then each change.
-  Stream<ChatListEvent> watchList(Session session) =>
+  /// Every chat, the most recently active first, then each change. With
+  /// [agents], as an app since A621 asks, each agent's descriptor comes
+  /// ahead of them, at once, as `agents.descriptors` reads it, so that the
+  /// app asks for none; an app from before names nothing, and asks.
+  Stream<ChatListEvent> watchList(Session session, {bool? agents}) =>
       RuddrServices.ownerVoice.checkedStream(
         session,
-        () => RuddrServices.chatList.watchList(),
+        () => RuddrServices.chatList.watchList(tellsAgents: agents ?? false),
       );
 
   /// Every chat not archived as it stands, one stream per device (S154):

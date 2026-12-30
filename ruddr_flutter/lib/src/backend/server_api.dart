@@ -21,7 +21,8 @@ import 'server_address.dart';
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
 /// that a test can stand in for the server.
 abstract interface class ServerApi {
-  /// `chats.watchList()`: every chat, then each change.
+  /// `chats.watchList(agents: true)`: each agent's descriptor, which a
+  /// server from before A621 leaves out, then every chat, then each change.
   Stream<wire.ChatListEvent> watchList();
 
   /// `chat.watch(chatId)`: `resync` first, then what the chat gains.
@@ -2365,7 +2366,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ChatListEvent> watchList() =>
-      _watched(() => streams.chats.watchList());
+      _watched(() => streams.chats.watchList(agents: true));
 
   @override
   Stream<wire.ChatEvent> watchChat(int chatId) =>

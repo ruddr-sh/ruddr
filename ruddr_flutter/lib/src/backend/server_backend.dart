@@ -308,6 +308,20 @@ final class ServerBackend implements Backend {
   /// from its update's restart (S383).
   var _agentsHeard = 0;
 
+  /// [_agents] while they're of the server as last heard again; null where
+  /// they're to read, or to read again, or are as the phone kept them.
+  Agents? get _agentsNow =>
+      !_agentsKept && _agentsHeard == reach.heardAgain.value ? _agents : null;
+
+  /// Whether the server tells its agents ahead of the chat list's rows
+  /// (A621), as the list's stream says each time it opens by what it tells
+  /// first: not done until it does, and null while no list follows it.
+  Completer<bool>? _agentsWithList;
+
+  /// What the list's stream said of that the last time it said it; null
+  /// until it first did in this run.
+  bool? _listTellsAgents;
+
   /// The registry's read under way: asked again after one that failed.
   Future<List<wire.AgentDescriptor>>? _readingAgents;
 
@@ -330,6 +344,20 @@ final class ServerBackend implements Backend {
   @override
   Stream<List<Chat>> watchChats() => Stream.multi((listener) {
     final rows = <int, wire.ChatListRow>{};
+    // Whether the agents come ahead of the rows, since its stream last
+    // opened ([_agentsWithList]).
+    var agentsFirst = _agentsWithList = Completer<bool>();
+    void hears({required bool agents}) {
+      if (agentsFirst.isCompleted) return;
+      _listTellsAgents = agents;
+      agentsFirst.complete(agents);
+    }
+
+    // It ended, having said nothing of them.
+    void ends() {
+      if (!agentsFirst.isCompleted) agentsFirst.complete(false);
+    }
+
     var listed = false;
     // A snapshot waiting for the projects, which its listing tells.
     var relisted = false;
@@ -403,46 +431,62 @@ final class ServerBackend implements Backend {
       listed = true;
       list();
     }
-    final changes = _watched(_api.watchList).listen((event) {
-      _tellsRows(event);
-      switch (event.kind) {
-        case wire.ChatListEventKind.snapshot:
-          if (_agentsKept) unawaited(agents());
-          rows
-            ..clear()
-            ..addAll({
-              for (final row in event.rows ?? const <wire.ChatListRow>[])
-                row.chatId: _seenIn(row),
-            });
-        case wire.ChatListEventKind.added || wire.ChatListEventKind.changed:
-          final row = event.row;
-          if (row == null) return;
-          rows[row.chatId] = _seenIn(row);
-        case wire.ChatListEventKind.removed:
-          rows.remove(event.chatId);
-        // What each agent can do, told anew (S534): no chat's row moved.
-        case wire.ChatListEventKind.agents:
-          if (event.agents case final described?) _describe(described);
-          return;
-        case wire.ChatListEventKind.unknown:
-          return;
-      }
-      _rows
-        ..clear()
-        ..addAll(rows);
-      _launched.removeWhere((chat, _) => rows.containsKey(chat));
-      // The server lists the projects again with every chat, as after a
-      // dropped connection; a row in a project it hasn't listed, as a chat
-      // started in a new folder, asks for them too.
-      if (event.kind == wire.ChatListEventKind.snapshot) {
-        _unlisted.clear();
-        _listProjects();
-      } else if (_unknownIn(rows.values)) {
-        _listProjects();
-      }
-      listed = true;
-      list(resync: event.kind == wire.ChatListEventKind.snapshot);
-    }, onError: listener.addError);
+    final changes =
+        _watched(() {
+          if (agentsFirst.isCompleted) {
+            agentsFirst = _agentsWithList = Completer();
+          }
+          return _api.watchList();
+        }).listen(
+          (event) {
+            _tellsRows(event);
+            switch (event.kind) {
+              case wire.ChatListEventKind.snapshot:
+                hears(agents: false);
+                if (_agentsKept) unawaited(agents());
+                rows
+                  ..clear()
+                  ..addAll({
+                    for (final row in event.rows ?? const <wire.ChatListRow>[])
+                      row.chatId: _seenIn(row),
+                  });
+              case wire.ChatListEventKind.added ||
+                  wire.ChatListEventKind.changed:
+                final row = event.row;
+                if (row == null) return;
+                rows[row.chatId] = _seenIn(row);
+              case wire.ChatListEventKind.removed:
+                rows.remove(event.chatId);
+              // What each agent can do, as the stream opens (A621), or told anew
+              // (S534): no chat's row moved.
+              case wire.ChatListEventKind.agents:
+                final described = event.agents;
+                if (described == null) return;
+                _describe(described, opens: !agentsFirst.isCompleted);
+                hears(agents: true);
+                return;
+              case wire.ChatListEventKind.unknown:
+                return;
+            }
+            _rows
+              ..clear()
+              ..addAll(rows);
+            _launched.removeWhere((chat, _) => rows.containsKey(chat));
+            // The server lists the projects again with every chat, as after a
+            // dropped connection; a row in a project it hasn't listed, as a chat
+            // started in a new folder, asks for them too.
+            if (event.kind == wire.ChatListEventKind.snapshot) {
+              _unlisted.clear();
+              _listProjects();
+            } else if (_unknownIn(rows.values)) {
+              _listProjects();
+            }
+            listed = true;
+            list(resync: event.kind == wire.ChatListEventKind.snapshot);
+          },
+          onError: listener.addError,
+          onDone: ends,
+        );
     final screens = _screensChanged.stream.listen((_) => list());
     final projects = _projectsChanged.stream.listen((_) => list());
     final described = _agentsRead.stream.listen((_) => list());
@@ -456,6 +500,8 @@ final class ServerBackend implements Backend {
     });
     _follow();
     listener.onCancel = () async {
+      if (identical(_agentsWithList, agentsFirst)) _agentsWithList = null;
+      ends();
       await seens.cancel();
       await described.cancel();
       await projects.cancel();
@@ -2338,31 +2384,50 @@ final class ServerBackend implements Backend {
   /// Read once, and once again after the server is back from a drop: a
   /// first read that fails is asked again, by the chat list as it changes
   /// and as Riverpod retries [agentsProvider]; a read again that fails
-  /// leaves the last one standing, until the server is back again.
+  /// leaves the last one standing, until the server is back again. While the
+  /// chat list is followed, they come with it (A621), and none is asked of a
+  /// server known to tell them so. Until its list has said whether it does,
+  /// they're asked for beside it, and the first to answer is kept: the rows
+  /// that say a server is from before that wait for its hc, which First
+  /// minutes shows the agents without.
   @override
   Future<Agents> agents() async {
-    final heard = reach.heardAgain.value;
-    final kept = _agents;
-    if (kept != null && _agentsKept) {
+    if (_agentsNow case final now?) return now;
+    final withList = _agentsWithList;
+    if (_agentsKept) {
       // As the phone kept them till the server describes them, which tells
       // whoever reads them ([agentsMoved]).
-      if (_readingAgents == null) {
-        final reading = _readingAgents = _api.descriptors().whenComplete(
-          () => _readingAgents = null,
-        );
-        unawaited(reading.then(_describe, onError: (Object _) {}));
+      if (withList == null || _listTellsAgents != true) {
+        _readAgents().ignore();
       }
-      return kept;
+      return _agents!;
     }
-    if (kept != null && _agentsHeard == heard) return kept;
+    if (withList == null || _listTellsAgents == false) return _readAgents();
+    final asked = _listTellsAgents == null ? _readAgents() : null;
+    Future<Agents> told() async => await withList.future
+        ? _agents!
+        // Another who waited may have read them meanwhile.
+        : _agentsNow ?? await (asked ?? _readAgents());
+    // A read that fails first is asked again, as any other is.
+    return asked == null ? told() : Future.any([told(), asked]);
+  }
+
+  /// Asks the server for its agents ([agents]).
+  Future<Agents> _readAgents() async {
+    final heard = reach.heardAgain.value;
+    final had = _agents;
     final List<wire.AgentDescriptor> read;
     try {
       read = await (_readingAgents ??= _api.descriptors().whenComplete(
         () => _readingAgents = null,
       ));
     } on Object {
-      if (kept == null) rethrow;
-      return kept;
+      if (had == null) rethrow;
+      return had;
+    }
+    if (_agentsKept) {
+      _describe(read, opens: true);
+      return _agents!;
     }
     if (_agents case final agents? when _agentsHeard == heard) return agents;
     _tells(null, (lists) => lists.copyWith(agents: read));
@@ -2373,14 +2438,19 @@ final class ServerBackend implements Backend {
   }
 
   /// Takes [described], the server's agents as it told them anew (S534), in
-  /// place of those read.
-  void _describe(List<wire.AgentDescriptor> described) {
+  /// place of those read; or as the list's stream [opens] with them (A621), or
+  /// a start first reads them, which moves nothing where they're those held
+  /// already, as the phone kept them (A619).
+  void _describe(List<wire.AgentDescriptor> described, {required bool opens}) {
     _tells(null, (lists) => lists.copyWith(agents: described));
+    final agents = agentsOf(described);
+    final was = _agents;
     _agentsKept = false;
-    _agents = agentsOf(described);
     _agentsHeard = reach.heardAgain.value;
+    if (opens && agents == was) return;
+    _agents = agents;
     _agentsRead.add(null);
-    agentsMoved.value++;
+    if (!opens || was != null) agentsMoved.value++;
   }
 
   @override

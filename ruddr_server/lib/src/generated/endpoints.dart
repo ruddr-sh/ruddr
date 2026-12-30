@@ -2274,7 +2274,13 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'watchList': _is.MethodStreamConnector(
           name: 'watchList',
-          params: {},
+          params: {
+            'agents': _is.ParameterDescription(
+              name: 'agents',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
           call:
@@ -2284,6 +2290,7 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, Stream> streamParams,
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchList(
                 session,
+                agents: params['agents'],
               ),
         ),
         'watchModels': _is.MethodStreamConnector(

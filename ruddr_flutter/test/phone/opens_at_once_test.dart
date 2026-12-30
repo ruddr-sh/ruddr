@@ -337,6 +337,57 @@ void main() {
   );
 
   group(
+    'Given a phone paired with Studio-PC, which tells its agents ahead of its list, Search in it, and never answers a call for them,',
+    () {
+      late MemoryTokens keep;
+
+      setUp(() async {
+        reachLoopback();
+        trustTestPc();
+        final studio = await fakeRuddr(
+          0,
+          secure: testPcSecurity(),
+          pairing: wire.PairingStand.paired,
+          calls: {
+            '/projects/list': (_) => const <wire.ProjectView>[],
+            '/agents/descriptors': (_) => Completer<Object?>().future,
+          },
+          tells: {
+            ...watches,
+            'chats.watchList': [
+              wire.ChatListEvent(
+                kind: wire.ChatListEventKind.agents,
+                agents: [
+                  for (final agent in FakeAgents.all.all)
+                    wireDescriptorOf(agent),
+                ],
+              ),
+              snapshotOf([searchRow()]),
+            ],
+          },
+        );
+        keep = MemoryTokens('token-1', studioAt(studio.port));
+      });
+
+      testWidgets('when Ruddr opens, '
+          'then Search stands in the list (A621).', (tester) async {
+        standAndroid(tester);
+        final runtimes = await openRuddr(
+          tester,
+          keep,
+          StandInAnywhere(behind: 1, reaches: false),
+        );
+
+        await untilThere(tester, chatRowOf('Search'));
+        final listed = inSight(chatRowOf('Search'));
+        await closes(tester, runtimes);
+
+        expect(listed, 1);
+      }, variant: android);
+    },
+  );
+
+  group(
     'Given a phone paired with Studio-PC, which answers late, its list holding Search,',
     () {
       late Completer<void> answers;

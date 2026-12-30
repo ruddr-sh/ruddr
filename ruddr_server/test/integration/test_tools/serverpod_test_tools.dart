@@ -3134,8 +3134,9 @@ class _ChatsEndpoint {
   final _is.SerializationManager _serializationManager;
 
   _ida.Stream<_ib6n52i5.ChatListEvent> watchList(
-    _ist.TestSessionBuilder sessionBuilder,
-  ) {
+    _ist.TestSessionBuilder sessionBuilder, {
+    bool? agents,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ib6n52i5.ChatListEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -3150,7 +3151,7 @@ class _ChatsEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'chats',
               methodName: 'watchList',
-              arguments: {},
+              arguments: {'agents': agents},
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );
