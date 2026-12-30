@@ -31,7 +31,8 @@ import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
 import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
-import 'decisions_state.dart' show PageList, PageNoteShows, PageShows;
+import 'decisions_state.dart'
+    show PageList, PageNoteShows, PageShows, sidePanelProvider;
 import 'issue_glance.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
@@ -42,7 +43,7 @@ import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
 import 'project_prs.dart' show pullClosingProvider;
-import 'rail_state.dart' show ProjectPage, railProvider;
+import 'rail_state.dart' show ProjectPage, RailState, railProvider;
 import 'sent_once.dart' show askUntilAnswered;
 import 'time.dart';
 import 'trail.dart';
@@ -57,14 +58,27 @@ import 'window_bar.dart';
 /// view it was opened from, [from], which ‹ goes back to, and the pull
 /// request whose badge opened it, [pull], which closes it; opened from
 /// anywhere else, none, the one that closes it the PRs' list's
-/// ([pullClosingProvider]; A473).
+/// ([pullClosingProvider]; A473). Opened from a chat, as its answer on the
+/// issue does, ‹ goes back to that chat instead, the rail as it was: its
+/// [card] (A688, A751).
 @immutable
 final class IssueOpened {
-  const IssueOpened({required this.number, required this.from, this.pull});
+  const IssueOpened({
+    required this.number,
+    required this.from,
+    this.pull,
+    this.card,
+    this.note,
+  });
 
   final int number;
   final ProjectPage from;
   final PullRequest? pull;
+  final ({ChatId chat, RailState rail})? card;
+
+  /// The note of yours it opens on, its thread open in the margin (A701,
+  /// A751); none for its top or your place.
+  final String? note;
 }
 
 /// The issue project [ProjectId]'s view shows in its list's place, while
@@ -93,11 +107,23 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
   }
 
   /// Opens issue [number] in the place of view [from]'s list, from the badge
-  /// of [pull], which closes it, where one opened it.
-  void open(int number, {required ProjectPage from, PullRequest? pull}) =>
-      ref.opening(
-        () => state = IssueOpened(number: number, from: from, pull: pull),
-      );
+  /// of [pull], which closes it, where one opened it, or from its [card] in
+  /// a chat; on the thread of your [note] where one is given.
+  void open(
+    int number, {
+    required ProjectPage from,
+    PullRequest? pull,
+    ({ChatId chat, RailState rail})? card,
+    String? note,
+  }) => ref.opening(
+    () => state = IssueOpened(
+      number: number,
+      from: from,
+      pull: pull,
+      card: card,
+      note: note,
+    ),
+  );
 
   /// Shows [issue] again, as the phone's Back goes back to where it was open
   /// ([PhoneLine.back]).
@@ -152,14 +178,7 @@ bool openIssueLinked(
   if (project?.gitHub case final repository?) {
     final number = issueNumberOf(link, repository);
     if (number == null) return false;
-    ref.read(phoneLineProvider.notifier).opening(() {
-      ref
-          .read(railProvider.notifier)
-          .openProjectPage(project!.id, ProjectPage.issues);
-      ref
-          .read(issueOpenedProvider(project.id).notifier)
-          .open(number, from: ProjectPage.issues);
-    }, straight: true);
+    ref.read(sidePanelProvider.notifier).openIssue(project!.id, number);
     return true;
   }
   return false;
@@ -211,8 +230,21 @@ class IssueView extends HookConsumerWidget {
       (now) => DateTime(now.year + 1),
     );
     final editing = useIssueReplyEdit(ref, project.id, issue);
-    final back =
-        onBack ?? ref.read(issueOpenedProvider(project.id).notifier).back;
+    // The chat it was opened from, for as long as it's there: a Start's Undo
+    // deletes the one it made.
+    final card = opened.card;
+    final from =
+        card != null && ref.watch(drawnOf(card.chat, (_) => true)) != null
+        ? card
+        : null;
+    final back = useCallback(() {
+      if (onBack case final goes?) return goes();
+      ref.read(issueOpenedProvider(project.id).notifier).back();
+      if (from case (:final chat, :final rail)) {
+        ref.read(openChatIdProvider.notifier).open(chat);
+        ref.read(railProvider.notifier).backTo(rail);
+      }
+    }, [onBack, project.id, from]);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final pull = opened.pull ?? ref.watch(pullClosingProvider(key));
     // Its page, made as it's first opened (S591), held by the chat the
@@ -273,10 +305,13 @@ class IssueView extends HookConsumerWidget {
     final page = opening == null
         ? null
         : ref.watch(agentPageProvider(opening.id)) ?? opening;
-    // Its threads: the margin open, which of them it shows, and Note, which
-    // notes the next paragraph you click.
-    final threadsOpen = useState(false);
-    final threadShows = useState<PageShows>(const PageList());
+    // Its threads: the margin open, which of them it shows, the note it
+    // opens on first, and Note, which notes the next paragraph you click.
+    final threadsOpen = useState(opened.note != null);
+    final threadShows = useState<PageShows>(switch (opened.note) {
+      final note? => PageNoteShows(note),
+      null => const PageList(),
+    });
     final noting = useState(false);
     // Whether the phone's sheet takes all the room the keyboard leaves, its
     // bar out of sight meanwhile.
@@ -304,6 +339,15 @@ class IssueView extends HookConsumerWidget {
       threadShows.value = to;
       threadsOpen.value = true;
     }
+
+    // Opened again on a note while it stands, under its chat on the phone, it
+    // goes to that one; Back to it leaves it as you left it.
+    final opensAs = useState(opened);
+    ref.listen(issueOpenedProvider(project.id), (_, now) {
+      if (now == null || now.number != number || now == opensAs.value) return;
+      opensAs.value = now;
+      if (now.note case final note?) showThreads(PageNoteShows(note));
+    });
 
     useEffect(
       () => EscapeOrder.join(() {
@@ -409,6 +453,10 @@ class IssueView extends HookConsumerWidget {
           onClose: closeThreads,
           shows: threadShows.value,
           onShows: showThreads,
+          opensOn: switch (opensAs.value) {
+            IssueOpened(:final note?) && final by => (note: note, by: by),
+            _ => null,
+          },
           noting: noting.value,
           onNoted: () => noting.value = false,
           onFirstNote: firstNote,
@@ -551,7 +599,9 @@ class IssueView extends HookConsumerWidget {
           project: project,
           number: number,
           issue: issue,
-          from: opened.from,
+          backTo: from == null
+              ? (PlaceKind.view, (project, opened.from))
+              : (PlaceKind.chat, from.chat),
           titled: titleGone.value,
           onBack: back,
           start: switch (issue) {
@@ -635,7 +685,7 @@ class IssueBar extends ConsumerWidget {
     required this.project,
     required this.number,
     required this.issue,
-    required this.from,
+    required this.backTo,
     required this.titled,
     required this.onBack,
     this.start,
@@ -645,7 +695,9 @@ class IssueBar extends ConsumerWidget {
   final Project project;
   final int number;
   final IssueGlance? issue;
-  final ProjectPage from;
+
+  /// Where ‹ goes back to, as its tip says.
+  final Place backTo;
   final bool titled;
   final VoidCallback onBack;
 
@@ -714,9 +766,7 @@ class IssueBar extends ConsumerWidget {
         child: WindowRow(
           children: [
             BackButtonGhost(
-              label: ref.watch(
-                backToProvider((PlaceKind.view, (project, from))),
-              ),
+              label: ref.watch(backToProvider(backTo)),
               onPressed: onBack,
             ),
             const SizedBox(width: 6),

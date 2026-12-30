@@ -15,6 +15,7 @@ import '../shell/find_field.dart';
 import '../shell/on_its_way.dart' show ViewReading, WaitsFor;
 import '../shell/on_show.dart';
 import '../shell/page_pane.dart';
+import '../shell/pages_state.dart' show pageWaitOf;
 import '../shell/phone_line.dart';
 import '../shell/project_decisions.dart';
 import '../shell/review_pane.dart' show PullOpening, pullAskedOf;
@@ -414,6 +415,24 @@ class PageScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.panelHere((panel) => panel);
+    // Not known yet for a page: nothing of a file is drawn (A751), its chat's
+    // face in its place, as a review's on its way ([ReviewOnItsWayScreen]).
+    if (pageWaitOf(ref, page) case final wait?) {
+      final chat = switch (ref.ownerHere()) {
+        final ChatId chat => chat,
+        _ => null,
+      };
+      return ListScreen(
+        title: ref.watch(drawnOf(chat, (chat) => chat.name)) ?? '',
+        detail: null,
+        child: WaitsFor(
+          wait: wait,
+          chat: chat,
+          placed: true,
+          builder: (_) => const SizedBox(),
+        ),
+      );
+    }
     // A review is Code's, on its own screen ([ReviewScreen], A156). On show
     // while nothing stands over it (A280).
     return OnShow(

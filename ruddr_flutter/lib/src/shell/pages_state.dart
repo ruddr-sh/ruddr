@@ -23,6 +23,7 @@ import 'decisions_state.dart';
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
+import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart'
@@ -110,17 +111,49 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
   return opened == null ? null : actedOn(ref, issuePageActs, id, opened);
 });
 
-/// Page [id]'s row as the models or the server's list tell it, as [reads] has
-/// them. What runs as one of them tells its news reads the row with this, never
-/// by [agentPageProvider], which the same news may not have reached yet: it
-/// would be made of what they held before, then a second time in the frame
-/// ([askedOn] is the same of a question).
+/// Page [id]'s row as the models or the server's lists tell it, the pages' or
+/// the issues', as [reads] has them. What runs as one of them tells its news
+/// reads the row with this, never by [agentPageProvider], which the same news
+/// may not have reached yet: it would be made of what they held before, then a
+/// second time in the frame ([askedOn] is the same of a question).
 AgentPage? pageRowTold(
   T Function<T>(ProviderListenable<T> provider) reads,
   PageId id,
 ) =>
     reads(heldPagesProvider)[id]?.state.page ??
-    reads(agentPagesProvider).value?.where((page) => page.id == id).firstOrNull;
+    reads(
+      agentPagesProvider,
+    ).value?.where((page) => page.id == id).firstOrNull ??
+    reads(issuePagesProvider).value?.where((page) => page.id == id).firstOrNull;
+
+/// Whether the app knows what page [id] is (A751): once its row says so, a
+/// file's or a review, or the issues' list came without it. On its way until
+/// then, and where the list can't be read, why: its place draws nothing of a
+/// file meanwhile ([pageWaitOf]), and an issue's nothing ever, since it goes on
+/// to its issue.
+final pageNamedProvider = Provider.autoDispose.family<AsyncValue<void>, PageId>(
+  (ref, id) {
+    final issue = ref.watch(
+      agentPageProvider(
+        id,
+      ).select((page) => page == null ? null : page.issue != null),
+    );
+    return switch (issue) {
+      true => const AsyncLoading(),
+      false => const AsyncData(null),
+      null => ref.watch(issuePagesProvider.select(readingOf)),
+    };
+  },
+);
+
+/// What page [page]'s place waits for before it can show a page
+/// ([pageNamedProvider]): null once it knows what it is.
+ViewWait? pageWaitOf(WidgetRef ref, PageId page) => waitOf(
+  ref.watch(pageNamedProvider(page)),
+  reading: 'Reading the page',
+  failed: "Couldn't read the page",
+  again: () => ref.invalidate(issuePagesProvider),
+);
 
 /// The issues opened in this window, by their pages, as each opened (S591;
 /// github.md, *An issue, opened*): its view puts it here

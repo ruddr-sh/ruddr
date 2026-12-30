@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -47,11 +48,13 @@ import 'files_state.dart'
         filesPlaceProvider,
         FilesOf,
         FilesPlace;
+import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_boxes.dart';
 import 'keys_place.dart' show keysPlaceProvider;
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'mentions.dart' show mentionMarksProvider;
+import 'message_text.dart' show launchLinkProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
@@ -1241,11 +1244,15 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
   @override
   Map<Object?, SidePanel> build() {
-    ref.listen(panelOwnerProvider, (left, _) => _leave(left));
+    ref.listen(panelOwnerProvider, (left, _) {
+      _leave(left);
+      _goOn();
+    });
     // A review is never a page (A156): one a panel holds as a page, as
     // Reopen handed it over or before its row said it's a review, moves to
     // Code once its row comes, from the server's list or its chat's model.
     void heldAnew() {
+      _goOn();
       for (final MapEntry(key: owner, value: panel) in state.entries) {
         _put(owner, panel);
       }
@@ -1253,6 +1260,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
     ref.listen(agentPagesProvider, (_, _) => heldAnew());
     ref.listen(heldPagesProvider, (_, _) => heldAnew());
+    // Nor is an issue (A751): one held as a page goes, once its row comes, the
+    // one in front of you on to its issue.
+    ref.listen(issuePagesProvider, (_, _) => heldAnew());
+    ref.listen(projectsProvider, (_, _) => _goOn());
     // Nor is a page's question a decision alone (L56): one opened before the
     // lists had it, as a notification that starts Ruddr opens it, goes to its
     // page once they do ([_onItsPage]).
@@ -1266,9 +1277,17 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
         ref.read(trailProvider.notifier).of(owner, thing).from;
     // What the window it replaced showed that has gone since goes, as near
     // as it stands, once the window reads the server's first lists (A54).
-    _onFirst(agentPagesProvider, (pages) {
+    var went = false;
+    void pagesGo() {
+      final told = [
+        agentPagesProvider,
+        issuePagesProvider,
+      ].map((list) => ref.read(list).value).toList();
+      if (went || told.contains(null)) return;
+      went = true;
       bool gone(PageId? id) =>
-          id != null && !pages.any((each) => each.id == id);
+          id != null &&
+          !told.any((pages) => pages!.any((each) => each.id == id));
       for (final MapEntry(key: owner, value: started) in start.entries) {
         var panel = state[owner];
         if (panel == null) continue;
@@ -1283,7 +1302,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
         }
         _put(owner, panel);
       }
-    });
+    }
+
+    _onFirst(agentPagesProvider, (_) => pagesGo());
+    _onFirst(issuePagesProvider, (_) => pagesGo());
     _onFirst(decisionsProvider, (decisions) {
       bool gone(DecisionId? id) =>
           id != null && !decisions.any((each) => each.id == id);
@@ -1324,10 +1346,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   }
 
   /// Keeps [panel] as [owner]'s, a question it shows alone on its page
-  /// ([_onItsPage]), and a review it holds as a page under Code ([_asCode]);
-  /// one that holds nothing goes.
+  /// ([_onItsPage]), a review it holds as a page under Code ([_asCode]), and no
+  /// issue ([_withoutIssue]); one that holds nothing goes.
   void _put(Object? owner, SidePanel given) {
-    final panel = _asCode(_onItsPage(owner, given));
+    final panel = _withoutIssue(owner, _asCode(_onItsPage(owner, given)));
     if (state[owner] == panel) return;
     ref.read(trailProvider.notifier).holds(owner, panel.things);
     state = {
@@ -1360,6 +1382,50 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
       AgentPage(review: true, chat: _?) => panel._reviewToCode(),
       _ => panel,
     };
+  }
+
+  /// The page in front of you goes on to its issue, at the note it was at, once
+  /// its row says it's one's (A751): opened before its row came, or brought back
+  /// as Ruddr started, its place has shown the app's waiting face meanwhile
+  /// ([pageNamedProvider]). It goes once what told of it has been heard.
+  void _goOn() {
+    final owner = ref.read(panelOwnerProvider);
+    final panel = state[owner];
+    final page = panel?.agentPage;
+    if (panel == null || page == null) return;
+    final row = pageRowTold(ref.read, page);
+    final issue = row == null ? null : _issueOf(row);
+    if (issue == null || _goesOnLater(owner)) return;
+    scheduleMicrotask(() {
+      if (!ref.mounted || ref.read(panelOwnerProvider) != owner) return;
+      if (state[owner] case final held?) _put(owner, held);
+      if (panel.pageShown == page) {
+        _openIssueOver(ref, owner, issue, shows: panel.pageShows);
+      }
+    });
+  }
+
+  /// Whether [owner]'s panel keeps its issue's page for now, to go on to the
+  /// issue ([_goOn]) once its chat, which Ruddr opens on, came in, and the
+  /// projects did.
+  bool _goesOnLater(Object? owner) =>
+      owner is ChatId && ref.read(comingChatProvider) == owner ||
+      owner == ref.read(panelOwnerProvider) &&
+          !ref.read(projectsProvider).hasValue;
+
+  /// [panel] without the page it holds once its row, as it's told
+  /// ([pageRowTold]), says it's an issue's, which no page's pane shows (A751):
+  /// it goes back to where it was opened from, what's in front of you going on
+  /// ([_goOn], [_goesOnLater]). Else as it is.
+  SidePanel _withoutIssue(Object? owner, SidePanel panel) {
+    final page = panel.agentPage;
+    if (page == null || pageRowTold(ref.read, page)?.issue == null) {
+      return panel;
+    }
+    if (_goesOnLater(owner)) return panel;
+    return panel._withoutPage(
+      ref.read(trailProvider.notifier).of(owner, (PlaceKind.page, page)).from,
+    );
   }
 
   /// What stood in the field of each question drawn alone, as it first was
@@ -1595,6 +1661,72 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
       if (state[owner] case final panel?) _put(owner, leaving(panel));
     });
   }
+}
+
+/// An issue as a page of it names it: its project, its number and the
+/// repository it's of, as `owner/name` in lower case, null where nothing says.
+typedef _Issue = ({ProjectId project, int issue, String? repository});
+
+/// The issue [page] is of; null for a file's page and a review's.
+_Issue? _issueOf(AgentPage page) => switch (page.issue) {
+  final issue? => (
+    project: page.project,
+    issue: issue,
+    repository: page.repository,
+  ),
+  null => null,
+};
+
+/// Opens [of] in its project's Issues, whoever asks for it (A751; github.md,
+/// *An issue, opened*): at the thread of the note [shows] names, or at your
+/// place. Opened over a chat, by [owner]'s panel ([panelOwnerProvider]), ‹ goes
+/// back to the chat, the rail as it was; on the phone it's a screen right over
+/// what showed, which Back goes back to.
+///
+/// An issue of another repository than the project reads now opens on GitHub:
+/// the project's issue of that number is another one.
+void _openIssueOver(
+  Ref ref,
+  Object? owner,
+  _Issue of, {
+  required PageShows shows,
+}) {
+  final (:project, issue: number, :repository) = of;
+  final reads = ref
+      .read(projectsProvider)
+      .value
+      ?.where((each) => each.id == project)
+      .firstOrNull;
+  if (reads == null) return;
+  if (repository != null && reads.gitHub?.toLowerCase() != repository) {
+    unawaited(
+      ref.read(launchLinkProvider)(
+        Uri.https('github.com', '/$repository/issues/$number'),
+        mode: LaunchMode.externalApplication,
+      ),
+    );
+    return;
+  }
+  final card = switch (owner) {
+    final ChatId chat => (chat: chat, rail: ref.read(railProvider)),
+    _ => null,
+  };
+  ref.opening(() {
+    ref
+        .read(railProvider.notifier)
+        .openProjectPage(project, ProjectPage.issues);
+    ref
+        .read(issueOpenedProvider(project).notifier)
+        .open(
+          number,
+          from: ProjectPage.issues,
+          card: card,
+          note: switch (shows) {
+            PageNoteShows(:final note) => note,
+            _ => null,
+          },
+        );
+  }, straight: true);
 }
 
 /// The side panel of what the chat area shows ([panelOwnerProvider]), as
@@ -1919,11 +2051,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// It's your click on the page, or on what names it, so on a Linux that
   /// has the app draw no pages it opens in your browser too ([_clicked]);
   /// where the panel goes by itself, it's [bringPage].
+  ///
+  /// An issue's opens its issue ([openIssue]), as a review's its review; while
+  /// nothing says yet which it is, its place shows the app's waiting face, and
+  /// becomes what its row says ([pageNamedProvider]).
   void openPage(
     PageId page, {
     PageShows shows = const PageList(),
     Place? from,
-  }) => ref.opening(() => _clicked(page, shows: shows, from: from));
+  }) {
+    if (_opensIssue(page, shows: shows)) return;
+    ref.opening(() => _clicked(page, shows: shows, from: from));
+  }
 
   /// Shows page [page] as [openPage] does, as the panel goes to it by itself
   /// ([bring]): it opens in no browser, and where the app draws none, its
@@ -1932,7 +2071,33 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     PageId page, {
     PageShows shows = const PageList(),
     Place? from,
-  }) => _openPage(page, shows: shows, from: from);
+  }) {
+    if (_opensIssue(page, shows: shows)) return;
+    _openPage(page, shows: shows, from: from);
+  }
+
+  /// Opens project [project]'s issue [number] over what shows ([_openIssueOver]),
+  /// at the thread of the note [shows] names, or at your place.
+  void openIssue(
+    ProjectId project,
+    int number, {
+    String? repository,
+    PageShows shows = const PageList(),
+  }) => _openIssueOver(ref, _owner, (
+    project: project,
+    issue: number,
+    repository: repository,
+  ), shows: shows);
+
+  /// Opens the issue page [page] is of, and says whether it's one's: its row
+  /// says so, wherever it was opened from.
+  bool _opensIssue(PageId page, {required PageShows shows}) {
+    final row = ref.read(agentPageProvider(page));
+    final issue = row == null ? null : _issueOf(row);
+    if (issue == null) return false;
+    _openIssueOver(ref, _owner, issue, shows: shows);
+    return true;
+  }
 
   /// Lists [chat]'s pages under Pages, docked beside the chat, in place of
   /// the page it held (design page 9, *The chat's pages*, How it behaves
@@ -2652,7 +2817,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         state.agentPage == page &&
         ref.read(pagesThereProvider).contains(page);
     _openPage(page, shows: shows, from: from);
-    if (!stood && !_isReview(page)) openPageElsewhere(ref.container, page);
+    if (!stood &&
+        !_isReview(page) &&
+        ref.read(pageNamedProvider(page)).hasValue) {
+      openPageElsewhere(ref.container, page);
+    }
   }
 
   /// A review opens under Code, never as a page (A156).

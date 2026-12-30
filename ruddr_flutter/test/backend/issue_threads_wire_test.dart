@@ -90,6 +90,17 @@ void main() {
       );
     });
 
+    test(
+      "when the server's snapshot comes with #7's, "
+      "then its page says its repository, harbor-dev/harbor's (A751).",
+      () async {
+        api.pageLists.last.add(pagesOf([issuePageRow()]));
+        await pumpEventQueue();
+
+        expect(issues.said.single.single.repository, 'harbor-dev/harbor');
+      },
+    );
+
     test("when Search takes #7's page after the snapshot, "
         "then the issues' pages are told, and the agents' aren't.", () async {
       api.pageLists.last.add(pagesOf([decisionsPageRow(), issuePageRow()]));

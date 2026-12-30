@@ -87,6 +87,7 @@ class AgentPage {
     this.waitsOnYou,
     this.waitsOnYouSince,
     this.issue,
+    this.repository,
     this.notesLine,
   });
 
@@ -129,6 +130,10 @@ class AgentPage {
   /// An issue's page's issue (S591): its number in its project's
   /// repository; null for any other page.
   final int? issue;
+
+  /// An issue's page's repository on GitHub, as `owner/name` in lower case,
+  /// whichever its project reads now (S591); null for any other page.
+  final String? repository;
 
   /// The line that goes after your notes on it as they go to an agent with an
   /// ask, a review's or an issue's (A675; github.md, *The box holds the ask*):
@@ -265,6 +270,7 @@ class AgentPage {
     waitsOnYou: waitsOnYou,
     waitsOnYouSince: waitsOnYouSince,
     issue: issue,
+    repository: repository,
     notesLine: notesLine,
   );
 
@@ -302,6 +308,7 @@ class AgentPage {
         ? this.waitsOnYouSince
         : waitsOnYouSince(),
     issue: issue,
+    repository: repository,
     notesLine: notesLine ?? this.notesLine,
   );
 
@@ -326,6 +333,7 @@ class AgentPage {
       other.waitsOnYou == waitsOnYou &&
       other.waitsOnYouSince == waitsOnYouSince &&
       other.issue == issue &&
+      other.repository == repository &&
       other.notesLine == notesLine;
 
   @override
@@ -346,7 +354,7 @@ class AgentPage {
     watchedUpTo,
     droppedAt,
     waitsOnYou,
-    Object.hash(waitsOnYouSince, issue, notesLine),
+    Object.hash(waitsOnYouSince, issue, repository, notesLine),
   );
 
   @override
