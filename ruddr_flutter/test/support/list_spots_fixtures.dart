@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/links.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 
 import 'app.dart' show drawingClock;
@@ -22,9 +23,13 @@ abstract final class LongLists {
   /// worktree's top.
   static const count = 40;
 
-  /// [chat]'s pages, Part 1 the newest, each seen at its latest version,
-  /// their ids from [from].
-  static List<AgentPage> pagesOf(Chat chat, int from) => [
+  /// [chat]'s pages, [count] of them, Part 1 the newest, each seen at its
+  /// latest version, their ids from [from].
+  static List<AgentPage> pagesOf(
+    Chat chat,
+    int from, {
+    int count = LongLists.count,
+  }) => [
     for (var at = 0; at < count; at++)
       AgentPage(
         id: PageId(from + at),
@@ -82,6 +87,34 @@ abstract final class LongLists {
     for (var at = 0; at < count; at++)
       CodeFiles.dart('part_${at + 1}.dart', 'class Part${at + 1} {}\n'),
   ];
+
+  /// kestrel's chats with [own] pages in Design pages and [others] in Brief,
+  /// and [artifacts] published in Design pages.
+  static FakeBackend withPages({
+    required int own,
+    required int others,
+    required int artifacts,
+  }) =>
+      FakeBackend(
+          chats: CodeWork.chats,
+          projects: Projects.all,
+          pages: [
+            ...pagesOf(CodeWork.designPages, 5000, count: own),
+            ...pagesOf(CodeWork.brief, 6000, count: others),
+          ],
+          work: {Projects.kestrel.id: CodeWork.rows},
+          clock: drawingClock(CodeWork.now),
+        )
+        ..chatLinks[CodeWork.designPages.id] = ChatLinks(
+          artifacts: [
+            for (var at = 0; at < artifacts; at++)
+              ArtifactLink(
+                url: Uri.parse('https://claude.ai/code/artifact/part-$at'),
+                at: CodeWork.now.subtract(Duration(hours: 2, minutes: at)),
+                title: 'Part chart ${at + 1}',
+              ),
+          ],
+        );
 
   /// kestrel's work and worktrees, with Design pages' and Brief's long
   /// lists, Design pages' decisions being [decisions] when given.

@@ -22,6 +22,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart' show RightClickMenu;
@@ -36,6 +37,7 @@ import 'project_kept.dart';
 import 'chat_models.dart'
     show chatDecisionProvider, liveChatModelProvider, modelPagesProvider;
 import 'decisions_state.dart';
+import 'in_turn.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
@@ -1396,6 +1398,14 @@ class ChatPagesList extends HookConsumerWidget {
       );
     }
 
+    // Whether the chat's artifacts and links stand in the list, what they
+    // came in under gone.
+    final linkedWait = linksRead
+        ? null
+        : const ViewReading('Reading the links');
+    final linkedStand = _useStands(chat, linkedWait);
+    final linkedStood = usePrevious(linkedStand) ?? linkedStand;
+
     // A chat's artifacts, then its links.
     List<Widget> linkedIn(_Look look, double width) => [
       if (artifacts.isNotEmpty) ...[
@@ -1420,129 +1430,209 @@ class ChatPagesList extends HookConsumerWidget {
       ],
     ];
 
+    // A chat's list stands where you left it, and a project's (L713).
     final spots = ref.read(listSpotsProvider);
+    final (left, stood) = switch ((chat, this.project)) {
+      (final chat?, _) => (
+        spots.scrollOf(chat, PanelKind.pages),
+        spots.rowsOf(chat, PanelKind.pages),
+      ),
+      (_, final project?) => (
+        spots.projectScrollOf(project, PanelKind.pages),
+        spots.projectRowsOf(project, PanelKind.pages),
+      ),
+      _ => (null, null),
+    };
+    // One you left scrolled down comes back from Find as another view, which
+    // stands there from its first frame: rows that open over what it shows
+    // would move it (A344).
+    final found = usePrevious(finding) ?? finding;
+    final returns = useRef(0);
+    if (found && !finding && (left?.opens ?? false)) returns.value++;
+    // The rows the list last had, for how many a letter changes, and those
+    // that left it as Find looks, which may still be folding away.
+    final had = useRef<Set<Key>>(const {});
+    final went = useRef<Set<Key>>(const {});
+
+    // How many lines of rows, or of the gallery's tiles, [height] shows at the
+    // most, each taken as short as its two lines of words or its picture.
+    int linesIn(double height, _Look look, double width) {
+      final line = switch (look.style) {
+        PagesStyle.list => look.listRow.vertical + 2 * FontSizes.xs,
+        PagesStyle.pictures =>
+          look.pictureRow.vertical + look.picture / PagePicture.shape,
+        PagesStyle.gallery => tilesIn(look, width).$2 / PagePicture.shape,
+      };
+      return (height / line).ceil();
+    }
+
     Widget listIn(PagesStyle style) => LayoutBuilder(
       builder: (context, room) {
+        final atRest = style == PagesStyle.gallery && !finding;
         final look = _Look(style: style, wide: wide, phone: phone);
         final padding = look.padding;
         final width = math.max(
           0.0,
           math.min(room.maxWidth - padding.horizontal, look.readingWidth),
         );
-        return GlideScrollView(
-          padding: padding,
-          // A chat's list stands where you left it, and a project's (L713),
-          // what Find finds from its top (A344).
-          spot: finding
-              ? null
-              : switch ((chat, this.project)) {
-                  (final chat?, _) => spots.scrollOf(chat, PanelKind.pages),
-                  (_, final project?) => spots.projectScrollOf(
-                    project,
-                    PanelKind.pages,
+        // What Find finds stands from its top (A344).
+        final spot = finding ? null : left;
+        final linked = chat == null ? const <Widget>[] : linkedIn(look, width);
+        final children = [
+          if (open.isNotEmpty) ...[
+            ListSection('Open', open.length, key: const ValueKey('open')),
+            ...foldedIn(
+              'open',
+              open,
+              (pages) => [
+                for (final page in pages)
+                  // A right-click opens its head's ⋯ menu under the pointer,
+                  // and on the phone a long press, its sheet (navigation.md,
+                  // *Doors, menus and keys*, rule 2).
+                  RightClickMenu(
+                    key: ValueKey(('live', page.id)),
+                    menu: (context, ref, asked) => LiveMore.onRow(
+                      page: page,
+                      openOn: asked,
+                      onShow: () => show(page),
+                    ),
+                    child: LivePageRow(
+                      page: page,
+                      padding: look.listRow,
+                      onTap: () => show(page),
+                    ),
                   ),
-                  _ => null,
-                },
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: SizedBox(
-              width: width,
-              child: GlideColumn(
-                children: [
-                  if (open.isNotEmpty) ...[
-                    ListSection(
-                      'Open',
-                      open.length,
-                      key: const ValueKey('open'),
-                    ),
-                    ...foldedIn(
-                      'open',
-                      open,
-                      (pages) => [
-                        for (final page in pages)
-                          // A right-click opens its head's ⋯ menu under
-                          // the pointer, and on the phone a long press, its
-                          // sheet (navigation.md, *Doors, menus and keys*,
-                          // rule 2).
-                          RightClickMenu(
-                            key: ValueKey(('live', page.id)),
-                            menu: (context, ref, asked) => LiveMore.onRow(
-                              page: page,
-                              openOn: asked,
-                              onShow: () => show(page),
-                            ),
-                            child: LivePageRow(
-                              page: page,
-                              padding: look.listRow,
-                              onTap: () => show(page),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                  for (final standing in Standing.values)
-                    if (own[standing] case final pages?) ...[
-                      ListSection(
-                        standing.label,
-                        pages.length,
-                        key: ValueKey(standing),
-                      ),
-                      // What waits on you never folds.
-                      if (standing == Standing.waiting)
-                        ...rowsOf(pages, look, width)
-                      else
-                        ...foldedIn(
-                          standing,
-                          pages,
-                          (pages) => rowsOf(pages, look, width),
-                        ),
-                    ],
-                  // Until the server says which it has, its agent's face
-                  // where they'll come, once they've been on their way a
-                  // while (loading.md, *Inside a view that already shows
-                  // something*).
-                  if (chat != null &&
-                      (!linksRead || artifacts.isNotEmpty || links.isNotEmpty))
-                    WaitsInPlace(
-                      key: const ValueKey('linked'),
-                      wait: linksRead
-                          ? null
-                          : const ViewReading('Reading the links'),
-                      chat: chat,
-                      room: const EdgeInsets.symmetric(vertical: 12),
-                      builder: (_) =>
-                          GlideColumn(children: linkedIn(look, width)),
-                    ),
-                  // A project's artifacts, at the foot of its pages' groups,
-                  // as an artifact never waits (L121).
-                  if (artifactsByChat.isNotEmpty) ...[
-                    ListSection(
-                      'Artifacts',
-                      projectArtifacts.length,
-                      key: const ValueKey('artifacts'),
-                    ),
-                    ...byChatIn(artifactsByChat, look, width),
-                  ],
-                  if (othersByChat.isNotEmpty)
-                    GroupRow(
-                      key: const ValueKey('others'),
-                      label: switch ((project, projectArtifacts.isNotEmpty)) {
-                        (null, false) => 'Other pages',
-                        (null, true) => 'Other pages and artifacts',
-                        (final project?, false) => "$project's other pages",
-                        (final project?, true) =>
-                          "$project's other pages and artifacts",
-                      },
-                      info: '${others.length + projectArtifacts.length}',
-                      open: othersOpen.value || finding,
-                      onTap: () => othersOpen.value = !othersOpen.value,
-                    ),
-                  if (othersOpen.value || finding)
-                    ...byChatIn(othersByChat, look, width),
-                ],
+              ],
+            ),
+          ],
+          for (final standing in Standing.values)
+            if (own[standing] case final pages?) ...[
+              ListSection(
+                standing.label,
+                pages.length,
+                key: ValueKey(standing),
+              ),
+              // What waits on you never folds.
+              if (standing == Standing.waiting)
+                ...rowsOf(pages, look, width)
+              else
+                ...foldedIn(
+                  standing,
+                  pages,
+                  (pages) => rowsOf(pages, look, width),
+                ),
+            ],
+          // Until the server says which it has, its agent's face where
+          // they'll come, once they've been on their way a while
+          // (loading.md, *Inside a view that already shows something*).
+          // Once they stand there, they're rows of the list as any other,
+          // which builds those in sight.
+          if (linkedStand && !atRest)
+            ...linked
+          else if (chat != null && (!linksRead || linked.isNotEmpty))
+            WaitsInPlace(
+              key: _linkedComing,
+              wait: linkedWait,
+              chat: chat,
+              room: const EdgeInsets.symmetric(vertical: 12),
+              // No more of them rise in than the view shows: the rest come
+              // with the list's own.
+              builder: (_) => GlideColumn(
+                children: atRest
+                    ? linked
+                    : linked
+                          .take(
+                            linesIn(room.maxHeight, look, width) *
+                                (style == PagesStyle.gallery
+                                    ? tilesIn(look, width).$1
+                                    : 1),
+                          )
+                          .toList(),
               ),
             ),
-          ),
+          // A project's artifacts, at the foot of its pages' groups, as an
+          // artifact never waits (L121).
+          if (artifactsByChat.isNotEmpty) ...[
+            ListSection(
+              'Artifacts',
+              projectArtifacts.length,
+              key: const ValueKey('artifacts'),
+            ),
+            ...byChatIn(artifactsByChat, look, width),
+          ],
+          if (othersByChat.isNotEmpty)
+            GroupRow(
+              key: const ValueKey('others'),
+              label: switch ((project, projectArtifacts.isNotEmpty)) {
+                (null, false) => 'Other pages',
+                (null, true) => 'Other pages and artifacts',
+                (final project?, false) => "$project's other pages",
+                (final project?, true) =>
+                  "$project's other pages and artifacts",
+              },
+              info: '${others.length + projectArtifacts.length}',
+              open: othersOpen.value || finding,
+              onTap: () => othersOpen.value = !othersOpen.value,
+            ),
+          if (othersOpen.value || finding)
+            ...byChatIn(othersByChat, look, width),
+        ];
+        // At rest, the gallery's tiles glide from line to line, as a column
+        // that lays them all out places them.
+        if (atRest) {
+          return GlideScrollView(
+            padding: padding,
+            spot: spot,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: width,
+                child: GlideColumn(children: children),
+              ),
+            ),
+          );
+        }
+        final rows = _tilesInLines(children);
+        final keys = {for (final row in rows) row.key!};
+        final (gone, came) = (
+          had.value.difference(keys),
+          keys.difference(had.value),
+        );
+        had.value = keys;
+        went.value = {
+          if (finding || found) ...went.value,
+          ...gone,
+        }.difference(keys);
+        // A letter that takes away or brings more rows than the view shows
+        // changes the list at once, none of them moving: what stays glides.
+        final isMany =
+            (finding || found) &&
+            gone.length + came.length > linesIn(room.maxHeight, look, width);
+        final side = (room.maxWidth - padding.horizontal - width) / 2;
+        return GlideScrollView.slivers(
+          padding:
+              padding + EdgeInsets.symmetric(horizontal: math.max(0, side)),
+          spot: spot,
+          slivers: [
+            // A screen of them at a time, in the panel of a chat that opens
+            // (A711).
+            SliverInTurn(
+              part: Part.rows,
+              stretch: 480,
+              sliver: GlideList(
+                rows: finding ? null : stood,
+                whole: {
+                  if (isMany) ...{...went.value, ...came},
+                  // What came in there stands on as the list's own.
+                  if (linkedStand && !linkedStood) ...{
+                    _linkedComing,
+                    for (final row in linked) row.key!,
+                  },
+                },
+                children: rows,
+              ),
+            ),
+          ],
         );
       },
     );
@@ -1561,8 +1651,13 @@ class ChatPagesList extends HookConsumerWidget {
           // chat's agent's face, or a project's Ruddr's, once it has been on
           // its way a while; the list fades in as it goes (loading.md).
           child: switch ((style, pagesWait)) {
+            // The gallery Find looks in is another list than the one at rest.
             (final style?, null) => KeyedSubtree(
-              key: ValueKey(style),
+              key: ValueKey((
+                style,
+                finding && style == PagesStyle.gallery,
+                returns.value,
+              )),
               child: listIn(style),
             ),
             (_, final wait) => KeyedSubtree(
@@ -1578,6 +1673,77 @@ class ChatPagesList extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// What a chat's artifacts and links come in as, under their face.
+const _linkedComing = ValueKey('linked');
+
+/// Whether what [chat] lists stands as rows of its list, once nothing [wait]s
+/// for it: at once, but where its agent's face stood for it a while, once it
+/// has risen in as that one left ([WaitsInPlace]).
+bool _useStands(ChatId? chat, ViewWait? wait) {
+  final faced = useMemoized(() => ObjectRef(false), [chat]);
+  if (useOnItsWay(wait) != null) faced.value = true;
+  final risen = useState(0);
+  final rise = Motion.of(useContext()).long;
+  final waits = wait != null;
+  useEffect(() {
+    if (waits || !faced.value) return null;
+    return Timer(rise, () {
+      faced.value = false;
+      risen.value++;
+    }).cancel;
+  }, [faced, waits]);
+  return !waits && !faced.value;
+}
+
+/// [children], the gallery's tiles among them ([GlideTile]) each line of them
+/// as one child, so that a list builds the lines in sight alone. A line stands
+/// by its place under what's over it, and shows other tiles at once.
+List<Widget> _tilesInLines(List<Widget> children) {
+  final lined = <Widget>[];
+  Key? over;
+  for (var at = 0; at < children.length;) {
+    final child = children[at];
+    if (child is! GlideTile) {
+      lined.add(child);
+      over = child.key;
+      at++;
+      continue;
+    }
+    final tiles = [
+      for (final each
+          in children.skip(at).takeWhile((each) => each is GlideTile))
+        each as GlideTile,
+    ];
+    at += tiles.length;
+    final GlideTile(:columns, :across, :down, :inset) = child;
+    for (var from = 0; from < tiles.length; from += columns) {
+      final line = tiles.skip(from).take(columns).toList();
+      lined.add(
+        Padding(
+          key: ValueKey(('line', over, from ~/ columns)),
+          padding: EdgeInsets.fromLTRB(
+            inset.left,
+            from == 0 ? inset.top : 0,
+            inset.right,
+            from + columns < tiles.length ? down : inset.bottom,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: across,
+            children: [
+              for (final tile in line)
+                Expanded(key: tile.key, child: tile.child),
+              for (var none = line.length; none < columns; none++)
+                const Expanded(child: SizedBox.shrink()),
+            ],
+          ),
+        ),
+      );
+    }
+  }
+  return lined;
 }
 
 /// Chat [chat]'s list of pages in the side panel ([ChatPagesList]), its

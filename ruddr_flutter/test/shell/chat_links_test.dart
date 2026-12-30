@@ -209,6 +209,10 @@ AgentPage pageNumbered(int n, {required AgentPage row}) => AgentPage(
   watchedUpTo: row.watchedUpTo,
 );
 
+/// A window tall enough for all that Design pages' Pages lists, which builds
+/// the rows in sight alone (A711).
+const tallWindow = Size(1280, 1300);
+
 void main() {
   group("Given Design pages' agent with seven artifacts published and seven links gone by, two of them local, "
       'Design pages on the desktop,', () {
@@ -229,7 +233,7 @@ void main() {
       'then after its page it lists the newest five artifacts and the newest five links, '
       'each the rest folded under 2 more, the local ones marked.',
       (tester) async {
-        await startWithPage(tester, backend, web);
+        await startWithPage(tester, backend, web, size: tallWindow);
 
         await openPages(tester);
 
@@ -257,7 +261,7 @@ void main() {
     testWidgets("when Pages is clicked and then Links' 2 more, "
         "then the demo's row says its title and the command that printed it under its address, "
         'and an untitled link its address whole.', (tester) async {
-      await startWithPage(tester, backend, web);
+      await startWithPage(tester, backend, web, size: tallWindow);
       await openPages(tester);
       await clickLinksMore(tester);
 
@@ -286,7 +290,7 @@ void main() {
 
     testWidgets("when Pages is clicked and then Links' 2 more, "
         'then the two older links show under it.', (tester) async {
-      await startWithPage(tester, backend, web);
+      await startWithPage(tester, backend, web, size: tallWindow);
       await openPages(tester);
 
       await clickLinksMore(tester);
@@ -307,7 +311,7 @@ void main() {
       'when Pages is clicked and the pull request goes by in the chat again, '
       'then Links lists it once, first, at its new time.',
       (tester) async {
-        await startWithPage(tester, backend, web);
+        await startWithPage(tester, backend, web, size: tallWindow);
         await openPages(tester);
 
         backend.linkGoesBy(
@@ -399,7 +403,7 @@ void main() {
         'then the pull request leaves Links, which the server is told.', (
       tester,
     ) async {
-      await startWithPage(tester, backend, web);
+      await startWithPage(tester, backend, web, size: tallWindow);
       await openPages(tester);
       await restOn(tester, linkRow('github.com/acme/pebble_sync/pull/203'));
 
