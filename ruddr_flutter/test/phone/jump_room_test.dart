@@ -4,12 +4,12 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/follows_foot.dart';
 import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
-import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
 
 import '../shell/back_to_yours_test.dart'
     show answeredAtLength, backShown, belowTheTop;
 import '../shell/copy_test.dart' show markOf;
-import '../shell/scrollbar_test.dart' show holdTheThumb, threadScroll;
+import '../shell/scrollbar_test.dart'
+    show holdTheThumb, threadScroll, threadThumb;
 import '../shell/to_the_latest_test.dart' show buttonShown, scrollUp;
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -21,11 +21,10 @@ import 'icon_tips_test.dart' show jumpButton, pressLongAt;
 
 // The thread's round buttons take their whole touch room on the phone, as
 // every control does (touch_target.dart), and a press in it is theirs, as
-// one on what they draw is (A256), while the thumb shows beside them, which
-// takes a touch in the 48 px along the edge, clear of them (A545;
-// scroll.md, *The phone*). A chat's thread has two, and every other thread,
-// a card's, a page's or a decision's, its To the latest (threads.md, *One
-// core*).
+// one on what they draw is (A256), while the thumb shows, whose way ends over
+// them (A699; scroll.md, *The phone*). A chat's thread has two, and every other
+// thread, a card's, a page's or a decision's, its To the latest (threads.md,
+// *One core*).
 
 /// Opens Search on the phone, on [backend]'s thread, and scrolls it up [by]
 /// from its end, its thumb showing as you stop.
@@ -40,18 +39,13 @@ Future<void> openScrolledUp(
   await scrollUp(tester, by);
 }
 
-/// The reply of a card's thread that is one wide line.
-const wideReply = ValueKey('the wide reply');
-
-/// Opens a card's thread on the phone, [replies] replies 40 px tall in
-/// a card 320 px wide and 200 tall, the one numbered [wide], if any, a line
-/// that rolls sideways, at its foot, and scrolls it up [by], its thumb showing
-/// as you stop.
+/// Opens a card's thread on the phone, [replies] replies 40 px tall in a card
+/// 320 px wide and 200 tall, at its foot, and scrolls it up [by], its thumb
+/// showing as you stop.
 Future<void> openCardThreadScrolledUp(
   WidgetTester tester, {
   required int replies,
   required double by,
-  int? wide,
 }) async {
   setPhoneDrawingSize(tester);
   await pumpFrame(
@@ -69,15 +63,7 @@ Future<void> openCardThreadScrolledUp(
               child: Column(
                 children: [
                   for (var reply = 1; reply <= replies; reply++)
-                    if (reply == wide)
-                      const GlideScrollView(
-                        key: wideReply,
-                        scrollDirection: Axis.horizontal,
-                        scrollbar: true,
-                        child: SizedBox(width: 2000, height: 40),
-                      )
-                    else
-                      SizedBox(height: 40, child: Text('Reply $reply')),
+                    SizedBox(height: 40, child: Text('Reply $reply')),
                 ],
               ),
             ),
@@ -88,14 +74,6 @@ Future<void> openCardThreadScrolledUp(
   );
   await tester.drag(find.byType(FollowsFoot), Offset(0, by));
   await settle(tester);
-}
-
-/// Takes the thumb of [scroll], the scroll or what holds it alone, and holds
-/// it.
-Future<TestGesture> takeTheThumbOf(WidgetTester tester, Finder scroll) async {
-  final touch = await tester.startGesture(thumbRect(tester, scroll).center);
-  await tester.pump();
-  return touch;
 }
 
 /// How far the open chat's two buttons show, the one to your previous
@@ -173,7 +151,7 @@ void main() {
       );
 
       testWidgets(
-        "when you tap 12 px left of the button to your previous message, past its room and the thumb's, "
+        'when you tap 12 px left of the button to your previous message, past its room, '
         'then the answer under your finger is marked.',
         (tester) async {
           await openScrolledUp(tester, backend, by: 300);
@@ -208,7 +186,7 @@ void main() {
       );
 
       testWidgets('when you take its thumb, '
-          'then both buttons fade out.', (tester) async {
+          'then both buttons stay.', (tester) async {
         await openScrolledUp(tester, backend, by: 300);
 
         await holdTheThumb(tester);
@@ -216,25 +194,37 @@ void main() {
         final midway = bothShown(tester);
         await tester.pump(motionLimit);
 
-        expect(midway, everyElement(inExclusiveRange(0, 1)));
-        expect(bothShown(tester), [0, 0]);
-      });
-
-      testWidgets('when you take its thumb and let it go, '
-          'then both buttons fade back in.', (tester) async {
-        await openScrolledUp(tester, backend, by: 300);
-
-        final touch = await holdTheThumb(tester);
-        await tester.pump(motionLimit);
-        await touch.up();
-        await tester.pump();
-        await tester.pump(midMotion);
-        final midway = bothShown(tester);
-        await tester.pump(motionLimit);
-
-        expect(midway, everyElement(inExclusiveRange(0, 1)));
+        expect(midway, [1, 1]);
         expect(bothShown(tester), [1, 1]);
       });
+    },
+  );
+
+  testWidgets(
+    'Given Search open on the phone at its foot, on three questions of yours answered at length, '
+    'when you scroll it up 300 px, '
+    'then its thumb stands as both buttons come in where it stands once they have.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: answeredAtLength},
+        ),
+      );
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      await tester.drag(find.byType(ThreadView), const Offset(0, 300));
+      await tester.pump();
+      await tester.pump(midMotion);
+      final coming = (bothShown(tester), threadThumb(tester));
+      await tester.pump(motionLimit);
+
+      expect(coming.$1, everyElement(inExclusiveRange(0, 1)));
+      expect(bothShown(tester), [1, 1]);
+      expect(threadThumb(tester).top, moreOrLessEquals(coming.$2.top));
     },
   );
 
@@ -252,16 +242,16 @@ void main() {
       });
 
       testWidgets(
-        'when you touch 47 px in from its edge beside To the latest and drag up, '
+        'when you touch 47 px in from its edge beside its thumb and drag up, '
         'then its thumb comes with your finger.',
         (tester) async {
           await openCardThreadScrolledUp(tester, replies: 40, by: 50);
-          final before = thumbRect(tester, find.byType(FollowsFoot)).top;
+          final before = thumbRect(tester, find.byType(FollowsFoot));
 
           await tester.dragFrom(
             Offset(
               tester.getRect(find.byType(FollowsFoot)).right - 47,
-              tester.getCenter(jumpButton('To the latest')).dy,
+              before.center.dy,
             ),
             const Offset(0, -60),
           );
@@ -269,48 +259,29 @@ void main() {
 
           expect(
             thumbRect(tester, find.byType(FollowsFoot)).top,
-            lessThan(before),
+            lessThan(before.top),
           );
         },
       );
 
-      testWidgets('when you take its thumb, '
-          'then To the latest fades out.', (tester) async {
-        await openCardThreadScrolledUp(tester, replies: 40, by: 50);
-
-        await takeTheThumbOf(tester, find.byType(FollowsFoot));
-        await tester.pump(midMotion);
-        final midway = buttonShown(tester);
-        await tester.pump(motionLimit);
-
-        expect(midway, inExclusiveRange(0, 1));
-        expect(buttonShown(tester), 0);
-      });
-
-      testWidgets('when you take its thumb and let it go, '
-          'then To the latest is back.', (tester) async {
-        await openCardThreadScrolledUp(tester, replies: 40, by: 50);
-
-        final touch = await takeTheThumbOf(tester, find.byType(FollowsFoot));
-        await tester.pump(motionLimit);
-        await touch.up();
-        await settle(tester);
-
-        expect(buttonShown(tester), 1);
-      });
-
       testWidgets(
-        'when you roll its thirty-seventh reply, one wide line, sideways and take the thumb under that line, '
-        'then To the latest stays.',
+        'when you drag its thumb down past the end of its way, '
+        'then it stands at its foot, its thumb over where To the latest was.',
         (tester) async {
-          await openCardThreadScrolledUp(tester, replies: 40, by: 50, wide: 37);
+          await openCardThreadScrolledUp(tester, replies: 40, by: 50);
+          final button = tester.getRect(jumpButton('To the latest'));
 
-          await tester.drag(find.byKey(wideReply), const Offset(-60, 0));
-          await tester.pump();
-          await takeTheThumbOf(tester, find.byKey(wideReply));
-          await tester.pump(motionLimit);
+          await tester.dragFrom(
+            thumbRect(tester, find.byType(FollowsFoot)).center,
+            const Offset(0, 400),
+          );
+          await settle(tester);
 
-          expect(buttonShown(tester), 1);
+          expect(cardThreadAtFoot(tester), isTrue);
+          expect(
+            thumbRect(tester, find.byType(FollowsFoot)).bottom,
+            lessThan(button.top),
+          );
         },
       );
     },

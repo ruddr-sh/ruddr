@@ -3619,13 +3619,6 @@ class ComposerColumn extends StatelessWidget {
   /// What takes its whole width.
   final Widget child;
 
-  /// How far in from the edge of a room [width] wide its column ends.
-  static double endsIn(BuildContext context, double width) {
-    final sizes = Sizes.of(context);
-    final column = sizes.threadColumn ?? double.infinity;
-    return math.max(sizes.composerMargin.right, (width - column) / 2);
-  }
-
   @override
   Widget build(BuildContext context) {
     final sizes = Sizes.of(context);

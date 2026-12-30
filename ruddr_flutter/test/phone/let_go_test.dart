@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/touch_target.dart' show minTouch;
 
 import '../shell/let_go_test.dart';
 import '../shell/scrollbar_test.dart'
@@ -29,8 +30,8 @@ import 'jump_room_test.dart' show bothShown;
 // Letting go of a chat's thumb on the phone opens the chat there at once, as
 // on the desktop (A545; shell/let_go_test.dart), the day alone beside it;
 // and the thumb is always yours to take while it shows (scroll.md, *The
-// phone*): the buttons near the thread's foot stand clear of the 48 px along
-// the edge that it takes a touch in.
+// phone*): its way, along which it takes a touch within 48 px of the edge, ends
+// over the buttons at the thread's foot, whether they show or not (A699).
 //
 // Search holds the 3,000 messages of the desktop's tests.
 
@@ -85,18 +86,15 @@ Future<void> openAtSep12OnThePhone(WidgetTester tester) async {
   await letGoAndWatch(tester, touch);
 }
 
-/// A touch [x] in from the open thread's edge, level with the button
-/// [label], dragged up 120 px, and held there.
-Future<TestGesture> dragUpBeside(
-  WidgetTester tester,
-  String label, {
+/// A touch [x] in from the open thread's edge, [level] with it, dragged up 120
+/// px, and held there.
+Future<TestGesture> dragUpFrom(
+  WidgetTester tester, {
   required double x,
+  required double level,
 }) async {
   final touch = await tester.startGesture(
-    Offset(
-      tester.getRect(find.byType(ThreadView)).right - x,
-      tester.getCenter(jumpButton(label)).dy,
-    ),
+    Offset(tester.getRect(find.byType(ThreadView)).right - x, level),
   );
   for (var step = 0; step < 6; step++) {
     await touch.moveBy(const Offset(0, -20));
@@ -308,23 +306,22 @@ void main() {
         },
       );
 
-      testWidgets('when a second passes, '
-          'then neither round button shows, the day still beside the thumb.', (
-        tester,
-      ) async {
-        await letGoAtSep12OnThePhone(tester, come: Completer<void>().future);
+      testWidgets(
+        'when a second passes, '
+        'then the day is still beside the thumb, and of the round buttons To the latest alone stands, none of your messages known above it yet.',
+        (tester) async {
+          await letGoAtSep12OnThePhone(tester, come: Completer<void>().future);
 
-        await tester.pump(const Duration(milliseconds: 500));
-        await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
 
-        expect(labelShown(tester), 1);
-        expect(bothShown(tester), [0, 0]);
-      });
+          expect(labelShown(tester), 1);
+          expect(bothShown(tester), [0, 1]);
+        },
+      );
 
       testWidgets('when they come, '
-          'then midway both round buttons are fading in, and the day out.', (
-        tester,
-      ) async {
+          'then midway the day is fading out.', (tester) async {
         final come = Completer<void>();
         await letGoAtSep12OnThePhone(tester, come: come.future);
         await tester.pump(motionLimit);
@@ -335,11 +332,10 @@ void main() {
         await tester.pump(midMotion);
 
         expect(labelShown(tester), inExclusiveRange(0, 1));
-        expect(bothShown(tester), everyElement(inExclusiveRange(0, 1)));
       });
 
       testWidgets('when they come, '
-          "then by motion.md's limit both round buttons show, with no day.", (
+          "then by motion.md's limit no day stands beside the thumb.", (
         tester,
       ) async {
         final come = Completer<void>();
@@ -351,7 +347,6 @@ void main() {
         await settle(tester);
 
         expect(theLabel, findsNothing);
-        expect(bothShown(tester), [1, 1]);
       });
 
       testWidgets('when it is captured past half a second in the light theme, '
@@ -370,58 +365,159 @@ void main() {
   );
 
   group(
-    'Given Search open on the phone near its foot, 3,000 messages, its thumb showing level with To the latest,',
+    'Given Search open on the phone near its foot, 3,000 messages, both round buttons there and its thumb at its lowest, over them,',
     () {
       late FakeBackend backend;
 
       setUp(() => backend = threeThousand(aPage: 1000, takes: Duration.zero));
 
       testWidgets(
-        'when you touch 3 px in from the edge beside that button and drag up, '
+        'when you touch 3 px in from the edge beside the thumb and drag up, '
         'then you hold the thumb, and the thread goes up with it.',
         (tester) async {
           await openNearItsFoot(tester, backend);
+          final there = bothShown(tester);
           final before = threadScroll(tester).pixels;
 
-          final touch = await dragUpBeside(tester, 'To the latest', x: 3);
+          final touch = await dragUpFrom(
+            tester,
+            x: 3,
+            level: threadThumb(tester).center.dy,
+          );
           final held = labelShown(tester);
           final after = threadScroll(tester).pixels;
           await touch.up();
           await settle(tester);
 
+          expect(there, [1, 1]);
           expect(held, greaterThan(0));
           expect(after, greaterThan(before));
         },
       );
 
       testWidgets(
-        'when you touch 30 px in from the edge beside that button and drag up, '
+        'when you touch 47 px in from the edge beside the thumb and drag up, '
         'then you hold the thumb, and the thread goes up with it.',
         (tester) async {
           await openNearItsFoot(tester, backend);
+          final there = bothShown(tester);
           final before = threadScroll(tester).pixels;
 
-          final touch = await dragUpBeside(tester, 'To the latest', x: 30);
+          final touch = await dragUpFrom(
+            tester,
+            x: 47,
+            level: threadThumb(tester).center.dy,
+          );
           final held = labelShown(tester);
           final after = threadScroll(tester).pixels;
           await touch.up();
           await settle(tester);
 
+          expect(there, [1, 1]);
           expect(held, greaterThan(0));
           expect(after, greaterThan(before));
         },
       );
 
-      testWidgets('when you tap that button, '
-          'then the thread goes to its latest.', (tester) async {
+      testWidgets(
+        'when you touch 3 px in from the edge beside To the latest and drag up, '
+        'then you scroll the thread down with your finger, and hold no thumb.',
+        (tester) async {
+          await openNearItsFoot(tester, backend);
+          final before = threadScroll(tester).pixels;
+
+          final touch = await dragUpFrom(
+            tester,
+            x: 3,
+            level: tester.getCenter(jumpButton('To the latest')).dy,
+          );
+          final held = theLabel.evaluate().length;
+          final after = threadScroll(tester).pixels;
+          await touch.up();
+          await settle(tester);
+
+          expect(held, 0);
+          expect(after, lessThan(before));
+        },
+      );
+
+      testWidgets('when you tap To the latest, '
+          'then the thread goes to its latest, and you held no thumb.', (
+        tester,
+      ) async {
         await openNearItsFoot(tester, backend);
 
-        await tester.tap(jumpButton('To the latest'));
+        final touch = await tester.startGesture(
+          tester.getCenter(jumpButton('To the latest')),
+        );
+        await tester.pump();
+        final held = theLabel.evaluate().length;
+        await touch.up();
         await settle(tester);
 
         final position = threadScroll(tester);
+        expect(held, 0);
         expect(position.pixels, position.minScrollExtent);
       });
+
+      testWidgets('when you tap Your previous message, '
+          'then the thread goes up to it, and you held no thumb.', (
+        tester,
+      ) async {
+        await openNearItsFoot(tester, backend);
+        final before = threadScroll(tester).pixels;
+
+        final touch = await tester.startGesture(
+          tester.getCenter(jumpButton('Your previous message')),
+        );
+        await tester.pump();
+        final held = theLabel.evaluate().length;
+        await touch.up();
+        await settle(tester);
+
+        expect(held, 0);
+        expect(threadScroll(tester).pixels, greaterThan(before));
+      });
+
+      testWidgets(
+        'when you drag its thumb down past the end of its way, '
+        "then the thread stands at its latest, the thumb's day says Today, and it ends just over Your previous message.",
+        (tester) async {
+          await openNearItsFoot(tester, backend);
+
+          final touch = await holdTheThumb(tester);
+          await touch.moveBy(const Offset(0, 2000));
+          await settle(tester);
+          final said = labelSays(tester);
+          final position = threadScroll(tester);
+          final over =
+              tester.getRect(jumpButton('Your previous message')).top -
+              threadThumb(tester).bottom;
+          await touch.up();
+          await settle(tester);
+
+          expect(said, 'Today');
+          expect(position.pixels, moreOrLessEquals(position.minScrollExtent));
+          expect(over, inInclusiveRange(0, minTouch / 2));
+        },
+      );
+
+      testWidgets(
+        "when you drag its thumb up past the top of its way, "
+        "then the thumb's day says Jul 30, and let go, the thread stands at the chat's first message.",
+        (tester) async {
+          await openNearItsFoot(tester, backend);
+
+          final touch = await holdTheThumb(tester);
+          await touch.moveBy(const Offset(0, -2000));
+          await settle(tester);
+          final said = labelSays(tester);
+          await touch.up();
+          await settle(tester);
+
+          expect((said, standing(tester)), ('Jul 30', 'Jul 30, message 1'));
+        },
+      );
 
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a phone drawing.', (tester) async {
@@ -463,36 +559,6 @@ void main() {
           phoneDrawing,
         );
       });
-    },
-  );
-
-  testWidgets(
-    'Given Search open on the phone, 3,000 messages, its thumb showing level with Your previous message, '
-    'when you touch 30 px in from the edge beside that button and drag up, '
-    'then you hold the thumb, and the thread goes up with it.',
-    (tester) async {
-      await openNearItsFoot(
-        tester,
-        threeThousand(aPage: 1000, takes: Duration.zero),
-      );
-      final thread = tester.getRect(find.byType(ThreadView));
-      final level = tester.getCenter(jumpButton('Your previous message')).dy;
-      final first = await holdTheThumb(tester);
-      await dragTheThumb(
-        tester,
-        first,
-        share: (level - thread.top) / thread.height,
-      );
-      await first.up();
-      await tester.pump(motionLimit);
-      final before = threadScroll(tester).pixels;
-
-      final touch = await dragUpBeside(tester, 'Your previous message', x: 30);
-      final after = threadScroll(tester).pixels;
-      await touch.up();
-      await settle(tester);
-
-      expect(after, greaterThan(before));
     },
   );
 

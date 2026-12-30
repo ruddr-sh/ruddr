@@ -7,7 +7,7 @@ import '../theme/motion.dart';
 import 'glyph.dart';
 import 'jump_button.dart';
 import 'popover.dart';
-import 'quiet_scrollbar.dart' show ThumbHoldNotification;
+import 'quiet_scrollbar.dart' show ThumbFoot;
 import 'still_list.dart';
 import 'thread_keyboard.dart';
 import 'wheel_glide.dart';
@@ -172,9 +172,6 @@ class _FollowsFootState extends State<FollowsFoot> {
   var _built = false;
   var _heading = false;
 
-  /// Whether you hold its thumb ([JumpButton.givesWay]).
-  var _thumbHeld = false;
-
   /// Whether the view stands at its foot but for what the room it's in or
   /// what it holds took from it, as a box that grows under it: only a scroll
   /// of yours leaves it. With it, how many entries it held and how tall the
@@ -292,11 +289,6 @@ class _FollowsFootState extends State<FollowsFoot> {
     return false;
   }
 
-  bool _thumbTold(ThumbHoldNotification hold) {
-    if (hold.depth == 0) setState(() => _thumbHeld = hold.held);
-    return false;
-  }
-
   void _stands(ScrollMetrics metrics) {
     final (:away, :left) = _standing(metrics);
     if (away == _away && left == _left) return;
@@ -393,23 +385,22 @@ class _FollowsFootState extends State<FollowsFoot> {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        NotificationListener<ThumbHoldNotification>(
-          onNotification: _thumbTold,
+        ThumbFoot(
+          room: JumpButton.footOf(context, above: _jumpInset),
           child: ThreadKeyboard(child: view),
         ),
         // At its foot's right, over what it holds, as the chat's waits
-        // over its composer (the chat page's `.jumps`), clear of its thumb
-        // on the phone; built once it first shows, fading as it comes and
-        // goes from then on.
+        // over its composer (the chat page's `.jumps`), its thumb's way on the
+        // phone ending over it; built once it first shows, fading as it comes
+        // and goes from then on.
         if (_built)
           Positioned(
-            right: math.max(_jumpInset, JumpButton.fromEdgeOf(context)),
+            right: _jumpInset,
             bottom: _jumpInset,
             child: JumpButton(
               glyph: Glyphs.chevronsDown,
               label: 'To the latest',
               shown: shown,
-              givesWay: _thumbHeld,
               dot: news,
               onPressed: () => unawaited(_toTheLatest()),
             ),
@@ -418,8 +409,7 @@ class _FollowsFootState extends State<FollowsFoot> {
     );
   }
 
-  /// How far in from its foot and its side To the latest stands, or further
-  /// from its side on the phone ([JumpButton.fromEdgeOf]).
+  /// How far in from its foot and its side To the latest stands.
   static const _jumpInset = 8.0;
 }
 

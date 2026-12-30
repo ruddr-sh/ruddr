@@ -1558,7 +1558,7 @@ class _Thread extends HookConsumerWidget {
       writerOf: writerOf,
       writer: writes.value,
       risesBy: face.risesBy,
-      child: const _ThreadFrame(),
+      child: const _OverJumps(child: _ThreadFrame()),
     );
   }
 }
@@ -1907,22 +1907,48 @@ class _PieceDraws {
   int get hashCode => Object.hash(entry, leaving, first, live, ringed);
 }
 
-/// Whether the day beside the thread's thumb stands: while you hold the thumb,
-/// and until the place you let it go at is there.
-bool _useThumbDay(_ThreadHold hold) {
-  final held = useValueListenable(hold.thumbHeld);
-  return useValueListenable(hold.going) || held;
+/// How far over the thread's foot the lower of the buttons that jump through
+/// it stands ([_Jumps]): over the composer, and over the tab of staged messages
+/// while that stands there.
+///
+/// Where its agent answered you stands over the composer, that keeps the tab's
+/// room itself ([AnsweredBar]), and the thread ends above both.
+double _jumpsOver(BuildContext context, WidgetRef ref, ChatId chat) {
+  final (:over, stands: _) = _tabOver(ref, chat);
+  final tabStands =
+      over &&
+      ref.watch(stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false));
+  return _overComposer + (tabStands ? StagedTab.heightOf(context) : 0);
+}
+
+/// [child], the thread, its thumb's way on the phone ending over the buttons
+/// that jump through it ([_Jumps]), whether they show or not.
+class _OverJumps extends ConsumerWidget {
+  const _OverJumps({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ThumbFoot(
+    room: JumpButton.footOf(
+      context,
+      above: _jumpsOver(context, ref, _ThreadTells.at(context).chat),
+      count: 2,
+      between: _betweenJumps,
+    ),
+    child: child,
+  );
 }
 
 /// The buttons that jump through the thread. Scrolled up, one waits just
-/// above the composer at its right edge, or on the phone clear of the thumb
-/// at the thread's, and brings you back to the latest (chat.md, *Scrolled
-/// up*). Above it, in a place of its own, which it keeps while the latest's
-/// fades, a second one takes you back to your previous message once one of
-/// yours is above the view. At the end, neither shows.
+/// above the composer at its right edge, and brings you back to the latest
+/// (chat.md, *Scrolled up*). Above it, in a place of its own, which it keeps
+/// while the latest's fades, a second one takes you back to your previous
+/// message once one of yours is above the view. At the end, neither shows.
 /// Their shadows fall on the composer, as the chat draws the thread over it.
 /// While a tab of staged messages stands on the composer, they stand above
-/// it, gliding up as it rises and down as it sinks (design page 22, 5).
+/// it, gliding up as it rises and down as it sinks (design page 22, 5). On the
+/// phone, the thumb's way ends over them, and glides with them ([ThumbFoot]).
 class _Jumps extends ConsumerWidget {
   const _Jumps();
 
@@ -1930,14 +1956,6 @@ class _Jumps extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final _ThreadTells(:chat, :hold, jumps: (:away, :news, :waits)) =
         _ThreadTells.of(context, _Part.jumps);
-    // Where its agent answered you stands over the composer, that keeps the
-    // tab's room itself ([AnsweredBar]), and the thread ends above both.
-    final (:over, stands: _) = _tabOver(ref, chat);
-    final tabStands =
-        over &&
-        ref.watch(
-          stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
-        );
     final buttons = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1960,7 +1978,6 @@ class _Jumps extends ConsumerWidget {
               glyph: Glyphs.chevronsUp,
               label: 'Your previous message',
               shown: back && !going,
-              givesWay: _useThumbDay(hold),
               onPressed: () => unawaited(hold.toYourPrevious()),
             );
           },
@@ -1977,7 +1994,6 @@ class _Jumps extends ConsumerWidget {
               glyph: Glyphs.chevronsDown,
               label: 'To the latest',
               shown: (up || away || waits) && !going,
-              givesWay: _useThumbDay(hold),
               dot: news,
               onPressed: () => unawaited(hold.toTheLatest()),
             );
@@ -1985,34 +2001,19 @@ class _Jumps extends ConsumerWidget {
         ),
       ],
     );
-    // Clear of the phone's thumb, where the composer's edge isn't.
-    final clear = JumpButton.fromEdgeOf(context);
-    Widget placed(double fromEnd) => ComposerColumn(
-      child: Padding(
-        padding: EdgeInsets.only(right: fromEnd),
+    return AnimatedPositioned(
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      left: 0,
+      right: 0,
+      bottom: _jumpsOver(context, ref, chat),
+      child: ComposerColumn(
         child: Align(
           alignment: Alignment.bottomRight,
           heightFactor: 1,
           child: buttons,
         ),
       ),
-    );
-    return AnimatedPositioned(
-      duration: Motion.of(context).medium,
-      curve: Motion.curve,
-      left: 0,
-      right: 0,
-      bottom: _overComposer + (tabStands ? StagedTab.heightOf(context) : 0),
-      child: clear == 0
-          ? placed(0)
-          : LayoutBuilder(
-              builder: (context, room) => placed(
-                math.max(
-                  0,
-                  clear - ComposerColumn.endsIn(context, room.maxWidth),
-                ),
-              ),
-            ),
     );
   }
 }
