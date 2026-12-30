@@ -42,7 +42,9 @@ final class LimitWorld {
   /// message whose windows never show, as one of [others] with none, is given
   /// up after [readWait]. Each token
   /// added is checked by [check], taken when null (S779). The agents' own
-  /// writes run through [agentSessions] when given, as a [ResumeWorld]'s.
+  /// writes run through [agentSessions] when given, as a [ResumeWorld]'s, and
+  /// what each last ran on is read at [ranOnPace] when given
+  /// (ChatWorld.start).
   static Future<LimitWorld> start(
     TestSessionBuilder builder, {
     required FakeClock clock,
@@ -54,6 +56,7 @@ final class LimitWorld {
     Duration readWait = const Duration(minutes: 1),
     Future<TokenCheck> Function(String token)? check,
     WithSession? agentSessions,
+    Future<void> Function(int chatId)? ranOnPace,
   }) async {
     final limits = SubscriptionLimits(
       withSession: <T>(Future<T> Function(Session session) action) =>
@@ -106,32 +109,47 @@ final class LimitWorld {
       .._windowsOf = windowsOf
       .._ids.addAll(ids);
     final credentials = '${(await scratchFolder()).path}/credentials';
-    limitWorld._startChats = () => ResumeWorld.start(
-      builder,
-      clock: clock,
-      core: machine.core,
-      terminals: machine.terminals,
-      subscriptions: subscriptions,
-      credentials: credentials,
-      startsOn: () async => limitWorld._startsOn,
-      rooms: machine.machine,
-      questionWithin: const Duration(seconds: 1),
-      models: models,
-      agentSessions: agentSessions,
-    );
-    limitWorld.chats = await limitWorld._startChats();
+    limitWorld._startChats = ({ranOnPace, waitsForHc = true}) =>
+        ResumeWorld.start(
+          builder,
+          clock: clock,
+          core: machine.core,
+          terminals: machine.terminals,
+          subscriptions: subscriptions,
+          credentials: credentials,
+          startsOn: () async => limitWorld._startsOn,
+          rooms: machine.machine,
+          questionWithin: const Duration(seconds: 1),
+          models: models,
+          agentSessions: agentSessions,
+          waitsForHc: waitsForHc,
+          ranOnPace: ranOnPace,
+        );
+    limitWorld.chats = await limitWorld._startChats(ranOnPace: ranOnPace);
     return limitWorld;
   }
 
   /// The chats' services, AutoResume's among them.
   late ResumeWorld chats;
 
-  late Future<ResumeWorld> Function() _startChats;
+  late Future<ResumeWorld> Function({
+    Future<void> Function(int chatId)? ranOnPace,
+    bool waitsForHc,
+  })
+  _startChats;
 
   /// Starts the chats' services again, [chats] closed before, on the same
-  /// hc, subscriptions, room and clock, as the server's restart does.
-  Future<void> restartChats() async {
-    chats = await _startChats();
+  /// hc, subscriptions, room and clock, as the server's restart does. With
+  /// [ranOnPace], at once, what each agent last ran on read at that pace
+  /// (ChatWorld.start).
+  Future<void> restartChats({
+    Future<void> Function(int chatId)? ranOnPace,
+  }) async {
+    // Held, it takes up no chat before that read.
+    chats = await _startChats(
+      ranOnPace: ranOnPace,
+      waitsForHc: ranOnPace == null,
+    );
   }
 
   final MachineWorld machine;

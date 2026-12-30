@@ -797,28 +797,33 @@ void main() {
           late AgentView agent;
           late String transcript;
           late HeldWrites writes;
-          late Completer<void> choicesRead;
+
+          /// What each read back of its transcript waits for, as a slow one's
+          /// disk; [readBack]'s, from its terminal's end on.
+          late Future<void> reads;
+          late Completer<void> readBack;
           late ({Future<void> reached, void Function() release}) coming;
           late Future<bool> sent;
 
           setUp(() async {
             writes = HeldWrites(builder);
-            choicesRead = Completer();
+            readBack = Completer();
             addTearDown(() {
-              if (!choicesRead.isCompleted) choicesRead.complete();
+              if (!readBack.isCompleted) readBack.complete();
             });
-            var reads = Future<void>.value();
-            world = await PauseWorld.start(
-              builder,
-              agentSessions: writes.call,
-              launchReadWait: () => reads,
-            );
+            reads = Future.value();
+            world = await PauseWorld.start(builder, agentSessions: writes.call);
+            final read = world.agents.readSince!;
+            world.agents.readSince = (chatId, {required after}) async {
+              await reads;
+              return read(chatId, after: after);
+            };
             agent = await codexIn(world, session: newSession(), state: 'idle');
             transcript = transcriptOf(world, agent);
             await world.status(agent.id, 'working');
             await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
-            // Its transcript is read back only after this.
-            reads = choicesRead.future;
+            // What it didn't take waits to be typed again once this is read.
+            reads = readBack.future;
             world.terminals.finish(agent.id, reason: 'holder_lost');
             await until(
               () => world.agents
@@ -843,6 +848,7 @@ void main() {
                   DateTime.now().toUtc(),
                 ),
               ]);
+              reads = Future.value();
               await world.agents.readLate(agent.chatId);
               await untilHeld(builder, agent.chatId, []);
               final line = writes.hold<Chat>();
@@ -852,7 +858,7 @@ void main() {
                 ('And its tests.', HeldState.waiting),
               ]);
               line.release();
-              choicesRead.complete();
+              readBack.complete();
               await untilDone(sent, 'your second message taken');
               final back = await world.readyResumed(agent);
               await until(

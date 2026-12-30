@@ -168,7 +168,10 @@ final class ChatWorld {
   /// as `run` sets them. With [keeps], the
   /// folder of a chat in no project is trusted in each agent's own files as
   /// it's made (S353), or left to its agent to ask of in your home (S612), as
-  /// `run` does; with [trust], as that does it, which a test can hold.
+  /// `run` does; with [trust], as that does it, which a test can hold. With
+  /// [ranOnPace], what an agent last ran on is read from its transcript, as
+  /// `run` has it, once the future it gives for that chat completes (S987);
+  /// without, no transcript tells it.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -232,6 +235,7 @@ final class ChatWorld {
     TaughtSkills? taughtSkills,
     AgentKeeps? keeps,
     Future<void> Function(String folder, AgentKind agent)? trust,
+    Future<void> Function(int chatId)? ranOnPace,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -357,6 +361,12 @@ final class ChatWorld {
     // Where each launch finds its chat's transcript ending, as the
     // server's (L274, S701).
     agents.transcriptEnd = transcripts.endOf;
+    if (ranOnPace != null) {
+      agents.launchInTranscript = (chatId, {after}) async {
+        await ranOnPace(chatId);
+        return transcripts.launchIn(chatId, after: after);
+      };
+    }
     // A session brought in shows its history from its chat's first moment
     // (S944), and none of it once it didn't come in.
     agents

@@ -179,11 +179,11 @@ final class Pauses {
   /// Resumes each paused chat that holds a message that wakes it, and
   /// looks for agents to pause on their own now and every [autoEvery],
   /// once the server's state is whole ([AgentService.ready], S216): the
-  /// records squared with hc's first snapshot, and the choices a resume
-  /// runs on kept. Each pause a restart cut short goes on as its record
-  /// stood (S156, After a restart), and one Pause all holds stays paused,
-  /// whatever waits for it (S696), but for the machine's restart, which
-  /// lifts it ([_liftForRestart]).
+  /// records squared with hc's first snapshot. The choices a resume runs on
+  /// are its launch's to wait for (S987). Each pause a restart cut short goes
+  /// on as its record stood (S156, After a restart), and one Pause all holds
+  /// stays paused, whatever waits for it (S696), but for the machine's restart,
+  /// which lifts it ([_liftForRestart]).
   Future<void> start() async {
     if (_closed) return;
     _moved = agents.followWhole(agents.moved, _onMoved);
