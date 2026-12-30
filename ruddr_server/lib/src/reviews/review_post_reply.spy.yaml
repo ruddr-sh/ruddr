@@ -4,6 +4,9 @@ class: ReviewPostReply
 fields:
   ### Its thread in the review's page, by its note's id, as `n3`.
   note: String
+  ### Its draft's own entry in that thread, by its id, as `n5`, whose words
+  ### [body] are (A724).
+  draft: String?
   ### The GitHub thread it answers, by its first comment's id.
   to: int
   ### The thread's file and its last line at the PR's head; null for one

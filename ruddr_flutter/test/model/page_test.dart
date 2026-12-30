@@ -475,6 +475,43 @@ void main() {
     expect(notes.single.standing, Standing.settled);
   });
 
+  test(
+    'Given a view of your note, whose comment for GitHub you posted, with your words after it, '
+    "when the post is told again, naming GitHub's comment, "
+    'then the thread holds it once, where and when it went, by that comment (A724).',
+    () {
+      final went = DateTime.utc(2026, 12, 29, 1, 44);
+      PageEntry posted({required DateTime at, int? github}) => PageEntry(
+        kind: PageEntryKind.posted,
+        at: at,
+        note: 'n1',
+        sent: 'n2',
+        github: github,
+      );
+      final view = viewOf([
+        noteOf('n1'),
+        draftIn('n1', 'n2', byYou: true),
+        posted(at: went),
+        writeIn('n1', 'n3'),
+      ], unread: {});
+
+      final told = view.gained(
+        posted(at: DateTime.utc(2026, 12, 29, 2), github: 601),
+      );
+
+      expect(
+        [
+          for (final entry in told.thread)
+            if (entry.kind == PageEntryKind.posted)
+              (entry.kind, entry.at, entry.github)
+            else
+              entry.id,
+        ],
+        ['n1', 'n2', (PageEntryKind.posted, went, 601), 'n3'],
+      );
+    },
+  );
+
   group("Given a view of your note with no reply you haven't read,", () {
     late AgentPageView view;
 

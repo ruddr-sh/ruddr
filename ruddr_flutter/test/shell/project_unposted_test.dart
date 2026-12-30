@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,8 @@ import 'package:ruddr_flutter/src/shell/project_unposted.dart'
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart' show PostReplySheet;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show PostedComment, ThreadDraft;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/project_prs.dart' show PullRequestTile;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
@@ -24,6 +28,8 @@ import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/repository_door.dart';
 import '../support/review_fixtures.dart';
+import '../support/reviews.dart'
+    show inReviewCode, inReviewList, showReviewList;
 import '../support/system.dart';
 import '../support/unposted.dart';
 
@@ -520,6 +526,43 @@ void main() {
           (posted: 1, sheets: 0, tabs: 'Collaborators 27, Community 48'),
         );
       });
+
+      testWidgets(
+        "when it is posted from its row's Post review…, its review not opened yet and GitHub slow to answer, and its review is opened on its file meanwhile, "
+        'then your comment stands in its thread there as posted, once, and no draft (A724).',
+        (tester) async {
+          final never = Completer<void>();
+          addTearDown(never.complete);
+          backend.reviewPostHeld = never.future;
+          await show(tester);
+          await clickInHover(tester, 5602, 'Post review…');
+          await tester.tap(
+            find.descendant(
+              of: find.byType(PostReviewSheet),
+              matching: find.text(PostReviewSheet.title),
+            ),
+          );
+          await settle(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await settle(tester);
+
+          await tester.tap(unpostedRow(5602));
+          await settle(tester);
+          await showReviewList(tester);
+          await tester.tap(inReviewList(find.text('picker.dart')).first);
+          await settle(tester);
+
+          expect(
+            (
+              posted: inReviewCode(
+                find.byType(PostedComment),
+              ).evaluate().length,
+              drafts: inReviewCode(find.byType(ThreadDraft)).evaluate().length,
+            ),
+            (posted: 1, drafts: 0),
+          );
+        },
+      );
 
       testWidgets(
         'when its Delete is clicked, '

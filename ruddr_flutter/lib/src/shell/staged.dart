@@ -14,7 +14,6 @@ import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
-import 'mentions.dart' show mentionMarksProvider;
 import 'send_to.dart';
 import 'time.dart';
 
@@ -287,7 +286,9 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
         // back or discarded meanwhile.
         failed: (error) {
           if (!of(chat).any((staged) => staged.token == token)) return;
-          _putBack(key, to.box(kept), _held.remove((chat, token)));
+          ref
+              .read(draftSyncProvider)
+              .putsBack(key, to.box(kept), _held.remove((chat, token)));
           if (error case Refused(:final reason)) {
             ref.read(composerDraftsProvider.notifier).notSent(key, reason);
           }
@@ -369,7 +370,11 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
             ref.read(composerImagesProvider.notifier).take(key, field);
             drafts.take(key, '');
           }
-          if (swaps) _putBack(key, hadBox, _held.remove((chat, token)));
+          if (swaps) {
+            ref
+                .read(draftSyncProvider)
+                .putsBack(key, hadBox, _held.remove((chat, token)));
+          }
           if (refused case final why?) drafts.notSent(key, why);
         },
         doing: 'while bringing back a staged message',
@@ -396,22 +401,6 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     ref.read(composerImagesProvider.notifier).take(key, field);
     ref.read(composerDraftsProvider.notifier).sent(key);
     ref.read(boxBesideProvider.notifier).take(key, null);
-  }
-
-  /// [box], whose stage didn't go, comes back into the one known by [key],
-  /// ahead of what you wrote there since, with its [pictures].
-  void _putBack(Object? key, BoxDraft box, List<KeptPicture>? pictures) {
-    final drafts = ref.read(composerDraftsProvider.notifier);
-    final since = ref.read(composerDraftsProvider)[key] ?? '';
-    ref.read(mentionMarksProvider).picked(box.chips);
-    if (box.extra != null &&
-        ref.read(boxBesideProvider.notifier).extraOf(key) == null) {
-      ref.read(boxBesideProvider.notifier).take(key, box.extra);
-    }
-    final field = ref
-        .read(composerImagesProvider.notifier)
-        .putBack(key, box.text, pictures ?? picturesOf(box));
-    drafts.write(key, since.isEmpty ? field : '$field\n\n$since');
   }
 
   /// Brings [staged] back into [chat]'s box as [bringBack] does, while the

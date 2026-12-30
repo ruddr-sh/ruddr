@@ -26,16 +26,17 @@ void main() {
       for (final item in talk) (item.kind, item.who),
     ];
 
-    /// The `posted` entries of [pull]'s review's thread: each one's note,
-    /// the draft that went, and GitHub's id of what it made of it.
-    List<(Object?, Object?, Object?)> postedIn(PullOnGitHub pull) => [
-      for (final entry in pull.world.pageThreadOf(
-        pull.first,
-        PullOnGitHub.topic,
-      ))
-        if (entry['kind'] == 'posted')
-          (entry['note'], entry['sent'], entry['github']),
-    ];
+    /// The `posted` entries of [pull]'s review's thread, as a device reads
+    /// them: each one's note, the draft that went, and the comment GitHub
+    /// made of it, by its id.
+    Future<List<(String?, String?, int?)>> postedIn(PullOnGitHub pull) async =>
+        [
+          for (final entry in (await pull.world.pageViewing(
+            pull.pageId,
+          )).first.thread!)
+            if (entry.kind == PageEntryKind.posted)
+              (entry.note, entry.sent, entry.github),
+        ];
 
     /// Your note on [lines] of [pull]'s review at its head, its draft for
     /// GitHub [text]: its id.
@@ -941,6 +942,7 @@ void main() {
           () {
             late ReviewPostSheet sheet;
             late ReviewPosted posted;
+            late List<(String?, String?, int?)> made;
 
             setUpAll(() async {
               sheet = await pull.world.reviews.postSheet(pull.pageId);
@@ -950,6 +952,7 @@ void main() {
                 'Good to go once named.',
                 sheet.stamp,
               );
+              made = await postedIn(pull);
             });
 
             test(
@@ -1033,18 +1036,11 @@ void main() {
             );
 
             test(
-              'then each draft\'s thread holds what GitHub made of it, so none waits.',
+              'then each draft is posted in its thread, the comment on its lines and the reply each by its own comment on GitHub, and the summary by none (A724).',
               () {
                 expect(
-                  [
-                    for (final entry in pull.world.pageThreadOf(
-                      pull.first,
-                      PullOnGitHub.topic,
-                    ))
-                      if (entry['kind'] == 'posted')
-                        (entry['note'], entry['github']),
-                  ],
-                  [('n3', 9001), ('n5', 9001), ('n1', 9002)],
+                  [for (final (note, _, github) in made) (note, github)],
+                  [('n3', 90011), ('n5', null), ('n1', 9002)],
                 );
               },
             );
@@ -1641,6 +1637,7 @@ void main() {
           'when Post\'s sheet opens and you Post it with Comment, GitHub taking your review and losing its answer on its way back,',
           () {
             late Object failure;
+            late List<(String?, String?, int?)> made;
 
             setUpAll(() async {
               final sheet = await pull.world.reviews.postSheet(pull.pageId);
@@ -1648,6 +1645,7 @@ void main() {
               failure = await pull.world.reviews
                   .post(pull.pageId, ReviewVerdict.comment, '', sheet.stamp)
                   .then<Object>((posted) => posted, onError: (Object e) => e);
+              made = await postedIn(pull);
             });
 
             test(
@@ -1666,7 +1664,7 @@ void main() {
             );
 
             test('then the draft stays a draft, nothing marked posted.', () {
-              expect(postedIn(pull), isEmpty);
+              expect(made, isEmpty);
             });
 
             test('then GitHub got one review.', () {
@@ -1685,7 +1683,7 @@ void main() {
       () {
         late PullOnGitHub pull;
         late Object first;
-        late List<(Object?, Object?, Object?)> postedAfterFirst;
+        late List<(String?, String?, int?)> postedAfterFirst;
 
         setUpAll(() async {
           pull = await pullOnGitHub(
@@ -1704,7 +1702,7 @@ void main() {
           first = await pull.world.reviews
               .post(pull.pageId, ReviewVerdict.comment, '', sheet.stamp)
               .then<Object>((posted) => posted, onError: (Object e) => e);
-          postedAfterFirst = postedIn(pull);
+          postedAfterFirst = await postedIn(pull);
         });
 
         group(
@@ -1712,6 +1710,7 @@ void main() {
           () {
             late ReviewPostSheet sheet;
             late List<PageEntry> read;
+            late List<(String?, String?, int?)> postedNow;
 
             setUpAll(() async {
               await pull.world.reviews.editDraft(
@@ -1721,24 +1720,31 @@ void main() {
               );
               sheet = await pull.world.reviews.postSheet(pull.pageId);
               read = (await pull.world.pageViewing(pull.pageId)).first.thread!;
+              postedNow = await postedIn(pull);
             });
 
-            test('then it holds your draft written since, alone.', () {
-              expect(
-                [for (final comment in sheet.review.comments) comment.body],
-                ['Name this constant, please.'],
-              );
-            });
+            test(
+              'then it holds your draft written since alone, as a reply to the comment that went (A724).',
+              () {
+                expect(
+                  [
+                    sheet.review.comments.length,
+                    for (final reply in sheet.replies) (reply.to, reply.body),
+                  ],
+                  [0, (90011, 'Name this constant, please.')],
+                );
+              },
+            );
 
             test(
               'then the draft that went, which your first Post left unconfirmed, is marked posted once the sheet finds it on GitHub.',
               () {
                 expect(
-                  [first is ReviewPosted, postedAfterFirst, postedIn(pull)],
+                  [first is ReviewPosted, postedAfterFirst, postedNow],
                   [
                     false,
                     isEmpty,
-                    [('n1', 'n2', 9001)],
+                    [('n1', 'n2', 90011)],
                   ],
                 );
               },
@@ -1753,7 +1759,7 @@ void main() {
                       if (entry.kind == PageEntryKind.posted)
                         (entry.note, entry.sent, entry.github),
                   ],
-                  [('n1', 'n2', 9001)],
+                  [('n1', 'n2', 90011)],
                 );
               },
             );
@@ -1804,10 +1810,13 @@ void main() {
         });
 
         group('when you Post it with Comment again,', () {
+          late List<(String?, String?, int?)> made;
+
           setUpAll(() async {
             await pull.world.reviews
                 .post(pull.pageId, ReviewVerdict.comment, '', stale.stamp)
                 .then<void>((_) {}, onError: (Object _) {});
+            made = await postedIn(pull);
           });
 
           test('then GitHub got one review.', () {
@@ -1820,7 +1829,7 @@ void main() {
           test(
             'then the draft that went is marked posted, as Post\'s read finds it on GitHub.',
             () {
-              expect(postedIn(pull), [('n1', 'n2', 9001)]);
+              expect(made, [('n1', 'n2', 90011)]);
             },
           );
         });
@@ -1853,9 +1862,11 @@ void main() {
 
         group('when Post\'s sheet opens again,', () {
           late ReviewPostSheet sheet;
+          late List<(String?, String?, int?)> made;
 
           setUpAll(() async {
             sheet = await pull.world.reviews.postSheet(pull.pageId);
+            made = await postedIn(pull);
           });
 
           test('then it offers your draft again.', () {
@@ -1866,7 +1877,7 @@ void main() {
           });
 
           test('then nothing is marked posted.', () {
-            expect(postedIn(pull), isEmpty);
+            expect(made, isEmpty);
           });
         });
       },
@@ -1907,14 +1918,17 @@ void main() {
         });
 
         group('when Post\'s sheet opens again,', () {
+          late List<(String?, String?, int?)> made;
+
           setUpAll(() async {
             await pull.world.reviews.postSheet(pull.pageId);
+            made = await postedIn(pull);
           });
 
           test(
-            'then only the draft that went, "Second.", is marked posted, as GitHub\'s review.',
+            'then only the draft that went, "Second.", is marked posted, as its comment on GitHub.',
             () {
-              expect(postedIn(pull), [('n1', 'n3', 9001)]);
+              expect(made, [('n1', 'n3', 90011)]);
             },
           );
         });
@@ -1958,8 +1972,9 @@ void main() {
           'when you Post it with Comment, GitHub taking your reply and losing its answer on its way back, and Post\'s sheet opens again,',
           () {
             late Object first;
-            late List<(Object?, Object?, Object?)> postedAfterFirst;
+            late List<(String?, String?, int?)> postedAfterFirst;
             late ReviewPostSheet sheet;
+            late List<(String?, String?, int?)> postedNow;
 
             setUpAll(() async {
               final shown = await pull.world.reviews.postSheet(pull.pageId);
@@ -1970,8 +1985,9 @@ void main() {
               first = await pull.world.reviews
                   .post(pull.pageId, ReviewVerdict.comment, '', shown.stamp)
                   .then<Object>((posted) => posted, onError: (Object e) => e);
-              postedAfterFirst = postedIn(pull);
+              postedAfterFirst = await postedIn(pull);
               sheet = await pull.world.reviews.postSheet(pull.pageId);
+              postedNow = await postedIn(pull);
             });
 
             test('then the sheet offers no reply.', () {
@@ -1982,7 +1998,7 @@ void main() {
               'then the draft, which your first Post left unconfirmed, is marked posted once the sheet finds it on GitHub.',
               () {
                 expect(
-                  [first is ReviewPosted, postedAfterFirst, postedIn(pull)],
+                  [first is ReviewPosted, postedAfterFirst, postedNow],
                   [
                     false,
                     isEmpty,
@@ -2067,6 +2083,7 @@ void main() {
           'when you Post it with Comment, GitHub losing the connection before it takes your reply, and Post\'s sheet opens again,',
           () {
             late ReviewPostSheet sheet;
+            late List<(String?, String?, int?)> made;
 
             setUpAll(() async {
               final first = await pull.world.reviews.postSheet(pull.pageId);
@@ -2078,6 +2095,7 @@ void main() {
                   .post(pull.pageId, ReviewVerdict.comment, '', first.stamp)
                   .then<void>((_) {}, onError: (Object _) {});
               sheet = await pull.world.reviews.postSheet(pull.pageId);
+              made = await postedIn(pull);
             });
 
             test('then the sheet offers your reply again.', () {
@@ -2088,7 +2106,7 @@ void main() {
             });
 
             test('then nothing is marked posted.', () {
-              expect(postedIn(pull), isEmpty);
+              expect(made, isEmpty);
             });
           },
         );

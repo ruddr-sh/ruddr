@@ -7167,7 +7167,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// the code goes to its lines, as it did before threads stood inline
   /// (A190), and the thread opens in the page's sheet over it.
   void _openGitHubThread(ReviewGitHubThread thread) {
-    final key = gitHubThreadKey(thread.id);
+    final key = _keyOf(gitHubThreadKey(thread.id));
     if (_phone) {
       if (thread.line case final line? when !thread.outdated) {
         final lines = (

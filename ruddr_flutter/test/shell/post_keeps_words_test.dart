@@ -49,6 +49,17 @@ Future<void> _write(WidgetTester tester, String words) async {
   await tester.pump();
 }
 
+/// Design pages drafts another comment for GitHub in your note's thread, so
+/// that Post review waits again.
+Future<void> _draftsAnother(WidgetTester tester, FakeBackend backend) async {
+  backend.draftInPageNote(
+    ReviewPage.id,
+    ReviewPage.note.id!,
+    'Name the pick, too.',
+  );
+  await letPageSettle(tester);
+}
+
 /// GitHub answers [answer]'s Post, and what's in the box is written to the
 /// server.
 Future<void> _answers(WidgetTester tester, Completer<void> answer) async {
@@ -80,13 +91,14 @@ void main() {
       }
 
       testWidgets(
-        'when "Check the fixtures too." is added in its box, and GitHub takes the review, '
+        'when "Check the fixtures too." is added in its box, GitHub takes the review, and another comment is drafted, '
         'then the first words went, and the box holds all you wrote as the sheet opens again, on the server too.',
         (tester) async {
           await given(tester);
 
           await _write(tester, 'Use the stable parse. Check the fixtures too.');
           await _answers(tester, answer);
+          await _draftsAnother(tester, backend);
           await openPostSheet(tester);
 
           expect(
@@ -105,12 +117,13 @@ void main() {
       );
 
       testWidgets(
-        'when GitHub takes the review with nothing more written, '
+        'when GitHub takes the review with nothing more written, and another comment is drafted, '
         'then the box is empty as the sheet opens again, on the server too.',
         (tester) async {
           await given(tester);
 
           await _answers(tester, answer);
+          await _draftsAnother(tester, backend);
           await openPostSheet(tester);
 
           expect(
@@ -125,7 +138,7 @@ void main() {
       );
 
       testWidgets(
-        'when its sheet is closed with Cancel, and GitHub takes the review, '
+        'when its sheet is closed with Cancel, GitHub takes the review, and another comment is drafted, '
         'then the box is empty as the sheet opens again, on the server too.',
         (tester) async {
           await given(tester);
@@ -133,6 +146,7 @@ void main() {
           await tester.tap(inPostSheet(find.text('Cancel')));
           await letPageSettle(tester);
           await _answers(tester, answer);
+          await _draftsAnother(tester, backend);
           await openPostSheet(tester);
 
           expect(
@@ -174,7 +188,7 @@ void main() {
 
   testWidgets(
     'Given "Use the stable parse." written as the summary of PR #212\'s review on the phone, and Post review tapped on its sheet, GitHub slow to answer, '
-    'when "Check the fixtures too." is added in its box, and GitHub takes the review, '
+    'when "Check the fixtures too." is added in its box, GitHub takes the review, and another comment is drafted, '
     'then the first words went, and the box holds all you wrote as the sheet opens again, on the server too.',
     (tester) async {
       final answer = Completer<void>();
@@ -188,6 +202,7 @@ void main() {
 
       await _write(tester, 'Use the stable parse. Check the fixtures too.');
       await _answers(tester, answer);
+      await _draftsAnother(tester, backend);
       await tester.tap(postAtFoot);
       await letPageSettle(tester);
 

@@ -1527,6 +1527,7 @@ ReviewPostComment reviewPostCommentOf(wire.ReviewPostComment comment) =>
     ReviewPostComment(
       id: comment.id,
       note: comment.note,
+      draft: comment.draft,
       path: comment.path,
       line: comment.line,
       startLine: comment.startLine,
@@ -1556,6 +1557,7 @@ ReviewPostSheet reviewPostSheetOf(wire.ReviewPostSheet sheet) =>
         for (final reply in sheet.replies)
           ReviewPostReply(
             note: reply.note,
+            draft: reply.draft,
             to: reply.to,
             path: reply.path,
             line: reply.line,

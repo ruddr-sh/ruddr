@@ -661,6 +661,19 @@ class PageEntry {
     goneAt: goneAt,
   );
 
+  /// A post's of yours (S258), told again, as [told]: what GitHub made of it,
+  /// and whether it's there still, in its own place, when it went (A724).
+  PageEntry postedAs(PageEntry told) => PageEntry(
+    kind: told.kind,
+    at: at,
+    note: told.note,
+    words: told.words,
+    github: told.github,
+    url: told.url,
+    sent: told.sent,
+    goneAt: told.goneAt,
+  );
+
   /// It where [told], the same note told again as an edit on GitHub moved
   /// its words or took them out (S591), has them: its own words stay as it
   /// holds them, your edit of them included, which that note, as you first
@@ -842,7 +855,8 @@ class AgentPageView {
   /// puts its words and images in the note's or the write's place, and
   /// isn't kept either (S136). A note told again, as one whose words an edit
   /// on GitHub moved or took out (S591), stands as it does, where they are
-  /// now ([PageEntry.standingAs]).
+  /// now ([PageEntry.standingAs]); and so does a post of a draft, once GitHub
+  /// names the comment it made ([PageEntry.postedAs]; A724).
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
     var thread = [...this.thread];
@@ -894,6 +908,16 @@ class AgentPageView {
         thread = [
           for (final each in thread)
             each.id == id ? each.standingAs(entry) : each,
+        ];
+      case PageEntry(kind: PageEntryKind.posted, :final sent?)
+          when thread.any(
+            (each) => each.kind == PageEntryKind.posted && each.sent == sent,
+          ):
+        thread = [
+          for (final each in thread)
+            each.kind == PageEntryKind.posted && each.sent == sent
+                ? each.postedAs(entry)
+                : each,
         ];
       default:
         thread.add(entry);
@@ -1097,8 +1121,22 @@ class PageNote {
   String get words => first.words ?? '';
 
   /// What a line that stands for it says: its [words], or with none that
-  /// it's a picture, or how many (L684).
-  String get lineText => lineWordsOf(words, first.images.length);
+  /// it's a picture, or how many (L684); for one with neither, the comment of
+  /// yours that Post review sent from it (A724).
+  String get lineText => words.trim().isEmpty && first.images.isEmpty
+      ? lineWordsOf(postedWords, 0)
+      : lineWordsOf(words, first.images.length);
+
+  /// The words of the comment Post review sent from it first (S258);
+  /// empty for none.
+  String get postedWords {
+    for (final entry in thread) {
+      if (entry.kind == PageEntryKind.posted) {
+        return postedWordsOf(entry, thread) ?? '';
+      }
+    }
+    return '';
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -1120,6 +1158,21 @@ class PageNote {
     readUpTo,
   );
 }
+
+/// The words of [posted], a post of a draft of yours in [thread] (S258): the
+/// draft's that went, or its own where you wrote it again as it went, as your
+/// summary on Post's sheet; none for a draft [thread] doesn't hold.
+String? postedWordsOf(PageEntry posted, Iterable<PageEntry> thread) =>
+    posted.words ??
+    thread
+        .where(
+          (entry) =>
+              entry.kind == PageEntryKind.draft &&
+              entry.id != null &&
+              entry.id == posted.sent,
+        )
+        .firstOrNull
+        ?.words;
 
 /// The notes [thread] holds, in the order they were written, each with its
 /// own thread: a version's entry joins each note it answers, and a resolve

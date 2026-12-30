@@ -41,28 +41,26 @@ String gitHubThreadKey(int id) => 'gh$id';
 /// number, `n4`.
 bool isGitHubThreadKey(String key) => key.startsWith('gh');
 
-/// GitHub's thread your [note] is in, by its first comment's id: the one
-/// your first words there began it in, else the one your comment on its
-/// lines made once it was posted, as its first post names it (S516); none
-/// before either.
-int? gitHubThreadOf(PageNote note) =>
-    note.first.github ??
-    [
-      for (final entry in note.thread)
-        if (entry.kind == PageEntryKind.posted) entry.github,
-    ].firstOrNull;
+/// GitHub's thread your [note] is in, by its first comment's id
+/// ([gitHubThreadIn]); none for none.
+int? gitHubThreadOf(PageNote note) => gitHubThreadIn(note.first, note.thread);
 
 /// One of a review's threads (A197): one of your notes, or one of GitHub's
 /// on a PR's lines, with [note], your note in it, once your first words
-/// there began it. Each goes by its [key]: your note in GitHub's thread by
-/// that thread's, even while the review hasn't read GitHub's thread, as
-/// before GitHub's part comes or once reading it failed, when it stands as
-/// a note of yours.
+/// there began it, or your comment on its lines made it. Each goes by its
+/// [key], the same from when it begins, whatever comes of it on GitHub: your
+/// note by its number, though its comment is posted and its thread is
+/// GitHub's since (A724); and GitHub's own by its first comment, your note in
+/// it too, even while the review hasn't read GitHub's thread, as before
+/// GitHub's part comes or once reading it failed, when it stands as a note of
+/// yours.
 @immutable
 class ReviewThread {
-  const ReviewThread.ofNote(PageNote this.note) : github = null;
+  const ReviewThread.ofNote(PageNote this.note, {this.beside = false})
+    : github = null;
 
-  const ReviewThread.ofGitHub(ReviewGitHubThread this.github, {this.note});
+  const ReviewThread.ofGitHub(ReviewGitHubThread this.github, {this.note})
+    : beside = false;
 
   /// Your note: the thread itself, or your words in GitHub's.
   final PageNote? note;
@@ -70,24 +68,40 @@ class ReviewThread {
   /// GitHub's thread, for one of GitHub's.
   final ReviewGitHubThread? github;
 
-  /// What it goes by: GitHub's thread's key, else its note's number.
+  /// Whether another note of yours stands in the thread of GitHub's this one
+  /// began in ([notesInGitHub]), so that it goes by its own number: no two
+  /// threads share a key.
+  final bool beside;
+
+  /// What it goes by: GitHub's thread's key, for one that was GitHub's as it
+  /// began, else its note's number.
   String get key => switch ((github, note)) {
+    (_, final note?) when beside || note.first.github == null => note.id,
+    (_, PageNote(first: PageEntry(github: final id?))) => gitHubThreadKey(id),
     (final github?, _) => gitHubThreadKey(github.id),
-    (null, final note?) => switch (gitHubThreadOf(note)) {
-      final id? => gitHubThreadKey(id),
-      null => note.id,
-    },
     _ => '',
   };
 
+  /// Every name it's asked for by ([reviewThreadNamed]).
+  Iterable<String> get _names => [
+    key,
+    ?note?.id,
+    if (github case final github?) gitHubThreadKey(github.id),
+  ];
+
   /// Its kind, whose colour its card's edge and its lines' ring wear
   /// (review.md, *Round 6*'s *A note's card*; review-r6/p3 A): a comment,
-  /// GitHub's thread or your words in one, or your comment on lines, which
-  /// S516's Start a review and Add single comment begin as a note of no
-  /// words for its agent, holding your draft; else a note.
+  /// GitHub's thread or your words in one, a note whose draft Post review
+  /// sent, whether GitHub's comment is known yet or not (A724), or your
+  /// comment on lines, which S516's Start a review and Add single comment
+  /// begin as a note of no words for its agent, holding your draft; else a
+  /// note.
   ReviewBox get kind => switch ((github, note)) {
     (_?, _) => ReviewBox.comment,
-    (null, final note?) when gitHubThreadOf(note) != null => ReviewBox.comment,
+    (null, final note?)
+        when note.first.github != null ||
+            note.thread.any((entry) => entry.kind == PageEntryKind.posted) =>
+      ReviewBox.comment,
     (
       null,
       PageNote(first: PageEntry(:final words, :final images, asksDraft: false)),
@@ -99,42 +113,49 @@ class ReviewThread {
 
   @override
   bool operator ==(Object other) =>
-      other is ReviewThread && other.note == note && other.github == github;
+      other is ReviewThread &&
+      other.note == note &&
+      other.github == github &&
+      other.beside == beside;
 
   @override
-  int get hashCode => Object.hash(note, github);
+  int get hashCode => Object.hash(note, github, beside);
 }
 
 /// [review]'s threads (A197): each of your [notes] but those in GitHub's
 /// threads the review read, in their order, then GitHub's threads of a
-/// PR's, in GitHub's order, each with your note in it, the one it began in
-/// or the one its comment made ([gitHubThreadOf]). Your note in one the
+/// PR's, in GitHub's order, each with your note in it ([notesInGitHub]); any
+/// other that names one stands beside it, by itself. Your note in one the
 /// review hasn't read stands as a note of yours, so that none goes while
 /// GitHub's part is on its way or couldn't be read. A team's review
 /// narrowed to a unit holds those on that unit's lines alone (A297;
 /// [Review.holdsNoteOn]).
 List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
   final github = review?.github?.threads ?? const <ReviewGitHubThread>[];
-  final read = {for (final thread in github) thread.id};
-  final inGitHub = <int?, PageNote>{
-    for (final note in notes) gitHubThreadOf(note): note,
-  };
+  final inGitHub = notesInGitHub(notes);
+  final joined = Set<PageNote>.identity()
+    ..addAll([for (final thread in github) ?inGitHub[thread.id]]);
+  final standing = Set<PageNote>.identity()..addAll(inGitHub.values);
   return [
     for (final note in notes)
-      if (!read.contains(gitHubThreadOf(note)) &&
-          (review?.holdsNoteOn(note.path) ?? true))
-        ReviewThread.ofNote(note),
+      if (!joined.contains(note) && (review?.holdsNoteOn(note.path) ?? true))
+        ReviewThread.ofNote(
+          note,
+          beside: note.first.github != null && !standing.contains(note),
+        ),
     for (final thread in github)
       ReviewThread.ofGitHub(thread, note: inGitHub[thread.id]),
   ];
 }
 
-/// The thread of [threads] that [key] names: by its key, or by the number
-/// of your note in it, as a chat's line names GitHub's thread by it.
+/// The thread of [threads] that [key] names: by its key, by the number of
+/// your note in it, as a chat's line names GitHub's thread by it, or by
+/// GitHub's thread it is ([gitHubThreadKey]), as Conversation does one that
+/// your comment made.
 ReviewThread? reviewThreadNamed(List<ReviewThread> threads, String? key) {
   if (key == null) return null;
   for (final thread in threads) {
-    if (thread.key == key || thread.note?.id == key) return thread;
+    if (thread._names.contains(key)) return thread;
   }
   return null;
 }
@@ -607,8 +628,9 @@ final class ThreadsPlaced {
     final onLines = <ReviewThreadHeld>[];
     final piled = <String, List<ReviewThreadHeld>>{};
     for (final thread in all) {
-      if (thread.note case final note?) named[note.id] = thread;
-      named[thread.key] = thread;
+      for (final name in thread._names) {
+        named[name] = thread;
+      }
       final lines = reviewThreadLinesOf(thread, review);
       final outdated = reviewThreadOutdated(thread, review);
       final pile = reviewThreadPileOf(thread, review);

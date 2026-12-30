@@ -9,6 +9,9 @@ fields:
   ### A draft in Ruddr: its thread in the review's page, by its note's id,
   ### as `n3`; null for one on GitHub.
   note: String?
+  ### A draft in Ruddr: its own entry in that thread, by its id, as `n5`,
+  ### whose words [body] are (A724); null for one on GitHub.
+  draft: String?
   ### Its file, from the repository's top, and its lines there: its last,
   ### and its first when it spans several; null for one on the whole file.
   path: String

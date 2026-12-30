@@ -303,6 +303,64 @@ bool _draftStands(AgentPageView view, PageEntry draft) =>
       null => false,
     };
 
+/// [page]'s view as Post review on [sheet] makes it [at], as the server will
+/// (S258; A724): each draft the sheet sends, on lines or in GitHub's threads,
+/// is a comment of yours there, in the words the sheet holds, on its way
+/// ([noteOnItsWay]) until the server tells what GitHub made of it. The sheet
+/// names each, so that it's so though the page's thread hasn't told that draft
+/// yet, or isn't read. Your summary's is the server's to say: it stands on the
+/// sheet meanwhile.
+Touch<AgentPageView> postingDrafts(
+  PageId page,
+  ReviewPostSheet sheet, {
+  required DateTime at,
+}) {
+  final goes = [
+    for (final comment in sheet.review.comments)
+      (note: comment.note, draft: comment.draft, words: comment.body),
+    for (final reply in sheet.replies)
+      (note: reply.note, draft: reply.draft, words: reply.body),
+  ];
+  final posts = [
+    for (final (:note, :draft, :words) in goes)
+      if (note != null && draft != null)
+        PageEntry(
+          kind: PageEntryKind.posted,
+          at: at,
+          id: goingNoteId(draft),
+          note: note,
+          sent: draft,
+          words: words,
+        ),
+  ];
+  bool went(AgentPageView view, PageEntry post) => view.thread.any(
+    (entry) => entry.kind == PageEntryKind.posted && entry.sent == post.sent,
+  );
+  return Touch(
+    pageViewActs,
+    page,
+    makes: (view) => view.gainedAll([
+      for (final post in posts)
+        if (!went(view, post)) ...[
+          // A draft the thread hasn't told yet goes in the place of the one
+          // before it.
+          if (!view.thread.any((entry) => entry.id == post.sent))
+            PageEntry(
+              kind: PageEntryKind.draft,
+              at: at,
+              id: post.sent,
+              note: post.note,
+              words: post.words,
+              byYou: true,
+            ),
+          post,
+        ],
+    ]),
+    shows: (view) =>
+        posts.every((post) => went(view, post) || !_holds(view, post.note!)),
+  );
+}
+
 /// The other way of [notes], which a page's switch turns them to.
 PageNotes turnedNotes(PageNotes notes) => switch (notes) {
   PageNotes.together => PageNotes.atOnce,

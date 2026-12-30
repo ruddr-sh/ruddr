@@ -590,7 +590,9 @@ final class DecisionService {
   /// chat-open/p2 A): read as the server starts, and changed by each of
   /// its writes, so no stream, page of history or project's list reads it
   /// again.
-  late final _threads = HeldThreads(_edited);
+  late final _threads = HeldThreads(
+    (lines) => _PullGitHub.postedOnce(_edited(lines)),
+  );
 
   /// Each decision's latest version's Markdown, by its folder's path
   /// (S527): as the start reads it, and as each version is written, which
