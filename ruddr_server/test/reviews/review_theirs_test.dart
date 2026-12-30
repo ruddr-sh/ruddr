@@ -13,7 +13,8 @@ import '../projects/support/no_projects.dart';
 import '../team/support/team_support.dart';
 import 'support/mooring_review.dart' show mooringUrl;
 import 'support/plugged_sled.dart';
-import 'support/sled_packages.dart' show comingIn, filesIn;
+import 'support/sled_packages.dart'
+    show comingIn, filesIn, openAndDropElsewhere;
 
 /// Whose code this PC runs anything of (S961; github.md, *Whose code your PC
 /// prepares*; their-code/p1 A): a pull request from somebody you don't work
@@ -191,6 +192,33 @@ void main() {
             final view = await harbor.world.reviewOnceWhole(pageId);
 
             expect(File('${view.path}/$pier').existsSync(), isTrue);
+          },
+        );
+
+        test(
+          'when its review opens in a second project on harbor\'s repository, '
+          'then the app is told there too that it waits for you (S1003).',
+          () async {
+            final second = await harbor.projectOnRepository('lighthouse');
+            final there = await opened(harbor, project: second);
+
+            expect(comingIn(there.events)!.waitsFor, 'juno');
+          },
+        );
+
+        test(
+          'when an agent in another project opens its review too and drops it, and you press Prepare on yours, '
+          'then its package is prepared (S1003).',
+          () async {
+            await openAndDropElsewhere(
+              harbor.world,
+              'https://github.com/${HarborPulls.repository}/pull/11',
+            );
+            events.clear();
+            await harbor.world.reviews.prepare(pageId);
+            await allCame(events);
+
+            expect(sled.left, contains('pier'));
           },
         );
 
