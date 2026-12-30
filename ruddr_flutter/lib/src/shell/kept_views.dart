@@ -199,8 +199,13 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     )..keeps = widget.keeps;
     going.addStatusListener((status) {
       if (status.isDismissed && entry != _current) setState(() => _gone(entry));
-      if (status.isCompleted && entry == _current && _ahead != null) {
-        setState(() => _ahead = null);
+      if (status.isCompleted &&
+          entry == _current &&
+          (_ahead != null || _lets)) {
+        setState(() {
+          _ahead = null;
+          _trim();
+        });
       }
     });
     return entry;
@@ -217,7 +222,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       last
         ..child = widget.child
         ..keeps = widget.keeps;
-      _trim();
+      _trim(comes: _opening != null && !last.going.isCompleted);
       return;
     }
     // The view it comes back to, from where it was kept or on its way out,
@@ -270,7 +275,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     _ahead = opening == null
         ? null
         : widget.ahead?.call(widget.rise == 0 ? null : shown.shown);
-    _trim();
+    _trim(comes: opening != null);
   }
 
   /// What the view in sight opens by, with its panel; null for none.
@@ -283,7 +288,10 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   /// long as any view does.
   void _comes({Duration? over}) {
     final current = _current!;
-    if (current.going.isCompleted) _ahead = null;
+    if (current.going.isCompleted) {
+      _ahead = null;
+      if (_lets) _trim();
+    }
     final lasts = over ?? Motion.of(context).medium;
     for (final entry in _entries) {
       entry.going.duration = lasts;
@@ -311,13 +319,25 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   }
 
   /// Lets the views kept go of chats no longer left last, or whose models
-  /// moved since they went, which would be drawn anew as they show.
-  void _trim() {
+  /// moved since they went, which would be drawn anew as they show. While a
+  /// chat [comes] by what opens it, those wait until it has come in: letting
+  /// one go takes as long as a part of the chat, which the press's own frame
+  /// would wait for (A692). One that was never whole goes at once, with the
+  /// parts it still waits for.
+  void _trim({bool comes = false}) {
+    _lets = false;
     for (final entry in [..._entries]) {
       if (entry == _current || !entry.going.isDismissed) continue;
-      _gone(entry);
+      if (comes && entry.keeps) {
+        _lets = true;
+      } else {
+        _gone(entry);
+      }
     }
   }
+
+  /// Whether some view kept may go once the one that comes has come in.
+  var _lets = false;
 
   void _dispose(_Entry entry) {
     entry.shown.dispose();

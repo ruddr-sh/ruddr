@@ -21,7 +21,8 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
-import 'chat_pages.dart' show chatOwnPagesProvider, chatOwnPagesToldProvider;
+import 'chat_pages.dart'
+    show chatOwnPagesToldProvider, chatPagesWaitingProvider;
 import 'chat_terminals.dart'
     show
         PrintedDot,
@@ -49,7 +50,7 @@ import 'window_keys.dart' show Keys;
 /// kind*): how many of what it holds wait on you, as its count says, or
 /// null while the chat has none of it, and so no door to it. Pages counts
 /// the chat's pages under Waiting on you in its list ([PageStanding]), as
-/// its model holds them ([chatOwnPagesProvider]): with a question or a
+/// its model holds them ([chatPagesWaitingProvider]): with a question or a
 /// thread waiting on you, or notes of yours to send; a chat with artifacts
 /// or an open live page and no page has it too, counting none;
 /// Decisions, its decisions and its team's waiting on you, Not blocking
@@ -91,11 +92,8 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         final live = ref.watch(
           livePagesProvider.select((pages) => pages.of(chat).isNotEmpty),
         );
-        final own = ref.watch(chatOwnPagesProvider(chat));
-        if (own.isEmpty) return artifacts || live ? 0 : null;
-        return own
-            .where((listed) => listed.standing.standing == Standing.waiting)
-            .length;
+        return ref.watch(chatPagesWaitingProvider(chat)) ??
+            (artifacts || live ? 0 : null);
       case PanelKind.decisions:
         final decisions = ref.watch(chatDecisionsProvider(chat));
         if (decisions.isEmpty) return null;
@@ -783,7 +781,8 @@ class NameAndDoors extends StatelessWidget {
               // What parts it from the one before comes and goes with it.
               final door? => Padding(
                 padding: EdgeInsetsDirectional.only(start: apart),
-                child: door,
+                // With its thread, as the phone's chat opens (A692).
+                child: ShowsWhole(fades: phone, child: door),
               ),
               null => null,
             },
@@ -802,7 +801,9 @@ class NameAndDoors extends StatelessWidget {
 /// in its place and folds away there (motion.md). One that comes as what tells
 /// of it first does ([_doorToldProvider]), such as its project's work read
 /// once the chat shows, stands at once, as what a thread opens with does
-/// (motion.md, *The thread*; A632).
+/// (motion.md, *The thread*; A632). So does one that comes in its turn as its
+/// chat opens, before that shows ([Opens]; A692): the chat's own reveal brings
+/// it in.
 class _DoorFold extends HookConsumerWidget {
   const _DoorFold({
     super.key,
@@ -816,14 +817,18 @@ class _DoorFold extends HookConsumerWidget {
   final Widget? door;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Fold(
-    axis: Axis.horizontal,
-    fades: true,
-    // Its count stands over its icon's corner.
-    cutsOpen: false,
-    glides: usePrevious(ref.watch(_doorToldProvider((chat, kind)))) ?? false,
-    child: door,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final told = usePrevious(ref.watch(_doorToldProvider((chat, kind))));
+    final shows = useValueListenable(Opens.showsOf(context));
+    return Fold(
+      axis: Axis.horizontal,
+      fades: true,
+      // Its count stands over its icon's corner.
+      cutsOpen: false,
+      glides: (told ?? false) && shows,
+      child: door,
+    );
+  }
 }
 
 class _NameAndDoorsRow extends MultiChildRenderObjectWidget {

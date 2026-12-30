@@ -251,6 +251,45 @@ class InTurn extends HookWidget {
       useTurn(part) ? child : SizedBox(width: double.infinity, height: height);
 }
 
+/// [child], what comes in turn of a view that shows at once, as the phone's
+/// chat slides in with its head and its box (A692): it fades in once all of
+/// what shows is there ([Opens]), from the press as a view does
+/// ([Opening.fadeOf]), so none of it is seen as it comes, nor takes a touch
+/// or a key meanwhile. There
+/// from the first in what doesn't open in turn, and where it isn't [fades],
+/// as on the desktop, whose whole view comes in once it's there.
+class ShowsWhole extends HookWidget {
+  const ShowsWhole({super.key, this.fades = true, required this.child});
+
+  final bool fades;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = Motion.of(context);
+    final opening = useMemoized(() => Opens._of(context));
+    final shows = useValueListenable(
+      opening?._whole ?? const AlwaysStoppedAnimation(true),
+    );
+    final fade = useMemoized(() => opening?.fadeOf(motion) ?? motion.medium, [
+      shows,
+    ]);
+    final unseen = fades && !shows;
+    return IgnorePointer(
+      ignoring: unseen,
+      child: ExcludeFocus(
+        excluding: unseen,
+        child: AnimatedOpacity(
+          opacity: unseen ? 0 : 1,
+          duration: fade,
+          curve: Motion.curve,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 /// A list, [sliver], of what opens, whose rows in sight come a [stretch] of
 /// the view as it's first laid out, and [then] so much each turn of its [part]
 /// ([Opens]), from the edge the view stands on: a thread's from its foot up,

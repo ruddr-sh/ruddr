@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/kept_views.dart' show ChatVisit;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/system_notifications.dart'
     show systemNotificationsProvider;
+import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show AvatarMark;
 
@@ -298,6 +299,35 @@ void main() {
           );
           expect(frames.last, (chat: 1.0, decisions: 1.0));
           expect(apart, isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when its row is clicked, four chats opened since it, '
+        "then the chat left longest ago is let go of once Release notes has come in, and in no frame before (A692).",
+        (tester) async {
+          final longestAgo = find.byWidgetPredicate(
+            (each) => each is ThreadView && each.chat == ChatState.retryFix.id,
+            skipOffstage: false,
+          );
+          await startInTurn(tester, backend);
+          await leaveDecisionsBeside(tester);
+
+          final frames = await framesFrom(
+            tester,
+            () => tester.tap(rowOf(releaseNotes.id)),
+            () => (
+              seen: seenOf(tester, releaseNotes.id),
+              kept: longestAgo.evaluate().length,
+            ),
+          );
+
+          expect(frames.first, (seen: 0.0, kept: 1));
+          expect(frames.last, (seen: 1.0, kept: 0));
+          expect(
+            frames.where((frame) => frame.kept == 0 && frame.seen < 1),
+            isEmpty,
+          );
         },
       );
 

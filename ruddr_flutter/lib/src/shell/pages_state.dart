@@ -66,7 +66,8 @@ final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>((
 });
 
 /// Each page the live models hold, by its id: as its own chat's holds it,
-/// else as the first other whose turn does.
+/// else as the first other whose turn does; your acts on their way aren't in
+/// it ([heldPageProvider]).
 final heldPagesProvider = Provider<Map<PageId, HeldPage>>((ref) {
   bool own(HeldPage held) => held.state.page.chat == held.chat;
   final pages = <PageId, HeldPage>{};

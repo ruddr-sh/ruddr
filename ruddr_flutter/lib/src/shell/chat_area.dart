@@ -1181,9 +1181,12 @@ class ChatBody extends HookConsumerWidget {
     final overThread = Expanded(
       child: StateOverThread(
         chat: chat,
-        child: InTurn(
-          part: Part.newest,
-          child: ThreadView(chat: chat),
+        child: ShowsWhole(
+          fades: phone,
+          child: InTurn(
+            part: Part.newest,
+            child: ThreadView(chat: chat),
+          ),
         ),
       ),
     );
