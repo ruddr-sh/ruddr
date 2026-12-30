@@ -909,10 +909,13 @@ final class TranscriptService {
   /// agent's, or one that names none. Given [after], where a transcript
   /// ended as its agent's launch resumed it (L274; [endOf]), that
   /// transcript names them only from there; a newer one, as a fresh
-  /// session's, names them from its start.
+  /// session's, names them from its start. Given [since], when its agent's
+  /// labels last named its model and effort, only a line written after names
+  /// them (S989).
   Future<LaunchChoices> launchIn(
     int chatId, {
     ({String path, int offset})? after,
+    DateTime? since,
   }) async {
     final chat = chatOf(chatId);
     final newest = chat == null
@@ -926,6 +929,7 @@ final class TranscriptService {
       chat.agentKind,
       path,
       from: after != null && after.path == path ? after.offset : 0,
+      since: since,
     );
   }
 

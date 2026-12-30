@@ -362,9 +362,9 @@ final class ChatWorld {
     // server's (L274, S701).
     agents.transcriptEnd = transcripts.endOf;
     if (ranOnPace != null) {
-      agents.launchInTranscript = (chatId, {after}) async {
+      agents.launchInTranscript = (chatId, {after, since}) async {
         await ranOnPace(chatId);
-        return transcripts.launchIn(chatId, after: after);
+        return transcripts.launchIn(chatId, after: after, since: since);
       };
     }
     // A session brought in shows its history from its chat's first moment

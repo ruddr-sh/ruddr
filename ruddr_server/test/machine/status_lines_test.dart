@@ -11,7 +11,7 @@ import 'support/status_lines.dart';
 /// and only as they change or a newer answer brings the same, dated by that
 /// answer (S823; figures_dated_test.dart), as the line first drew them where
 /// none is known, as here unless said, and `ruddr.model` and `ruddr.effort`
-/// at once when either changed, its time its own. A line drawn again with
+/// at once when either changed, with when that line came (S989). A line drawn again with
 /// nothing changed labels nothing.
 void main() {
   /// Claude's line with its five hours [fiveHours]% used and its week
@@ -562,7 +562,7 @@ void main() {
 
       test(
         'when its first line comes on claude-haiku-5-5 at low, '
-        'then it labels t7 with that model and effort.',
+        'then it labels t7 with that model and effort, and when it came.',
         () async {
           final calls = await world.take(
             onModel(model: 'claude-haiku-5-5', effort: 'low'),
@@ -573,7 +573,11 @@ void main() {
           expect(calls, [
             [
               't7',
-              {'ruddr.model': 'claude-haiku-5-5', 'ruddr.effort': 'low'},
+              {
+                'ruddr.model': 'claude-haiku-5-5',
+                'ruddr.effort': 'low',
+                'ruddr.model-at': '1970-01-01T00:16:40.000Z',
+              },
             ],
           ]);
         },
@@ -597,7 +601,7 @@ void main() {
 
       test(
         'when its line comes at second 1001 at effort medium, as after /effort medium, '
-        'then it labels that model and medium at once.',
+        'then it labels that model and medium at once, and when it came.',
         () async {
           final calls = await world.take(
             onModel(model: 'claude-haiku-5-5', effort: 'medium'),
@@ -608,7 +612,11 @@ void main() {
           expect(calls, [
             [
               't7',
-              {'ruddr.model': 'claude-haiku-5-5', 'ruddr.effort': 'medium'},
+              {
+                'ruddr.model': 'claude-haiku-5-5',
+                'ruddr.effort': 'medium',
+                'ruddr.model-at': '1970-01-01T00:16:41.000Z',
+              },
             ],
           ]);
         },
@@ -616,7 +624,7 @@ void main() {
 
       test(
         'when its line comes at second 1001 on claude-haiku-4-5, which takes no effort, as after /model, '
-        'then it labels that model, and an empty effort, which removes its label.',
+        'then it labels that model, an empty effort, which removes its label, and when it came.',
         () async {
           final calls = await world.take(
             onModel(model: 'claude-haiku-4-5', effort: null),
@@ -627,7 +635,11 @@ void main() {
           expect(calls, [
             [
               't7',
-              {'ruddr.model': 'claude-haiku-4-5', 'ruddr.effort': ''},
+              {
+                'ruddr.model': 'claude-haiku-4-5',
+                'ruddr.effort': '',
+                'ruddr.model-at': '1970-01-01T00:16:41.000Z',
+              },
             ],
           ]);
         },
@@ -758,7 +770,7 @@ void main() {
 
       test(
         'when the new terminal\'s first line comes on claude-haiku-5-5 at low, '
-        'then it labels the new terminal with that model and effort.',
+        'then it labels the new terminal with that model and effort, and when it came.',
         () async {
           final calls = await world.take(
             onModel(model: 'claude-haiku-5-5', effort: 'low'),
@@ -770,7 +782,11 @@ void main() {
           expect(calls, [
             [
               't7',
-              {'ruddr.model': 'claude-haiku-5-5', 'ruddr.effort': 'low'},
+              {
+                'ruddr.model': 'claude-haiku-5-5',
+                'ruddr.effort': 'low',
+                'ruddr.model-at': '1970-01-01T00:18:20.000Z',
+              },
             ],
           ]);
         },

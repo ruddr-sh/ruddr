@@ -112,9 +112,18 @@ final class CodexChoices implements ChoicesReader {
   ({String? model, String? effort})? _settings;
 
   @override
+  DateTime? at;
+
+  @override
   LaunchChoices? take(String line) {
-    _settings ??= codexSettings(line);
+    if (_settings == null) {
+      if (codexSettings(line) case final settings?) {
+        _settings = settings;
+        at = jsonTimeOf(jsonObject(line));
+      }
+    }
     if (codexTurn(line) case final turn?) {
+      at ??= jsonTimeOf(jsonObject(line));
       return (
         model: _settings?.model ?? turn.model,
         effort: _settings?.effort ?? turn.effort,

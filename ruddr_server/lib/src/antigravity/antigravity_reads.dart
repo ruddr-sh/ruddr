@@ -22,6 +22,9 @@ final class AntigravityChoices implements ChoicesReader {
   ({String model, String? effort})? _ranOn;
 
   @override
+  DateTime? at;
+
+  @override
   LaunchChoices? take(String line) {
     if (!line.contains('"PLANNER_RESPONSE"')) return null;
     final json = jsonObject(line);
@@ -29,6 +32,7 @@ final class AntigravityChoices implements ChoicesReader {
     final slug = stringOf(json?['model']);
     if (slug == null || slug.isEmpty) return null;
     _ranOn = EffortSlugs.split(slug);
+    at = entryTime(json?['created_at']);
     return named;
   }
 

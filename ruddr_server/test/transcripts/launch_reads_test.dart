@@ -63,6 +63,76 @@ void main() {
           ));
         },
       );
+
+      test(
+        'when its choices are read as its labels named them a second before its last reply, '
+        'then they are that reply\'s, claude-haiku-4-5 at high, and acceptEdits (S989).',
+        () async {
+          expect(
+            await launchNamedIn(
+              AgentKind.claude,
+              path,
+              since: at.add(const Duration(seconds: 59)),
+            ),
+            (
+              model: 'claude-haiku-4-5',
+              effort: 'high',
+              permissionMode: 'acceptEdits',
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its choices are read as its labels named them a second after its last reply, '
+        'then they are acceptEdits alone, its replies older than its labels (S989).',
+        () async {
+          expect(
+            await launchNamedIn(
+              AgentKind.claude,
+              path,
+              since: at.add(const Duration(seconds: 61)),
+            ),
+            (model: null, effort: null, permissionMode: 'acceptEdits'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript whose one reply, by claude-opus-5-5 at high, is written with a space after its time\'s colon,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/spaced.jsonl';
+        await writeLines(path, [
+          claudeReply(
+            'spaced',
+            'Ready.',
+            at,
+            tokens: 20000,
+            requestedModel: 'claude-opus-5-5',
+            effort: 'high',
+          ).replaceFirst('"timestamp":"', '"timestamp": "'),
+        ]);
+      });
+
+      test(
+        'when its choices are read as its labels named them a second before it, '
+        'then they are that reply\'s, claude-opus-5-5 at high (S989).',
+        () async {
+          expect(
+            await launchNamedIn(
+              AgentKind.claude,
+              path,
+              since: at.subtract(const Duration(seconds: 1)),
+            ),
+            (model: 'claude-opus-5-5', effort: 'high', permissionMode: null),
+          );
+        },
+      );
     },
   );
 

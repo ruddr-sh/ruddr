@@ -21,6 +21,9 @@ final class GrokChoices implements ChoicesReader {
   ({String model, String effort})? _runsOn;
 
   @override
+  DateTime? at;
+
+  @override
   LaunchChoices? take(String line) {
     if (!line.contains('"grok":"runs_on"')) return null;
     if (const GrokAdapter().parse(line) case RunsOnEntry(
@@ -28,6 +31,7 @@ final class GrokChoices implements ChoicesReader {
       :final effort,
     )) {
       _runsOn = (model: model, effort: effort);
+      at = entryTime(jsonObject(line)?['at']);
       return named;
     }
     return null;

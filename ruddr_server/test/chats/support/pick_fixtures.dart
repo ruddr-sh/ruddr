@@ -35,8 +35,12 @@ Future<ModelLists> listing(String text, {ModelReads? reads}) async {
   return ModelLists(path: path, reads: reads);
 }
 
+/// When a line of Claude's status line comes, as its label tells it beside what
+/// it runs on (S989).
+String _now() => DateTime.now().toUtc().toIso8601String();
+
 /// Labels [agent]'s terminal as Claude's status line does, with what it
-/// runs on, [model] at [effort], and waits for its row to say it.
+/// runs on, [model] at [effort], and when, and waits for its row to say it.
 Future<void> statusLine(
   PauseWorld world,
   AgentView agent, {
@@ -46,6 +50,7 @@ Future<void> statusLine(
   world.terminals.label(agent.id, {
     'ruddr.model': model,
     'ruddr.effort': effort,
+    'ruddr.model-at': _now(),
   });
   await until(() => world.chatOf(agent.chatId).model == model);
 }
@@ -82,12 +87,14 @@ void takesPicks(
       final model = text.substring('/model '.length);
       world.terminals.label(terminal, {
         'ruddr.model': model,
+        'ruddr.model-at': _now(),
         if (takingNoEffort.contains(model)) 'ruddr.effort': '',
       });
     }
     if (text.startsWith('/effort ')) {
       world.terminals.label(terminal, {
         'ruddr.effort': text.substring('/effort '.length),
+        'ruddr.model-at': _now(),
       });
     }
   };

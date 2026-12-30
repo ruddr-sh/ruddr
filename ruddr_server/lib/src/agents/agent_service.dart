@@ -873,11 +873,13 @@ final class AgentService {
   /// for a chat paused before the chat kept its launch's; without it, the
   /// labels alone are read, and such a chat resumes on your defaults.
   /// Given `after`, where its transcript ended as its launch resumed it,
-  /// only its lines from there name them (L274; TranscriptService
-  /// .launchIn).
+  /// only its lines from there name them (L274), and given `since`, when its
+  /// labels last named its model and effort, only a line written after it
+  /// names those (S989; TranscriptService.launchIn).
   Future<LaunchChoices> Function(
     int chatId, {
     ({String path, int offset})? after,
+    DateTime? since,
   })?
   launchInTranscript;
 
@@ -14892,14 +14894,7 @@ final class AgentService {
     final chat = _chats[chatId];
     if (chat == null || _stateOf(chatId).endedAt != null) return;
     _toldOwn(chat, model: model, effort: effort);
-    final id = _modelId(chat.agentKind, model);
-    final typed = switch ((chat.followsTab, chat.model)) {
-      (_?, final was?) =>
-        !picking(chatId) &&
-            id != _modelId(chat.agentKind, was) &&
-            !(_movingOnto(chatId) && id == _followedOf(chat)),
-      _ => false,
-    };
+    final typed = _leavesTab(chat, model);
     if (chat.model == model &&
         chat.effort == effort &&
         chat.launchKept &&
@@ -14927,6 +14922,20 @@ final class AgentService {
     scheduleMicrotask(() {
       if (_chats[chatId] case final now?) _announce(now);
     });
+  }
+
+  /// Whether [model], which [chat]'s session names it runs on, is one you
+  /// typed in its terminal, so that it follows its tab no more (S568;
+  /// [runsOnRead]): another than its row's, with no pick of ours going in,
+  /// and not its tab's latest that a launch under way moves it onto. Never
+  /// for a chat that follows none.
+  bool _leavesTab(Chat chat, String model) {
+    final was = chat.model;
+    if (chat.followsTab == null || was == null) return false;
+    final id = _modelId(chat.agentKind, model);
+    return !picking(chat.id!) &&
+        id != _modelId(chat.agentKind, was) &&
+        !(_movingOnto(chat.id!) && id == _followedOf(chat));
   }
 
   /// Tells the agents' own defaults (S98) what [chat]'s session names it
@@ -17004,18 +17013,56 @@ final class AgentService {
   }
 
   /// Keeps on [chatId]'s row what its agent last ran with (S48), read at a
-  /// handover, once its turn has ended: Claude's model and effort from its
-  /// terminal's status line labels while hc keeps the terminal, else from
-  /// its transcript's latest reply; the permission mode, and all three of
-  /// Codex's, from its transcript. A choice no source names stays as kept.
+  /// handover, once its turn has ended, and once hc lost it. Its model and
+  /// effort are the newest word of them, whoever says it (S989): Claude's
+  /// status line's, its terminal's labels, which name what you picked or
+  /// typed at its rest and which hc keeps on a terminal it lost, but there its
+  /// transcript's latest reply where that came after them, as one made while
+  /// the server was away ([_lastLabelled]); the others' transcripts hold a
+  /// pick as well as a turn, so theirs is their newest line. The permission
+  /// mode is its transcript's. One that follows a tab leaves it as its session
+  /// does ([_leavesTab]). A choice no source names stays as kept.
   /// A failed read is logged, and what was read is kept. What a session
   /// started with its model or its effort unnamed first names is its
   /// agent's own (S98). Each read follows the one before it, and a launch
   /// of the chat waits for it, as does all that goes by what it ran on
   /// ([ranOnRead]), and nothing of any other chat (S987): its row takes what
   /// it says as it's read.
-  Future<void> _keepChoices(int chatId) =>
-      _choiceReads.run(chatId, () => _readChoices(chatId));
+  Future<void> _keepChoices(int chatId) {
+    // As its terminal's labels stand now: hc is asked to take one it lost
+    // away while this read waits (S104).
+    final labelled = _lastLabelled(chatId);
+    return _choiceReads.run(chatId, () => _readChoices(chatId, labelled));
+  }
+
+  /// What the labels of chat [chatId]'s terminal name its agent runs on, its
+  /// live one's or its last one's while hc keeps it (S989; [_Labelled]); null
+  /// for an agent whose hooks label nothing ([AgentProgram.labelsRunsOn]), and
+  /// for one never labelled.
+  _Labelled? _lastLabelled(int chatId) {
+    final chat = _chats[chatId];
+    final record = _moves.recordOf(chatId);
+    final last = (record?.liveTerminal ?? record?.latestTerminal)?.address;
+    final terminal = gateway.terminals[last];
+    if (chat == null ||
+        terminal == null ||
+        chatIdOf(terminal) != chatId ||
+        !(programOf(chat.agentKind)?.labelsRunsOn ?? false)) {
+      return null;
+    }
+    return switch (_labelledRunsOn(terminal.labels)) {
+      (:final model, :final effort) => (
+        model: model,
+        effort: effort,
+        at: switch (terminal.labels[LaunchRecipe.modelAtLabel]) {
+          final at? => DateTime.tryParse(at),
+          null => null,
+        },
+        leads: _stateOf(chatId).hcAddress == terminal.address,
+      ),
+      null => null,
+    };
+  }
 
   /// Done once what chat [chatId]'s agent last ran on is known (S987): once
   /// the reads of it under way are in ([_keepChoices]), as after the PC
@@ -17090,12 +17137,11 @@ final class AgentService {
     onError: (error) => _log('$failure: $error'),
   );
 
-  /// The read and the keep [_keepChoices] runs.
-  Future<void> _readChoices(int chatId) async {
+  /// The read and the keep [_keepChoices] runs, its terminal's labels naming
+  /// [labelled] as it was asked.
+  Future<void> _readChoices(int chatId, _Labelled? labelled) async {
     final chat = _chats[chatId];
     if (chat == null) return;
-    final labels =
-        gateway.terminals[_stateOf(chatId).hcAddress]?.labels ?? const {};
     LaunchChoices read = (model: null, effort: null, permissionMode: null);
     if (launchInTranscript case final named?) {
       try {
@@ -17104,6 +17150,7 @@ final class AgentService {
         read = await named(
           chatId,
           after: (record?.liveTerminal ?? record?.latestTerminal)?.resumedAt,
+          since: labelled?.at,
         );
       } on Object catch (error) {
         _log(
@@ -17112,18 +17159,35 @@ final class AgentService {
         );
       }
     }
-    final labelled = (programOf(chat.agentKind)?.labelsRunsOn ?? false)
-        ? _labelledRunsOn(labels)
-        : null;
-    final model = labelled?.model ?? read.model;
-    final effort = labelled?.effort ?? read.effort;
+    // The newer of the two (S989). A reply that names its model alone runs at
+    // the effort its labels name for that model, never at another's.
+    final byLabels = labelled != null && (labelled.leads || read.model == null);
+    final model = byLabels ? labelled.model : read.model;
+    final sameModel =
+        labelled != null &&
+        model != null &&
+        _modelId(chat.agentKind, model) ==
+            _modelId(chat.agentKind, labelled.model);
+    final effort = byLabels
+        ? labelled.effort
+        : read.effort ?? (sameModel ? labelled.effort : null);
     final before = _chats[chatId];
     if (before != null) _toldOwn(before, model: model, effort: effort);
+    // Known for its newest: by its time beside its labels', or as the last
+    // line of a transcript that holds every one.
+    final newest = labelled == null
+        ? !(programOf(chat.agentKind)?.labelsRunsOn ?? false)
+        : labelled.at != null;
     final keeping = _keepChosen(
       chatId,
       model: model,
       effort: effort,
       permissionMode: read.permissionMode,
+      leavesTab:
+          newest &&
+          before != null &&
+          model != null &&
+          _leavesTab(before, model),
     );
     // In memory by now: its row says it, where it said another (S987).
     if (_chats[chatId] case final now?
@@ -17173,13 +17237,15 @@ final class AgentService {
       };
 
   /// Keeps [model], [effort] and [permissionMode] on [chatId]'s row, each
-  /// one that is null staying as kept: in memory now, then on disk, the
-  /// write awaited, and a failed one logged.
+  /// one that is null staying as kept, and following no tab from here where it
+  /// [leavesTab]: in memory now, then on disk, the write awaited, and a failed
+  /// one logged.
   Future<void> _keepChosen(
     int chatId, {
     required String? model,
     required String? effort,
     required String? permissionMode,
+    bool leavesTab = false,
   }) async {
     final chat = _chats[chatId];
     if (chat == null) return;
@@ -17188,6 +17254,8 @@ final class AgentService {
       effort: effort ?? chat.effort,
       permissionMode: permissionMode ?? chat.permissionMode,
       launchKept: true,
+      followsTab: leavesTab ? null : chat.followsTab,
+      followsKept: leavesTab ? true : chat.followsKept,
     );
     if (chat.launchKept &&
         kept.model == chat.model &&
@@ -17561,6 +17629,17 @@ final class AgentService {
     // (S216): a pause of a terminal hc lost reads them as it begins, and no
     // other chat's launch waits for them (S987).
     await ranOnRead(chatId);
+    // Your pick that its session named as the last word of what it ran on,
+    // nobody hearing it, as hc went or the server did, is one it took (S989;
+    // [_typePick]): it comes back on it as it ran, so on its tab's latest where
+    // that moved since.
+    final taken = switch (launch.pick) {
+      final pick? =>
+        launch.next == null &&
+            runsOnPick(chatId, (model: pick.model, effort: pick.effort)),
+      null => false,
+    };
+    if (taken) _followPicked(chatId, launch.pick!.tab);
     // A session at rest till now runs as it ran before (S944), whatever a
     // stop left to be read of it.
     if (_moves.recordOf(chatId)?.yetToRunHere ?? false) {
@@ -17663,6 +17742,7 @@ final class AgentService {
     // agent is named its model, its effort or both (A526).
     final (model: pickedModel, effort: pickedEffort) = switch (launch.next) {
       final next? => (model: next.model, effort: next.effort),
+      null when taken => (model: null, effort: null),
       null => (model: launch.pick?.model, effort: launch.pick?.effort),
     };
     final picked = pickedModel != null || pickedEffort != null;
@@ -17873,12 +17953,18 @@ final class AgentService {
       }
       return;
     }
+    Future<void> picksLine() async {
+      if (launch.pick case final pick?) {
+        await _recordPick(chatId, (model: pick.model, effort: pick.effort));
+      }
+    }
+
+    // One it took before is said ahead of its tab's newest, which it's on now.
+    if (taken) await picksLine();
     await _joinedAs(chatId, attempt, terminal);
     // It runs on your pick from here (S85); a move's line names what its
     // next agent runs on (S650).
-    if (launch.pick case final pick?) {
-      await _recordPick(chatId, (model: pick.model, effort: pick.effort));
-    }
+    if (!taken) await picksLine();
   }
 
   /// The id of the latest of the tab [chat] follows (S568; [Chat.followsTab],
@@ -22976,6 +23062,17 @@ typedef _Kept = ({
   String? effort,
   int? subscription,
   String? session,
+});
+
+/// What a terminal's labels name its agent runs on (S989), and when the line
+/// that named it came: null for labels from before it told. They lead while
+/// the chat's row names their terminal, where each line its agent draws labels
+/// them again: on one hc lost, a reply of its agent's may be newer.
+typedef _Labelled = ({
+  String model,
+  String effort,
+  DateTime? at,
+  bool leads,
 });
 
 /// The credential a launch on a subscription other than Main takes
