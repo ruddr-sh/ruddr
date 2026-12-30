@@ -56,6 +56,10 @@ void main() {
     Future<void> inFleet(ChatWorld world, AgentView agent) =>
         until(() => world.agents.agents.containsKey(agent.id));
 
+    /// Who may do what with the file at [path], as `chmod` writes it.
+    String modeOf(String path) =>
+        (File(path).statSync().mode & 0x1ff).toRadixString(8);
+
     group(
       'Given a server whose home holds the project demo, '
       'and Claude\'s config trusting demo beside your theme, '
@@ -165,19 +169,9 @@ void main() {
               },
             );
 
-            test(
-              'then Codex\'s config trusts its folder by then, '
-              'and keeps your model and demo\'s table.',
-              () {
-                expect(
-                  atRun.codex,
-                  '$codexConfig'
-                  '\n'
-                  '[projects."$home/.ruddr/agents/no_project/${agent.chatId}"]\n'
-                  'trust_level = "trusted"\n',
-                );
-              },
-            );
+            test('then Codex\'s config is as it was (S952).', () {
+              expect(atRun.codex, codexConfig);
+            });
 
             test('then its first message is typed.', () {
               expect(typed, ['Plan three days in Porto']);
@@ -226,62 +220,70 @@ void main() {
           });
         });
 
-        group('when eight chats start in no project at once,', () {
-          late List<int> chatIds;
-          late Object? claude;
-          late Map<String, Object?> codex;
+        group(
+          'when four Claude chats and four Codex ones start in no project at once,',
+          () {
+            late List<int> claudeChats;
+            late List<int> codexChats;
+            late Object? claude;
+            late Map<String, Object?> codex;
 
-          setUp(() async {
-            chatIds = [
-              for (final agent in await Future.wait([
-                for (var chat = 0; chat < 8; chat++)
-                  world.agents.launch(
-                    LaunchRequest(kind: AgentKind.claude, cwd: noProject),
-                  ),
-              ]))
-                agent.chatId,
-            ];
-            claude = jsonDecode(
-              await File('$home/.claude.json').readAsString(),
-            );
-            codex =
-                TomlDocument.parse(
-                      await File('$home/.codex/config.toml').readAsString(),
-                    ).toMap()['projects']!
-                    as Map<String, Object?>;
-          });
+            setUp(() async {
+              Future<List<int>> fourOf(AgentKind kind) async => [
+                for (final agent in await Future.wait([
+                  for (var chat = 0; chat < 4; chat++)
+                    world.agents.launch(
+                      LaunchRequest(kind: kind, cwd: noProject),
+                    ),
+                ]))
+                  agent.chatId,
+              ];
+              [claudeChats, codexChats] = await Future.wait([
+                fourOf(AgentKind.claude),
+                fourOf(AgentKind.codex),
+              ]);
+              claude = jsonDecode(
+                await File('$home/.claude.json').readAsString(),
+              );
+              codex =
+                  TomlDocument.parse(
+                        await File('$home/.codex/config.toml').readAsString(),
+                      ).toMap()['projects']!
+                      as Map<String, Object?>;
+            });
 
-          test(
-            'then Claude\'s config trusts each one\'s folder, '
-            'and keeps your theme and demo\'s trust.',
-            () {
-              expect(claude, {
-                'theme': 'dark',
-                'projects': {
-                  '$home/code/demo': {'hasTrustDialogAccepted': true},
-                  for (final chatId in chatIds)
-                    '$home/.ruddr/agents/no_project/$chatId': {
-                      'hasTrustDialogAccepted': true,
-                    },
-                },
-              });
-            },
-          );
-
-          test(
-            'then Codex\'s config trusts each one\'s folder, '
-            'and keeps demo\'s table.',
-            () {
-              expect(codex, {
-                '$home/code/demo': {'trust_level': 'trusted'},
-                for (final chatId in chatIds)
-                  '$home/.ruddr/agents/no_project/$chatId': {
-                    'trust_level': 'trusted',
+            test(
+              'then Claude\'s config trusts each Claude chat\'s folder, '
+              'and keeps your theme and demo\'s trust.',
+              () {
+                expect(claude, {
+                  'theme': 'dark',
+                  'projects': {
+                    '$home/code/demo': {'hasTrustDialogAccepted': true},
+                    for (final chatId in claudeChats)
+                      '$home/.ruddr/agents/no_project/$chatId': {
+                        'hasTrustDialogAccepted': true,
+                      },
                   },
-              });
-            },
-          );
-        });
+                });
+              },
+            );
+
+            test(
+              'then Codex\'s config trusts each Codex chat\'s folder, '
+              'and keeps demo\'s table.',
+              () {
+                expect(codex, {
+                  '$home/code/demo': {'trust_level': 'trusted'},
+                  for (final chatId in codexChats)
+                    '$home/.ruddr/agents/no_project/$chatId': {
+                      'trust_level': 'trusted',
+                    },
+                });
+              },
+            );
+          },
+        );
 
         group(
           'when the server starts again after a chat started in no project,',
@@ -366,41 +368,42 @@ void main() {
           );
         });
 
+        /// What the file at [path] holds as hc runs the chat [launch] starts;
+        /// null for none there (mechanics only).
+        Future<String?> atRunOf(
+          String path,
+          Future<AgentView> Function() launch,
+        ) async {
+          String? held;
+          final answer = world.core.onCall;
+          world.core.onCall = (method, params) {
+            if (method == 'terminal.run') {
+              final file = File(path);
+              held = file.existsSync() ? file.readAsStringSync() : null;
+            }
+            return answer(method, params);
+          };
+          await inFleet(world, await launch());
+          return held;
+        }
+
         group('when Claude starts in no project,', () {
           late AgentView agent;
-          late ({Object? claude, String codex}) atRun;
-          late List<String> modes;
+          late String? config;
 
           setUp(() async {
-            final answer = world.core.onCall;
-            world.core.onCall = (method, params) {
-              if (method == 'terminal.run') {
-                atRun = (
-                  claude: jsonDecode(
-                    File('$home/.claude.json').readAsStringSync(),
-                  ),
-                  codex: File('$home/.codex/config.toml').readAsStringSync(),
-                );
-              }
-              return answer(method, params);
-            };
-            agent = await world.agents.launch(
-              LaunchRequest(kind: AgentKind.claude, cwd: noProject),
+            config = await atRunOf(
+              '$home/.claude.json',
+              () async => agent = await world.agents.launch(
+                LaunchRequest(kind: AgentKind.claude, cwd: noProject),
+              ),
             );
-            await inFleet(world, agent);
-            modes = [
-              for (final config in [
-                '$home/.claude.json',
-                '$home/.codex/config.toml',
-              ])
-                (File(config).statSync().mode & 0x1ff).toRadixString(8),
-            ];
           });
 
           test(
             'then Claude\'s config, made for it, trusts its folder before its agent runs.',
             () {
-              expect(atRun.claude, {
+              expect(jsonDecode(config!), {
                 'projects': {
                   '$home/.ruddr/agents/no_project/${agent.chatId}': {
                     'hasTrustDialogAccepted': true,
@@ -411,10 +414,35 @@ void main() {
           );
 
           test(
+            'then Claude\'s config is its user\'s alone, as its own is.',
+            () {
+              expect(modeOf('$home/.claude.json'), '600');
+            },
+          );
+
+          test('then nothing is made for Codex (S952).', () {
+            expect(Directory('$home/.codex').existsSync(), isFalse);
+          });
+        });
+
+        group('when Codex starts in no project,', () {
+          late AgentView agent;
+          late String? config;
+
+          setUp(() async {
+            config = await atRunOf(
+              '$home/.codex/config.toml',
+              () async => agent = await world.agents.launch(
+                LaunchRequest(kind: AgentKind.codex, cwd: noProject),
+              ),
+            );
+          });
+
+          test(
             'then Codex\'s config, made for it with its home, trusts its folder before its agent runs.',
             () {
               expect(
-                atRun.codex,
+                config,
                 '\n'
                 '[projects."$home/.ruddr/agents/no_project/${agent.chatId}"]\n'
                 'trust_level = "trusted"\n',
@@ -422,8 +450,12 @@ void main() {
             },
           );
 
-          test('then each config is its user\'s alone, as theirs are.', () {
-            expect(modes, ['600', '600']);
+          test('then Codex\'s config is its user\'s alone, as its own is.', () {
+            expect(modeOf('$home/.codex/config.toml'), '600');
+          });
+
+          test('then nothing is made for Claude (S952).', () {
+            expect(File('$home/.claude.json').existsSync(), isFalse);
           });
         });
       },

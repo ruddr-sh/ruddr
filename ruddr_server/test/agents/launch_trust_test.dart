@@ -77,6 +77,13 @@ void main() {
         expect(atRuns.single.claude, {atlas});
       });
 
+      test('when a Claude chat starts there, '
+          'then nothing is written in Codex\'s own home (S952).', () async {
+        await world.launch(kind: AgentKind.claude, cwd: worktree);
+
+        expect(Directory('$home/.codex').listSync(), isEmpty);
+      });
+
       test('when a Codex chat starts there, '
           'then Codex trusts atlas as its agent runs.', () async {
         await world.launch(kind: AgentKind.codex, cwd: worktree);

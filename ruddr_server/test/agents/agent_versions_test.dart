@@ -112,6 +112,73 @@ void main() {
     },
   );
 
+  group(
+    'Given a machine with claude printing "2.1.330 (Claude Code)", and no Codex on it,',
+    () {
+      late InstalledPrograms programs;
+      late Set<AgentKind> here;
+      late List<String> logged;
+      late AgentVersions versions;
+
+      setUp(() {
+        programs = InstalledPrograms(
+          claude: '2.1.330 (Claude Code)',
+          codex: null,
+        );
+        here = {AgentKind.claude};
+        logged = [];
+        versions = AgentVersions(
+          run: programs.run,
+          mayBeHere: (program) => here.contains(program.kind),
+          log: logged.add,
+        );
+        addTearDown(versions.close);
+      });
+
+      test(
+        'when the versions are read, and the programs\' updates run, '
+        'then claude alone is asked, and the log tells of it alone.',
+        () async {
+          await versions.read();
+          await versions.update();
+
+          expect(
+            [programs.asked, logged],
+            [
+              ['claude --version'],
+              ['claude 2.1.330 is installed'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when you install Codex 0.169.0 after a read, and the versions are read again, '
+        'then Codex\'s is 0.169.0.',
+        () async {
+          await versions.read();
+          programs.codex = 'codex-cli 0.169.0';
+          here.add(AgentKind.codex);
+          await versions.read();
+
+          expect(versions.installed(AgentKind.codex), '0.169.0');
+        },
+      );
+
+      test(
+        'when you remove claude after a read, and the versions are read again, '
+        'then it has none.',
+        () async {
+          await versions.read();
+          here.remove(AgentKind.claude);
+          await versions.read();
+
+          expect(versions.installed(AgentKind.claude), isNull);
+        },
+      );
+    },
+  );
+
   test(
     'Given a login shell whose own files print "nvm 0.39.0" before claude prints "2.1.330 (Claude Code)", '
     'when the versions are read, '

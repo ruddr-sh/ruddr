@@ -226,6 +226,62 @@ Directory? cacheFolderHere(String name) {
   return folder == null ? null : Directory(folder);
 }
 
+/// The folders a Mac's or a Linux PC's app keeps its files in
+/// ([keptFileHere], [cacheFolderHere]): the messages it couldn't send yet,
+/// its web view's store, and your chats' pictures. None on another system,
+/// which keeps an app's files from everyone else itself.
+List<Directory> get ownFoldersHere => Platform.isMacOS || Platform.isLinux
+    ? [?keptFileHere('own')?.parent, ?cacheFolderHere('own')?.parent]
+    : const [];
+
+/// What [starts] gives, begun once each of [folders] is closed to every other
+/// account of this computer (S952): nothing of the app's is read or kept in
+/// one that's open still.
+Future<T> onceYoursAlone<T>(
+  Iterable<Directory> folders,
+  Future<T> Function() starts, {
+  String chmod = 'chmod',
+}) async {
+  await closeToOthers(folders, chmod: chmod);
+  return starts();
+}
+
+/// Closes each of [folders] to every other account of this computer, made
+/// first where it isn't there: 700, by [chmod], which a test names its own
+/// of. It runs none for one that is closed. One that can't be, as with no
+/// [chmod] here or on a drive that takes the mode and keeps its own, stays as
+/// it is, and [log] says so: the app goes on.
+Future<void> closeToOthers(
+  Iterable<Directory> folders, {
+  String chmod = 'chmod',
+  void Function(String message)? log,
+}) async {
+  for (final folder in folders) {
+    String why;
+    try {
+      await folder.create(recursive: true);
+      if (!await _openToOthers(folder)) continue;
+      final ran = await runWithin(chmod, [
+        '700',
+        folder.path,
+      ], within: answersWithin);
+      if (!await _openToOthers(folder)) continue;
+      why = switch (ran) {
+        null => 'chmod gave no answer',
+        (code: 0, out: _, err: _) => 'its drive keeps no modes',
+        (code: _, out: _, :final err) => err.trim(),
+      };
+    } on IOException catch (error) {
+      why = '$error';
+    }
+    (log ?? debugPrint)('Other accounts can open ${folder.path}: $why');
+  }
+}
+
+/// Whether another account may read, write or enter [folder].
+Future<bool> _openToOthers(Directory folder) async =>
+    (await folder.stat()).mode & 0x3f != 0;
+
 /// Writes [contents] to [file], whole or not at all: beside it, then in its
 /// place. With [yoursAlone], on a Mac or on Linux, you alone can read it,
 /// from before it holds anything (A537), by [chmod], which a test names its

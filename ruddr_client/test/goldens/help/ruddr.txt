@@ -1,6 +1,7 @@
 Usage: ruddr <group> <command> …, a line each below.
-`ruddr <group> --help` prints a group's commands in full, and
-`ruddr <group> <command> --help` one command's.
+`ruddr <group> --help` prints a group's commands in full,
+`ruddr <group> <command> --help` one command's, and
+`ruddr --version` Ruddr's version.
   agent start       Starts a member in a role with your task, or brings one in.
   agent found       Lists the sessions your project's Bring in shows.
   agent bring       Brings a session in as a chat of its own.

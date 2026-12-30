@@ -140,7 +140,13 @@ final class PlaceDrafts {
         _inTurn(() => _started(at, null));
       }
     }
-    void look() => _inTurn(clean);
+    // Its failure is no draft's: what it can't clean now, it does next time.
+    void look() => unawaited(
+      clean().onError<Object>(
+        (error, _) =>
+            _log('could not look for the pictures no box has: $error'),
+      ),
+    );
     _cleaning = Timer.periodic(cleanEvery, (_) => look());
     look();
   }
@@ -491,7 +497,9 @@ final class PlaceDrafts {
   /// going.
   Future<Set<String>> _held({Set<int> butOf = const {}}) async {
     await _read.future;
-    await agents.untilRead();
+    // The chats' own drafts are in their rows, whether hc is reached or not:
+    // it's added once a first install's server has started (S952).
+    await agents.loaded;
     final inIssues = await issuePictures();
     // The rest as it stands now, with nothing awaited.
     return {

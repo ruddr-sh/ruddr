@@ -4174,7 +4174,7 @@ void main() {
   );
 
   test(
-    "Given an unknown family, when the command line is invalid, then it says the group is unknown, with the top list and exit code 2.",
+    "Given an unknown family, when the command line is invalid, then one line says the command is unknown and where the help is, with exit code 2.",
     () async {
       final result = await cli.run(["unknown"], replies: []);
 
@@ -4197,7 +4197,7 @@ void main() {
   );
 
   test(
-    "Given a help command, when the command line is invalid, then it says the group is unknown, with the top list and exit code 2.",
+    "Given a help command, when the command line is invalid, then one line says the command is unknown and where the help is, with exit code 2.",
     () async {
       final result = await cli.run(["help"], replies: []);
 
@@ -4771,7 +4771,7 @@ void main() {
   );
 
   test(
-    "Given agent unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given agent unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["agent", "unknown"], replies: []);
 
@@ -4813,7 +4813,7 @@ void main() {
   );
 
   test(
-    "Given worktree unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given worktree unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["worktree", "unknown"], replies: []);
 
@@ -4855,7 +4855,7 @@ void main() {
   );
 
   test(
-    "Given decision unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given decision unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["decision", "unknown"], replies: []);
 
@@ -4897,7 +4897,7 @@ void main() {
   );
 
   test(
-    "Given page unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given page unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["page", "unknown"], replies: []);
 
@@ -5332,7 +5332,7 @@ void main() {
   );
 
   test(
-    "Given note unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given note unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["note", "unknown"], replies: []);
 
@@ -5374,7 +5374,7 @@ void main() {
   );
 
   test(
-    "Given state unknown subcommand, when the command line is invalid, then it says the command is unknown, with the top list and exit code 2.",
+    "Given state unknown subcommand, when the command line is invalid, then one line says the command is unknown and where its group's help is, with exit code 2.",
     () async {
       final result = await cli.run(["state", "unknown"], replies: []);
 

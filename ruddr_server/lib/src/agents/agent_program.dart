@@ -225,8 +225,8 @@ abstract base class AgentProgram {
 
   // 2. Its role and Ruddr's skills.
 
-  /// Prepares its [home] before the server starts any of it, logging to
-  /// [log] what it wrote or couldn't: Codex's rule that lets a member run
+  /// Prepares its [home] before each launch of it, and by nothing else
+  /// (S952; AgentService), logging to [log] what it wrote or couldn't: Codex's rule that lets a member run
   /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
   Future<void> prepareHome(String home, void Function(String line) log) async {}
 
