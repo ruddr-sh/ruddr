@@ -136,6 +136,25 @@ List<ReviewChecksRow> checkRowsOf(
       ),
 ];
 
+/// How the checks of [rows], a branch's commit's, ended, by their names (S970):
+/// one that neither passed nor failed, as one skipped, says as little of the
+/// branch as one that isn't there. Null for a name that several have which ended
+/// apart, as two workflows' jobs may: GitHub names a check by its job alone.
+Map<String, ReviewCheckOnBase?> endsByName(List<ReviewChecksRow> rows) {
+  final ends = <String, ReviewCheckOnBase?>{};
+  for (final row in rows) {
+    final end = switch (row.state) {
+      ReviewChecksState.passed => ReviewCheckOnBase.passed,
+      ReviewChecksState.failed => ReviewCheckOnBase.failed,
+      _ => ReviewCheckOnBase.notThere,
+    };
+    ends[row.name] = !ends.containsKey(row.name) || ends[row.name] == end
+        ? end
+        : null;
+  }
+  return ends;
+}
+
 /// How a check GitHub ended by [word] stands.
 ReviewChecksState _standsBy(Object? word) =>
     CheckEnd.of(word)?.stands ?? ReviewChecksState.neutral;

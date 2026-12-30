@@ -175,6 +175,30 @@ query YourTeams($owner: String!, $you: String!) {
   }
 }''';
 
+/// How many of a branch's last commits [baseChecksQuery] looks at: past them,
+/// a check's end there says little of the branch as it is.
+const _commitsLookedAt = 20;
+
+/// The last commits of the branch `\$branch`, as `refs/heads/main`, each with
+/// its first parent and how many checks it has, by their states
+/// ([lastCheckedIn]; S970): a point.
+const baseChecksQuery =
+    '''
+query BaseChecks(\$owner: String!, \$name: String!, \$branch: String!) {
+  repository(owner: \$owner, name: \$name) {
+    ref(qualifiedName: \$branch) {
+      target {
+        ... on Commit {
+          history(first: $_commitsLookedAt) {
+            nodes { oid parents(first: 1) { nodes { oid } } ...counts }
+          }
+        }
+      }
+    }
+  }
+}
+$_counts''';
+
 String _each(Iterable<int> numbers, String as, String field, String part) => [
   for (final number in numbers)
     '    $as$number: $field(number: $number) { ...$part }',
@@ -184,18 +208,18 @@ String _each(Iterable<int> numbers, String as, String field, String part) => [
 /// themselves, as a head can have hundreds.
 const _checks = '''
 fragment checks on PullRequest {
-  commits(last: 1) {
-    nodes {
-      commit {
-        statusCheckRollup {
-          contexts(first: 1) {
-            checkRunCount
-            checkRunCountsByState { state count }
-            statusContextCount
-            statusContextCountsByState { state count }
-          }
-        }
-      }
+  commits(last: 1) { nodes { commit { ...counts } } }
+}
+$_counts''';
+
+const _counts = '''
+fragment counts on Commit {
+  statusCheckRollup {
+    contexts(first: 1) {
+      checkRunCount
+      checkRunCountsByState { state count }
+      statusContextCount
+      statusContextCountsByState { state count }
     }
   }
 }''';
@@ -449,12 +473,18 @@ typedef CountedChecks = ({int checks, int done, int failed, int cancelled});
 /// How many checks the head of [pull] has, by [checksOf]'s count, as either
 /// question gives them. The first that failed, or was cancelled, is another
 /// question's ([firstFailuresQuery]).
-CountedChecks countedChecksOf(Map<String, Object?> pull) {
-  final counts = switch (_nodesOf(pull['commits']).lastOrNull) {
+CountedChecks countedChecksOf(Map<String, Object?> pull) => _countedIn(
+  switch (_nodesOf(pull['commits']).lastOrNull) {
+    {'commit': final Object? commit} => commit,
+    _ => null,
+  },
+);
+
+/// How many checks [commit] has, as [_counts] asks them.
+CountedChecks _countedIn(Object? commit) {
+  final counts = switch (commit) {
     {
-      'commit': {
-        'statusCheckRollup': {'contexts': final Map<String, Object?> counts},
-      },
+      'statusCheckRollup': {'contexts': final Map<String, Object?> counts},
     } =>
       counts,
     // A head with no check has no roll-up.
@@ -483,6 +513,32 @@ CountedChecks countedChecksOf(Map<String, Object?> pull) {
     failed: ended(ReviewChecksState.failed),
     cancelled: ended(ReviewChecksState.cancelled),
   );
+}
+
+/// The newest commit of a branch whose checks all ended, as [data],
+/// [baseChecksQuery]'s answer, has it (S970): null where none has any that
+/// did, and then whether any [runs] still. A merge's second parent is another
+/// branch's commit, whose checks were a PR's, so each commit's first parent
+/// alone is followed.
+({String? sha, bool runs}) lastCheckedIn(Map<String, Object?> data) {
+  final history = switch (foundIn(data, 'ref')?['target']) {
+    {'history': final Object? history} => history,
+    _ => null,
+  };
+  final commits = {
+    for (final commit in _nodesOf(history)) commit['oid']: commit,
+  };
+  var runs = false;
+  Object? at = commits.keys.firstOrNull;
+  while (true) {
+    final commit = commits.remove(at);
+    if (commit == null) break;
+    final (:checks, :done, failed: _, cancelled: _) = _countedIn(commit);
+    if (checks > 0 && done == checks) return (sha: '$at', runs: false);
+    runs = runs || checks > 0;
+    at = _nodesOf(commit['parents']).firstOrNull?['oid'];
+  }
+  return (sha: null, runs: runs);
 }
 
 /// The first check that failed of [commit], else the first cancelled, as

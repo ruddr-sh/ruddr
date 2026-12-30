@@ -1,0 +1,22 @@
+### What GitHub marks a line of a check's log as (S970).
+enum: ReviewCheckMark
+serialized: byName
+default: unknown
+values:
+  ### It names the group of the lines after it, down to its [groupEnd].
+  - group
+  ### A group ends here; it has no words.
+  - groupEnd
+  - error
+  - warning
+  - notice
+  - debug
+  ### A command that a step ran.
+  - command
+  ### A step of a composite action starts, named by the line's words: the lines
+  ### after it are its own, down to its [actionEnd]. Such a step may hold
+  ### others.
+  - action
+  ### It ends here; it has no words.
+  - actionEnd
+  - unknown

@@ -147,7 +147,8 @@ final class Backups {
   /// The rest of the data folder stays out: what git or a build brings
   /// back, the server's caches of what the transcripts tell, and what's
   /// written as the server or an install runs. `reviews/` holds a review's
-  /// copies of git's objects; `bundle/`, `hooks/` and `migrations/` are
+  /// copies of git's objects, and its checks' logs until it closes (S970);
+  /// `bundle/`, `hooks/` and `migrations/` are
   /// the build's; `maps/`, `work/` and `words/` (S836) are read again from
   /// the transcripts; `call-times/` keeps a day of call times, and
   /// `frame-times/` a week of the devices' frames (S965); `port` is

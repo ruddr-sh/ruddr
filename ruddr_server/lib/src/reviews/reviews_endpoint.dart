@@ -71,7 +71,10 @@ class ReviewsEndpoint extends Endpoint {
   /// are. One another chat holds is refused, as one review a PR. With
   /// [sendId], the app's id for it, it's given once (S714): a call of an id
   /// whose message went tells its chat nothing more, and answers with the
-  /// page as it stands; an app built before S714 calls without. An agent's
+  /// page as it stands; an app built before S714 calls without. With [check],
+  /// one of the PR's checks by its row's id ([ReviewChecksRow.id]), the
+  /// message also names where that one's log is kept here, read from GitHub
+  /// first where it wasn't (S970); an app from before names none. An agent's
   /// process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<Page> giveTo(
@@ -83,6 +86,7 @@ class ReviewsEndpoint extends Endpoint {
     List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
+    String? check,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -94,6 +98,7 @@ class ReviewsEndpoint extends Endpoint {
         chips: chips ?? const [],
         keepAsk: keepAsk ?? true,
         sendId: sendId,
+        check: check,
       ),
     );
   });
@@ -103,7 +108,7 @@ class ReviewsEndpoint extends Endpoint {
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
   /// ask, its first message, with [LaunchRequest.chips] (S757), and
-  /// [keepAsk] as it takes it. Returns the new
+  /// [keepAsk] and [check] as it takes them. Returns the new
   /// chat's agent. With the app's [sendId] for it, it starts once (S591):
   /// the same start again answers as the first did. An agent's process is
   /// refused.
@@ -115,6 +120,7 @@ class ReviewsEndpoint extends Endpoint {
     bool? keepAsk,
     String? sendId,
     DraftPlace? box,
+    String? check,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -124,6 +130,7 @@ class ReviewsEndpoint extends Endpoint {
         request,
         keepAsk: keepAsk ?? true,
         sendId: sendId,
+        check: check,
       ),
     );
   });
@@ -212,6 +219,76 @@ class ReviewsEndpoint extends Endpoint {
       readsViewMoves: readsViewMoves ?? false,
       readsSteps: readsSteps ?? false,
     ),
+  );
+
+  /// Check [check] of PR review [pageId], by its row's id
+  /// ([ReviewChecksRow.id]), as you open it (S970): whole first, with its
+  /// steps, how its log stands, or another app's summary, and for one that
+  /// failed or was cancelled the last lines of the step it ended at; then
+  /// whole again each time it moves: its steps while it runs, read as its row
+  /// is, its log as it ends, and how a check that failed stands on the base
+  /// branch, once that's read. Its log is kept with the review until that
+  /// closes, which ends the stream.
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review; `invalid`
+  /// for one of no PR, or a closed one; `failed` for a check GitHub doesn't let
+  /// you read; `unavailable` for what another go may read.
+  Stream<ReviewCheckEvent> watchCheck(
+    Session session,
+    int pageId,
+    String check,
+  ) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.reviews.watchCheck(pageId, check),
+  );
+
+  /// Lines [from] to [to], from 1, of the log of check [check] of PR review
+  /// [pageId], kept as [watchCheck] says (S970): those of them it has, from the
+  /// first, a thousand and 100 KB of them at most, one at least. Fewer than it
+  /// has, the rest is asked from where they end. `notFound` for a check with no
+  /// log.
+  Future<ReviewCheckLines> checkLines(
+    Session session,
+    int pageId,
+    String check,
+    int from,
+    int to,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.checkLines(pageId, check, from, to),
+  );
+
+  /// The lines of the log of check [check] of PR review [pageId] that hold
+  /// [words] (S970), as every Find reads them: each apart, in any order, and
+  /// those in quotes as they stand, small or capital, with or without accents,
+  /// and whatever their colours. The first 5000, by their numbers, and how many
+  /// there are. `notFound` for a check with no log.
+  Future<ReviewCheckFound> checkFind(
+    Session session,
+    int pageId,
+    String check,
+    String words,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.checkFind(pageId, check, words),
+  );
+
+  /// The file that each of [paths] names, as the log of check [check] of PR
+  /// review [pageId] writes them, in their order (S970): its path from the
+  /// repository's top, at the commit the check ran on ([ReviewCheck.commit]),
+  /// null for none, and where two would do. One below the folder GitHub's
+  /// runner checks the repository out in is that path; `package:<name>/<path>`
+  /// is that package's own `lib` file; any other is the one file whose path
+  /// ends so, as a program names it from the folder it ran in. `unavailable`
+  /// while the review's code isn't in.
+  Future<List<String?>> checkFiles(
+    Session session,
+    int pageId,
+    String check,
+    List<String> paths,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.checkFiles(pageId, check, paths),
   );
 
   /// You opened review [pageId] (A199), as its pane shows it outside a

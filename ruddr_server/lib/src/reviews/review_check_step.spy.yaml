@@ -1,0 +1,22 @@
+### One step of a job of Actions (S970).
+class: ReviewCheckStep
+fields:
+  ### GitHub's number of it: they grow, and may leave some out.
+  number: int
+  ### As GitHub names it.
+  name: String
+  state: ReviewChecksState
+  ### When it began, in UTC; null while it waits its turn.
+  startedAt: DateTime?
+  ### When it ended, in UTC; null until then.
+  endedAt: DateTime?
+  ### The first line of what it runs, as its log's first line has it, its first
+  ### 1000 characters at most; null for one that GitHub marks none of.
+  runs: String?
+  ### Its first line in the check's log, and its last, by their numbers there:
+  ### null until the log is kept, for a step that no mark of GitHub's places,
+  ### whose lines stand with the step before it, and for one whose lines
+  ### aren't kept ([ReviewCheckLog.missingBytes]). One that failed ends at its
+  ### error: a line between that and the next step's first is no step's.
+  firstLine: int?
+  lastLine: int?

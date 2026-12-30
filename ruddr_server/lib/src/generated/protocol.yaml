@@ -297,6 +297,10 @@ reviews:
   - closeFor:
   - work:
   - get:
+  - watchCheck:
+  - checkLines:
+  - checkFind:
+  - checkFiles:
   - opened:
   - mark:
   - markFile:

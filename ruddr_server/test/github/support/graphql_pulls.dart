@@ -4,13 +4,17 @@ import 'graphql_answers.dart';
 /// (S720), from what the fake holds of them in REST's shapes, so both of its
 /// APIs answer of the same ones: [pulls], open or closed, and [issues], by
 /// their numbers; what [list] gives at a path under the repository, as
-/// `issues/7/timeline`; and a head's check [runs] and commit [statuses].
+/// `issues/7/timeline`; a head's check [runs] and commit [statuses]; and the
+/// commits of a [branch], by its full name, the newest first, each with its
+/// parents (S970).
 Map<String, Object?> graphqlRepository({
   required Map<int, Map<String, Object?>> pulls,
   required Map<String, Object?>? Function(int number) issue,
   required List<Object?> Function(String path) list,
   required List<Object?> Function(String head) runs,
   required List<Object?> Function(String head) statuses,
+  required List<({String sha, List<String> parents})>? Function(String name)
+  branch,
 }) {
   final asked = <int, Map<String, Object?>>{
     for (final MapEntry(key: number, value: pull) in pulls.entries)
@@ -28,6 +32,26 @@ Map<String, Object?> graphqlRepository({
         asked[args['number']] ?? _issue(issue(args['number']! as int)),
     'object': (Map<String, Object?> args) =>
         _commit(args['oid']! as String, runs: runs, statuses: statuses),
+    'ref': (Map<String, Object?> args) =>
+        switch (branch(args['qualifiedName']! as String)) {
+          final commits? => {
+            '__typename': 'Ref',
+            'target': {
+              ..._commit(commits.first.sha, runs: runs, statuses: statuses),
+              'history': (Map<String, Object?> args) => connectionOf([
+                for (final (:sha, :parents) in commits)
+                  {
+                    ..._commit(sha, runs: runs, statuses: statuses),
+                    'parents': (Map<String, Object?> args) => connectionOf([
+                      for (final parent in parents)
+                        {'__typename': 'Commit', 'oid': parent},
+                    ], args),
+                  },
+              ], args),
+            },
+          },
+          null => null,
+        },
   };
 }
 

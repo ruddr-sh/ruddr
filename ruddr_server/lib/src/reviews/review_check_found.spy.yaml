@@ -1,0 +1,7 @@
+### The lines of a check's log that hold some words (S970).
+class: ReviewCheckFound
+fields:
+  ### Their numbers in the log, in order: the first 5000 of them.
+  lines: List<int>
+  ### How many there are in all: more than [lines] where not all are told.
+  all: int

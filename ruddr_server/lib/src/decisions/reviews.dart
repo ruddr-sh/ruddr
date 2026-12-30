@@ -269,9 +269,12 @@ final class ReviewService {
   /// meanwhile how far it came (S875), by its page's id.
   final _awaited = <int, int>{};
 
-  /// Whether a device follows review [pageId], or waits for its snapshot.
+  /// Whether a device follows review [pageId], or waits for its snapshot, or
+  /// looks at one of its checks (S970).
   bool _isFollowed(int pageId) =>
-      _viewers.containsKey(pageId) || _awaited.containsKey(pageId);
+      _viewers.containsKey(pageId) ||
+      _awaited.containsKey(pageId) ||
+      _opened.isWatched(pageId);
 
   /// How many of [get]'s streams of apps before A199 follow each review,
   /// by its page's id: each such follow is your open (S130), so an ask
@@ -401,6 +404,9 @@ final class ReviewService {
   /// The PRs' checks, their reviews' and their rows' (S698).
   late final _checks = _PullChecks(this);
 
+  /// Those of them you opened, with their logs (S970).
+  late final _opened = _OpenedChecks(this);
+
   /// The projects' open PRs, as their PRs views list them (S556).
   late final _lanes = _PullLanes(this);
 
@@ -418,8 +424,8 @@ final class ReviewService {
   Future<void> setAsk(int pageId, String ask) => _gives.setAsk(pageId, ask);
 
   /// Ask an agent: gives PR review [pageId] to chat [chatId] with [ask]
-  /// (S567; [_ReviewGives.giveTo]), once for the app's [sendId] (S714).
-  /// Returns its page.
+  /// (S567; [_ReviewGives.giveTo]), once for the app's [sendId] (S714), about
+  /// its check [check] when given (S970). Returns its page.
   Future<Page> giveTo(
     int pageId,
     int chatId,
@@ -427,6 +433,7 @@ final class ReviewService {
     List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
+    String? check,
   }) => _gives.giveTo(
     pageId,
     chatId,
@@ -434,21 +441,24 @@ final class ReviewService {
     chips: chips,
     keepAsk: keepAsk,
     sendId: sendId,
+    check: check,
   );
 
   /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
   /// (S567; [_ReviewGives.startReviewer]), once for the app's [sendId]
-  /// (S591). Returns its agent.
+  /// (S591), about its check [check] when given (S970). Returns its agent.
   Future<AgentView> startReviewer(
     int pageId,
     LaunchRequest request, {
     bool keepAsk = true,
     String? sendId,
+    String? check,
   }) => _gives.startReviewer(
     pageId,
     request,
     keepAsk: keepAsk,
     sendId: sendId,
+    check: check,
   );
 
   /// Undo of a give: PR review [pageId] is yours again, a reviewer New
@@ -468,6 +478,33 @@ final class ReviewService {
 
   /// How far you've read each issue, and the words in its box (S591).
   late final _issueBoxes = _IssueBoxes(this);
+
+  /// Check [id] of PR review [pageId], as `reviews.watchCheck` streams it
+  /// (S970; [_OpenedChecks.watch]).
+  Stream<ReviewCheckEvent> watchCheck(int pageId, String id) =>
+      _opened.watch(pageId, id);
+
+  /// Lines [from] to [to] of check [id]'s log of PR review [pageId] (S970;
+  /// [_OpenedChecks.lines]).
+  Future<ReviewCheckLines> checkLines(
+    int pageId,
+    String id,
+    int from,
+    int to,
+  ) => _opened.lines(pageId, id, from, to);
+
+  /// The lines of check [id]'s log of PR review [pageId] that hold [words]
+  /// (S970; [_OpenedChecks.find]).
+  Future<ReviewCheckFound> checkFind(int pageId, String id, String words) =>
+      _opened.find(pageId, id, words);
+
+  /// The files that [paths], of check [id]'s log of PR review [pageId], name
+  /// (S970; [_OpenedChecks.filesNamed]).
+  Future<List<String?>> checkFiles(
+    int pageId,
+    String id,
+    List<String> paths,
+  ) => _opened.filesNamed(pageId, id, paths);
 
   /// What you haven't posted on GitHub (S709).
   late final _unposted = _Unposted(this);
@@ -985,6 +1022,7 @@ final class ReviewService {
     await Future.wait([..._waitsTold.values]);
     await _github.close();
     await _checks.close();
+    await _opened.close();
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
@@ -4274,8 +4312,9 @@ final class ReviewService {
 
   /// Stops following review [pageId]'s head, as its agent dropped it: its
   /// bases' folders leave their language servers, which stay warm for
-  /// their quiet (S161), and are removed.
+  /// their quiet (S161), and are removed, as its checks' logs are (S970).
   Future<void> _unfollow(int pageId) async {
+    await _opened.forget(pageId);
     await _follows.remove(pageId)?.stop();
     // Its packages leave the line, and go on once it's open again (S875).
     for (final worktree in [
@@ -5035,9 +5074,10 @@ final class ReviewService {
   /// the rules that take it as they run, no read being under way yet:
   /// each review's bases but its folders' bases as they are now
   /// ([_basesKept]); all the bases of a review dropped or gone, as its
-  /// drop takes them ([_unfollow]); and a team's review's worktree of a
-  /// unit no longer among its units, as its leave takes it ([_unitsNow]),
-  /// a dropped one's units judged as they stand ([_sweepTrees]).
+  /// drop takes them ([_unfollow]), and its checks' logs (S970); and a
+  /// team's review's worktree of a unit no longer among its units, as its
+  /// leave takes it ([_unitsNow]), a dropped one's units judged as they
+  /// stand ([_sweepTrees]).
   /// What fails is logged, and left for the next start.
   Future<void> _clearLeftovers() async {
     try {
@@ -5061,6 +5101,7 @@ final class ReviewService {
           if (gone) await _basesMoved(pageId);
         }
       }
+      await _opened.clearLeftovers();
       // Each team's review's in turn with its reads, which make them.
       for (final row in [..._rows.values]) {
         if (_closed) return;
@@ -6091,6 +6132,8 @@ final class ReviewService {
   /// repository was at [at], the commit of the end shown: the file's path there, as
   /// [from] is one, carrying its folder's key ([ReviewFile.path]), and the heading
   /// it names, with the text it's named in. Null for none ([LinkedFiles.linkOf]).
+  /// An address that's a `#…` alone is [from] itself, whatever its kind: so a file
+  /// that a check's log names is read as it was when the check ran (S970).
   ///
   /// The caller says which commit, as the review may have read a newer one while
   /// the page is still drawn at this one.

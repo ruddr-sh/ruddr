@@ -200,6 +200,12 @@ import 'package:ruddr_server/src/generated/reviews/review_change_commits.dart'
     as _iagbrq52;
 import 'package:ruddr_server/src/generated/reviews/review_changes.dart'
     as _ik9880b3;
+import 'package:ruddr_server/src/generated/reviews/review_check_event.dart'
+    as _iq20m6bo;
+import 'package:ruddr_server/src/generated/reviews/review_check_found.dart'
+    as _i6z0yb9d;
+import 'package:ruddr_server/src/generated/reviews/review_check_lines.dart'
+    as _igi07yo3;
 import 'package:ruddr_server/src/generated/reviews/review_code.dart'
     as _i2y0rml6;
 import 'package:ruddr_server/src/generated/reviews/review_commit_changes.dart'
@@ -10460,6 +10466,7 @@ class _ReviewsEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    String? check,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10480,6 +10487,7 @@ class _ReviewsEndpoint {
             'chips': chips,
             'sendId': sendId,
             'box': box,
+            'check': check,
           }),
           serializationManager: _serializationManager,
         );
@@ -10503,6 +10511,7 @@ class _ReviewsEndpoint {
     bool? keepAsk,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    String? check,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10521,6 +10530,7 @@ class _ReviewsEndpoint {
             'keepAsk': keepAsk,
             'sendId': sendId,
             'box': box,
+            'check': check,
           }),
           serializationManager: _serializationManager,
         );
@@ -10719,6 +10729,156 @@ class _ReviewsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_iq20m6bo.ReviewCheckEvent> watchCheck(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String check,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_iq20m6bo.ReviewCheckEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'reviews',
+              method: 'watchCheck',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'reviews',
+              methodName: 'watchCheck',
+              arguments: {
+                'pageId': pageId,
+                'check': check,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_igi07yo3.ReviewCheckLines> checkLines(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String check,
+    int from,
+    int to,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'checkLines',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'checkLines',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'check': check,
+            'from': from,
+            'to': to,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_igi07yo3.ReviewCheckLines>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i6z0yb9d.ReviewCheckFound> checkFind(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String check,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'checkFind',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'checkFind',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'check': check,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6z0yb9d.ReviewCheckFound>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<String?>> checkFiles(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String check,
+    List<String> paths,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'checkFiles',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'checkFiles',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'check': check,
+            'paths': paths,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<String?>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 
   _ida.Future<void> opened(

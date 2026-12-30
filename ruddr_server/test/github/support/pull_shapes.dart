@@ -392,6 +392,48 @@ Map<String, Object?> jobShape(int id, Map<String, String> steps) => {
   ],
 };
 
+/// A job of Actions as GitHub gives one with its times (`actions/jobs/{id}`;
+/// S970): [id], its [name], the commit [head] it ran on, how it goes and
+/// ended, and its [steps] ([stepShape]).
+Map<String, Object?> timedJobShape(
+  int id, {
+  required String name,
+  String? head,
+  String status = 'completed',
+  required String? conclusion,
+  required List<Map<String, Object?>> steps,
+}) => {
+  'id': id,
+  'head_sha': head,
+  'name': name,
+  'status': status,
+  'conclusion': conclusion,
+  'steps': steps,
+};
+
+/// A step of a job of Actions (S970): its [number] and its [name], begun and
+/// ended, in whole seconds, as GitHub gives them, at [started] and
+/// [completed], and how it ended, [conclusion]: one with no end runs, and one
+/// with no beginning waits its turn.
+Map<String, Object?> stepShape(
+  int number,
+  String name, {
+  DateTime? started,
+  DateTime? completed,
+  String? conclusion,
+}) => {
+  'number': number,
+  'name': name,
+  'status': completed != null
+      ? 'completed'
+      : started != null
+      ? 'in_progress'
+      : 'queued',
+  'conclusion': conclusion,
+  'started_at': started == null ? null : gitHubTime(started),
+  'completed_at': completed == null ? null : gitHubTime(completed),
+};
+
 /// An issue of [repository] (`issues/{n}`; S556): [number] and [title],
 /// open or closed by [state], with [comments] and [labels], opened [at] by
 /// [author], standing in the repository as [association], with [body] as

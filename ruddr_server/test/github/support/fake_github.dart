@@ -104,7 +104,13 @@ Future<String> asWritten(String words) async => words;
 /// - A question of a named operation (S720), as `query PullParts`, is
 ///   answered with what it asks alone, of the PRs, the issues and the
 ///   checks put for REST's paths, so both of GitHub's APIs answer of the
-///   same ones ([graphqlRepository]).
+///   same ones ([graphqlRepository]); and of the branches put with
+///   [putBranch].
+/// - A job's log put with [putLog] (S970) answers with where its file is, by
+///   an address that opens it, on what stands for GitHub's storage: there the
+///   text goes to whoever has the address, and a call with a token of GitHub's
+///   is refused, as the storage refuses one it doesn't know. One deleted with
+///   [deleteLog] answers 410, as GitHub does, and one never put 404.
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -527,6 +533,38 @@ final class FakeGitHub {
   void put(String path, Object? body, {required DateTime modified}) =>
       _resources[path] = (body: jsonEncode(body), modified: modified);
 
+  /// The jobs' logs, by their paths, null for one GitHub deleted (S970).
+  final _logs = <String, String?>{};
+
+  /// Where [_logs]' files are, past which its key opens it.
+  static const logFiles = '/storage/';
+
+  /// Puts [text], a job's log, at [path], its `actions/jobs/{id}/logs`.
+  void putLog(String path, String text) => _logs[path] = text;
+
+  /// GitHub deletes the log at [path].
+  void deleteLog(String path) => _logs[path] = null;
+
+  /// The requests for the file of the log at [path], where GitHub sent them.
+  List<GitHubRequest> filesReadOf(String path) => [
+    for (final request in requests)
+      if (request.path.startsWith('$logFiles${path.substring(1)}?')) request,
+  ];
+
+  /// Each repository's branches, by `owner/name` and their full names, as
+  /// `refs/heads/main`: their commits, the newest first, each with its parents
+  /// (S970).
+  final _branches =
+      <String, Map<String, List<({String sha, List<String> parents})>>>{};
+
+  /// Puts [commits], the newest first, as [repository]'s branch [branch], for
+  /// GraphQL, their checks those put for REST's paths.
+  void putBranch(
+    String repository,
+    String branch,
+    List<({String sha, List<String> parents})> commits,
+  ) => (_branches[repository] ??= {})['refs/heads/$branch'] = commits;
+
   /// Puts repository [name], `owner/name`, a fork of [parent] when given,
   /// as `GET /repos/{o}/{r}` answers it (S673), with no issue but those
   /// [putRepoIssue] puts, so that its issues' reads answer an empty list
@@ -594,18 +632,28 @@ final class FakeGitHub {
 
   /// Puts [runs], a head's check runs in GitHub's shape, at [path], its
   /// `commits/{sha}/check-runs` with no query, last modified at [modified],
-  /// with how many they are, read a page at a time (S698).
+  /// with how many they are, read a page at a time (S698), and each alone, at
+  /// `check-runs/{id}` (S970).
   void putCheckRuns(
     String path,
     List<Map<String, Object?>> runs, {
     required DateTime modified,
-  }) => _paged[path] = (
-    object: {'total_count': runs.length, 'check_runs': runs},
-    list: 'check_runs',
-    perPage: 30,
-    most: 100,
-    modified: modified,
-  );
+  }) {
+    _paged[path] = (
+      object: {'total_count': runs.length, 'check_runs': runs},
+      list: 'check_runs',
+      perPage: 30,
+      most: 100,
+      modified: modified,
+    );
+    final [repository, commit] = path.split('/commits/');
+    for (final run in runs) {
+      put('$repository/check-runs/${run['id']}', {
+        ...run,
+        'head_sha': commit.split('/').first,
+      }, modified: modified);
+    }
+  }
 
   /// Answers the next request, or the next to [path] (with its query; or a
   /// question's operation, as `/graphql#PullParts`), with [status],
@@ -763,6 +811,18 @@ final class FakeGitHub {
       return close();
     }
     final authorization = headers['authorization'];
+    if (path.startsWith(logFiles)) {
+      final log = _logs['/${path.substring(logFiles.length).split('?').first}'];
+      if (authorization != null || log == null) {
+        response.statusCode = authorization == null
+            ? HttpStatus.notFound
+            : HttpStatus.unauthorized;
+        return close();
+      }
+      response.headers.contentType = ContentType.text;
+      response.add(utf8.encode(log));
+      return close();
+    }
     if (authorization != 'Bearer $token' && authorization != 'token $token') {
       response.statusCode = HttpStatus.unauthorized;
       response.headers.contentType = ContentType.json;
@@ -783,6 +843,22 @@ final class FakeGitHub {
               'https://docs.github.com/rest/overview/rate-limits-for-the-rest-api',
           'status': '403',
         }),
+      );
+      return close();
+    }
+    if (_logs.containsKey(path)) {
+      remaining--;
+      _rateLimit(response);
+      if (_logs[path] == null) {
+        response.statusCode = HttpStatus.gone;
+        response.headers.contentType = ContentType.json;
+        response.write('{"message":"Server Error","status":"410"}');
+        return close();
+      }
+      response.statusCode = HttpStatus.found;
+      response.headers.set(
+        'location',
+        '$api$logFiles${path.substring(1)}?sig=made-up-signature',
       );
       return close();
     }
@@ -1285,6 +1361,7 @@ final class FakeGitHub {
                 list: (path) => _lists['$api/$path']?.items ?? const [],
                 runs: runs,
                 statuses: statuses,
+                branch: (name) => _branches[repository]?[name],
               )
             : null,
         'organization': (Map<String, Object?> args) =>

@@ -1,0 +1,11 @@
+### One line of a check's log (S970).
+class: ReviewCheckLine
+fields:
+  ### When it was written, in UTC, as GitHub puts before it; null for one
+  ### GitHub puts none before.
+  at: DateTime?
+  ### What GitHub marks it as; null for most.
+  mark: ReviewCheckMark?
+  ### Its words, without its time and its mark, its colours (ANSI) as they
+  ### came.
+  text: String

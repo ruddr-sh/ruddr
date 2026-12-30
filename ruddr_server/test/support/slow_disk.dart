@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// A disk that answers nothing of the files at [paths] to what [run]
-/// starts, until [answer]; to anything else it answers at once.
+/// starts, until [answer]; to anything else it answers at once. With [opens],
+/// it opens them at once, and what it holds is what's read of them then.
 final class SlowDisk {
-  SlowDisk(this.paths);
+  SlowDisk(this.paths, {this.opens = false});
 
   final Set<String> paths;
+  final bool opens;
 
   /// Those of [paths] it was asked after, and hasn't answered of.
   final asked = <String>{};
@@ -60,8 +63,10 @@ final class _SlowFile implements File {
   Future<FileStat> stat() => _once(_file.stat);
 
   @override
-  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
-      _once(() => _file.open(mode: mode));
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
+      _disk.opens
+      ? _SlowRead(await _file.open(mode: mode), _disk)
+      : await _once(() => _file.open(mode: mode));
 
   @override
   Future<File> writeAsBytes(
@@ -72,6 +77,31 @@ final class _SlowFile implements File {
 
   @override
   Future<File> rename(String newPath) => _once(() => _file.rename(newPath));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// One of its files, open, whose reads it holds.
+final class _SlowRead implements RandomAccessFile {
+  _SlowRead(this._file, this._disk);
+
+  final RandomAccessFile _file;
+  final SlowDisk _disk;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<RandomAccessFile> setPosition(int position) =>
+      _file.setPosition(position);
+
+  @override
+  Future<Uint8List> read(int count) =>
+      _disk._answersOf(path).then((_) => _file.read(count));
+
+  @override
+  Future<void> close() => _file.close();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
