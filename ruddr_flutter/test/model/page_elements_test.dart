@@ -4,6 +4,8 @@ import 'package:ruddr_flutter/src/model/page_changes.dart';
 import 'package:ruddr_flutter/src/model/page_elements.dart';
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 
+import '../support/page_typing.dart';
+
 // What a note on a Markdown page is on ([PageElements]; A756): the elements of
 // the page the server draws of the file, by the blocks the app draws.
 
@@ -366,6 +368,21 @@ void main() {
 
     expect(on?.text, 'Tuesday Low');
   });
+
+  test(
+    'Given a page typed in, whose list of three is read an item at a time, '
+    'when what a note on its third item is on is asked for, '
+    'then it is the third of the one list, as on the page the server draws.',
+    () {
+      final typing = typingIn(
+        '# Tides¦\n\n- Moor\n- Sound the bar\n- Log it\n',
+      );
+
+      final elements = PageElements.typed(typing.rows, typing.page);
+
+      expect(elements.of(3).path, '$_page > ul:nth-child(2) > li:nth-child(3)');
+    },
+  );
 
   group('Given notes on words of a paragraph and on its whole,', () {
     late PageElements elements;

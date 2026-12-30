@@ -10,6 +10,7 @@ import 'page_change.dart';
 import 'page_changes.dart';
 import 'page_quote.dart';
 import 'page_selector.dart';
+import 'page_text.dart' show PageText, TypedRow;
 import 'quoted_words.dart';
 import 'review.dart' show CodeSide;
 
@@ -101,16 +102,41 @@ List<RenderedElement> renderedMarkdownOf(String text, {bool mdx = false}) =>
 /// note on a whole element.
 typedef PageNoted = ({PageElement element, List<List<List<Stretch>>>? words});
 
+/// An item's place in its list, from 1, of how many; and how many lists it's in,
+/// its own the last.
+typedef ItemPlace = ({int place, int count, int level});
+
 /// The elements of the page that [parts] make, each a note can be on.
 final class PageElements {
-  /// Those of [_parts], whose lines each stand as many further down the file as
-  /// [_lineBy] has for it, as parts read apart do; none where they say the file's.
-  PageElements(this._parts, [this._lineBy]) {
+  PageElements(this._parts) : _lineBy = null, _goesOn = const {} {
+    _read();
+  }
+
+  /// Those of [rows], each a part of [page], a text you type in: read by its
+  /// sections, whose lines each stand further down the file, and whose items may go
+  /// on the list of the section over them.
+  PageElements.typed(List<TypedRow> rows, PageText page)
+    : _parts = [for (final row in rows) row.part],
+      _lineBy = [for (final row in rows) row.lineBy],
+      _goesOn = page.listsGoOn {
     _read();
   }
 
   final List<PagePart> _parts;
+
+  /// How many of the file's lines stand before what each part's lines count from;
+  /// none where they say the file's.
   final List<int>? _lineBy;
+
+  /// Those of [_lineBy] whose first item goes on the list over it.
+  final Set<int> _goesOn;
+
+  /// Whether the part at [place] begins a section that goes on the list over it.
+  bool _isNextItem(int place) => switch (_lineBy) {
+    final by? =>
+      place > 0 && by[place] != by[place - 1] && _goesOn.contains(by[place]),
+    null => false,
+  };
 
   FileLines? _inFile(FileLines? lines, int place) => switch (_lineBy?[place]) {
     final by? when by != 0 && lines != null => (
@@ -185,6 +211,22 @@ final class PageElements {
 
   /// The element a note on the part at [place] is on: the block it draws.
   PageElement of(int place) => _on[place];
+
+  /// The place in its list of the item that the part at [place] begins, the
+  /// innermost; null for one that begins none.
+  ItemPlace? itemFrom(int place) {
+    PageElement? item;
+    var level = 0;
+    for (PageElement? on = of(place); on != null; on = on._in) {
+      if (on.tag != 'li') continue;
+      if (item == null && on.from != place) return null;
+      item ??= on;
+      level++;
+    }
+    return item == null
+        ? null
+        : (place: item._nth, count: item._in!._holds, level: level);
+  }
 
   /// The whole of the code block that the part at [place] is a line of.
   PageElement codeOn(int place) {
@@ -539,8 +581,9 @@ final class PageElements {
     _all.add(main);
     // What holds the part being read, the outermost first.
     final open = <({MarkdownHolder holder, PageElement its})>[];
-    // Each list read, whose items go on in it.
+    // Each list read, whose items go on in it; and the last with nothing round it.
     final lists = Map<md.Element, PageElement>.identity();
+    PageElement? outer;
     ({Object card, PageElement its})? card;
     PageElement? body;
     Object? written;
@@ -583,8 +626,18 @@ final class PageElements {
       for (final holder in within.skip(kept)) {
         switch (holder) {
           case MarkdownItem(:final list, :final checked, :final isLoose):
+            final isOuter = open.isEmpty;
+            if (isOuter && _isNextItem(place) && outer != null) {
+              lists[list] ??= outer;
+            }
+            final its = lists[list] ??= added(
+              held(),
+              list.tag,
+              written: list.attributes,
+            );
+            if (isOuter) outer = its;
             final item = added(
-              lists[list] ??= added(held(), list.tag, written: list.attributes),
+              its,
               'li',
               lines: holder.lines,
               says: '${checked ?? ''}',

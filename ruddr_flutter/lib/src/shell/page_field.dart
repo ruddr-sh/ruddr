@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show SemanticsInputType;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform;
@@ -8,6 +9,7 @@ import 'package:flutter/cupertino.dart'
     show cupertinoTextSelectionHandleControls;
 import 'package:flutter/material.dart'
     show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -16,6 +18,8 @@ import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
 
 import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
+import '../model/page_elements.dart';
+import '../model/page_heard.dart';
 import '../model/page_text.dart' show PagePlace, TypedKind, TypedRow;
 import '../model/page_typing.dart';
 import '../model/phone_platform.dart' show isPhone;
@@ -23,6 +27,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart' show Fonts;
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show NoKeyStop;
 import '../widgets/least_height.dart';
 import '../widgets/own_menu.dart' show phoneWordsToolbar;
 import '../widgets/primary_key.dart';
@@ -92,12 +97,14 @@ class PageField extends StatefulWidget {
   })
   list;
 
-  /// Draws a row's words, with what's selected of them under them.
+  /// Draws a row's words, with what's selected of them under them: heard by a screen
+  /// reader as they are, or not, where a field over them says them ([_Field]).
   final Widget Function(
     PageRowDrawn row,
     PageLook look,
     double across, {
     Widget? under,
+    bool isHeard,
   })
   bodyOf;
   static Widget _wordsOf(
@@ -105,12 +112,15 @@ class PageField extends StatefulWidget {
     PageLook look,
     double across, {
     Widget? under,
+    bool isHeard = true,
   }) => PageBody(
     row: row,
     look: look,
     across: across,
     form: look.formOf(row, diff: true),
     under: under,
+    heard: isHeard ? pageHeardOf(row.part) : null,
+    isHeard: isHeard,
   );
 
   /// Whether it shows your changes that wait for Save, as a review draws a
@@ -595,7 +605,10 @@ class _PageFieldState extends State<PageField>
     if (widget.waits) return;
     final rows = _typing.rows;
     final did = edit();
-    if (did != null) widget.onDid?.call(did);
+    if (did != null) {
+      widget.onDid?.call(did);
+      _says(did);
+    }
     if (follows) _comesTo(rows);
   }
 
@@ -1010,6 +1023,193 @@ class _PageFieldState extends State<PageField>
   void connectionClosed() {
     _input = null;
     widget.focus.unfocus();
+  }
+
+  // What a screen reader hears (A761): each of the page's words you type in is a
+  // field of its own, named by what they are, and the caret's has the focus, so that
+  // it says each letter, word and row of them as it does any field's.
+
+  /// The places of the items among the rows as they are now, each by its row.
+  Map<TypedRow, ItemPlace> get _items {
+    if (identical(_itemsFor, _typing.rows)) return _itemsNow;
+    _itemsFor = _typing.rows;
+    final rows = [
+      for (final row in _typing.rows)
+        if (!row.isMade) row,
+    ];
+    final elements = PageElements.typed(rows, _typing.page);
+    return _itemsNow = Map.identity()
+      ..addAll({
+        for (final (at, row) in rows.indexed) row: ?elements.itemFrom(at),
+      });
+  }
+
+  List<TypedRow>? _itemsFor;
+  var _itemsNow = const <TypedRow, ItemPlace>{};
+
+  PageHeard _heardOf(TypedRow row) => pageHeardOf(row.part, item: _items[row]);
+
+  /// Says what a key or a click did, where what the caret came to doesn't.
+  void _says(PageDid did) {
+    if (!SemanticsBinding.instance.semanticsEnabled) return;
+    final TypedCaret(:row, :each) = _caret;
+    final said = didHeard(
+      did,
+      kind: _heardOf(row).kinds.elementAtOrNull(each) ?? '',
+    );
+    if (said == null || said.isEmpty) return;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        said,
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  /// Tells [config] of the words [each] of the row [name], as a field's.
+  void _tellField(Object name, int each, SemanticsConfiguration config) {
+    final at = _places[name];
+    final row = at == null ? null : _typing.rows[at];
+    if (row == null || each >= row.fields.length) return;
+    final field = row.fields[each];
+    final said = WordsHeard.of(field);
+    final heard = _heardOf(row);
+    final isIn = _caret.at == at && _caret.each == each;
+    final hasKeys = widget.focus.hasPrimaryFocus;
+    void comes() {
+      _leaveChanges();
+      _asksKeys();
+      if (_caret.at != at || _caret.each != each) {
+        _moveTo(field.placeAt(0), extend: false);
+      }
+    }
+
+    config
+      ..isSemanticBoundary = true
+      ..textDirection = TextDirection.ltr
+      ..label = heard.kinds.elementAtOrNull(each) ?? ''
+      ..value = said.text
+      ..isTextField = true
+      ..inputType = SemanticsInputType.text
+      ..isMultiline = true
+      ..isReadOnly = widget.waits
+      ..isFocused = isIn && hasKeys
+      ..onTap = comes;
+    if (heard.level case final level?) {
+      config
+        ..isHeader = true
+        ..headingLevel = level;
+    }
+    // On a desktop a screen reader that comes to a field of a page that hasn't the
+    // keys begins to type there, as in any of the app's.
+    if (!hasKeys && _isDesktop) {
+      config.onDidGainAccessibilityFocus = () {
+        if (!widget.focus.hasPrimaryFocus) comes();
+      };
+    }
+    if (!isIn) return;
+    final TextSelection(:baseOffset, :extentOffset) = _shownWords.selection;
+    config.textSelection = TextSelection(
+      baseOffset: said.heardAt(baseOffset),
+      extentOffset: said.heardAt(extentOffset),
+    );
+    if (!hasKeys) return;
+    void goes(PagePlace Function() to, bool extend) =>
+        _moveTo(to(), extend: extend);
+    config
+      ..onSetSelection = (selection) {
+        _typing.select(
+          field.placeAt(said.letterAt(selection.baseOffset)),
+          field.placeAt(said.letterAt(selection.extentOffset)),
+        );
+        _follow();
+      }
+      ..onMoveCursorForwardByCharacter = ((extend) =>
+          goes(() => _typing.beside(back: false), extend))
+      ..onMoveCursorBackwardByCharacter = ((extend) =>
+          goes(() => _typing.beside(back: true), extend))
+      ..onMoveCursorForwardByWord = ((extend) =>
+          goes(() => _wordBeside(forward: true), extend))
+      ..onMoveCursorBackwardByWord = ((extend) =>
+          goes(() => _wordBeside(forward: false), extend));
+    if (_typing.selects) config.onCopy = () => _copy(cuts: false);
+    if (widget.waits) return;
+    if (_typing.selects) config.onCut = () => _copy(cuts: true);
+    config
+      ..onPaste = (() => unawaited(_paste()))
+      ..onSetText = (text) {
+        _leaveChanges();
+        final field = _caret.field;
+        final change = WordsHeard.of(field).changeTo(text);
+        if (change == null) return;
+        final (:from, :to, :put) = change;
+        _do(() {
+          if (from == to) {
+            _typing.select(field.placeAt(from), field.placeAt(from));
+          }
+          return _typing.retype(from, to, put);
+        });
+      };
+  }
+
+  /// The links among the words of the row [name], each by the place it begins at, by
+  /// what it's heard as, and by where it's drawn.
+  List<({PagePlace from, String words, Rect at})> _linksOf(Object name) {
+    final at = _places[name];
+    if (at == null) return const [];
+    final row = _typing.rows[at];
+    final links = [
+      for (final (each, field) in row.fields.indexed)
+        for (final link in linksHeardIn(field)) (each: each, link: link),
+    ];
+    if (links.isEmpty) return const [];
+    final letters = _lettersOf(row).texts;
+    return [
+      for (final (:each, :link) in links)
+        if (each < letters.length)
+          if (letters[each].boxesOf(link.from, link.to) case [
+            final first,
+            ...final more,
+          ])
+            (
+              from: row.fields[each].placeAt(link.from),
+              words: link.words,
+              at: more.fold(first, (all, box) => all.expandToInclude(box)),
+            ),
+    ];
+  }
+
+  /// Has you type at [place], as a click there does.
+  void _typesFrom(PagePlace place) {
+    _leaveChanges();
+    _asksKeys();
+    _moveTo(place, extend: false);
+  }
+
+  static bool get _isDesktop => switch (defaultTargetPlatform) {
+    TargetPlatform.windows ||
+    TargetPlatform.macOS ||
+    TargetPlatform.linux => true,
+    _ => false,
+  };
+
+  /// Where the words of the row [row] that you type in stand in it, for a field
+  /// over each; none for a row with nothing to type in, as a picture's.
+  List<Rect> _fieldsOf(PageRowDrawn row, PageLook look, double across) {
+    final at = _places[row.id];
+    final fields = at == null ? 0 : _typing.rows[at].fields.length;
+    if (fields == 0) return const [];
+    final PageStood(:lefts, :widths, :top, :tall, :under) = look.stoodOf(
+      row,
+      across,
+      look.formOf(row, diff: true),
+    );
+    if (lefts.isEmpty) return [Rect.fromLTWH(0, 0, across, tall)];
+    return [
+      for (var each = 0; each < math.min(fields, lefts.length); each++)
+        Rect.fromLTWH(lefts[each], top, widths[each], tall - top - under),
+    ];
   }
 
   // The keys.
@@ -1643,6 +1843,8 @@ class _PageFieldState extends State<PageField>
         focusNode: widget.focus,
         autofocus: widget.autofocus,
         onKeyEvent: _onKey,
+        // The caret's row says that it has them.
+        includeSemantics: false,
         debugLabel: 'PageField',
         child: MouseRegion(
           cursor: SystemMouseCursors.text,
@@ -1770,6 +1972,11 @@ class _Row extends HookWidget {
         corner != null &&
         (isOver.value ||
             corner.fits(code.language) && (code.language != null || code.isIn));
+    final fields = field._fieldsOf(row, look, across);
+    // Where they stand is laid out for a screen reader alone.
+    final links = _useIsHeard()
+        ? field._linksOf(name)
+        : const <({PagePlace from, String words, Rect at})>[];
     final drawn = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1778,6 +1985,7 @@ class _Row extends HookWidget {
             row,
             look,
             across,
+            isHeard: fields.isEmpty,
             under: selected == null
                 ? null
                 : CustomPaint(
@@ -1788,10 +1996,30 @@ class _Row extends HookWidget {
                   ),
           ),
         ),
+        for (final (each, words) in fields.indexed)
+          Positioned.fromRect(
+            rect: words,
+            child: _Field(field: field, name: name, each: each, hears: seen),
+          ),
+        for (final (:from, :words, :at) in links)
+          Positioned.fromRect(
+            rect: at,
+            child: NoKeyStop(
+              child: Semantics(
+                container: true,
+                link: true,
+                label: words,
+                onTap: () => field._typesFrom(from),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
         if (box != null)
           Positioned.fromRect(
             rect: box,
-            child: const MouseRegion(cursor: SystemMouseCursors.click),
+            child: NoKeyStop(
+              child: _TaskBox(field: field, name: name, hears: seen),
+            ),
           ),
         if (spelled.isNotEmpty)
           Positioned.fill(
@@ -1910,6 +2138,123 @@ class _Row extends HookWidget {
       ),
     ),
   );
+}
+
+/// Whether a screen reader, or what reads as one, is on.
+bool _useIsHeard() {
+  final isHeard = useState(SemanticsBinding.instance.semanticsEnabled);
+  useEffect(() {
+    void turned() => isHeard.value = SemanticsBinding.instance.semanticsEnabled;
+    SemanticsBinding.instance.addSemanticsEnabledListener(turned);
+    return () =>
+        SemanticsBinding.instance.removeSemanticsEnabledListener(turned);
+  }, const []);
+  return isHeard.value;
+}
+
+/// The words [each] of the row [name] as a screen reader has them, a field you type
+/// in: nothing of it is drawn, and no click is its. Its links stand beside it, as
+/// Windows has a field hold nothing but its words (`ax_node.cc:1107`).
+class _Field extends LeafRenderObjectWidget {
+  const _Field({
+    required this.field,
+    required this.name,
+    required this.each,
+    required this.hears,
+  });
+
+  final _PageFieldState field;
+  final Object name;
+  final int each;
+
+  /// Tells as the page, its caret or its keys move.
+  final Listenable hears;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderField(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderField renderObject) =>
+      renderObject.widget = this;
+}
+
+class _RenderField extends RenderBox {
+  _RenderField(this._widget);
+
+  _Field _widget;
+  set widget(_Field widget) {
+    if (attached && widget.hears != _widget.hears) {
+      _widget.hears.removeListener(markNeedsSemanticsUpdate);
+      widget.hears.addListener(markNeedsSemanticsUpdate);
+    }
+    _widget = widget;
+    markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _widget.hears.addListener(markNeedsSemanticsUpdate);
+  }
+
+  @override
+  void detach() {
+    _widget.hears.removeListener(markNeedsSemanticsUpdate);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    final _Field(:field, :name, :each) = _widget;
+    if (field.mounted) field._tellField(name, each, config);
+  }
+}
+
+/// The box of the task that the row [name] begins: a click on it ticks it, and so
+/// does a screen reader, which hears it by the task's words.
+class _TaskBox extends HookWidget {
+  const _TaskBox({
+    required this.field,
+    required this.name,
+    required this.hears,
+  });
+
+  final _PageFieldState field;
+  final Object name;
+  final Listenable hears;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:words, :isTicked) = useListenableSelector(hears, () {
+      final at = field._places[name];
+      final row = at == null ? null : field._typing.rows[at];
+      return (
+        words: row?.fields.firstOrNull?.text ?? '',
+        isTicked: row?.item?.checked ?? false,
+      );
+    });
+    return Semantics(
+      container: true,
+      checked: isTicked,
+      label: words,
+      onTap: () {
+        final at = field._places[name];
+        if (at == null) return;
+        field._do(
+          () => field._typing.tick(field._typing.rows[at]),
+          follows: false,
+        );
+      },
+      child: const MouseRegion(cursor: SystemMouseCursors.click),
+    );
+  }
 }
 
 class _Caret extends HookWidget {

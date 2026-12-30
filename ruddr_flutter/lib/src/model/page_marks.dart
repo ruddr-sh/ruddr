@@ -49,6 +49,7 @@ final class Want {
       code: look.code,
       link: look.link,
       picture: look.picture,
+      alt: look.alt,
     ),
     at,
   );

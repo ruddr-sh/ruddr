@@ -1023,6 +1023,15 @@ class _PagePaneState extends ConsumerState<PagePane>
       // Files' alone (A731).
       case PageFileLink():
         break;
+      // From what a screen reader hears of the page's rows (A761).
+      case PageDoor(:final id):
+        final question = ref
+            .read(pageQuestionsProvider(widget.page))
+            .where((each) => '${each.id.value}' == id)
+            .firstOrNull;
+        PageShowingScope.of(context, ref).showOnPage(
+          question == null ? PageNoteShows(id) : PageQuestionShows(question.id),
+        );
     }
   }
 
@@ -1766,7 +1775,8 @@ class _PagePaneState extends ConsumerState<PagePane>
           };
     // On a Linux that has the app draw no pages, its page went to your browser
     // (A485), but one the app draws itself.
-    final elsewhere = !_life.byApp && ref.watch(pagesRefusedProvider) != null;
+    final byApp = _life.byApp;
+    final elsewhere = !byApp && ref.watch(pagesRefusedProvider) != null;
     // The margin's cards and its line follow where the page's notes and
     // questions are, until it has slid out, the sheet's line until it has faded
     // out, and a note you'd begun as it opens from its list: with none, the page
@@ -1790,6 +1800,13 @@ class _PagePaneState extends ConsumerState<PagePane>
             path: note.path,
             text: note.text,
             words: note.quoted,
+            called: byApp && note.open
+                ? threadLabelOf(
+                    ref,
+                    note,
+                    noteTitleOf(note.text, note.path, note.quoted),
+                  )
+                : null,
           ),
         for (final note in begun)
           if (PageNoteClick.ofKept(note.on) case final on?)
@@ -1803,7 +1820,11 @@ class _PagePaneState extends ConsumerState<PagePane>
       questions: [
         for (final question in questions)
           if (question.pageOn != null)
-            LayerQuestion(id: '${question.id.value}', on: question.pageOn),
+            LayerQuestion(
+              id: '${question.id.value}',
+              on: question.pageOn,
+              called: byApp ? question.codeLabel : null,
+            ),
         // Read for their places under Resolved (L135).
         for (final question in settled)
           if (question.pageOn != null)

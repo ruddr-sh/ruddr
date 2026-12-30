@@ -45,6 +45,24 @@ Iterable<SemanticsNode> screenReaderNodes() => find.semantics
   );
 }
 
+/// What a screen reader hears of the one thing named [name] it reaches.
+SemanticsData heardNamed(String name) => screenReaderNodes()
+    .map((node) => node.getSemanticsData())
+    .singleWhere((data) => data.label == name);
+
+/// The field that has the keys, as a screen reader hears it: what it names it, what
+/// it holds, and what of that is selected, or where the caret stands.
+({String name, String holds, TextSelection? at}) heardField() {
+  final data = screenReaderNodes()
+      .map((node) => node.getSemanticsData())
+      .singleWhere(
+        (data) =>
+            data.flagsCollection.isTextField &&
+            data.flagsCollection.isFocused == Tristate.isTrue,
+      );
+  return (name: data.label, holds: data.value, at: data.textSelection);
+}
+
 /// What a screen reader does with the one thing named [name] it reaches, its
 /// tap unless [action] says another, waiting out what that moves. One whose
 /// name stands apart from what takes it fails.

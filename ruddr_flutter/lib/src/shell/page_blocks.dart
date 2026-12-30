@@ -14,6 +14,7 @@ import '../model/code_grammar.dart'
     show CodeGrammar, TypedColours, grammarOfFence;
 import '../model/highlight.dart' show CodeToken;
 import '../model/page_change.dart';
+import '../model/page_heard.dart';
 import '../model/page_quote.dart' show DrawnBlock;
 import '../model/quoted_words.dart' show Stretch;
 import '../model/review.dart' show CodeSide, ReviewLineKind;
@@ -684,12 +685,14 @@ class PageLook {
     );
   }
 
-  /// The name of the picture [frame] can't draw, which opens it as a link does.
+  /// The name of the picture [frame] can't draw, which opens it as a link does, and
+  /// which a screen reader hears as [said], if that's given.
   TextSpan _nameOf(
     PageFrame frame,
     _Set set, {
     bool faint = false,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
+    String? said,
   }) {
     final MarkdownPicture(:address, :words, :link) = frame.picture;
     final marks = LineMarks(link: link, picture: address);
@@ -698,6 +701,7 @@ class PageLook {
       children: [
         TextSpan(
           text: words,
+          semanticsLabel: said,
           style: _drawn(
             (
               word: !frame.changed
@@ -1044,6 +1048,7 @@ class PageLook {
     bool isColoured = true,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
     Widget Function(PageFrame picture)? draws,
+    bool says = false,
   }) => _spansOf(
     row.part,
     _Set.of(row.part.block.block),
@@ -1054,6 +1059,7 @@ class PageLook {
     among: row,
     linkTo: linkTo,
     draws: draws,
+    says: says,
   );
 
   List<TextSpan> _spansOf(
@@ -1066,6 +1072,7 @@ class PageLook {
     PageRowDrawn? among,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
     Widget Function(PageFrame picture)? draws,
+    bool says = false,
   }) {
     final block = part.block;
     // The words that went lead where the link led at the base.
@@ -1100,6 +1107,13 @@ class PageLook {
                 else
                   TextSpan(
                     text: piece.run.words,
+                    // A picture that isn't drawn, whose name may be its address.
+                    semanticsLabel:
+                        says &&
+                            piece.run.marks.picture != null &&
+                            _isWhole(part, piece.run)
+                        ? pictureHeard(piece.run.marks.alt)
+                        : null,
                     style: _drawn(piece, set, faint: faint),
                     recognizer: linkOf(piece),
                   ),
@@ -1159,6 +1173,7 @@ class PageLook {
             address: pieces[at].run.words,
             words: picture.picture.words,
             link: picture.picture.link,
+            alt: picture.picture.alt,
           ),
           changed: true,
         );
@@ -1188,7 +1203,12 @@ class PageLook {
     return pictures!.amongOf(
       row,
       word == PageWord.addressWent ? CodeSide.base : CodeSide.head,
-      MarkdownPicture(address: marks.picture!, words: name, link: marks.link),
+      MarkdownPicture(
+        address: marks.picture!,
+        words: name,
+        link: marks.link,
+        alt: marks.alt,
+      ),
       changed: word != PageWord.stays,
     );
   }
@@ -1220,22 +1240,30 @@ class PageLook {
     final PagePiece(:word, :run) = piece;
     final address = run.marks.picture;
     if (address == null || pictures == null || run.words.isEmpty) return null;
-    final whole = [part.now, part.was].nonNulls.any(
-      (block) => block.words.any(
-        (words) => words.runs.any((each) => identical(each, run)),
-      ),
-    );
-    if (!whole) return null;
+    if (!_isWhole(part, run)) return null;
     return pictures!.amongOf(
       row,
       switch (word) {
         PageWord.went || PageWord.addressWent => CodeSide.base,
         _ => part.now == null ? CodeSide.base : CodeSide.head,
       },
-      MarkdownPicture(address: address, words: run.words, link: run.marks.link),
+      MarkdownPicture(
+        address: address,
+        words: run.words,
+        link: run.marks.link,
+        alt: run.marks.alt,
+      ),
       changed: word != PageWord.stays,
     );
   }
+
+  /// Whether [run] is one of [part]'s words' own, and no part of one.
+  static bool _isWhole(PagePart part, LineRun run) =>
+      [part.now, part.was].nonNulls.any(
+        (block) => block.words.any(
+          (words) => words.runs.any((each) => identical(each, run)),
+        ),
+      );
 
   /// [picture] among the words of [set], for the letters that [name] it, drawn by
   /// [draws], where anything is; nothing for none.
@@ -1713,6 +1741,8 @@ class PageBody extends HookWidget {
     this.selection,
     this.quotes,
     this.under,
+    this.heard,
+    this.isHeard = true,
   });
 
   final PageRowDrawn row;
@@ -1731,6 +1761,13 @@ class PageBody extends HookWidget {
   /// [ReviewBlockRow.selection] and [ReviewBlockRow.quotes].
   final PageSelection? selection;
   final List<List<Stretch>>? quotes;
+
+  /// What it is, as a screen reader says it before its words: one thing by itself,
+  /// or each of a table's cells one. None where what holds it says it, as a review's
+  /// row; and whether it's heard at all, as it isn't where you type in it, whose
+  /// field says it (docs.md, *You type into the page*; A761).
+  final PageHeard? heard;
+  final bool isHeard;
 
   @override
   Widget build(BuildContext context) {
@@ -1769,6 +1806,9 @@ class PageBody extends HookWidget {
     final began = useRef(quotes != null);
     final quoted = useRef(false);
     if (quotes != null) quoted.value = true;
+
+    // A Mermaid drawing says that it's one, once for all its lines.
+    final heard = look.drawsDiagram(row) ? const PageHeard([]) : this.heard;
 
     /// The text at [at], as words you read: selected, and marked while a note
     /// open is on some of them.
@@ -1824,6 +1864,7 @@ class PageBody extends HookWidget {
             form,
             linkTo: linkTo,
             draws: (picture) => _picture(context, picture, bytesOf(picture)),
+            says: heard != null,
           );
     selected.pictures = [
       for (final text in texts) _AmongPicture.lettersOf(text),
@@ -1910,11 +1951,26 @@ class PageBody extends HookWidget {
               ),
             ),
           ),
-        ...marks,
+        // What a list's mark, a task's box and an alert's name say is said of what
+        // they're of.
+        if (this.heard == null)
+          ...marks
+        else
+          Positioned.fill(
+            child: ExcludeSemantics(
+              child: Stack(clipBehavior: Clip.none, children: marks),
+            ),
+          ),
         if (stood.diagram case final at?)
           Positioned.fromRect(
             rect: at,
-            child: DiagramDrawn(source: look._diagramOf(row)!, onPage: true),
+            child: Semantics(
+              container: heard != null,
+              image: heard == null ? null : true,
+              label: heard == null ? null : 'Diagram',
+              excludeSemantics: heard != null,
+              child: DiagramDrawn(source: look._diagramOf(row)!, onPage: true),
+            ),
           ),
         if (stood.why case (:final words, :final tall))
           Positioned(
@@ -1962,27 +2018,55 @@ class PageBody extends HookWidget {
               left: stood.lefts[at],
               top: stood.top,
               width: stood.widths[at],
-              child: words(
-                at,
-                at == texts.length - 1 ? withEnds(text, ends) : text,
-                registrar,
-              ),
+              child: switch (heard) {
+                final heard? when block is MarkdownRow => Semantics(
+                  container: true,
+                  label: heard.kinds.elementAtOrNull(at),
+                  child: words(at, text, registrar),
+                ),
+                _ => words(
+                  at,
+                  at == texts.length - 1 ? withEnds(text, ends) : text,
+                  registrar,
+                ),
+              },
             ),
       ],
     );
-    if (selection == null) return drawn(null);
-    return SelectionLines(
-      held: selected.held,
-      row: true,
-      keeps: true,
-      child: Builder(
-        // Its words alone: its number, its name and its buttons are none.
-        builder: (context) => SelectionContainer.disabled(
-          child: drawn(SelectionContainer.maybeOf(context)),
+    Widget said(Widget drawn) => switch (heard) {
+      _ when !isHeard => ExcludeSemantics(child: drawn),
+      final heard? when block is! MarkdownRow => Semantics(
+        container: true,
+        header: heard.level != null,
+        headingLevel: heard.level,
+        label: switch (heard.kinds.firstOrNull) {
+          final kind? when kind.isNotEmpty => kind,
+          _ => null,
+        },
+        child: drawn,
+      ),
+      _ => drawn,
+    };
+    if (selection == null) return said(drawn(null));
+    return said(
+      SelectionLines(
+        held: selected.held,
+        row: true,
+        keeps: true,
+        child: Builder(
+          // Its words alone: its number, its name and its buttons are none.
+          builder: (context) => SelectionContainer.disabled(
+            child: drawn(SelectionContainer.maybeOf(context)),
+          ),
         ),
       ),
     );
   }
+
+  /// What [frame]'s picture says of itself: the words its file gives it, as it's
+  /// heard in a page you read or type in, else what stands for it.
+  String _saidOf(PageFrame frame) =>
+      heard == null ? frame.picture.words : pictureHeard(frame.picture.alt);
 
   /// A picture in its place, in the ground of what went or came where its block
   /// stays; or its name. One that is a link opens what it leads to.
@@ -2000,6 +2084,7 @@ class PageBody extends HookWidget {
           set,
           faint: row.stands == PageStands.gone,
           linkTo: linkTo,
+          said: heard == null ? null : _saidOf(frame),
         ),
         textScaler: look.scaler,
         strutStyle: set.strut,
@@ -2023,10 +2108,14 @@ class PageBody extends HookWidget {
           .ceil(),
       // Its frame has its shape, but for a photo its file turns.
       fit: BoxFit.contain,
-      label: frame.picture.words,
+      label: _saidOf(frame),
     );
     final link = frame.picture.link;
     final opens = size != null && onLink != null && opensOnPage(link);
+    // One thing to a screen reader: the picture, and that it's a link.
+    Widget linked(Widget opening) => heard == null
+        ? opening
+        : MergeSemantics(child: Semantics(link: true, child: opening));
     return ColoredBox(
       color: !frame.changed || size == null
           ? const Color(0x00000000)
@@ -2038,11 +2127,13 @@ class PageBody extends HookWidget {
           frame.changed && size != null ? PageLook.pictureRing : 0,
         ),
         child: opens
-            ? MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: () => onLink?.call(frame.side, link!),
-                  child: picture,
+            ? linked(
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => onLink?.call(frame.side, link!),
+                    child: picture,
+                  ),
                 ),
               )
             : picture,
