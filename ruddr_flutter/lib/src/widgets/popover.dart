@@ -2077,7 +2077,8 @@ class SheetScroll extends ScrollController {
 /// settles or closes as a swipe of it does, at the pull's speed when the
 /// sheet had its last move, else from rest, what it holds taking the speed.
 class _SheetScrollPosition extends ScrollPositionWithSingleContext
-    with WheelGlidePosition {
+    with WheelGlidePosition
+    implements FollowsPulls {
   _SheetScrollPosition({
     required this.sheet,
     required this.holdsSheet,
@@ -2102,6 +2103,12 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext
   // A drag started over the keyboard takes its first direction before it
   // decides whether the sheet can move.
   bool? _held = false;
+
+  /// A pull down always moves something, the sheet once what it holds is at
+  /// its top; one up, the sheet while it rises.
+  @override
+  bool followsPull(double by) =>
+      by > 0 || pixels < maxScrollExtent || sheet.moving || sheet.rises;
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {

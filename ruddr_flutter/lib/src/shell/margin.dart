@@ -31,6 +31,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'chat_draws.dart' show drawnOf, useDrawn;
@@ -330,10 +331,11 @@ class LeavingCards<T> {
 ///
 /// The margin has no scroll of its own (rule 8): the wheel over it is the
 /// page's, as the margin's owner scrolls it, and lets the anchor go, every
-/// card following its element; over a card whose thread is taller than
-/// its room, it scrolls that thread alone, stopping at its end, and a
-/// touchpad's fingers too ([TakenPan]). The wheel never peeks or folds a
-/// card: one that peeks keeps peeking until the pointer moves.
+/// card following its element. A card whose thread is taller than its room is
+/// a scroll in the page's, by the one rule of those ([ScrollsHeld]; A694):
+/// anywhere over it, a scroll is the thread's to its last notch where the
+/// thread could move as it began, else the page's. The wheel never peeks or
+/// folds a card: one that peeks keeps peeking until the pointer moves.
 ///
 /// The card [whole] and the one you write in never go into a pile's hidden
 /// part; those [held], folding away, keep the top they stood at. [rects]
@@ -602,16 +604,6 @@ class OwnClick extends StatelessWidget {
     behavior: HitTestBehavior.translucent,
     child: child,
   );
-}
-
-/// What a margin tells the page beside it as a touchpad's fingers come
-/// down on a card whose thread scrolls itself: the gesture, by its
-/// [pointer], is the thread's to its end, never the page's (patches/c6,
-/// rule 8).
-class TakenPan extends Notification {
-  const TakenPan(this.pointer);
-
-  final int pointer;
 }
 
 /// The card anchored where it stands (patches/c6, rule 1), the one the
@@ -1014,71 +1006,24 @@ class _MarginCardsState extends State<MarginCards>
     _glide();
   }
 
-  /// The wheel over the margin: over a card whose thread scrolls itself,
-  /// the thread's alone, to its end; else the page's, which its owner
-  /// scrolls, and the anchor goes, every card following its element. The
-  /// card that peeks keeps peeking, and the one under the pointer isn't
-  /// rested on, until the pointer moves (rules 4 and 8).
-  void _signal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-    final over = _cardAt(event.localPosition);
-    if (_threadScrollOf(over) case final thread?) {
-      // Over its thread, the thread's own scroll takes it first, while it
-      // can; over the rest of its card, as its head, the thread scrolls as
-      // its own would, and stops at its end.
-      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-        if (!thread.mounted) return;
-        final position = thread.position;
-        final delta = axisDirectionIsReversed(thread.axisDirection)
-            ? -event.scrollDelta.dy
-            : event.scrollDelta.dy;
-        if (position.physics.shouldAcceptUserOffset(position)) {
-          position.pointerScroll(delta);
-        }
-      });
+  /// A scroll over the margin went to [by]: a card's own, as its thread's,
+  /// moves nothing else; any other is the page's, which its owner scrolls, and
+  /// the anchor goes, every card following its element. The card that peeks
+  /// keeps peeking, and the one under the pointer isn't rested on, until the
+  /// pointer moves (rules 4 and 8).
+  void _scrolled(ScrollTaker by) {
+    if (by.context?.findAncestorStateOfType<_MarginCardsState>() == this) {
       return;
     }
     _letAnchorGo();
   }
 
-  /// A touchpad's fingers come down over the margin: over a card whose
-  /// thread scrolls itself, the gesture is the thread's ([TakenPan]); else
-  /// the page's, and the anchor goes, as the wheel's does.
-  void _panStart(PointerPanZoomStartEvent event) {
-    final over = _cardAt(event.localPosition);
-    if (_threadScrollOf(over) case final thread?) {
-      TakenPan(event.pointer).dispatch(context);
-      // Over the rest of its card, as its head, the thread scrolls as its
-      // own drag would; over the thread, its own drag takes it.
-      final box = thread.context.findRenderObject();
-      final inside =
-          box is RenderBox &&
-          box.hasSize &&
-          (box.localToGlobal(Offset.zero) & box.size).contains(event.position);
-      if (!inside) _panning[event.pointer] = (thread: thread, moved: 0.0);
-      return;
-    }
-    _letAnchorGo();
-  }
-
-  /// The touchpad gestures that began over a card's head, by their
-  /// pointers: the thread each scrolls, and how far down the fingers have
-  /// moved.
-  final _panning = <int, ({ScrollableState thread, double moved})>{};
-
-  void _panMoved(PointerPanZoomUpdateEvent event) {
-    final panning = _panning[event.pointer];
-    if (panning == null) return;
-    final (:thread, :moved) = panning;
-    _panning[event.pointer] = (thread: thread, moved: event.pan.dy);
-    if (!thread.mounted) return;
-    final position = thread.position;
-    final by = moved - event.pan.dy;
-    if (by == 0 || !position.physics.shouldAcceptUserOffset(position)) return;
-    position.pointerScroll(
-      axisDirectionIsReversed(thread.axisDirection) ? -by : by,
-    );
-  }
+  /// [key]'s card's thread as the scroll of its whole card, its head too,
+  /// while it scrolls itself.
+  ScrollTaker? _takerOf(String key) => switch (_threadScrollOf(key)) {
+    final thread? => ScrollTaker.view(thread),
+    null => null,
+  };
 
   /// Once [key]'s card has grown whole where it opens, over Motion.medium,
   /// and stands still there, the page scrolls to bring its element level
@@ -1265,18 +1210,23 @@ class _MarginCardsState extends State<MarginCards>
     final live = {for (final card in cards) card.key};
     _built.removeWhere((key, _) => !live.contains(key));
     final children = [
-      for (final card in cards) LayoutId(id: card.key, child: _placed(card)),
+      for (final card in cards)
+        LayoutId(
+          id: card.key,
+          child: ScrollMark(
+            taker: () => _takerOf(card.key),
+            child: _placed(card),
+          ),
+        ),
       if (composer != null) LayoutId(id: _composerKey, child: composer.child),
     ];
     // The card rested on last is drawn over the others.
     final raised = children.indexWhere((child) => child.id == _raised);
     if (raised >= 0) children.add(children.removeAt(raised));
     return ClipRect(
-      child: Listener(
-        onPointerSignal: _signal,
-        onPointerPanZoomStart: _panStart,
-        onPointerPanZoomUpdate: _panMoved,
-        onPointerPanZoomEnd: (event) => _panning.remove(event.pointer),
+      child: ScrollMark(
+        taker: () => null,
+        onScrolled: _scrolled,
         // Over the margin's whole ground, as the click around its cards is.
         // A rest begins only as the pointer moves: a card that moves under
         // it, as the margin comes or another card folds, isn't rested on.

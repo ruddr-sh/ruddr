@@ -1142,27 +1142,24 @@ class TerminalScreen extends HookConsumerWidget {
                 onExit: (_) => restAt(null),
               );
               if (wheels) {
-                view = Listener(
-                  onPointerSignal: (event) {
+                view = ScrollMark(
+                  taker: () => WheelTaker(
+                    terminal,
                     // Only a turn up or down is the program's: one sideways,
                     // or with Shift held, pans the view, as a touch's drag
                     // across does.
-                    if (event is! PointerScrollEvent ||
-                        event.scrollDelta.dy == 0 ||
-                        HardwareKeyboard.instance.isShiftPressed) {
-                      return;
-                    }
-                    GestureBinding.instance.pointerSignalResolver.register(
-                      event,
-                      (event) => _wheel(
-                        terminal,
-                        event as PointerScrollEvent,
-                        cell,
-                        padding,
-                        stands(room.maxHeight).tall,
-                      ),
-                    );
-                  },
+                    hears: (notch) =>
+                        notch.scrollDelta.dy != 0 &&
+                        !HardwareKeyboard.instance.isShiftPressed,
+                    onTurn: (notch, at) => _wheel(
+                      terminal,
+                      notch,
+                      at,
+                      cell,
+                      padding,
+                      stands(room.maxHeight).tall,
+                    ),
+                  ),
                   // Its own scroll takes no wheel while the program does.
                   child: ScrollConfiguration(
                     behavior: ScrollConfiguration.of(
@@ -1248,11 +1245,12 @@ class TerminalScreen extends HookConsumerWidget {
   }
 
   /// Gives [event], a wheel's turn over [terminal]'s view [tall] high, to
-  /// its program, a line at a time, at the cell under it, as a terminal
-  /// reports the wheel.
+  /// its program, a line at a time, at the cell under it, [local] in that
+  /// view, as a terminal reports the wheel.
   static void _wheel(
     xterm.Terminal terminal,
     PointerScrollEvent event,
+    Offset local,
     Size cell,
     EdgeInsets padding,
     double tall,
@@ -1260,7 +1258,7 @@ class TerminalScreen extends HookConsumerWidget {
     terminal,
     up: event.scrollDelta.dy < 0,
     turns: math.max(1, (event.scrollDelta.dy.abs() / cell.height).round()),
-    at: _cellAt(terminal, event.localPosition, cell, padding, tall),
+    at: _cellAt(terminal, local, cell, padding, tall),
   );
 
   /// Turns the wheel [up] or down, [turns] lines, over the cell [at] of

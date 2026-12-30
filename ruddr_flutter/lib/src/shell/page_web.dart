@@ -873,6 +873,15 @@ abstract class PageSurface implements WebSurface {
   /// or at once, as fingers on a touchpad move it (L95).
   Future<void> scrollDown(double by, {required bool glides});
 
+  /// Flies the page on [by] its pixels down, [speed] a second as it begins,
+  /// slowing as the app's own scrolls do, as a drag over the app's margin that
+  /// moved it is let go (A694): until [land], another scroll of the app's, or
+  /// the page's own next touch, wheel or key.
+  Future<void> flyOn(double by, {required double speed});
+
+  /// Stands the page where [flyOn] has taken it, as a finger comes down.
+  Future<void> land();
+
   /// Turns the page's wheel by [scrollDelta], as Flutter's embedder made it
   /// of a notch in a window at [ratio] pixels a point, from over the app's
   /// margin beside the page: its view is handed the turn at [at], the
@@ -2022,6 +2031,8 @@ class _WebSurface implements PageSurface {
             onCreated: _createdAgain,
             onLeft: _left,
             onBuilt: _builtNow,
+            // The page hears no fingers that only rest on it.
+            onPanStart: () => _WebSite._quietly(land),
             onPan: _pans.add,
             onGone: _lost,
             onFailed: _failedNow,
@@ -2439,6 +2450,22 @@ class _WebSurface implements PageSurface {
   @override
   Future<void> scrollDown(double by, {required bool glides}) =>
       _call('scrollDown(by, glides)', {'by': by, 'glides': glides});
+
+  /// Whether the page was flown on since a finger last came down.
+  bool _flown = false;
+
+  @override
+  Future<void> flyOn(double by, {required double speed}) {
+    _flown = true;
+    return _call('flyOn(by, speed)', {'by': by, 'speed': speed});
+  }
+
+  @override
+  Future<void> land() async {
+    if (!_flown) return;
+    _flown = false;
+    await _call('land()');
+  }
 
   @override
   Future<void> wheel(

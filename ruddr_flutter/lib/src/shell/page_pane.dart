@@ -11,10 +11,12 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:flutter/gestures.dart'
     show
-        GestureBinding,
-        PointerPanZoomUpdateEvent,
+        Drag,
+        DragEndDetails,
+        DragStartDetails,
+        DragUpdateDetails,
+        PointerDeviceKind,
         PointerScrollEvent,
-        PointerSignalEvent,
         kPrimaryButton,
         kLongPressTimeout,
         kTouchSlop;
@@ -116,7 +118,6 @@ import 'decisions_state.dart';
 import 'file_place.dart' show filePlaceOf;
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart';
-import 'draft_in_place.dart';
 import 'draft_sync.dart';
 import 'issue_glance.dart' show IssueBox, issueReadProvider;
 import 'kept_boxes.dart';
@@ -183,10 +184,11 @@ import 'thread_row.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import 'box_first.dart';
 import '../widgets/pending_dim.dart';
-import '../widgets/shown_fade.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart';
 import 'count_label.dart';
+import 'draft_in_place.dart';
+import '../widgets/shown_fade.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';
@@ -2082,6 +2084,18 @@ class _PagePaneState extends ConsumerState<PagePane>
                               _quietly(
                                 _life.surface.scrollDown(by, glides: glides),
                                 'while scrolling a page from its margin',
+                              ),
+                            ),
+                            onFlick: (by, {required speed}) => unawaited(
+                              _quietly(
+                                _life.surface.flyOn(by, speed: speed),
+                                'while flying a page on from its margin',
+                              ),
+                            ),
+                            onTouch: () => unawaited(
+                              _quietly(
+                                _life.surface.land(),
+                                'while standing a page from its margin',
                               ),
                             ),
                             // The page's own wheel, at its edge beside the

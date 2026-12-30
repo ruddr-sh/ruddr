@@ -29,6 +29,7 @@ import '../widgets/lent_keys.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/system_bars.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show boxPictureOf, thereOf;
 import 'image_marks.dart';
@@ -884,22 +885,22 @@ class _WholeImageState extends ConsumerState<WholeImage>
     _lastFocal = null;
   }
 
-  void _scroll(PointerSignalEvent signal) {
-    if (signal is! PointerScrollEvent ||
-        isPhone(defaultTargetPlatform) ||
-        !HardwareKeyboard.instance.isControlPressed ||
-        !_ready ||
-        _route._singleTap != null) {
-      return;
-    }
-    GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
-      final point = signal.localPosition;
-      final factor = math.exp(
-        -signal.scrollDelta.dy / kDefaultMouseScrollToScaleFactor,
-      );
-      _show(_bounds.around(_view, point, point, _view.scale * factor));
-    });
-  }
+  /// The wheel with Ctrl held, which zooms it on the desktop.
+  ScrollTaker? _zoomed() =>
+      isPhone(defaultTargetPlatform) ||
+          !HardwareKeyboard.instance.isControlPressed ||
+          !_ready ||
+          _route._singleTap != null
+      ? null
+      : WheelTaker(
+          this,
+          onTurn: (notch, point) {
+            final factor = math.exp(
+              -notch.scrollDelta.dy / kDefaultMouseScrollToScaleFactor,
+            );
+            _show(_bounds.around(_view, point, point, _view.scale * factor));
+          },
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -981,8 +982,8 @@ class _WholeImageState extends ConsumerState<WholeImage>
               _route._close();
             }
           },
-          child: Listener(
-            onPointerSignal: _scroll,
+          child: ScrollMark(
+            taker: _zoomed,
             child: RawGestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,

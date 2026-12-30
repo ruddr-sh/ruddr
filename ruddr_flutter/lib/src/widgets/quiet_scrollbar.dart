@@ -12,6 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'touch_target.dart';
+import 'wheel_glide.dart' show ScrollMark, ScrollsHeld;
 
 // The app's one scrollbar (scroll.md; design page 18): a slim thumb that
 // fades in as you scroll, or point at what scrolls, and out a second after
@@ -98,7 +99,9 @@ bool _fromEnd(ScrollMetrics metrics) =>
     metrics.axisDirection == AxisDirection.left;
 
 /// The app's scroll behavior: Material's, every scroll view taking the
-/// app's one scrollbar ([QuietScrollbar]), across or down, but a pager's.
+/// app's one scrollbar ([QuietScrollbar]), across or down, but a pager's, and
+/// every one marked, for each scroll to stay with what it began on
+/// ([ScrollsHeld]).
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior({this.thumbAlone = false});
 
@@ -106,21 +109,32 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   /// table's does over its last row ([QuietScrollbar.thumbAlone]).
   final bool thumbAlone;
 
+  /// Marked here as in [buildScrollbar], as a scroll can ask for either alone:
+  /// one with no scrollbar, or a field's with nothing past its end.
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => ScrollMark.round(
+    context,
+    super.buildOverscrollIndicator(context, child, details),
+  );
+
   @override
   Widget buildScrollbar(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) {
-    final controller = details.controller;
-    if (controller == null || controller is PageController) return child;
-    return QuietScrollbar(
+  ) => ScrollMark.round(context, switch (details.controller) {
+    null || PageController() => child,
+    final controller => QuietScrollbar(
       controller: controller,
       axis: axisDirectionToAxis(details.direction),
       thumbAlone: thumbAlone,
       child: child,
-    );
-  }
+    ),
+  });
 }
 
 /// Tells what's around a scroll that you take its thumb, [held], or let it

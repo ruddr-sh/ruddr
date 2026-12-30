@@ -531,7 +531,7 @@ void main() {
                 backend.chipsSent.single.$2,
               ),
             ),
-            (before: 0, then: 'Review with {skill test}'),
+            (before: 0, then: 'Review with {skill test} '),
           );
         },
       );

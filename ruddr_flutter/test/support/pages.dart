@@ -160,6 +160,10 @@ class FakePageSurface implements PageSurface {
   final scrolledTo = <double>[];
   final scrolledDown = <({double by, bool glides})>[];
 
+  /// How far down it flies on after a flick, while it does; null once it's
+  /// told to stand (A694).
+  double? flying;
+
   /// Each wheel's turn its view was handed from beside it (L371).
   final wheels = <({Offset scrollDelta, Offset at, double ratio})>[];
   final ownBars = <bool>[];
@@ -440,6 +444,12 @@ class FakePageSurface implements PageSurface {
   @override
   Future<void> scrollDown(double by, {required bool glides}) async =>
       scrolledDown.add((by: by, glides: glides));
+
+  @override
+  Future<void> flyOn(double by, {required double speed}) async => flying = by;
+
+  @override
+  Future<void> land() async => flying = null;
 
   @override
   Future<void> wheel(
