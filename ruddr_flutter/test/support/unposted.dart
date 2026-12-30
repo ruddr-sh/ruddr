@@ -87,6 +87,34 @@ abstract final class HarborUnposted {
 
   static final reviews = [review, begun, merged];
 
+  /// Two reviews you kept here after those, the newest first.
+  static final newer = [
+    Unposted(
+      key: 'review/2/6201',
+      kind: UnpostedKind.review,
+      repository: repository,
+      number: 6201,
+      title: 'feat: A berth says who holds it',
+      author: 'nielsen',
+      page: const PageId(621),
+      comments: 1,
+      words: 'One name is enough here.',
+      writtenAt: _ago(hours: 1),
+    ),
+    Unposted(
+      key: 'review/2/6188',
+      kind: UnpostedKind.review,
+      repository: repository,
+      number: 6188,
+      title: 'fix: The tide of a harbor with no gauge is read once',
+      author: 'isakdock',
+      page: const PageId(618),
+      comments: 1,
+      words: 'The second read is the one to keep.',
+      writtenAt: _ago(hours: 2),
+    ),
+  ];
+
   /// Your reply to #6153, drafted by Docs pass today.
   static final drafted = Unposted(
     key: 'reply/2/6153',

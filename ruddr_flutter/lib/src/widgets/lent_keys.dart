@@ -41,6 +41,14 @@ class LentKeys {
   static bool lends(FocusNode node) =>
       _open.any((each) => identical(each._from, node));
 
+  /// What lent them, [from], has gone, and [instead] stands in its place: that
+  /// has them as what's open closes.
+  static void lendsInstead(FocusNode from, FocusNode instead) {
+    for (final each in _open) {
+      if (identical(each._from, from)) each._from = instead;
+    }
+  }
+
   /// Those open, the last to open last.
   static final _open = <LentKeys>[];
 

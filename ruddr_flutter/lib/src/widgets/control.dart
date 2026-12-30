@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import 'first_click.dart';
-import 'key_stops.dart' show KeyPressed;
+import 'key_stops.dart' show KeyPressed, KeysWithin;
 import 'menu_keys.dart' show MenuEntry;
 import 'shown_fade.dart';
 import 'state_fade.dart';
@@ -38,6 +38,7 @@ class Control extends StatefulWidget {
     this.onPress,
     this.firstClickOnly = false,
     this.onHover,
+    this.hoversByKeys = false,
     this.onMove,
     this.restsOnMove = false,
     this.on = false,
@@ -90,6 +91,10 @@ class Control extends StatefulWidget {
 
   /// Told when the pointer comes over it, and when it leaves.
   final ValueChanged<bool>? onHover;
+
+  /// Whether the keyboard on it, or on what it holds, is a hover to [onHover]
+  /// too, as in a list's row that shows its buttons by it ([KeysWithin]).
+  final bool hoversByKeys;
 
   /// Told where the pointer is on the page as it comes over it and as it
   /// moves there, as a chat's row waits for it to rest.
@@ -258,8 +263,8 @@ class _ControlState extends State<Control>
 
   var _hovered = false;
 
-  /// Whether the keyboard is on it.
-  var _reached = false;
+  /// Whether the keyboard is on it, or on what it holds.
+  var _keyed = false;
 
   @override
   VoidCallback? get keyPress => widget.onTap;
@@ -271,11 +276,18 @@ class _ControlState extends State<Control>
   bool get keyHidden => !(widget.shown ?? true);
 
   @override
-  void keyReached({required bool reached}) {
-    if (!mounted) return;
-    _reached = reached;
+  bool get keyPasses => widget.shown != null;
+
+  @override
+  void keysWithin({required bool within}) {
+    if (!mounted || within == _keyed) return;
+    _keyed = within;
     _easeLook();
+    if (widget.hoversByKeys) _tellHover();
   }
+
+  void _tellHover() =>
+      widget.onHover?.call(_hovered || widget.hoversByKeys && _keyed);
 
   /// The states its face read as it was last built, which it draws by.
   final _drawn = <EasedState>{};
@@ -285,7 +297,7 @@ class _ControlState extends State<Control>
   /// Whether it looks as under the pointer: the pointer on it, or a keyboard,
   /// its own or its menu's, whose item it is ([MenuEntry]).
   bool get _hoverLook =>
-      MenuEntry.litOf(context, hovered: _hovered || _reached) && _enabled;
+      MenuEntry.litOf(context, hovered: _hovered || _keyed) && _enabled;
 
   bool get _lights => _hoverLook || widget.on;
 
@@ -332,7 +344,7 @@ class _ControlState extends State<Control>
   void _hovers(bool over) {
     _hovered = over;
     _easeLook();
-    widget.onHover?.call(over);
+    _tellHover();
   }
 
   @override

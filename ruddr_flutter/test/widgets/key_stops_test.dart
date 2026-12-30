@@ -2,9 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListRowGround;
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/control.dart';
+import 'package:ruddr_flutter/src/widgets/end_actions.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import 'package:ruddr_flutter/src/widgets/key_stops.dart';
 import 'package:ruddr_flutter/src/widgets/menu_keys.dart';
@@ -49,6 +51,44 @@ Widget _list(List<Widget> rows) => SizedBox(
   height: 200,
   child: CustomScrollView(slivers: [GlideList(children: rows)]),
 );
+
+/// A list's row, named [label], with Pin and Delete at its end while the pointer
+/// or the keyboard is in it, as a PR's. It tells what is pressed: its own name,
+/// or a button's and its own.
+class _RowWithButtons extends StatefulWidget {
+  _RowWithButtons(this.label, {required this.onPress})
+    : super(key: ValueKey(label));
+
+  final String label;
+  final ValueChanged<String> onPress;
+
+  @override
+  State<_RowWithButtons> createState() => _RowWithButtonsState();
+}
+
+class _RowWithButtonsState extends State<_RowWithButtons> {
+  var _over = false;
+
+  @override
+  Widget build(BuildContext context) => ListRowGround(
+    padding: EdgeInsets.zero,
+    minHeight: 40,
+    onTap: () => widget.onPress(widget.label),
+    onHover: (over) => setState(() => _over = over),
+    child: EndActions(
+      shown: _over,
+      actions: [
+        for (final act in ['Pin', 'Delete'])
+          _button(act, onPressed: () => widget.onPress('$act ${widget.label}')),
+      ],
+      child: SizedBox(
+        width: double.infinity,
+        height: 40,
+        child: Text(widget.label),
+      ),
+    ),
+  );
+}
 
 void main() {
   readsSemantics();
@@ -414,6 +454,155 @@ void main() {
       expect((last, keysOn(tester)), ('Row 60', 'Row 1'));
     });
   });
+
+  group(
+    'Given a list of three rows, each with Pin and Delete that show only while something is on it, the keyboard on the second,',
+    () {
+      late ValueNotifier<List<String>> rows;
+      late List<String> pressed;
+
+      setUp(() {
+        rows = ValueNotifier(['One', 'Two', 'Three']);
+        pressed = [];
+      });
+
+      tearDown(() => rows.dispose());
+
+      Future<void> show(WidgetTester tester) async {
+        await pumpStops(
+          tester,
+          ValueListenableBuilder(
+            valueListenable: rows,
+            builder: (context, names, _) => _list([
+              for (final name in names)
+                _RowWithButtons(
+                  name,
+                  onPress: (what) {
+                    pressed.add(what);
+                    if (what.startsWith('Delete ')) {
+                      rows.value = [
+                        for (final each in rows.value)
+                          if (!what.endsWith(each)) each,
+                      ];
+                    }
+                  },
+                ),
+            ]),
+          ),
+        );
+        await goToRow(tester, find.byKey(const ValueKey('Two')));
+      }
+
+      Finder pinIn(String row) => find.descendant(
+        of: find.byKey(ValueKey(row)),
+        matching: find.text('Pin'),
+      );
+
+      testWidgets('when nothing else is pressed, '
+          "then its own show, and no other row's is built.", (tester) async {
+        await show(tester);
+
+        expect(pinIn('Two'), findsOneWidget);
+        expect(find.text('Pin'), findsOneWidget);
+      });
+
+      testWidgets('when → is pressed twice, then ← twice, '
+          'then the keyboard goes through its buttons and back to it.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        final [first, second] = await rightBy(tester, 2);
+        await pressOn(tester, LogicalKeyboardKey.arrowLeft);
+        final back = keysOn(tester);
+        await pressOn(tester, LogicalKeyboardKey.arrowLeft);
+
+        expect((first, second, back), ('Pin', 'Delete', 'Pin'));
+        expect(isOnWhole(tester, find.byKey(const ValueKey('Two'))), isTrue);
+      });
+
+      testWidgets('when → is pressed, then Enter, '
+          'then its Pin alone is pressed, and is ringed.', (tester) async {
+        await show(tester);
+
+        await pressOn(tester, LogicalKeyboardKey.arrowRight);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(pressed, ['Pin Two']);
+        expectRing(tester, find.widgetWithText(Control, 'Pin').first);
+      });
+
+      testWidgets(
+        'when → is pressed, then ↓, '
+        'then the keyboard is on the third, whose buttons show in place of its own.',
+        (tester) async {
+          await show(tester);
+
+          await pressOn(tester, LogicalKeyboardKey.arrowRight);
+          await pressOn(tester, LogicalKeyboardKey.arrowDown);
+
+          expect(
+            isOnWhole(tester, find.byKey(const ValueKey('Three'))),
+            isTrue,
+          );
+          expect(pinIn('Two'), findsNothing);
+          expect(pinIn('Three'), findsOneWidget);
+        },
+      );
+
+      testWidgets('when its Delete is pressed and it leaves the list, '
+          'then the keyboard is on the one that comes in its place.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await rightBy(tester, 2);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(pressed, ['Delete Two']);
+        expect(find.byKey(const ValueKey('Two')), findsNothing);
+        expect(isOnWhole(tester, find.byKey(const ValueKey('Three'))), isTrue);
+      });
+
+      testWidgets(
+        'when → is pressed, a row comes over the first and it leaves the list, '
+        'then the keyboard is on the third, which comes in its place.',
+        (tester) async {
+          await show(tester);
+          await pressOn(tester, LogicalKeyboardKey.arrowRight);
+
+          rows.value = ['New', 'One', 'Two', 'Three'];
+          await settle(tester);
+          final on = keysOn(tester);
+          rows.value = ['New', 'One', 'Three'];
+          await settle(tester);
+
+          expect(on, 'Pin');
+          expect(
+            isOnWhole(tester, find.byKey(const ValueKey('Three'))),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets('when the mouse goes over it and away, '
+          'then its buttons show on.', (tester) async {
+        await show(tester);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        final row = tester.getCenter(find.byKey(const ValueKey('Two')));
+
+        await mouse.moveTo(row);
+        await mouse.moveTo(row + const Offset(1, 0));
+        await settle(tester);
+        await mouse.moveTo(Offset.zero);
+        await settle(tester);
+
+        expect(pinIn('Two'), findsOneWidget);
+      });
+    },
+  );
 
   testWidgets(
     'Given a list of 60 rows whose row 50 is chosen, none of it built that far, '

@@ -1224,6 +1224,9 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
   /// What closes its card while it shows.
   VoidCallback? _closeCard;
 
+  /// Where it's being clicked, for its issue to grow from.
+  Offset? _clicked;
+
   /// Opens its issue at a glance from [at], in the lane it stands in; none
   /// outside a lane.
   void Function(Offset at)? get _opens {
@@ -1271,7 +1274,15 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: (tap) => opens(tap.globalPosition),
+              onTapUp: (tap) => _clicked = tap.globalPosition,
+              onTap: () {
+                final box = context.findRenderObject()! as RenderBox;
+                // By a key, from its middle.
+                opens(
+                  _clicked ?? box.localToGlobal(box.size.center(Offset.zero)),
+                );
+                _clicked = null;
+              },
               child: child,
             ),
           );

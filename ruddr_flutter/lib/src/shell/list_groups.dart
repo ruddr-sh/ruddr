@@ -390,6 +390,9 @@ class ListRowGround extends StatelessWidget {
 
   final EdgeInsets padding;
   final VoidCallback onTap;
+
+  /// Told when the pointer comes over it, or the keyboard in it, and when it
+  /// leaves, as a row shows its buttons by it.
   final ValueChanged<bool>? onHover;
   final Color? ground;
 
@@ -408,6 +411,7 @@ class ListRowGround extends StatelessWidget {
     return Control(
       onTap: onTap,
       onHover: onHover,
+      hoversByKeys: true,
       restsOnMove: true,
       // Its words are what you read, which a selection around takes in.
       says: ControlSays.words,

@@ -199,6 +199,41 @@ Rect placeOfKeys(WidgetTester tester) => _rectOf(
   FocusManager.instance.primaryFocus!.context!.findRenderObject()! as RenderBox,
 );
 
+/// Whether the keyboard is on the whole of what [finder] finds, as a list's
+/// row, rather than on what it holds.
+bool isOnWhole(WidgetTester tester, Finder finder) {
+  if (!isAt(tester, finder)) return false;
+  final on = placeOfKeys(tester);
+  final whole = tester.getRect(finder);
+  return (on.topLeft - whole.topLeft).distance < 1 &&
+      (on.bottomRight - whole.bottomRight).distance < 1;
+}
+
+/// Presses Tab until the keyboard is in the list that holds [row], then goes
+/// down it from its first until it's on [row].
+Future<void> goToRow(WidgetTester tester, Finder row) async {
+  await tabTo(
+    tester,
+    find.ancestor(of: row, matching: find.byType(KeyList)).first,
+  );
+  await pressOn(tester, LogicalKeyboardKey.home);
+  for (var press = 0; press < 60; press++) {
+    if (isOnWhole(tester, row)) return;
+    await pressOn(tester, LogicalKeyboardKey.arrowDown);
+  }
+  throw TestFailure('The arrows never came on $row');
+}
+
+/// What → comes on as it's pressed [times] times.
+Future<List<String?>> rightBy(WidgetTester tester, int times) async {
+  final reached = <String?>[];
+  for (var press = 0; press < times; press++) {
+    await pressOn(tester, LogicalKeyboardKey.arrowRight);
+    reached.add(keysOn(tester));
+  }
+  return reached;
+}
+
 /// Whether the keyboard is on a message of the chat's thread.
 bool isInThread(WidgetTester tester) {
   var found = false;

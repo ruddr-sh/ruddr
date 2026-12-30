@@ -361,9 +361,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// what floats.
   late final _rests = HoverRest<Object>(
     onRest: (_) {
-      if (_open || !(widget.opensOnRest?.call() ?? true)) return;
-      _show(rested: true);
-      _rested = true;
+      if (!_open && (widget.opensOnRest?.call() ?? true)) _show(rested: true);
     },
     onLeave: _close,
   );
@@ -617,7 +615,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   void _toggle() {
     if (_open && _rested) {
-      _rested = false;
+      setState(() => _rested = false);
+      if (_isMenu) _joinEscapes();
       return;
     }
     if (_open) return _close();
@@ -625,6 +624,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   }
 
   void _show({bool rested = false}) {
+    _rested = rested;
     _lent.borrow(rested: rested);
     if (_asSheet) {
       // One going back down rises again from where it is.
@@ -733,7 +733,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// gone too, but not while a screen opened from it stands over it (A660);
   /// and [HeldHere], but for one that only tells of what the pointer is on.
   /// The keyboard goes through its items ([MenuKeys]), but for a hover's list,
-  /// which isn't a menu; in the phone's sheet, that is one too.
+  /// which isn't a menu but where a key opened it, or in the phone's sheet.
   void _joinEscapes() {
     _leaveEscapeOrder();
     final sheet = _asSheet ? _sheet : null;
@@ -746,15 +746,18 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       return true;
     });
     final leaveHeld = widget.hover ? null : HeldHere.join(open);
-    final leaveMenus = widget.hover && sheet == null
-        ? null
-        : _menu.open(takes: takes, close: close, dropsFromField: widget.floats);
+    final leaveMenus = _isMenu
+        ? _menu.open(takes: takes, close: close, dropsFromField: widget.floats)
+        : null;
     _leaveEscapes = () {
       leaveOrder();
       leaveHeld?.call();
       leaveMenus?.call();
     };
   }
+
+  /// Whether what's open is a menu to the keyboard.
+  bool get _isMenu => !widget.hover || _asSheet || !_rested && MenuKeys.byKey;
 
   void _leaveEscapeOrder() {
     _leaveEscapes?.call();
@@ -777,15 +780,23 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // end, or over it, rises from behind it ([Popover.rises]). At the
     // pointer, it stands at it, under it or over it where it fits (L512).
     final atPointer = _AtPointer.of(context);
-    return Floating(
-      controller: _portal,
-      // Over its control, it keeps inside the window to its very edges.
-      margin: widget.over ? 0 : 8,
-      rises: widget.rises,
-      place: (floated) => _place(floated, atPointer: atPointer),
-      growth: _growing,
-      floating: _anchoredPanel,
-      child: anchor,
+    return Semantics(
+      // A screen reader comes to what the portal floats from the node the
+      // control is in, by a mark Flutter leaves on it; and a node keeps one
+      // mark alone. In a node that holds another portal's too, as the
+      // composer's does, it would never come to a list you opened there: so
+      // while that shows, its control has a node of its own.
+      container: !_usesEntry && _floats && _open && !_rested,
+      child: Floating(
+        controller: _portal,
+        // Over its control, it keeps inside the window to its very edges.
+        margin: widget.over ? 0 : 8,
+        rises: widget.rises,
+        place: (floated) => _place(floated, atPointer: atPointer),
+        growth: _growing,
+        floating: _anchoredPanel,
+        child: anchor,
+      ),
     );
   }
 

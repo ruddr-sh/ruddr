@@ -30,7 +30,11 @@ import 'wheel_glide.dart' show KeptInSight;
 /// - **What it stops at has the focus,** by a node made as the keyboard gets
 ///   there and gone once it has left: the keys bound around it go on working,
 ///   and its own come before theirs. A click rings nothing.
-/// - **A list is one stop** ([KeyList]), its rows by the arrows.
+/// - **A list is one stop** ([KeyList]), its rows by the arrows: ↑ and ↓ go
+///   from row to row, → goes in a row, through its own buttons and links, and
+///   ← back to it. What a row shows under the pointer it shows for the keyboard
+///   too ([KeysWithin]), and what's past the last is the menu it has of its own
+///   ([OwnMenu]; A690).
 /// - **What opened over the window holds Tab** ([LentKeys.tab]), and a menu
 ///   closes by it ([MenuKeys]).
 class KeyStops extends StatefulWidget {
@@ -159,8 +163,23 @@ class NoKeyStop extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
+/// What a tap on it only shows, the keyboard shows by coming there, as a
+/// message's Copy on the phone: a screen reader can press it, and in a list's
+/// row the arrows pass it, to what it holds.
+class TapShows extends Semantics {
+  TapShows({super.key, super.button, super.onTap, super.child});
+}
+
+/// The state of what shows more of itself while the keyboard is on it, or on
+/// what it holds, as it does under the pointer: a message its Copy, a row its
+/// buttons (A690).
+abstract interface class KeysWithin {
+  /// The keyboard came in it, or left it.
+  void keysWithin({required bool within});
+}
+
 /// The state of what is pressed, as a `Control`'s, which Tab stops at whole.
-abstract interface class KeyPressed {
+abstract interface class KeyPressed implements KeysWithin {
   /// What a press does; null while it can't be pressed, or doesn't show.
   VoidCallback? get keyPress;
 
@@ -171,8 +190,9 @@ abstract interface class KeyPressed {
   /// what it draws can be reached.
   bool get keyHidden;
 
-  /// The keyboard came on it, or left it.
-  void keyReached({required bool reached});
+  /// Whether it comes and goes with the pointer or the keyboard, as a
+  /// message's Copy, so that Enter on its row presses what else is there.
+  bool get keyPasses;
 }
 
 /// What Tab stops at, or a part that holds some.
@@ -209,21 +229,33 @@ final class _Stop extends _Item {
   /// Of a box you write in, or code: what has the focus there.
   FocusNode? field;
 
-  /// What a [KeyList.pieces]' row holds.
-  _Part? holds;
-
   /// The part it's in.
   late final _Part part;
+
+  bool get passes => switch (element) {
+    StatefulElement(state: final KeyPressed pressed) => pressed.keyPasses,
+    _ => false,
+  };
 }
 
 final class _Part extends _Item {
-  _Part({this.element, this.list, this.view, this.around, this.room});
+  _Part({
+    this.element,
+    this.list,
+    this.view,
+    this.around,
+    this.room,
+    bool ofRow = false,
+  }) : ofRow = ofRow || (around?.ofRow ?? false);
 
   final Element? element;
   final KeyList? list;
 
   /// The part it's in.
   final _Part? around;
+
+  /// Whether it's what a list's row holds, or in that.
+  final bool ofRow;
 
   /// Of a list, the children it has built, and the one being read.
   final built = <int>{};
@@ -387,10 +419,12 @@ abstract final class _Reading {
     }
     if (_hides(element)) return;
     if (widget is RichText) _links(element, widget.text, into);
-    final stop = _pressedAt(element, over);
+    final stop = into.ofRow && widget is TapShows
+        ? null
+        : _pressedAt(element, over);
     if (stop != null && !stop.box.size.isEmpty) into.add(stop);
     if (widget is Semantics && widget.excludeSemantics) return;
-    // What a list's row holds is the row's own, which the arrows pass.
+    // What a list's row holds is the row's own, which → goes to ([ownOf]).
     if (stop != null && into.inList != null) return;
     _within(element, into, stop ?? over);
   }
@@ -484,10 +518,20 @@ abstract final class _Reading {
 
   static void _piece(Element element, _Part into) {
     final row = _stopOf(element);
-    if (row == null || row.box.size.isEmpty) return;
-    final holds = _Part(element: element, view: into.view);
-    _within(element, holds, null);
-    into.add(row..holds = holds);
+    if (row != null && !row.box.size.isEmpty) into.add(row);
+  }
+
+  /// What [row] holds of its own, in [view], as it's read: its buttons and its
+  /// links, but what [press], on the row, does already.
+  static List<_Stop> ownOf(
+    Element row, {
+    RenderBox? view,
+    VoidCallback? press,
+  }) {
+    final does = press ?? pressOf(row)?.$1;
+    final own = _Part(element: row, view: view, ofRow: true);
+    _within(row, own, does == null ? null : _stopOf(row, press: does));
+    return own.stops.toList();
   }
 
   static void _field(Element element, _Part into) {
@@ -565,10 +609,17 @@ abstract final class _Reading {
   );
 }
 
-/// Where the keyboard is, or was, as something that opened from there has its
-/// keys: [node] has them at [element].
-class _Reached {
-  _Reached(_Stop stop, this.node)
+/// What has the focus where Tab or the arrows took the keyboard ([KeyStops]):
+/// put there by your key, though it stands in text you only read, as a thread's
+/// message does.
+class KeyStopNode extends FocusNode {
+  KeyStopNode() : super(debugLabel: 'Key stop', skipTraversal: true);
+}
+
+/// A place the keyboard can be at: what's pressed at [element], or a link of
+/// its words.
+class KeyPlace {
+  KeyPlace._(_Stop stop)
     : element = stop.element,
       link = stop.link,
       _links = switch (stop.element.widget) {
@@ -576,18 +627,20 @@ class _Reached {
           text,
         ),
         _ => const [],
-      },
-      row = stop.row,
-      list = stop.part.inList?.element,
-      view = stop.part.view;
+      };
+
+  /// The buttons and the links that [row] holds of its own, as they're read,
+  /// but what [press], on the row itself, does already: as a menu's item has
+  /// them, which has the keyboard by its menu ([MenuKeys]).
+  static List<KeyPlace> ownOf(BuildContext row, {VoidCallback? press}) => [
+    for (final stop in _Reading.ownOf(row as Element, press: press))
+      if (stop.press != null) KeyPlace._(stop),
+  ];
 
   final Element element;
-  final FocusNode node;
 
-  /// Which link of [element]'s words it is, and which of its list's children
-  /// it's in ([_Stop]).
+  /// Which link of [element]'s words it is ([_Stop]).
   final int? link;
-  final int? row;
 
   /// The words of each of those links as the keyboard came.
   final List<String> _links;
@@ -606,18 +659,53 @@ class _Reached {
         listEquals(now.sublist(0, _links.length), _links);
   }
 
-  /// The [KeyList] whose row it is.
-  final Element? list;
-
-  /// What it scrolls in.
-  final RenderBox? view;
-
   bool get stands => element.mounted;
 
   RenderBox? get box => stands ? element.renderObject as RenderBox? : null;
 
-  bool isAt(_Stop stop) =>
+  /// What a press there does now; null once it's gone, hidden, or can't be
+  /// pressed any more.
+  VoidCallback? get press =>
+      stands && holds ? _Reading.pressOf(element, link: link)?.$1 : null;
+
+  bool _isAt(_Stop stop) =>
       identical(element, stop.element) && link == stop.link;
+
+  bool isSameAs(KeyPlace other) =>
+      identical(element, other.element) && link == other.link;
+
+  /// Draws it as under the pointer while the keyboard is on it, or no longer,
+  /// and has screen readers hear so.
+  void light({required bool on}) {
+    if (!stands) return;
+    if (element case StatefulElement(state: final KeysWithin state)) {
+      state.keysWithin(within: on);
+    }
+    say(on: on);
+  }
+
+  /// Has screen readers hear whether the keyboard is on it.
+  void say({required bool on}) {
+    final box = this.box;
+    if (box == null || !box.attached) return;
+    _targetOf(box)?.keyed = on;
+    if (on &&
+        SemanticsBinding.instance.semanticsEnabled &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      box.sendSemanticsEvent(const FocusSemanticEvent());
+    }
+  }
+
+  /// The [TouchTarget] of what's drawn in [box], which says it to screen
+  /// readers: itself, or the one just around it.
+  static RenderTouchTarget? _targetOf(RenderBox box) {
+    for (RenderObject? at = box; at is RenderBox; at = at.parent) {
+      if (at is RenderTouchTarget) return at;
+      if (at.size != box.size) return null;
+    }
+    return null;
+  }
 
   /// Where it stands in [box]: a link, line by line.
   List<Rect> get places {
@@ -636,6 +724,54 @@ class _Reached {
   }
 }
 
+/// Where the keyboard is, or was, as something that opened from there has its
+/// keys: [node] has them there.
+class _Reached extends KeyPlace {
+  /// At [stop], or, on [of]'s row or in it, at what that row holds.
+  _Reached(super.stop, this.node, {_Reached? of})
+    : inRow = of?.rowElement,
+      list = of == null ? stop.part.inList?.element : of.list,
+      view = stop.part.view,
+      super._();
+
+  final FocusNode node;
+
+  /// The row whose own it is; null for a row itself, or what's in no list.
+  final Element? inRow;
+
+  Element get rowElement => inRow ?? element;
+
+  /// The [KeyList] whose row it is, or is in.
+  final Element? list;
+
+  /// What it scrolls in.
+  final RenderBox? view;
+
+  /// Where its row stood in the window as it was last drawn there, whatever
+  /// came or went over it since the keyboard got there.
+  Rect? stood;
+
+  /// Notes where its row stands.
+  void follow() {
+    final box = rowElement.mounted ? rowElement.renderObject : null;
+    if (box is RenderBox && box.attached && box.hasSize) {
+      stood = _Reading._rectOf(box);
+    }
+  }
+
+  /// Whether it's a thread's row itself, which stands whatever it holds.
+  bool get isPiece =>
+      inRow == null &&
+      switch (list?.widget) {
+        KeyList(:final pieces) => pieces,
+        _ => false,
+      };
+
+  /// Whether [stop], of its list, is the row it's on, or in.
+  bool isOnRow(_Stop stop) =>
+      inRow == null ? _isAt(stop) : identical(inRow, stop.element);
+}
+
 class _KeyStopsState extends State<KeyStops>
     with SingleTickerProviderStateMixin {
   final _focus = FocusManager.instance;
@@ -645,6 +781,10 @@ class _KeyStopsState extends State<KeyStops>
   /// long as what opened from there may give it the keys back.
   final _reached = <FocusNode, _Reached>{};
   _Reached? _on;
+
+  /// What shows more of itself now, as the keyboard is in it, or as what opened
+  /// from there gives it the keys back.
+  var _within = <KeysWithin>{};
 
   /// Where the ring was, as it fades out there.
   _Reached? _from;
@@ -749,7 +889,7 @@ class _KeyStopsState extends State<KeyStops>
       switch (item) {
         case _Stop(:final field?) when identical(field, focus):
           return index;
-        case final _Stop stop when reached?.isAt(stop) ?? false:
+        case final _Stop stop when reached?._isAt(stop) ?? false:
           return index;
         case _Stop(:final element, link: null) || _Part(:final element?)
             when identical(element, now):
@@ -853,24 +993,30 @@ class _KeyStopsState extends State<KeyStops>
     });
   }
 
-  void _go(_Stop stop) {
+  /// Goes to [stop], which [of]'s row holds, if that's given.
+  void _go(_Stop stop, {_Reached? of}) {
     if (stop.field case final field?) {
       field.requestFocus();
-    } else if (!(_on?.isAt(stop) ?? false)) {
-      final node = FocusNode(debugLabel: 'Key stop', skipTraversal: true);
-      _reached[node] = _Reached(stop, node);
-      node
-          .attach(stop.element, onKeyEvent: _heard)
-          .reparent(
-            parent: Focus.maybeOf(
-              stop.element,
-              scopeOk: true,
-              createDependency: false,
-            ),
-          );
-      node.requestFocus();
+    } else if (!(_on?._isAt(stop) ?? false)) {
+      _place(stop, of: of).node.requestFocus();
     }
     if (stop.part.view != null) KeptInSight.show(stop.element);
+  }
+
+  /// A place for the keyboard at [stop], which [of]'s row holds, if that's
+  /// given.
+  _Reached _place(_Stop stop, {_Reached? of}) {
+    final node = KeyStopNode();
+    node
+        .attach(stop.element, onKeyEvent: _heard)
+        .reparent(
+          parent: Focus.maybeOf(
+            stop.element,
+            scopeOk: true,
+            createDependency: false,
+          ),
+        );
+    return _reached[node] = _Reached(stop, node, of: of)..follow();
   }
 
   KeyEventResult _heard(FocusNode node, KeyEvent event) {
@@ -900,8 +1046,10 @@ class _KeyStopsState extends State<KeyStops>
         _toEnd(on, first: true);
       case LogicalKeyboardKey.end:
         _toEnd(on, first: false);
-      case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
-        break;
+      case LogicalKeyboardKey.arrowRight:
+        _stepIn(on, by: 1, opens: event is KeyDownEvent);
+      case LogicalKeyboardKey.arrowLeft:
+        _stepIn(on, by: -1);
       case _:
         return KeyEventResult.ignored;
     }
@@ -909,25 +1057,64 @@ class _KeyStopsState extends State<KeyStops>
   }
 
   void _press(_Reached on) {
-    if (!on.stands || !on.holds) return;
-    if (_Reading.pressOf(on.element, link: on.link) case (final press, _)?) {
-      return press();
-    }
+    if (on.press case final press?) return press();
     // A thread's row, which holds what it opens.
-    if (on.list?.widget case KeyList(pieces: true)) {
-      final holds = _Part(element: on.element);
-      _Reading._within(on.element, holds, null);
-      if (holds.stops.toList() case [_Stop(:final press?)]) press();
+    if (on.stands && on.isPiece) {
+      final own = _Reading.ownOf(on.element).where((stop) => !stop.passes);
+      if (own.toList() case [_Stop(:final press?)]) press();
     }
+  }
+
+  /// Goes [by] one on, or back, through what the row [on] is on holds of its
+  /// own, and from the first back to the row. Past the last, where it [opens]
+  /// anything, is the menu the row has of its own.
+  void _stepIn(_Reached on, {required int by, bool opens = false}) {
+    if (by < 0 && on.inRow == null) return;
+    final row = on.rowElement;
+    final list = on.list;
+    if (!row.mounted || !(list?.mounted ?? true)) return;
+    final own = [
+      if (list != null)
+        ..._Reading.ownOf(row, view: _viewIn(list)).where(_reaches),
+    ];
+    final to = own.indexWhere(on._isAt) + by;
+    if (to < 0) {
+      if (_rowsOf(list!).where(on.isOnRow).firstOrNull case final row?) {
+        _go(row);
+      }
+    } else if (to < own.length) {
+      _go(own[to], of: on);
+    } else if (opens) {
+      if (_menuOf(row, list) case final open?) {
+        // Held, it's nothing to the menu.
+        MenuKeys.hold(LogicalKeyboardKey.arrowRight);
+        open();
+      }
+    }
+  }
+
+  /// What opens the menu that [row] has of its own ([OwnMenu]): the one round
+  /// it in its [list], or, in none, round it alone.
+  static VoidCallback? _menuOf(Element row, Element? list) {
+    final own = row.getElementForInheritedWidgetOfExactType<OwnMenu>();
+    if (own == null) return null;
+    var its = list == null && own.size == row.size;
+    if (list != null) {
+      own.visitAncestorElements((at) => !(its = identical(at, list)));
+    }
+    return its ? (own.widget as OwnMenu).onOpen : null;
   }
 
   void _stepInList(_Reached on, {required int by}) {
     if (on.list case final list? when list.mounted) {
       final rows = _rowsOf(list);
-      final to = rows.indexWhere(on.isAt) + by;
+      final at = rows.indexWhere(on.isOnRow);
+      // Gone, it's put in the one in its place as the frame ends.
+      if (at < 0) return;
+      final to = at + by;
       if (to >= 0 && to < rows.length) return _go(rows[to]);
-      // Past those it has built.
-      final next = (on.row ?? 0) + (_goesUp(list) ? -by : by);
+      // Past those it has built, from where it is among them all now.
+      final next = (rows[at].row ?? 0) + (_goesUp(list) ? -by : by);
       final KeyList(:controller, :count) = list.widget as KeyList;
       if (controller != null && next >= 0 && next < count) _toRow(list, next);
     }
@@ -939,9 +1126,15 @@ class _KeyStopsState extends State<KeyStops>
     null => false,
   };
 
+  /// What [list] scrolls in.
+  static RenderBox? _viewIn(Element list) =>
+      switch (Scrollable.maybeOf(list)?.context.findRenderObject()) {
+        final RenderBox view => view,
+        _ => null,
+      };
+
   List<_Stop> _rowsOf(Element list) {
-    final view = Scrollable.maybeOf(list)?.context.findRenderObject();
-    final around = _Part(view: view is RenderBox ? view : null);
+    final around = _Part(view: _viewIn(list));
     _Reading._read(list, around, null);
     return switch (around.items) {
       [final _Part rows] => rows.stops.toList(),
@@ -1010,15 +1203,21 @@ class _KeyStopsState extends State<KeyStops>
       final was = _on;
       _from = was;
       _on = now;
-      if (was != null) _tell(was, reached: false);
-      if (now != null) _tell(now, reached: true);
+      was?.say(on: false);
+      now?.say(on: true);
       _came
         ..duration = Motion.of(context).short
         ..forward(from: 0);
       _follow();
     }
     // Once whoever else hears of it has read where they were.
-    if (_reached.isNotEmpty) scheduleMicrotask(_forget);
+    if (_reached.isNotEmpty || _within.isNotEmpty) {
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        _forget();
+        _tellWithin();
+      });
+    }
   }
 
   /// Lets go of the places the keyboard left, but the one that what opened
@@ -1033,30 +1232,49 @@ class _KeyStopsState extends State<KeyStops>
     });
   }
 
-  /// Has what draws and says [at] know whether the keyboard is on it.
-  void _tell(_Reached at, {required bool reached}) {
-    final box = at.box;
-    if (box == null || !box.attached) return;
-    if (at.element case StatefulElement(state: final KeyPressed pressed)) {
-      pressed.keyReached(reached: reached);
+  /// Has what the keyboard is in now show what it has for it, and what it has
+  /// left no longer. A row whose button opened something stays as it was until
+  /// that closes, for the keys to come back to.
+  void _tellWithin() {
+    final now = {
+      for (final MapEntry(key: node, value: at) in _reached.entries)
+        if (identical(at, _on) || LentKeys.lends(node)) ..._around(at),
+    };
+    final was = _within;
+    _within = now;
+    for (final left in was.difference(now)) {
+      left.keysWithin(within: false);
     }
-    _targetOf(box)?.keyed = reached;
-    if (reached &&
-        SemanticsBinding.instance.semanticsEnabled &&
-        (defaultTargetPlatform == TargetPlatform.android ||
-            defaultTargetPlatform == TargetPlatform.iOS)) {
-      box.sendSemanticsEvent(const FocusSemanticEvent());
+    for (final come in now.difference(was)) {
+      come.keysWithin(within: true);
     }
   }
 
-  /// The [TouchTarget] of what's drawn in [box], which says it to screen
-  /// readers: itself, or the one just around it.
-  static RenderTouchTarget? _targetOf(RenderBox box) {
-    for (RenderObject? at = box; at is RenderBox; at = at.parent) {
-      if (at is RenderTouchTarget) return at;
-      if (at.size != box.size) return null;
+  /// What the keyboard is in at [at]: that itself and all that stands round it,
+  /// and a thread's row, the message in it.
+  static Set<KeysWithin> _around(_Reached at) {
+    final found = <KeysWithin>{};
+    if (!at.stands) return found;
+    void take(Element element) {
+      if (element case StatefulElement(state: final KeysWithin state)) {
+        found.add(state);
+      }
     }
-    return null;
+
+    void within(Element element) {
+      // A button in it is lit by itself alone.
+      if (element case StatefulElement(state: KeyPressed())) return;
+      take(element);
+      element.visitChildren(within);
+    }
+
+    take(at.element);
+    at.element.visitAncestorElements((element) {
+      take(element);
+      return true;
+    });
+    if (at.isPiece) at.element.visitChildren(within);
+    return found;
   }
 
   /// Follows what's ringed as it moves, in each frame there is, and lets go of
@@ -1069,19 +1287,40 @@ class _KeyStopsState extends State<KeyStops>
         _following = false;
         if (!mounted) return;
         _draws();
-        if (_on != null || _came.isAnimating) _follow();
+        if (_on != null || _lent.isNotEmpty || _came.isAnimating) _follow();
       }, scheduleNewFrame: false)
       ..addPostFrameCallback((_) {
         if (!mounted) return;
-        if (_on case final on? when _jump == null && !_shows(on)) {
-          _reached.remove(on.node);
-          // To none first: Flutter would give them to a box it was in before,
-          // which on the phone raises the keyboard.
-          on.node.unfocus();
-          _focus.applyFocusChangesIfNeeded();
-          on.node.dispose();
-        }
+        _lent.forEach(_followLent);
+        final on = _on;
+        if (on == null || _jump != null) return;
+        if (_shows(on)) return on.follow();
+        final instead = _insteadOf(on, covered: LentKeys.lends(on.node));
+        _reached.remove(on.node);
+        // To none where nothing takes its place: Flutter would give them to a
+        // box it was in before, which on the phone raises the keyboard.
+        instead == null ? on.node.unfocus() : _go(instead);
+        _focus.applyFocusChangesIfNeeded();
+        on.node.dispose();
       });
+  }
+
+  /// The places that what's open gives the keys back to as it closes.
+  List<_Reached> get _lent => [
+    for (final at in _reached.values)
+      if (!identical(at, _on) && LentKeys.lends(at.node)) at,
+  ];
+
+  /// Has what opened from [at] give the keys back to what's in its place, once
+  /// that has gone from under it, as a draft posted elsewhere meanwhile.
+  void _followLent(_Reached at) {
+    if (_shows(at)) return at.follow();
+    final instead = _insteadOf(at, covered: true);
+    if (instead == null) return;
+    LentKeys.lendsInstead(at.node, _place(instead).node);
+    _reached.remove(at.node);
+    at.node.dispose();
+    _tellWithin();
   }
 
   /// Whether [on] is still there to be pressed.
@@ -1090,11 +1329,34 @@ class _KeyStopsState extends State<KeyStops>
     if (box == null || !box.attached || box.size.isEmpty || !on.holds) {
       return false;
     }
-    for (RenderObject? at = box; at != null; at = at.parent) {
-      if (at is RenderOffstage && at.offstage) return false;
+    if (_isOff(box)) return false;
+    if (on.list != null && Leaving.of(on.element)) return false;
+    return on.isPiece || on.press != null;
+  }
+
+  static bool _isOff(RenderObject object) {
+    for (RenderObject? at = object; at != null; at = at.parent) {
+      if (at is RenderOffstage && at.offstage) return true;
     }
-    if (on.list?.widget case KeyList(pieces: true)) return true;
-    return _Reading.pressOf(on.element, link: on.link) != null;
+    return false;
+  }
+
+  /// Where the keyboard goes as [on], of a list, has gone: to the row it was
+  /// in, or, with that gone too, to the one in its place, the first that stands
+  /// past where it began, or the last. What's open may stand over them, where
+  /// they're [covered].
+  _Stop? _insteadOf(_Reached on, {bool covered = false}) {
+    final list = on.list;
+    final sliver = list != null && list.mounted ? list.renderObject : null;
+    if (sliver == null || _isOff(sliver)) return null;
+    final rows = [
+      for (final row in _rowsOf(list!))
+        if (!on._isAt(row) && (covered || _reaches(row))) row,
+    ];
+    final from = on.stood?.top ?? double.infinity;
+    return rows.where(on.isOnRow).firstOrNull ??
+        rows.where((row) => row.rect.bottom > from + .5).firstOrNull ??
+        rows.lastOrNull;
   }
 
   void _draws() => _ring.currentContext?.findRenderObject()?.markNeedsPaint();
@@ -1174,7 +1436,7 @@ class _Ring extends CustomPainter {
         here(view, Offset.zero & view.size).inflate(_gap + _line),
       );
     }
-    final gap = at.list == null ? _gap : -_line;
+    final gap = at.list == null || at.inRow != null ? _gap : -_line;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = _line
