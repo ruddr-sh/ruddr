@@ -10,6 +10,7 @@ import '../transcripts/handover_note.dart' show handoverNoteIn;
 import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
+import '../transcripts/typed_images.dart' show LineImages;
 import 'claude_failures.dart';
 import 'claude_goals.dart';
 import 'claude_reads.dart' show claudeWrites;
@@ -256,17 +257,23 @@ final class ClaudeAdapter implements TranscriptAdapter {
       // its turn (S740): your message, as typed.
       if (command != null && isTakenOn(json)) {
         final (:words, :images) = claudeCommandTyped(content)!;
-        return _sent(
-          images == 0
-              ? messageEntry(id: id, at: at, text: command)
-              : _withImages(
-                  id,
-                  at,
-                  words,
-                  images,
-                  prompt: stringOf(json['promptId']),
-                ),
-          command,
+        if (images == 0) {
+          return _sent(
+            messageEntry(id: id, at: at, text: command),
+            command,
+          );
+        }
+        final prompt = stringOf(json['promptId']);
+        return _imaged(
+          _withImages(id, at, words, images, prompt: prompt),
+          (
+            id: id,
+            at: at,
+            text: command,
+            images: null,
+            prompt: prompt,
+            midTurn: false,
+          ),
         );
       }
       if (_isLocalCommand(content)) {
@@ -313,11 +320,46 @@ final class ClaudeAdapter implements TranscriptAdapter {
         sentText(text),
       );
     }
-    return _sent(
-      _withImages(id, at, text, images, prompt: stringOf(json['promptId'])),
-      sentText(text),
+    final prompt = stringOf(json['promptId']);
+    return _imaged(
+      _withImages(id, at, text, images, prompt: prompt),
+      (
+        id: id,
+        at: at,
+        text: sentText(text),
+        images: images,
+        prompt: prompt,
+        midTurn: false,
+      ),
     );
   }
+
+  /// [line], a message with images, by what Ruddr keeps of those it typed, which
+  /// are its images [known] (S919).
+  static TranscriptEntry imagedAs(ImagedLine line, LineImages known) => _imaged(
+    _withImages(
+      line.id,
+      line.at,
+      line.text,
+      known.ids.length,
+      prompt: line.prompt,
+      known: known,
+    ),
+    line,
+  );
+
+  /// [entry], the message with images of [line], as it went in.
+  static TranscriptEntry _imaged(TranscriptEntry entry, ImagedLine line) =>
+      switch (line.midTurn ? _takenIn(entry) : _sent(entry, line.text)) {
+        final ItemEntry entry => entry.holding(line),
+        Skipped(:final typedAt, :final sentAs, :final takenIn) => Skipped(
+          typedAt: typedAt,
+          sentAs: sentAs,
+          takenIn: takenIn,
+          imaged: line,
+        ),
+        final entry => entry,
+      };
 
   /// [entry], the line of a message that went in, as its agent's own queue
   /// recorded it, [text] (S220): the line takes that message out of the
@@ -338,30 +380,36 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// whose notes carried images (S84) is none of yours: behind its
   /// placeholders and a paste's marks, it is the note as typed, its paths'
   /// lines gone (S84's probe), and draws nothing ([messageEntry]), several
-  /// joined alike.
+  /// joined alike. Those Ruddr typed are its images [known], and what's left
+  /// that reads as a placeholder is words (S919).
   static TranscriptEntry _withImages(
     String id,
     DateTime at,
     String text,
     int images, {
     String? prompt,
+    LineImages? known,
   }) {
     // An ask of yours and a routine's run read as they do with no image,
     // whatever went in ahead of them (S918): their images are the ask's notes'
     // (S900) or the run's instructions', never yours. What's left is that of a
     // message of yours beside them.
-    final others = _withoutNoteImages(sentText(text), images: images);
-    final yours = [
-      for (var place = 0; place < images; place++)
-        if (!others.gone.contains(place)) place,
-    ];
+    final others = known == null
+        ? _withoutNoteImages(sentText(text), images: images)
+        : (text: known.wordsIn(text), gone: const <int>{});
+    final yours =
+        known?.yours ??
+        [
+          for (var place = 0; place < images; place++)
+            if (!others.gone.contains(place)) place,
+        ];
     final plain = messageEntry(id: id, at: at, text: others.text, joins: true);
     if (yours.isEmpty || _isRuddrs(plain)) return plain;
     text = others.text;
+    String unmarked(String text) =>
+        known == null ? text.replaceFirst(leadingImagePlaceholders, '') : text;
     // Without the note of a move that came ahead of it, never yours (S650).
-    final sent = handoverNoteIn(
-      sentText(text.replaceFirst(leadingImagePlaceholders, '')),
-    ).words;
+    final sent = handoverNoteIn(sentText(unmarked(text))).words;
     // Joined in Claude's box to other messages (L103, S697): your words,
     // their placeholders before them when a note came first, or your images
     // alone, with no words, beside another agent's message.
@@ -372,8 +420,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     // Its text as its enqueue records it, its placeholders first, proves
     // the turn ask that typed it (S296).
     if (notesOwn) return Skipped(typedAt: at, sentAs: SentAs(sentText(text)));
-    final words =
-        joined?.words.replaceFirst(leadingImagePlaceholders, '') ?? sent;
+    final words = joined == null ? sent : unmarked(joined.words);
     final your = chatItem(
       id: id,
       kind: ChatItemKind.userText,
@@ -740,64 +787,87 @@ final class ClaudeAdapter implements TranscriptAdapter {
     );
   }
 
+  /// [enqueued], by what Ruddr keeps of the messages with images it typed, which
+  /// are its images [known] (S919).
+  static Enqueued enqueuedAs(Enqueued enqueued, LineImages known) => _enqueued(
+    enqueued.text,
+    enqueued.at,
+    enqueued.boxLines,
+    known: known,
+  );
+
+  static Enqueued _enqueued(
+    String text,
+    DateTime at,
+    int boxLines, {
+    LineImages? known,
+  }) {
+    final task = _wholeNotification.hasMatch(text);
+    // Your words joined in Claude's box to other messages (L103, S697)
+    // show queued alone, their placeholders first.
+    // Those of an ask or of a routine's run are never yours (S918).
+    final others = known?.wordsIn(text) ?? _withoutNoteImages(text).text;
+    final marks = switch (leadingImagePlaceholders.matchAsPrefix(others)) {
+      final match? when known == null => match[0]!,
+      _ => '',
+    };
+    final withImages = known?.yours.isNotEmpty ?? marks.isNotEmpty;
+    final sent = others.substring(marks.length);
+    final joined = joinedIn(sent, withImages: withImages);
+    final mails = joined?.notes.any((note) => hcMessageIn(note) != null);
+    // Your images alone, beside another agent's message or what Ruddr
+    // had for its agent, are yours too.
+    final yours =
+        joined != null &&
+        (joined.words.isNotEmpty || withImages && imagesAreYours(joined));
+    final typed = switch (joined) {
+      (:final notes, words: _) => notes.where(isTypedNote).toList(),
+      null => [if (isTypedNote(sent)) sent],
+    };
+    final ask = yours ? askAmong(others) : null;
+    return Enqueued(
+      text: text,
+      ask: ask,
+      // An ask's words hold none: what's left before them is as you wrote it.
+      images: ask != null ? const [] : known?.yourIds,
+      yourWords: yours
+          ? '$marks${joined.words}'
+          : known != null && joined == null
+          ? sent
+          : null,
+      joined: joined?.notes ?? const [],
+      notes: typed,
+      mails: [
+        for (final note in joined?.notes ?? [sent]) ?hcMessageIn(note)?.text,
+      ],
+      at: at,
+      fromAgent:
+          !yours &&
+          (hcMessageIn(text) != null ||
+              peerMessageIn(text) != null ||
+              _wholeHandBack.hasMatch(text) ||
+              (mails ?? false)),
+      // Its enqueue names no origin: only its text tells it. The
+      // server's resume is Ruddr's (S146), and so is a routine's run
+      // (S682).
+      notice:
+          task ||
+          hcNoticeIn(text) != null ||
+          isResumeNote(text) ||
+          routineRunIn(sent) != null ||
+          joined != null && !yours,
+      taskNotice: task,
+      beginsNoTurn: task && _killedTask.hasMatch(text),
+      typedNote: !yours && typed.isNotEmpty,
+      boxLines: boxLines,
+    );
+  }
+
   TranscriptEntry _queue(Map<String, Object?> json, DateTime at) {
     switch (json['operation']) {
       case 'enqueue':
         final recorded = _promptText(json['content']);
-        final text = sentText(recorded);
-        final task = _wholeNotification.hasMatch(text);
-        // Your words joined in Claude's box to other messages (L103, S697)
-        // show queued alone, their placeholders first.
-        // Those of an ask or of a routine's run are never yours (S918).
-        final others = _withoutNoteImages(text).text;
-        final marks = leadingImagePlaceholders.matchAsPrefix(others)?[0] ?? '';
-        final sent = others.substring(marks.length);
-        final joined = joinedIn(sent, withImages: marks.isNotEmpty);
-        final mails = joined?.notes.any((note) => hcMessageIn(note) != null);
-        // Your images alone, beside another agent's message or what Ruddr
-        // had for its agent, are yours too.
-        final yours =
-            joined != null &&
-            (joined.words.isNotEmpty ||
-                marks.isNotEmpty && imagesAreYours(joined));
-        final typed = switch (joined) {
-          (:final notes, words: _) => notes.where(isTypedNote).toList(),
-          null => [if (isTypedNote(sent)) sent],
-        };
-        final ask = yours ? askAmong(others) : null;
-        return Enqueued(
-          text: text,
-          ask: ask,
-          // An ask's words hold none: what's left before them is as you wrote it.
-          asWritten: ask != null,
-          yourWords: yours ? '$marks${joined.words}' : null,
-          joined: joined?.notes ?? const [],
-          notes: typed,
-          mails: [
-            for (final note in joined?.notes ?? [sent])
-              ?hcMessageIn(note)?.text,
-          ],
-          at: at,
-          fromAgent:
-              !yours &&
-              (hcMessageIn(text) != null ||
-                  peerMessageIn(text) != null ||
-                  _wholeHandBack.hasMatch(text) ||
-                  (mails ?? false)),
-          // Its enqueue names no origin: only its text tells it. The
-          // server's resume is Ruddr's (S146), and so is a routine's run
-          // (S682).
-          notice:
-              task ||
-              hcNoticeIn(text) != null ||
-              isResumeNote(text) ||
-              routineRunIn(sent) != null ||
-              joined != null && !yours,
-          taskNotice: task,
-          beginsNoTurn: task && _killedTask.hasMatch(text),
-          typedNote: !yours && typed.isNotEmpty,
-          boxLines: boxLines(recorded),
-        );
+        return _enqueued(sentText(recorded), at, boxLines(recorded));
       case 'dequeue':
         return const Dequeued();
       // Taken mid-turn, or pulled back into the input, one line per
@@ -857,7 +927,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
         : 0;
     // Taken mid-turn: its images' paths are named nowhere.
     if (images > 0) {
-      return _takenIn(_withImages(id, at, _promptText(prompt), images));
+      final text = _promptText(prompt);
+      return _imaged(_withImages(id, at, text, images), (
+        id: id,
+        at: at,
+        text: sentText(text),
+        images: images,
+        prompt: null,
+        midTurn: true,
+      ));
     }
     return _takenIn(
       messageEntry(

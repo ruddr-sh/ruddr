@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
@@ -8,7 +9,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show resumeNote, typedNote;
+    show resumeNote, routineNote, typedNote;
 import 'package:test/test.dart';
 
 import '../decisions/support/asks.dart';
@@ -21,9 +22,12 @@ import '../transcripts/image_paths_test.dart' show enqueueLine, png;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/compaction_world.dart'
     show
+        claudeDequeue,
         claudeEnqueue,
+        claudeImagePrompt,
         claudePrompt,
         claudeRemove,
+        claudeReply,
         claudeTakenMidTurn,
         claudeTurnEnd;
 import 'support/fake_clock.dart';
@@ -191,6 +195,96 @@ void main() {
                     count,
             timeout: hangAfter,
           );
+
+      /// A Claude chat of [session] at work on Main, a second before 17:00, with
+      /// no other subscription to go on with: its world, its images' store, its
+      /// clock and its agent.
+      Future<
+        ({
+          ResumeWorld world,
+          ChatImages images,
+          FakeClock clock,
+          ({String agentId, int chatId, String path}) agent,
+        })
+      >
+      onMainAlone(String session) async {
+        final clock = FakeClock(limitAt.subtract(const Duration(seconds: 1)));
+        final images = ChatImages(
+          directory: '${(await scratchFolder()).path}/images',
+          now: clock.now,
+        );
+        final world = await ResumeWorld.start(
+          builder,
+          questionWithin: _questionWithin,
+          clock: clock,
+          images: images,
+        );
+        final agent = await world.idleAgent(session);
+        await world.status(agent.agentId, 'working');
+        return (world: world, images: images, clock: clock, agent: agent);
+      }
+
+      /// Where [images] keeps the one picture that went into [agent] with
+      /// [words].
+      String pictureIn(
+        ResumeWorld world,
+        ChatImages images,
+        ({String agentId, int chatId, String path}) agent,
+        String words,
+      ) {
+        final typed = world
+            .typedInto(agent.agentId)
+            .singleWhere((text) => text.startsWith(words));
+        return images.pathOf(
+          agent.chatId,
+          images.readBack(agent.chatId, typed).ids.single,
+        );
+      }
+
+      /// Has [agent]'s turn stop at 17:00 on its usage limit, and waits until its
+      /// chat holds it (mechanics only).
+      Future<void> stopsAtLimit(
+        ResumeWorld world,
+        ({String agentId, int chatId, String path}) agent, {
+        required FakeClock clock,
+      }) async {
+        clock.moveTo(limitAt);
+        await world.writes(agent.path, [
+          usageLimit('limit', limitAt, mainReset),
+        ]);
+        await world.status(agent.agentId, 'error');
+        await until(
+          () => world.interruptionOf(agent.chatId) != null,
+          what: 'its interruption',
+        );
+      }
+
+      /// Has Claude take [taken], all its queue holds, from there at 17:01, and
+      /// answer, then rest, and waits until nothing typed waits for its line
+      /// (mechanics only).
+      Future<void> takesQueue(
+        ResumeWorld world,
+        ({String agentId, int chatId, String path}) agent,
+        List<String> taken, {
+        required FakeClock clock,
+      }) async {
+        final at = limitAt.add(const Duration(minutes: 1));
+        clock.moveTo(at);
+        await world.status(agent.agentId, 'working');
+        await world.writes(agent.path, [
+          for (final line in taken) ...[claudeDequeue(at), line],
+          claudeReply('answered', 'Done.', at, tokens: 9),
+          claudeTurnEnd('answered-end', at),
+        ]);
+        await world.status(agent.agentId, 'idle');
+        await world.chats.agents.until(
+          agent.chatId,
+          (record) =>
+              !(record.liveTerminal?.queued ?? false) &&
+              record.liveAsks.every((it) => it.what != m.Typing.message),
+          timeout: hangAfter,
+        );
+      }
 
       group(
         'Given Second kept, which no chat ran on yet, and a Claude chat on Main, on opus at high effort, whose account reads its week all used until Nov 27 at 09:00,',
@@ -1242,22 +1336,31 @@ void main() {
           const url = 'https://github.com/acme/harbor/pull/11';
           const words = '[Image #2] is too dark';
           final step = typedNote(['unit S1 is yours']);
-          final note = ChatImages.watchLineWith(
-            'pr-harbor-11 note n1 on lib/dock.dart:1 · “Too long”',
-            ['/scratch/dock.png'],
-            1,
-          ).split('\n').first;
           late ResumeWorld world;
           late ({String agentId, int chatId, String path}) agent;
+          late String note;
 
           setUpAll(() async {
             final clock = FakeClock(
               limitAt.subtract(const Duration(minutes: 2)),
             );
+            final images = ChatImages(
+              directory: '${(await scratchFolder()).path}/images',
+              now: clock.now,
+            );
             (:world, second: _, :agent) = await onMain(
               's918-ask',
               main: [weekWindow(used: 100, resetsAt: mainReset)],
               clock: clock,
+              images: images,
+            );
+            final dock = images.save(agent.chatId, [
+              ChatImage(name: 'dock.png', bytes: png),
+            ]).single;
+            note = ChatImages.watchLineWith(
+              'pr-harbor-11 note n1 on lib/dock.dart:1 · “Too long”',
+              [dock],
+              1,
             );
             await world.status(agent.agentId, 'working');
             final (:yours, :after) = askSent(
@@ -1273,7 +1376,7 @@ void main() {
             );
             await world.writes(agent.path, [
               claudeEnqueue(
-                '$step[Image #1]$yours$after',
+                '$step[Image #1]$yours$after'.replaceFirst('\n$dock', ''),
                 limitAt.subtract(const Duration(minutes: 1)),
               ),
             ]);
@@ -1287,7 +1390,7 @@ void main() {
 
           test(
             'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process goes on with its session, '
-            'then the step and the ask each go into its new process once, the ask whole, after "Continue where you stopped." (S918).',
+            'then the step and the ask each go into its new process once, the ask whole, its note\'s image with it, after "Continue where you stopped." (S918, S919).',
             () async {
               final back = await goneOn(world, agent, session: 's918-ask');
               await typedAgain(world, agent.chatId, 2);
@@ -1787,6 +1890,254 @@ void main() {
                     [receipt, allOf(hasLength(1), sent)],
                   );
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your "Check the lexer.", "Describe this receipt." with receipt.png and "Check the parser." in Claude\'s own queue,',
+        () {
+          const before = 'Check the lexer.';
+          const receipt = 'Describe this receipt.';
+          const after = 'Check the parser.';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late String picture;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(seconds: 2)),
+            );
+            final images = ChatImages(
+              directory: '${(await scratchFolder()).path}/images',
+              now: clock.now,
+            );
+            (:world, second: _, :agent) = await onMain(
+              's919-between',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+              images: images,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, before);
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              receipt,
+              images: [ChatImage(name: 'receipt.png', bytes: png)],
+            );
+            await world.chats.agents.sendToChat(agent.chatId, after);
+            final typed = world.typedInto(agent.agentId)[1];
+            picture = images.pathOf(
+              agent.chatId,
+              images.readBack(agent.chatId, typed).ids.single,
+            );
+            await world.writes(agent.path, [
+              for (final (index, recorded) in [
+                before,
+                '[Image #1]$receipt',
+                after,
+              ].indexed)
+                claudeEnqueue(
+                  recorded,
+                  limitAt.subtract(Duration(milliseconds: 900 - index)),
+                ),
+            ]);
+            await until(
+              () => world.chats.transcripts.queuedOf(agent.chatId).length == 3,
+              what: 'your three messages in Claude\'s queue',
+            );
+            clock.moveTo(limitAt);
+          });
+
+          test(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process goes on with its session, '
+            'then each goes into its new process once, in that order, receipt.png with its words (S919).',
+            () async {
+              final back = await goneOn(world, agent, session: 's919-between');
+              await typedAgain(world, agent.chatId, 3);
+
+              expect(world.typedInto(back), [
+                resumeNote,
+                before,
+                '$receipt\n$picture',
+                after,
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with a routine\'s run that names its project\'s plan.png in Claude\'s own queue,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late String run;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            final plan = File('${(await scratchFolder()).path}/plan.png');
+            await plan.writeAsBytes(Uint8List.sublistView(png));
+            run = routineNote(
+              name: 'The plan',
+              instructions: 'Compare it with the code.\n${plan.path}',
+            );
+            (:world, second: _, :agent) = await onMain(
+              's919-routine',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+              images: ChatImages(
+                directory: '${(await scratchFolder()).path}/images',
+                now: clock.now,
+              ),
+            );
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.typeFor(agent.chatId, run);
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '[Image #1]${run.replaceFirst('\n${plan.path}', '')}',
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          test(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process goes on with its session, '
+            'then the run goes into its new process once, with the image it names (S919).',
+            () async {
+              final back = await goneOn(world, agent, session: 's919-routine');
+              await typedAgain(world, agent.chatId, 1);
+
+              expect(world.typedInto(back), [resumeNote, run]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at work with no other subscription, your "Describe this receipt." with receipt.png alone in Claude\'s own queue,',
+        () {
+          const receipt = 'Describe this receipt.';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late FakeClock clock;
+          late String picture;
+
+          setUpAll(() async {
+            final ChatImages images;
+            (:world, :images, :clock, :agent) = await onMainAlone('s919-stays');
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              receipt,
+              images: [ChatImage(name: 'receipt.png', bytes: png)],
+            );
+            picture = pictureIn(world, images, agent, receipt);
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '[Image #1]$receipt',
+                limitAt.subtract(const Duration(seconds: 1)),
+              ),
+            ]);
+            await until(
+              () => world.chats.transcripts.queuedOf(agent.chatId).length == 1,
+              what: 'your message in Claude\'s queue',
+            );
+          });
+
+          test(
+            'when its turn stops at 17:00 on its usage limit, and Claude then takes its queue itself and answers, '
+            'then your message went in once, with receipt.png (S919).',
+            () async {
+              await stopsAtLimit(world, agent, clock: clock);
+              await takesQueue(world, agent, [
+                claudeImagePrompt(
+                  'receipt',
+                  '[Image #1]$receipt',
+                  limitAt.add(const Duration(minutes: 1)),
+                  images: 1,
+                ),
+              ], clock: clock);
+
+              expect(
+                world.typedInto(agent.agentId).where((it) => it != resumeNote),
+                ['$receipt\n$picture'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at work with no other subscription, your "Check the lexer.", "Describe this receipt." with receipt.png and "Check the parser." in Claude\'s own queue,',
+        () {
+          const before = 'Check the lexer.';
+          const receipt = 'Describe this receipt.';
+          const after = 'Check the parser.';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late FakeClock clock;
+          late String picture;
+
+          setUpAll(() async {
+            final ChatImages images;
+            (:world, :images, :clock, :agent) = await onMainAlone(
+              's919-stays-between',
+            );
+            await world.chats.agents.sendToChat(agent.chatId, before);
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              receipt,
+              images: [ChatImage(name: 'receipt.png', bytes: png)],
+            );
+            await world.chats.agents.sendToChat(agent.chatId, after);
+            picture = pictureIn(world, images, agent, receipt);
+            await world.writes(agent.path, [
+              for (final (index, recorded) in [
+                before,
+                '[Image #1]$receipt',
+                after,
+              ].indexed)
+                claudeEnqueue(
+                  recorded,
+                  limitAt.subtract(Duration(milliseconds: 900 - index)),
+                ),
+            ]);
+            await until(
+              () => world.chats.transcripts.queuedOf(agent.chatId).length == 3,
+              what: 'your three messages in Claude\'s queue',
+            );
+          });
+
+          test(
+            'when its turn stops at 17:00 on its usage limit, and Claude then takes its queue itself and answers, '
+            'then each went in once, in that order, receipt.png with its words (S919).',
+            () async {
+              final takenAt = limitAt.add(const Duration(minutes: 1));
+              await stopsAtLimit(world, agent, clock: clock);
+              await takesQueue(world, agent, [
+                claudePrompt('before', before, takenAt),
+                claudeImagePrompt(
+                  'receipt',
+                  '[Image #1]$receipt',
+                  takenAt,
+                  images: 1,
+                ),
+                claudePrompt('after', after, takenAt),
+              ], clock: clock);
+
+              expect(
+                world.typedInto(agent.agentId).where((it) => it != resumeNote),
+                [before, '$receipt\n$picture', after],
               );
             },
           );

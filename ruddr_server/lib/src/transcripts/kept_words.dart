@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' show max;
 
 import '../agents/credential_files.dart' show onlyYours;
+import '../chats/chat_images.dart' show ImageLine;
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../reads_aside.dart';
@@ -443,7 +444,7 @@ final class KeepAsk {
   final List<TranscriptFile> files;
   final List<ChatItem> own;
   final Map<AgentKind, AgentFolders> folders;
-  final Map<String, String?> images;
+  final Map<String, ImageLine> images;
   final int part;
 }
 

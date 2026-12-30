@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show askNote;
 import 'package:ruddr_server/src/transcripts/kept_look.dart' show KeptLook;
 import 'package:test/test.dart';
 
@@ -14,9 +16,15 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart' show asAgent, asOwner;
 import '../threads/support/thread_world.dart';
+import '../transcripts/image_paths_test.dart' show png;
 import '../transcripts/support/fixtures.dart' show scratchFolder, writeLines;
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeImagePrompt,
+        claudeImageSources,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import 'support/said_world.dart';
 
@@ -502,6 +510,104 @@ void main() {
             listing.complete();
             await stopping;
             expect(told, isEmpty);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a chat whose agent took your ask of a review, your note there with quay.png, and your "Look at this" with chart.png as one message, whose line names both paths,',
+      () {
+        const note =
+            'pr-harbor-11 note n1 on lib/berth.dart:1 · “Too long” · '
+            "[image 1] is this message's image 1";
+        late ThreadChat chat;
+        late SaidWorld said;
+
+        setUp(() async {
+          final images = ChatImages(
+            directory: '${(await scratchFolder()).path}/images',
+            now: () => at(0),
+          );
+          final pictured = await ThreadWorld.start(
+            builder,
+            now: () => at(0),
+            images: images,
+            pasteHold: const Duration(seconds: 1),
+          );
+          said = await SaidWorld.over(
+            pictured.chats,
+            threads: pictured.threads,
+          );
+          chat = await pictured.claudeChat(session: 'pictured');
+          final quay = images.save(chat.chatId, [
+            ChatImage(name: 'quay.png', bytes: png),
+          ]).single;
+          final agents = pictured.chats.agents;
+          await agents.sendToChat(
+            chat.chatId,
+            '',
+            after: askNote('$note\n$quay'),
+          );
+          await agents.sendToChat(
+            chat.chatId,
+            'Look at this',
+            images: [ChatImage(name: 'chart.png', bytes: png)],
+          );
+          final chart = (await images.kept(
+            chat.chatId,
+          )).keys.singleWhere((id) => id.endsWith('chart.png'));
+          await pictured.write(chat, [
+            claudeImagePrompt(
+              'both',
+              '[Image #1]${askNote(note)}[Image #2]Look at this',
+              at(1),
+              images: 2,
+              prompt: 'prompt-1',
+            ),
+            claudeImageSources(
+              'sources',
+              [quay, images.pathOf(chat.chatId, chart)],
+              at(1),
+              prompt: 'prompt-1',
+            ),
+          ], read: () => pictured.toldItem(chat, 'both'));
+        });
+
+        test(
+          'when "quay" is looked for in its kept words, '
+          'then your message isn\'t found by the note\'s image (S919).',
+          () async {
+            await said.keepsAll();
+            final found = await said.found('quay');
+
+            expect(found, isEmpty);
+          },
+        );
+
+        test(
+          'when "quay" is looked for in what isn\'t kept yet, '
+          'then your message isn\'t found by the note\'s image (S919).',
+          () async {
+            await said.keepsNone();
+            final found = await said.found('quay');
+
+            expect(found, isEmpty);
+          },
+        );
+
+        test(
+          'when "chart" is looked for in its kept words, '
+          'then your message is found by its own image (S919).',
+          () async {
+            await said.keepsAll();
+            final found = await said.found('chart');
+
+            final newest = found.single.newest;
+            expect(
+              (newest.itemId, newest.kind, newest.text),
+              ('both', ChatFoundKind.attached, 'chart.png'),
+            );
           },
         );
       },

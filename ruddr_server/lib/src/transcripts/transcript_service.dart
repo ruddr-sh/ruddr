@@ -45,6 +45,7 @@ import 'transcript_order.dart';
 import 'transcript_place.dart';
 import 'turn_opener.dart';
 import 'turn_fill.dart';
+import 'typed_images.dart' show LineImages;
 import 'whole_at.dart';
 
 part 'piece_pages.dart';
@@ -316,7 +317,7 @@ final class TranscriptService {
     String words,
     DateTime at,
     TranscriptPlace place, {
-    bool asWritten,
+    int? images,
   })?
   typedByRuddr;
 
@@ -344,12 +345,12 @@ final class TranscriptService {
 
   /// What a tail of chat [chatId] asks of [typedByRuddr].
   TypedByRuddr? _typedIn(int chatId) => switch (typedByRuddr) {
-    final typed? => (words, at, place, {asWritten = false}) => typed(
+    final typed? => (words, at, place, {images}) => typed(
       chatId,
       words,
       at,
       place,
-      asWritten: asWritten,
+      images: images,
     ),
     null => null,
   };
@@ -5946,11 +5947,10 @@ typedef _Told = ({bool yours, String? start});
 /// [inner], with each message of yours in chat [chatId] showing the chat's
 /// own images it carried, by their ids (S72, probe 17): Codex's by the
 /// paths its line names; one Claude took at rest by the paths its next line
-/// names ([ImageSources]); one Claude holds queued, whose paths it names
-/// nowhere, by the server's notes of what it typed, in its order, as its
-/// tail queues it ([ChatImages.queued]), and the line that draws it once
-/// Claude takes it mid-turn by the same; and any message's lines that are
-/// the chat's images' paths. Each message whose line names its images'
+/// names ([ImageSources]), where Ruddr didn't type it; one it did, whose paths
+/// its line names nowhere, queued or taken, by what the server kept of it as it
+/// typed it ([ChatImages.queued], [ChatImages.drawn]; S919); and any message's
+/// lines that are the chat's images' paths. Each message whose line names its images'
 /// paths came, and the store forgets its note ([ChatImages.came]). An
 /// image that isn't the chat's own stays `[image]`.
 final class _WithImages implements TranscriptAdapter, QueuedImages {
@@ -5982,15 +5982,14 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   /// The messages whose paths this read hasn't reached yet, by prompt, as
   /// they show: a window's until it settles; a tail's newest only, until
   /// they come.
-  final _waiting = <String, ({ChatItem item, MessageImages images})>{};
+  final _waiting =
+      <String, ({ImagedLine? line, ChatItem item, MessageImages images})>{};
 
   /// The messages whose paths came since this read last settled, by id.
   final _found = <String, ChatItem>{};
 
-  /// A tail's messages with images Claude took mid-turn whose line hasn't
-  /// come yet, oldest first: when Claude queued each, and the id of its
-  /// line when its `remove` named it.
-  final _taken = <({DateTime queuedAt, String? lineId})>[];
+  /// Whether it reads a line out of its order now ([outOfOrder]).
+  var _isAside = false;
 
   @override
   List<String> get queueHints => inner.queueHints;
@@ -6009,46 +6008,119 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
 
   @override
   TranscriptEntry parse(String line) {
-    final entry = inner.parse(line);
+    final read = inner.parse(line);
+    if (_isAside) return read;
+    // The paths of its images, when their line was read first.
+    final sources = switch (read.imaged?.prompt) {
+      final prompt? => _sources.remove(prompt),
+      null => null,
+    };
+    final (:entry, :known) = _byTyped(read, sources: sources);
+    if (sources != null) images.came(chatId, [..._idsAt(sources).nonNulls]);
     switch (entry) {
+      case ItemEntry(:final item, images: final held?) when known != null:
+        return entry.drawing(_shown(item, held, held.ownOf(known.ids)));
       case ImageSources(:final prompt, :final paths):
-        final ids = _idsAt(paths);
-        images.came(chatId, ids.nonNulls.toList());
         final waiting = _waiting.remove(prompt);
-        if (waiting == null) {
-          if (!live) _sources[prompt] = paths;
+        if (waiting == null && !live) {
+          _sources[prompt] = paths;
           return const Skipped();
         }
-        final item = _shown(
-          waiting.item,
-          waiting.images,
-          waiting.images.ownOf(ids),
-        );
-        if (_same(item, waiting.item)) return const Skipped();
+        final item = waiting == null ? null : _withSources(waiting, paths);
+        images.came(chatId, [..._idsAt(paths).nonNulls]);
+        if (waiting == null || item == null || _same(item, waiting.item)) {
+          return const Skipped();
+        }
         _found[item.id] = item;
         // A tail sends it again, as it is now: the app holds it already.
         return live ? ItemEntry(item) : const Skipped();
       case ItemEntry(:final item, images: final held?):
         if (held.prompt case final prompt?) {
-          if (_sources.remove(prompt) case final paths?) {
+          if (sources != null) {
             return entry.drawing(
-              _shown(item, held, held.ownOf(_idsAt(paths))),
+              _shown(item, held, held.ownOf(_idsAt(sources))),
             );
           }
           final shown = _shown(item, held, const []);
           if (live) _waiting.clear();
-          _waiting[prompt] = (item: shown, images: held);
+          _waiting[prompt] = (line: read.imaged, item: shown, images: held);
           return entry.drawing(shown);
         }
         if (held.paths.every((path) => path == null)) {
-          // Taken mid-turn: Claude names its images' paths nowhere.
-          return entry.drawing(_shown(item, held, _takenAs(item.id) ?? []));
+          // Taken mid-turn: Claude names its images' paths nowhere, and what
+          // a server from before S919 kept of it is all there is.
+          return entry.drawing(
+            _shown(item, held, images.itemImages(chatId, item.id) ?? []),
+          );
         }
         final ids = _idsAt(held.paths);
         images.came(chatId, ids.nonNulls.toList());
         return entry.drawing(_shown(item, held, ids));
       default:
         return entry;
+    }
+  }
+
+  /// [read], a message whose images its line doesn't name, by which they are, as
+  /// Ruddr typed it ([ChatImages.drawn]; S919), [known]; as it is where Ruddr
+  /// typed none of them, and for any other line. Its [sources], where they're
+  /// known, tell it from any that reads alike; one taken at rest waits for them,
+  /// and of those a tail reads taken mid-turn, the first typed is the first taken.
+  ({TranscriptEntry entry, LineImages? known}) _byTyped(
+    TranscriptEntry read, {
+    List<String>? sources,
+  }) {
+    final line = read.imaged;
+    final program = this.program;
+    final known = line == null || program == null
+        ? null
+        : images.drawn(
+            chatId,
+            line.id,
+            line.text,
+            at: line.at,
+            count: line.images,
+            ids: sources == null ? null : _idsAt(sources),
+            inOrder: live && line.midTurn,
+          );
+    return known == null
+        ? (entry: read, known: null)
+        : (entry: program!.imagedAs(line!, known), known: known);
+  }
+
+  /// [waiting]'s message as it shows now that the [paths] of its line's images
+  /// are known.
+  ChatItem _withSources(
+    ({ImagedLine? line, ChatItem item, MessageImages images}) waiting,
+    List<String> paths,
+  ) {
+    final line = waiting.line;
+    if (line != null) {
+      final (:entry, :known) = _byTyped(
+        Skipped(imaged: line),
+        sources: paths,
+      );
+      if (entry case ItemEntry(
+        :final item,
+        images: final held?,
+      ) when known != null) {
+        return _shown(item, held, held.ownOf(known.ids));
+      }
+    }
+    return _shown(
+      waiting.item,
+      waiting.images,
+      waiting.images.ownOf(_idsAt(paths)),
+    );
+  }
+
+  @override
+  T outOfOrder<T>(T Function() read) {
+    _isAside = true;
+    try {
+      return read();
+    } finally {
+      _isAside = false;
     }
   }
 
@@ -6072,46 +6144,53 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
     return settled;
   }
 
-  /// [item], your message Claude holds queued, as it shows: its words, and
-  /// its images. Where it names them by their placeholders alone, they are
-  /// those of the message the server typed that Claude queued then
-  /// ([ChatImages.queued]); a goal or a loop names them by their paths
-  /// ([ChatImages.named]; S790).
   @override
-  ChatItem queued(
-    ChatItem item,
-    TranscriptPlace? place, {
-    bool asWritten = false,
-  }) {
-    if (asWritten) return _withPaths(item);
-    final (:words, images: count) = withoutImageMarks(item.text ?? '', program);
-    if (count == 0) return _withPaths(item);
-    final ids = images.queued(chatId, item.at, count, place: place) ?? const [];
-    return item.copyWith(
-      text: withImageMarks(words, count - ids.length),
-      images: ids.isEmpty ? null : ids,
+  Enqueued known(Enqueued enqueued, TranscriptPlace place) {
+    final known = images.queued(
+      chatId,
+      enqueued.at,
+      enqueued.text,
+      place: place,
     );
+    return known == null
+        ? enqueued
+        : program?.enqueuedAs(enqueued, known) ?? enqueued;
   }
 
-  /// Your message queued as [item] left Claude's queue: taken mid-turn,
-  /// the line that draws it comes next ([_takenAs]), and names its images
-  /// nowhere, as its enqueue didn't.
+  /// [item], your message Claude holds queued, as it shows: its words, and
+  /// its images, [ids] where it's known which they are ([known]); a goal or a
+  /// loop names them by their paths ([ChatImages.named]; S790). Any other whose
+  /// placeholders tell of some shows each as `[image]`.
   @override
-  void left(ChatItem item, Dequeued by) {
-    if (!by.midTurn || !images.foundQueued(chatId, item.at)) return;
-    _taken.add((queuedAt: item.at, lineId: by.deliveryId));
+  ChatItem queued(ChatItem item, {List<String?>? ids}) {
+    if (ids != null) {
+      final own = [...ids.nonNulls];
+      return _withPaths(
+        item.copyWith(
+          text: withImageMarks(item.text ?? '', ids.length - own.length),
+          images: own.isEmpty ? null : own,
+        ),
+      );
+    }
+    final (:words, images: count) = withoutImageMarks(item.text ?? '', program);
+    return count == 0
+        ? _withPaths(item)
+        : item.copyWith(text: withImageMarks(words, count));
   }
 
-  /// The images of the message Claude took mid-turn whose line is
-  /// [itemId]: a tail's, the message whose `remove` named that line, or the
-  /// oldest taken whose `remove` named none, kept for that line
-  /// ([ChatImages.taken]); a page's, as kept.
-  List<String>? _takenAs(String itemId) {
-    var index = _taken.indexWhere((taken) => taken.lineId == itemId);
-    if (index < 0) index = _taken.indexWhere((taken) => taken.lineId == null);
-    if (index < 0) return images.itemImages(chatId, itemId);
-    final taken = _taken.removeAt(index);
-    return images.taken(chatId, taken.queuedAt, itemId);
+  /// Pulled back by Up, its images are no line's any more; taken mid-turn, they
+  /// are those of the line that its `remove` names, whatever else reads as it.
+  @override
+  void left(QueuedMessage message, Dequeued by) {
+    if (message.at case final at?) {
+      images.left(
+        chatId,
+        at,
+        message.text,
+        pulled: by.pulled,
+        itemId: by.deliveryId,
+      );
+    }
   }
 
   /// The ids of the images at [paths], null for one that isn't the chat's.

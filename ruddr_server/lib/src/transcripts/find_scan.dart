@@ -67,7 +67,7 @@ final class FindAsk {
 
   /// The chat's images whose own name holds the words, by their ids, each
   /// with its message's line, where it's known ([ChatImages.kept]).
-  final Map<String, String?> images;
+  final Map<String, ImageLine> images;
 
   /// How many it finds at most.
   final int most;
@@ -300,7 +300,8 @@ final class FindScan {
            ? null
            : ScanNeedles([
                ..._ask.images.keys,
-               ..._ask.images.values.nonNulls,
+               for (final (:item, :yours) in _ask.images.values)
+                 if (yours) ?item,
              ]);
 
   /// Starts one for [ask], which tells each [SaidTold] to [told] until its
@@ -335,7 +336,7 @@ final class FindScan {
   static Future<List<SaidFound>> everythingIn(
     TranscriptFile file, {
     required Map<AgentKind, AgentFolders> folders,
-    required Map<String, String?> images,
+    required Map<String, ImageLine> images,
   }) async {
     final newestFirst = <SaidFound>[];
     await FindScan._(
@@ -669,7 +670,9 @@ final class FindScan {
     ];
     return [
       for (final MapEntry(key: id, value: line) in _ask.images.entries)
-        if (line == item.id || paths.any((path) => _nameAt(path) == id)) id,
+        if (line.yours && line.item == item.id ||
+            paths.any((path) => _nameAt(path) == id))
+          id,
     ];
   }
 
@@ -700,7 +703,8 @@ final class FindScan {
   static const _sourcesWithin = 64 * 1024 * 1024;
 
   /// Finds the images among [paths], which the line at [offset] names, by
-  /// the message of the [prompt] they came with, a line before it.
+  /// the message of the [prompt] they came with, a line before it: those of that
+  /// message alone, never a note's that went in with it (S919).
   Future<void> _sourcesOf(
     TranscriptFile file,
     RandomAccessFile raf,
@@ -711,8 +715,8 @@ final class FindScan {
   ) async {
     final ids = {for (final path in paths) _nameAt(path)};
     final images = [
-      for (final id in _ask.images.keys)
-        if (ids.contains(id)) id,
+      for (final MapEntry(key: id, value: line) in _ask.images.entries)
+        if (line.yours && ids.contains(id)) id,
     ];
     if (images.isEmpty) return;
     final lines = linesBefore(
@@ -726,7 +730,15 @@ final class FindScan {
       if (!text.contains(prompt)) continue;
       final entry = placedAt(adapter.parse(text), file.key, at);
       if (entry is! ItemEntry || entry.images?.prompt != prompt) continue;
-      if (file.takes(at, entry)) _attached(entry.item, images);
+      if (!file.takes(at, entry)) return;
+      final own = {
+        for (final path in entry.images!.ownOf(paths))
+          if (path != null) _nameAt(path),
+      };
+      _attached(entry.item, [
+        for (final id in images)
+          if (_ask.images[id]?.item == entry.item.id || own.contains(id)) id,
+      ]);
       return;
     }
   }

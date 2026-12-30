@@ -8,13 +8,40 @@ export 'turn_failures.dart' show TurnFailure;
 /// chat item, or a mark the live tail follows.
 sealed class TranscriptEntry {
   const TranscriptEntry();
+
+  /// The message with images its line is, when its line names none of them, as
+  /// Claude's: what Ruddr keeps of those it typed tells which they are (S919).
+  /// Null for any other.
+  ImagedLine? get imaged => null;
 }
+
+/// A message with images as Claude's line [id] holds it, written [at] (S919):
+/// its [text], the placeholders of its images in it, and how many [images] it
+/// has, null where its line doesn't tell, as a command's. [prompt] names it for the line of its images' paths ([ImageSources]);
+/// one taken [midTurn] has none. A command's reads as [text], its name first.
+typedef ImagedLine = ({
+  String id,
+  DateTime at,
+  String text,
+  int? images,
+  String? prompt,
+  bool midTurn,
+});
 
 /// A line with nothing for the chat. The server's typed note is one, with
 /// [typedAt]: a message that went in, which starts its agent's turn
 /// ([turnStartOf]).
 final class Skipped extends TranscriptEntry {
-  const Skipped({this.typedAt, this.sentAs, this.takenIn, this.ran});
+  const Skipped({
+    this.typedAt,
+    this.sentAs,
+    this.takenIn,
+    this.ran,
+    this.imaged,
+  });
+
+  @override
+  final ImagedLine? imaged;
 
   /// When the server's typed note it is went in (S211), a watch line, a
   /// mail's or a unit's step; null for any other line.
@@ -98,9 +125,13 @@ final class ItemEntry extends TranscriptEntry {
     this.pollsCell,
     this.parentLine,
     this.endsCall,
+    this.imaged,
   });
 
   final ChatItem item;
+
+  @override
+  final ImagedLine? imaged;
 
   /// The id of the line its agent wrote it after, as its line names its
   /// parent (S549): Claude's informational line's `parentUuid`, which a
@@ -216,6 +247,7 @@ final class ItemEntry extends TranscriptEntry {
     pollsCell: pollsCell,
     parentLine: parentLine,
     endsCall: endsCall,
+    imaged: imaged,
   );
 
   /// This entry, drawing [after] after its item.
@@ -240,6 +272,32 @@ final class ItemEntry extends TranscriptEntry {
     pollsCell: pollsCell,
     parentLine: parentLine,
     endsCall: endsCall,
+    imaged: imaged,
+  );
+
+  /// This entry, its line's message, whose images it doesn't name, [imaged].
+  ItemEntry holding(ImagedLine imaged) => ItemEntry(
+    item,
+    transient: transient,
+    context: context,
+    peer: peer,
+    images: images,
+    after: after,
+    notes: notes,
+    placed: placed,
+    failure: failure,
+    startsTurn: startsTurn,
+    typedIn: typedIn,
+    sentAs: sentAs,
+    endsTurn: endsTurn,
+    callsInTranscript: callsInTranscript,
+    callCut: callCut,
+    endsSession: endsSession,
+    pollsSession: pollsSession,
+    pollsCell: pollsCell,
+    parentLine: parentLine,
+    endsCall: endsCall,
+    imaged: imaged,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -265,6 +323,7 @@ final class ItemEntry extends TranscriptEntry {
     pollsCell: pollsCell,
     parentLine: parentLine,
     endsCall: endsCall,
+    imaged: imaged,
   );
 
   /// The other Claude session a message from it, or a message to it,
@@ -740,7 +799,7 @@ final class Enqueued extends TranscriptEntry {
     this.typedNote = false,
     this.boxLines = 1,
     this.yourWords,
-    this.asWritten = false,
+    this.images,
     this.ask,
     this.joined = const [],
     this.notes = const [],
@@ -755,9 +814,12 @@ final class Enqueued extends TranscriptEntry {
   /// shows then, in place of [text].
   final String? yourWords;
 
-  /// Whether [yourWords] stand as you wrote them, with no placeholder of an
-  /// image's before them (S918): what reads as one is your own words.
-  final bool asWritten;
+  /// Your images in it, by their ids, where it's known which they are: none for
+  /// an ask's (S918), and those Ruddr typed (S919), null for one that isn't the
+  /// chat's. [yourWords] stand as you
+  /// wrote them then: what reads as a placeholder there is your own words. Null
+  /// where the placeholders before them alone tell.
+  final List<String?>? images;
 
   /// The ask of yours in it, with words of your own ([askAmong]): [whole] as it
   /// was sent, with none of its images' placeholders, and its [note]; null for

@@ -108,7 +108,6 @@ final class QueuedMessage {
     this.from = QueuedFrom.unknown,
     this.place,
     this.ask,
-    this.asWritten = false,
   });
 
   /// Where its enqueue stands (S674).
@@ -147,9 +146,6 @@ final class QueuedMessage {
   /// agent again whole, as it was sent, never its parts by themselves.
   final ({String whole, String note})? ask;
 
-  /// As [Enqueued.asWritten].
-  final bool asWritten;
-
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note, or
   /// one Ruddr didn't type.
@@ -168,15 +164,22 @@ final class QueuedMessage {
 
 /// What a tail asks of the images of your queued messages (S72): Claude
 /// names no path for them, so the transcript service's reader finds them
-/// in the order the server typed them, as the tail queues each, and keeps
-/// them for the line that draws one Claude took mid-turn.
+/// among those of the messages the server typed.
 abstract interface class QueuedImages {
-  /// [item], your message queued by the line at [place], showing its images;
-  /// [asWritten], as [Enqueued.asWritten].
-  ChatItem queued(ChatItem item, TranscriptPlace? place, {bool asWritten});
+  /// [enqueued], its line at [place], by which its images are, where Ruddr typed
+  /// it ([Enqueued.images]; S919).
+  Enqueued known(Enqueued enqueued, TranscriptPlace place);
 
-  /// Your message queued as [item] left the queue, as [by] tells.
-  void left(ChatItem item, Dequeued by);
+  /// [item], your queued message, showing its images, [ids] where they're known.
+  ChatItem queued(ChatItem item, {List<String?>? ids});
+
+  /// [message] left the queue, as [by] tells.
+  void left(QueuedMessage message, Dequeued by);
+
+  /// What [read] gives of a line read out of its order, as a tail reads back from
+  /// where it starts: none of the images noted typed is taken as that line's,
+  /// which only the lines in their order tell.
+  T outOfOrder<T>(T Function() read);
 }
 
 /// The transcript marked a turn finished (§9.6).
@@ -444,14 +447,14 @@ final class TailSwitched extends TailEvent {
 }
 
 /// Whether Ruddr typed the message whose enqueue recorded [words] at [at],
-/// its line at [place] ([ChatTail.typedByRuddr]); [asWritten], as
-/// [Enqueued.asWritten].
+/// its line at [place] ([ChatTail.typedByRuddr]), with as many [images] of
+/// yours, null where the placeholders in its words tell ([Enqueued.images]).
 typedef TypedByRuddr =
     bool Function(
       String words,
       DateTime at,
       TranscriptPlace place, {
-      bool asWritten,
+      int? images,
     });
 
 /// The live tail of one chat: its current transcript's new lines as chat
@@ -1116,8 +1119,13 @@ final class ChatTail {
         }
         final hinted = hints.any(text.contains) || adapter.mayTellAnswer(text);
         if (!open && !hinted) continue;
+        TranscriptEntry read() => adapter.parse(text);
         final entry = withWholeAt(
-          placedAt(adapter.parse(text), _key, line.offset),
+          placedAt(
+            queuedImages?.outOfOrder(read) ?? read(),
+            _key,
+            line.offset,
+          ),
           _key,
           line.offset,
         );
@@ -1245,35 +1253,11 @@ final class ChatTail {
     }
     for (final (:offset, entry: operation) in operations.reversed) {
       if (operation is Enqueued) {
-        _queue(operation, _placeAt(offset), showing: false);
+        _queue(operation, _placeAt(offset));
       } else {
-        _leftBy(operation);
-      }
-    }
-    // The images of those still queued, oldest first: those that left
-    // went with theirs.
-    for (final (index, message) in _queued.indexed) {
-      if (message.item case final item?) {
-        _queued[index] = QueuedMessage(
-          text: message.text,
-          at: message.at,
-          item: _marked(
-            queuedImages?.queued(
-                  item,
-                  message.place,
-                  asWritten: message.asWritten,
-                ) ??
-                item,
-          ),
-          taskNotice: message.taskNotice,
-          beginsNoTurn: message.beginsNoTurn,
-          boxLines: message.boxLines,
-          joined: message.joined,
-          from: message.from,
-          place: message.place,
-          ask: message.ask,
-          asWritten: message.asWritten,
-        );
+        for (final (message, by) in _leftBy(operation)) {
+          queuedImages?.left(message, by);
+        }
       }
     }
   }
@@ -1296,13 +1280,11 @@ final class ChatTail {
       (entry is ItemEntry &&
           [entry.item, ...entry.after].any(RunningCalls.runs));
 
-  /// Puts [enqueued]'s message, its line at [place], at the queue's end;
-  /// returns it, its item for yours, [showing] its images.
-  QueuedMessage _queue(
-    Enqueued enqueued,
-    TranscriptPlace place, {
-    bool showing = true,
-  }) {
+  /// Puts [read]'s message, its line at [place], at the queue's end; returns it,
+  /// its item for yours, showing its images.
+  QueuedMessage _queue(Enqueued read, TranscriptPlace place) {
+    final images = queuedImages;
+    final enqueued = images?.known(read, place) ?? read;
     final from = _fromOf(enqueued, place);
     final item = from == QueuedFrom.you
         ? _queuedItem(enqueued.yourWords ?? enqueued.text, enqueued.at)
@@ -1312,16 +1294,7 @@ final class ChatTail {
       at: enqueued.at,
       item: item == null
           ? null
-          : _marked(
-              showing
-                  ? queuedImages?.queued(
-                          item,
-                          place,
-                          asWritten: enqueued.asWritten,
-                        ) ??
-                        item
-                  : item,
-            ),
+          : _marked(images?.queued(item, ids: enqueued.images) ?? item),
       taskNotice: enqueued.taskNotice,
       beginsNoTurn: enqueued.beginsNoTurn,
       boxLines: enqueued.boxLines,
@@ -1329,7 +1302,6 @@ final class ChatTail {
       from: from,
       place: place,
       ask: item == null ? null : enqueued.ask,
-      asWritten: enqueued.asWritten,
     );
     _queued.add(message);
     return message;
@@ -1345,7 +1317,7 @@ final class ChatTail {
     final typed = typedByRuddr;
     final words = enqueued.yourWords ?? enqueued.text;
     return typed != null &&
-            typed(words, enqueued.at, place, asWritten: enqueued.asWritten)
+            typed(words, enqueued.at, place, images: enqueued.images?.length)
         ? QueuedFrom.you
         : QueuedFrom.unknown;
   }
@@ -1395,8 +1367,8 @@ final class ChatTail {
       if (message.item case final item?) {
         removed.add(item.id);
         if (by.pulled) pulled.add(item.id);
-        queuedImages?.left(item, by);
       }
+      queuedImages?.left(message, by);
       _tell(
         TailDequeued(message, pulled: by.pulled, line: '$_key@${line.offset}'),
       );

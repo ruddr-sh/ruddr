@@ -132,14 +132,14 @@ bool typedThroughHc(
   String words,
   DateTime at,
   TranscriptPlace place, {
-  bool asWritten = false,
+  int? images,
 }) => true;
 
 /// Ruddr's typings as a tail asks of them (S220; ChatTail.typedByRuddr),
 /// when Ruddr typed [typed] alone, each by its words as Claude's queue
 /// records them.
 TypedByRuddr typedByRuddr(Set<String> typed) =>
-    (words, at, place, {asWritten = false}) => typed.contains(words);
+    (words, at, place, {images}) => typed.contains(words);
 
 /// Ruddr's typings as the transcript service asks of them (S220;
 /// TranscriptService.typedByRuddr), when Ruddr typed each message queued in
@@ -150,7 +150,7 @@ bool typedThroughHcIn(
   String words,
   DateTime at,
   TranscriptPlace place, {
-  bool asWritten = false,
+  int? images,
 }) => true;
 
 /// Ruddr's typings as the transcript service asks of them (S220;
@@ -161,7 +161,7 @@ bool Function(
   String words,
   DateTime at,
   TranscriptPlace place, {
-  bool asWritten,
+  int? images,
 })
 typedByRuddrIn(Set<String> typed) =>
-    (chatId, words, at, place, {asWritten = false}) => typed.contains(words);
+    (chatId, words, at, place, {images}) => typed.contains(words);

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../agents/agent_program.dart';
 import '../agents/ruled_box.dart';
 import '../transcripts/adapter.dart' show leadingImagePlaceholders;
@@ -42,6 +44,19 @@ final class ClaudeLostEnter extends LostEnter {
   /// (docs/probes/l103-probe.txt).
   @override
   bool get marksImages => true;
+
+  /// A whole path alone on its line (docs/probes/s72-probe.txt), that ends as
+  /// one of the images it reads, of a file that's there.
+  @override
+  bool attaches(String line) {
+    final path = line.trim();
+    return _imagePath.hasMatch(path) && File(path).existsSync();
+  }
+
+  static final _imagePath = RegExp(
+    r'^/.*\.(?:png|jpe?g|gif|webp)$',
+    caseSensitive: false,
+  );
 
   @override
   String? afterImages(String box) =>
