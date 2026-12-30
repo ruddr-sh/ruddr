@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import '../generated/protocol.dart';
+import '../ids_by.dart';
 
 /// A member of a team as its units name it: the chat that coordinates its
 /// team, and its name there.
@@ -20,15 +21,15 @@ class UnitRows extends MapBase<int, TeamUnit> {
 
   /// Each name's units, by their team and that name, its case aside: one,
   /// or none.
-  final _byName = <UnitMember, SplayTreeSet<int>>{};
+  final _byName = IdsBy<UnitMember>();
 
   /// Each team's units neither landed nor dropped, by its coordinator's
   /// chat.
-  final _byTeam = <int, SplayTreeSet<int>>{};
+  final _byTeam = IdsBy<int>();
 
   /// The units neither landed nor dropped of each member that builds or
   /// reviews them.
-  final _byMember = <UnitMember, SplayTreeSet<int>>{};
+  final _byMember = IdsBy<UnitMember>();
 
   final _moved = <UnitMember>{};
 
@@ -82,8 +83,8 @@ class UnitRows extends MapBase<int, TeamUnit> {
     }
   }
 
-  List<TeamUnit> _of<K>(Map<K, SplayTreeSet<int>> ids, K key) => [
-    for (final id in ids[key] ?? const <int>{}) _rows[id]!,
+  List<TeamUnit> _of<K>(IdsBy<K> ids, K key) => [
+    for (final id in ids.of(key)) _rows[id]!,
   ];
 
   @override
@@ -127,33 +128,15 @@ class UnitRows extends MapBase<int, TeamUnit> {
   /// Keeps unit [id] where it's looked for, [before] as it was, null for a
   /// new one, and [now] as it is, null for one removed.
   void _written(int id, TeamUnit? before, TeamUnit? now) {
-    _keep(_byName, id, {?_nameOf(before)}, {?_nameOf(now)});
-    _keep(_byTeam, id, {?_teamOf(before)}, {?_teamOf(now)});
+    _byName.moved(id, {?_nameOf(before)}, {?_nameOf(now)});
+    _byTeam.moved(id, {?_teamOf(before)}, {?_teamOf(now)});
     final (had, has) = (_membersOf(before), _membersOf(now));
-    _keep(_byMember, id, had, has);
+    _byMember.moved(id, had, has);
     _moved
       ..addAll(had)
       ..addAll(has);
     if (now != null && _landed(now) && !_landed(before)) {
       touchWaiting(now.coordinatorChatId, name: now.name);
-    }
-  }
-
-  /// Takes unit [id] from the [had] it left, and adds it to the [has] it
-  /// came to.
-  static void _keep<K>(
-    Map<K, SplayTreeSet<int>> ids,
-    int id,
-    Set<K> had,
-    Set<K> has,
-  ) {
-    for (final key in had) {
-      if (has.contains(key)) continue;
-      final left = ids[key]?..remove(id);
-      if (left != null && left.isEmpty) ids.remove(key);
-    }
-    for (final key in has) {
-      if (!had.contains(key)) (ids[key] ??= SplayTreeSet()).add(id);
     }
   }
 

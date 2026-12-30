@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
+import 'package:ruddr_server/src/decisions/topic_rows.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
@@ -130,7 +131,9 @@ final class DecisionWorld {
   /// false, they wait for the test to ([DecisionService.follow]). With
   /// [wakes], the lines the server writes for an agent as a wake's are kept
   /// and typed in as `run` has them (S712); none without. Its pages' files
-  /// are linked by [linkFile] (S788), as the disk does unless given.
+  /// are linked by [linkFile] (S788), as the disk does unless given. Its
+  /// decisions hold their rows in [held]'s, and its pages theirs in
+  /// [heldPages]', each made at each start of them, when given (S859).
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -184,6 +187,8 @@ final class DecisionWorld {
     bool follows = true,
     bool wakes = false,
     LinkFile linkFile = hardLink,
+    TopicRows<Decision> Function()? held,
+    TopicRows<Page> Function()? heldPages,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -257,7 +262,9 @@ final class DecisionWorld {
           .._teamUnits = teamUnits
           .._follows = follows
           .._wakes = wakes
-          .._linkFile = linkFile;
+          .._linkFile = linkFile
+          .._held = held
+          .._heldPages = heldPages;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -331,6 +338,12 @@ final class DecisionWorld {
 
   /// What makes the pages' pictures at each start; none without it.
   PagePictures Function()? _pictures;
+
+  /// What makes the decisions' rows at each start, when given.
+  TopicRows<Decision> Function()? _held;
+
+  /// What makes the pages' rows at each start, when given.
+  TopicRows<Page> Function()? _heldPages;
 
   /// The server's bound on the files its chats' models read at once
   /// (S352), when given; else the decisions' own.
@@ -425,6 +438,8 @@ final class DecisionWorld {
       now: _now,
       log: logLines.add,
       linkFile: _linkFile,
+      held: _held?.call(),
+      heldPages: _heldPages?.call(),
     );
     // A chat's review reads its folders from its work, as `run` wires it
     // (S130).

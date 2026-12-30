@@ -106,7 +106,7 @@ void main() {
           ).readAsString();
           await File(transcript).writeAsString(lines);
 
-          final listed = await sessions.all(held: {pool});
+          final listed = await sessions.all(held: (_) => {pool});
 
           expect(
             [for (final session in listed) (session.folder, session.title)],
@@ -211,7 +211,7 @@ void main() {
       'when the sessions are listed while a chat holds it, '
       'then nothing of it is read.',
       () async {
-        await reads.run(() => sessions.all(held: {nav}));
+        await reads.run(() => sessions.all(held: (_) => {nav}));
 
         expect(reads.ranges, isEmpty);
       },

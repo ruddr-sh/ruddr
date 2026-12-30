@@ -204,7 +204,7 @@ void main() {
             });
 
             test('then its chat holds the session still.', () async {
-              expect(await world.agents.heldSessions(), contains(session));
+              expect(await world.agents.heldAmong([session]), {session});
             });
           },
         );
@@ -416,7 +416,7 @@ void main() {
           });
 
           test('then its chat holds the session still.', () async {
-            expect(await world.agents.heldSessions(), contains(session));
+            expect(await world.agents.heldAmong([session]), {session});
           });
         });
       });

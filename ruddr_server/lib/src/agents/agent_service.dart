@@ -25,6 +25,7 @@ import '../numbered_rows.dart';
 import '../one_line.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
+import '../raw_columns.dart';
 import '../reads_aside.dart' show ReadAside, readOnLoop;
 import '../refusals.dart';
 import '../roles/roles.dart';
@@ -10118,23 +10119,40 @@ final class AgentService {
         },
       );
     }
-    final held = await heldSessions();
-    return outside.list(kind, cwd, held: held.contains);
+    return outside.list(kind, cwd, held: heldAmong);
   }
 
-  /// The sessions the app holds (§8.5), which no bring-in lists: those
-  /// coming in, a chat's, one a terminal of the app's labels, and every one
-  /// a chat's transcripts name.
-  Future<Set<String>> heldSessions() async => {
-    ..._bringing,
-    for (final chat in _chats.values)
-      if (chat.sessionId case final session? when _holds(chat)) session,
-    for (final terminal in gateway.terminals.values)
-      for (final label in terminal.labels.keys)
-        if (label.startsWith('ruddr.s.')) label.substring('ruddr.s.'.length),
-    for (final row in await withSession((db) => ChatTranscript.db.find(db)))
-      row.sessionId,
-  };
+  /// Those of [sessions] the app holds (§8.5), which no bring-in lists: one
+  /// coming in, a chat's, one a terminal of the app's labels, and one a
+  /// chat's transcripts name. These are asked last, as a session goes from
+  /// the others to them, and by their ids alone, each found in its index
+  /// (S859): a chat's transcripts are kept for good.
+  Future<Set<String>> heldAmong(Iterable<String> sessions) async {
+    final now = {
+      ..._bringing,
+      for (final chat in _chats.values)
+        if (chat.sessionId case final session? when _holds(chat)) session,
+      for (final terminal in gateway.terminals.values)
+        for (final label in terminal.labels.keys)
+          if (label.startsWith('ruddr.s.')) label.substring('ruddr.s.'.length),
+    };
+    final held = <String>{};
+    final others = <String>[];
+    for (final session in sessions) {
+      now.contains(session) ? held.add(session) : others.add(session);
+    }
+    if (others.isEmpty) return held;
+    final t = ChatTranscript.t;
+    final kept = await withSession(
+      (session) => session.db.unsafeQuery(
+        'SELECT DISTINCT ${t.sessionId.quoted} FROM "${t.tableName}" '
+        'WHERE ${t.sessionId.quoted} IN '
+        '(SELECT "value" FROM json_each(\$1))',
+        parameters: QueryParameters.positional([jsonEncode(others)]),
+      ),
+    );
+    return held..addAll([for (final [session as String] in kept) session]);
+  }
 
   /// Stops [session] where it runs, as [run] first found it (§8.5): once
   /// its record says it's idle, ends the process the record names, and
@@ -22052,24 +22070,31 @@ final class AgentService {
 
   /// The session of [chatId]'s newest transcript, or null for none, or
   /// when it can't be read; [onDisk], of its newest whose file is there
-  /// (S111), as one with no path has none.
+  /// (S111), as one with no path has none. A few are read, the newest
+  /// first, then twice as many each time, until one's file is there (S859):
+  /// a chat has hundreds in a year, and its newest's nearly always is.
   Future<String?> _newestSession(int chatId, {bool onDisk = false}) async {
     try {
-      final rows = await withSession(
-        (db) => ChatTranscript.db.find(
-          db,
-          where: (t) => t.chatId.equals(chatId),
-          orderBy: (t) => t.at.desc(),
-          limit: onDisk ? null : 1,
-        ),
-      );
-      for (final row in rows) {
-        if (!onDisk ||
-            (row.path.isNotEmpty && await transcriptAt(row.path).exists())) {
-          return row.sessionId;
+      var read = 0;
+      for (var few = onDisk ? 4 : 1; ; few *= 2) {
+        final rows = await withSession(
+          (db) => ChatTranscript.db.find(
+            db,
+            where: (t) => t.chatId.equals(chatId),
+            orderBy: (t) => t.at.desc(),
+            limit: few,
+            offset: read,
+          ),
+        );
+        for (final row in rows) {
+          if (!onDisk ||
+              (row.path.isNotEmpty && await transcriptAt(row.path).exists())) {
+            return row.sessionId;
+          }
         }
+        if (rows.length < few) return null;
+        read += few;
       }
-      return null;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s newest session: $error');
       return null;

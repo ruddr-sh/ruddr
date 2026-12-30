@@ -221,10 +221,12 @@ final class FoundAgents {
   >
   _list({required bool places}) async {
     await agents.untilRead();
-    final held = await agents.heldSessions();
     final nowAt = <String, String>{};
     final sessions = [
-      for (final session in await outside.all(held: held, words: places))
+      for (final session in await outside.all(
+        held: agents.heldAmong,
+        words: places,
+      ))
         (
           kind: session.kind,
           id: session.id,
