@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../../tool/live/agents.dart';
 import '../../tool/live/into_kit.dart';
+import '../../tool/live/way_in.dart';
 import '../../tool/live/work.dart';
 import '../support/executables.dart' show copyExecutable;
 import '../support/scratch_files.dart' show takeAway;
@@ -24,11 +25,13 @@ void main() {
 
   /// Records the work session of [agent]'s stand-in, which [differs] from it as
   /// its environment says (support/work_agent.py): the steps that failed, and
-  /// what each left in its kit.
+  /// what each left in its kit. With [said], it looks for a way in without typing
+  /// at its end, and says there what it found.
   Future<({List<String> failed, Map<String, String> kept})> recorded(
     LiveAgent agent, {
     Map<String, String> differs = const {},
     Duration patience = const Duration(seconds: 40),
+    List<String>? said,
   }) async {
     final cli = copyExecutable(
       'test/contract/support/work_agent.py',
@@ -46,6 +49,13 @@ void main() {
       },
       note: (_) {},
       patience: patience,
+      then: said == null
+          ? null
+          : (session) => lookForWayIn(
+              session,
+              note: said.add,
+              patience: const Duration(seconds: 15),
+            ),
     );
     final kit = '${scratch.path}/kit';
     final paths = await intoKit(
@@ -234,6 +244,126 @@ void main() {
       expect(kept.keys, [
         for (final step in workOf(AgentKind.codex)) 'work/${step.name}.jsonl',
       ]);
+    },
+  );
+
+  test(
+    'Given a Claude that takes what a mod hands over as 2.1.358 did, '
+    "when a live run looks for a way in without typing at its work session's end, "
+    'then it says each thing found, as on 2.1.358, and the kit holds none of it (S914).',
+    () async {
+      final said = <String>[];
+
+      final (:failed, :kept) = await recorded(LiveAgent.claude, said: said);
+
+      expect(said, [
+        for (final MapEntry(key: what, value: answer) in known.entries)
+          'claude: a way in without typing: $what: $answer, as on 2.1.358',
+      ]);
+      expect(failed, isEmpty);
+      expect(kept.values, everyElement(isNot(contains('one word: handed'))));
+    },
+  );
+
+  test(
+    'Given a Claude that takes what a mod hands over as what you typed, '
+    "when a live run looks for a way in without typing at its work session's end, "
+    'then it says what changed since 2.1.358, and that it is worth weighing again, and nothing fails (S914).',
+    () async {
+      final said = <String>[];
+
+      final (:failed, kept: _) = await recorded(
+        LiveAgent.claude,
+        differs: {'WORK_AGENT_WAY': 'yours'},
+        said: said,
+      );
+
+      const name = 'claude: a way in without typing:';
+      expect(said, [
+        '$name a message at rest: taken, as on 2.1.358',
+        '$name how its transcript marks it: origin human, turnOrigin human. '
+            'CHANGED: origin plugin as yours, turnOrigin system on 2.1.358',
+        '$name a permission it gives at rest, in auto mode: counts as yours, '
+            'as on 2.1.358',
+        '$name a permission it gives in a turn, in auto mode: counts as yours. '
+            "CHANGED: doesn't count on 2.1.358",
+        '$name a message after an Esc: taken. CHANGED: refused, "the session '
+            'was stopped and nobody has sent input since" on 2.1.358',
+        '$name 3 CHANGED since 2.1.358: weigh it again, by '
+            'docs/probes/s912-typed-way-in.md',
+      ]);
+      expect(failed, isEmpty);
+    },
+  );
+
+  test(
+    "Given a Claude whose session isn't in auto mode and lets every request by, "
+    "when a live run looks for a way in without typing at its work session's end, "
+    'then it says that neither permission is known, and why, and names no change of them (S914).',
+    () async {
+      final said = <String>[];
+
+      await recorded(
+        LiveAgent.claude,
+        differs: {'WORK_AGENT_MODE': 'bypassPermissions'},
+        said: said,
+      );
+
+      const why = "not known, as its session isn't in auto mode; ";
+      expect(
+        said.where((line) => line.contains('a permission it gives')),
+        [
+          'claude: a way in without typing: a permission it gives at rest, in '
+              'auto mode: ${why}counts as yours on 2.1.358',
+          'claude: a way in without typing: a permission it gives in a turn, in '
+              "auto mode: ${why}doesn't count on 2.1.358",
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a Claude that loads no mod, '
+    "when a live run looks for a way in without typing at its work session's end, "
+    'then it says that it looked at nothing, and why, and nothing fails (S914).',
+    () async {
+      final said = <String>[];
+
+      final (:failed, kept: _) = await recorded(
+        LiveAgent.claude,
+        differs: {'WORK_AGENT_WAY': 'none'},
+        said: said,
+      );
+
+      expect(said, [
+        'claude: a way in without typing: no more looked at: never came: its '
+            'mod, loaded',
+      ]);
+      expect(failed, isEmpty);
+    },
+  );
+
+  test(
+    'Given the four agents a live run records, '
+    'when it is asked what to look for in their release notes, '
+    'then it names something for each but Claude, whose way in it tries itself (S914).',
+    () {
+      final named = {
+        for (final agent in [
+          LiveAgent.claude,
+          LiveAgent.codex,
+          LiveAgent.grok,
+          LiveAgent.antigravity,
+        ])
+          agent.name: lookFor(agent.kind) != null,
+      };
+
+      expect(named, {
+        'claude': false,
+        'codex': true,
+        'grok': true,
+        'antigravity': true,
+      });
     },
   );
 

@@ -212,7 +212,8 @@ Future<void> Function(WorkSession) _compacts(String says) => (session) async {
 /// that asks something, leaves the ones after it to run, once its agent rests
 /// again; where it doesn't, none of them ran. A goal's row that can't be read
 /// fails by its own path, and its step stands. It waits [patience] for each
-/// thing a step waits for.
+/// thing a step waits for. [then] goes on in the session after its steps, in no
+/// recording of theirs.
 Future<List<String>> recordWork(
   LiveAgent agent,
   String out,
@@ -221,6 +222,7 @@ Future<List<String>> recordWork(
   Map<String, String> exports = const {},
   void Function(String line) note = print,
   Duration patience = const Duration(minutes: 3),
+  Future<void> Function(WorkSession session)? then,
 }) async {
   final toDo = workOf(agent.kind);
   if (toDo.isEmpty) return const [];
@@ -257,7 +259,7 @@ Future<List<String>> recordWork(
         marks.add((step: step.name, from: from, to: to));
         note('${agent.name}: ${step.name}');
       } on Object catch (error) {
-        failed.add('${path(step)}: ${_saidBy(error)}');
+        failed.add('${path(step)}: ${saidBy(error)}');
         note('${agent.name}: ${step.name}: $error');
         if (!await session._restsAgain()) {
           failed.addAll([
@@ -275,10 +277,11 @@ Future<List<String>> recordWork(
           await File('$out/$goal').writeAsString(row);
         }
       } on Object catch (error) {
-        failed.add('work/$goal: ${_saidBy(error)}');
+        failed.add('work/$goal: ${saidBy(error)}');
         note('${agent.name}: $goal: $error');
       }
     }
+    await then?.call(session);
     await probe.kill(terminal);
     if (session._transcript case final transcript?) {
       final kept = await File(transcript).copy('$out/transcript.jsonl');
@@ -298,7 +301,7 @@ Future<List<String>> recordWork(
 }
 
 /// What [error] says, on one line.
-String _saidBy(Object error) => switch (error) {
+String saidBy(Object error) => switch (error) {
   StateError(:final message) => message,
   _ => '$error',
 }.split('\n').first;
@@ -508,6 +511,15 @@ final class WorkSession {
               '${RegExp.escape(command)}'
         : '"command":"${RegExp.escape(command)}"',
   );
+
+  /// Its transcript's lines, each a whole one.
+  Future<List<String>> lines() async {
+    final held = await File(await _path()).readAsString();
+    return held
+        .substring(0, held.lastIndexOf('\n') + 1)
+        .trimRight()
+        .split('\n');
+  }
 
   /// Waits until its agent rests, and rests still 5 s on, past what it goes on
   /// with by itself.
