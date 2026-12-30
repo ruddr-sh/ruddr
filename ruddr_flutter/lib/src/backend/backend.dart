@@ -12,6 +12,7 @@ import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/awake.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -2413,6 +2414,26 @@ abstract interface class Backend {
   /// `coreAnswers` then tells. One the server couldn't start is [Refused],
   /// in its words.
   Future<void> startCore();
+
+  /// Picks when Ruddr holds its computer awake (S892; machine.md, *Awake while
+  /// your agents work*), from any of your devices: [watchMachine]'s `awake`
+  /// tells the new pick, where a server tells any. One it can't keep is
+  /// [Refused], in its words.
+  Future<void> setAwakePick(AwakePick pick);
+
+  /// Tells the server what the app that holds its computer awake [says] of
+  /// it, Windows' own, for as long as it's listened to: the newest at once, and
+  /// at each opening again after a drop. It brings nothing. Its end lets go,
+  /// for the server too. Never asked of a server that tells no `awake`.
+  Stream<void> awakeHeld(Stream<AwakeHeld> says);
+
+  /// Tells the server that its computer goes to sleep now: done once the word
+  /// is on its way to your phones.
+  Future<void> goesToSleep();
+
+  /// Tells the server that its computer is awake again, or didn't sleep after
+  /// all.
+  Future<void> wokeUp();
 
   /// Adds [what], a tool its gap names, hc or an agent's command, to this
   /// machine with its maker's own installer (A401; startup.md, *The first

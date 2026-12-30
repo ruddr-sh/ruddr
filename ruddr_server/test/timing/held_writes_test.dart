@@ -378,6 +378,17 @@ void main() {
       );
 
       test(
+        'when the computer\'s app says that it goes to sleep, and that it woke, '
+        'then each phone hears so at once, as said late it\'s past (S892).',
+        () async {
+          await untilDone(call('machine', 'goesToSleep'), 'the sleep');
+          await untilDone(call('machine', 'wokeUp'), 'the wake');
+
+          expect(begun, ['goesToSleep', 'wokeUp']);
+        },
+      );
+
+      test(
         'when a phone pairs, '
         'then it does at once, as it looks in no chat (S901).',
         () async {

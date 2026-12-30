@@ -17,6 +17,7 @@ import '../machine/agent_sign_in.dart' as _iiiek3cw;
 import '../machine/agent_sign_in_way.dart' as _i5758cut;
 import '../machine/disk_trouble.dart' as _ildqwbkd;
 import '../machine/machine_adding.dart' as _ifa2uqkt;
+import '../machine/machine_awake.dart' as _iiy8rt1h;
 import '../machine/machine_drive.dart' as _ieumx7tc;
 import '../machine/machine_gap.dart' as _itqw3mvr;
 import '../machine/machine_holder.dart' as _ifhearcp;
@@ -64,6 +65,7 @@ abstract class Machine
     this.windowsStopped,
     this.proxyPort,
     this.diskTrouble,
+    this.awake,
   });
 
   factory Machine({
@@ -100,6 +102,7 @@ abstract class Machine
     String? windowsStopped,
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble,
+    _iiy8rt1h.MachineAwake? awake,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -184,6 +187,11 @@ abstract class Machine
           ? null
           : _iiuo4gst.Protocol().deserialize<_ildqwbkd.DiskTrouble>(
               jsonSerialization['diskTrouble'],
+            ),
+      awake: jsonSerialization['awake'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iiy8rt1h.MachineAwake>(
+              jsonSerialization['awake'],
             ),
     );
   }
@@ -362,6 +370,10 @@ abstract class Machine
   /// server before S749.
   _ildqwbkd.DiskTrouble? diskTrouble;
 
+  /// What keeps this computer awake, and why (S892; machine.md, Awake while
+  /// your agents work), told as it changes. Null from a server before S892.
+  _iiy8rt1h.MachineAwake? awake;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -407,6 +419,7 @@ abstract class Machine
     String? windowsStopped,
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
+    _iiy8rt1h.MachineAwake? awake = const _UndefinedMachine$awake(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -452,6 +465,7 @@ abstract class Machine
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
       if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJson(),
+      if (awake != null) 'awake': awake?.toJson(),
     };
   }
 
@@ -506,6 +520,7 @@ abstract class Machine
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
       if (diskTrouble != null) 'diskTrouble': diskTrouble?.toJsonForProtocol(),
+      if (awake != null) 'awake': awake?.toJsonForProtocol(),
     };
   }
 
@@ -530,6 +545,11 @@ class _UndefinedMachine$adding extends _isc.UndefinedSentinel
 class _UndefinedMachine$diskTrouble extends _isc.UndefinedSentinel
     implements _ildqwbkd.DiskTrouble {
   const _UndefinedMachine$diskTrouble();
+}
+
+class _UndefinedMachine$awake extends _isc.UndefinedSentinel
+    implements _iiy8rt1h.MachineAwake {
+  const _UndefinedMachine$awake();
 }
 
 class _MachineImpl extends Machine {
@@ -567,6 +587,7 @@ class _MachineImpl extends Machine {
     String? windowsStopped,
     int? proxyPort,
     _ildqwbkd.DiskTrouble? diskTrouble,
+    _iiy8rt1h.MachineAwake? awake,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -601,6 +622,7 @@ class _MachineImpl extends Machine {
          windowsStopped: windowsStopped,
          proxyPort: proxyPort,
          diskTrouble: diskTrouble,
+         awake: awake,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -649,6 +671,7 @@ class _MachineImpl extends Machine {
     Object? windowsStopped = _Undefined,
     Object? proxyPort = _Undefined,
     _ildqwbkd.DiskTrouble? diskTrouble = const _UndefinedMachine$diskTrouble(),
+    _iiy8rt1h.MachineAwake? awake = const _UndefinedMachine$awake(),
   }) {
     return Machine(
       at: at is _isc.UndefinedSentinel ? this.at : at,
@@ -708,6 +731,7 @@ class _MachineImpl extends Machine {
       diskTrouble: diskTrouble is _isc.UndefinedSentinel
           ? this.diskTrouble?.copyWith()
           : diskTrouble,
+      awake: awake is _isc.UndefinedSentinel ? this.awake?.copyWith() : awake,
     );
   }
 }

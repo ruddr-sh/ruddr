@@ -20,6 +20,12 @@ enum MachineEventKind implements _isc.SerializableModel {
   /// stop says so): its streams end next, and the app keeps what it shows
   /// until the server is back.
   restarting,
+
+  /// The computer goes to sleep now (S892; loading.md, Your computer
+  /// asleep), since [MachineEvent.sleepsAt]. No reading follows on this
+  /// stream until it's awake, so the next one, or a new stream's first, says
+  /// it's back.
+  sleeping,
   unknown;
 
   static MachineEventKind fromJson(String name) {
@@ -28,6 +34,8 @@ enum MachineEventKind implements _isc.SerializableModel {
         return MachineEventKind.reading;
       case 'restarting':
         return MachineEventKind.restarting;
+      case 'sleeping':
+        return MachineEventKind.sleeping;
       case 'unknown':
         return MachineEventKind.unknown;
       default:

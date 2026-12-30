@@ -1,0 +1,11 @@
+### What you picked for this computer (S892; machine.md, Awake while your
+### agents work): while one works or waits for you, where it starts; always,
+### while Ruddr runs; or never.
+enum: AwakePick
+serialized: byName
+default: unknown
+values:
+  - working
+  - always
+  - never
+  - unknown

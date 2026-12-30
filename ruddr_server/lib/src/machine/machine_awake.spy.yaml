@@ -1,0 +1,33 @@
+### What keeps this computer awake (S892; machine.md, Awake while your agents
+### work), and why. The words are the app's.
+class: MachineAwake
+fields:
+  ### What you picked (`machine.setAwakePick`).
+  pick: AwakePick
+  ### Whether it's to be held awake now, by the pick and the work, whatever
+  ### it runs on: what the app on Windows holds by, on the adapter.
+  wanted: bool
+  ### Whether something holds it awake now: false only once it's sure that
+  ### nothing does. For 20 s after the server's start, after the app's stream
+  ### was cut, or after a new wish the app hasn't answered, it stays as it
+  ### was. True whenever [wanted] is on a machine that doesn't sleep by
+  ### itself.
+  held: bool
+  ### Whether it runs on its battery, where nothing holds it; false while
+  ### nobody said.
+  onBattery: bool
+  ### The agents at work, each once: in a turn, with a command left running,
+  ### with a message on its way, or with what Ruddr runs for it, as the check
+  ### of its unit's land; and for two minutes after its work ended.
+  working: int
+  ### The others that wait for you, each for 12 hours at most.
+  waiting: int
+  ### The others that go on by themselves within 12 hours, as at a limit's
+  ### reset.
+  resuming: int
+  ### When the first of those in [resuming] goes on; null while there's none.
+  resumesAt: DateTime?
+  ### Since when it's known to be awake, by the server's clock: its last wake,
+  ### or the server's start. A word of its sleep from before that is over,
+  ### however late it comes.
+  awakeSince: DateTime

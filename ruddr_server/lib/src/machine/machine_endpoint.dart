@@ -118,16 +118,22 @@ class MachineEndpoint extends Endpoint {
   Future<void> readAgentSignIn(Session session, AgentKind agent) =>
       RuddrServices.signIns.readOwn(only: [agent]);
 
-  /// Refuses [session]'s call from a phone's app (S580): what's added to
-  /// this machine, and its agents' own sign-ins, are the computer's app's.
-  static Future<void> _atDesk(Session session) async {
+  /// Refuses [session]'s call from a phone's app (S580), in [words]: what's
+  /// added to this machine, and its agents' own sign-ins, are the computer's
+  /// app's.
+  static Future<void> _atDesk(Session session, {String? words}) async {
     if (await RuddrServices.pairingIfSet?.fromPhone(session) ?? false) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message: 'programs are added, and agents signed in, on $yourPc itself',
+        message:
+            words ??
+            'programs are added, and agents signed in, on $yourPc itself',
       );
     }
   }
+
+  /// What a phone's app is told of a call that says what the computer does (S892).
+  static String get _ofThisPc => 'what $yourPc does, its own app says';
 
   /// Names this PC [name] as a phone calls it (S448; phone.md, On your own
   /// Wi-Fi), for the owner alone, in the settings file; an empty one goes
@@ -141,6 +147,60 @@ class MachineEndpoint extends Endpoint {
         session,
         () => RuddrServices.machine.rename(name),
       );
+
+  /// Picks when this computer is kept awake (S892; machine.md, Awake while
+  /// your agents work), for the owner alone, from any app of theirs, kept in
+  /// the settings file. Returns once it's kept; [watch]'s `awake` tells it.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, `invalid`
+  /// for a pick this server doesn't know, and `unavailable` when the settings
+  /// file can't keep it.
+  Future<void> setAwakePick(Session session, AwakePick pick) => RuddrServices
+      .ownerVoice
+      .speak(session, () => RuddrServices.awake.setPick(pick));
+
+  /// What the app of a computer that Ruddr's server can't hold awake itself,
+  /// as Windows around its WSL, says of its own hold (S892): one at once, as
+  /// [watch]'s `awake.wanted` has it, and one at each change, for as long as
+  /// the app is there. The end of [says], as the app quits or falls, lets go
+  /// for it alone: another one, up already as this one is replaced, holds on
+  /// by its own. Gives one true as it hears the first word, and nothing after
+  /// it, open for as long as [says] is, so that the app opens it again as its
+  /// other streams.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  Stream<bool> awakeHeld(Session session, Stream<AwakeHeld> says) async* {
+    await RuddrServices.ownerVoice.check(session);
+    await _atDesk(session, words: _ofThisPc);
+    yield* RuddrServices.awake.heldBy(says);
+  }
+
+  /// Says that this computer goes to sleep now (S892; loading.md, Your
+  /// computer asleep), as its system tells its app: each phone hears it, on
+  /// [watch] and by a push. Returns once that word is out, within 2 s at
+  /// most, what couldn't leave by then left; the computer never waits for a
+  /// phone's answer.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  Future<void> goesToSleep(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await _atDesk(session, words: _ofThisPc);
+        await RuddrServices.awake.goesToSleep();
+      });
+
+  /// Says that this computer woke, or didn't sleep after [goesToSleep]
+  /// (S892): [watch] goes on with its readings. The server finds it out by
+  /// itself too, some seconds later.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  Future<void> wokeUp(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await _atDesk(session, words: _ofThisPc);
+        RuddrServices.awake.wokeUp();
+      });
 
   /// Restarts the server from the Mac app's binary, as an app newer than
   /// the server it carries asks once as it starts (S309; AppRestart), for

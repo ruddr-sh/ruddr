@@ -1479,6 +1479,17 @@ abstract interface class ServerApi {
   /// `machine.startCore()` (S232).
   Future<void> startCore();
 
+  /// `machine.setAwakePick(pick)` (S892): when this computer is kept awake.
+  Future<void> setAwakePick(wire.AwakePick pick);
+
+  /// `machine.awakeHeld(says)` (S892): what the app that holds the computer
+  /// awake [says] of it, for as long as it's open. True once it's heard.
+  Stream<bool> awakeHeld(Stream<wire.AwakeHeld> says);
+
+  /// `machine.goesToSleep()` and `machine.wokeUp()` (S892).
+  Future<void> goesToSleep();
+  Future<void> wokeUp();
+
   /// `machine.add(what)` (S580): adds hc or an agent's own program, by its
   /// name as the machine's `missing` names it, with its maker's installer.
   Future<void> addToMachine(String what);
@@ -4438,6 +4449,20 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> startCore() => client.machine.startCore();
+
+  @override
+  Future<void> setAwakePick(wire.AwakePick pick) =>
+      client.machine.setAwakePick(pick);
+
+  @override
+  Stream<bool> awakeHeld(Stream<wire.AwakeHeld> says) =>
+      _watched(() => streams.machine.awakeHeld(says));
+
+  @override
+  Future<void> goesToSleep() => client.machine.goesToSleep();
+
+  @override
+  Future<void> wokeUp() => client.machine.wokeUp();
 
   @override
   Future<void> addToMachine(String what) => client.machine.add(what);

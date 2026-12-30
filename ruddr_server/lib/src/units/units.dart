@@ -461,6 +461,7 @@ final class Units implements OwedLines, TeamUnits {
   /// step that moved it: as each land is queued, taken, saved, ended,
   /// split or moved.
   void _landsMoved(int chatId) {
+    onLands?.call();
     // A unit that starts after a land waits for that land's end too
     // ([_landEnding]).
     _units.touchWaiting(chatId);
@@ -15439,6 +15440,21 @@ final class Units implements OwedLines, TeamUnits {
           units: _landNames(land),
           command: step.after ?? '',
         ),
+  };
+
+  /// Told each time an open land may have moved ([landsFor]; S892).
+  void Function()? onLands;
+
+  /// The coordinators whose lands Ruddr sees to now, by their chats (S892): its
+  /// check, its merge and what comes after go on with no agent at work. Not
+  /// one that waits for something that isn't its to bring: a merge GitHub
+  /// refuses by a setting of `main`'s, or a CI it never started, each told to
+  /// its coordinator once.
+  Set<int> get landsFor => {
+    for (final land in _open.values)
+      if (land.pullRequest?.refusedAt == null &&
+          land.pullRequest?.unstartedWoke != true)
+        land.coordinatorChatId,
   };
 
   /// The unit the member in chat [chatId] has in hand, by name (S163):

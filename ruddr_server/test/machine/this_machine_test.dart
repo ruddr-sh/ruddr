@@ -524,6 +524,29 @@ void main() {
     );
   });
 
+  group('Given a settings.yaml that has the computer kept awake always,', () {
+    late String folder;
+
+    setUp(() async {
+      folder = await machineScratch();
+      await File('$folder/settings.yaml').writeAsString('awake: always\n');
+    });
+
+    test(
+      'when the machine is found, as a server that starts again finds it, '
+      'then it\'s kept awake always (S892).',
+      () async {
+        final machine = await _find(
+          folder,
+          environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+          os: MachineOs.linux,
+        );
+
+        expect(machine.awake, AwakePick.always);
+      },
+    );
+  });
+
   group(
     'Given gh only in Homebrew\'s folder on macOS, a login shell whose PATH holds neither it nor the server\'s,',
     () {

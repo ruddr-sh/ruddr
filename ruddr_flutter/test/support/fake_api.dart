@@ -4263,6 +4263,39 @@ class FakeApi implements ServerApi {
     if (coreStartFailure case final failure?) throw failure;
   }
 
+  /// What `machine.setAwakePick(pick)` throws, while it's set.
+  Object? awakePickFailure;
+
+  @override
+  Future<void> setAwakePick(wire.AwakePick pick) async {
+    calls.add(['setAwakePick', pick]);
+    if (awakePickFailure case final failure?) throw asRefused(failure);
+  }
+
+  /// Each `machine.awakeHeld` the backend opened, in order: its answers' end,
+  /// what it said, and whether it's open still.
+  final awakeHolds = <FakeAwakeHold>[];
+
+  @override
+  Stream<bool> awakeHeld(Stream<wire.AwakeHeld> says) {
+    final hold = FakeAwakeHold._(says);
+    awakeHolds.add(hold);
+    final opened = _awakeOpened;
+    _awakeOpened = null;
+    opened?.complete();
+    return hold._answers.stream;
+  }
+
+  /// The next opening of it, as the backend opens it again after a drop.
+  Future<void> get awakeOpened => (_awakeOpened ??= Completer()).future;
+  Completer<void>? _awakeOpened;
+
+  @override
+  Future<void> goesToSleep() async => calls.add(['goesToSleep']);
+
+  @override
+  Future<void> wokeUp() async => calls.add(['wokeUp']);
+
   /// What `machine.add(what)` throws, while it's set.
   Object? addFailure;
 
@@ -4787,4 +4820,27 @@ class FakeApi implements ServerApi {
       unawaited(stream.close());
     }
   }
+}
+
+/// One `machine.awakeHeld` that [FakeApi] took.
+class FakeAwakeHold {
+  FakeAwakeHold._(Stream<wire.AwakeHeld> says) {
+    final heard = says.listen((held) => said.add((held.held, held.onBattery)));
+    // Its future is the root zone's, which a widget test never runs, as
+    // [FakeApi.watchCalls] says.
+    _answers.onCancel = () {
+      open = false;
+      unawaited(heard.cancel());
+    };
+  }
+
+  final _answers = StreamController<bool>();
+
+  /// What it said: whether the computer is held, and on its battery.
+  final said = <(bool held, bool onBattery)>[];
+
+  var open = true;
+
+  /// The connection drops.
+  Future<void> drop() => _answers.close();
 }

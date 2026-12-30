@@ -53,6 +53,9 @@ const _byDartIo = {
   // It runs on beside the server, started once in a while.
   'lib/src/grok/grok_reader.dart: start': ['a session\'s follower'],
   'lib/src/languages/lsp_client.dart: start': ['a language server'],
+  'lib/src/machine/awake_holder.dart: start': [
+    'caffeinate, what keeps a Mac awake',
+  ],
   'lib/src/machine/machine_service.dart: start': ['the PowerShell loop'],
   'lib/src/machine/wsl_hold.dart: start': ['what keeps WSL up'],
   'lib/src/pages/headless_chromium.dart: start': ['Chromium'],

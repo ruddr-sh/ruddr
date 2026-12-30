@@ -61,6 +61,19 @@ Duration macAwake() =>
 /// `CLOCK_UPTIME_RAW`, in macOS's `<time.h>`.
 const _clockUptimeRaw = 8;
 
+/// Whether this Mac runs on its battery, or on what a power cut left it, as
+/// IOKit's `IOPSGetTimeRemainingEstimate` tells: `kIOPSTimeRemainingUnlimited`,
+/// -2, on its adapter, and for a Mac with no battery.
+bool macOnBattery() => _timeRemaining() != _unlimited;
+
+final _timeRemaining =
+    DynamicLibrary.open(
+      '/System/Library/Frameworks/IOKit.framework/IOKit',
+    ).lookupFunction<Double Function(), double Function()>(
+      'IOPSGetTimeRemainingEstimate',
+    );
+const _unlimited = -2.0;
+
 /// [text] as C's, its UTF-8 bytes then a 0, in memory of its own, which
 /// [freeC] gives back.
 Pointer<Uint8> cString(String text) {

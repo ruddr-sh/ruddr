@@ -55,6 +55,7 @@ import 'package:ruddr_client/waits_for_post.dart';
 import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/awake.dart';
 import '../model/answered_thread.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
@@ -14541,6 +14542,83 @@ class FakeBackend implements Backend {
         listener.add(_machine);
     }
   });
+
+  /// The server tells how its computer stays awake; null as one from before
+  /// S892, which tells nothing of it.
+  void tellAwake(MachineAwake? awake) =>
+      machine = _machine.copyWith(awake: awake);
+
+  /// The picks asked of the server, in order; what each waits for, in turn;
+  /// and why it refuses one, while it's set.
+  final awakePicksAsked = <AwakePick>[];
+  final awakePicksWait = <Future<void>>[];
+  Refused? awakePickRefusal;
+
+  /// Tells [pick] on the machine, and whether it should be awake by it, as the
+  /// server does, once the next of [awakePicksWait] lets it.
+  @override
+  Future<void> setAwakePick(AwakePick pick) async {
+    awakePicksAsked.add(pick);
+    if (awakePicksWait.isNotEmpty) await awakePicksWait.removeAt(0);
+    if (awakePickRefusal case final refusal?) throw refusal;
+    if (_machine.awake case final awake?) {
+      tellAwake(
+        awake.copyWith(
+          pick: pick,
+          wanted: switch (pick) {
+            AwakePick.working =>
+              awake.working + awake.waiting + awake.resuming > 0,
+            AwakePick.always => true,
+            AwakePick.never => false,
+          },
+        ),
+      );
+    }
+  }
+
+  /// What the apps that hold the computer awake said of it, in order, and how
+  /// many of them the server hears now.
+  final awakeSaid = <AwakeHeld>[];
+  var awakeHolders = 0;
+
+  /// Tells on the machine what the app says, as the server does. Once it says
+  /// no more, all stands as it was: the server itself tells seconds later that
+  /// nothing holds it, as a test does by [tellAwake].
+  @override
+  Stream<void> awakeHeld(Stream<AwakeHeld> says) => Stream.multi((listener) {
+    awakeHolders++;
+    final heard = says.listen((said) {
+      awakeSaid.add(said);
+      if (_machine.awake case final awake?) {
+        tellAwake(awake.copyWith(held: said.held, onBattery: said.onBattery));
+      }
+    });
+    listener.onCancel = () {
+      awakeHolders--;
+      return heard.cancel();
+    };
+  });
+
+  /// How often the server heard that its computer goes to sleep, and that it
+  /// woke; and what the word of a sleep waits for, while it's set.
+  var sleepsTold = 0;
+  var wakesTold = 0;
+  Future<void>? sleepWordHeld;
+
+  @override
+  Future<void> goesToSleep() async {
+    sleepsTold++;
+    if (sleepWordHeld case final held?) await held;
+  }
+
+  /// Tells on the machine since when it's awake, as the server does.
+  @override
+  Future<void> wokeUp() async {
+    wakesTold++;
+    if (_machine.awake case final awake?) {
+      tellAwake(awake.copyWith(awakeSince: _clock.now()));
+    }
+  }
 
   /// What each new watch of the machine waits for before its first
   /// reading, as one of a PC just paired with does: none to give it at

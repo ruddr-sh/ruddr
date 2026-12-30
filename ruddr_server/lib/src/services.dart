@@ -25,6 +25,7 @@ import 'feedback/answer_reports.dart';
 import 'feedback/reported_answers.dart';
 import 'generated/protocol.dart' show DraftPlace;
 import 'machine/app_restart.dart';
+import 'machine/awake.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
 import 'machine/late_start.dart';
@@ -541,6 +542,15 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  static Awake? _awake;
+
+  /// What keeps this computer awake while your agents work (S892). Throws
+  /// [StateError] before `run` set it up.
+  static Awake get awake =>
+      _awake ?? (throw StateError('the computer isn\'t held awake'));
+
+  static set awake(Awake? awake) => _awake = awake;
 
   /// The restart a Mac app newer than the server it carries asks for
   /// (S309); none before `run` sets it up, which a server asked then
