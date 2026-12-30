@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../git_runs.dart';
 import '../starts/starts.dart';
 
 /// A folder's git repository: its common git directory, by which each of
@@ -39,6 +40,13 @@ interface class Repositories {
   /// given.
   final Starts _starts;
 
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
+
   final void Function(String message) _log;
 
   /// The git repository [folder] is in, or null for a folder in none, or a
@@ -58,11 +66,7 @@ interface class Repositories {
   /// [of], its [ProcessException] thrown where git can't run at all: for a
   /// caller that keeps what it's told.
   Future<Repository?> saidOf(String folder) async {
-    final said = await _starts.run(git, [
-      '-C',
-      folder,
-      ...asks,
-    ], environment: environment);
+    final said = await _runs.run(folder, asks);
     return said.exitCode == 0 ? await read('${said.stdout}') : null;
   }
 
@@ -280,11 +284,7 @@ interface class Repositories {
   }) async {
     final ProcessResult read;
     try {
-      read = await _starts.run(git, [
-        '-C',
-        folder,
-        ...args,
-      ], environment: environment);
+      read = await _runs.run(folder, args);
     } on ProcessException catch (error) {
       if (!quiet) _log('could not run git in $folder: ${error.message}');
       return null;

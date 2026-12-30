@@ -91,6 +91,7 @@ import '../starts/starts.dart';
 import '../timing/call_timing.dart';
 import '../units/unit_rows.dart';
 import '../reviews/blob_text.dart';
+import '../git_runs.dart';
 
 part 'answers.dart';
 part 'clones_at_rest.dart';
@@ -380,6 +381,13 @@ final class DecisionService {
   /// What starts its git runs (S546), its reviews' and pages' too: the
   /// server's own spawner unless given.
   final Starts _starts;
+
+  /// Its git (S895).
+  late final _gitRuns = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
 
   /// How often a repository's main is read when its ref can't be watched,
   /// as one that keeps its refs in a reftable, while a settled decision has
@@ -4905,10 +4913,7 @@ final class DecisionService {
     final gitDir = await _gitDirOf(of);
     if (gitDir == null) return null;
     Future<String?> told(List<String> args) async {
-      final result = await _starts.run(git, [
-        '--git-dir=$gitDir',
-        ...args,
-      ], environment: environment);
+      final result = await _gitRuns.run(gitDir, args, isGitDir: true);
       return result.exitCode == 0 ? (result.stdout as String).trim() : null;
     }
 
@@ -4939,20 +4944,14 @@ final class DecisionService {
     Iterable<String> shas,
   ) async {
     final asked = [...shas];
-    final result = await _starts.run(
-      git,
-      [
-        '--git-dir=$gitDir',
-        'log',
-        '--no-walk=unsorted',
-        '--ignore-missing',
-        '--format=%H%x00%s%x00%aI',
-        for (final sha in asked) '$sha^{commit}',
-        '--',
-      ],
-      environment: environment,
-      stdoutEncoding: utf8,
-    );
+    final result = await _gitRuns.run(gitDir, [
+      'log',
+      '--no-walk=unsorted',
+      '--ignore-missing',
+      '--format=%H%x00%s%x00%aI',
+      for (final sha in asked) '$sha^{commit}',
+      '--',
+    ], isGitDir: true);
     if (result.exitCode != 0) return null;
     final read = <String, (String, String, DateTime)>{};
     for (final line in LineSplitter.split(result.stdout as String)) {
@@ -5257,10 +5256,7 @@ final class DecisionService {
 
   /// Whether git, run with [args] in the repository [gitDir], says yes.
   Future<bool> _gitHolds(String gitDir, List<String> args) async {
-    final result = await _starts.run(git, [
-      '--git-dir=$gitDir',
-      ...args,
-    ], environment: environment);
+    final result = await _gitRuns.run(gitDir, args, isGitDir: true);
     return result.exitCode == 0;
   }
 

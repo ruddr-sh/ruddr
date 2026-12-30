@@ -1250,6 +1250,7 @@ final class ReviewService {
       );
     }
     final topic = _pullTopicOf(address);
+    _clone.askAgain();
     await _decisions._read.future;
     final held = _rows[_pages._pageOf(caller.place, topic)?.id];
     return _openOn(
@@ -1986,6 +1987,7 @@ final class ReviewService {
   /// live again ([_readOpenQueued]), never waited for, as its agent's open
   /// isn't (S606), and followed. An open one stays as it is.
   Future<void> _broughtBack(int pageId) async {
+    _clone.askAgain();
     final back = await _decisions._write(() async {
       final page = _pages._rows[pageId];
       final row = _rows[pageId];
@@ -2355,6 +2357,8 @@ final class ReviewService {
           await _inReview(pageId, () async {
             final row = _rows[pageId]!;
             if (!tellsOpened) await _openNow(pageId);
+            // Try again on code that didn't come opens it so too.
+            if (_awaitsCode(row)) _clone.askAgain();
             final read = await _readOf(pageId);
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
@@ -2425,6 +2429,7 @@ final class ReviewService {
   /// Throws [AgentException] `notFound` for no such review.
   Future<void> opened(int pageId) async {
     await _reviewOf(pageId);
+    _clone.askAgain();
     await _inReview(pageId, () => _openNow(pageId));
     _look(pageId);
   }

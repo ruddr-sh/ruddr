@@ -105,7 +105,9 @@ final class Starts {
 
   /// Runs [executable] with [arguments] as `Process.run` does, through the
   /// spawner: its stdin closed, its exit, and what it printed, decoded by
-  /// [stdoutEncoding] and [stderrEncoding], or as bytes for null.
+  /// [stdoutEncoding] and [stderrEncoding], or as bytes for null. With
+  /// [input], that's written to its stdin first; and [began] is given it as it
+  /// starts, as to what ends it before its own end (S895).
   ///
   /// Throws ProcessException when it couldn't start, or its spawner ended
   /// before it did.
@@ -117,6 +119,8 @@ final class Starts {
     bool includeParentEnvironment = true,
     Encoding? stdoutEncoding = systemEncoding,
     Encoding? stderrEncoding = systemEncoding,
+    Stream<List<int>>? input,
+    void Function(Process process)? began,
   }) async {
     final process = await _start(
       executable,
@@ -125,7 +129,11 @@ final class Starts {
       environment: environment,
       includeParentEnvironment: includeParentEnvironment,
     );
-    unawaited(process.stdin.close());
+    began?.call(process);
+    unawaited(() async {
+      if (input != null) await process.stdin.addStream(input);
+      await process.stdin.close();
+    }());
     final [out, err, code] = await Future.wait<Object>([
       _bytesOf(process.stdout),
       _bytesOf(process.stderr),

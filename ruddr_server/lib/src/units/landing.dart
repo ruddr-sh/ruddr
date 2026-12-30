@@ -8,6 +8,7 @@ import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
 import '../machine/system_reader.dart';
 import '../git_folder.dart';
+import '../git_runs.dart';
 import '../server_clock.dart';
 import '../shell_word.dart';
 import '../starts/starts.dart';
@@ -294,6 +295,17 @@ final class Landing {
   /// as a test's scratch configuration.
   final Map<String, String>? environment;
 
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
+
+  /// Has each remote whose password nobody gave asked for it once more, as a
+  /// land or a try starts anew ([UnansweredRemotes]; S895).
+  void askAgain() => _runs.unanswered.askAgain();
+
   /// How many of a command's last lines its [LandRun.tail] keeps.
   static const tailLines = 10;
 
@@ -328,8 +340,6 @@ final class Landing {
     String to,
   ) async {
     final listed = await _git(cwd, [
-      '-c',
-      'core.quotePath=false',
       'log',
       '--reverse',
       '--no-renames',
@@ -337,7 +347,7 @@ final class Landing {
       '--format=%x00%H%x09%s',
       '$from..$to',
     ]);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     return [
       for (final each in '${listed.stdout}'.split('\x00'))
         if (const LineSplitter().convert(each) case [
@@ -389,7 +399,7 @@ final class Landing {
         commit,
       ]),
     );
-    if (brought.exitCode != 0) throw LandException(_words(brought));
+    if (brought.exitCode != 0) throw LandException(gitWords(brought));
   }
 
   /// The last commit [a] and [b] of [cwd]'s repository share (S806); null
@@ -398,7 +408,7 @@ final class Landing {
     final met = await _git(cwd, ['merge-base', a, b]);
     if (met.exitCode == 0) return '${met.stdout}'.trim();
     if (met.exitCode == 1) return null;
-    throw LandException(_words(met));
+    throw LandException(gitWords(met));
   }
 
   /// The commits of [cwd]'s repository after [from] up to [to], each after
@@ -414,7 +424,7 @@ final class Landing {
       '--format=%H%x09%P%x09%T%x09%s',
       '$from..$to',
     ]);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     return [
       for (final line in const LineSplitter().convert('${listed.stdout}'))
         if (line.split('\t') case [
@@ -443,16 +453,14 @@ final class Landing {
     String from,
     String to,
   ) async {
-    final log = await _starts.start(git, [
-      '-C',
-      cwd,
+    final log = await _runs.start(cwd, [
       'log',
       '-p',
       '--no-show-signature',
       '--format=commit %H',
       ..._wholePatch,
       '$from..$to',
-    ], environment: environment);
+    ], pathsAsYours: true);
     unawaited(log.stdin.close());
     final words = log.stderr.transform(utf8.decoder).join();
     final read = await _patchIds(log.stdout);
@@ -470,20 +478,13 @@ final class Landing {
   /// What `git patch-id --stable` says of [patches], each id by the commit
   /// it's of, or by zeros for a patch that names none.
   Future<Map<String, String>> _patchIds(Stream<List<int>> patches) async {
-    final reads = await _starts.start(git, [
+    final read = await _runs.run(null, [
       'patch-id',
       '--stable',
-    ], environment: environment);
-    final said = (
-      reads.stdout.transform(utf8.decoder).join(),
-      reads.stderr.transform(utf8.decoder).join(),
-    ).wait;
-    await reads.stdin.addStream(patches);
-    await reads.stdin.close();
-    final (out, err) = await said;
-    if (await reads.exitCode != 0) throw LandException(err.trim());
+    ], input: patches);
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     return {
-      for (final line in const LineSplitter().convert(out))
+      for (final line in const LineSplitter().convert('${read.stdout}'))
         if (line.trim().split(' ') case [final id, final commit]) commit: id,
     };
   }
@@ -508,15 +509,15 @@ final class Landing {
     String message, {
     bool empty = false,
   }) async {
-    final committed = await _git(worktree, [
+    final committed = await _runs.run(worktree, [
       'commit',
       '-q',
       if (empty) '--allow-empty',
       '-m',
       message,
-    ]);
+    ], runsYourPrograms: true);
     if (committed.exitCode != 0) {
-      throw LandException('the commit failed: ${_words(committed)}');
+      throw LandException('the commit failed: ${gitWords(committed)}');
     }
     return '${(await _git(worktree, ['rev-parse', 'HEAD'])).stdout}'.trim();
   }
@@ -558,7 +559,7 @@ final class Landing {
     if (moved.exitCode != 0) {
       throw LandException(
         'its worktree couldn\'t be moved over the lands it\'s checked over: '
-        '${_words(moved)}',
+        '${gitWords(moved)}',
       );
     }
     return commit;
@@ -580,7 +581,7 @@ final class Landing {
       worktree,
       _restored(tip, paths, const ['--staged', '--worktree']),
     );
-    if (restored.exitCode != 0) throw LandException(_words(restored));
+    if (restored.exitCode != 0) throw LandException(gitWords(restored));
     return treeWith(worktree, tree, tip, paths);
   }
 
@@ -601,7 +602,7 @@ final class Landing {
       final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
       Future<String> must(List<String> args) async {
         final ran = await _git(top, args, index);
-        if (ran.exitCode != 0) throw LandException(_words(ran));
+        if (ran.exitCode != 0) throw LandException(gitWords(ran));
         return '${ran.stdout}'.trim();
       }
 
@@ -656,7 +657,7 @@ final class Landing {
         file.path,
         tree,
       ]);
-      if (made.exitCode != 0) throw LandException(_words(made));
+      if (made.exitCode != 0) throw LandException(gitWords(made));
       return '${made.stdout}'.trim();
     } finally {
       await scratch.delete(recursive: true);
@@ -668,7 +669,7 @@ final class Landing {
   /// Throws [LandException] with git's words.
   Future<String> messageOf(String cwd, String commit) async {
     final read = await _git(cwd, ['show', '-s', '--format=%B', commit]);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     return '${read.stdout}'.trim();
   }
 
@@ -696,7 +697,7 @@ final class Landing {
         (throw LandException('$top is in no git repository'));
     Future<String> must(List<String> args, [String? copy]) async {
       final ran = await _git(top, args, {'GIT_INDEX_FILE': ?copy});
-      if (ran.exitCode != 0) throw LandException(_words(ran));
+      if (ran.exitCode != 0) throw LandException(gitWords(ran));
       return '${ran.stdout}';
     }
 
@@ -753,7 +754,7 @@ final class Landing {
       '--',
       ...paths,
     ]);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     return [
       for (final path in '${listed.stdout}'.split('\u0000'))
         if (path.isNotEmpty) path,
@@ -765,7 +766,7 @@ final class Landing {
   /// Throws [LandException] with git's words.
   Future<String> headOf(String worktree) async {
     final head = await _git(worktree, ['rev-parse', 'HEAD']);
-    if (head.exitCode != 0) throw LandException(_words(head));
+    if (head.exitCode != 0) throw LandException(gitWords(head));
     return '${head.stdout}'.trim();
   }
 
@@ -800,7 +801,7 @@ final class Landing {
     return switch (ancestor.exitCode) {
       0 => true,
       1 => false,
-      _ => throw LandException(_words(ancestor)),
+      _ => throw LandException(gitWords(ancestor)),
     };
   }
 
@@ -808,7 +809,7 @@ final class Landing {
   /// a rename.
   Future<List<String>> changed(String cwd, String from, String to) async {
     final diff = await _git(cwd, changedArguments(from, to));
-    if (diff.exitCode != 0) throw LandException(_words(diff));
+    if (diff.exitCode != 0) throw LandException(gitWords(diff));
     return changedIn('${diff.stdout}');
   }
 
@@ -831,7 +832,7 @@ final class Landing {
       '--',
       ':(top,literal)$path',
     ]);
-    if (log.exitCode != 0) throw LandException(_words(log));
+    if (log.exitCode != 0) throw LandException(gitWords(log));
     return [
       for (final line in '${log.stdout}'.split('\n'))
         if (line.split('\t') case [
@@ -851,7 +852,7 @@ final class Landing {
       cwd,
       () => _git(cwd, ['worktree', 'list', '--porcelain']),
     );
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     String? path;
     for (final line in '${listed.stdout}'.split('\n')) {
       if (line.startsWith('worktree ')) {
@@ -879,7 +880,7 @@ final class Landing {
     return switch (diff.exitCode) {
       0 => false,
       1 => true,
-      _ => throw LandException(_words(diff)),
+      _ => throw LandException(gitWords(diff)),
     };
   }
 
@@ -905,7 +906,7 @@ final class Landing {
     if (moved.exitCode == 0) return null;
     final now = await tipOf(cwd, branch);
     if (now != null && now != from) return now;
-    throw LandException('$branch didn\'t move: ${_words(moved)}');
+    throw LandException('$branch didn\'t move: ${gitWords(moved)}');
   }
 
   /// The index of [tree], its own in a linked worktree, as git names it
@@ -919,7 +920,7 @@ final class Landing {
       return index;
     }
     final named = await _git(tree, ['rev-parse', '--git-path', 'index']);
-    if (named.exitCode != 0) throw LandException(_words(named));
+    if (named.exitCode != 0) throw LandException(gitWords(named));
     final path = '${named.stdout}'.trim();
     return path.startsWith('/') ? path : '$tree/$path';
   }
@@ -1059,19 +1060,24 @@ final class Landing {
     if (taken.isEmpty) return none;
     final index = {'GIT_INDEX_FILE': copy};
     final stay = await _yoursOf(tree, copy, taken);
-    final brought = await _git(tree, [
-      'read-tree',
-      '-m',
-      '-u',
-      from,
-      kept.isEmpty && stay.isEmpty
-          ? to
-          : await treeWith(tree, to, from, [
-              ...kept,
-              for (final each in stay) each.path,
-            ]),
-    ], index);
-    if (brought.exitCode != 0) throw LandException(_words(brought));
+    final brought = await _runs.run(
+      tree,
+      [
+        'read-tree',
+        '-m',
+        '-u',
+        from,
+        kept.isEmpty && stay.isEmpty
+            ? to
+            : await treeWith(tree, to, from, [
+                ...kept,
+                for (final each in stay) each.path,
+              ]),
+      ],
+      adding: index,
+      runsYourPrograms: true,
+    );
+    if (brought.exitCode != 0) throw LandException(gitWords(brought));
     // Its folder is there with none of it, where it isn't checked out.
     final links = [
       for (final each in taken)
@@ -1089,16 +1095,21 @@ final class Landing {
     ];
     if (moves.isNotEmpty) {
       // What it couldn't take there reads as changed below.
-      await _git(tree, [
-        '--literal-pathspecs',
-        'submodule',
-        '--quiet',
-        'update',
-        '--no-fetch',
-        '--checkout',
-        '--',
-        ...moves,
-      ], index);
+      await _runs.run(
+        tree,
+        [
+          '--literal-pathspecs',
+          'submodule',
+          '--quiet',
+          'update',
+          '--no-fetch',
+          '--checkout',
+          '--',
+          ...moves,
+        ],
+        adding: index,
+        runsYourPrograms: true,
+      );
     }
     final differ = await _changedIn(tree, copy);
     return (
@@ -1128,7 +1139,7 @@ final class Landing {
     // Its exit says only that some need an update.
     await _git(tree, ['update-index', '-q', '--refresh'], index);
     final differ = await _git(tree, ['diff-files', '--name-only', '-z'], index);
-    if (differ.exitCode != 0) throw LandException(_words(differ));
+    if (differ.exitCode != 0) throw LandException(gitWords(differ));
     return {
       for (final path in '${differ.stdout}'.split('\u0000'))
         if (path.isNotEmpty) path,
@@ -1157,20 +1168,15 @@ final class Landing {
 
   /// Gives [copy], a copy of [tree]'s index, the entries of [taken].
   Future<void> _enter(String tree, String copy, List<_Taken> taken) async {
-    final process = await _starts.start(
-      git,
-      ['-C', tree, 'update-index', '-z', '--index-info'],
-      environment: {...?environment, 'GIT_INDEX_FILE': copy},
+    final entered = await _runs.run(
+      tree,
+      ['update-index', '-z', '--index-info'],
+      adding: {'GIT_INDEX_FILE': copy},
+      input: Stream.value(
+        utf8.encode(taken.map((each) => '${each.entry}\u0000').join()),
+      ),
     );
-    process.stdin.write(taken.map((each) => '${each.entry}\u0000').join());
-    await process.stdin.close();
-    final (out, err) = await (
-      process.stdout.transform(utf8.decoder).join(),
-      process.stderr.transform(utf8.decoder).join(),
-    ).wait;
-    if (await process.exitCode != 0) {
-      throw LandException(err.trim().isEmpty ? out.trim() : err.trim());
-    }
+    if (entered.exitCode != 0) throw LandException(gitWords(entered));
   }
 
   /// A copy of [index] in [scratch], as git may read it: its path.
@@ -1266,18 +1272,14 @@ final class Landing {
       '-z',
       tip,
     ]);
-    if (index.exitCode != 0) throw LandException(_words(index));
+    if (index.exitCode != 0) throw LandException(gitWords(index));
     for (final (:path, was: _, :now) in _rawIn('${index.stdout}')) {
       staged[path] = now;
     }
     const none = <({String path, String commit})>[];
     if (staged.isEmpty) return (before: none, gone: none);
-    final differ = await _git(
-      tree,
-      ['diff', '--name-only', '-z'],
-      const {'GIT_OPTIONAL_LOCKS': '0'},
-    );
-    if (differ.exitCode != 0) throw LandException(_words(differ));
+    final differ = await _git(tree, ['diff', '--name-only', '-z']);
+    if (differ.exitCode != 0) throw LandException(gitWords(differ));
     final unstaged = '${differ.stdout}'.split('\u0000').toSet();
     final touched = <String, DateTime>{
       for (final MapEntry(key: path, value: now) in staged.entries)
@@ -1301,7 +1303,7 @@ final class Landing {
       '--',
       ...touched.keys,
     ]);
-    if (log.exitCode != 0) throw LandException(_words(log));
+    if (log.exitCode != 0) throw LandException(gitWords(log));
     final found = <String, String>{};
     for (final each in '${log.stdout}'.split('\u0001').skip(1)) {
       final end = each.indexOf('\u0002');
@@ -1354,7 +1356,7 @@ final class Landing {
       '--',
       ...paths,
     ]);
-    if (log.exitCode != 0) throw LandException(_words(log));
+    if (log.exitCode != 0) throw LandException(gitWords(log));
     final by = <String, String>{};
     for (final each in '${log.stdout}'.split('\u0001').skip(1)) {
       final end = each.indexOf('\u0002');
@@ -1383,8 +1385,8 @@ final class Landing {
         '--',
       ]),
     ).wait;
-    if (line.exitCode != 0) throw LandException(_words(line));
-    if (moves.exitCode != 0) throw LandException(_words(moves));
+    if (line.exitCode != 0) throw LandException(gitWords(line));
+    if (moves.exitCode != 0) throw LandException(gitWords(moves));
     var place = 0;
     // Each commit's place on the branch, its tip's 0.
     final places = {
@@ -1448,21 +1450,17 @@ final class Landing {
     Set<String>? paths,
   }) async {
     final [command, ...arguments] = diff;
-    final names = await _git(
-      tree,
-      [
-        '--literal-pathspecs',
-        command,
-        '--name-only',
-        '--no-renames',
-        '-z',
-        ...arguments,
-        '--',
-        ...?paths,
-      ],
-      const {'GIT_OPTIONAL_LOCKS': '0'},
-    );
-    if (names.exitCode != 0) throw LandException(_words(names));
+    final names = await _git(tree, [
+      '--literal-pathspecs',
+      command,
+      '--name-only',
+      '--no-renames',
+      '-z',
+      ...arguments,
+      '--',
+      ...?paths,
+    ]);
+    if (names.exitCode != 0) throw LandException(gitWords(names));
     return {
       for (final path in '${names.stdout}'.split('\u0000'))
         if (path.isNotEmpty) path,
@@ -1593,32 +1591,24 @@ final class Landing {
         ('from', '$from:$path'),
         ('to', '$to:$path'),
       ]) {
-        final read = await _starts.run(
-          git,
-          ['-C', tree, 'cat-file', 'blob', object],
-          environment: environment,
-          stdoutEncoding: null,
-        );
+        final read = await _runs.run(tree, [
+          'cat-file',
+          'blob',
+          object,
+        ], stdoutEncoding: null);
         if (read.exitCode != 0 && name == 'to') return true;
         final file = File('${scratch.path}/$name');
         await file.writeAsBytes(read.stdout as List<int>);
         files.add(file.path);
       }
-      final merged = await _starts.run(
-        git,
-        [
-          '-C',
-          tree,
-          'merge-file',
-          '-p',
-          '-q',
-          '--diff3',
-          '--marker-size=$_marks',
-          ...files,
-        ],
-        environment: environment,
-        stdoutEncoding: latin1,
-      );
+      final merged = await _runs.run(tree, [
+        'merge-file',
+        '-p',
+        '-q',
+        '--diff3',
+        '--marker-size=$_marks',
+        ...files,
+      ], stdoutEncoding: latin1);
       // How many conflicts it left, or past 127 that it can't merge them.
       if (merged.exitCode > 127) return null;
       final held = _heldIn('${merged.stdout}');
@@ -1693,9 +1683,9 @@ final class Landing {
       from,
       to,
     ]);
-    if (diff.exitCode != 0) throw LandException(_words(diff));
+    if (diff.exitCode != 0) throw LandException(gitWords(diff));
     final listed = await _git(tree, ['ls-files', '-s', '-z']);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     // Each path's entries in the index, a conflict's stages each.
     final entries = <String, List<({String mode, String sha, String stage})>>{};
     for (final record in '${listed.stdout}'.split('\u0000')) {
@@ -1767,7 +1757,7 @@ final class Landing {
       ['diff', '--cached', '--name-only', '--no-renames', '-z', from],
       {'GIT_INDEX_FILE': ?index},
     );
-    if (diff.exitCode != 0) throw LandException(_words(diff));
+    if (diff.exitCode != 0) throw LandException(gitWords(diff));
     return [
       for (final path in '${diff.stdout}'.split('\u0000'))
         if (path.isNotEmpty) path,
@@ -1783,7 +1773,7 @@ final class Landing {
       'grep', '--cached', '-l', '-z', '-F', 'TestOn(', '--', '*.dart', //
     ]);
     // It exits 1 for none.
-    if (found.exitCode > 1) throw LandException(_words(found));
+    if (found.exitCode > 1) throw LandException(gitWords(found));
     return [
       for (final path in '${found.stdout}'.split('\u0000'))
         if (path.isNotEmpty) path,
@@ -1804,19 +1794,17 @@ final class Landing {
   ///
   /// Throws [LandException] with git's words.
   Future<List<int>> patchOf(String cwd, String from, [String? to]) async {
-    final diff = await _starts.run(
-      git,
+    final diff = await _runs.run(
+      cwd,
       [
-        '-C',
-        cwd,
         'diff',
         if (to == null) '--cached',
         ..._wholePatch,
         from,
         ?to,
       ],
-      environment: environment,
       stdoutEncoding: null,
+      pathsAsYours: true,
     );
     if (diff.exitCode != 0) {
       throw LandException('${diff.stderr}'.trim());
@@ -1835,15 +1823,22 @@ final class Landing {
     String sha, {
     bool forced = false,
   }) async {
-    final pushed = await _git(cwd, [
-      'push',
-      '-q',
-      await _remoteOf(cwd, branch),
-      for (final each in branches) '${forced ? '+' : ''}$sha:refs/heads/$each',
-    ]);
+    final remote = await _remoteOf(cwd, branch);
+    final pushed = await _runs.goesOut(
+      cwd,
+      [
+        'push',
+        '-q',
+        remote,
+        for (final each in branches)
+          '${forced ? '+' : ''}$sha:refs/heads/$each',
+      ],
+      remote: remote,
+      runsYourPrograms: true,
+    );
     if (pushed.exitCode == 0) return null;
     return [
-      for (final line in _words(pushed).split('\n'))
+      for (final line in gitWords(pushed).split('\n'))
         if (!line.startsWith('hint:')) line,
     ].join('\n').trim();
   }
@@ -1864,7 +1859,7 @@ final class Landing {
       final refs = File('${scratch.path}/refs');
       // What git gives its hook: what's pushed, then what's there, nothing.
       await refs.writeAsString('$sha $sha refs/heads/$name ${'0' * 40}\n');
-      final asked = await _git(cwd, [
+      final asked = await _runs.run(cwd, [
         'hook',
         'run',
         '--ignore-missing',
@@ -1873,8 +1868,8 @@ final class Landing {
         '--',
         remote,
         await _urlOf(cwd, remote) ?? remote,
-      ]);
-      return asked.exitCode == 0 ? null : _words(asked);
+      ], runsYourPrograms: true);
+      return asked.exitCode == 0 ? null : gitWords(asked);
     } finally {
       await scratch.delete(recursive: true);
     }
@@ -1945,9 +1940,14 @@ final class Landing {
     final remote = await _remoteOf(cwd, branch);
     final fetched = await WorktreeTurns.here.fetch(
       cwd,
-      () => _git(cwd, ['fetch', '-q', remote, 'refs/heads/$branch']),
+      () => _runs.goesOut(cwd, [
+        'fetch',
+        '--progress',
+        remote,
+        'refs/heads/$branch',
+      ], remote: remote),
     );
-    if (fetched.exitCode != 0) throw LandException(_words(fetched));
+    if (fetched.exitCode != 0) throw LandException(gitWords(fetched));
   }
 
   /// The commit [branch] of [cwd]'s repository is at on its remote, or on
@@ -1956,15 +1956,16 @@ final class Landing {
   ///
   /// Throws [LandException] with git's words for a remote it can't ask.
   Future<String?> remoteTipOf(String cwd, String branch, {String? of}) async {
-    final listed = await _git(cwd, [
+    final remote = await _remoteOf(cwd, of ?? branch);
+    final listed = await _runs.goesOut(cwd, [
       'ls-remote',
       '--exit-code',
-      await _remoteOf(cwd, of ?? branch),
+      remote,
       'refs/heads/$branch',
-    ]);
+    ], remote: remote);
     // 2 is ls-remote's "no such ref".
     if (listed.exitCode == 2) return null;
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     return '${listed.stdout}'.split('\t').first.trim();
   }
 
@@ -1985,8 +1986,13 @@ final class Landing {
   ///
   /// Throws [LandException] with git's words.
   Future<void> laidAs(String worktree, String head) async {
-    final laid = await _git(worktree, ['read-tree', '--reset', '-u', head]);
-    if (laid.exitCode != 0) throw LandException(_words(laid));
+    final laid = await _runs.run(worktree, [
+      'read-tree',
+      '--reset',
+      '-u',
+      head,
+    ], runsYourPrograms: true);
+    if (laid.exitCode != 0) throw LandException(gitWords(laid));
   }
 
   /// The tree [head] squashed onto [onto], commits of [cwd]'s repository,
@@ -2011,7 +2017,7 @@ final class Landing {
   /// Throws [LandException] with git's words.
   Future<String> stagedTree(String worktree) async {
     final tree = await _git(worktree, ['write-tree']);
-    if (tree.exitCode != 0) throw LandException(_words(tree));
+    if (tree.exitCode != 0) throw LandException(gitWords(tree));
     return '${tree.stdout}'.trim();
   }
 
@@ -2033,12 +2039,12 @@ final class Landing {
       '--',
       'changelog.d/',
     ]);
-    if (diff.exitCode != 0) throw LandException(_words(diff));
+    if (diff.exitCode != 0) throw LandException(gitWords(diff));
     final lines = <String>[];
     for (final path in '${diff.stdout}'.split('\u0000')) {
       if (!_entryFile.hasMatch(path)) continue;
       final shown = await _git(cwd, ['show', '$to:$path']);
-      if (shown.exitCode != 0) throw LandException(_words(shown));
+      if (shown.exitCode != 0) throw LandException(gitWords(shown));
       lines.add('${shown.stdout}'.trim());
     }
     return lines.where((each) => each.isNotEmpty).join('\n');
@@ -2063,8 +2069,8 @@ final class Landing {
       'number,state,headRefOid,mergeCommit,url',
     ]);
     if (viewed.exitCode != 0) {
-      if (_words(viewed).contains('no pull requests found')) return null;
-      throw LandException(_words(viewed));
+      if (gitWords(viewed).contains('no pull requests found')) return null;
+      throw LandException(gitWords(viewed));
     }
     try {
       final json = jsonDecode('${viewed.stdout}') as Map<String, Object?>;
@@ -2107,7 +2113,7 @@ final class Landing {
       '--body',
       body,
     ]);
-    if (opened.exitCode != 0) throw LandException(_words(opened));
+    if (opened.exitCode != 0) throw LandException(gitWords(opened));
     final url = '${opened.stdout}'.trim().split('\n').last.trim();
     return int.tryParse(url.split('/').last) ??
         (throw LandException('gh opened no pull request it names: $url'));
@@ -2132,7 +2138,7 @@ final class Landing {
       '--body',
       body,
     ]);
-    if (edited.exitCode != 0) throw LandException(_words(edited));
+    if (edited.exitCode != 0) throw LandException(gitWords(edited));
   }
 
   /// The checks of pull request [number]'s head in [cwd]'s repository, as
@@ -2152,10 +2158,10 @@ final class Landing {
       json = jsonDecode('${read.stdout}');
     } on FormatException {
       // gh says so on its errors, with no JSON, while none is reported.
-      if (_words(read).contains('no checks reported')) return const [];
-      throw LandException(_words(read));
+      if (gitWords(read).contains('no checks reported')) return const [];
+      throw LandException(gitWords(read));
     }
-    if (json is! List<Object?>) throw LandException(_words(read));
+    if (json is! List<Object?>) throw LandException(gitWords(read));
     return [
       for (final each in json)
         if (each case {
@@ -2200,7 +2206,7 @@ final class Landing {
   Future<String> failedLog(String cwd, String run) async {
     final logs = await _failedLogs(cwd, run);
     final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     return _fitted([
       for (final (:name, :conclusion, :failed) in _jobsOf(read))
         if (name != gateJob && _failedJob.contains(conclusion))
@@ -2234,7 +2240,7 @@ final class Landing {
   /// Throws [LandException] with gh's words.
   Future<Map<String, List<String>>> _failedLogs(String cwd, String run) async {
     final viewed = await _gh(cwd, ['run', 'view', run, '--log-failed']);
-    if (viewed.exitCode != 0) throw LandException(_words(viewed));
+    if (viewed.exitCode != 0) throw LandException(gitWords(viewed));
     final logs = <String, List<String>>{};
     for (final line in const LineSplitter().convert('${viewed.stdout}')) {
       // gh's job, its step, then the line as the job wrote it.
@@ -2255,7 +2261,7 @@ final class Landing {
   /// Throws [LandException] with gh's words for jobs it can't read.
   Future<Map<String, JobStop>> stopsOf(String cwd, String run) async {
     final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     final failed = {
       for (final job in _jobsOf(read)) job.name: ?job.failed,
     };
@@ -2361,12 +2367,12 @@ final class Landing {
       '--json',
       'attempt,status,conclusion,jobs',
     ]);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     final Object? json;
     try {
       json = jsonDecode('${read.stdout}');
     } on FormatException {
-      throw LandException(_words(read));
+      throw LandException(gitWords(read));
     }
     if (json case {
       'conclusion': final String conclusion,
@@ -2397,7 +2403,7 @@ final class Landing {
         ].length,
       );
     }
-    throw LandException(_words(read));
+    throw LandException(gitWords(read));
   }
 
   /// Whether [steps], a failed job's as gh gives them, say nothing of the
@@ -2427,7 +2433,7 @@ final class Landing {
   /// Throws [LandException] with gh's words.
   Future<void> rerunFailed(String cwd, String run) async {
     final asked = await _gh(cwd, ['run', 'rerun', run, '--failed']);
-    if (asked.exitCode != 0) throw LandException(_words(asked));
+    if (asked.exitCode != 0) throw LandException(gitWords(asked));
   }
 
   /// Has GitHub cancel run [run] of [cwd]'s repository (S670), as its pull
@@ -2436,7 +2442,7 @@ final class Landing {
   /// Throws [LandException] with gh's words.
   Future<void> cancelRun(String cwd, String run) async {
     final asked = await _gh(cwd, ['run', 'cancel', run]);
-    if (asked.exitCode != 0) throw LandException(_words(asked));
+    if (asked.exitCode != 0) throw LandException(gitWords(asked));
   }
 
   /// What each job of run [run] of [cwd]'s repository on GitHub kept of its
@@ -2518,12 +2524,12 @@ final class Landing {
       'api',
       'repos/{owner}/{repo}/actions/runs?head_sha=$commit&per_page=100',
     ]);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     final Object? json;
     try {
       json = jsonDecode('${listed.stdout}');
     } on FormatException {
-      throw LandException(_words(listed));
+      throw LandException(gitWords(listed));
     }
     if (json case {'workflow_runs': final List<Object?> runs}) {
       for (final run in runs) {
@@ -2537,7 +2543,7 @@ final class Landing {
       }
       return null;
     }
-    throw LandException(_words(listed));
+    throw LandException(gitWords(listed));
   }
 
   /// The artifacts run [run] of [cwd]'s repository on GitHub keeps still.
@@ -2548,12 +2554,12 @@ final class Landing {
       'api',
       'repos/{owner}/{repo}/actions/runs/$run/artifacts?per_page=100',
     ]);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
+    if (listed.exitCode != 0) throw LandException(gitWords(listed));
     final Object? json;
     try {
       json = jsonDecode('${listed.stdout}');
     } on FormatException {
-      throw LandException(_words(listed));
+      throw LandException(gitWords(listed));
     }
     if (json case {'artifacts': final List<Object?> artifacts}) {
       return [
@@ -2567,7 +2573,7 @@ final class Landing {
             (name: name, bytes: bytes, madeAt: DateTime.parse(madeAt)),
       ];
     }
-    throw LandException(_words(listed));
+    throw LandException(gitWords(listed));
   }
 
   /// How long a download of [bytes] from GitHub may take (L590): [ghWait],
@@ -2624,7 +2630,7 @@ final class Landing {
       _downloads.remove(download);
     }
     if (_downloadsStopped) throw stopped;
-    if (got.exitCode != 0) throw LandException(_words(got));
+    if (got.exitCode != 0) throw LandException(gitWords(got));
   }
 
   /// What a job kept of its flakes in [folder]; null for a folder that
@@ -2680,7 +2686,7 @@ final class Landing {
     try {
       json = jsonDecode('${read.stdout}');
     } on FormatException {
-      throw LandException(_words(read));
+      throw LandException(gitWords(read));
     }
     if (json case {'jobs': final List<Object?> jobs}) {
       return [
@@ -2693,7 +2699,7 @@ final class Landing {
             ),
       ];
     }
-    throw LandException(_words(read));
+    throw LandException(gitWords(read));
   }
 
   /// The step [job], a run's as gh gives one, failed at ([_jobsOf]).
@@ -2863,7 +2869,7 @@ final class Landing {
       '-f',
       'description=$words',
     ]);
-    if (told.exitCode != 0) throw LandException(_words(told));
+    if (told.exitCode != 0) throw LandException(gitWords(told));
   }
 
   /// Whether the protection of the branch that pull request [number] of
@@ -2879,7 +2885,7 @@ final class Landing {
       '--json',
       'mergeStateStatus',
     ]);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     try {
       if (jsonDecode('${read.stdout}') case {
         'mergeStateStatus': final String state,
@@ -2916,7 +2922,7 @@ final class Landing {
       '--match-head-commit',
       head,
     ]);
-    if (merged.exitCode != 0) throw LandException(_words(merged));
+    if (merged.exitCode != 0) throw LandException(gitWords(merged));
   }
 
   /// Whether GitHub merges a pull request of [cwd]'s repository with its
@@ -2926,7 +2932,7 @@ final class Landing {
   /// tell.
   Future<bool> keepsCommits(String cwd) async {
     final read = await _gh(cwd, ['api', 'repos/{owner}/{repo}']);
-    if (read.exitCode != 0) throw LandException(_words(read));
+    if (read.exitCode != 0) throw LandException(gitWords(read));
     try {
       if (jsonDecode('${read.stdout}') case {
         'allow_rebase_merge': final bool allowed,
@@ -2953,7 +2959,7 @@ final class Landing {
       '--match-head-commit',
       head,
     ]);
-    if (merged.exitCode != 0) throw LandException(_words(merged));
+    if (merged.exitCode != 0) throw LandException(gitWords(merged));
   }
 
   /// Closes pull request [number] of [cwd]'s repository, with nothing
@@ -2962,7 +2968,7 @@ final class Landing {
   /// Throws [LandException] with gh's words.
   Future<void> closePull(String cwd, int number) async {
     final closed = await _gh(cwd, ['pr', 'close', '$number']);
-    if (closed.exitCode != 0) throw LandException(_words(closed));
+    if (closed.exitCode != 0) throw LandException(gitWords(closed));
   }
 
   /// How long a call of [gh] may take (S425), 2 minutes unless given:
@@ -3483,16 +3489,7 @@ final class Landing {
     String cwd,
     List<String> args, [
     Map<String, String> extra = const {},
-  ]) => _starts.run(git, [
-    '-C',
-    cwd,
-    ...args,
-  ], environment: extra.isEmpty ? environment : {...?environment, ...extra});
-
-  static String _words(ProcessResult result) {
-    final words = '${result.stderr}'.trim();
-    return words.isEmpty ? '${result.stdout}'.trim() : words;
-  }
+  ]) => _runs.run(cwd, args, adding: extra);
 }
 
 /// A file a sync gives an index: its new entry, as git's `--index-info` takes

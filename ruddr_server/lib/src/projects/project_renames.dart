@@ -5,6 +5,7 @@ import '../agents/agent_service.dart';
 import '../chats/pauses.dart';
 import '../decisions/decision_service.dart' show PageService;
 import '../generated/protocol.dart';
+import '../git_runs.dart';
 import '../refusals.dart';
 import '../starts/starts.dart';
 import '../threads/thread_service.dart';
@@ -710,6 +711,13 @@ final class ProjectRenames {
     }
   }
 
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
+
   Future<ProcessResult> _git(String folder, List<String> args) =>
-      _starts.run(git, ['-C', folder, ...args], environment: environment);
+      _runs.run(folder, args);
 }

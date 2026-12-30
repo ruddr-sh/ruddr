@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
@@ -7,6 +6,7 @@ import '../projects/folder_work.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../git_folder.dart';
+import '../git_runs.dart';
 import '../serial.dart';
 import '../starts/starts.dart';
 import '../worktree_turns.dart';
@@ -107,6 +107,13 @@ final class ReviewWorktrees {
   /// Which repository a chat's folder is in (S845), its team's units' too;
   /// what [git] says without it.
   final RepositoryIn? repositoryIn;
+
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
 
   late final _repositories = Repositories(
     git: git,
@@ -259,7 +266,7 @@ final class ReviewWorktrees {
           'GIT_INDEX_FILE': scratchIndex,
         },
       );
-      if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
+      if (read.exitCode != 0) throw ReviewWorktreeException(gitWords(read));
       final trees = <String>[];
       final generated = <String>[];
       for (final (nth, patch) in patches.indexed) {
@@ -385,7 +392,7 @@ final class ReviewWorktrees {
         String at = 'HEAD',
       }) async {
         final read = await inIndex(into, ['read-tree', at]);
-        if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
+        if (read.exitCode != 0) throw ReviewWorktreeException(gitWords(read));
         final trees = [await _treeOf(top, index: into)];
         for (final patch in patches) {
           try {
@@ -467,7 +474,7 @@ final class ReviewWorktrees {
             '$mode,$object,$file',
           ],
         });
-        if (set.exitCode != 0) throw ReviewWorktreeException(_words(set));
+        if (set.exitCode != 0) throw ReviewWorktreeException(gitWords(set));
       }
       if (foreign.isNotEmpty || unmerged.isNotEmpty) {
         return (
@@ -487,11 +494,9 @@ final class ReviewWorktrees {
           unmerged: const <String>[],
         );
       }
-      final diff = await _starts.run(
-        git,
+      final diff = await _runs.run(
+        top,
         [
-          '-C',
-          top,
           'diff',
           '--binary',
           '--full-index',
@@ -507,10 +512,10 @@ final class ReviewWorktrees {
           '--',
           for (final file in out) ':(top,literal)$file',
         ],
-        environment: environment,
         stdoutEncoding: null,
+        pathsAsYours: true,
       );
-      if (diff.exitCode != 0) throw ReviewWorktreeException(_words(diff));
+      if (diff.exitCode != 0) throw ReviewWorktreeException(gitWords(diff));
       return (
         patch: [...kept, ...diff.stdout as List<int>],
         base: base,
@@ -536,13 +541,12 @@ final class ReviewWorktrees {
   ) async {
     final paths = <String>[];
     for (final (at, blob) in [ours, from, mine].indexed) {
-      final read = await _starts.run(
-        git,
-        ['-C', top, 'cat-file', 'blob', blob],
-        environment: environment,
-        stdoutEncoding: null,
-      );
-      if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
+      final read = await _runs.run(top, [
+        'cat-file',
+        'blob',
+        blob,
+      ], stdoutEncoding: null);
+      if (read.exitCode != 0) throw ReviewWorktreeException(gitWords(read));
       final path = '$scratch/merge.$at';
       await File(path).writeAsBytes(read.stdout as List<int>);
       paths.add(path);
@@ -550,7 +554,7 @@ final class ReviewWorktrees {
     final merged = await _git(top, ['merge-file', '-q', ...paths]);
     if (merged.exitCode != 0) return null;
     final written = await _git(top, ['hash-object', '-w', '--', paths.first]);
-    if (written.exitCode != 0) throw ReviewWorktreeException(_words(written));
+    if (written.exitCode != 0) throw ReviewWorktreeException(gitWords(written));
     return '${written.stdout}'.trim();
   }
 
@@ -568,7 +572,7 @@ final class ReviewWorktrees {
     String file,
   ) async {
     final listed = await _git(top, ['ls-tree', '-z', tree, '--', file]);
-    if (listed.exitCode != 0) throw ReviewWorktreeException(_words(listed));
+    if (listed.exitCode != 0) throw ReviewWorktreeException(gitWords(listed));
     final entry = '${listed.stdout}'.split('\x00').first;
     if (entry.isEmpty) return null;
     final [mode, _, object] = entry.split('\t').first.split(' ');
@@ -858,7 +862,7 @@ final class ReviewWorktrees {
   /// git refused it, or left its folder (S312). One git removed took its
   /// record with it.
   Future<bool> _removeTree(String repository, String path) async {
-    final removed = await _turns.remove(repository, path, git: _git);
+    final removed = await _turns.remove(repository, path, git: _runs);
     final left = Directory(path);
     if (!await left.exists()) return removed.exitCode != 0;
     await left.delete(recursive: true);
@@ -919,7 +923,7 @@ final class ReviewWorktrees {
       ]) {
         final result = await _git(path, args);
         if (result.exitCode != 0) {
-          throw ReviewWorktreeException(_words(result));
+          throw ReviewWorktreeException(gitWords(result));
         }
       }
     } else {
@@ -937,15 +941,13 @@ final class ReviewWorktrees {
           at,
         ]),
       );
-      if (added.exitCode != 0) throw ReviewWorktreeException(_words(added));
+      if (added.exitCode != 0) throw ReviewWorktreeException(gitWords(added));
       final failed = await _turns.layOut(
         repository,
         path,
-        git: _git,
-        starts: _starts,
-        environment: environment,
+        git: _runs,
       );
-      if (failed != null) throw ReviewWorktreeException(_words(failed));
+      if (failed != null) throw ReviewWorktreeException(gitWords(failed));
     }
     final threeWay = <String>[];
     final trees = <String>[];
@@ -980,7 +982,7 @@ final class ReviewWorktrees {
     if (!index) {
       final unstaged = await _git(path, ['reset', '-q']);
       if (unstaged.exitCode != 0) {
-        throw ReviewWorktreeException(_words(unstaged));
+        throw ReviewWorktreeException(gitWords(unstaged));
       }
     }
     return (path: path, threeWay: threeWay, trees: trees, remade: remade);
@@ -993,7 +995,7 @@ final class ReviewWorktrees {
   /// written.
   Future<String> _treeOf(String cwd, {required String index}) async {
     final tree = await _git(cwd, ['write-tree'], {'GIT_INDEX_FILE': index});
-    if (tree.exitCode != 0) throw ReviewWorktreeException(_words(tree));
+    if (tree.exitCode != 0) throw ReviewWorktreeException(gitWords(tree));
     return '${tree.stdout}'.trim();
   }
 
@@ -1006,29 +1008,22 @@ final class ReviewWorktrees {
   ///
   /// Throws [ReviewWorktreeException] with git's words.
   Future<String> testsChanged(String cwd, String from, String to) async {
-    final diff = await _starts.run(
-      git,
-      [
-        '-C',
-        cwd,
-        'diff',
-        '--no-color',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--no-relative',
-        '--full-index',
-        '--find-renames',
-        '--src-prefix=a/',
-        '--dst-prefix=b/',
-        from,
-        to,
-        '--',
-        '*_test.dart',
-      ],
-      environment: environment,
-      stdoutEncoding: const Utf8Codec(allowMalformed: true),
-    );
-    if (diff.exitCode != 0) throw ReviewWorktreeException(_words(diff));
+    final diff = await _git(cwd, [
+      'diff',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-relative',
+      '--full-index',
+      '--find-renames',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      from,
+      to,
+      '--',
+      '*_test.dart',
+    ]);
+    if (diff.exitCode != 0) throw ReviewWorktreeException(gitWords(diff));
     return diff.stdout as String;
   }
 
@@ -1037,12 +1032,7 @@ final class ReviewWorktrees {
   /// `HEAD:<path>`, for a file whose patch names none (S373); null for one
   /// it hasn't.
   Future<String?> blobOf(String cwd, String object) async {
-    final read = await _starts.run(
-      git,
-      ['-C', cwd, 'cat-file', 'blob', object],
-      environment: environment,
-      stdoutEncoding: const Utf8Codec(allowMalformed: true),
-    );
+    final read = await _git(cwd, ['cat-file', 'blob', object]);
     return read.exitCode == 0 ? read.stdout as String : null;
   }
 
@@ -1177,32 +1167,16 @@ final class ReviewWorktrees {
   /// [run], in [cwd]'s repository, and once more when git failed it for a
   /// reason of its own, no patch's (S703): another git's worktree half made
   /// is whole by then ([WorktreeTurns.settled]).
-  Future<T> _onceMore<T>(String cwd, Future<T> Function() run) async {
-    try {
-      return await run();
-    } on ReviewWorktreeException catch (error) {
-      if (error.patch != null) rethrow;
-      await _turns.settled(cwd);
-      return run();
-    }
-  }
+  Future<T> _onceMore<T>(String cwd, Future<T> Function() run) => _turns.twice(
+    cwd,
+    run,
+    failedBy: (error) =>
+        error is ReviewWorktreeException && error.patch == null,
+  );
 
   Future<ProcessResult> _git(
     String cwd,
     List<String> args, [
     Map<String, String> extra = const {},
-  ]) => _starts.run(
-    git,
-    [
-      '-C',
-      cwd,
-      ...args,
-    ],
-    environment: {...?environment, ...extra},
-  );
-
-  static String _words(ProcessResult result) {
-    final words = '${result.stderr}'.trim();
-    return words.isEmpty ? '${result.stdout}'.trim() : words;
-  }
+  ]) => _runs.run(cwd, args, adding: extra);
 }

@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import '../process_end.dart';
 import '../shell_word.dart';
 import '../git_folder.dart';
+import '../git_runs.dart';
 import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
@@ -168,17 +169,9 @@ final class ReviewGitException implements Exception {
   String toString() => message;
 }
 
-/// A review's git read that its `stop` ended before git did (S229): git
-/// is ended by its pid, and what it reads is no one's. Not a
+/// A review's git read that its `stop` ended before git did (S229). Not a
 /// [ReviewGitException]: git didn't fail.
-final class ReviewGitStopped implements Exception {
-  const ReviewGitStopped(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
+typedef ReviewGitStopped = GitStopped;
 
 /// A commit as git's log gives it (S115): its message's first line, and
 /// its whole message (S199), as [ReviewGit.messageOf] keeps it; its
@@ -228,10 +221,8 @@ typedef ListedWorktree = ({
   bool gone,
 });
 
-/// The git a review reads (S115): a chat's branch in its own folder, where
-/// nothing is written (no optional locks either), or a PR's code in the
-/// server's clone. Every read takes its text as UTF-8, a malformed byte
-/// read as U+FFFD, and paths as written (`core.quotePath` off).
+/// The git a review reads (S115), as [GitRuns] runs it: a chat's branch in its
+/// own folder, where nothing is written, or a PR's code in the server's clone.
 ///
 /// While a review follows a folder it holds its repository's batches
 /// ([hold]; S205): a few `git cat-file --batch` ([GitBatches]) that read
@@ -264,7 +255,18 @@ final class ReviewGit {
   /// (S496): read alone, as the generator never runs here.
   late final _remakes = MigrationRemakes(environment: environment);
 
-  static const _text = Utf8Codec(allowMalformed: true);
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
+
+  /// Has each remote whose password nobody gave asked for it once more, as you
+  /// open a review, or try again ([UnansweredRemotes]; S895).
+  void askAgain() => _runs.unanswered.askAgain();
+
+  static const _text = GitRuns.text;
 
   /// The batches the reviews hold, by their repository's common git
   /// folder.
@@ -310,15 +312,7 @@ final class ReviewGit {
     for (final path in (alternates ?? '').split(':')) {
       if (path.isNotEmpty) await Directory(path).create(recursive: true);
     }
-    return _starts.start(
-      git,
-      ['--git-dir=$common', 'cat-file', '--batch'],
-      environment: {
-        ...?environment,
-        'GIT_TERMINAL_PROMPT': '0',
-        'GIT_OPTIONAL_LOCKS': '0',
-      },
-    );
+    return _runs.start(common, ['cat-file', '--batch'], isGitDir: true);
   }
 
   /// The object [name] names, read by the batches [folder]'s repository's
@@ -1331,15 +1325,7 @@ final class ReviewGit {
     }
     // A batch of their own, for these alone, as a review holds none here.
     final own = GitBatch(
-      () => _starts.start(
-        git,
-        ['-C', folder, 'cat-file', '--batch'],
-        environment: {
-          ...?environment,
-          'GIT_TERMINAL_PROMPT': '0',
-          'GIT_OPTIONAL_LOCKS': '0',
-        },
-      ),
+      () => _runs.start(folder, ['cat-file', '--batch']),
     );
     try {
       return await _textsBy(folder, own.read, blobs);
@@ -1390,23 +1376,11 @@ final class ReviewGit {
       final scratch = await Directory.systemTemp.createTemp('ruddr-blob.');
       try {
         final file = File('${scratch.path}/text');
-        final written = await _starts.run(
-          'sh',
-          [
-            '-c',
-            r'exec "$1" -C "$2" cat-file blob "$3" >"$4"',
-            'sh',
-            git,
-            folder,
-            blob,
-            file.path,
-          ],
-          environment: {
-            ...?environment,
-            'GIT_TERMINAL_PROMPT': '0',
-            'GIT_OPTIONAL_LOCKS': '0',
-          },
-        );
+        final written = await _runs.run(folder, [
+          'cat-file',
+          'blob',
+          blob,
+        ], into: file.path);
         if (written.exitCode != 0) {
           throw ReviewGitException(
             'git cat-file: ${'${written.stderr}'.trim()}',
@@ -1626,37 +1600,16 @@ final class ReviewGit {
   /// Throws [ReviewGitException] with what git said.
   Future<Set<String>> ignoredOf(String folder, List<String> paths) async {
     if (paths.isEmpty) return const {};
-    final process = await _starts.start(
-      git,
-      [
-        '-C',
-        folder,
-        '-c',
-        'core.quotePath=false',
-        'check-ignore',
-        '--stdin',
-        '-z',
-      ],
-      environment: {
-        ...?environment,
-        'GIT_TERMINAL_PROMPT': '0',
-        'GIT_OPTIONAL_LOCKS': '0',
-      },
+    const ask = ['check-ignore', '--stdin', '-z'];
+    final read = await _run(
+      folder,
+      ask,
+      input: _text.encode('${paths.join('\x00')}\x00'),
     );
-    final out = process.stdout.transform(_text.decoder).join();
-    final said = process.stderr.transform(_text.decoder).join();
-    process.stdin.add(_text.encode('${paths.join('\x00')}\x00'));
-    await process.stdin.close();
-    final code = await process.exitCode;
-    // 1 when it ignores none of them; under 0 for one killed.
-    if (code < 0 || code > 1) {
-      final words = (await said).trim();
-      throw ReviewGitException(
-        'git check-ignore: ${words.isEmpty ? 'exit $code' : words}',
-      );
-    }
+    // 1 when it ignores none of them.
+    if (read.exitCode != 1) _said(ask, read);
     return {
-      for (final path in (await out).split('\x00'))
+      for (final path in '${read.stdout}'.split('\x00'))
         if (path.isNotEmpty) path,
     };
   }
@@ -1804,31 +1757,19 @@ final class ReviewGit {
     required int most,
     bool folder = false,
   }) async {
-    final process = await _starts.start(
-      git,
-      [
-        '-C',
-        top,
-        '-c',
-        'core.quotePath=false',
-        'grep',
-        if (folder) '--no-index' else '--untracked',
-        '-I',
-        '-n',
-        '-i',
-        '-F',
-        '--null',
-        '-e',
-        words,
-        '--',
-        if (folder) ':(exclude,glob)**/.*/**',
-      ],
-      environment: {
-        ...?environment,
-        'GIT_TERMINAL_PROMPT': '0',
-        'GIT_OPTIONAL_LOCKS': '0',
-      },
-    );
+    final process = await _runs.start(top, [
+      'grep',
+      if (folder) '--no-index' else '--untracked',
+      '-I',
+      '-n',
+      '-i',
+      '-F',
+      '--null',
+      '-e',
+      words,
+      '--',
+      if (folder) ':(exclude,glob)**/.*/**',
+    ]);
     final said = process.stderr.transform(_text.decoder).join();
     final lines = <({String path, int line, String text})>[];
     var more = false;
@@ -2039,7 +1980,7 @@ final class ReviewGit {
       if (counted != null) ...['-c', 'fetch.unpackLimit=1'],
       ...['-c', 'gc.auto=0', '-c', 'maintenance.auto=false'],
       'fetch',
-      if (counted == null) '-q' else '--progress',
+      '--progress',
       '--no-tags',
       '--no-write-fetch-head',
       url,
@@ -2049,9 +1990,10 @@ final class ReviewGit {
       fetch,
       await WorktreeTurns.here.fetch(
         folder,
-        () => _run(
+        () => _runs.goesOut(
           folder,
           fetch,
+          remote: url,
           said: counted == null
               ? null
               : (line) {
@@ -2075,18 +2017,6 @@ final class ReviewGit {
     r'^Receiving objects: +\d+% \((\d+)/(\d+)\)',
   );
 
-  /// The verb of git's [args], past their `-c` settings.
-  static String _verbOf(List<String> args) {
-    for (var at = 0; at < args.length; at++) {
-      if (args[at] == '-c') {
-        at++;
-      } else if (!args[at].startsWith('-')) {
-        return args[at];
-      }
-    }
-    return args.isEmpty ? '' : args.first;
-  }
-
   Future<String> _out(
     String folder,
     List<String> args, {
@@ -2105,7 +2035,7 @@ final class ReviewGit {
     if (result.exitCode != 0) {
       final words = '${result.stderr}'.trim();
       throw ReviewGitException(
-        'git ${_verbOf(args)}: '
+        'git ${GitRuns.verbOf(args)}: '
         '${words.isEmpty ? 'exit ${result.exitCode}' : words}',
       );
     }
@@ -2443,15 +2373,11 @@ final class ReviewGit {
   /// Throws [ReviewGitException] with what git or tar said.
   Future<void> exportTo(String folder, String commit, String into) async {
     await Directory(into).create(recursive: true);
-    final archive = await _starts.start(
-      git,
-      ['-C', folder, 'archive', '--format=tar', commit],
-      environment: {
-        ...?environment,
-        'GIT_TERMINAL_PROMPT': '0',
-        'GIT_OPTIONAL_LOCKS': '0',
-      },
-    );
+    final archive = await _runs.start(folder, [
+      'archive',
+      '--format=tar',
+      commit,
+    ]);
     final tar = await Process.start('tar', ['-x', '-C', into]);
     final said = [
       archive.stderr.transform(_text.decoder).join(),
@@ -2487,17 +2413,9 @@ final class ReviewGit {
   }) async {
     final Process process;
     try {
-      process = await _starts.start(
-        git,
-        ['-C', folder, '-c', 'core.quotePath=false', ...args],
-        environment: {
-          ...?environment,
-          'GIT_TERMINAL_PROMPT': '0',
-          'GIT_OPTIONAL_LOCKS': '0',
-        },
-      );
+      process = await _runs.start(folder, args);
     } on ProcessException catch (error) {
-      throw ReviewGitException('git ${_verbOf(args)}: ${error.message}');
+      throw ReviewGitException('git ${GitRuns.verbOf(args)}: ${error.message}');
     }
     unawaited(process.stdin.close());
     return _unlessStopped(process, args, stop, () async {
@@ -2510,7 +2428,7 @@ final class ReviewGit {
       if (code != 0) {
         final words = (await said).trim();
         throw ReviewGitException(
-          'git ${_verbOf(args)}: ${words.isEmpty ? 'exit $code' : words}',
+          'git ${GitRuns.verbOf(args)}: ${words.isEmpty ? 'exit $code' : words}',
         );
       }
     }());
@@ -2526,70 +2444,13 @@ final class ReviewGit {
     Map<String, String>? adding,
     List<int>? input,
     Future<void>? stop,
-    void Function(String line)? said,
-  }) async {
-    final command = ['-C', folder, '-c', 'core.quotePath=false', ...args];
-    final variables = {
-      ...?environment,
-      ...?adding,
-      'GIT_TERMINAL_PROMPT': '0',
-      'GIT_OPTIONAL_LOCKS': '0',
-    };
-    if (input == null && stop == null && said == null) {
-      return _starts.run(
-        git,
-        command,
-        environment: variables,
-        stdoutEncoding: _text,
-        stderrEncoding: _text,
-      );
-    }
-    // What it reads, written to its input as it runs.
-    final process = await _starts.start(
-      git,
-      command,
-      environment: variables,
-    );
-    return _unlessStopped(process, args, stop, () async {
-      final out = process.stdout.transform(_text.decoder).join();
-      final told = process.stderr.transform(_text.decoder);
-      final err = said == null ? told.join() : _heard(told, said);
-      try {
-        if (input != null) process.stdin.add(input);
-        await process.stdin.close();
-      } on IOException {
-        // It ended before it read it all, which its exit tells.
-      }
-      final code = await process.exitCode;
-      return ProcessResult(process.pid, code, await out, await err);
-    }());
-  }
-
-  /// What [told], a git's stderr, says but for its progress, with [said] told
-  /// each line of it as it comes: git ends one of its progress with a carriage
-  /// return, and counts in it.
-  static Future<String> _heard(
-    Stream<String> told,
-    void Function(String line) said,
-  ) async {
-    final words = <String>[];
-    var rest = '';
-    void hear(String line) {
-      said(line);
-      if (!_counts.hasMatch(line)) words.add(line);
-    }
-
-    await for (final piece in told) {
-      final lines = '$rest$piece'.split(RegExp(r'[\r\n]'));
-      rest = lines.removeLast();
-      lines.forEach(hear);
-    }
-    if (rest.isNotEmpty) hear(rest);
-    return words.join('\n');
-  }
-
-  /// A line of git's progress, as `remote: Counting objects:  50% (1/2)`.
-  static final _counts = RegExp(r'^(?:remote: )?[A-Z][a-z ]+: +\d+(?:%|,)');
+  }) => _runs.run(
+    folder,
+    args,
+    adding: adding,
+    input: input == null ? null : Stream.value(input),
+    stop: stop,
+  );
 
   /// [read], what [process], the git [args] ran, gives, once it's done
   /// (S229). Once [stop] completes first, [ReviewGitStopped] is thrown at
@@ -2618,7 +2479,9 @@ final class ReviewGit {
     unawaited(
       stop.then((_) {
         if (done.isCompleted) return;
-        done.completeError(ReviewGitStopped('git ${_verbOf(args)}: stopped'));
+        done.completeError(
+          ReviewGitStopped('git ${GitRuns.verbOf(args)}: stopped'),
+        );
         unawaited(endProcess(process));
       }),
     );

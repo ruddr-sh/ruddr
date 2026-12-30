@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
+import '../git_runs.dart' show gitWords;
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import 'migration_remake.dart';
 import 'part_paths.dart';
@@ -142,11 +143,11 @@ Future<AppliedPatch> applyPatch(
               before: before,
               scratch: scratch.path,
             )) {
-          throw PatchConflict.ofGit(_words(applied));
+          throw PatchConflict.ofGit(gitWords(applied));
         }
         throw PatchConflict(
           switch (conflicts) {
-            [] => _words(applied),
+            [] => gitWords(applied),
             [final only] => 'a conflict in $only',
             _ => 'conflicts in ${wordList(conflicts)}',
           },
@@ -230,7 +231,7 @@ PatchGit _within(PatchGit git, String repository, String tree) =>
 /// Throws [PatchConflict] with git's words for none.
 Future<String> _gitDirOf(PatchGit git) async {
   final found = await git(['rev-parse', '--absolute-git-dir']);
-  if (found.exitCode != 0) throw PatchConflict.ofGit(_words(found));
+  if (found.exitCode != 0) throw PatchConflict.ofGit(gitWords(found));
   return '${found.stdout}'.trim();
 }
 
@@ -685,7 +686,7 @@ Future<void> _judged(
           '--',
           ...own.files,
         ], index: read);
-  if (written.exitCode != 0) throw cannot(_words(written));
+  if (written.exitCode != 0) throw cannot(gitWords(written));
   final befores = {
     for (final (at, version) in own.versions.indexed)
       version: await remakes.predecessorsOf(own, at, under: under),
@@ -733,7 +734,7 @@ Future<void> _takeGenerated(
   Future<String> run(List<String> args, {String? index}) async {
     final ran = await git(args, index: index);
     if (ran.exitCode == 0) return '${ran.stdout}';
-    throw _cannot(conflict, remakes, _itsGenerated, _words(ran));
+    throw _cannot(conflict, remakes, _itsGenerated, gitWords(ran));
   }
 
   final at = ['--work-tree=${remakes.tree}'];
@@ -814,7 +815,7 @@ Future<RemadeMigration> _createdOver(
     // entry added by its object alone holds none, and git's apply to the
     // index refuses its file as one that "does not match index" (S620).
     final written = await git(['checkout-index', '-f', '-u', '--', ...paths]);
-    if (written.exitCode != 0) throw cannot(_words(written));
+    if (written.exitCode != 0) throw cannot(gitWords(written));
   }
   return RemadeMigration(
     replaced: own.versions,
@@ -841,7 +842,7 @@ Future<void> _laidOut(
     [...at, 'clean', '-fdq'],
   ]) {
     final moved = await git(args, index: remakes.treeIndex);
-    if (moved.exitCode != 0) throw cannot(_words(moved));
+    if (moved.exitCode != 0) throw cannot(gitWords(moved));
   }
 }
 
@@ -888,14 +889,14 @@ Future<void> _added(
   PatchConflict Function(String why) cannot,
 ) async {
   final hashed = await git(['hash-object', '-w', '--', from]);
-  if (hashed.exitCode != 0) throw cannot(_words(hashed));
+  if (hashed.exitCode != 0) throw cannot(gitWords(hashed));
   final added = await git([
     'update-index',
     '--add',
     '--cacheinfo',
     '100644,${'${hashed.stdout}'.trim()},$path',
   ]);
-  if (added.exitCode != 0) throw cannot(_words(added));
+  if (added.exitCode != 0) throw cannot(gitWords(added));
 }
 
 /// Null when the migration [own], which [tree] adds over the commit [from],
@@ -937,7 +938,7 @@ Future<String?> generatedApart(
     ['read-tree', '--prefix=$folder/', '$from:$folder'],
   ]) {
     final ran = await git(args);
-    if (ran.exitCode != 0) throw PatchConflict.ofGit(_words(ran));
+    if (ran.exitCode != 0) throw PatchConflict.ofGit(gitWords(ran));
   }
   final without = await _treeOf(git);
   return remakes.locked(() async {
@@ -1001,7 +1002,7 @@ Future<void> _applyLeaving(
     scratch: scratch,
   );
   await _back(git, index, before, cached: cached);
-  throw itself ? PatchConflict.ofGit(_words(applied)) : conflict;
+  throw itself ? PatchConflict.ofGit(gitWords(applied)) : conflict;
 }
 
 /// Why a patch's migration isn't made again over [follows] (S496): its
@@ -1056,7 +1057,7 @@ Future<String?> squashedTree(PatchGit there, String onto, String head) async {
     final index = '${scratch.path}/index';
     Future<String> read(List<String> args) async {
       final ran = await git(args, index: index);
-      if (ran.exitCode != 0) throw PatchConflict.ofGit(_words(ran));
+      if (ran.exitCode != 0) throw PatchConflict.ofGit(gitWords(ran));
       return '${ran.stdout}';
     }
 
@@ -1078,7 +1079,7 @@ Future<String?> squashedTree(PatchGit there, String onto, String head) async {
     ]);
     // 1 is a merge that conflicts, its tree written with its markers.
     if (merged.exitCode == 1) return null;
-    if (merged.exitCode != 0) throw PatchConflict.ofGit(_words(merged));
+    if (merged.exitCode != 0) throw PatchConflict.ofGit(gitWords(merged));
     return '${merged.stdout}'.split('\n').first.trim();
   } finally {
     await scratch.delete(recursive: true);
@@ -1104,7 +1105,7 @@ Future<List<String>> _asWritten(PatchGit git) async {
     r'^merge\..+\.driver$',
   ]);
   // 1 is git's "none set".
-  if (listed.exitCode > 1) throw PatchConflict.ofGit(_words(listed));
+  if (listed.exitCode > 1) throw PatchConflict.ofGit(gitWords(listed));
   final drivers = {
     for (final key in '${listed.stdout}'.split('\n'))
       if (key.trim().isNotEmpty) key.trim(),
@@ -1127,7 +1128,7 @@ const _gitMerge = 'git merge-file -q --marker-size=%L %A %O %B';
 /// Throws [PatchConflict] with git's words when it can't be written.
 Future<String> _treeOf(PatchGit git, {String? index}) async {
   final tree = await git(['write-tree'], index: index);
-  if (tree.exitCode != 0) throw PatchConflict.ofGit(_words(tree));
+  if (tree.exitCode != 0) throw PatchConflict.ofGit(gitWords(tree));
   return '${tree.stdout}'.trim();
 }
 
@@ -1152,7 +1153,7 @@ Future<void> _back(
     '--reset',
     await _treeOf(git, index: before),
   ]);
-  if (back.exitCode != 0) throw PatchConflict.ofGit(_words(back));
+  if (back.exitCode != 0) throw PatchConflict.ofGit(gitWords(back));
 }
 
 /// The files of [patch] whose own changes don't apply (S443), for git's
@@ -1241,9 +1242,4 @@ Future<List<String>> _unmerged(PatchGit git) async {
     if (!paths.contains(path)) paths.add(path);
   }
   return paths;
-}
-
-String _words(ProcessResult result) {
-  final words = '${result.stderr}'.trim();
-  return words.isEmpty ? '${result.stdout}'.trim() : words;
 }
