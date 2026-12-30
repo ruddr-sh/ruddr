@@ -136,6 +136,12 @@ final class SlowKeychain implements TokenKeep {
   Future<void> forgetCopyKey() => _kept.forgetCopyKey();
 
   @override
+  Future<String?> lastWay() => _kept.lastWay();
+
+  @override
+  Future<void> keepLastWay(String host) => _kept.keepLastWay(host);
+
+  @override
   Future<bool> owesForgetting() => _kept.owesForgetting();
 
   @override

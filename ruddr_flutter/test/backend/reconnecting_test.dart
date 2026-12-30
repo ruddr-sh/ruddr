@@ -337,6 +337,58 @@ void main() {
     },
   );
 
+  group('Given a stream open as you put the phone away,', () {
+    late Openings openings;
+    late Reach reach;
+
+    setUp(() async {
+      openings = Openings();
+      reach = Reach();
+      final listening = reconnecting(
+        openings.open,
+        wait: openings.wait,
+        reach: reach,
+      ).listen((_) {});
+      addTearDown(listening.cancel);
+      openings.opened.last.add(1);
+      await pumpEventQueue();
+    });
+
+    test("when you're back, and its end is heard only then, "
+        'then it opens again with no wait (A616).', () async {
+      reach.tryAnew();
+      await openings.drop();
+
+      expect(
+        (opened: openings.opened.length, waits: openings.waits.length),
+        (opened: 2, waits: 0),
+      );
+    });
+
+    test(
+      "when you're back, its end is heard only then, and the server, as it restarts, refuses it twice, "
+      'then it waits as after any drop from the second on: for a first try, then a second.',
+      () async {
+        reach.tryAnew();
+        await openings.drop();
+        await openings.drop();
+        await openings.drop();
+
+        expect(openings.waits, [0, 1]);
+      },
+    );
+
+    test("when you're back, it's open again, heard, and drops once more, "
+        'then it waits for a first try.', () async {
+      reach.tryAnew();
+      await openings.drop();
+      openings.opened.last.add(2);
+      await openings.drop();
+
+      expect(openings.waits, [0]);
+    });
+  });
+
   // testWidgets fails a test that leaves a timer pending once it ends.
   group(
     "Given a stream that reconnects, heard once, an hour its wait after a drop, 0 what it says at one,",

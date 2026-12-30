@@ -229,6 +229,17 @@ void main() {
     },
   );
 
+  test('Given the phone keeping 192.168.1.20 as its last way to its PC, '
+      'when the phone restarts and asks which it was, '
+      'then it is given 192.168.1.20 (A616).', () async {
+    final entries = <String, String>{};
+    await KeychainTokens(_Entries(entries)).keepLastWay('192.168.1.20');
+
+    final last = await KeychainTokens(_Entries(entries)).lastWay();
+
+    expect(last, '192.168.1.20');
+  });
+
   test(
     'Given the phone keeping where Anywhere reached the server 11qYAYKx…, its relay https://relay.example/ and its direct address 203.0.113.7:41641, '
     'when the phone restarts and asks where that server stands, '

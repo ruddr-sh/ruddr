@@ -92,6 +92,13 @@ abstract interface class TokenKeep {
   /// Forgets [copyKey], as the pairing whose chats it seals ends.
   Future<void> forgetCopyKey();
 
+  /// The host of the way the phone last reached its PC by (A616), Anywhere's
+  /// included: the one its next start asks at once. None before it did.
+  Future<String?> lastWay();
+
+  /// Keeps [host] as the way the phone last reached its PC by.
+  Future<void> keepLastWay(String host);
+
   /// Whether the phone still owes Google its forgetting (L497): a pairing
   /// ended, owing it from before its token went, and its push token and
   /// its installation at Firebase weren't both deleted yet, as with no
@@ -159,6 +166,9 @@ final class KeychainTokens implements TokenKeep {
 
   /// Where Anywhere last reached its server, and which server that was.
   static const _anywhereAt = 'ruddr.anywhere.at';
+
+  /// The host of the way the phone last reached its PC by.
+  static const _lastWay = 'ruddr.phone.way';
 
   /// Whether the phone owes Google its forgetting.
   static const _forgettingOwed = 'ruddr.push.forgetting-owed';
@@ -316,6 +326,13 @@ final class KeychainTokens implements TokenKeep {
     _copyKeySteps = done.then((_) {}, onError: (_) {});
     return done;
   }
+
+  @override
+  Future<String?> lastWay() => _storage.read(key: _lastWay);
+
+  @override
+  Future<void> keepLastWay(String host) =>
+      _storage.write(key: _lastWay, value: host);
 
   @override
   Future<bool> owesForgetting() async =>
@@ -632,6 +649,15 @@ final class MemoryTokens implements TokenKeep {
     anywhere = (server: server, at: at);
     _anywhereKept.add(at);
   }
+
+  /// The host of the way the phone last reached its PC by.
+  String? way;
+
+  @override
+  Future<String?> lastWay() async => way;
+
+  @override
+  Future<void> keepLastWay(String host) async => way = host;
 
   /// Whether the phone owes Google its forgetting.
   var forgettingOwed = false;

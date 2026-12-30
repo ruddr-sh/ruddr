@@ -5638,6 +5638,7 @@ final class ServerBackend implements Backend {
     _watches++;
     _stopWatchingWhenBack();
     _ways?.refused.removeListener(_refusedThere);
+    _stopGoingOnceFound();
     _api.paired = false;
     final ending = [_pairingWatch, _keptBehind, _newTargets];
     _pairingWatch = null;
@@ -5742,9 +5743,38 @@ final class ServerBackend implements Backend {
     // its pairing, which still names that PC there (A315).
     if (_pairsByQr) pairing.value = AppPairing.unpaired;
     await _watchPairing();
+    _goesOnceFound();
     // One refused while the keychain was read.
     _refusedThere();
   }
+
+  /// With a token in hand, the phone's calls and streams go as a look finds
+  /// its PC, beside the watch that says it's paired, never after it (A616):
+  /// where the PC takes that token no more, it refuses each, the streams wait
+  /// to be paired again ([reconnecting]'s `repaired`), and the watch's word
+  /// is taken as it comes ([_heardPairing]).
+  void _goesOnceFound() {
+    final finds = _ways?.server.finds;
+    if (_ended || finds == null || _token == null) return;
+    void found() {
+      if (!finds.value) return;
+      _stopGoingOnceFound();
+      _api.paired = true;
+    }
+
+    _goesAsFound = () => finds.removeListener(found);
+    finds.addListener(found);
+    found();
+  }
+
+  void _stopGoingOnceFound() {
+    _goesAsFound?.call();
+    _goesAsFound = null;
+  }
+
+  /// Hears no more whether its PC was found ([_goesOnceFound]); none once it
+  /// was, or its watch said where the phone stands.
+  VoidCallback? _goesAsFound;
 
   /// Takes in the phone's [model], as its runner said it: told as its watch
   /// next opens, which is now where one opened without it.
@@ -5941,6 +5971,7 @@ final class ServerBackend implements Backend {
   Future<void> _heardPairing(wire.PairingState? state, int watch) async {
     bool newer() => watch != _watches;
     if (newer()) return;
+    _stopGoingOnceFound();
     switch (state?.stand) {
       case null || wire.PairingStand.unknown:
         // A server from before pairing takes what you send as it did.
