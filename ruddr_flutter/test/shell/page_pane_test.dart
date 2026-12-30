@@ -1445,25 +1445,25 @@ void main() {
         },
       );
 
-      testWidgets('when it shows, '
-          "then its field's hint reads on one line, cut short.", (
-        tester,
-      ) async {
-        await show(tester);
+      testWidgets(
+        'when it shows, '
+        "then its field's hint reads on one line, without the pick, which it has no room for (L732).",
+        (tester) async {
+          await show(tester);
 
-        final hint = paragraphOf(
-          tester,
-          inPage(find.text('Write a note, or pick an option to answer')),
-        );
-        expect(
-          hint.size.height,
-          moreOrLessEquals(
-            hint.getFullHeightForCaret(const TextPosition(offset: 0)),
-            epsilon: .5,
-          ),
-        );
-        expect(hint.didExceedMaxLines, isTrue);
-      });
+          final hint = paragraphOf(
+            tester,
+            inPage(find.text('Write a note for Design pages')),
+          );
+          expect(
+            hint.size.height,
+            moreOrLessEquals(
+              hint.getFullHeightForCaret(const TextPosition(offset: 0)),
+              epsilon: .5,
+            ),
+          );
+        },
+      );
     },
   );
 

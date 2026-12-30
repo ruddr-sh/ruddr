@@ -696,7 +696,10 @@ void main() {
         'then its foot holds the note field, with Send.', (tester) async {
       await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
-      expect(onDecision(find.text('Write a note')), findsOneWidget);
+      expect(
+        onDecision(find.text('Write a note for Design pages')),
+        findsOneWidget,
+      );
       expect(onDecision(find.byType(SendButton)), findsOneWidget);
     });
 

@@ -579,6 +579,9 @@ class AskSheet extends HookConsumerWidget {
 
   final VoidCallback close;
 
+  /// What its box says once you emptied it of the ask it began with.
+  static const emptyHint = 'What should it do?';
+
   /// How wide it is over the window, as Send to an agent's.
   static const width = SendNoteSheet.width;
 
@@ -789,7 +792,10 @@ class AskSheet extends HookConsumerWidget {
                             child: MessageBox(
                               draft: draftKey,
                               words: words,
-                              hint: '',
+                              // Emptied, it asks for one (L732); its title
+                              // names it to a screen reader.
+                              hint: emptyHint,
+                              label: '',
                               // As tall at most as six lines at 100 %, so that
                               // the rest of the sheet keeps its room over the
                               // keyboard (A497).

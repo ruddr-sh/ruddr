@@ -2773,7 +2773,8 @@ class ThreadBox extends ConsumerWidget {
       send: BoxSend.whileWritten,
       growsUp: look != BoxLook.card,
       focus: focus,
-      hint: 'Reply in ${thread.topic}…',
+      // Resolved, it says that writing there opens it again (L732).
+      hint: thread.open ? 'Reply in ${thread.topic}…' : 'Write to reopen it',
       onSend: (text, images, chips) => ref
           .read(chatThreadItemsProvider((chat, thread.id)).notifier)
           .send(text, images: images, chips: chips),

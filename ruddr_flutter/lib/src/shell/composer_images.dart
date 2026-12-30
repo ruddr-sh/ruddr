@@ -818,12 +818,13 @@ class AttachButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     required this.refused,
-    this.label = 'Attach an image',
   });
 
   final VoidCallback onPressed;
   final String? refused;
-  final String label;
+
+  /// What it says, wherever it stands (L732).
+  static const label = 'Attach an image';
 
   @override
   Widget build(BuildContext context) => RefusalUnder(

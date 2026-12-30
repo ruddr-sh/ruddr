@@ -17,7 +17,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 
 // A folder on the server's machine, typed (agents.md, *Its folder*): New
-// project's Another folder…, and where a project's folder is now.
+// project's Another folder…, a new chat's, and where a project's folder is now.
 
 /// A row under a path you type: the [folder] it takes, and whether that's one
 /// to be [made].
@@ -284,13 +284,13 @@ class FolderPathReads {
 /// Another folder… (`.fpath`): a path you type, in the mono type, `~` your
 /// home, the folders under it completing it in a list under it as you
 /// type, which ends with the one typed while none has its name and one can
-/// be made there ([FolderPath.offersNew]; L697): New project's, and where a
-/// project's folder went (agents.md, *A project whose folder is gone says
-/// so*). It has the keys as it opens, where it [takesKeys], and the accent's
-/// ring while it has them. ↑ and ↓ move through the rows, Tab writes the one
-/// highlighted,
-/// or the first while none is, Enter chooses it, or the path as typed when
-/// none is, and Escape goes back to what it was opened from.
+/// be made there ([FolderPath.offersNew]; L697): New project's, a new chat's
+/// in its project's menu (L732), and where a project's folder went (agents.md,
+/// *A project whose folder is gone says so*). It has the keys as it opens,
+/// where it [takesKeys], and the accent's ring while it has them. ↑ and ↓ move
+/// through the rows, Tab writes the one highlighted, or the first while none
+/// is, Enter chooses it, or the path as typed when none is, and Escape goes
+/// back to what it was opened from.
 class FolderPathField extends HookWidget {
   const FolderPathField({
     super.key,
@@ -302,6 +302,7 @@ class FolderPathField extends HookWidget {
     required this.onChosen,
     this.onEscape,
     this.takesKeys = true,
+    this.corner,
   });
 
   final FolderPath path;
@@ -326,6 +327,10 @@ class FolderPathField extends HookWidget {
 
   /// Whether it takes the keys as it opens, as you asked for it.
   final bool takesKeys;
+
+  /// Its corners and its list's, where what holds it says them, as a menu's
+  /// field (look.md, *Corners*); a control's and a card's when null.
+  final double? corner;
 
   @override
   Widget build(BuildContext context) {
@@ -377,7 +382,9 @@ class FolderPathField extends HookWidget {
               height: tall,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.control(tall)),
+                borderRadius: BorderRadius.circular(
+                  corner ?? Radii.control(tall),
+                ),
                 border: Border.all(
                   color: Color.lerp(palette.line2, palette.accent, t)!,
                   width: 1 + .5 * t,
@@ -432,7 +439,7 @@ class FolderPathField extends HookWidget {
             padding: const EdgeInsets.all(_Completion.room),
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.card),
+              borderRadius: BorderRadius.circular(corner ?? Radii.card),
               border: Border.all(color: palette.line, width: _Completion.line),
             ),
             child: Column(
@@ -443,6 +450,7 @@ class FolderPathField extends HookWidget {
                 for (final (index, folder) in offered.indexed)
                   _Completion(
                     path: folder,
+                    holder: corner ?? Radii.card,
                     isNew: path.isNew(index),
                     highlighted: index == path.highlighted,
                     tabbed: index == path.tabbed,
@@ -463,6 +471,7 @@ class FolderPathField extends HookWidget {
 class _Completion extends StatelessWidget {
   const _Completion({
     required this.path,
+    required this.holder,
     required this.isNew,
     required this.highlighted,
     required this.tabbed,
@@ -470,6 +479,9 @@ class _Completion extends StatelessWidget {
   });
 
   final String path;
+
+  /// How round its list is.
+  final double holder;
   final bool isNew;
   final bool highlighted;
   final bool tabbed;
@@ -514,7 +526,7 @@ class _Completion extends StatelessWidget {
               decoration: BoxDecoration(
                 color: highlighted ? palette.hoverRaised : null,
                 borderRadius: BorderRadius.circular(
-                  Radii.inside(Radii.card, line + room),
+                  Radii.inside(holder, line + room),
                 ),
               ),
               child: Row(

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/folder_path.dart' show FolderPathField;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
@@ -108,6 +109,23 @@ final fieldFold = find
 /// How far the project chip's field for a path has opened, from 0 to 1.
 double fieldOpening(WidgetTester tester) =>
     tester.widget<SizeTransition>(fieldFold).sizeFactor.value;
+
+/// The folders under the project chip's field, in order, each with whether
+/// it's highlighted.
+List<(String, bool)> _foldersOffered(WidgetTester tester) => [
+  for (final row in tester.widgetList<Semantics>(
+    find.descendant(
+      of: find.descendant(
+        of: floatingMenus,
+        matching: find.byType(FolderPathField),
+      ),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.selected != null,
+      ),
+    ),
+  ))
+    (row.properties.label!, row.properties.selected!),
+];
 
 /// Types [path] in the project chip's field and takes it, as Enter does.
 Future<void> typePath(WidgetTester tester, String path) async {
@@ -509,6 +527,111 @@ void main() {
     });
   });
 
+  group(
+    "Given Another folder… chosen in a new chat's project menu, on a machine with ~/code/kestrel and ~/code/kestrel_site,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          folders: {'~/code/kestrel', '~/code/kestrel_site'},
+        ),
+      );
+
+      Future<void> openPath(WidgetTester tester) async {
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await tapPlus(tester);
+        await settle(tester);
+        await tester.tap(chip('No project'));
+        await tester.pump();
+        await settle(tester);
+        await tester.tap(item('Another folder…'));
+        await tester.pump();
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when you type ~/code/kes, '
+        'then both complete it under the field, the first highlighted, with none to be made (L732).',
+        (tester) async {
+          await openPath(tester);
+
+          await tester.enterText(pathField, '~/code/kes');
+          await settle(tester);
+
+          expect(_foldersOffered(tester), [
+            ('~/code/kestrel', true),
+            ('~/code/kestrel_site', false),
+          ]);
+        },
+      );
+
+      testWidgets('when you type ~/code/kes, press ↓ and press Enter, '
+          'then the chat moves to kestrel_site, and the menu goes (L732).', (
+        tester,
+      ) async {
+        await openPath(tester);
+        await tester.enterText(pathField, '~/code/kes');
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await settle(tester);
+
+        expect(chip('kestrel_site'), findsOneWidget);
+        expect(floatingMenus, findsNothing);
+      });
+
+      testWidgets('when you type ~/code/kes and press Tab, '
+          'then the path reads ~/code/kestrel/ (L732).', (tester) async {
+        await openPath(tester);
+        await tester.enterText(pathField, '~/code/kes');
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await settle(tester);
+
+        expect(
+          tester.widget<EditableText>(pathField).controller.text,
+          '~/code/kestrel/',
+        );
+      });
+
+      testWidgets(
+        'when you type ~/code/kes and click ~/code/kestrel_site under it, '
+        'then the chat moves to kestrel_site (L732).',
+        (tester) async {
+          await openPath(tester);
+          await tester.enterText(pathField, '~/code/kes');
+          await settle(tester);
+
+          await tester.tap(find.text('~/code/kestrel_site'));
+          await tester.pump();
+          await settle(tester);
+
+          expect(chip('kestrel_site'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when you press Escape in the field, '
+        'then Another folder… is back in its place, the menu open still (L732).',
+        (tester) async {
+          await openPath(tester);
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await settle(tester);
+
+          expect(item('Another folder…'), findsOneWidget);
+          expect(pathField, findsNothing);
+        },
+      );
+    },
+  );
+
   group('Given a new chat opened from Search, moved to a folder that isn\'t '
       'there,', () {
     late FakeBackend backend;
@@ -670,18 +793,11 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        final palette = Palette.of(tester.element(pathField));
         final (:corner, :inset) = cornerIn(
           tester,
-          find.ancestor(
-            of: pathField,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).color == palette.well,
-            ),
-          ),
+          find
+              .ancestor(of: pathField, matching: find.byType(DecoratedBox))
+              .first,
           floatingMenus,
         );
         expect(corner, Radii.inside(Radii.float, inset));

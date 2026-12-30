@@ -372,18 +372,11 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        final palette = Palette.of(tester.element(pathField));
         final (:corner, :inset) = cornerIn(
           tester,
-          find.ancestor(
-            of: pathField,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is DecoratedBox &&
-                  widget.decoration is BoxDecoration &&
-                  (widget.decoration as BoxDecoration).color == palette.well,
-            ),
-          ),
+          find
+              .ancestor(of: pathField, matching: find.byType(DecoratedBox))
+              .first,
           menu,
         );
         expect(corner, Radii.inside(Radii.sheet, inset));

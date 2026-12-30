@@ -98,6 +98,18 @@ void main() {
   );
 
   testWidgets("Given Ask an agent's sheet open on PR #5602, "
+      'when its box is emptied, '
+      'then it asks what the agent should do (L732).', (tester) async {
+    await startOnHarbor(tester, HarborAsk.backend());
+    await askFromRow(tester, 5602);
+
+    await tester.enterText(inAskSheet(find.byType(EditableText)), '');
+    await tester.pump();
+
+    expect(inAskSheet(find.text('What should it do?')), findsOneWidget);
+  });
+
+  testWidgets("Given Ask an agent's sheet open on PR #5602, "
       'when its box is emptied and Docs pass clicked, '
       'then Docs pass is given the review with no ask.', (tester) async {
     final backend = HarborAsk.backend();

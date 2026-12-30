@@ -475,7 +475,8 @@ class GitHubThreadCard extends HookConsumerWidget {
                   box: threadBoxOf(page, thread),
                   note: note?.id,
                   github: thread.github!.id,
-                  open: reviewThreadOpen(thread),
+                  reopens:
+                      !reviewThreadOpen(thread) && !thread.github!.resolved,
                   drafts: true,
                   draft: _draftIn(note)?.id,
                 ),
@@ -1582,7 +1583,6 @@ class CardFoot extends StatelessWidget {
   final List<Widget> buttons;
 
   /// What its tools say.
-  static const picturesLabel = 'Add images or files';
   static const suggestionLabel = 'Suggest a change to these lines';
 
   /// What a review's box's last button says, a thread's as a new card's:
@@ -1610,11 +1610,7 @@ class CardFoot extends StatelessWidget {
         spacing: 4,
         children: [
           if (pictures)
-            AttachButton(
-              label: picturesLabel,
-              onPressed: tools.pick,
-              refused: tools.refused,
-            ),
+            AttachButton(onPressed: tools.pick, refused: tools.refused),
           if (suggestion case (:final block, :final caret))
             IconButtonGhost(
               glyph: Glyphs.suggest,

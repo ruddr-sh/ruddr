@@ -381,6 +381,23 @@ void main() {
     },
   );
 
+  testWidgets('Given A context with no window open on the phone, '
+      'when its agent resolves it, '
+      'then its box says that writing there reopens it (L732).', (
+    tester,
+  ) async {
+    final backend = Threaded.backend();
+    await startThreadedPhone(tester, backend);
+    await goThrough(tester, PanelKind.threads);
+    await tapThenSettle(tester, cardOf(Threaded.context));
+    await tapThenSettle(tester, iconNamed('Open in the panel'));
+
+    backend.tellThread(Threaded.contextResolved);
+    await settle(tester);
+
+    expect(find.text('Write to reopen it'), findsOneWidget);
+  });
+
   group(
     'Given A context with no window open on the phone, its last message a 40-line reply of yours,',
     () {

@@ -39,6 +39,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/whole_pixels.dart';
 import 'box_lists.dart';
 import 'composer_images.dart';
@@ -2043,6 +2044,7 @@ class MessageBox extends HookConsumerWidget {
     super.key,
     required KeptBox? draft,
     required this.hint,
+    this.shortHint,
     this.label,
     this.look = BoxLook.chat,
     this.words,
@@ -2093,6 +2095,10 @@ class MessageBox extends HookConsumerWidget {
 
   /// What the empty field says.
   final String hint;
+
+  /// What it says instead where [hint] has no room on its one line, whole
+  /// ([WholeOrElse]); none to cut [hint] short there.
+  final String? shortHint;
 
   /// What screen readers hear the field is for, where its [hint] doesn't say
   /// it.
@@ -2935,6 +2941,13 @@ class MessageBox extends HookConsumerWidget {
       leadingDistribution: TextLeadingDistribution.even,
       color: look.muted ? palette.ink3 : palette.ink,
     );
+    final shortHint = this.shortHint;
+    final hintStyle = wordsStyle.copyWith(
+      color: look.muted ? palette.ink4 : palette.ink3,
+    );
+    // A hint longer than a thread's field is cut short on one line, but where
+    // the phone's text is larger.
+    final hintLines = look.rows || TextSize.larger(context) ? null : 1;
     final field = Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -3052,15 +3065,22 @@ class MessageBox extends HookConsumerWidget {
                     contentPadding: look.words,
                     border: InputBorder.none,
                     floatingLabelBehavior: FloatingLabelBehavior.never,
-                    hintText: hint,
-                    // A hint longer than a thread's field is cut short on one
-                    // line, but where the phone's text is larger.
-                    hintMaxLines: look.rows || TextSize.larger(context)
-                        ? null
-                        : 1,
-                    hintStyle: TextStyle(
-                      color: look.muted ? palette.ink4 : palette.ink3,
-                    ),
+                    hint: switch (shortHint) {
+                      final short? => WholeOrElse(
+                        between: false,
+                        whole: Text(hint, maxLines: 1, style: hintStyle),
+                        instead: Text(
+                          short,
+                          maxLines: hintLines,
+                          overflow: TextOverflow.ellipsis,
+                          style: hintStyle,
+                        ),
+                      ),
+                      null => null,
+                    },
+                    hintText: shortHint == null ? hint : null,
+                    hintMaxLines: hintLines,
+                    hintStyle: hintStyle,
                     hintFadeDuration: Duration.zero,
                   ),
                 ),
