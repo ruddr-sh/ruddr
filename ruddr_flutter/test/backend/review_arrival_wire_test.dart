@@ -80,6 +80,33 @@ void main() {
       expect(arrivals.said.last.github?.talk.single.who, 'mira-k');
     });
 
+    test("when the server tells why a package couldn't be prepared, "
+        'then its arrival has it by that package (L725).', () async {
+      api.reviewStreams[reviewPage]!.single.add(
+        _step(
+          wire.ReviewComing(
+            step: wire.ReviewComingStep.ready,
+            prepared: 2,
+            packages: 2,
+            failed: ['dock'],
+            whyFailed: {'dock': 'No version of rope fits.'},
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        arrivals.said.last.coming,
+        const ReviewComing(
+          ReviewComingStep.ready,
+          prepared: 2,
+          packages: 2,
+          failed: ['dock'],
+          whyFailed: {'dock': 'No version of rope fits.'},
+        ),
+      );
+    });
+
     test('when the folder its languages read is made, '
         'then its packages are what goes.', () async {
       api.reviewStreams[reviewPage]!.single.add(

@@ -74,6 +74,7 @@ final class DecisionWorld {
     this._github,
     this._pullEvery,
     this._packageWithin,
+    this._quietWatch,
     this._languages,
     this._git,
     this._gitEnvironment,
@@ -97,7 +98,8 @@ final class DecisionWorld {
   /// reviews. A review's code is read in [languages] (S116), none by
   /// default, by servers [serve] makes when given (S172), what it asks of
   /// them waiting for its package no longer than [packageWithin] (S875), as
-  /// the server does unless given. The decisions run [git], with [gitEnvironment] beside the
+  /// the server does unless given, and how long a package's download says
+  /// nothing timed by [quietWatch] (L725). The decisions run [git], with [gitEnvironment] beside the
   /// scratch git's, as a test's that holds a read (S117), and their
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
@@ -143,6 +145,7 @@ final class DecisionWorld {
     GitHubClient? github,
     Duration? pullEvery,
     Duration? packageWithin,
+    Stopwatch Function() quietWatch = Stopwatch.new,
     Languages languages = Languages.none,
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
@@ -241,6 +244,7 @@ final class DecisionWorld {
             github,
             pullEvery,
             packageWithin,
+            quietWatch,
             languages,
             git,
             gitEnvironment,
@@ -298,6 +302,7 @@ final class DecisionWorld {
   GitHubClient? _github;
   final Duration? _pullEvery;
   final Duration? _packageWithin;
+  final Stopwatch Function() _quietWatch;
   final Languages _languages;
 
   /// What makes its language servers, when given (S172).
@@ -406,6 +411,7 @@ final class DecisionWorld {
       github: _github,
       pullEvery: _pullEvery,
       packageWithin: _packageWithin,
+      quietWatch: _quietWatch,
       languages: _languages,
       servers: switch (_serve) {
         final serve? => LanguageServers(languages: _languages, serve: serve),

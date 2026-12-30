@@ -3473,6 +3473,10 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<void> prepareAgain(int pageId) async =>
+      calls.add(['prepareAgain', pageId]);
+
+  @override
   Future<wire.PageEntry> discardDraft(int pageId, String note) async {
     calls.add(['discardDraft', pageId, note]);
     return wire.PageEntry(

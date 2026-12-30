@@ -33,6 +33,7 @@ class ReviewComing {
     this.prepared,
     this.packages,
     this.failed = const [],
+    this.whyFailed = const {},
   });
 
   final ReviewComingStep step;
@@ -51,6 +52,11 @@ class ReviewComing {
   /// repository's top, empty for one at the top itself.
   final List<String> failed;
 
+  /// Why each of [failed] couldn't be, by the path it has there, in one line;
+  /// empty from a server before it told why, which can't try them again
+  /// either (L725).
+  final Map<String, String> whyFailed;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewComing &&
@@ -59,7 +65,8 @@ class ReviewComing {
       other.objects == objects &&
       other.prepared == prepared &&
       other.packages == packages &&
-      listEquals(other.failed, failed);
+      listEquals(other.failed, failed) &&
+      mapEquals(other.whyFailed, whyFailed);
 
   @override
   int get hashCode => Object.hash(
@@ -69,6 +76,7 @@ class ReviewComing {
     prepared,
     packages,
     Object.hashAll(failed),
+    Object.hashAllUnordered(whyFailed.values),
   );
 }
 

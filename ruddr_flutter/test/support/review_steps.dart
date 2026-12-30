@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_steps.dart';
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'app.dart' show deliver;
+import 'keys.dart' show shownTip;
 import 'project_terminals.dart' show waitOutMotion;
 import 'pull_asks.dart';
 import 'pull_requests.dart' show faceIn, prRow;
@@ -98,6 +99,16 @@ Future<void> comeAsDrawn(WidgetTester tester, ComingReview review) async {
   await waitOutMotion(tester);
 }
 
+/// PR #5602's seven packages, all tried, those of [why] not prepared, each by
+/// its folder's path with why.
+ReviewComing packagesFailed(Map<String, String> why) => ReviewComing(
+  ReviewComingStep.ready,
+  prepared: 7,
+  packages: 7,
+  failed: [...why.keys],
+  whyFailed: why,
+);
+
 /// The review in the panel, at the click or since.
 Finder get reviewOpened => find.byWidgetPredicate(
   (widget) => widget is PullOpening || widget is ReviewPane,
@@ -164,6 +175,20 @@ String? packagesSay(WidgetTester tester) => tester
     .map((text) => text.data)
     .nonNulls
     .firstOrNull;
+
+/// Try again, at the end of that line.
+Finder get packagesAgain => find.descendant(
+  of: find.byType(ReviewPackagesLine),
+  matching: find.text('Try again'),
+);
+
+/// The lines the tip on show says; none while there's none.
+List<String> tipSays(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: shownTip, matching: find.byType(Text)),
+  ))
+    ...(text.textSpan?.toPlainText() ?? text.data!).split('\n'),
+];
 
 /// What a screen reader was told last of its steps; null for nothing yet.
 String? stepsSaid(WidgetTester tester) => tester

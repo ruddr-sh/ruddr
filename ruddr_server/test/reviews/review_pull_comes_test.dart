@@ -28,6 +28,175 @@ void main() {
         what: 'the review\'s packages',
       );
 
+      /// Waits until the code [events] tell of is all there, and where it
+      /// stands is told, and forgets them: what comes next is of what's next.
+      Future<void> allCameAndTold(List<ReviewEvent> events) async {
+        await allCame(events);
+        await until(
+          () => events.any((event) => event.kind == ReviewEventKind.head),
+          what: 'where the review\'s code stands',
+        );
+        events.clear();
+      }
+
+      group(
+        'Given PR acme/sleds#7, whose Dart package "runners" needs rope 4.2.0, which this PC hasn\'t,',
+        () {
+          late DartPackages dart;
+          late SledPulls pulls;
+
+          setUp(() async {
+            dart = await DartPackages.make();
+            dart.needsRope('runners', '4.2.0');
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: dart,
+              changing: const {
+                7: ['brakes', 'runners'],
+              },
+            );
+          });
+
+          test(
+            'when its review opens, '
+            'then the app is told what this PC lacks, and nothing went to the network (L725).',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await allCame(events);
+
+              expect(comingIn(events)!.whyFailed, {
+                'runners':
+                    "runners depends on rope 4.2.0, which doesn't match any versions on this PC.",
+              });
+              expect(dart.ranAt('runners'), ['pub get --offline']);
+            },
+          );
+
+          test(
+            'when the network has it, and you try again, '
+            'then runners alone went there, and is prepared (L725).',
+            () async {
+              dart.publishRope('4.2.0');
+              final (:pageId, :events) = await pulls.follow(7);
+              await allCameAndTold(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              expect(comingIn(events)!.failed, isEmpty);
+              expect(
+                [dart.ranAt('brakes'), dart.ranAt('runners')],
+                [
+                  ['pub get --offline'],
+                  ['pub get --offline', 'pub get'],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when the network hasn\'t it either, and you try again, '
+            "then the app is told so in pub's own words (L725).",
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await allCameAndTold(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              expect(comingIn(events)!.whyFailed, {
+                'runners':
+                    "runners depends on rope 4.2.0 which doesn't match any versions.",
+              });
+            },
+          );
+
+          test(
+            'when there\'s no network, and you try again, '
+            "then the app is told that its site can't be reached (L725).",
+            () async {
+              dart.loseNetwork();
+              final (:pageId, :events) = await pulls.follow(7);
+              await allCameAndTold(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              expect(comingIn(events)!.whyFailed, {
+                'runners':
+                    "rope isn't on this PC, and https://pub.dev can't be reached.",
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, whose Dart package "runners" needs rope 4.2.0, which you try again and whose download goes on,',
+        () {
+          late DartPackages dart;
+          late GivenStopwatch quiet;
+          late SledPulls pulls;
+          late List<ReviewEvent> events;
+
+          setUp(() async {
+            dart = await DartPackages.make();
+            dart
+              ..needsRope('runners', '4.2.0')
+              ..publishRope('4.2.0')
+              ..slowDownload('runners');
+            quiet = GivenStopwatch();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: dart,
+              changing: const {
+                7: ['runners'],
+              },
+              quietWatch: () => quiet,
+            );
+            final int pageId;
+            (:pageId, :events) = await pulls.follow(7);
+            await allCameAndTold(events);
+            pulls.world.reviews.prepareAgain(pageId);
+            await until(
+              () => dart.ranAt('runners').length == 2,
+              what: 'its download begun',
+            );
+          });
+
+          test(
+            'when it says nothing for 2 min, '
+            'then it is ended, and the app is told so (L725).',
+            () async {
+              quiet.pass(const Duration(minutes: 2));
+              await allCame(events);
+
+              expect(comingIn(events)!.whyFailed, {
+                'runners': 'Nothing came of its download for 2 minutes.',
+              });
+            },
+          );
+
+          test(
+            'when it says a word after 90 s, goes on for 90 s more and ends, '
+            'then runners is prepared (L725).',
+            () async {
+              quiet.pass(const Duration(seconds: 90));
+              await quiet.untilRead();
+              final before = quiet.resets;
+              dart.sayWord();
+              await until(() => quiet.resets > before, what: 'its word heard');
+              quiet.pass(const Duration(seconds: 90));
+              await quiet.untilRead();
+              dart.endDownload('runners');
+              await allCame(events);
+
+              expect(comingIn(events)!.failed, isEmpty);
+            },
+          );
+        },
+      );
+
       group(
         'Given PR acme/sleds#7, which changes the packages "brakes", "runners" and "skids", each held as it\'s prepared,',
         () {
@@ -148,6 +317,115 @@ void main() {
                   contains('fn skids'),
                 ],
               );
+            },
+          );
+
+          test(
+            'when the package "runners" can\'t be prepared, '
+            'then the app is told why, in one line from what its tool said (L725).',
+            () async {
+              held.fail('runners');
+              final (pageId: _, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCame(events);
+
+              expect(comingIn(events)!.whyFailed, {
+                'runners': 'No version of runners fits.',
+              });
+            },
+          );
+
+          test(
+            'when the package "runners" can\'t be prepared, and passes as you try again, '
+            'then it alone was prepared twice, and the app is told that all three are (L725).',
+            () async {
+              held.fail('runners');
+              final (:pageId, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCameAndTold(events);
+              held.mend('runners');
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              final coming = comingIn(events)!;
+              expect(
+                [...held.begun]..sort(),
+                ['brakes', 'runners', 'runners', 'skids'],
+              );
+              expect(
+                [coming.prepared, coming.packages, coming.failed],
+                [3, 3, isEmpty],
+              );
+            },
+          );
+
+          test(
+            'when the package "runners" can\'t be prepared, and fails again as you try again, '
+            'then the app is told of it and why again (L725).',
+            () async {
+              held.fail('runners');
+              final (:pageId, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCameAndTold(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              final coming = comingIn(events)!;
+              expect(
+                [coming.prepared, coming.failed, coming.whyFailed],
+                [
+                  3,
+                  ['runners'],
+                  {'runners': 'No version of runners fits.'},
+                ],
+              );
+            },
+          );
+
+          test(
+            'when the package "runners" can\'t be prepared, and you try again, '
+            'then its files and where they stand aren\'t told again (L725).',
+            () async {
+              held.fail('runners');
+              final (:pageId, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCameAndTold(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              expect(
+                {for (final event in events) event.kind},
+                isNot(
+                  anyOf(
+                    contains(ReviewEventKind.snapshot),
+                    contains(ReviewEventKind.head),
+                  ),
+                ),
+              );
+            },
+          );
+
+          test(
+            'when all three are prepared, and you try again, '
+            'then none is prepared twice (L725).',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCame(events);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('skids'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+
+              expect([...held.begun]..sort(), ['brakes', 'runners', 'skids']);
             },
           );
 

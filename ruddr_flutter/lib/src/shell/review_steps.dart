@@ -25,7 +25,7 @@ import '../widgets/turning.dart';
 import 'list_groups.dart' show ChangedLines;
 import 'on_its_way.dart'
     show TriesAgain, againAfter, onItsWayAfter, readingOf, whyOf;
-import 'out_of_reach.dart' show serverReachProvider;
+import 'out_of_reach.dart' show FootWords, serverReachProvider;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'project_prs.dart' show pullRequestsKeptProvider, thousandsLabel;
 import 'review_list.dart' show ReviewRingCheck, inReviewOf, leftToReviewSpans;
@@ -158,6 +158,7 @@ class ReviewStepsNow {
     this.stopped,
     this.error,
     this.failed = const [],
+    this.whyFailed = const {},
     this.said,
     this.still,
   });
@@ -202,6 +203,10 @@ class ReviewStepsNow {
   /// The packages that couldn't be prepared, by their folders' paths, once
   /// the others are.
   final List<String> failed;
+
+  /// Why each of [failed] couldn't be, by its path; empty from a server that
+  /// doesn't say, which can't prepare them again either (L725).
+  final Map<String, String> whyFailed;
 
   /// What a screen reader is told as a step ends: the last that did.
   final String? said;
@@ -258,6 +263,7 @@ class ReviewStepsNow {
     stopped: stopped,
     error: error,
     failed: failed,
+    whyFailed: whyFailed,
     said: said,
   );
 
@@ -401,6 +407,24 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       ? ref.invalidate(pageViewProvider(page))
       : ref.invalidate(reviewProvider(page));
 
+  /// Prepares its packages that couldn't be again, those alone (L725). An ask
+  /// that doesn't reach the server leaves their line as it is, to ask again.
+  void preparePackagesAgain() => unawaited(
+    ref
+        .read(backendProvider)
+        .preparePackagesAgain(page)
+        .catchError(
+          (Object error, StackTrace stack) => FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription('while preparing packages again'),
+            ),
+          ),
+        ),
+  );
+
   ReviewStepsNow _now(ReviewStepsNow? before) {
     final now = ref.read(clockProvider).now();
     final lost = ref.read(serverReachProvider).lost;
@@ -471,9 +495,14 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       0.0,
       (sum, each) => sum + each.step.share * each.done,
     );
-    final failed = switch (coming) {
-      ReviewComing(step: ReviewComingStep.ready, :final failed) => failed,
-      _ => const <String>[],
+    final (failed, whyFailed) = switch (coming) {
+      ReviewComing(
+        step: ReviewComingStep.ready,
+        :final failed,
+        :final whyFailed,
+      ) =>
+        (failed, whyFailed),
+      _ => (const <String>[], const <String, String>{}),
     };
     return ReviewStepsNow(
       from: from,
@@ -484,6 +513,7 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       stopped: error == null ? null : was?.stopped ?? at,
       error: error,
       failed: failed,
+      whyFailed: whyFailed,
       said:
           _said(was, steps, error: lost ? null : error, failed: failed) ??
           was?.said,
@@ -629,6 +659,24 @@ String packagesFailedLabel(List<String> failed, {required int? of}) =>
         "packages couldn't be prepared",
       ].join(' '),
     };
+
+/// Why the packages [failed] couldn't be prepared, as the tip of their line
+/// says it, by [why] of each: one's reason alone, as its line names it, else
+/// a line each, [_mostWhys] of them, and how many more.
+String packagesWhyLabel(List<String> failed, Map<String, String> why) {
+  final told = [
+    for (final package in failed)
+      if (why[package] case final why?) (package, why),
+  ];
+  if (told case [(_, final why)]) return why;
+  return [
+    for (final (package, why) in told.take(_mostWhys))
+      '${package.isEmpty ? 'The package at its top' : package.split('/').last}: $why',
+    if (told.length > _mostWhys) 'and ${told.length - _mostWhys} more',
+  ].join('\n');
+}
+
+const _mostWhys = 5;
 
 /// How long a step took, as its row says it: to the tenth of a second within
 /// the minute, `0.9 s`, then as a check's, `1 min 12 s`.
@@ -939,20 +987,7 @@ class _StepRow extends StatelessWidget {
                                 children: [
                                   Expanded(child: Text(why, style: under)),
                                   if (onAgain case final onAgain?)
-                                    TriesAgain(
-                                      onTap: onAgain,
-                                      line: true,
-                                      tip: null,
-                                      child: Text(
-                                        'Try again',
-                                        style: under.copyWith(
-                                          fontWeight: FontWeight.w500,
-                                          color: palette.ink,
-                                          decoration: TextDecoration.underline,
-                                          decorationColor: palette.line2,
-                                        ),
-                                      ),
-                                    ),
+                                    _TryAgain(onTap: onAgain, style: under),
                                 ],
                               )
                             : Column(
@@ -988,6 +1023,34 @@ class _StepRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Try again at the end of what failed, in its [style] but underlined, in the
+/// ink.
+class _TryAgain extends StatelessWidget {
+  const _TryAgain({required this.onTap, required this.style});
+
+  final VoidCallback onTap;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return TriesAgain(
+      onTap: onTap,
+      line: true,
+      tip: null,
+      child: Text(
+        'Try again',
+        style: style.copyWith(
+          fontWeight: FontWeight.w500,
+          color: palette.ink,
+          decoration: TextDecoration.underline,
+          decorationColor: palette.line2,
         ),
       ),
     );
@@ -1036,7 +1099,8 @@ class _StepMark extends StatelessWidget {
 /// How the packages of a review that's in go on behind it (design page 138's
 /// `.pkg`), one line at its list's foot, which leaves as they end: how many
 /// are prepared, and since when. One that couldn't be is told in its place,
-/// until the review is read again.
+/// why in its tip, with Try again, which prepares those that failed alone
+/// (L725); with neither from a server that doesn't say why.
 class ReviewPackagesLine extends HookConsumerWidget {
   const ReviewPackagesLine({super.key, required this.page});
 
@@ -1058,13 +1122,17 @@ class ReviewPackagesLine extends HookConsumerWidget {
     );
     final packages = steps[ReviewStep.packages]!;
     final began = packages.began;
+    // Prepared again after one failed, it goes on where it stands.
+    final stood = useRef(false);
     final goes =
         packages.stands == ReviewStepStands.going &&
         began != null &&
-        (still || now.difference(began) >= reviewStepsAfter);
+        (still || stood.value || now.difference(began) >= reviewStepsAfter);
     final failed = packages.stands == ReviewStepStands.done
         ? steps.failed
         : const <String>[];
+    stood.value = goes || failed.isNotEmpty;
+    final tellsWhy = failed.any(steps.whyFailed.containsKey);
     final small = TextStyle(fontSize: 12.5, color: palette.ink2);
     final Widget? line = goes
         ? Row(
@@ -1099,32 +1167,50 @@ class ReviewPackagesLine extends HookConsumerWidget {
             ],
           )
         : failed.isNotEmpty
-        ? Tip(
+        ? Row(
             key: const ValueKey(ReviewStepStands.failed),
-            tip: failed.length == 1
-                ? 'Its cards are read without it'
-                : 'Their cards are read without them',
-            above: true,
-            onPhone: true,
-            child: Row(
-              spacing: 9,
-              children: [
-                ReviewRingCheck(
-                  ring: palette.negative,
-                  check: palette.negative,
-                  mark: Glyphs.close,
-                ),
-                Expanded(
-                  child: Text(
-                    packagesFailedLabel(failed, of: packages.of),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: small,
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Tip(
+                  tip: tellsWhy
+                      ? packagesWhyLabel(failed, steps.whyFailed)
+                      : failed.length == 1
+                      ? 'Its cards are read without it'
+                      : 'Their cards are read without them',
+                  above: true,
+                  onPhone: !tellsWhy,
+                  onPhoneTap: tellsWhy,
+                  widest: tellsWhy ? FootWords.widestTip : null,
+                  child: Row(
+                    spacing: 9,
+                    children: [
+                      ReviewRingCheck(
+                        ring: palette.negative,
+                        check: palette.negative,
+                        mark: Glyphs.close,
+                      ),
+                      Expanded(
+                        child: Text(
+                          packagesFailedLabel(failed, of: packages.of),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              if (tellsWhy)
+                _TryAgain(
+                  style: small,
+                  onTap: ref
+                      .read(reviewStepsProvider(page).notifier)
+                      .preparePackagesAgain,
+                ),
+            ],
           )
         : null;
     return Fold(

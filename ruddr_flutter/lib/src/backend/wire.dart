@@ -1440,12 +1440,14 @@ ReviewComing? reviewComingOf(wire.ReviewComing coming) => switch (coming.step) {
     prepared: coming.prepared,
     packages: coming.packages,
     failed: List.unmodifiable(coming.failed ?? const <String>[]),
+    whyFailed: Map.unmodifiable(coming.whyFailed ?? const <String, String>{}),
   ),
   wire.ReviewComingStep.ready => ReviewComing(
     ReviewComingStep.ready,
     prepared: coming.prepared,
     packages: coming.packages,
     failed: List.unmodifiable(coming.failed ?? const <String>[]),
+    whyFailed: Map.unmodifiable(coming.whyFailed ?? const <String, String>{}),
   ),
   wire.ReviewComingStep.unknown => null,
 };

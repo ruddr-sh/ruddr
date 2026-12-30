@@ -15,10 +15,143 @@ import '../../team/support/team_support.dart';
 import 'pull_on_github.dart' show closeReviewsOf;
 import 'review_repos.dart';
 
+/// What reads the sleds, their packages with it.
+abstract interface class SledLanguage {
+  Language get language;
+}
+
+/// Sled whose packages are Dart's (L725): a folder that holds pubspec.yaml is
+/// one, prepared as [Languages.dart]'s are, by a stand-in `dart` that tells
+/// `pub get --offline` from `pub get`, and answers in pub's own words.
+final class DartPackages implements SledLanguage {
+  DartPackages._(this._folder);
+
+  static Future<DartPackages> make() async {
+    final packages = DartPackages._(await newScratch('dart-packages'));
+    final dart = File('${packages._folder}/dart');
+    await dart.writeAsString(_dart);
+    await Process.run('chmod', ['+x', dart.path]);
+    return packages;
+  }
+
+  final String _folder;
+
+  @override
+  late final language = Language(
+    id: 'sled',
+    extensions: const ['.sled'],
+    command: [
+      '$_folder/dart',
+      ...fakeServerCommand('$_folder/server.log', symbols: true),
+    ],
+    configuring: Languages.dart.configuring,
+  );
+
+  static const _dart = r'''#!/bin/sh
+held=$(dirname "$0")
+[ "$1" = pub ] || exec "$@"
+name=$(basename "$PWD")
+echo "$name: $*" >> "$held/ran"
+if [ "$*" = 'pub get' ] && [ -e "$held/slow-$name" ]; then
+  said=0
+  while [ -d "$held" ] && [ ! -e "$held/ends-$name" ]; do
+    if [ -e "$held/word-$((said + 1))" ]; then
+      said=$((said + 1))
+      echo 'Downloading rope...'
+    fi
+    sleep 0.02
+  done
+fi
+if [ -e "$held/needs-$name" ]; then
+  rope=$(cat "$held/needs-$name")
+  if [ "$*" = 'pub get' ] && [ -e "$held/no-network" ]; then
+    echo "Got socket error trying to find package rope at https://pub.dev." >&2
+    exit 69
+  fi
+  if [ "$*" != 'pub get' ] || [ ! -e "$held/published-$rope" ]; then
+    echo "Because $name depends on rope $rope which doesn't match any versions, version solving failed." >&2
+    exit 1
+  fi
+fi
+mkdir -p .dart_tool && echo '{}' > .dart_tool/package_config.json
+''';
+
+  /// Has [package] need [version] of rope, which this PC hasn't.
+  void needsRope(String package, String version) =>
+      File('$_folder/needs-$package').writeAsStringSync(version);
+
+  /// Has the network give [version] of rope.
+  void publishRope(String version) =>
+      File('$_folder/published-$version').writeAsStringSync('');
+
+  /// Has no site answer.
+  void loseNetwork() => File('$_folder/no-network').writeAsStringSync('');
+
+  /// Has [package]'s download go on until [endDownload], saying nothing but
+  /// what [sayWord] has it say.
+  void slowDownload(String package) {
+    File('$_folder/slow-$package').writeAsStringSync('');
+    addTearDown(() => endDownload(package));
+  }
+
+  void endDownload(String package) {
+    if (Directory(_folder).existsSync()) {
+      File('$_folder/ends-$package').writeAsStringSync('');
+    }
+  }
+
+  var _words = 0;
+
+  /// Has the download that goes on say one more word.
+  void sayWord() => File('$_folder/word-${++_words}').writeAsStringSync('');
+
+  /// What its `dart` ran at [package], in order.
+  List<String> ranAt(String package) => [
+    for (final line in File('$_folder/ran').readAsLinesSync())
+      if (line.startsWith('$package: ')) line.substring(package.length + 2),
+  ];
+}
+
+/// A stopwatch in a test's hands: what it reads is how long the test let
+/// [pass] since it was last reset.
+final class GivenStopwatch implements Stopwatch {
+  var _passed = Duration.zero;
+
+  /// How many times it was reset, and read since the test let time [pass].
+  var resets = 0;
+  var _reads = 0;
+
+  void pass(Duration time) {
+    _passed += time;
+    _reads = 0;
+  }
+
+  @override
+  Duration get elapsed {
+    _reads++;
+    return _passed;
+  }
+
+  /// Waits until it's read as it stands.
+  Future<void> untilRead() => until(() => _reads > 0, what: 'a look at it');
+
+  @override
+  void start() {}
+
+  @override
+  void reset() {
+    _passed = Duration.zero;
+    resets++;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Sled with packages (S875): a folder that holds sled.yaml is one, prepared
 /// by a command that writes .sled/config there, as `dart pub get` writes its
 /// own, and waits to be let go before it does.
-final class HeldPackages {
+final class HeldPackages implements SledLanguage {
   HeldPackages._(this._folder);
 
   static Future<HeldPackages> make() async {
@@ -30,6 +163,7 @@ final class HeldPackages {
   final String _folder;
 
   /// The language, its server the tests' own, which finds symbols by name.
+  @override
   late final language = Language(
     id: 'sled',
     extensions: const ['.sled'],
@@ -80,6 +214,9 @@ mkdir -p .sled && echo "$name" > .sled/config
   void fail(String package) =>
       File('$_folder/fails-$package').writeAsStringSync('');
 
+  /// Has the preparing of [package] pass from here on.
+  void mend(String package) => File('$_folder/fails-$package').deleteSync();
+
   /// Lets [package]'s preparing go on.
   void letGo(String package) =>
       File('$_folder/go-$package').writeAsStringSync('');
@@ -129,14 +266,17 @@ final class SledPulls {
   /// are [changing], each by its number with the packages it changes, read
   /// again every [pullEvery] when given. What's asked of the language waits for
   /// its package no longer than [packageWithin], which outlasts any test unless
-  /// given. Its reviews' clock is [now], else the system's.
+  /// given, and how long a package's download says nothing is timed by
+  /// [quietWatch], the system's unless given. Its reviews' clock is [now], else
+  /// the system's.
   static Future<SledPulls> start(
     TestSessionBuilder sessionBuilder, {
-    required HeldPackages held,
+    required SledLanguage held,
     required Map<int, List<String>> changing,
     HeldGit? git,
     Duration? pullEvery,
     Duration packageWithin = const Duration(hours: 1),
+    Stopwatch Function() quietWatch = Stopwatch.new,
     DateTime Function()? now,
   }) async {
     final repository = await gitRepository(name: 'sleds');
@@ -146,9 +286,9 @@ final class SledPulls {
       branch: 'main',
       at: '2026-12-01T08:00:00Z',
       files: {
-        '.gitignore': '.sled/\n.env\n',
+        '.gitignore': '.sled/\n.dart_tool/\n.env\n',
         for (final package in packages) ...{
-          '$package/sled.yaml': 'name: $package\n',
+          '$package/${held.language.configuring!.root}': 'name: $package\n',
           fileOf(package): 'fn $package() {\n  return 1\n}\n',
         },
       },
@@ -211,6 +351,7 @@ final class SledPulls {
       languages: Languages([held.language]),
       pullEvery: pullEvery,
       packageWithin: packageWithin,
+      quietWatch: quietWatch,
       now: now,
       git: git?.git ?? 'git',
       gitEnvironment: git?.environment ?? const {},

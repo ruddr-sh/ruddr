@@ -163,6 +163,52 @@ void main() {
       },
     );
 
+    testWidgets(
+      "when its files are in, one of its packages couldn't be prepared, and its line is tapped, "
+      'then its tip says why (L725).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: packagesFailed({
+              'packages/harbor_cli': 'No version of rope fits.',
+            }),
+          );
+        await waitOutMotion(tester);
+
+        await tester.tap(find.text("harbor_cli couldn't be prepared"));
+        await waitOutMotion(tester);
+
+        expect(tipSays(tester), ['No version of rope fits.']);
+      },
+    );
+
+    testWidgets(
+      "when its files are in, one of its packages couldn't be prepared, and Try again is tapped, "
+      'then its server is asked for them once (L725).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: packagesFailed({
+              'packages/harbor_cli': 'No version of rope fits.',
+            }),
+          );
+        await waitOutMotion(tester);
+
+        await tester.tap(packagesAgain);
+        await waitOutMotion(tester);
+
+        expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
+      },
+    );
+
     testWidgets('when a push while its code comes has git fetch it anew, '
         'then Code counts it anew, what GitHub said done still (A662).', (
       tester,

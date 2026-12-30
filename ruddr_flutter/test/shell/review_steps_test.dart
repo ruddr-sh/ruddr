@@ -27,6 +27,7 @@ import '../support/pull_requests.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/review_steps.dart';
 import '../support/reviews.dart' show openWhole, reviewCode, startWithReview;
+import '../support/sent_notes.dart' show restOn;
 import '../support/system.dart' show setReducedMotion;
 
 // A PR shows what it has at once, and says how far the rest is (the owner,
@@ -42,6 +43,15 @@ const _wide = Size(1920, 1000);
 /// The panel as design page 138 draws it in that window.
 FakeFrame _beside() =>
     FakeFrame(sideWidths: const SideWidths(panel: besidePanel));
+
+/// harbor_cli, which couldn't be prepared, and why.
+const _ropeMissing = {'packages/harbor_cli': 'No version of rope fits.'};
+
+/// Where each file's row in the list stands.
+Map<String, Rect> _fileRows(WidgetTester tester) => {
+  for (final (at, row) in find.byType(ReviewFileRow).evaluate().indexed)
+    '$at': tester.getRect(find.byElementPredicate((each) => each == row)),
+};
 
 /// The desktop drawing's width, whose panel folds the list away, too low for
 /// the whole of its conversation.
@@ -458,6 +468,230 @@ void main() {
           await waitOutMotion(tester);
 
           expect(packagesSay(tester), "harbor_cli couldn't be prepared");
+        },
+      );
+
+      testWidgets(
+        "when its files are in, one of its packages couldn't be prepared, and the pointer rests on its line, "
+        'then its tip says why (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: packagesFailed({
+                'packages/harbor_cli':
+                    "harbor_cli depends on rope 4.2.0, which doesn't match any versions on this PC.",
+              }),
+            );
+          await waitOutMotion(tester);
+
+          await restOn(tester, find.text("harbor_cli couldn't be prepared"));
+
+          expect(tipSays(tester), [
+            "harbor_cli depends on rope 4.2.0, which doesn't match any versions on this PC.",
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when its files are in, seven of its packages couldn't be prepared, and the pointer rests on their line, "
+        'then its tip says why of five, a line each, and that there are two more (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: packagesFailed({
+                'packages/anchor': 'It took longer than 2 minutes.',
+                'packages/bow': 'bow requires SDK version ^9.0.0.',
+                'packages/cleat': 'No version of rope fits.',
+                'packages/dock': 'No version of rope fits.',
+                'packages/eddy': 'No version of rope fits.',
+                'packages/fender': 'No version of rope fits.',
+                'packages/gale': 'No version of rope fits.',
+              }),
+            );
+          await waitOutMotion(tester);
+
+          await restOn(
+            tester,
+            find.text("7 of 7 packages couldn't be prepared"),
+          );
+
+          expect(tipSays(tester), [
+            'anchor: It took longer than 2 minutes.',
+            'bow: bow requires SDK version ^9.0.0.',
+            'cleat: No version of rope fits.',
+            'dock: No version of rope fits.',
+            'eddy: No version of rope fits.',
+            'and 2 more',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when its files are in, one of its packages couldn't be prepared, and Try again is clicked, "
+        'then its server is asked once, and the line stays until it answers (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+
+          await tester.tap(packagesAgain);
+          await waitOutMotion(tester);
+
+          expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
+          expect(packagesSay(tester), "harbor_cli couldn't be prepared");
+        },
+      );
+
+      testWidgets(
+        'when one of its packages is prepared again after Try again, '
+        'then the line counts it at once, in its place, and the files stay where they were (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+          final files = _fileRows(tester);
+          final line = tester.getRect(find.byType(ReviewPackagesLine));
+          await tester.tap(packagesAgain);
+
+          review.tells(coming: packagesAt(6));
+          await deliver(tester);
+
+          expect(
+            (
+              said: find.text('Packages, 6 of 7').evaluate().length,
+              line: tester.getRect(find.byType(ReviewPackagesLine)),
+            ),
+            (said: 1, line: line),
+          );
+          expect(_fileRows(tester), files);
+          await waitOutMotion(tester);
+        },
+      );
+
+      testWidgets(
+        "when one of its packages couldn't be prepared, and passes after Try again, "
+        'then its line has gone (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+          await tester.tap(packagesAgain);
+          review.tells(coming: packagesAt(6));
+          await waitOutMotion(tester);
+
+          review.tells(coming: packagesFailed({}));
+          await waitOutMotion(tester);
+
+          expect(packagesSay(tester), isNull);
+        },
+      );
+
+      testWidgets(
+        "when one of its packages couldn't be prepared, and fails again after Try again, "
+        'then its line says so, with Try again (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+          await tester.tap(packagesAgain);
+          review.tells(coming: packagesAt(6));
+          await waitOutMotion(tester);
+
+          review.tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              says: packagesSay(tester),
+              again: packagesAgain.hitTestable().evaluate().length,
+            ),
+            (says: "harbor_cli couldn't be prepared", again: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when an older server names one of its packages that couldn't be prepared, and the pointer rests on its line, "
+        'then its tip says how its cards are read, with no Try again (L725).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: const ReviewComing(
+                ReviewComingStep.ready,
+                prepared: 7,
+                packages: 7,
+                failed: ['packages/harbor_cli'],
+              ),
+            );
+          await waitOutMotion(tester);
+
+          await restOn(tester, find.text("harbor_cli couldn't be prepared"));
+
+          expect(tipSays(tester), ['Its cards are read without it']);
+          expect(packagesAgain, findsNothing);
         },
       );
 
@@ -1031,6 +1265,31 @@ void main() {
         (code: 'Code, going, 200 of 2,918 objects', talk: false),
       );
     });
+
+    testWidgets(
+      "when its files are in, one of its packages couldn't be prepared, and its list is opened, "
+      "then the line at the list's foot says so, with Try again (L725).",
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(coming: packagesFailed(_ropeMissing));
+        await waitOutMotion(tester);
+
+        await tester.tap(find.byType(ReviewListDoor));
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            says: packagesSay(tester),
+            again: packagesAgain.hitTestable().evaluate().length,
+          ),
+          (says: "harbor_cli couldn't be prepared", again: 1),
+        );
+      },
+    );
 
     testWidgets(
       'when it was left on a file, and it opens again while its code comes, '

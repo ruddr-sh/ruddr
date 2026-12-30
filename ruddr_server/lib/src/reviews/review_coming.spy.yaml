@@ -19,3 +19,7 @@ fields:
   ### Those that couldn't be prepared, named alike: their cards are read
   ### without what a package gives.
   failed: List<String>?
+  ### Why each of [failed] couldn't be, by the name it has there: one line for
+  ### people, from what its tool said, with no path of this PC's (L725). Null
+  ### with none failed, and from a server before it.
+  whyFailed: Map<String, String>?

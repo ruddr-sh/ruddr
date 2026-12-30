@@ -28,6 +28,7 @@ abstract class ReviewComing
     this.packages,
     this.preparing,
     this.failed,
+    this.whyFailed,
   });
 
   factory ReviewComing({
@@ -38,6 +39,7 @@ abstract class ReviewComing
     int? packages,
     List<String>? preparing,
     List<String>? failed,
+    Map<String, String>? whyFailed,
   }) = _ReviewComingImpl;
 
   factory ReviewComing.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +60,11 @@ abstract class ReviewComing
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['failed'],
+            ),
+      whyFailed: jsonSerialization['whyFailed'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<Map<String, String>>(
+              jsonSerialization['whyFailed'],
             ),
     );
   }
@@ -84,6 +91,11 @@ abstract class ReviewComing
   /// without what a package gives.
   List<String>? failed;
 
+  /// Why each of [failed] couldn't be, by the name it has there: one line for
+  /// people, from what its tool said, with no path of this PC's (L725). Null
+  /// with none failed, and from a server before it.
+  Map<String, String>? whyFailed;
+
   /// Returns a shallow copy of this [ReviewComing]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -95,6 +107,7 @@ abstract class ReviewComing
     int? packages,
     List<String>? preparing = const _is.$UndefinedList<String>(),
     List<String>? failed = const _is.$UndefinedList<String>(),
+    Map<String, String>? whyFailed = const _is.$UndefinedMap<String, String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -107,6 +120,7 @@ abstract class ReviewComing
       if (packages != null) 'packages': packages,
       if (preparing != null) 'preparing': preparing?.toJson(),
       if (failed != null) 'failed': failed?.toJson(),
+      if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
     };
   }
 
@@ -121,6 +135,7 @@ abstract class ReviewComing
       if (packages != null) 'packages': packages,
       if (preparing != null) 'preparing': preparing?.toJson(),
       if (failed != null) 'failed': failed?.toJson(),
+      if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
     };
   }
 
@@ -141,6 +156,7 @@ class _ReviewComingImpl extends ReviewComing {
     int? packages,
     List<String>? preparing,
     List<String>? failed,
+    Map<String, String>? whyFailed,
   }) : super._(
          step: step,
          received: received,
@@ -149,6 +165,7 @@ class _ReviewComingImpl extends ReviewComing {
          packages: packages,
          preparing: preparing,
          failed: failed,
+         whyFailed: whyFailed,
        );
 
   /// Returns a shallow copy of this [ReviewComing]
@@ -163,6 +180,7 @@ class _ReviewComingImpl extends ReviewComing {
     Object? packages = _Undefined,
     List<String>? preparing = const _is.$UndefinedList<String>(),
     List<String>? failed = const _is.$UndefinedList<String>(),
+    Map<String, String>? whyFailed = const _is.$UndefinedMap<String, String>(),
   }) {
     return ReviewComing(
       step: step ?? this.step,
@@ -176,6 +194,17 @@ class _ReviewComingImpl extends ReviewComing {
       failed: failed is _is.UndefinedSentinel
           ? this.failed?.map((e0) => e0).toList()
           : failed,
+      whyFailed: whyFailed is _is.UndefinedSentinel
+          ? this.whyFailed?.map(
+              (
+                key0,
+                value0,
+              ) => MapEntry(
+                key0,
+                value0,
+              ),
+            )
+          : whyFailed,
     );
   }
 }

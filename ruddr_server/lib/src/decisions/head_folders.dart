@@ -20,7 +20,8 @@ part of 'decision_service.dart';
 ///   ([Language.configuring]), [atOnce] at a time over every folder: the one
 ///   a file is asked of goes first, beside those that run ([ready], [first]).
 ///   One that holds the configuration runs nothing. One that fails is said,
-///   and its files are read without it.
+///   and why, and its files are read without it, until you try it again, which
+///   may download what it lacks ([again]; L725).
 /// - **Put back** ([ReviewGit.putBack]): what git tracks or doesn't ignore,
 ///   as it was made, once every one of its packages ended or was stopped.
 /// - **Whole**: it's yours to open and to edit from here on. Nothing of
@@ -89,6 +90,31 @@ final class _HeadFolders {
       after: before?.done,
       made: made,
       resumes: resumes,
+    );
+  }
+
+  /// Prepares the packages of the folder at [path] that couldn't be, those
+  /// alone, and by what may download ([Configuring.againArguments]; L725):
+  /// the folder stands as it is meanwhile, read as before, and the others
+  /// stay prepared. Nothing for one with none, for one still under
+  /// way, and for one not asked since the server started.
+  void again(String path) {
+    final before = _folders[path];
+    if (_closed || before == null || !before.ended || before.stopped) return;
+    if (!before.packages.any((package) => package.why != null)) return;
+    _ClonesAtRest.neededAgain(path);
+    final folder = _folders[path] = _HeadFolder(
+      path,
+      before.layout,
+      stood: true,
+      again: true,
+      earlier: before.packages,
+    );
+    folder.done = _prepare(
+      folder,
+      after: before.done,
+      made: true,
+      resumes: false,
     );
   }
 
@@ -356,10 +382,16 @@ final class _HeadFolders {
     );
     if (folder.stopped) return;
     folder.list([
+      // Those prepared before, as the ones that failed are again.
+      for (final each in folder.earlier)
+        if (!roots.containsKey(each.dir))
+          _HeadPackage(folder, each.dir, each.language)..end(),
       for (final MapEntry(key: dir, value: language) in roots.entries)
         _HeadPackage(folder, dir, language),
     ]);
-    _waiting.addAll(folder.packages);
+    _waiting.addAll(
+      folder.packages.where((package) => !package.ended.isCompleted),
+    );
     _next();
     _reviews._folderMoved(folder.path);
     await Future.wait([
@@ -463,40 +495,73 @@ final class _HeadFolders {
     }
   }
 
-  /// Runs [package]'s language's configuring at its root. One that fails, or
-  /// runs past [ReviewService.configureWithin], is logged and said.
+  /// Runs [package]'s language's configuring at its root, the one that may
+  /// download as you tried it again. One that fails, or runs out of its time,
+  /// is logged and said: [ReviewService.configureWithin] in all, or, as it may
+  /// download, [ReviewService.configureQuietWithin] with nothing said.
   Future<void> _run(_HeadPackage package) async {
     final _HeadPackage(:folder, :dir, :language) = package;
     final configuring = language.configuring!;
+    final (arguments, faults) = switch (configuring.againArguments) {
+      final again? when folder.again => (again, configuring.againFaults),
+      _ => (configuring.arguments, configuring.faults),
+    };
+    final downloads = folder.again && configuring.againArguments != null;
     final root = dir.isEmpty ? folder.path : '${folder.path}/$dir';
-    final words = [language.command.first, ...configuring.arguments].join(' ');
+    final words = [language.command.first, ...arguments].join(' ');
     try {
       final run = await Process.start(
         language.command.first,
-        configuring.arguments,
+        arguments,
         workingDirectory: root,
-        environment: language.environment,
+        // Its git asks at no terminal, which a server has none of.
+        environment: {...language.environment, 'GIT_TERMINAL_PROMPT': '0'},
       );
       package.began(run);
       _reviews._folderMoved(folder.path);
-      final said = run.stderr.transform(systemEncoding.decoder).join();
-      unawaited(run.stdout.drain<void>());
-      final code = await endedWithin(
+      // Each word one that may download says gives it its time again.
+      final quiet = _decisions.quietWatch()..start();
+      List<int> hears(List<int> said) {
+        quiet.reset();
+        return said;
+      }
+
+      final said = run.stderr
+          .map(hears)
+          .transform(systemEncoding.decoder)
+          .join();
+      run.stdout.listen(hears);
+      final (code, all) = await endedWithin(
         run,
-        ReviewService.configureWithin,
-        () => run.exitCode,
+        downloads
+            ? ReviewService.configureQuietWithin
+            : ReviewService.configureWithin,
+        // What it said counts too: a program it left can hold it open.
+        () async {
+          final code = await run.exitCode;
+          return (code, code == 0 ? '' : await said);
+        },
         executable: language.command.first,
-        arguments: configuring.arguments,
+        arguments: arguments,
+        timer: (within, then) => downloads
+            ? Timer.periodic(const Duration(seconds: 1), (looks) {
+                if (quiet.elapsed < within) return;
+                looks.cancel();
+                then();
+              })
+            : Timer(within, then),
       );
       if (code == 0 || folder.stopped) return;
-      package.failed = true;
-      _decisions._log('$root: `$words` failed: ${(await said).trim()}');
+      package.why = faultLineOf(all, faults);
+      _decisions._log('$root: `$words` failed: ${all.trim()}');
     } on TookTooLong catch (error) {
       if (folder.stopped) return;
-      package.failed = true;
+      package.why = downloads
+          ? wentQuietLine(error.limit)
+          : tookTooLongLine(error.limit);
       _decisions._log('$root: `$words`: ${error.message}');
     } on ProcessException catch (error) {
-      package.failed = true;
+      package.why = didNotStartLine(language.command.first);
       _decisions._log('$root: `$words` didn\'t run: ${error.message}');
     }
   }
@@ -559,7 +624,13 @@ typedef _HeadLeft = ({bool isMade, String? head, String? prepared});
 
 /// One head folder as asked ([_HeadFolders]).
 final class _HeadFolder {
-  _HeadFolder(this.path, this.layout, {required this.stood});
+  _HeadFolder(
+    this.path,
+    this.layout, {
+    required this.stood,
+    this.again = false,
+    this.earlier = const [],
+  });
 
   final String path;
   final _HeadLayout layout;
@@ -567,6 +638,14 @@ final class _HeadFolder {
   /// Whether a folder stood whole at [path] as it was asked, at an earlier
   /// head's files or at this one's.
   final bool stood;
+
+  /// Whether you tried its packages that failed again, which may download
+  /// what they lack.
+  final bool again;
+
+  /// The packages it had, as those of them that failed are prepared again
+  /// ([_HeadFolders.again]).
+  final List<_HeadPackage> earlier;
 
   /// Done once it stands at its head, or won't.
   final made = Completer<void>();
@@ -652,7 +731,10 @@ final class _HeadPackage {
 
   /// Its place among the asks for a file; 0 for none.
   var asked = 0;
-  var failed = false;
+
+  /// Why it couldn't be prepared, in one line for people; null for one that
+  /// was, or wasn't yet.
+  String? why;
 
   /// Whether its run was begun: it ends as that does.
   var begun = false;
