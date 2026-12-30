@@ -19,7 +19,7 @@ import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
-import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf, spanWidthOf;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
@@ -184,52 +184,73 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
   WorkWaits.answer => 'answered your note',
 };
 
-/// What a row of the work says after its name (round 3 of design page 4,
-/// `.wr .l1`), [what] it is and where it [stands]: a chat's its agent,
+/// What a row of the work says (round 3 of design page 4, `.wr .l1`): what it
+/// leads with, its [lead], then [what] it is and where it [stands].
+///
+/// It leads with its chat's name, and says what it is: a chat's its agent,
 /// [agent] by its name, as Claude; a team's that it is one, with how many
 /// of its units are in flight and how many landed today (S374;
 /// [teamCountsOf]), else, from a server before S374, how many units it
-/// has once it has any, or that its units landed once every one has; a
-/// PR's review its PR's title; then that its chat ended, as its own
-/// row says ([hasEnded]). Where it stands: how its review closed, merged or
-/// closed, once it did (S291; review.md, *A PR's review closes with its
-/// PR*), and why it waits on you, while it does: its agent asks you to
-/// check its work, or answered your note. On the [phone], a row that waits
-/// says where it stands alone, its why shorter. Its row cuts what it is
-/// short, never where it stands.
-({List<LineRun> what, String stands}) workWordsOf(
+/// has once it has any, or that its units landed once every one has; then
+/// that its chat ended, as its own row says ([hasEnded]).
+///
+/// A PR's review leads with its PR's title instead, so that two of one chat
+/// read apart, and says whose it is, or nothing [inChat], that chat's own
+/// Code, where every row is its (L758).
+///
+/// Where it stands: how its review closed, merged or closed, once it did
+/// (S291; review.md, *A PR's review closes with its PR*), and why it waits on
+/// you, while it does: its agent asks you to check its work, or answered your
+/// note. On the [phone], a chat's or a team's row that waits says where it
+/// stands alone, and any row its why shorter. Its row cuts the others short,
+/// never where it stands.
+({List<LineRun> lead, List<LineRun> what, String stands}) workWordsOf(
   WorkRow row,
   Chat chat,
   String agent, {
   bool phone = false,
+  bool inChat = false,
 }) {
   final waits = switch (row.waits) {
     final waits? => workWaitsWords(waits, phone: phone),
     null => null,
   };
   final stands = [?row.closed?.name, ?waits].join(' · ');
-  if (phone && waits != null) return (what: const [], stands: stands);
+  final name = LineRun(chat.name);
+  final ended = [if (hasEnded(chat)) const LineRun(' · ended')];
+  if (_titleOf(row) case final title?) {
+    return (
+      lead: titleRunsOf(title),
+      what: inChat ? const [] : [name, ...ended],
+      stands: stands,
+    );
+  }
+  if (phone && waits != null) {
+    return (lead: [name], what: const [], stands: stands);
+  }
   final units = row.units.length;
   return (
+    lead: [name],
     what: [
-      if (row case WorkRow(kind: WorkKind.pr, :final title?))
-        ...titleRunsOf(title)
-      else
-        LineRun(switch (row.kind) {
-          WorkKind.chat || WorkKind.pr => agent,
-          WorkKind.team when row.landed => 'a team · its units landed',
-          WorkKind.team when row.inFlight != null => teamCountsOf(
-            inFlight: row.inFlight!,
-            landedToday: row.landedToday ?? 0,
-          ),
-          WorkKind.team when units == 0 => 'a team',
-          WorkKind.team => 'a team · ${countLabel(units, 'unit')}',
-        }),
-      if (hasEnded(chat)) const LineRun(' · ended'),
+      LineRun(switch (row.kind) {
+        WorkKind.chat || WorkKind.pr => agent,
+        WorkKind.team when row.landed => 'a team · its units landed',
+        WorkKind.team when row.inFlight != null => teamCountsOf(
+          inFlight: row.inFlight!,
+          landedToday: row.landedToday ?? 0,
+        ),
+        WorkKind.team when units == 0 => 'a team',
+        WorkKind.team => 'a team · ${countLabel(units, 'unit')}',
+      }),
+      ...ended,
     ],
     stands: stands,
   );
 }
+
+/// The title [row] leads with, its PR's (L758); null for a chat's or a
+/// team's.
+String? _titleOf(WorkRow row) => row.kind == WorkKind.pr ? row.title : null;
 
 /// What a team's row says it is (round 3 of design page 4, `.wr .l1`):
 /// "a team", then how many of its units are in flight, [inFlight], and how
@@ -547,6 +568,7 @@ class ProjectWork extends HookConsumerWidget {
                               key: ValueKey(row.key),
                               row: row,
                               now: now,
+                              inChat: chat != null,
                               // Under Waiting on you, it opens at what
                               // waits (A230).
                               onTap: () => ref
@@ -614,10 +636,11 @@ class WorkFind extends ConsumerWidget {
 }
 
 /// A row of a project's work (`.wr`): its faces, a team's coordinator's
-/// with a member's; its chat's name, what it is and where it stands
-/// ([workWordsOf]), cut short before where it stands, which always shows,
-/// its name cut short too where it leaves no room for that; its
-/// folders as chips, a branch's or one not committed, after a team's units;
+/// with a member's; its chat's name, or its PR's title, what it is and where
+/// it stands ([workWordsOf]), cut short before where it stands, which always
+/// shows, those of a PR's under its title on the phone and where the title
+/// doesn't stand whole beside them; its folders as chips, a branch's or one
+/// not committed, after a team's units;
 /// and at its end, but on the phone, how many files it changes with their
 /// lines added and removed, and its time. One waiting on you carries the
 /// dot at its start, and so does one whose review closed with a thread for
@@ -628,11 +651,16 @@ class WorkRowTile extends ConsumerWidget {
     super.key,
     required this.row,
     required this.now,
+    this.inChat = false,
     required this.onTap,
   });
 
   final WorkRow row;
   final DateTime now;
+
+  /// Whether it stands in its chat's own Code, which says the chat's name for
+  /// no PR.
+  final bool inChat;
   final VoidCallback onTap;
 
   @override
@@ -682,10 +710,10 @@ class WorkRowTile extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 6,
                     children: [
-                      // Its name takes the room it needs, cut short at
-                      // the row's, less where it stands; what it is takes
-                      // what's left, cut short before where it stands,
-                      // which always shows (A202).
+                      // What it leads with takes the room it needs, cut short
+                      // at the row's, less what it leaves the others; what
+                      // it is takes what's left, cut short before where it
+                      // stands, which always shows (A202).
                       LayoutBuilder(
                         builder: (context, room) {
                           final words = workWordsOf(
@@ -693,7 +721,9 @@ class WorkRowTile extends ConsumerWidget {
                             chat,
                             ref.watch(agentProvider(chat.kind)).name,
                             phone: phone,
+                            inChat: inChat,
                           );
+                          final titled = _titleOf(row) != null;
                           final detail = TextStyle(
                             fontSize: FontSizes.s,
                             color: palette.ink3,
@@ -703,51 +733,92 @@ class WorkRowTile extends ConsumerWidget {
                               : words.what.isEmpty
                               ? words.stands
                               : ' · ${words.stands}';
+                          final what = titleSpansOf(
+                            words.what,
+                            palette: palette,
+                            fontSize: FontSizes.s,
+                          );
+                          final leadStyle = TextStyle(
+                            fontSize: phone ? 15 : 14,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          );
+                          final leadSpan = TextSpan(
+                            children: titleSpansOf(
+                              words.lead,
+                              palette: palette,
+                              fontSize: leadStyle.fontSize!,
+                            ),
+                          );
+                          final lead = Text.rich(
+                            leadSpan,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: leadStyle,
+                          );
+                          final whatLine = Text.rich(
+                            TextSpan(children: what),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: detail,
+                          );
+                          final rest = kept.isEmpty
+                              ? WholeLine(child: whatLine)
+                              : EndCut.spans(what, kept: kept, style: detail);
+                          final more = what.isNotEmpty || kept.isNotEmpty;
+                          // What it is, and where it stands, take a line
+                          // each under its name where the phone's text is
+                          // larger, which leaves them none beside it (A496).
+                          final apart =
+                              kept.isNotEmpty && TextSize.larger(context);
+                          // A PR's title has a line to itself, whose it is and
+                          // where it stands under it, on the phone, and where
+                          // it doesn't stand whole beside them (L758).
+                          final over =
+                              titled &&
+                              more &&
+                              (phone ||
+                                  spanWidthOf(
+                                            context,
+                                            leadSpan,
+                                            style: leadStyle,
+                                          ) +
+                                          8 +
+                                          spanWidthOf(
+                                            context,
+                                            TextSpan(
+                                              children: [
+                                                ...what,
+                                                TextSpan(text: kept),
+                                              ],
+                                            ),
+                                            style: detail,
+                                          ) >
+                                      room.maxWidth);
+                          if (apart || over) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                lead,
+                                if (apart) ...[
+                                  if (what.isNotEmpty) whatLine,
+                                  Text(words.stands, style: detail),
+                                ] else
+                                  rest,
+                              ],
+                            );
+                          }
                           // Where it stands, after the least of what it is.
                           final keeps = kept.isEmpty
                               ? 0.0
                               : 8 +
                                     lineWidthOf(
                                       context,
-                                      words.what.isEmpty ? kept : '…$kept',
+                                      what.isEmpty ? kept : '…$kept',
                                       style: detail,
                                     );
-                          final what = titleSpansOf(
-                            words.what,
-                            palette: palette,
-                            fontSize: FontSizes.s,
-                          );
-                          final name = Text(
-                            chat.name,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: phone ? 15 : 14,
-                              fontWeight: FontWeight.w600,
-                              color: palette.ink,
-                            ),
-                          );
-                          // What it is, and where it stands, take a line
-                          // each under its name where the phone's text is
-                          // larger, which leaves them none beside it (A496).
-                          if (kept.isNotEmpty && TextSize.larger(context)) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                name,
-                                if (words.what.isNotEmpty)
-                                  Text.rich(
-                                    TextSpan(children: what),
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: detail,
-                                  ),
-                                Text(words.stands, style: detail),
-                              ],
-                            );
-                          }
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
@@ -756,28 +827,15 @@ class WorkRowTile extends ConsumerWidget {
                                 constraints: BoxConstraints(
                                   maxWidth: math.max(0, room.maxWidth - keeps),
                                 ),
-                                child: name,
+                                child: lead,
                               ),
-                              Flexible(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 8),
-                                  child: kept.isEmpty
-                                      ? WholeLine(
-                                          child: Text.rich(
-                                            TextSpan(children: what),
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: detail,
-                                          ),
-                                        )
-                                      : EndCut.spans(
-                                          what,
-                                          kept: kept,
-                                          style: detail,
-                                        ),
+                              if (more)
+                                Flexible(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    child: rest,
+                                  ),
                                 ),
-                              ),
                             ],
                           );
                         },

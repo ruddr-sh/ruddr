@@ -857,7 +857,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Picker keeps its place / rocket-sled · picker / 5 files · +60 −8 / 15:10',
+            'Picker keeps its place / rocket-sled · picker / 5 files · +60 −8 / 15:10',
           ]);
         },
       );

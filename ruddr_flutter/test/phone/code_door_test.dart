@@ -240,7 +240,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Picker keeps its place / rocket-sled · picker',
+            'Picker keeps its place / rocket-sled · picker',
           ]);
         },
       );

@@ -19,6 +19,7 @@ import '../shell/project_code_test.dart'
     show dotsOn, heldOnce, openReviewed, workListed, workRow;
 import '../shell/projects_rail_test.dart' show projectView;
 import '../support/calls.dart' show containerOf;
+import '../support/github_titles.dart' show lineOf, titleIn;
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/pull_review_fixtures.dart';
@@ -420,17 +421,12 @@ void main() {
 
           await openReviewed(tester);
 
-          // Its title cut short as the phone's room has it, before its
-          // mark, which always shows.
           expect(
-            [workListed(tester), dotsOn('Design pages')],
+            [workListed(tester), dotsOn(PullReview.title)],
             [
               [
                 'REVIEWED 1',
-                allOf(
-                  startsWith('Design pages / Pick'),
-                  endsWith(' · merged / rocket-sled · picker'),
-                ),
+                'Pick a model from the list / Design pages · merged / rocket-sled · picker',
               ],
               0,
             ],
@@ -447,7 +443,7 @@ void main() {
           await letPageSettle(tester);
           await openReviewed(tester);
 
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workRow(PullReview.title));
           await letPageSettle(tester);
 
           expect(
@@ -490,14 +486,9 @@ void main() {
 
       await openReviewed(tester);
 
-      // Its title cut short as the phone's room has it, before its mark,
-      // which always shows.
       expect(workListed(tester), [
         'REVIEWED 1',
-        allOf(
-          startsWith('Design pages / Pick'),
-          endsWith(' · closed / rocket-sled · picker'),
-        ),
+        'Pick a model from the list / Design pages · closed / rocket-sled · picker',
       ]);
     },
   );
@@ -505,7 +496,7 @@ void main() {
   testWidgets(
     "Given kestrel's work: Design pages' review of PR #212, Keep review threads available after the pull request closes, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on kestrel on the phone, "
     "when you tap Code and then Reviewed's heading, "
-    "then the PR's row cuts its title short, inside the row, and still reads merged after it.",
+    "then the PR's row cuts its title short, and still reads merged under it.",
     (tester) async {
       const title =
           'Keep review threads available after the pull request closes';
@@ -523,19 +514,15 @@ void main() {
 
       await openReviewed(tester);
 
-      final words = workListed(tester)[1].split(' / ')[1];
-      final shown = find.descendant(
-        of: workRow('Design pages'),
-        matching: find.text(words),
-      );
+      final row = workRow(title);
+      final shown = titleIn(row, title);
+      final stands = titleIn(row, 'Design pages · merged');
       expect(
         (
-          cut: words.startsWith('Keep') && words.endsWith('… · merged'),
-          inside:
-              tester.getRect(shown).right <=
-              tester.getRect(workRow('Design pages')).right,
+          cut: lineOf(tester, shown).cut,
+          under: tester.getRect(stands).top >= tester.getRect(shown).bottom,
         ),
-        (cut: true, inside: true),
+        (cut: true, under: true),
       );
     },
   );
@@ -574,11 +561,11 @@ void main() {
           await openReviewed(tester);
 
           expect(
-            [workListed(tester), dotsOn('Design pages')],
+            [workListed(tester), dotsOn(PullReview.title)],
             [
               [
                 'REVIEWED 1',
-                'Design pages / merged · answered your note / rocket-sled · picker',
+                'Pick a model from the list / Design pages · merged · answered your note / rocket-sled · picker',
               ],
               1,
             ],

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show IssueClosedBy, IssueHeadline;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/project_issues.dart' show IssueTile;
+import 'package:ruddr_flutter/src/shell/project_work.dart' show WorkRowTile;
 
 import '../support/focus.dart' show restOnRow;
 import '../support/github_titles.dart';
@@ -19,7 +20,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/unposted.dart';
 import '../support/work_fixtures.dart';
-import 'project_code_test.dart' show openCode, openReviewed, workRow;
+import 'project_code_test.dart' show openCode, openReviewed;
 import 'review_waits_test.dart' show startOnChats;
 
 // A pull request's title draws its code as code wherever it stands, as an
@@ -290,7 +291,7 @@ void main() {
 
       testWidgets(
         "when Code is clicked in its views and then Reviewed's heading, "
-        "then its row draws Model as code in the PR's title, and merged after it.",
+        "then its row leads with the PR's title, Model drawn as code in it.",
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCode(tester);
@@ -298,12 +299,19 @@ void main() {
           await openReviewed(tester);
 
           expect(
-            runsDrawn(tester, titleIn(workRow('Design pages'), 'merged')),
+            runsDrawn(
+              tester,
+              find
+                  .descendant(
+                    of: find.byType(WorkRowTile),
+                    matching: find.byType(Text),
+                  )
+                  .first,
+            ),
             [
               ('Pick a ', code: false),
               ('Model', code: true),
               (' from the list', code: false),
-              (' · merged', code: false),
             ],
           );
         },
@@ -314,7 +322,7 @@ void main() {
   testWidgets(
     'Given kestrel\'s work: Design pages\' review of PR #212, titled "Pick a `Model` from the list of every model the agents have, kept from one chat to the next and from one window to the next, whatever each of them runs on and wherever it was picked", closed as the PR merged, '
     "when Code is clicked in its views and then Reviewed's heading, "
-    "then its row draws Model as code and the title ends in … before merged.",
+    "then its row draws Model as code and the title ends in … over Design pages and merged.",
     (tester) async {
       await startOnKestrel(
         tester,
@@ -336,17 +344,17 @@ void main() {
 
       await openReviewed(tester);
 
-      final runs = runsDrawn(
-        tester,
-        titleIn(workRow('Design pages'), 'merged'),
-      );
+      final title = titleIn(find.byType(WorkRowTile), 'Pick a Model');
       expect(
-        (first: runs[0], code: runs[1], last: runs.last),
         (
-          first: ('Pick a ', code: false),
-          code: ('Model', code: true),
-          last: ('… · merged', code: false),
+          code: runsDrawn(tester, title)[1],
+          cut: lineOf(tester, title).cut,
+          after: titleIn(
+            find.byType(WorkRowTile),
+            'Design pages · merged',
+          ).evaluate().length,
         ),
+        (code: ('Model', code: true), cut: true, after: 1),
       );
     },
   );
