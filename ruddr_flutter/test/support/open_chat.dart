@@ -13,7 +13,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'app.dart';
 import 'builds.dart';
-import 'large_team.dart' show largeTeamAt, tellChat;
+import 'large_team.dart' show largeTeamAt, tellChat, workingFaces;
 import 'motion.dart';
 import 'phone.dart' show setPhoneDrawingSize, setWindowSize;
 
@@ -77,24 +77,45 @@ ToolCall callOf(int n, String command, {bool running = false}) => ToolCall(
 );
 
 /// The parts of an open chat's view that built while [during] ran, each
-/// once: a message by its first words, up to its colon.
-Future<Set<String>> partsBuilt(Future<void> Function() during) async => {
-  for (final widget in await builtOf<Widget>(during))
-    ?switch (widget) {
-      ThreadView() => 'the thread',
-      BubbleView(:final bubble) => switch (bubble.blocks.last) {
-        YourMessage(:final text) ||
-        AgentMessage(:final text) => text.split(':').first,
-        _ => 'a message',
+/// once: a message by its first words, up to its colon, and the live line by
+/// whatever built in it but its face that moves, as each of its lines builds
+/// on its own (A765).
+Future<Set<String>> partsBuilt(Future<void> Function() during) async {
+  late final List<Widget> built;
+  Future<void> watched() async => built = await builtOf<Widget>(during);
+  final line = find.byType(LiveLine);
+  var inLine = 0;
+  if (line.evaluate().isEmpty) {
+    await watched();
+  } else {
+    // It goes with its agent's turn.
+    final work = await workUnder(
+      line,
+      watched,
+      apart: workingFaces,
+      goes: true,
+    );
+    inLine = work.built;
+  }
+  return {
+    for (final widget in built)
+      ?switch (widget) {
+        ThreadView() => 'the thread',
+        BubbleView(:final bubble) => switch (bubble.blocks.last) {
+          YourMessage(:final text) ||
+          AgentMessage(:final text) => text.split(':').first,
+          _ => 'a message',
+        },
+        InfoRun() => 'the run',
+        LiveLine() => 'the live line',
+        AttentionPiece() => 'the card',
+        ChatComposer() => 'the composer',
+        ContextDonut() => 'the donut',
+        _ => null,
       },
-      InfoRun() => 'the run',
-      LiveLine() => 'the live line',
-      AttentionPiece() => 'the card',
-      ChatComposer() => 'the composer',
-      ContextDonut() => 'the donut',
-      _ => null,
-    },
-};
+    if (inLine > 0) 'the live line',
+  };
+}
 
 /// Shows [chats] on the desktop, [open] open, their threads [threads].
 Future<FakeBackend> openOn(

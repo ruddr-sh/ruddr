@@ -1,0 +1,1098 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/background_run.dart';
+import '../model/chat.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/text_size.dart';
+import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
+import '../widgets/control.dart';
+import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/tip.dart';
+import '../widgets/under_sheet.dart';
+import '../widgets/whole_line.dart';
+import '../widgets/whole_pixels.dart' show PixelBorder;
+import 'chat_draws.dart';
+import 'context_donut.dart' show usedTokensLabel;
+import 'decisions_state.dart';
+import 'live_line.dart' show Elapsed, LiveWords;
+import 'message_text.dart' show MessageLine;
+import 'team.dart' show sinceWhen;
+import 'time.dart';
+
+// What runs under a chat's agent beside its turn (A765; design page 150): its
+// subagents and the commands it left running, as lines at its thread's foot
+// ([BackgroundLines]), and all of them in a list a click on those opens, in the
+// side panel on the desktop ([BackgroundShows]) and in a sheet from the foot on
+// the phone ([BackgroundSheet]), which draw the same rows.
+
+/// How many commands run under an agent.
+String commandsRunningLabel(int count) =>
+    count == 1 ? '1 command running' : '$count commands running';
+
+/// How many subagents of an agent work.
+String subagentsAtWorkLabel(int count) =>
+    count == 1 ? '1 subagent at work' : '$count subagents at work';
+
+/// How many subagents have no line of their own at a chat's foot.
+String moreSubagentsLabel(int count) =>
+    count == 1 ? '1 more subagent' : '$count more subagents';
+
+/// What an agent left running, [left], in the words its row in Chats, its step
+/// in its team and its thread's foot share (held/p1 A): one by its own, more by
+/// their count, its subagents first.
+String leftRunningWords(LeftRunning left) =>
+    left.words ??
+    [
+      if (left.subagents > 0) subagentsAtWorkLabel(left.subagents),
+      if (left.commands > 0) commandsRunningLabel(left.commands),
+    ].join(' · ');
+
+/// What follows the words of one command left running alone: since when it
+/// runs, [since], at [now]; nothing where that isn't known.
+String leftSinceLabel(DateTime? since, DateTime? now, Hours hours) =>
+    switch ((since, now)) {
+      (final since?, final now?) => ' · since ${sinceWhen(since, now, hours)}',
+      _ => '',
+    };
+
+/// Where chat [ChatId]'s subagents are now, by their ids, while a view that
+/// shows them stands: none while the server has told none.
+final subagentsAtProvider = StreamProvider.autoDispose
+    .family<Map<String, SubagentAt>, ChatId>(
+      (ref, chat) => ref.watch(backendProvider).watchSubagents(chat),
+      retry: (_, _) => null,
+    );
+
+/// Where [subagent] of [chat]'s is now, as [subagentsAtProvider] has it.
+SubagentAt? _whereNow(WidgetRef ref, ChatId chat, Subagent subagent) =>
+    ref.watch(subagentsAtProvider(chat).select((at) => at.value?[subagent.id]));
+
+/// How many [tokens] a subagent used, and its [time], as its line says them:
+/// `36.6k · 15 s`, and one alone where its agent doesn't tell the other.
+String usedAndTimeLabel(int? tokens, String? time) =>
+    [if (tokens != null) usedTokensLabel(tokens), ?time].join(' · ');
+
+/// How many [tokens] a subagent used so far and how long it has run [since],
+/// which counts on alone ([usedAndTimeLabel]).
+class UsedAndTime extends StatelessWidget {
+  const UsedAndTime({super.key, required this.tokens, required this.since});
+
+  final int? tokens;
+  final DateTime? since;
+
+  @override
+  Widget build(BuildContext context) => switch (since) {
+    final since? => StillUnderSheet(
+      child: Elapsed(since, says: (time) => usedAndTimeLabel(tokens, time)),
+    ),
+    null => Text(
+      usedAndTimeLabel(tokens, null),
+      maxLines: 1,
+      style: Elapsed.styleOf(context),
+    ),
+  };
+}
+
+/// What a place at a chat's foot shows ([FootPlaces]).
+sealed class PlaceShows {
+  const PlaceShows();
+}
+
+/// What the agent does now.
+final class ShowsStep extends PlaceShows {
+  const ShowsStep();
+}
+
+/// A subagent's line.
+final class ShowsSubagent extends PlaceShows {
+  const ShowsSubagent(this.subagent);
+
+  final Subagent subagent;
+}
+
+/// How many subagents have no line of their own.
+final class ShowsMore extends PlaceShows {
+  const ShowsMore(this.count);
+
+  final int count;
+}
+
+/// What the agent left running, in one line.
+final class ShowsLeft extends PlaceShows {
+  const ShowsLeft(this.left);
+
+  final LeftRunning left;
+}
+
+/// Nothing, as what it was for ended.
+final class ShowsNothing extends PlaceShows {
+  const ShowsNothing();
+}
+
+/// The places at a chat's foot, and what each shows: the step's, null while it
+/// has none; a subagent's each, by a key of its own; how many more there are,
+/// and the commands', null for none.
+typedef FootShows = ({
+  PlaceShows? step,
+  List<(String, PlaceShows)> subagents,
+  PlaceShows? more,
+  PlaceShows? commands,
+});
+
+/// Which lines stand at a chat's foot for what its agent does now and what runs
+/// beside its turn (design page 150, `#rest` and `#work`): the step's; one for
+/// each subagent, the oldest four, and one for how many more; and one for the
+/// commands it left running.
+///
+/// Each has a place there. While you read further up the places stay, so that
+/// nothing you read moves, and what each says is what runs now (A185; chat.md,
+/// *Its next step*, 7):
+///
+/// - **A place holds one thing while that's still there,** whether the place was
+///   made for it or it took it from what ended. The step's own alone is the
+///   step's again as a turn starts.
+/// - **What has no place takes the free ones, from the top:** a turn that
+///   started, then the subagents, the oldest first, then the commands.
+/// - **The last free one is for all that still waits,** which it says in one
+///   line, one alone by its own; what comes later joins it. Where how many more
+///   subagents there are stands, that counts them instead, and its place is free
+///   once it counts none.
+/// - **With no place left, what's new waits for you at the foot,** where each has
+///   a line of its own, one that stood in another's place going there from it.
+class FootPlaces {
+  /// How many subagents have a line of their own.
+  static const most = 4;
+
+  // The places that no subagent names, and what they were made for.
+  static const _step = '#step';
+  static const _more = '#more';
+  static const _commands = '#commands';
+
+  /// What the last free place holds: all that has no other.
+  static const _rest = '#rest';
+
+  BackgroundRuns _kept = BackgroundRuns.none;
+
+  /// The subagents' places, by their keys, from the top.
+  List<String> _keys = const [];
+
+  /// What each place holds: a subagent, by its id, or one of those above.
+  Map<String, String> _holds = {};
+
+  /// Which subagent's line each subagents' place draws, by its id, and which
+  /// one alone the place for all that waits does.
+  Map<String, String> _drawn = {};
+  String? _alone;
+
+  /// What they show, with [step] and the runs [kept] as they stood at the foot,
+  /// where they're what is: [steps], whether the agent does something now, and
+  /// [all] that runs beside its turn, but the command [polled], where a line
+  /// says the step that names it.
+  FootShows showing({
+    required bool step,
+    required BackgroundRuns kept,
+    required bool steps,
+    required BackgroundRuns all,
+    required String? polled,
+  }) {
+    if (kept != _kept) _placeKept(kept);
+    final comes = steps && !step;
+    final stepEnded = step && !steps;
+    var running = all;
+    var filled = _filled(all, comes: comes, stepEnded: stepEnded);
+    if (polled != null && (step ? steps : filled.holds.containsValue(_step))) {
+      running = all.without(polled);
+      filled = _filled(running, comes: comes, stepEnded: stepEnded);
+    }
+    final (:holds, :waits) = filled;
+
+    PlaceShows at(String place) => switch (holds[place]) {
+      null => const ShowsNothing(),
+      _step => const ShowsStep(),
+      _commands => ShowsLeft(
+        BackgroundRuns(running.commands.toList()).inOneLine!,
+      ),
+      _more => switch (waits.subagents.length) {
+        0 => const ShowsNothing(),
+        final more => ShowsMore(more),
+      },
+      _rest => switch (waits.all) {
+        [final Subagent only] => ShowsSubagent(only),
+        _ => ShowsLeft(waits.inOneLine!),
+      },
+      final id => ShowsSubagent(running.named(id)! as Subagent),
+    };
+
+    final shows = (
+      step: !step
+          ? null
+          : switch (at(_step)) {
+              // Its own, which says nothing once its turn is over (A185).
+              ShowsNothing() => const ShowsStep(),
+              final taken => taken,
+            },
+      subagents: [for (final key in _keys) (key, at(key))],
+      more: kept.subagents.length > most ? at(_more) : null,
+      commands: kept.commands.isNotEmpty ? at(_commands) : null,
+    );
+    _holds = holds;
+    _drawn = {
+      for (final (key, shows) in shows.subagents)
+        if (shows case ShowsSubagent(:final subagent)) key: subagent.id,
+    };
+    _alone = switch (waits.all) {
+      [Subagent(:final id)] when holds.containsValue(_rest) => id,
+      _ => null,
+    };
+    return shows;
+  }
+
+  /// What each place holds as [running] runs, and what of it waits with none of
+  /// its own: what the count or the last free place says, or nothing does. The
+  /// agent's step [comes] for a place while it has none of its own, which is as
+  /// free as another once its turn ended, [stepEnded].
+  ({Map<String, String> holds, BackgroundRuns waits}) _filled(
+    BackgroundRuns running, {
+    required bool comes,
+    required bool stepEnded,
+  }) {
+    final places = [
+      if (stepEnded) _step,
+      ..._keys,
+      if (_kept.subagents.length > most) _more,
+      if (_kept.commands.isNotEmpty) _commands,
+    ];
+    final holds = <String, String>{};
+    for (final place in places) {
+      final held = _holds[place];
+      final lives = switch (held) {
+        null => false,
+        _step => comes,
+        _commands => running.commands.isNotEmpty,
+        // Known once the rest is placed.
+        _more || _rest => true,
+        _ => running.named(held) != null,
+      };
+      if (lives) holds[place] = held!;
+    }
+
+    final placed = holds.values.toSet();
+    final forAll = holds.entries
+        .where((each) => each.value == _more || each.value == _rest)
+        .firstOrNull;
+    // The one whose line the place for all draws alone goes on there.
+    final stays = forAll?.value == _rest ? _alone : null;
+    final waits = [
+      if (comes && !placed.contains(_step)) _step,
+      for (final each in running.subagents)
+        if (!placed.contains(each.id) && each.id != stays) each.id,
+      if (running.commands.isNotEmpty && !placed.contains(_commands)) _commands,
+      if (stays != null && running.named(stays) != null) stays,
+    ];
+    final free = [
+      for (final place in places)
+        if (!holds.containsKey(place)) place,
+    ];
+    for (final place in free) {
+      final next = waits.firstOrNull;
+      if (next == null) break;
+      if (next != _step) {
+        if (forAll?.value == _rest && waits.length == 1) break;
+        if (forAll == null && place == free.last) {
+          holds[place] = _rest;
+          break;
+        }
+      }
+      holds[place] = next;
+      waits.removeAt(0);
+    }
+    // The place for all has nothing to say: it's as free as another.
+    if (forAll case MapEntry(key: final place, :final value)) {
+      final says = value == _more
+          ? waits.any((each) => each != _step && each != _commands)
+          : waits.any((each) => each != _step);
+      if (!says) {
+        switch (waits.firstOrNull) {
+          case null when value == _rest:
+            holds.remove(place);
+          case null:
+            break;
+          case _step:
+            holds[place] = _step;
+            waits.removeAt(0);
+          case _:
+            holds[place] = _rest;
+        }
+      }
+    }
+    return (
+      holds: holds,
+      waits: BackgroundRuns([
+        for (final each in running.subagents)
+          if (waits.contains(each.id)) each,
+        if (waits.contains(_commands)) ...running.commands,
+      ]),
+    );
+  }
+
+  /// Places what stands at the foot, [kept], anew, each subagent where its line
+  /// stood.
+  void _placeKept(BackgroundRuns kept) {
+    final keys = <String>[];
+    final drawn = <String, String>{};
+    for (final each in kept.subagents.take(most)) {
+      var key = _keys.where((key) => _drawn[key] == each.id).firstOrNull;
+      if (key == null) {
+        key = each.id;
+        // One of its name stands there still, which another took.
+        while (_keys.contains(key) || keys.contains(key)) {
+          key = '$key again';
+        }
+      }
+      keys.add(key!);
+      drawn[key] = each.id;
+    }
+    _kept = kept;
+    _keys = keys;
+    _drawn = drawn;
+    _holds = {
+      ...drawn,
+      if (kept.subagents.length > most) _more: _more,
+      if (kept.commands.isNotEmpty) _commands: _commands,
+    };
+  }
+}
+
+/// The lines at [chat]'s foot of what its agent runs beside its turn, as
+/// [shows] has them ([FootPlaces]). They are the thread's last lines, what the
+/// agent does now, [now], coming in over them as its turn starts ([under]). The
+/// commands keep one place, at rest and at work, the last line, at the foot's
+/// start, with no face, as a face means that a turn runs; the subagents stand in
+/// under the step, whose they are, while there's one (held/p1 A, held/p2 A).
+///
+/// Each comes and goes as what it's for does: it opens in at its place, and
+/// folds away (motion.md). A click on one opens the list of them all, where its
+/// server lists them ([opens]; [BackgroundRuns.listed]).
+class BackgroundLines extends ConsumerWidget {
+  const BackgroundLines({
+    super.key,
+    required this.chat,
+    required this.shows,
+    required this.folder,
+    required this.opens,
+    required this.under,
+    required this.now,
+  });
+
+  final ChatId chat;
+  final FootShows shows;
+
+  /// The folder its agent works in, which a file's place is told from.
+  final String? folder;
+  final bool opens;
+  final bool under;
+
+  /// What its agent does now, in the place of what ended while you read further
+  /// up ([ShowsStep]).
+  final Widget now;
+
+  /// How far in the subagents stand under the agent's step, where its words
+  /// start, and how far under it they all do.
+  static const _in = 24.0;
+  static const _over = 3.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (step: _, :subagents, :more, :commands) = shows;
+    final Motion(:medium) = Motion.of(context);
+    Widget line(PlaceShows shows) => switch (shows) {
+      ShowsStep() => _Place(child: now),
+      ShowsNothing() => const _Place(child: null),
+      ShowsMore(:final count) => _Line(
+        on: _listShows(ref, chat),
+        onTap: opens ? _opens(ref, chat) : null,
+        child: Text(moreSubagentsLabel(count)),
+      ),
+      ShowsSubagent() || ShowsLeft() => RunLine(
+        chat: chat,
+        shows: shows,
+        folder: folder,
+        opens: opens,
+      ),
+    };
+    // The subagents' lines are the step's, and stand in under it.
+    Widget stepsOwn(Key key, PlaceShows shows) => AnimatedPadding(
+      key: key,
+      duration: medium,
+      curve: Motion.curve,
+      padding: EdgeInsets.only(left: under ? _in : 0),
+      child: line(shows),
+    );
+    final any = subagents.isNotEmpty || commands != null;
+    return AnimatedPadding(
+      duration: medium,
+      curve: Motion.curve,
+      padding: EdgeInsets.only(top: under && any ? _over : 0),
+      child: GlideColumn(
+        children: [
+          for (final (key, shows) in subagents) stepsOwn(ValueKey(key), shows),
+          if (more != null) stepsOwn(const ValueKey(#more), more),
+          if (commands != null)
+            KeyedSubtree(key: const ValueKey(#commands), child: line(commands)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The line of what runs under [chat]'s agent that a place at its foot [shows]:
+/// a subagent's, or what it left running, in one line; nothing for any other.
+class RunLine extends ConsumerWidget {
+  const RunLine({
+    super.key,
+    required this.chat,
+    required this.shows,
+    required this.folder,
+    required this.opens,
+  });
+
+  final ChatId chat;
+  final PlaceShows shows;
+
+  /// The folder its agent works in, which a file's place is told from.
+  final String? folder;
+  final bool opens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (shows) {
+    ShowsSubagent(:final subagent) => _SubagentLine(
+      key: ValueKey(subagent.id),
+      chat: chat,
+      subagent: subagent,
+      onTap: opens ? _opens(ref, chat) : null,
+    ),
+    ShowsLeft(:final left) => LeftLine(
+      chat: chat,
+      left: left,
+      folder: folder,
+      opens: opens,
+    ),
+    ShowsStep() || ShowsMore() || ShowsNothing() => const SizedBox.shrink(),
+  };
+}
+
+/// Opens the list of what runs under [chat]'s agent, or closes it.
+VoidCallback _opens(WidgetRef ref, ChatId chat) =>
+    () => ref.read(sidePanelProvider.notifier).door(chat, PanelKind.background);
+
+/// Whether that list shows.
+bool _listShows(WidgetRef ref, ChatId chat) => ref.watch(
+  sidePanelProvider.select((panel) => panel.backgroundShown == chat),
+);
+
+/// The place of a line whose run ended while you read further up, at its
+/// height until you're back at the foot, which [child] takes, if anything.
+class _Place extends StatelessWidget {
+  const _Place({required this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: _Line.tallOf(context),
+    child: child == null ? null : Center(child: child),
+  );
+}
+
+/// A line at a chat's foot for what runs under its agent (page 150's `.uln`):
+/// [glyph], [child], and at its end [time]. What it says whole is its [tip], as
+/// it's cut short where the line has too little room. Its ground rises under the
+/// pointer and the keyboard, past its sides, and stands while the list it opens
+/// shows, [on].
+class _Line extends StatelessWidget {
+  const _Line({
+    this.glyph,
+    this.tip,
+    this.on = false,
+    required this.onTap,
+    required this.child,
+    this.time,
+  });
+
+  final GlyphData? glyph;
+  final String? tip;
+  final bool on;
+  final VoidCallback? onTap;
+  final Widget child;
+  final Widget? time;
+
+  /// How tall it is, on the desktop and for a thumb.
+  static double tallOf(BuildContext context) => TextSize.box(
+    context,
+    FormFactor.of(context) == FormFactor.phone ? 30 : 24,
+  );
+
+  /// How far its ground reaches past its sides.
+  static const _past = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final glyph = this.glyph;
+    final time = this.time;
+    final line = Control(
+      says: ControlSays.words,
+      opaque: true,
+      on: on,
+      onTap: onTap,
+      builder: (context, look, face) => DefaultTextStyle.merge(
+        style: TextStyle(
+          fontSize: FontSizes.s,
+          color: Color.lerp(palette.ink3, palette.ink2, look.lit),
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: -_past,
+              right: -_past,
+              top: 0,
+              bottom: 0,
+              child: DecoratedBox(
+                decoration: ControlDecoration(
+                  color: palette.hover.withValues(
+                    alpha: palette.hover.a * look.lit,
+                  ),
+                ),
+              ),
+            ),
+            face!,
+          ],
+        ),
+      ),
+      child: SizedBox(
+        height: tallOf(context),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 16,
+              child: glyph == null
+                  ? null
+                  : Center(child: Glyph(glyph, size: 14, color: palette.ink4)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: child),
+            if (time != null) ...[const SizedBox(width: 12), time],
+          ],
+        ),
+      ),
+    );
+    return switch (tip) {
+      final tip? => Tip(tip: tip, excludeFromSemantics: true, child: line),
+      null => line,
+    };
+  }
+}
+
+/// [subagent]'s line at [chat]'s foot: its kind, its task, and its tokens and
+/// its time at the line's end, which stay whole as its task is cut short.
+class _SubagentLine extends ConsumerWidget {
+  const _SubagentLine({
+    super.key,
+    required this.chat,
+    required this.subagent,
+    required this.onTap,
+  });
+
+  final ChatId chat;
+  final Subagent subagent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final Subagent(:type, :words) = subagent;
+    return _Line(
+      glyph: Glyphs.team,
+      tip: words,
+      onTap: onTap,
+      time: UsedAndTime(
+        tokens: _whereNow(ref, chat, subagent)?.tokens,
+        since: subagent.since,
+      ),
+      child: LayoutBuilder(
+        builder: (context, room) => Row(
+          children: [
+            if (type != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: room.maxWidth),
+                child: Text(
+                  type,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: palette.ink2,
+                  ),
+                ),
+              ),
+            if (words != null || type == null)
+              Flexible(
+                child: Padding(
+                  padding: EdgeInsets.only(left: type == null ? 0 : 8),
+                  child: LiveWords.written(
+                    words ?? subagentsAtWorkLabel(1),
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: palette.ink2,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The line at [chat]'s foot of what its agent left running, [left], the
+/// commands under its subagents' lines: one by its own words, code or not as its
+/// call's adapter marks them (S426), and since when it runs; more by how many
+/// they are. A click opens the list of them, where it [opens].
+class LeftLine extends HookConsumerWidget {
+  const LeftLine({
+    super.key,
+    required this.chat,
+    required this.left,
+    required this.folder,
+    required this.opens,
+  });
+
+  final ChatId chat;
+  final LeftRunning left;
+
+  /// The folder its agent works in, which a file's place is told from.
+  final String? folder;
+  final bool opens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
+    final (:commands, subagents: _, :words, :code, :since) = left;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => since == null ? null : stampLabelChanges(since, now),
+    );
+    return _Line(
+      glyph: commands == 0 ? Glyphs.team : Glyphs.terminal,
+      tip: words,
+      on: _listShows(ref, chat),
+      onTap: opens ? _opens(ref, chat) : null,
+      child: switch (words) {
+        // A subagent's task is words.
+        final words? => LiveWords.called(
+          words,
+          code: commands == 0 ? false : code,
+          folder: folder,
+          after: leftSinceLabel(since, now, hours),
+        ),
+        null => WholeLine(child: Text(leftRunningWords(left))),
+      },
+    );
+  }
+}
+
+/// What [chat]'s agent runs beside its turn, for the list a click opens, as
+/// [owner]'s panel or the phone's sheet over it holds it: null until the window
+/// has the chat. The panel lets the list go with the last of it
+/// ([SidePanels.dropBackground]), which then leaves as it stood.
+BackgroundRuns? _useListed(WidgetRef ref, ChatId chat, Object? owner) {
+  final context = useContext();
+  final told = ref.watch(drawnOf(chat, (chat) => (runs: chat.background)));
+  final none = told != null && (told.runs?.isEmpty ?? true);
+  useEffect(() {
+    if (!none) return null;
+    // After the frame that read it, as a panel can't change while the window
+    // builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      ref.read(sidePanelsProvider.notifier).dropBackground(owner, chat);
+    });
+    return null;
+  }, [none]);
+  return useAsItStood(told?.runs, leaving: none);
+}
+
+/// What In the background shows in the side panel: the list of what chat
+/// [chat]'s agent runs beside its turn ([_List]; design page 150's `#open`).
+class BackgroundShows extends HookConsumerWidget {
+  const BackgroundShows({super.key, required this.chat, required this.owner});
+
+  final ChatId chat;
+
+  /// What the panel that holds it belongs to ([panelOwnerProvider]).
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (_useListed(ref, chat, owner)) {
+        final runs? => SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: _List(chat: chat, runs: runs),
+        ),
+        null => const SizedBox.shrink(),
+      };
+}
+
+/// The same list as the phone's sheet from the foot (design page 150's
+/// `#phone`), under its name, risen by a tap on a line at the thread's foot. It
+/// goes back down, [onClose], as the side panel's state stops showing it, or the
+/// last of it ends, as it stood ([useAsItStood]).
+class BackgroundSheet extends HookConsumerWidget {
+  const BackgroundSheet({super.key, required this.chat, required this.onClose});
+
+  final ChatId chat;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(
+      sidePanelProvider.select((panel) => panel.backgroundShown == chat),
+      (_, shows) {
+        if (!shows) onClose();
+      },
+    );
+    final runs = _useListed(ref, chat, ref.watch(panelOwnerProvider));
+    return SheetPanel(
+      width: double.infinity,
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SheetTitle(title: Text(PanelKind.background.label)),
+          if (runs != null)
+            Flexible(
+              child: SingleChildScrollView(
+                child: _List(chat: chat, runs: runs),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [chat]'s [runs] (design page 150's `.hld`): its subagents first, the oldest
+/// first, then its commands, the newest first, each group under its name, in a
+/// card in the side panel and on the sheet's own ground on the phone. There,
+/// commands alone need no name.
+class _List extends StatelessWidget {
+  const _List({required this.chat, required this.runs});
+
+  final ChatId chat;
+  final BackgroundRuns runs;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = Popover.inSheet(context);
+    final subagents = runs.subagents.toList();
+    final commands = runs.commands.toList().reversed.toList();
+    return GlideColumn(
+      gap: 12,
+      children: [
+        if (subagents.isNotEmpty)
+          _Group(
+            key: const ValueKey(#subagents),
+            name: 'Subagents',
+            children: [
+              for (final (index, subagent) in subagents.indexed)
+                _SubagentRow(
+                  key: ValueKey(subagent.id),
+                  chat: chat,
+                  subagent: subagent,
+                  first: index == 0,
+                ),
+            ],
+          ),
+        if (commands.isNotEmpty)
+          _Group(
+            key: const ValueKey(#commands),
+            name: sheet && subagents.isEmpty ? null : 'Commands',
+            children: [
+              for (final (index, command) in commands.indexed)
+                _CommandRow(
+                  key: ValueKey(command.id),
+                  command: command,
+                  first: index == 0,
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A group of the list's rows, [children], under its [name].
+class _Group extends StatelessWidget {
+  const _Group({super.key, required this.name, required this.children});
+
+  final String? name;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final rows = GlideColumn(children: children);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (name case final name?)
+          Padding(
+            padding: sheet
+                ? const EdgeInsets.only(bottom: 2)
+                : const EdgeInsets.fromLTRB(13, 0, 13, 7),
+            child: Semantics(
+              header: true,
+              child: Text(
+                name,
+                style: TextStyle(
+                  fontSize: sheet ? 13 : 12,
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink3,
+                ),
+              ),
+            ),
+          ),
+        if (sheet)
+          rows
+        else
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.page,
+              borderRadius: BorderRadius.circular(Radii.card),
+              border: Border.all(color: palette.line2),
+            ),
+            child: rows,
+          ),
+      ],
+    );
+  }
+}
+
+/// A row of the list on two lines (design page 150's `.hr`): its [glyph], its
+/// [name], its [time] at that line's end, and [under] it what else it says.
+/// Nothing opens it yet (A766).
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.first,
+    required this.glyph,
+    required this.name,
+    this.tip,
+    this.time,
+    required this.under,
+  });
+
+  /// Whether it's its group's first, with no line over it.
+  final bool first;
+  final GlyphData glyph;
+  final Widget name;
+
+  /// What it says whole, as it's cut short where it has too little room.
+  final String? tip;
+  final Widget? time;
+  final Widget under;
+
+  /// The type of what it says under its name.
+  static TextStyle underStyle(BuildContext context) => TextStyle(
+    fontSize: Popover.inSheet(context) ? 13 : 12,
+    color: Palette.of(context).ink3,
+  );
+
+  /// The type of its name, which a word of a lighter weight may lead.
+  static TextStyle nameStyle(BuildContext context) => TextStyle(
+    fontSize: Popover.inSheet(context) ? SheetSizes.words : FontSizes.s,
+    fontWeight: FontWeight.w500,
+    color: Palette.of(context).ink,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final time = this.time;
+    final row = MergeSemantics(
+      child: Row(
+        children: [
+          Glyph(
+            glyph,
+            size: sheet ? SheetSizes.glyph : 14,
+            color: sheet ? palette.ink2 : palette.ink3,
+          ),
+          SizedBox(width: sheet ? SheetSizes.glyphGap : 11),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: name),
+                    if (time != null) ...[const SizedBox(width: 11), time],
+                  ],
+                ),
+                under,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      padding: sheet
+          ? const EdgeInsets.symmetric(vertical: 8)
+          : const EdgeInsets.fromLTRB(13, 8, 13, 9),
+      decoration: first || sheet
+          ? null
+          : BoxDecoration(
+              border: PixelBorder.of(
+                context,
+                top: BorderSide(color: palette.line),
+              ),
+            ),
+      child: switch (tip) {
+        final tip? => Tip(tip: tip, excludeFromSemantics: true, child: row),
+        null => row,
+      },
+    );
+  }
+}
+
+/// Since when a row's command or subagent runs, under its name; nothing where
+/// that isn't known.
+class _Since extends StatelessWidget {
+  const _Since(this.since);
+
+  final DateTime? since;
+
+  @override
+  Widget build(BuildContext context) => switch (since) {
+    final since? => Stamp(
+      since,
+      says: (at, now, hours) => 'Since ${sinceTimeLabel(at, now, hours)}',
+      style: _Row.underStyle(context),
+      maxLines: 1,
+    ),
+    null => Text('', style: _Row.underStyle(context)),
+  };
+}
+
+/// [subagent]'s row in the list: its kind and its task, over what it's at now,
+/// or since when it runs where its agent doesn't tell that, with its tokens and
+/// its time.
+class _SubagentRow extends HookConsumerWidget {
+  const _SubagentRow({
+    super.key,
+    required this.chat,
+    required this.subagent,
+    required this.first,
+  });
+
+  final ChatId chat;
+  final Subagent subagent;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final Subagent(:type, :words, :since) = subagent;
+    final at = _whereNow(ref, chat, subagent);
+    final folder = useDrawn(
+      ref,
+      drawnOf(chat, (chat) => (folder: chat.folder)),
+    )?.folder;
+    return _Row(
+      first: first,
+      glyph: Glyphs.team,
+      tip: words,
+      name: MessageLine(
+        words ?? (type == null ? subagentsAtWorkLabel(1) : ''),
+        lead: type == null
+            ? ''
+            : words == null
+            ? type
+            : '$type ',
+        leadStyle: TextStyle(
+          fontWeight: FontWeight.w400,
+          color: Palette.of(context).ink3,
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: _Row.nameStyle(context),
+      ),
+      time: UsedAndTime(tokens: at?.tokens, since: since),
+      under: switch (at?.step) {
+        final step? => LiveWords.of(
+          step,
+          chat: chat,
+          folder: folder,
+          style: _Row.underStyle(context),
+        ),
+        null => _Since(since),
+      },
+    );
+  }
+}
+
+/// [command]'s row in the list: its agent's own words for it, or itself, over
+/// since when it runs.
+class _CommandRow extends StatelessWidget {
+  const _CommandRow({super.key, required this.command, required this.first});
+
+  final BackgroundCommand command;
+  final bool first;
+
+  /// How large its code is of its words' size, as a run's line has them.
+  static const _codeSize = 11.5 / FontSizes.s;
+
+  /// What one its agent names nothing by is called.
+  static const unnamed = 'A command with no name';
+
+  @override
+  Widget build(BuildContext context) {
+    final BackgroundCommand(:words, :code, :since) = command;
+    final style = _Row.nameStyle(context);
+    return _Row(
+      first: first,
+      glyph: Glyphs.terminal,
+      tip: words,
+      name: MessageLine(
+        words ?? unnamed,
+        written: code ?? false,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: code ?? false
+            ? style.copyWith(
+                fontFamily: Fonts.code,
+                fontSize: style.fontSize! * _codeSize,
+              )
+            : style,
+      ),
+      under: _Since(since),
+    );
+  }
+}

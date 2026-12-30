@@ -1908,6 +1908,7 @@ class InfoLineRow extends StatelessWidget {
     this.face,
     required this.what,
     this.detail,
+    this.after,
     this.when,
     this.trailing,
     this.warn = false,
@@ -1943,6 +1944,10 @@ class InfoLineRow extends StatelessWidget {
 
   final String what;
   final InfoDetail? detail;
+
+  /// What goes on from the detail, right after it and kept whole while it's cut
+  /// short, as since when a command runs: ` · since 12:26`.
+  final String? after;
 
   /// When it happened, after the detail.
   final String? when;
@@ -2095,6 +2100,7 @@ class InfoLineRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (after case final after?) Text(after),
             if (when case final time?)
               Padding(
                 padding: const EdgeInsets.only(left: 8),

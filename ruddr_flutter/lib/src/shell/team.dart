@@ -9,9 +9,11 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/background_run.dart' show LeftRunning;
 import '../model/chat.dart';
 import '../model/project.dart' show ProjectPalette;
 import '../model/state.dart';
+import '../model/thread.dart' show StepCall, StepWaits, ToolCall;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -37,6 +39,7 @@ import 'chat_draws.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure, tokensLabel;
 import '../widgets/head_ground.dart';
+import 'in_background.dart' show leftRunningWords, leftSinceLabel;
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
@@ -927,12 +930,15 @@ enum _StepIs {
 
   /// The command it runs, and for how long.
   runs,
+
+  /// What it left running once its turn ended, and since when.
+  left,
 }
 
 /// What a member's row in its team draws ([StripRow]): its [name] in the
 /// team; its [face]; whether its chat [ended]; its [word], none while it was
 /// just started, whether that says a unit of its [waits] on you, and what it
-/// [runs] while it says running; what it [runsOn], or what [comes] once what
+/// [left] running while it says running; what it [runsOn], or what [comes] once what
 /// you picked is in, its tip then what it runs [until]; its [step]; and its
 /// [context].
 typedef StripDraws = ({
@@ -941,7 +947,7 @@ typedef StripDraws = ({
   bool ended,
   WordDraws? word,
   bool waits,
-  ({String command, DateTime? since})? runs,
+  LeftRunning? left,
   String runsOn,
   String? comes,
   String until,
@@ -994,11 +1000,7 @@ final stripDrawsProvider = Provider.autoDispose
         ended: ended,
         word: isStarting(member) ? null : StatusWord.read(member, ended: ended),
         waits: waits != null,
-        runs: switch (member) {
-          Chat(runsInBackground: true, :final command?, :final commandSince) =>
-            (command: command, since: commandSince),
-          _ => null,
-        },
+        left: member.leftRunning,
         runsOn: member.runsOn?.label ?? agent.name,
         comes: comes,
         until: comes == null ? '' : waitsTip(member, agent.name, next: next),
@@ -1030,13 +1032,19 @@ final stripDrawsProvider = Provider.autoDispose
           _ when waits?.question != null => says(
             '${waits!.title}: ${waits.question}',
           ),
-          // A call in its turn, or a command it left running in the
-          // background (the shell page, failed, note 1).
-          Chat(running: true, :final command?, :final commandSince) => says(
-            command,
-            reads: _StepIs.runs,
-            since: commandSince,
+          // What it left running in the background, as its row in Chats and
+          // its thread's foot say it (A765).
+          Chat(:final leftRunning?) => says(
+            leftRunningWords(leftRunning),
+            reads: _StepIs.left,
+            since: leftRunning.since,
           ),
+          // A call in its turn, or a command its latest one polls (the shell
+          // page, failed, note 1), but never what a subagent of its does,
+          // whose work is its own (A765).
+          Chat(running: true, :final command?, :final commandSince)
+              when _runsItself(member, command) =>
+            says(command, reads: _StepIs.runs, since: commandSince),
           // What it picked as it applies (polish.md, *9*; L253): its
           // compaction first, then the switch, each naming what comes.
           Chat(pickStep: PickStep.compacting) => says(
@@ -1057,6 +1065,16 @@ final stripDrawsProvider = Provider.autoDispose
         context: member.context,
       );
     });
+
+/// Whether the [command] that [member]'s row says runs is its agent's own: the
+/// call or the poll its step is, whatever a subagent of its is called; else, as
+/// its step is words, not the call a subagent of its is, whose task its words
+/// are.
+bool _runsItself(Chat member, String command) => switch (member.step) {
+  StepWaits(command: final polled) when polled == command => true,
+  StepCall(item: ToolCall(:final summary)) when summary == command => true,
+  _ => !member.inBackground.subagents.any((each) => each.words == command),
+};
 
 /// The words of a team's rows, each with whether it says a unit waits on you.
 @immutable
@@ -1368,13 +1386,14 @@ class StripRow extends HookConsumerWidget {
       ref,
       stripDrawsProvider((member: member, coordinator: coordinator)),
     );
-    // A paused member's step says since when, which changes at midnight, one
-    // running a command how long it has run, there or in its word's tip, and
+    // A paused member's step says since when, which changes at midnight, as
+    // what it left running does, how long that has run in its word's tip, one
+    // running a command how long it has run, and
     // a usage limit's wait when it resumes, in its word, until that minute
     // is over (A165, L619).
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => switch ((draws?.step, draws?.runs?.since)) {
+      (now) => switch ((draws?.step, draws?.left?.since)) {
         ((reads: _StepIs.paused, words: _, :final since?), _) =>
           stampLabelChanges(since, now),
         ((reads: _StepIs.runs, words: _, :final since?), _) ||
@@ -1410,6 +1429,11 @@ class StripRow extends HookConsumerWidget {
           ),
         ),
       },
+      // As its row in Chats has it, since when kept whole (L386).
+      (reads: _StepIs.left, :final words, :final since) => EndCut(
+        words,
+        kept: leftSinceLabel(since, now, hours),
+      ),
     };
     // The sheet's second line, at the size of an item's detail there.
     final under = Fold(
@@ -1503,7 +1527,7 @@ class StripRow extends HookConsumerWidget {
                 final word? => StatusWord(
                   word,
                   waits: draws.waits,
-                  runs: draws.runs,
+                  left: draws.left,
                   now: now,
                 ),
                 null => null,
@@ -1973,15 +1997,16 @@ class StatusWord extends StatelessWidget {
     this.draws, {
     super.key,
     this.waits = false,
-    this.runs,
+    this.left,
     this.now,
   });
 
   final WordDraws draws;
   final bool waits;
 
-  /// The command it runs, and since when, which running's tip names.
-  final ({String command, DateTime? since})? runs;
+  /// What it left running, which running's tip says, one with how long it has
+  /// run.
+  final LeftRunning? left;
 
   /// The time a usage limit's wait is read at, which names when it goes on
   /// ([limitWaitWord]), and running's tip how long its command has run.
@@ -2216,17 +2241,15 @@ class StatusWord extends StatelessWidget {
     // Running's tip names the command and how long it has run, on the word
     // itself, since its step gives way on a narrow strip (team-words/p1 A).
     if (look != WordLook.running) return box;
-    return switch ((runs, now)) {
-      ((:final command, :final since), final now) => Tip(
-        tip: runningLabel(
-          command,
-          since == null || now == null
-              ? null
-              : spanLabel(now.difference(since)),
-        ),
+    return switch (left) {
+      final left? => Tip(
+        tip: runningLabel(leftRunningWords(left), switch ((left.since, now)) {
+          (final since?, final now?) => spanLabel(now.difference(since)),
+          _ => null,
+        }),
         child: box,
       ),
-      _ => box,
+      null => box,
     };
   }
 }

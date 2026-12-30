@@ -64,7 +64,7 @@ void main() {
 
       testWidgets(
         'when its chat opens, '
-        'then its thread ends on a line naming flutter build web and the 6 minutes it has run.',
+        'then its thread ends on a line naming flutter build web and since when it runs, 14:25 (held/p1 A).',
         (tester) async {
           await pumpApp(tester, backend: backend);
 
@@ -73,7 +73,7 @@ void main() {
           expect(
             [
               onLine('flutter build web').evaluate().length,
-              onLine('6:00').evaluate().length,
+              onLine(' · since 14:25').evaluate().length,
             ],
             [1, 1],
           );

@@ -614,6 +614,8 @@ List<String> _panelArgs(
       flag('terminals-of', chat.value),
       if (terminals[chat] case final address?) flag('terminal', address),
     ],
+    // What a chat's agent runs in the background (A765).
+    if (panel.background case final chat?) flag('background-of', chat.value),
     // A chat's routines, and the one opened, by its name (A477).
     if (panel.routines case (:final of, :final name)) ...[
       flag('routines-of', of.value),
@@ -967,6 +969,7 @@ String? _placeKey(Place place) => switch (place) {
         PlaceKind.code ||
         PlaceKind.terminals ||
         PlaceKind.routines ||
+        PlaceKind.background ||
         PlaceKind.page ||
         PlaceKind.site ||
         PlaceKind.decision,
@@ -1004,6 +1007,7 @@ Place? _placeNamed(String key) {
     PlaceKind.code ||
     PlaceKind.terminals ||
     PlaceKind.routines ||
+    PlaceKind.background ||
     PlaceKind.site => id == null ? null : (kind!, ChatId(id)),
     _ => null,
   };
@@ -1074,6 +1078,7 @@ SidePanel? _panelOf(
   final webFrom = number('web-from');
   final codeOf = number('code-of');
   final terminalsOf = number('terminals-of');
+  final backgroundOf = number('background-of');
   final routinesOf = number('routines-of');
   final codeFrom = number('code-from');
   final namedOf = number('named-of');
@@ -1158,6 +1163,7 @@ SidePanel? _panelOf(
       ],
     ),
     terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
+    background: backgroundOf == null ? null : ChatId(backgroundOf),
     routines: routinesOf == null
         ? null
         : (of: ChatId(routinesOf), name: named['routine']),

@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart' show motionLimit;
 import '../support/pages.dart' show goThrough;
 import '../support/phone.dart';
 import '../support/thread_fixtures.dart';
@@ -189,6 +190,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(familyOnLine(tester, 'flutter build web'), Fonts.code);
         },
@@ -213,6 +215,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(
             familyOnLine(
@@ -242,6 +245,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(familyOnLine(tester, 'flutter build web'), Fonts.code);
         },
@@ -266,6 +270,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(familyOnLine(tester, '/tmp/run-build.sh'), Fonts.code);
         },
@@ -290,6 +295,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(familyOnLine(tester, 'Read /tmp/notes.md'), Fonts.ui);
         },
@@ -337,6 +343,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(familyOnLine(tester, 'flutter build web'), Fonts.code);
         },
@@ -362,6 +369,7 @@ void main() {
             ),
           );
           await deliver(tester);
+          await tester.pump(motionLimit);
 
           expect(
             familyOnLine(

@@ -371,7 +371,10 @@ class ChatScreen extends HookConsumerWidget {
         ],
         // What its doors count, before they come. Last, so that what's over it
         // stays as its draft starts.
-        if (draft == null) DoorsTold(chat: chat),
+        if (draft == null) ...[
+          DoorsTold(chat: chat),
+          BackgroundRises(chat: chat),
+        ],
       ],
     );
     // Over a keyboard that leaves little, as on a phone turned sideways, its

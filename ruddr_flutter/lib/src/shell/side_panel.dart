@@ -35,6 +35,7 @@ import 'chat_area.dart';
 import 'chat_find_view.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
+import 'in_background.dart' show BackgroundShows;
 import 'routines.dart' show RoutinesShows;
 import 'chat_threads.dart';
 import 'decision_history.dart';
@@ -2656,6 +2657,7 @@ class SidePanelView extends HookConsumerWidget {
             // out or stands in a chat kept warm.
             PanelKind.terminals => const _TerminalsShows(),
             PanelKind.routines => const _RoutinesShows(),
+            PanelKind.background => const _BackgroundShows(),
             PanelKind.issue => const _IssueShows(),
             // Over all else the panel holds (A550).
             PanelKind.find => const _FindShows(),
@@ -3300,6 +3302,27 @@ class _RoutinesShows extends StatelessWidget {
   }
 }
 
+/// What a chat's agent runs beside its turn in the panel (A765), as its part
+/// of what the panel shows names their chat.
+class _BackgroundShows extends StatelessWidget {
+  const _BackgroundShows();
+
+  @override
+  Widget build(BuildContext context) {
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.background,
+    );
+    return switch (shown.background) {
+      final chat? => PlaceHere(
+        place: (PlaceKind.background, chat),
+        child: BackgroundShows(chat: chat, owner: owner),
+      ),
+      null => const SizedBox.shrink(),
+    };
+  }
+}
+
 /// A chat's Find in the panel (A550), as its part of what the panel shows
 /// names its chat.
 class _FindShows extends StatelessWidget {
@@ -3364,6 +3387,7 @@ class _PanelShown extends InheritedModel<PanelKind> {
     PanelKind.code => (shown.code, shown.whole),
     PanelKind.terminals => shown.terminalsOf,
     PanelKind.routines => shown.routines,
+    PanelKind.background => shown.background,
     PanelKind.issue => (shown.issue, shown.expanded),
     PanelKind.find => shown.findShown,
   };

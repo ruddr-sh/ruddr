@@ -53,6 +53,7 @@ import 'chat_acts.dart' show chatActLateProvider;
 import 'chat_find_view.dart' show openFoundIn;
 import 'chat_menu.dart';
 import 'found_words.dart';
+import 'in_background.dart' show leftRunningWords, leftSinceLabel;
 import 'info_run.dart'
     show subscriptionDetail, subscriptionDetailChanges, subscriptionLabel;
 import 'interrupted.dart';
@@ -986,8 +987,9 @@ class ProjectGroupName extends HookConsumerWidget {
 /// [answeredOn], until you read it (S356; threads.md, *A reply to your
 /// note says where it is*), the newer of the two, while it is newer than
 /// its latest message (L187), else
-/// the command its agent left running in the background as it rests,
-/// since when it runs at [now], unless the row is [dotted]
+/// what its agent left running in the background as it rests, one by its own
+/// words with since when it runs at [now], more by how many ([leftRunningWords];
+/// A765), unless the row is [dotted]
 /// (chat-list/p2 A), else its latest message, as its bubble reads it
 /// (A69), each chat [chats] lists written by its number `@name` (L181),
 /// and before its first, where it came in from, once in (page 17's
@@ -1130,17 +1132,11 @@ Widget? _insteadOfLatest(
     ),
   // Its time is since when it runs, which counts nothing on the rail, kept
   // whole: the command is cut short before it (L386).
-  Chat(runsInBackground: true, :final command?, :final commandSince)
-      when !dotted =>
-    EndCut(
-      command,
-      kept: switch ((commandSince, now)) {
-        (final since?, final now?) =>
-          ' · since ${sinceWhen(since, now, hours)}',
-        _ => '',
-      },
-      style: style,
-    ),
+  Chat(:final leftRunning?) when !dotted => EndCut(
+    leftRunningWords(leftRunning),
+    kept: leftSinceLabel(leftRunning.since, now, hours),
+    style: style,
+  ),
   // Your Start fresh on its way, as its thread's foot says it (A426).
   Chat(line: final Pause starting) when starting.starting => Text(
     freshLabel(starting, now ?? starting.at, hours),
@@ -1410,14 +1406,14 @@ class RowChat {
   );
 
   /// What stands in its line's place: a thread's news and an answer in one,
-  /// where they're newer than its latest message; a command left running; and
-  /// its start.
+  /// where they're newer than its latest message; what it left running; and its
+  /// start.
   Object get _saysInstead => (
     (chat.newsThread, chat.answeredThreads.firstOrNull),
     chat.newsThread == null && chat.answeredThreads.isEmpty
         ? null
         : chat.latestWrittenAt,
-    chat.runsInBackground ? (chat.command, chat.commandSince) : null,
+    chat.leftRunning,
     chat.starting ? (chat.startingSince, chat.startsFresh) : null,
   );
 
@@ -1705,11 +1701,7 @@ class ChatRow extends HookConsumerWidget {
     final at = found?.said.at ?? newsAt ?? chat.newsAt ?? chat.latestAt;
     // A start, or a command left running in the background, says since when
     // on its line, which changes at midnight.
-    final since = chat.starting
-        ? chat.startingSince
-        : chat.runsInBackground
-        ? chat.commandSince
-        : null;
+    final since = chat.starting ? chat.startingSince : chat.leftRunning?.since;
     // A usage limit's wait says when it resumes in its time's place
     // (A165; the limits page's `#desk`), until that minute is over (L619).
     final wait = chat.state == AgentState.idle && found == null

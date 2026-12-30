@@ -60,6 +60,7 @@ import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
 import '../model/answered_thread.dart';
+import '../model/background_run.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -4235,6 +4236,39 @@ class FakeBackend implements Backend {
         unawaited(projectTerminalsWait.removeAt(0).then((_) => start()));
       });
 
+  /// Where each chat's subagents are, by their ids, as they were last told
+  /// ([tellSubagents]).
+  final _subagents = <ChatId, Map<String, SubagentAt>>{};
+  final _subagentsMoved = StreamController<ChatId>.broadcast();
+
+  /// How many views watch where each chat's subagents are now.
+  final watchingSubagents = <ChatId, int>{};
+
+  /// Tells that [chat]'s subagents are [at] now, by their ids.
+  void tellSubagents(ChatId chat, Map<String, SubagentAt> at) {
+    _subagents[chat] = Map.unmodifiable(at);
+    _subagentsMoved.add(chat);
+  }
+
+  @override
+  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat) =>
+      Stream.multi((listener) {
+        watchingSubagents.update(chat, (n) => n + 1, ifAbsent: () => 1);
+        void tell() => switch (_subagents[chat]) {
+          final at? => listener.add(at),
+          null => null,
+        };
+
+        tell();
+        final moves = _subagentsMoved.stream
+            .where((moved) => moved == chat)
+            .listen((_) => tell());
+        listener.onCancel = () {
+          watchingSubagents.update(chat, (n) => n - 1);
+          return moves.cancel();
+        };
+      });
+
   /// Every chat's routines, in the order they were set (S682).
   final List<Routine> _routines;
   final _routinesChanged = StreamController<void>.broadcast();
@@ -6550,6 +6584,7 @@ class FakeBackend implements Backend {
                 agentId: null,
                 pausedAt: at,
                 running: false,
+                background: _ended(each.background),
                 interruption: interruption,
               )
             : each,
@@ -6691,6 +6726,11 @@ class FakeBackend implements Backend {
       ? write(chat, items, gone: gone)
       : writeToThread(thread, items, gone: gone);
 
+  /// What runs in the background of an agent whose process ends, [listed] while
+  /// it ran: nothing, as the server lists it, or null as it lists none.
+  BackgroundRuns? _ended(BackgroundRuns? listed) =>
+      listed == null ? null : BackgroundRuns.none;
+
   /// [chat]'s agent ends, for [why], as its terminal's end or its Stop does
   /// it: what of yours waited for it, in the chat and in its threads, stands
   /// Not sent, by its own item, and goes by your hand alone (S766).
@@ -6703,7 +6743,13 @@ class FakeBackend implements Backend {
     ];
     chats = [
       for (final each in _chats)
-        each.id == chat ? each.copyWith(agentId: null, running: false) : each,
+        each.id == chat
+            ? each.copyWith(
+                agentId: null,
+                running: false,
+                background: _ended(each.background),
+              )
+            : each,
     ];
     _starting.remove(chat);
     if (left(_threads[chat]) case final yours when yours.isNotEmpty) {
@@ -16914,6 +16960,7 @@ class FakeSession {
       command: atWork ? session.command : null,
       commandSince: atWork ? session.commandSince : null,
       commandCode: atWork ? session.commandCode : null,
+      background: atWork ? session.background : BackgroundRuns.none,
       agentId: session.agentId,
       hadTerminal: session.hadTerminal,
       stop: session.stop,

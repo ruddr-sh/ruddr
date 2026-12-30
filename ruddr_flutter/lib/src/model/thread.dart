@@ -2090,9 +2090,20 @@ final class StepCall extends LiveStep {
 /// left it running names it (S58), and marks it, code or words ([code];
 /// S426).
 final class StepWaits extends LiveStep {
-  const StepWaits(this.command, {this.code, super.thread, super.since});
+  const StepWaits(
+    this.command, {
+    this.code,
+    this.run,
+    super.thread,
+    super.since,
+  });
 
   final String command;
+
+  /// Which of what its agent runs beside its turn that command is, by its id
+  /// ([Chat.background]), so that its line isn't said twice
+  /// ([Chat.besideStep]); null from a server that doesn't tell it.
+  final String? run;
 
   /// Whether [command] is code, as its call's adapter marks its words
   /// ([ToolCall.summaryCode]); null from a server before S426.
@@ -2103,11 +2114,12 @@ final class StepWaits extends LiveStep {
       other is StepWaits &&
       other.command == command &&
       other.code == code &&
+      other.run == run &&
       other.thread == thread &&
       other.since == since;
 
   @override
-  int get hashCode => Object.hash(command, code, thread, since);
+  int get hashCode => Object.hash(command, code, run, thread, since);
 }
 
 /// Thinking, before its first step since it went to work.
