@@ -22,6 +22,7 @@ import '../theme/tokens.dart';
 import '../widgets/apart.dart';
 import '../widgets/chips.dart';
 import '../widgets/floating.dart' show RouteTitle;
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -1363,19 +1364,22 @@ enum TodayWork { build, review, fix, wait }
 
 /// A land of the land queue (S367; state.md, *Today and Next*): its units,
 /// in the order they land, as the state's units have them; whether its
-/// check is under way, and since when; and when it was queued.
+/// check is under way, and since when, and since when that says nothing new,
+/// once it was an hour (S905); and when it was queued.
 @immutable
 class ToLand {
   const ToLand({
     required this.units,
     required this.checking,
     this.checkingAt,
+    this.quietSince,
     required this.queuedAt,
   });
 
   final List<StateUnit> units;
   final bool checking;
   final DateTime? checkingAt;
+  final DateTime? quietSince;
   final DateTime queuedAt;
 
   @override
@@ -1384,11 +1388,17 @@ class ToLand {
       listEquals(other.units, units) &&
       other.checking == checking &&
       other.checkingAt == checkingAt &&
+      other.quietSince == quietSince &&
       other.queuedAt == queuedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(units), checking, checkingAt, queuedAt);
+  int get hashCode => Object.hash(
+    Object.hashAll(units),
+    checking,
+    checkingAt,
+    quietSince,
+    queuedAt,
+  );
 }
 
 /// [state]'s land queue, a land at a time in its order: the land being
@@ -1415,6 +1425,7 @@ List<ToLand> landQueueOf(StateView state) {
         ],
         checking: land.checking,
         checkingAt: land.checkingAt,
+        quietSince: land.quietSince,
         queuedAt: land.queuedAt,
       ),
   ];
@@ -3637,13 +3648,13 @@ class NextBlock extends HookWidget {
 /// *Today and Next*; design page 47's `#next-alone`; state-r3/p2 A): a head
 /// a queue and a row a unit, its title whole. To land first, with how many
 /// lands: the land being checked, its rows ringed, with when its check
-/// started, then the others in their order, with how long each has waited;
-/// five lands, then how many more and how long the oldest of those has
-/// waited. Then each member with work queued, under its face, name and
-/// count: its units in its order, each with what it waits on. A click on a
-/// row opens its unit's card. A head or a row that comes opens in at its
-/// place, and one that goes folds away as the rest glide to theirs
-/// (motion.md, *Lists*).
+/// started, or since when it says nothing new, once that was an hour (S905),
+/// then the others in their order, with how long each has waited; five
+/// lands, then how many more and how long the oldest of those has waited.
+/// Then each member with work queued, under its face, name and count: its
+/// units in its order, each with what it waits on. A click on a row opens its
+/// unit's card. A head or a row that comes opens in at its place, and one
+/// that goes folds away as the rest glide to theirs (motion.md, *Lists*).
 class _Queues extends StatelessWidget {
   const _Queues({
     super.key,
@@ -3697,18 +3708,29 @@ class _Queues extends StatelessWidget {
     final palette = Palette.of(context);
     // Each head and row built again only as what it says changes (A244;
     // L387): a step builds its own member's alone.
-    Widget row(String queue, StateUnit unit, String words, {bool on = false}) =>
-        _Keeps(
-          key: ValueKey((#row, queue, unit.name)),
-          value: (unit, words, on),
-          builder: (_) => _ofUnit(
-            unit: unit,
-            card: card,
-            onOpen: onOpen,
-            opensCard: true,
-            child: NextRow(unit: unit, words: words, ringed: on, inset: _inset),
-          ),
-        );
+    Widget row(
+      String queue,
+      StateUnit unit,
+      String words, {
+      bool on = false,
+      bool quiet = false,
+    }) => _Keeps(
+      key: ValueKey((#row, queue, unit.name)),
+      value: (unit, words, on, quiet),
+      builder: (_) => _ofUnit(
+        unit: unit,
+        card: card,
+        onOpen: onOpen,
+        opensCard: true,
+        child: NextRow(
+          unit: unit,
+          words: words,
+          ringed: on,
+          long: quiet,
+          inset: _inset,
+        ),
+      ),
+    );
     final more = toLand.skip(_landsShown).toList();
     final waited = [
       for (final land in more)
@@ -3760,11 +3782,20 @@ class _Queues extends StatelessWidget {
           ),
           for (final land in toLand.take(_landsShown))
             for (final unit in land.units)
-              row(_coordinator, unit, switch (land.checkingAt) {
-                final at? when land.checking =>
-                  'checked since ${sinceTimeLabel(at, now)}',
-                _ => 'waits ${spanLabel(now.difference(land.queuedAt))}',
-              }, on: land.checking),
+              row(
+                _coordinator,
+                unit,
+                switch (land) {
+                  ToLand(checking: true, quietSince: final since?) =>
+                    'Nothing new from its check since '
+                        '${sinceTimeLabel(since, now)}',
+                  ToLand(checking: true, checkingAt: final at?) =>
+                    'checked since ${sinceTimeLabel(at, now)}',
+                  _ => 'waits ${spanLabel(now.difference(land.queuedAt))}',
+                },
+                on: land.checking,
+                quiet: land.checking && land.quietSince != null,
+              ),
           if (more.isNotEmpty)
             Padding(
               key: const ValueKey((#more, _coordinator)),
@@ -3843,20 +3874,24 @@ class _QueueHead extends StatelessWidget {
 /// [inset] in: its marker, its name, its title whole, over as many lines as
 /// it takes, and [words], when its land's check started or how long it has
 /// waited, or what it waits on. [ringed], it is the land being checked: a
-/// ring for its marker, and its words in a darker ink. Raised under the
-/// pointer.
+/// ring for its marker, and its words in a darker ink. Its words stand under
+/// its title where its text is larger, or, [long], on the phone, which leave
+/// its title too little beside them: they open there, and fold away. Raised
+/// under the pointer.
 class NextRow extends HookWidget {
   const NextRow({
     super.key,
     required this.unit,
     required this.words,
     this.ringed = false,
+    this.long = false,
     this.inset = 0,
   });
 
   final StateUnit unit;
   final String words;
   final bool ringed;
+  final bool long;
   final double inset;
 
   /// The room inside its ground before its marker, its marker's column,
@@ -3884,9 +3919,10 @@ class NextRow extends HookWidget {
         color: ringed ? palette.ink2 : palette.ink3,
       ),
     );
-    // Under its title where the phone's text is larger, which leaves its
-    // title too little beside them.
-    final under = words.isNotEmpty && TextSize.larger(context);
+    final under =
+        words.isNotEmpty &&
+        (TextSize.larger(context) ||
+            long && FormFactor.of(context) == FormFactor.phone);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -3942,16 +3978,14 @@ class NextRow extends HookWidget {
               ),
             ),
             Expanded(
-              child: under
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(unit.title, style: title),
-                        says,
-                      ],
-                    )
-                  : Text(unit.title, style: title),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(unit.title, style: title),
+                  Fold(child: under ? says : null),
+                ],
+              ),
             ),
             if (words.isNotEmpty && !under) says,
           ],

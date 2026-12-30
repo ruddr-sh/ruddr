@@ -260,7 +260,7 @@ final class UnitCommand extends RuddrFamily {
       'land',
       // The units, --first, --alone and --pr (S425); flags are retired
       // (S367). Or a line of them, by its commit, with --read and --dry
-      // (S806).
+      // (S806). Or, with --stop, what a unit's land runs now (S905).
       ArgumentShape(
         rest: 'unit',
         intermixed: true,
@@ -271,10 +271,19 @@ final class UnitCommand extends RuddrFamily {
           'line': CliOption.value,
           'read': CliOption.value,
           'dry': CliOption.flag,
+          'stop': CliOption.value,
         },
         text: true,
         validate: (raw, args) => requireArguments(
-          args.value('line') == null
+          args.value('stop') != null
+              ? args.tail(0).isEmpty &&
+                    args.value('line') == null &&
+                    args.value('read') == null &&
+                    !args.flag('dry') &&
+                    !args.flag('first') &&
+                    !args.flag('alone') &&
+                    !args.flag('pr')
+              : args.value('line') == null
               ? args.tail(0).isNotEmpty &&
                     args.value('read') == null &&
                     !args.flag('dry')
@@ -284,8 +293,12 @@ final class UnitCommand extends RuddrFamily {
                     !args.flag('pr'),
         ),
       ),
-      (client, token, args) async => switch (args.value('line')) {
-        final line? => client.units.landLine(
+      (client, token, args) async => switch ((
+        args.value('stop'),
+        args.value('line'),
+      )) {
+        (final stopped?, _) => client.units.stopLand(token, stopped),
+        (_, final line?) => client.units.landLine(
           token,
           Directory.current.path,
           line,
@@ -298,7 +311,7 @@ final class UnitCommand extends RuddrFamily {
           },
           dry: args.flag('dry'),
         ),
-        null => client.units.land(
+        _ => client.units.land(
           token,
           args.tail(0),
           await context.textOf(args),

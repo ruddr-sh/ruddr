@@ -1408,10 +1408,7 @@ final class LandStepsRan {
   String failedWords(int exit, {String project = 'the project\'s check'}) {
     final failed = this.failed;
     if (failed == null) return 'its check failed with exit $exit';
-    final step = switch (failed.part) {
-      null => project,
-      final part => 'the $part part\'s ${failed.tests ? 'tests' : 'check'}',
-    };
+    final step = _named(failed, project);
     if (failed.tests && noRest != null) {
       return '$step ran again in their company and passed, but the rest of '
           'them couldn\'t run: $noRest';
@@ -1426,6 +1423,19 @@ final class LandStepsRan {
     }
     return words;
   }
+
+  /// The step the check started last, as [failedWords] names it: the one it's
+  /// at while it runs (S905); null for a check that started none.
+  String? lastWords({String project = 'the project\'s check'}) =>
+      switch (steps.lastOrNull) {
+        null => null,
+        final step => _named(step, project),
+      };
+
+  static String _named(LandStepRan step, String project) => switch (step.part) {
+    null => project,
+    final part => 'the $part part\'s ${step.tests ? 'tests' : 'check'}',
+  };
 
   /// The rerun of [failed]'s tests, when they ran again and failed again:
   /// the last of its step's, as one that fails ends the check.

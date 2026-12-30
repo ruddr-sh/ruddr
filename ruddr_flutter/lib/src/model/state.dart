@@ -177,6 +177,7 @@ class StateLand {
     required this.units,
     this.checking = false,
     this.checkingAt,
+    this.quietSince,
     required this.queuedAt,
   });
 
@@ -192,6 +193,10 @@ class StateLand {
   /// When its check started; null for one that waits its turn.
   final DateTime? checkingAt;
 
+  /// Since when its check says nothing new, once that was an hour (S905);
+  /// null while it says more, and from a server before S905.
+  final DateTime? quietSince;
+
   /// When it was queued, by `ruddr unit land`.
   final DateTime queuedAt;
 
@@ -202,11 +207,18 @@ class StateLand {
       listEquals(other.units, units) &&
       other.checking == checking &&
       other.checkingAt == checkingAt &&
+      other.quietSince == quietSince &&
       other.queuedAt == queuedAt;
 
   @override
-  int get hashCode =>
-      Object.hash(key, Object.hashAll(units), checking, checkingAt, queuedAt);
+  int get hashCode => Object.hash(
+    key,
+    Object.hashAll(units),
+    checking,
+    checkingAt,
+    quietSince,
+    queuedAt,
+  );
 }
 
 /// A unit of a land (S367): its name, as `S79`, its title and its kind.

@@ -688,7 +688,42 @@ projects:
   );
 
   group(
-    'Given a land\'s check whose guard waits for room in a session of its own, which outlives the guard,',
+    'Given a land\'s check whose guard waits for room in a session of its own,',
+    () {
+      late String folder;
+      late Landing landing;
+      late LandFiles files;
+      late int waiting;
+
+      setUp(() async {
+        folder = await gatedFolder();
+        landing = Landing();
+        files = _filesIn(folder);
+        waiting = await _checkWaitingForRoom(
+          folder,
+          landing,
+          files,
+          command: 'touch $folder/checked',
+        );
+      });
+
+      test(
+        'when its check is stopped, '
+        'then what waits there ends with it, none of its steps run.',
+        () async {
+          await untilDone(landing.stop(files), 'the check\'s stop');
+
+          expect(
+            [_running(waiting), File('$folder/checked').existsSync()],
+            [false, false],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a land\'s check whose guard was killed, and left its run waiting for room in a session of its own,',
     () {
       late String folder;
       late Landing landing;
@@ -698,41 +733,28 @@ projects:
         folder = await gatedFolder();
         landing = Landing();
         files = _filesIn(folder);
-        final guard = writeExecutable(
-          '$folder/guard',
-          '#!/bin/bash\n'
-              'setsid /bin/bash -c '
-              '\'touch $folder/waits; read room < $folder/gate; '
-              '"\$@"; echo \$? > $folder/ended\' '
-              'guard "\${@:2}" > "\$1" 2>&1 < /dev/null &\n'
-              'wait \$!\n',
+        await _checkWaitingForRoom(
+          folder,
+          landing,
+          files,
+          command: 'touch $folder/checked',
         );
-        await _checkIn(folder, landing, files, [
-          (
-            part: 'app',
-            tests: false,
-            command: 'touch $folder/checked',
-            rerun: null,
-            files: null,
-            changed: const [],
-            guard: null,
-          ),
-        ], guard: guard.path);
-        await until(
-          () => File('$folder/waits').existsSync(),
-          what: 'the guard waiting for room',
+        final guard = int.parse(
+          File('$folder/guarding').readAsStringSync().trim(),
         );
+        Process.killPid(guard, ProcessSignal.sigkill);
+        await until(() => !_running(guard), what: 'the guard\'s end');
       });
 
       test(
-        'when its check is stopped, then there is room, '
-        'then the check ends as it starts, none of its steps run.',
+        'when its check is stopped before there is room, '
+        'then its run ends as it starts, none of its steps run.',
         () async {
           await untilDone(landing.stop(files), 'the check\'s stop');
           await say(folder, 'room');
           await until(
             () => noted('$folder/ended'),
-            what: 'the check\'s end once there is room',
+            what: 'the run\'s end once there is room',
           );
 
           expect(
@@ -908,6 +930,49 @@ Future<GatedCheck> untilAlone(LandPool pool, String file) async {
     gatedChecks(pool.scripts).length,
   );
   return checks.firstWhere(alone);
+}
+
+/// Starts in [folder] a check with [files], of one step, [command], under a
+/// guard, its pid in `guarding` there, whose run waits at the folder's gate for
+/// room, in a session of its own, and notes in `ended` how it ended. Returns the
+/// pid of what waits, once it does; it's killed after the test if it still does
+/// (mechanics only).
+Future<int> _checkWaitingForRoom(
+  String folder,
+  Landing landing,
+  LandFiles files, {
+  required String command,
+}) async {
+  final guard = writeExecutable(
+    '$folder/guard',
+    '#!/bin/bash\n'
+        'echo \$\$ > $folder/guarding\n'
+        'setsid /bin/bash -c '
+        '\'echo \$\$ > $folder/waits; read room < $folder/gate; '
+        '"\$@"; echo \$? > $folder/ended\' '
+        'guard "\${@:2}" > "\$1" 2>&1 < /dev/null &\n'
+        'wait \$!\n',
+  );
+  await _checkIn(folder, landing, files, [
+    (
+      part: 'app',
+      tests: false,
+      command: command,
+      rerun: null,
+      files: null,
+      changed: const [],
+      guard: null,
+    ),
+  ], guard: guard.path);
+  await until(
+    () => noted('$folder/waits'),
+    what: 'the guard\'s run waiting for room',
+  );
+  final waiting = int.parse(File('$folder/waits').readAsStringSync().trim());
+  addTearDown(() {
+    if (_running(waiting)) Process.killPid(waiting, ProcessSignal.sigkill);
+  });
+  return waiting;
 }
 
 /// Where a check in [folder] keeps what outlives the server.

@@ -678,6 +678,7 @@ const commandHelps = [
     '''
   $cliName unit land <unit>… [--first] [--alone] [--pr] <<'MD'
   $cliName unit land --line <commit> [--read <file>] [--dry] <<'MD'
+  $cliName unit land --stop <unit> | commit | nightly
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, with the message you
       give: a line for each unit, in the order named. Each land is checked
@@ -732,7 +733,14 @@ const commandHelps = [
       branch, checked once as it stands. A run that fails merges nothing,
       its units stay passed, and you hear each failed test with the units
       that touch what it reads; the line, mended and landed again, takes
-      the same pull request.''',
+      the same pull request.
+      How long a check takes is your project's, so Ruddr ends none by
+      itself: one whose log says nothing new for an hour wakes you, once.
+      --stop ends what the unit's land runs now, whole, with all it started:
+      its check, its after-land script or an after-step; `commit` names your
+      own commit's, and `nightly` your project's nightly. Prints
+      `S80 · its check stopped`. A land whose check you stop commits
+      nothing, and its units stay passed, to land again.''',
   ),
   CommandHelp(
     'unit',

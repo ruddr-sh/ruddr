@@ -89,21 +89,23 @@ wire.StateEvent snapshot({
 );
 
 /// The land of [unit], titled [title], as the server sends it (S367):
-/// queued at 19:00, its check under way since [checking] when given.
-wire.StateLand landOf(String unit, String title, {DateTime? checking}) =>
-    wire.StateLand(
-      key: unit,
-      units: [
-        wire.StateLandUnit(
-          name: unit,
-          title: title,
-          kind: wire.StateItemKind.fix,
-        ),
-      ],
-      checking: checking != null,
-      checkingAt: checking,
-      queuedAt: DateTime.utc(2026, 11, 6, 19),
-    );
+/// queued at 19:00, its check under way since [checking] when given, saying
+/// nothing new since [quiet] when given.
+wire.StateLand landOf(
+  String unit,
+  String title, {
+  DateTime? checking,
+  DateTime? quiet,
+}) => wire.StateLand(
+  key: unit,
+  units: [
+    wire.StateLandUnit(name: unit, title: title, kind: wire.StateItemKind.fix),
+  ],
+  checking: checking != null,
+  checkingAt: checking,
+  quietSince: quiet,
+  queuedAt: DateTime.utc(2026, 11, 6, 19),
+);
 
 /// S24's unit as the server sends it, [status], with [steps].
 wire.StateUnit s24Unit(
@@ -819,6 +821,28 @@ void main() {
             (units: 'S25', checking: false, checkingAt: null),
           ],
         );
+      },
+    );
+
+    test(
+      'when its snapshot comes with S24 landing, its check saying nothing new since 20:05, '
+      "then the state's land queue has S24's land saying so (S905).",
+      () async {
+        api.states[80]!.last.add(
+          snapshot(
+            lands: [
+              landOf(
+                'S24',
+                'Pause one agent',
+                checking: DateTime.utc(2026, 11, 6, 20),
+                quiet: DateTime.utc(2026, 11, 6, 20, 5),
+              ),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(state.lands.single.quietSince, DateTime.utc(2026, 11, 6, 20, 5));
       },
     );
 

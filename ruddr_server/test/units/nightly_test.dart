@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/nightly.dart';
+import 'package:ruddr_server/src/units/team_runs.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
@@ -172,6 +173,85 @@ void main() {
                   );
                 },
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00 saying its first test runs, then nothing more, '
+        'and its night of the 15th under way, that line said at 02:00,',
+        () {
+          late _Team team;
+          late String log;
+          late String tip;
+
+          setUp(() async {
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests: 'echo "test/a_test.dart runs"; sleep 600',
+              rerun: 'exit 1',
+              at: DateTime(2026, 12, 15, 1, 59),
+            );
+            tip = await team.tip();
+            team.clock = DateTime(2026, 12, 15, 2);
+            team.fireNightly();
+            await until(
+              () async => (await team.world.nightsOf('app')).isNotEmpty,
+              what: 'its night',
+            );
+            log = '${(await team.world.nightsOf('app')).single.worktree}.log';
+            await until(
+              () =>
+                  File(log).existsSync() &&
+                  File(log).readAsStringSync().contains('a_test.dart runs') &&
+                  team.timers.running.contains(TeamRuns.quietAfter),
+              what: 'its tests to run',
+            );
+            await File(log).setLastModified(team.clock);
+          });
+
+          test(
+            'when an hour passes, '
+            'then you are told it says nothing new since 02:00, and what stops it (S905).',
+            () async {
+              addTearDown(
+                () => team.world.units.stopLand(
+                  team.coordinator.token,
+                  'nightly',
+                ),
+              );
+              team.clock = DateTime(2026, 12, 15, 3);
+              team.timers.fireFor(TeamRuns.quietAfter);
+              await until(
+                () => team.timers.running.contains(TeamRuns.lookEvery),
+                what: 'its log looked at',
+              );
+
+              expect(await team.nightlyWakes(), [
+                'the nightly of app at ${tip.substring(0, 9)} says nothing new '
+                    'since 02:00 · its log $log · if it hangs, ruddr unit '
+                    'land --stop nightly ends it',
+              ]);
+            },
+          );
+
+          test(
+            'when you stop it, '
+            'then you are woken with it stopped, never red, and the last clean tip stays (S905).',
+            () async {
+              final line = await team.world.units.stopLand(
+                team.coordinator.token,
+                'nightly',
+              );
+
+              expect(line, 'the nightly of app · stopped');
+              expect(await team.nightlyWake(), [
+                'the nightly of app at ${tip.substring(0, 9)} was stopped: '
+                    'the last clean tip stays · its log $log',
+              ]);
+              expect((await team.world.nightsOf('app')).single.clean, isFalse);
             },
           );
         },

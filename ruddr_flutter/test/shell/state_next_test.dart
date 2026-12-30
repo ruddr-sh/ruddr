@@ -614,6 +614,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Sync v2 with its land queue, the check of Crash on an empty table's land saying nothing new since 14:05, its state open, "
+    'when you click Next › over the Next column, '
+    "then Crash on an empty table's row, still ringed, says so beside its title, and Retry jitter's still waits (S905).",
+    (tester) async {
+      await openToday(tester, StatePage.backend(state: StatePage.landingQuiet));
+
+      await tapAndLetEnd(tester, nextOverColumn);
+      final title = tester.getRect(
+        rowSays('Crash on an empty table', 'Crash on an empty table'),
+      );
+      final says = tester.getRect(
+        rowSays(
+          'Crash on an empty table',
+          'Nothing new from its check since 14:05',
+        ),
+      );
+
+      expect(
+        (
+          ringed: tester
+              .widget<NextRow>(nextRowOf('Crash on an empty table'))
+              .ringed,
+          beside: says.left >= title.right && says.top < title.bottom,
+          waits: rowSays('Retry jitter', 'waits 1 h').evaluate().length,
+        ),
+        (ringed: true, beside: true, waits: 1),
+      );
+    },
+  );
+
   group("Given Sync v2 with its land queue, its state open on Next,", () {
     late FakeBackend backend;
 
