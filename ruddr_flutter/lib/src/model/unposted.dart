@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/message_words.dart' show titleTextsOf;
 
 import 'chat.dart' show ChatId;
 import 'count_label.dart';
@@ -245,14 +246,15 @@ String? unpostedStandsLabel(Unposted row) {
   };
 }
 
-/// Whether [row] holds [asked] in its number, its title, its author's name
-/// or its words, whatever their case, as the Issues view's Find narrows it.
+/// Whether [row] holds [asked] in its number, its title, as it's drawn or as
+/// it was typed ([titleTextsOf]), its author's name or its words, whatever
+/// their case, as the Issues view's Find narrows it.
 bool unpostedHolds(Unposted row, String asked) {
   final find = asked.trim().toLowerCase();
   return find.isEmpty ||
       [
         '#${row.number}',
-        row.titleLabel,
+        ...titleTextsOf(row.titleLabel),
         ?row.authorLabel,
         row.words,
       ].any((words) => words.toLowerCase().contains(find));
