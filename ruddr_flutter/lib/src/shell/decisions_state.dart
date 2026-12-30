@@ -1168,28 +1168,30 @@ final startPanelsProvider = Provider<Map<Object?, SidePanel>>(
   (ref) => const {},
 );
 
-/// The question of its page that a call of [question] opens it at (S874):
-/// [question] while it's on you, else the first of the page's that is, in the
-/// order they were opened, since its notification stands for them too; and
-/// [question] still with none.
-DecisionId _calledTo(
+/// What its page opens at for a call of [question] (S874): [question] while
+/// it's on you, else the first of the page's that is, in the order they were
+/// opened, since its notification stands for them too; and [question] still
+/// with none. While the phone shows your decisions as it kept them (A619),
+/// which of several waits is your PC's to say: the page alone, until it does
+/// ([SidePanels._choose]; A674).
+PageShows _calledTo(
   T Function<T>(ProviderListenable<T> provider) reads,
   DecisionId question,
 ) {
   final decisions = reads(decisionsProvider).value ?? const <Decision>[];
   final row = decisions.where((each) => each.id == question).firstOrNull;
-  if (row == null || row.onYou) return question;
-  return decisions
-          .where(
-            (each) =>
-                each.onYou &&
-                each.onPage &&
-                each.project == row.project &&
-                each.topic == row.topic,
-          )
-          .firstOrNull
-          ?.id ??
-      question;
+  if (row == null) return PageQuestionShows(question);
+  final others = decisions.where(
+    (each) =>
+        each.id != question &&
+        each.onYou &&
+        each.onPage &&
+        each.project == row.project &&
+        each.topic == row.topic,
+  );
+  if (others.isEmpty) return PageQuestionShows(question);
+  if (!reads(serverToldProvider(KeptList.decisions))) return const PageList();
+  return PageQuestionShows(row.onYou ? question : others.first.id);
 }
 
 /// The page a decision was asked on, which it opens with (L56): none for one
@@ -1254,7 +1256,10 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     // Nor is a page's question a decision alone (L56): one opened before the
     // lists had it, as a notification that starts Ruddr opens it, goes to its
     // page once they do ([_onItsPage]).
-    ref.listen(decisionsProvider, (_, _) => heldAnew());
+    ref.listen(decisionsProvider, (_, _) {
+      heldAnew();
+      _choose();
+    });
     final start = ref.read(startPanelsProvider);
     if (start.isEmpty) return const {};
     Place from(Object? owner, Place thing) =>
@@ -1369,6 +1374,79 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   /// first that waits for you ([_calledTo]).
   final _called = <DecisionId>{};
 
+  /// The pages that a call opened while the phone showed your decisions as it
+  /// kept them (A619), by the panel each opened in: the question it's of, what
+  /// the page opened at, and what stood in the question's field ([_choose]).
+  final _calledOn =
+      <
+        Object?,
+        ({
+          DecisionId question,
+          PageId page,
+          PageShows shows,
+          DecisionField field,
+        })
+      >{};
+
+  /// A call of [question] opened [page] at [shows] in [owner]'s panel.
+  void _calls(
+    Object? owner,
+    DecisionId question,
+    PageId page,
+    PageShows shows,
+  ) {
+    if (ref.read(serverToldProvider(KeptList.decisions))) return;
+    _calledOn[owner] = (
+      question: question,
+      page: page,
+      shows: shows,
+      field: ref.read(decisionFieldProvider(question)),
+    );
+  }
+
+  /// Once your PC told your decisions, takes each page that a call opened
+  /// before it did to the first of its questions that waits for you
+  /// ([_calledTo]; A674). It never moves under your finger: not where you went
+  /// on from what it opened at, or began there ([staysOn]).
+  void _choose() {
+    if (_calledOn.isEmpty ||
+        !ref.read(serverToldProvider(KeptList.decisions))) {
+      return;
+    }
+    final called = {..._calledOn};
+    _calledOn.clear();
+    for (final MapEntry(key: owner, value: (:question, :page, :shows, :field))
+        in called.entries) {
+      final panel = state[owner];
+      final to = _calledTo(ref.read, question);
+      if (panel == null ||
+          to == shows ||
+          ref.read(decisionFieldProvider(question)) != field ||
+          ref.read(keysPlaceProvider).tappedIn(decisionDraft(question))) {
+        continue;
+      }
+      if (panel.pageShown == page && panel.pageShows == shows) {
+        _put(owner, panel._opening(page, shows: to));
+      } else if (panel.reviewPageShown == page &&
+          panel.code.reviewShows == shows) {
+        _put(
+          owner,
+          panel._showing(code: panel.code._reviewing(page, shows: to)),
+        );
+      }
+    }
+  }
+
+  /// Whether a call opened [page], which goes to one of its questions once your
+  /// PC says which waits.
+  bool goesOn(PageId page) =>
+      _calledOn.values.any((called) => called.page == page);
+
+  /// [page] stays where you are, whatever your PC then says of the call that
+  /// opened it: you began a note there, or opened its list or the page anew.
+  void staysOn(PageId page) =>
+      _calledOn.removeWhere((_, called) => called.page == page);
+
   /// [question] opens alone, no page of its known; by a call when [called].
   void _opensAlone(DecisionId question, {required bool called}) {
     called ? _called.add(question) : _called.remove(question);
@@ -1405,16 +1483,14 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
           (PlaceKind.decision, question),
           next: (PlaceKind.page, page),
         );
-    return panel
-        ._showing(decision: null)
-        ._opening(
-          page,
-          shows: PageQuestionShows(
-            _called.contains(question)
-                ? _calledTo(ref.read, question)
-                : question,
-          ),
-        );
+    final PageShows shows;
+    if (_called.contains(question)) {
+      shows = _calledTo(ref.read, question);
+      _calls(owner, question, page, shows);
+    } else {
+      shows = PageQuestionShows(question);
+    }
+    return panel._showing(decision: null)._opening(page, shows: shows);
   }
 
   /// Whether you began to answer [question] or to write there since it was
@@ -1613,16 +1689,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (atThread) {
       ref.read(footAsksProvider.notifier).ask(decisionThread(decision));
     }
+    final panels = ref.read(sidePanelsProvider.notifier);
     if (askedOn(ref.read, decision).page case final page?) {
-      return toPage(
-        page,
-        shows: PageQuestionShows(
-          called ? _calledTo(ref.read, decision) : decision,
-        ),
-        from: how.from,
-      );
+      final shows = called
+          ? _calledTo(ref.read, decision)
+          : PageQuestionShows(decision);
+      toPage(page, shows: shows, from: how.from);
+      if (called) panels._calls(_owner, decision, page, shows);
+      return;
     }
-    ref.read(sidePanelsProvider.notifier)._opensAlone(decision, called: called);
+    panels._opensAlone(decision, called: called);
     ref.read(trailProvider.notifier).opened(_owner, (
       PlaceKind.decision,
       decision,
@@ -2135,6 +2211,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     bool alone = false,
     Place? from,
   }) {
+    ref.read(sidePanelsProvider.notifier).staysOn(review);
     ref.opening(() {
       _opens((PlaceKind.page, review), from);
       _panel = state._showing(
@@ -2581,6 +2658,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// A review opens under Code, never as a page (A156).
   void _openPage(PageId page, {required PageShows shows, Place? from}) {
     if (_isReview(page)) return openReview(page, shows: shows, from: from);
+    ref.read(sidePanelsProvider.notifier).staysOn(page);
     _opens((PlaceKind.page, page), from);
     _panel = state._opening(page, shows: shows);
   }

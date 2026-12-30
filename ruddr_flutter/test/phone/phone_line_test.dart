@@ -296,7 +296,7 @@ void main() {
   testWidgets(
     "Given Design pages' chat on the phone, a thread of its own in it, "
     'when its Threads open over it, '
-    'then the chat still counts as on screen, for its news.',
+    'then the chat counts as on screen no more, for its news and its calls (A674).',
     (tester) async {
       await showHome(
         tester,
@@ -313,7 +313,7 @@ void main() {
 
       expect(
         containerOf(tester).read(chatsOnScreenProvider),
-        contains(CodeFiles.macNote.chat),
+        isNot(contains(CodeFiles.macNote.chat)),
       );
     },
   );

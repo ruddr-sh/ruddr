@@ -590,16 +590,19 @@ AppPlace desktopAt({
 
 /// The phone at [chatId], or at none, [front] or behind: one from before
 /// S834, unless told [shown], as [desktopAt]. It asks about [asks], as
-/// [desktopAt] does.
+/// [desktopAt] does. The threads named [reads] stand open there; one from
+/// before A674 doesn't tell, and reads its chat.
 AppPlace phoneAt({
   required bool front,
   int? chatId,
+  List<String>? reads,
   List<int>? shown,
   List<int>? asks,
 }) => AppPlace(
   platform: DevicePlatform.android,
   front: front,
   chatId: chatId,
+  reads: reads,
   shown: shown,
   asks: asks,
 );

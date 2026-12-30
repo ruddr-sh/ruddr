@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/call_words.dart' show sideThreadNamed;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -78,7 +79,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart' show MessageLine, MessageText;
 import 'named_files.dart' show SaidIn, saidIn;
-import 'on_show.dart' show useSeen;
+import 'on_show.dart' show OnShow, useSeen;
 import 'open_chat.dart' show typeInProvider;
 import 'send_to.dart';
 import 'thread_state.dart';
@@ -88,6 +89,7 @@ import 'chat_name.dart' show NameInPlace, foldedName;
 import 'kept_boxes.dart';
 import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
+import 'threads_open.dart' show useOpenThread;
 import 'time.dart';
 import 'read_selection.dart';
 
@@ -2336,7 +2338,7 @@ class _CardBody extends HookConsumerWidget {
     // below what you read, nor while you're away or it's off show (A450).
     final toRead = reads && seesLatest && thread.unread;
     final read = useSeen(listens: toRead) && toRead;
-    useReadThread(ref, thread, reads: read);
+    useReadThread(ref, thread, reads: read, open: reads, drawn: seesLatest);
     return ThreadCardBody(
       padding: padding,
       head: head,
@@ -2388,8 +2390,29 @@ List<String> unreadRepliesOf(ChatThread thread, Thread items) {
 /// Tells the server you read [thread] while what calls it [reads] it, up to
 /// its agent's latest message as it's drawn ([ChatThread.agentAt]), and
 /// again as another is: one that comes while a read is on its way stays
-/// unread till it's drawn too (S830).
-void useReadThread(WidgetRef ref, ChatThread thread, {required bool reads}) {
+/// unread till it's drawn too (S830). While you're in it, [open], read or not, a
+/// call of its own is seen there, once its agent's latest is [drawn] in sight
+/// ([useOpenThread]; A674).
+void useReadThread(
+  WidgetRef ref,
+  ChatThread thread, {
+  required bool reads,
+  required bool open,
+  required bool drawn,
+}) {
+  useOpenThread(
+    ref,
+    open && OnShow.of(useContext()) ? sideThreadNamed(thread.id.value) : null,
+    drawn: drawn,
+    // Its agent hasn't written since in the chat's own record of it.
+    holds: () =>
+        ref
+            .read(chatModelProvider(thread.chat))
+            ?.threads
+            .where((each) => each.id == thread.id)
+            .every((each) => each.agentAt == thread.agentAt) ??
+        true,
+  );
   final upTo = thread.agentAt;
   useEffect(() {
     if (reads) {
@@ -3415,7 +3438,7 @@ class ThreadWhole extends HookConsumerWidget {
     // nor while you're away or it's off show (A450).
     final toRead = thread.unread && seesLatest;
     final read = useSeen(listens: toRead) && toRead;
-    useReadThread(ref, thread, reads: read);
+    useReadThread(ref, thread, reads: read, open: true, drawn: seesLatest);
     final now = ref.watch(clockProvider).now();
     final yours = ref.watch(
       chatThreadItemsProvider((chat, thread.id)).select(

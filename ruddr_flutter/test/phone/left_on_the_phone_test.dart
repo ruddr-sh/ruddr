@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart' show AppLifecycleState, Offset;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show KeptList;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 
@@ -121,6 +122,24 @@ void main() {
       await screenGoesOff(tester);
 
       expect(silent(push), [CallsPage.retryPush.id]);
+    },
+  );
+
+  testWidgets(
+    "Given the phone put down on Home, its chats and decisions as it kept them, and Search's decision, asked since, in its toast by its push, "
+    'when its screen goes off, its PC yet to answer, '
+    "then the decision's notification stands there, silent (A674).",
+    (tester) async {
+      final push = FakePush();
+      final backend = callsBackend(decisions: const [])
+        ..asKept.value = const {KeptList.chats, KeptList.decisions};
+      await putDown(tester, backend, push);
+      push.bring(CallsPage.searchDecision);
+      await deliver(tester);
+
+      await screenGoesOff(tester);
+
+      expect(silent(push), [CallsPage.searchDecision.id]);
     },
   );
 

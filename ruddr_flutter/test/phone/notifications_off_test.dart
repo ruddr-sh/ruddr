@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show KeptList;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
@@ -298,6 +299,30 @@ void main() {
 
     expect((line: line, row: inSight(rowWords)), (line: 0, row: 1));
   }, variant: _phones);
+
+  testWidgets(
+    'Given a phone whose notifications are off, Ruddr away since 14:21 and opened at 14:31 on its chats as the phone kept them, '
+    "when it's put away before its PC tells of Search's call at 14:26, and you open it again at 14:41, "
+    "then Home's foot says they are off (A674).",
+    (tester) async {
+      backend.asKept.value = const {KeptList.chats};
+      await showHome(
+        tester,
+        backend,
+        FakePush()..shows = false,
+        kept: KeptOff(OffKept(away: _at(14, 21))),
+      );
+
+      await putAway(tester);
+      await tester.pump(const Duration(minutes: 10));
+      await comeBack(tester);
+      backend.asKept.value = const {};
+      await callsYou(tester, backend, ChatState.search.id, at: _at(14, 26));
+      await settle(tester);
+
+      expect(inSight(lineWords), 1);
+    },
+  );
 
   group('Given Home on a phone whose notifications are off, at 14:31,', () {
     late FakePush push;

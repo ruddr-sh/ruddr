@@ -24,6 +24,7 @@ abstract class AppPlace
     required this.platform,
     required this.front,
     this.chatId,
+    this.reads,
     this.shown,
     this.unseen,
     this.asks,
@@ -33,6 +34,7 @@ abstract class AppPlace
     required _i8jthai3.DevicePlatform platform,
     required bool front,
     int? chatId,
+    List<String>? reads,
     List<int>? shown,
     List<int>? unseen,
     List<int>? asks,
@@ -45,6 +47,11 @@ abstract class AppPlace
       ),
       front: _is.BoolJsonExtension.fromJson(jsonSerialization['front']),
       chatId: jsonSerialization['chatId'] as int?,
+      reads: jsonSerialization['reads'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['reads'],
+            ),
       shown: jsonSerialization['shown'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<int>>(
@@ -71,6 +78,14 @@ abstract class AppPlace
 
   /// The chat it shows, in front or behind; null for none.
   int? chatId;
+
+  /// The threads whose newest words stand on its screen (A674), each named
+  /// as the client's `call_words.dart` names it: a chat's conversation while
+  /// nothing covers it, and a side thread's, a page's note's or a decision's
+  /// card while it's open. A call is read where one of its own is among them;
+  /// none is, for none. Null from an app that doesn't tell, as one from
+  /// before it, which reads all of [chatId]'s.
+  List<String>? reads;
 
   /// The calls it has shown you, by their ids, the newest last (S834): as
   /// its quiet toast, or in the chat you read there. A call no app says it
@@ -103,6 +118,7 @@ abstract class AppPlace
     _i8jthai3.DevicePlatform? platform,
     bool? front,
     int? chatId,
+    List<String>? reads = const _is.$UndefinedList<String>(),
     List<int>? shown = const _is.$UndefinedList<int>(),
     List<int>? unseen = const _is.$UndefinedList<int>(),
     List<int>? asks = const _is.$UndefinedList<int>(),
@@ -114,6 +130,7 @@ abstract class AppPlace
       'platform': platform.toJson(),
       'front': front,
       if (chatId != null) 'chatId': chatId,
+      if (reads != null) 'reads': reads?.toJson(),
       if (shown != null) 'shown': shown?.toJson(),
       if (unseen != null) 'unseen': unseen?.toJson(),
       if (asks != null) 'asks': asks?.toJson(),
@@ -127,6 +144,7 @@ abstract class AppPlace
       'platform': platform.toJson(),
       'front': front,
       if (chatId != null) 'chatId': chatId,
+      if (reads != null) 'reads': reads?.toJson(),
       if (shown != null) 'shown': shown?.toJson(),
       if (unseen != null) 'unseen': unseen?.toJson(),
       if (asks != null) 'asks': asks?.toJson(),
@@ -146,6 +164,7 @@ class _AppPlaceImpl extends AppPlace {
     required _i8jthai3.DevicePlatform platform,
     required bool front,
     int? chatId,
+    List<String>? reads,
     List<int>? shown,
     List<int>? unseen,
     List<int>? asks,
@@ -153,6 +172,7 @@ class _AppPlaceImpl extends AppPlace {
          platform: platform,
          front: front,
          chatId: chatId,
+         reads: reads,
          shown: shown,
          unseen: unseen,
          asks: asks,
@@ -166,6 +186,7 @@ class _AppPlaceImpl extends AppPlace {
     _i8jthai3.DevicePlatform? platform,
     bool? front,
     Object? chatId = _Undefined,
+    List<String>? reads = const _is.$UndefinedList<String>(),
     List<int>? shown = const _is.$UndefinedList<int>(),
     List<int>? unseen = const _is.$UndefinedList<int>(),
     List<int>? asks = const _is.$UndefinedList<int>(),
@@ -174,6 +195,9 @@ class _AppPlaceImpl extends AppPlace {
       platform: platform ?? this.platform,
       front: front ?? this.front,
       chatId: chatId is int? ? chatId : this.chatId,
+      reads: reads is _is.UndefinedSentinel
+          ? this.reads?.map((e0) => e0).toList()
+          : reads,
       shown: shown is _is.UndefinedSentinel
           ? this.shown?.map((e0) => e0).toList()
           : shown,

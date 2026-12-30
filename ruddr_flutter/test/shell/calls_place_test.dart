@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/calls.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
@@ -49,6 +50,7 @@ AppPlace onWindows({required bool front, bool search = false}) => AppPlace(
   platform: TargetPlatform.windows,
   front: front,
   chat: search ? ChatState.search.id : null,
+  reads: [if (search) conversationNamed(ChatState.search.id.value)],
 );
 
 void main() {
@@ -303,32 +305,97 @@ void main() {
     );
   });
 
-  testWidgets('Given the phone app in front on Home, '
-      "when Search's decision opens on its own screen, "
-      "then it tells the server it reads Search's chat.", (tester) async {
-    final backend = callsBackend();
-    await startOnPhone(tester, backend);
-    await readDecisions(tester);
+  group(
+    "Given the phone app in front on Search's chat, its row telling of a reply that its thread hasn't,",
+    () {
+      final reply = AgentMessage(
+        id: 'r1',
+        at: CallsPage.at.add(const Duration(minutes: 1)),
+        text: 'The second won.',
+      );
+      late FakeBackend backend;
 
-    containerOf(
-      tester,
-    ).read(sidePanelProvider.notifier).open(DecisionsPage.search.id);
-    await deliver(tester);
+      setUp(() => backend = callsBackend());
 
-    expect(
-      backend.places.last,
-      AppPlace(
-        platform: TargetPlatform.android,
-        front: true,
-        chat: ChatState.search.id,
-      ),
-    );
-  });
+      Future<void> tellsAhead(WidgetTester tester) async {
+        await startOnPhone(tester, backend);
+        await showChat(tester, ChatState.search.id);
+        await changeChat(
+          tester,
+          backend,
+          ChatState.search.id,
+          (chat) => chat.copyWith(line: reply),
+        );
+      }
+
+      testWidgets('when nothing else comes, '
+          'then it tells the server it is on Search, reading nothing (A674).', (
+        tester,
+      ) async {
+        await tellsAhead(tester);
+
+        expect(
+          backend.places.last,
+          AppPlace(
+            platform: TargetPlatform.android,
+            front: true,
+            chat: ChatState.search.id,
+          ),
+        );
+      });
+
+      testWidgets('when the reply comes to its thread, '
+          'then it tells the server it reads Search again (A674).', (
+        tester,
+      ) async {
+        await tellsAhead(tester);
+
+        backend.write(ChatState.search.id, [reply]);
+        await deliver(tester);
+
+        expect(
+          backend.places.last,
+          AppPlace(
+            platform: TargetPlatform.android,
+            front: true,
+            chat: ChatState.search.id,
+            reads: [conversationNamed(ChatState.search.id.value)],
+          ),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given the phone app in front on Home, '
+    "when Search's decision opens on its own screen, "
+    "then it tells the server it is on Search's chat, reading the decision (A674).",
+    (tester) async {
+      final backend = callsBackend();
+      await startOnPhone(tester, backend);
+      await readDecisions(tester);
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).open(DecisionsPage.search.id);
+      await deliver(tester);
+
+      expect(
+        backend.places.last,
+        AppPlace(
+          platform: TargetPlatform.android,
+          front: true,
+          chat: ChatState.search.id,
+          reads: [decisionNamed(DecisionsPage.search.id.value)],
+        ),
+      );
+    },
+  );
 
   testWidgets(
     "Given a new chat's draft on the phone, and Search's decision in a toast over it, "
     'when you tap its Open, '
-    "then the app tells the server it reads Search's chat.",
+    "then the app tells the server it is on Search's chat, reading the decision (A674).",
     (tester) async {
       final backend = callsBackend();
       await startOnPhone(tester, backend);
@@ -347,6 +414,7 @@ void main() {
           platform: TargetPlatform.android,
           front: true,
           chat: ChatState.search.id,
+          reads: [decisionNamed(DecisionsPage.search.id.value)],
           shown: [CallsPage.searchDecision.id],
           asks: [CallsPage.searchDecision.id],
         ),
@@ -354,26 +422,32 @@ void main() {
     },
   );
 
-  testWidgets("Given the desktop app in front, reading Search's chat, "
-      "when Observações's check opens expanded over the window, "
-      "then it tells the server it reads Observações's chat.", (tester) async {
-    final backend = callsBackend();
-    await startOnDesktop(tester, backend, frame: FakeFrame());
-    await readDecisions(tester);
-    await showChat(tester, ChatState.search.id);
+  testWidgets(
+    "Given the desktop app in front, reading Search's chat, "
+    "when Observações's check opens expanded over the window, "
+    "then it tells the server it is on Observações's chat, reading the check (A674).",
+    (tester) async {
+      final backend = callsBackend();
+      await startOnDesktop(tester, backend, frame: FakeFrame());
+      await readDecisions(tester);
+      await showChat(tester, ChatState.search.id);
 
-    openDecision(tester, DecisionsPage.screenCheck.id, expanded: true);
-    await deliver(tester);
+      openDecision(tester, DecisionsPage.screenCheck.id, expanded: true);
+      await deliver(tester);
+      await settle(tester);
 
-    expect(
-      backend.places.last,
-      AppPlace(
-        platform: TargetPlatform.windows,
-        front: true,
-        chat: ChatState.observacoes.id,
-      ),
-    );
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+      expect(
+        backend.places.last,
+        AppPlace(
+          platform: TargetPlatform.windows,
+          front: true,
+          chat: ChatState.observacoes.id,
+          reads: [decisionNamed(DecisionsPage.screenCheck.id.value)],
+        ),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   testWidgets(
     "Given the desktop app in front, reading Search's chat in a window as wide as a drawing, "
@@ -391,7 +465,18 @@ void main() {
       await settle(tester);
 
       expect(inChatArea('Search').hitTestable(), findsOneWidget);
-      expect(backend.places.last, onWindows(front: true, search: true));
+      expect(
+        backend.places.last,
+        AppPlace(
+          platform: TargetPlatform.windows,
+          front: true,
+          chat: ChatState.search.id,
+          reads: [
+            conversationNamed(ChatState.search.id.value),
+            decisionNamed(DecisionsPage.screenCheck.id.value),
+          ],
+        ),
+      );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
@@ -399,7 +484,7 @@ void main() {
   testWidgets(
     "Given the desktop app in front, reading Search's chat in a window snapped to half a screen, "
     "when Observações's check opens docked, in place of the chat, "
-    "then it tells the server it reads Observações's chat, not the Search it covers.",
+    "then it tells the server it is on Observações's chat, reading the check, not the Search it covers (A674).",
     (tester) async {
       setWindowSize(tester, halfScreenWindow);
       final backend = callsBackend();
@@ -418,6 +503,7 @@ void main() {
           platform: TargetPlatform.windows,
           front: true,
           chat: ChatState.observacoes.id,
+          reads: [decisionNamed(DecisionsPage.screenCheck.id.value)],
         ),
       );
     },

@@ -22,6 +22,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
+import 'package:ruddr_flutter/src/shell/calls.dart' show threadWithin;
 import 'package:ruddr_flutter/src/shell/chat_models.dart'
     show chatModelsProvider;
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
@@ -33,6 +34,7 @@ import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 import 'package:ruddr_flutter/src/shell/send_to.dart';
 
 import '../backend/bring_in_wire_test.dart' show designPagesOnTheWire;
+import '../backend/calls_test.dart' show called, hearsShown;
 import '../backend/decisions_test.dart'
     show decisionsOf, p3Row, p8Row, p8Snapshot;
 import '../backend/project_colours_test.dart'
@@ -42,6 +44,7 @@ import '../backend/server_backend_test.dart' show searchRow, snapshotOf;
 import '../shell/attention_test.dart' show inThread;
 import '../support/app.dart' show drawingClock;
 import '../support/begun.dart' show Device, heldIn;
+import '../support/calls.dart' show onToast;
 import '../support/fake_api.dart';
 import '../support/focus.dart' show chatRowOf;
 import '../support/images.dart' show searchScreen;
@@ -50,6 +53,7 @@ import '../support/motion.dart';
 import '../support/phone_copy.dart';
 import '../support/phone_decision.dart' show wordsOnDecision;
 import '../support/sign_in.dart' show toastPlace;
+import '../support/system.dart' show moveAppTo;
 import 'opens_at_once_test.dart' show untilSo;
 
 // Ruddr opens on your phone with your chats as you last saw them (A619;
@@ -154,6 +158,47 @@ Future<void> _tells(WidgetTester tester, Future<void> Function() act) async {
 Future<void> _openSearch(WidgetTester tester) async {
   await tester.tap(chatRowOf('Search'));
   await settle(tester);
+}
+
+/// Search's turn, which finished with "The second won.", as its PC calls it.
+final _searchFinished = wire.CallView(
+  id: 61,
+  type: wire.CallType.finished,
+  chatId: 2,
+  at: DateTime.utc(2026, 11, 6, 15, 2),
+  showAs: wire.CallShow.toast,
+  chatName: 'Search',
+  avatarSeed: 'aae2',
+  title: 'The second won.',
+);
+
+/// [api]'s PC calls Search's finished turn, saying first that it hears which
+/// calls Ruddr shows.
+Future<void> _callsSearch(WidgetTester tester, FakeApi api) =>
+    _tells(tester, () async {
+      await api.tellCall(hearsShown);
+      await api.tellCall(called(_searchFinished));
+    });
+
+/// [api]'s PC lists Search, then tells its messages, the last "The second
+/// won.".
+Future<void> _tellsSearch(WidgetTester tester, FakeApi api) =>
+    _tells(tester, () async {
+      await api.list(snapshotOf([_search]));
+      await api.tellModels(
+        modelSaying(2, ['Two layouts are ready.', 'The second won.']),
+      );
+    });
+
+/// The toasts that show, and what [api]'s PC last heard of where you are: the
+/// threads you read there, by their names, and the calls Ruddr showed you.
+({int toasts, String reads, String shown}) _heardOf(FakeApi api) {
+  final place = api.callWatches.last.places.last;
+  return (
+    toasts: onToast(find.text('Open')).evaluate().length,
+    reads: place.reads!.join(','),
+    shown: place.shown!.join(','),
+  );
 }
 
 /// Each time Ruddr told [api]'s PC that you saw a chat.
@@ -395,6 +440,130 @@ void main() {
 
           expect(find.byType(PairWithPcScreen), findsOneWidget);
           expect((phone.files.length, phone.keep.copy), (0, null));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a phone that kept Search, and Ruddr open there on Search as it was kept,',
+    () {
+      late KeptPhone phone;
+      late FakeApi api;
+
+      setUp(() async {
+        phone = KeptPhone();
+        api = FakeApi();
+        await phone.left(
+          lists: _lists,
+          models: toldModels([
+            modelSaying(2, ['Two layouts are ready.'], mark: 'twelve'),
+          ]),
+        );
+      });
+
+      Future<void> opensOnSearch(WidgetTester tester) async {
+        await _open(tester, phone, api);
+        await _openSearch(tester);
+      }
+
+      testWidgets(
+        'when its PC calls its finished turn ahead of its messages, '
+        'then no toast shows yet, and the PC hears that you read no chat and were shown nothing (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _callsSearch(tester, api);
+
+          expect(_heardOf(api), (toasts: 0, reads: '', shown: ''));
+        },
+      );
+
+      testWidgets(
+        'when its PC calls its finished turn, then tells its messages, '
+        'then no toast shows, and the PC hears that you read it there (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _callsSearch(tester, api);
+          await _tellsSearch(tester, api);
+
+          expect(_heardOf(api), (toasts: 0, reads: 'chat:2', shown: '61'));
+        },
+      );
+
+      testWidgets(
+        'when its PC tells its messages, then calls its finished turn, '
+        'then no toast shows, and the PC hears that you read it there (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _tellsSearch(tester, api);
+          await _callsSearch(tester, api);
+
+          expect(_heardOf(api), (toasts: 0, reads: 'chat:2', shown: '61'));
+        },
+      );
+
+      testWidgets(
+        'when its PC calls its finished turn, and Back leaves it before its messages come, '
+        'then its toast shows over Home, and the PC hears that it did (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _callsSearch(tester, api);
+          await tester.binding.handlePopRoute();
+          await settle(tester);
+
+          expect(_heardOf(api), (toasts: 1, reads: '', shown: '61'));
+        },
+      );
+
+      testWidgets(
+        'when its PC tells its messages, Back leaves it, and its PC calls its finished turn, '
+        'then its toast shows over Home, and the PC hears that you read no chat (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+          await _tellsSearch(tester, api);
+          await tester.binding.handlePopRoute();
+          await settle(tester);
+
+          await _callsSearch(tester, api);
+
+          expect(_heardOf(api), (toasts: 1, reads: '', shown: '61'));
+        },
+      );
+
+      testWidgets(
+        'when its PC calls its finished turn, and never tells its messages, '
+        'then its toast shows (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _callsSearch(tester, api);
+          await tester.pump(threadWithin);
+          await settle(tester);
+
+          expect(_heardOf(api), (toasts: 1, reads: '', shown: '61'));
+        },
+      );
+
+      testWidgets(
+        'when its PC calls its finished turn, and Ruddr goes behind before its messages come, '
+        'then the PC hears of none shown, and so sends it to your phone (A674).',
+        (tester) async {
+          await opensOnSearch(tester);
+
+          await _callsSearch(tester, api);
+          addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+          await moveAppTo(tester, AppLifecycleState.paused);
+          await settle(tester);
+
+          final place = api.callWatches.last.places.last;
+          expect(
+            (front: place.front, shown: place.shown!.join(',')),
+            (front: false, shown: ''),
+          );
         },
       );
     },

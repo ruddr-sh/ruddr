@@ -10,6 +10,13 @@ fields:
   front: bool
   ### The chat it shows, in front or behind; null for none.
   chatId: int?
+  ### The threads whose newest words stand on its screen (A674), each named
+  ### as the client's `call_words.dart` names it: a chat's conversation while
+  ### nothing covers it, and a side thread's, a page's note's or a decision's
+  ### card while it's open. A call is read where one of its own is among them;
+  ### none is, for none. Null from an app that doesn't tell, as one from
+  ### before it, which reads all of [chatId]'s.
+  reads: List<String>?
   ### The calls it has shown you, by their ids, the newest last (S834): as
   ### its quiet toast, or in the chat you read there. A call no app says it
   ### showed within 10 s goes on to your phone. Null from an app that

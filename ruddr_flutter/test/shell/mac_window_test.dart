@@ -204,6 +204,7 @@ final behindOnSearch = AppPlace(
   platform: TargetPlatform.macOS,
   front: false,
   chat: ChatState.search.id,
+  reads: [conversationNamed(ChatState.search.id.value)],
 );
 
 /// Starts the app in a Mac's window in front, and opens Search.

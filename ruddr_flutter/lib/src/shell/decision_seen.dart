@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/call_words.dart' show decisionNamed;
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
@@ -10,6 +11,7 @@ import '../model/page.dart' show lastNumberOf;
 import 'decisions_state.dart';
 import 'on_show.dart';
 import 'out_of_reach.dart' show serverReachProvider;
+import 'threads_open.dart' show useOpenThread;
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
 /// that comes meanwhile too, so that none calls you as you read it
@@ -50,7 +52,16 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
       ref.watch(serverToldProvider(KeptList.decisions)) &&
       (!ref.watch(backendProvider).decisionsKept.containsKey(id) ||
           ref.watch(decisionViewToldProvider(id)));
-  final seeing = OnShow.seenOf(useContext()) && showing && told;
+  final context = useContext();
+  // Open, a call of its own is seen here, with you in front or not (A674),
+  // once its thread is in: a reply comes to it ahead of its call.
+  useOpenThread(
+    ref,
+    OnShow.of(context) && showing ? decisionNamed(id.value) : null,
+    drawn: told && shown != null,
+    holds: () => ref.read(serverToldProvider(KeptList.decisions)),
+  );
+  final seeing = OnShow.seenOf(context) && showing && told;
   // A reply that comes while a call is on its way is seen once it's drawn
   // too, by a call of its own (S830); nothing is before any of it is.
   useEffect(() {
