@@ -96,6 +96,7 @@ import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/review.dart';
 import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
@@ -11271,6 +11272,277 @@ class FakeBackend implements Backend {
         row.number == number ? row.ignoring(ignored) : row,
     ]);
     _pullsChanged(project);
+  }
+
+  /// Each act of yours on a pull request GitHub was asked, in order: which one,
+  /// the act, and a close's word.
+  final pullMoves = <(PullPlace, PullAct, String?)>[];
+
+  /// Each ask for a review, and each taken back, in order: which pull request,
+  /// the people by their logins and the teams by their slugs.
+  final reviewAsks = <(PullPlace, List<String> people, List<String> teams)>[];
+  final asksTakenBack = <(PullPlace, String, {bool team})>[];
+
+  /// What each next of them, and of [resolveOnGitHub], waits for before GitHub
+  /// takes it, in order, as one on its way takes its time.
+  final gitHubTakes = <Future<void>>[];
+
+  /// Whether a closed pull request you open again is a draft then, as GitHub
+  /// keeps one closed as a draft, which it doesn't say while it's closed.
+  bool reopensAsDraft = false;
+
+  /// What GitHub refuses each of them with while set, in its words.
+  Refused? gitHubRefusal;
+
+  Future<void> _gitHubTakes() async {
+    if (gitHubTakes.isNotEmpty) await gitHubTakes.removeAt(0);
+    if (gitHubRefusal case final refusal?) throw refusal;
+  }
+
+  /// Whose review can be asked for: whom GitHub suggests, and those its words
+  /// find beside them; and each find it was asked, in order.
+  List<PullPerson> peopleSuggested = const [];
+  List<PullPerson> peopleFound = const [];
+  final peopleAsked = <(PullPlace, String)>[];
+
+  /// What each next [pullPeople] waits for before it's answered, in order.
+  final peopleWait = <Future<void>>[];
+
+  /// What [pullPeople] fails with while set.
+  Object? peopleFailure;
+
+  @override
+  Future<List<PullPerson>> pullPeople(PullPlace on, String find) async {
+    peopleAsked.add((on, find));
+    if (peopleWait.isNotEmpty) await peopleWait.removeAt(0);
+    if (peopleFailure case final failure?) throw failure;
+    final words = find.trim().toLowerCase();
+    if (words.isEmpty) return peopleSuggested;
+    return [
+      for (final person in [...peopleSuggested, ...peopleFound])
+        if (person.name.toLowerCase().contains(words) ||
+            (person.called?.toLowerCase().contains(words) ?? false))
+          person,
+    ];
+  }
+
+  /// The pull request [on] says as its review's page and its project's row have
+  /// it: either alone where the other isn't there.
+  ({PageId? page, ProjectId? project, int? number}) _pullAt(PullPlace on) {
+    final pages = _pages.where((page) => page.reviewPull != null);
+    return switch (on) {
+      PullOfReview(:final page) => (
+        page: page,
+        project: pages.where((each) => each.id == page).firstOrNull?.project,
+        number: pages.where((each) => each.id == page).firstOrNull?.reviewPull,
+      ),
+      PullOfProject(:final project, :final number) => (
+        page: pages
+            .where(
+              (each) => each.project == project && each.reviewPull == number,
+            )
+            .firstOrNull
+            ?.id,
+        project: project,
+        number: number,
+      ),
+    };
+  }
+
+  /// Tells the review and the row of the pull request [on] says that it stands
+  /// as [move] makes how it stood, as the server does once GitHub took it.
+  void _pullStands(PullPlace on, PullStanding Function(PullStanding) move) {
+    final (:page, :project, :number) = _pullAt(on);
+    final review = page == null ? null : reviewOf(page);
+    if (review?.pullStanding case final standing?) {
+      tellReview(review!.withPullStanding(move(standing)));
+    }
+    final rows = _pullRequests[project];
+    if (project == null || rows == null) return;
+    _pullRequests[project] = List.unmodifiable([
+      for (final row in rows)
+        if (row.number != number)
+          row
+        else if (row.standing case final standing?)
+          if (move(standing) case final moved
+              when moved.state != PullState.closed)
+            row.standingAs(moved)
+          else
+            ...const <PullRequest>[]
+        else
+          row,
+    ]);
+    _pullsChanged(project);
+  }
+
+  /// Does [act] to the pull request [on] says, once the next of [gitHubTakes]
+  /// lets it, as the server does: its review and its row tell how it stands
+  /// then, one closed leaving its project's list and closing its review.
+  /// Refused while [gitHubRefusal] says so.
+  @override
+  Future<void> movePull(PullPlace on, PullAct act, {String? word}) async {
+    pullMoves.add((on, act, word));
+    await _gitHubTakes();
+    _pullStands(
+      on,
+      (standing) => standing.after(
+        act == PullAct.reopen && reopensAsDraft ? PullAct.draft : act,
+      ),
+    );
+    final page = _pullAt(on).page;
+    final view = page == null ? null : pageViewOf(page);
+    if (page == null || view == null) return;
+    if (act == PullAct.close || act == PullAct.reopen) {
+      tellPage(
+        page,
+        view.gained(
+          PageEntry(
+            kind: act == PullAct.close
+                ? PageEntryKind.close
+                : PageEntryKind.back,
+            at: _clock.now(),
+            words: act == PullAct.close ? 'closed' : null,
+            url: act == PullAct.close ? reviewOf(page)?.url : null,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> askForReview(
+    PullPlace on, {
+    List<String> people = const [],
+    List<String> teams = const [],
+  }) async {
+    reviewAsks.add((on, people, teams));
+    await _gitHubTakes();
+    final now = _clock.now();
+    _pullStands(on, (standing) {
+      PullReviewer asked(String name, {required bool team}) {
+        final was = standing.reviewers
+            .where((each) => each.isCalled(name, team: team))
+            .firstOrNull;
+        return PullReviewer(
+          name: name,
+          team: team,
+          avatarUrl: was?.avatarUrl,
+          asked: true,
+          askedAt: now,
+          said: was?.said,
+          saidAt: was?.saidAt,
+        );
+      }
+
+      final asks = [
+        for (final name in people) asked(name, team: false),
+        for (final name in teams) asked(name, team: true),
+      ];
+      bool isIn(List<PullReviewer> list, PullReviewer one) =>
+          list.any((each) => each.isCalled(one.name, team: one.team));
+      return PullStanding(
+        state: standing.state,
+        may: standing.may,
+        login: standing.login,
+        reviewers: List.unmodifiable([
+          for (final each in standing.reviewers)
+            asks
+                    .where((ask) => ask.isCalled(each.name, team: each.team))
+                    .firstOrNull ??
+                each,
+          for (final ask in asks)
+            if (!isIn(standing.reviewers, ask)) ask,
+        ]),
+      );
+    });
+  }
+
+  @override
+  Future<void> takeAskBack(
+    PullPlace on,
+    String name, {
+    required bool team,
+  }) async {
+    asksTakenBack.add((on, name, team: team));
+    await _gitHubTakes();
+    _pullStands(on, (standing) => standing.withoutAsk(name, team: team));
+  }
+
+  /// Each ✓ on GitHub's thread, and each opening again, that GitHub was asked,
+  /// in order: its page, the thread's first comment's id, and which it was.
+  final gitHubThreadsMoved = <(PageId, int, {bool resolved})>[];
+
+  /// Resolves GitHub's thread [thread] of PR review [page] on GitHub, or opens
+  /// it again, once the next of [gitHubTakes] lets it, as the server does: the
+  /// note in it here with it, one that holds nothing going as it opens, unless
+  /// [onGitHubAlone]. Refused while [gitHubRefusal] says so.
+  @override
+  Future<void> resolveOnGitHub(
+    PageId page,
+    int thread, {
+    required bool resolved,
+    bool onGitHubAlone = false,
+  }) async {
+    gitHubThreadsMoved.add((page, thread, resolved: resolved));
+    await _gitHubTakes();
+    final review = reviewOf(page);
+    final on = review?.github?.threadOf(thread);
+    if (review == null || on == null) {
+      throw Refused('the review has no GitHub thread $thread');
+    }
+    final github = review.github!;
+    tellReview(
+      review.withGitHub(
+        github.withThread(on.standingResolved(resolved, by: github.login)),
+      ),
+    );
+    if (onGitHubAlone) return;
+    final note = _noteInGitHubThread(page, thread);
+    final view = _pageViews[page];
+    if (note == null || view == null || note.open != resolved) return;
+    final holdsNothing = view.thread.every(
+      (entry) =>
+          entry.note != note.id ||
+          entry.kind == PageEntryKind.resolve ||
+          entry.kind == PageEntryKind.reopen ||
+          (entry.id == note.id && (entry.words?.isEmpty ?? true)),
+    );
+    if (!resolved && holdsNothing) {
+      _highestOnPage[page] = math.max(
+        _highestOnPage[page] ?? 0,
+        view.lastEntry,
+      );
+      tellPage(
+        page,
+        view.gained(
+          PageEntry(
+            kind: PageEntryKind.delete,
+            at: _clock.now(),
+            deletes: note.id,
+          ),
+        ),
+      );
+      return;
+    }
+    tellPage(
+      page,
+      view.gained(
+        PageEntry(
+          kind: resolved ? PageEntryKind.resolve : PageEntryKind.reopen,
+          at: _clock.now(),
+          note: note.id,
+          upTo: resolved
+              ? note.thread.fold<int>(
+                  0,
+                  (last, each) => each.yours
+                      ? math.max(last, entryNumberOf(each.id))
+                      : last,
+                )
+              : null,
+          byYou: true,
+        ),
+      ),
+    );
   }
 
   /// Each project's open issues as the server's copy holds them now, by its

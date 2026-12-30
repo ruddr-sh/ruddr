@@ -1,11 +1,17 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/pull_standing.dart';
 import 'package:ruddr_flutter/src/model/review_arrival.dart';
+import 'package:ruddr_flutter/src/shell/page_acts.dart'
+    show resolveOnGitHubLabel;
 import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/captures.dart' show desktopDrawing;
 import '../support/pages.dart' show letPageSettle;
+import '../support/pull_comment.dart' show pullBox;
 import '../support/pull_review_fixtures.dart' show PullReview;
+import '../support/pull_reviews.dart' show inConversation;
+import '../support/pull_standing.dart' show pullStands, tvaldezThread;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/review_steps.dart' show packagesWait;
 import '../support/reviews.dart';
@@ -16,8 +22,9 @@ import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
 import 'review_language_test.dart' show line42;
 import 'review_popups_test.dart' show pickerBackend;
 
-// A toast at the window's foot never stands on a review's bar, nor against it:
-// beside it where there's room for both, else over it (A744).
+// A toast at the window's foot never stands on what's pinned there, nor against
+// it, a review's bar or the box at a Conversation's foot: beside it where there's
+// room for both, else over it (A744).
 
 /// Clicks model on line 42 of the picker, its review given a window of [size],
 /// its packages waiting for your word, for its definition: a toast says so.
@@ -92,6 +99,31 @@ void main() {
 
       final (:toast, :bar) = _stand(tester);
       expect(bar.top - toast.bottom, greaterThanOrEqualTo(ToastAtFoot.clear));
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked in the side panel in a window 1280 wide, on its Conversation, tvaldez's thread one that GitHub lets you resolve, "
+    'when Resolve on GitHub is clicked on its line, '
+    "then the toast with its Undo stands over the comment's box at its foot, clear of it (A744).",
+    (tester) async {
+      await startWithReview(
+        tester,
+        pullStands(
+          const PullStanding(state: PullState.open, login: 'you-there'),
+          threads: [tvaldezThread(canMove: true)],
+        ),
+      );
+      await openReviewDocked(tester);
+
+      await tester.tap(
+        inConversation(find.bySemanticsLabel(resolveOnGitHubLabel)),
+      );
+      await letPageSettle(tester);
+
+      final toast = tester.getRect(find.byType(ToastFrame));
+      final box = tester.getRect(pullBox);
+      expect(box.top - toast.bottom, greaterThanOrEqualTo(ToastAtFoot.clear));
     },
   );
 }

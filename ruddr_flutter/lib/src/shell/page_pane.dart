@@ -172,6 +172,7 @@ import 'sent_once.dart';
 import 'message_frame.dart' show MessageAction;
 import '../widgets/github_face.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+import 'pull_actions.dart' show PullChip, PullUnderTitle;
 import 'review_state.dart';
 import 'side_panel.dart';
 import 'side_widths.dart';

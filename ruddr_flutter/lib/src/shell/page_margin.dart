@@ -1938,6 +1938,7 @@ List<CardEntry> _usePageEntries(
             PageEntryKind.back ||
             PageEntryKind.move ||
             PageEntryKind.close ||
+            PageEntryKind.reopen ||
             PageEntryKind.draft ||
             PageEntryKind.discard ||
             PageEntryKind.posted => const SizedBox.shrink(),

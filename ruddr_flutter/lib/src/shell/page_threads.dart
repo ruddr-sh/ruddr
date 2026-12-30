@@ -749,13 +749,18 @@ class ThreadEnd extends StatelessWidget {
 
   /// It at the end of a thread's folded line in a review's code, [open] or
   /// resolved: On its way in the place of the rest while your act on it is,
-  /// and Resolved once it is (review-threads/p1 A).
-  static ThreadEnd? folded(ThreadSays says, {required bool open}) => of((
+  /// and Resolved once it is (review-threads/p1 A), or what else [resolved]
+  /// says.
+  static ThreadEnd? folded(
+    ThreadSays says, {
+    required bool open,
+    String resolved = resolvedLabel,
+  }) => of((
     stands: says.late
         ? ''
         : open
         ? says.stands
-        : resolvedLabel,
+        : resolved,
     unread: says.unread && !says.late,
     late: says.late,
   ));

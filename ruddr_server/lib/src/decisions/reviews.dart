@@ -2902,13 +2902,19 @@ final class ReviewService {
       _github.resolveHere(pageId, thread, sendId: sendId);
 
   /// ✓ on GitHub's thread [thread] of PR review [pageId], on GitHub, or its
-  /// opening again (S1006; [_PullGitHub.resolveThread]). Returns the thread as
-  /// it stands then.
+  /// opening again (S1006; [_PullGitHub.resolveThread]), your talk in it left
+  /// as it is with [onGitHubAlone]. Returns the thread as it stands then.
   Future<ReviewGitHubThread> resolveThread(
     int pageId,
     int thread, {
     required bool resolved,
-  }) => _github.resolveThread(pageId, thread, resolved: resolved);
+    bool onGitHubAlone = false,
+  }) => _github.resolveThread(
+    pageId,
+    thread,
+    resolved: resolved,
+    onGitHubAlone: onGitHubAlone,
+  );
 
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258; [_PullGitHub.discardDraft]). Returns its entry.

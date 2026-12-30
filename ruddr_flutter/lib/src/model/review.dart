@@ -10,6 +10,7 @@ import 'file_names.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
+import 'pull_standing.dart';
 import 'review_checks.dart';
 import 'review_github.dart';
 import 'state.dart' show UnitStatus;
@@ -1463,6 +1464,7 @@ class Review implements ReviewHead {
     this.written = ReviewWritten.none,
     this.github,
     this.checks,
+    this.pullStanding,
     this.closed,
     this.scope,
   }) : listed = listed ?? files;
@@ -1492,6 +1494,11 @@ class Review implements ReviewHead {
   /// A PR's checks (S698), as the server last read them; none before a read,
   /// for a review of no PR, and from a server that reads none.
   final ReviewChecks? checks;
+
+  /// How its PR stands on GitHub (S1006): its state, who's in its review and
+  /// what GitHub lets you do to it, a closed review's too; none before it's
+  /// read, for a review of no PR, and from a server that doesn't say.
+  final PullStanding? pullStanding;
 
   /// Why the lines of each of its files whose reading failed couldn't be
   /// read (S224), by its path; and each commit's lens's, by its key: each
@@ -1691,6 +1698,7 @@ class Review implements ReviewHead {
     ReviewWritten? written,
     ReviewGitHub? github,
     ReviewChecks? checks,
+    PullStanding? pullStanding,
   }) => Review(
     page: page,
     source: source,
@@ -1717,6 +1725,7 @@ class Review implements ReviewHead {
     written: written ?? this.written,
     github: github ?? this.github,
     checks: checks ?? this.checks,
+    pullStanding: pullStanding ?? this.pullStanding,
     closed: closed,
     scope: scope,
   );
@@ -1726,7 +1735,8 @@ class Review implements ReviewHead {
   /// closed one, each note outdated, its lines as its note keeps them
   /// (L294), whatever it read of its code before: no file, no commit, no
   /// code, no unit and nothing since your review, so nothing reads its
-  /// code; nor its PR's own parts, which stay on GitHub.
+  /// code; nor its PR's own parts, which stay on GitHub, but how it stands
+  /// there.
   Review closedAs(ReviewClose how) => Review(
     page: page,
     source: source,
@@ -1748,6 +1758,7 @@ class Review implements ReviewHead {
       ask: state.ask,
       gitHubSeenAt: state.gitHubSeenAt,
     ),
+    pullStanding: pullStanding,
     closed: how,
   );
 
@@ -2045,6 +2056,14 @@ class Review implements ReviewHead {
   /// none.
   Review withChecks(ReviewChecks? checks) =>
       checks == null || checks == this.checks ? this : _with(checks: checks);
+
+  /// It with how its PR stands on GitHub, [standing], as a snapshot or a
+  /// `standing` event tells it whole (S1006); as it is for none, as a new
+  /// head's event carries none.
+  Review withPullStanding(PullStanding? standing) =>
+      standing == null || standing == pullStanding
+      ? this
+      : _with(pullStanding: standing);
 
   /// It with what moved of its PR's checks, as a `checksMoved` event tells
   /// it (S698); as it is before they're told whole.
@@ -2456,6 +2475,7 @@ class Review implements ReviewHead {
       other.written == written &&
       other.github == github &&
       other.checks == checks &&
+      other.pullStanding == pullStanding &&
       other.closed == closed &&
       other.scope == scope;
 
@@ -2483,7 +2503,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    Object.hash(written, github, checks, closed, scope),
+    Object.hash(written, github, checks, pullStanding, closed, scope),
   );
 }
 

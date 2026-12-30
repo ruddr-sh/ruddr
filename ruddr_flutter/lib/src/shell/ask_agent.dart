@@ -1232,6 +1232,7 @@ class AskRowMenu extends HookWidget {
     this.asks = (glyph: Glyphs.agent, label: AskAgentSheet.title),
     this.ask,
     this.works,
+    this.more,
   });
 
   final String title;
@@ -1250,6 +1251,16 @@ class AskRowMenu extends HookWidget {
   /// what opens it.
   final ({Chat chat, VoidCallback onOpen})? works;
 
+  /// What else its row holds, after all of it, as the panel that shows them
+  /// reads it ([context], [ref]): a pull request's own actions on GitHub
+  /// (A787). Each item closes the menu before it does what it does, by `then`.
+  final List<Widget> Function(
+    BuildContext context,
+    WidgetRef ref,
+    VoidCallback Function(VoidCallback does) then,
+  )?
+  more;
+
   @override
   Widget build(BuildContext context) {
     final asked = useState(0);
@@ -1266,7 +1277,7 @@ class AskRowMenu extends HookWidget {
               close();
               does();
             };
-            return MenuPanel(
+            Widget panel(List<Widget> more) => MenuPanel(
               sheetTitle: SheetTitle(title: Text(title), under: under),
               children: [
                 if (works case (:final chat, :final onOpen))
@@ -1290,8 +1301,15 @@ class AskRowMenu extends HookWidget {
                     label: 'Open on GitHub',
                     onTap: then(open),
                   ),
+                ...more,
               ],
             );
+            return switch (more) {
+              final more? => Consumer(
+                builder: (context, ref, _) => panel(more(context, ref, then)),
+              ),
+              null => panel(const []),
+            };
           },
         ),
         // Its sheet, built once it's chosen (A318).

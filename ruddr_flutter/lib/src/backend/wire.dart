@@ -41,6 +41,7 @@ import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_arrival.dart';
@@ -1097,6 +1098,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.posted => PageEntryKind.posted,
     wire.PageEntryKind.agentNote => PageEntryKind.agentNote,
     wire.PageEntryKind.close => PageEntryKind.close,
+    wire.PageEntryKind.reopen => PageEntryKind.reopen,
     _ => null,
   };
   if (kind == null) return null;
@@ -1570,14 +1572,7 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
           who: item.who,
           avatarUrl: item.avatarUrl,
           body: item.body,
-          state: switch (item.state) {
-            wire.ReviewTalkState.approved => ReviewTalkState.approved,
-            wire.ReviewTalkState.changesRequested =>
-              ReviewTalkState.changesRequested,
-            wire.ReviewTalkState.commented => ReviewTalkState.commented,
-            wire.ReviewTalkState.dismissed => ReviewTalkState.dismissed,
-            wire.ReviewTalkState.unknown || null => null,
-          },
+          state: _talkStateOf(item.state),
           url: item.url,
           threads: List.unmodifiable(item.threads ?? const <int>[]),
           comments: switch (item.comments) {
@@ -1606,6 +1601,8 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
         text: thread.text,
         outdated: thread.outdated,
         resolved: thread.resolved,
+        resolvedBy: thread.resolvedBy,
+        canMove: thread.canMove ?? false,
         comments: List.unmodifiable([
           for (final comment in thread.comments)
             ReviewGitHubComment(
@@ -1629,6 +1626,85 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
     null => null,
   },
   login: github.login,
+);
+
+/// What a review on GitHub said, as the app draws it; null for a word the app
+/// doesn't know.
+ReviewTalkState? _talkStateOf(wire.ReviewTalkState? state) => switch (state) {
+  wire.ReviewTalkState.approved => ReviewTalkState.approved,
+  wire.ReviewTalkState.changesRequested => ReviewTalkState.changesRequested,
+  wire.ReviewTalkState.commented => ReviewTalkState.commented,
+  wire.ReviewTalkState.dismissed => ReviewTalkState.dismissed,
+  wire.ReviewTalkState.unknown || null => null,
+};
+
+/// How a PR stands on GitHub (S1006), as its review and its row draw it, what
+/// the app doesn't know yet of what you may do passed by; null for none told,
+/// or a state it doesn't know.
+PullStanding? pullStandingOf(wire.PullRequestStanding? standing) {
+  final state = switch (standing?.state) {
+    wire.PullRequestState.open => PullState.open,
+    wire.PullRequestState.draft => PullState.draft,
+    wire.PullRequestState.merged => PullState.merged,
+    wire.PullRequestState.closed => PullState.closed,
+    wire.PullRequestState.unknown || null => null,
+  };
+  if (standing == null || state == null) return null;
+  return PullStanding(
+    state: state,
+    may: Set.unmodifiable({
+      for (final act in standing.may)
+        ?switch (act) {
+          wire.PullRequestAct.ready => PullAct.ready,
+          wire.PullRequestAct.draft => PullAct.draft,
+          wire.PullRequestAct.close => PullAct.close,
+          wire.PullRequestAct.reopen => PullAct.reopen,
+          wire.PullRequestAct.ask => PullAct.ask,
+          wire.PullRequestAct.unknown => null,
+        },
+    }),
+    reviewers: List.unmodifiable([
+      for (final reviewer in standing.reviewers)
+        PullReviewer(
+          name: reviewer.name,
+          team: reviewer.team,
+          avatarUrl: reviewer.avatarUrl,
+          asked: reviewer.asked,
+          askedAt: reviewer.askedAt,
+          said: _talkStateOf(reviewer.said),
+          saidAt: reviewer.saidAt,
+        ),
+    ]),
+    login: standing.login,
+  );
+}
+
+/// [act] as the server takes it.
+wire.PullRequestAct wirePullAct(PullAct act) => switch (act) {
+  PullAct.ready => wire.PullRequestAct.ready,
+  PullAct.draft => wire.PullRequestAct.draft,
+  PullAct.close => wire.PullRequestAct.close,
+  PullAct.reopen => wire.PullRequestAct.reopen,
+  PullAct.ask => wire.PullRequestAct.ask,
+};
+
+/// [place] as the server takes it.
+wire.PullRequestPlace wirePullPlace(PullPlace place) => switch (place) {
+  PullOfReview(:final page) => wire.PullRequestPlace(pageId: page.value),
+  PullOfProject(:final project, :final number) => wire.PullRequestPlace(
+    projectId: project.value,
+    number: number,
+  ),
+};
+
+/// [person], whose review of a PR you can ask for, as the app lists it.
+PullPerson pullPersonOf(wire.PullRequestPerson person) => PullPerson(
+  name: person.name,
+  team: person.team,
+  called: person.called,
+  avatarUrl: person.avatarUrl,
+  changedFiles: person.changedFiles,
+  commented: person.commented,
 );
 
 /// A comment on lines Post review sends, as the app draws it (S258).
@@ -5330,6 +5406,7 @@ PullRequest? pullRequestOf(wire.PullRequestRow row) {
     pin: row.pin,
     ignored: row.ignored,
     reviewPending: row.reviewPending,
+    standing: pullStandingOf(row.standing),
   );
 }
 

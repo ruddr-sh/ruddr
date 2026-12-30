@@ -2668,6 +2668,61 @@ class FakeApi implements ServerApi {
     calls.add(['ignorePullRequest', projectId, number, ignored]);
   }
 
+  /// How a PR stands after each of your acts on it (S1006), and whom it may be
+  /// asked of, as the server answers them.
+  wire.PullRequestStanding pullStanding = wire.PullRequestStanding(
+    state: wire.PullRequestState.open,
+    may: [],
+    reviewers: [],
+  );
+  List<wire.PullRequestPerson> pullPersons = [];
+
+  /// [on] as a call names it: its page's id, or its project's with its number.
+  static List<Object?> _placeOf(wire.PullRequestPlace on) => [
+    ?on.pageId,
+    ?on.projectId,
+    ?on.number,
+  ];
+
+  @override
+  Future<wire.PullRequestStanding> movePull(
+    wire.PullRequestPlace on,
+    wire.PullRequestAct act, {
+    String? word,
+  }) async {
+    calls.add(['movePull', ..._placeOf(on), act, ?word]);
+    return pullStanding;
+  }
+
+  @override
+  Future<wire.PullRequestStanding> askForReview(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) async {
+    calls.add(['askForReview', ..._placeOf(on), people, teams]);
+    return pullStanding;
+  }
+
+  @override
+  Future<wire.PullRequestStanding> takeAskBack(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) async {
+    calls.add(['takeAskBack', ..._placeOf(on), people, teams]);
+    return pullStanding;
+  }
+
+  @override
+  Future<List<wire.PullRequestPerson>> pullPeople(
+    wire.PullRequestPlace on,
+    String find,
+  ) async {
+    calls.add(['pullPeople', ..._placeOf(on), find]);
+    return pullPersons;
+  }
+
   /// What each of a PR's review's calls answers with (S567): the page as
   /// the server tells it, which the test sets, none refusing it.
   wire.Page? pullPage;
@@ -3531,6 +3586,31 @@ class FakeApi implements ServerApi {
       at: DateTime.utc(2026, 12, 1),
       note: 'n1',
       yours: true,
+    );
+  }
+
+  @override
+  Future<wire.ReviewGitHubThread> resolveOnGitHub(
+    int pageId,
+    int thread,
+    bool resolved, {
+    bool? onGitHubAlone,
+  }) async {
+    calls.add([
+      'resolveOnGitHub',
+      pageId,
+      thread,
+      resolved,
+      if (onGitHubAlone ?? false) 'on GitHub alone',
+    ]);
+    return wire.ReviewGitHubThread(
+      id: thread,
+      path: 'lib/tide_table.dart',
+      side: wire.ReviewSide.head,
+      commit: 'a' * 40,
+      outdated: false,
+      resolved: resolved,
+      comments: [],
     );
   }
 

@@ -1302,6 +1302,55 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-draft` (design page 156): a draft pull request, its branch broken.
+  static const pullDraft = GlyphData([
+    CircleMark(4.5, 3.7, 1.6, stroke: 1.3),
+    CircleMark(4.5, 12.3, 1.6, stroke: 1.3),
+    CircleMark(11.5, 12.3, 1.6, stroke: 1.3),
+    PathMark(
+      'M4.5 5.3v5.4M11.5 3v1M11.5 6v1M11.5 9v1',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-shut` (design page 156): a pull request closed, a cross where its
+  /// branch goes back.
+  static const pullClosed = GlyphData([
+    CircleMark(4.5, 3.7, 1.6, stroke: 1.3),
+    CircleMark(4.5, 12.3, 1.6, stroke: 1.3),
+    CircleMark(11.5, 12.3, 1.6, stroke: 1.3),
+    PathMark(
+      'M4.5 5.3v5.4M11.5 10.7V7.5M9.9 2.6l3.2 3.2M13.1 2.6L9.9 5.8',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-merge` (design page 156): a pull request merged, its branch in its
+  /// base.
+  static const pullMerged = GlyphData([
+    CircleMark(4.5, 3.7, 1.6, stroke: 1.3),
+    CircleMark(4.5, 12.3, 1.6, stroke: 1.3),
+    CircleMark(11.5, 8.7, 1.6, stroke: 1.3),
+    PathMark(
+      'M4.5 5.3v5.4M4.7 5.3c.6 2.2 2.4 3.4 5.2 3.4',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-asks` (design page 156): a person and a +, whom a review is asked
+  /// of.
+  static const askReview = GlyphData([
+    CircleMark(6.3, 5.3, 2.4, stroke: 1.3),
+    PathMark(
+      'M2 13c.4-2.5 2-3.9 4.3-3.9 1.1 0 2 .3 2.7.9M12 9v5M9.5 11.5h5',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
   /// `#i-quote` (round 2 of design page 4): two quotation marks, a GitHub
   /// comment's Ask about it.
   static const quote = GlyphData([

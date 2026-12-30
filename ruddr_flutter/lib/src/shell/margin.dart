@@ -2457,17 +2457,23 @@ class ChoiceHead extends StatelessWidget {
 /// thread's alike, on its card's head and over a thread given the whole
 /// panel: an icon with its tip, its own as every icon button's (L270),
 /// which resolves it as you ([onResolve]), [small] as an item's are on a
-/// card.
+/// card. One on GitHub's thread says where it resolves it, [label] (A787).
 class ResolveButton extends StatelessWidget {
-  const ResolveButton({super.key, required this.onResolve, this.small = true});
+  const ResolveButton({
+    super.key,
+    required this.onResolve,
+    this.small = true,
+    this.label = 'Resolve',
+  });
 
   final VoidCallback onResolve;
+  final String label;
   final bool small;
 
   @override
   Widget build(BuildContext context) => IconButtonGhost(
     glyph: Glyphs.check,
-    label: 'Resolve',
+    label: label,
     small: small,
     onPressed: onResolve,
   );

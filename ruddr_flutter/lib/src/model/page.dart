@@ -490,6 +490,11 @@ enum PageEntryKind {
   /// close`), with none; how in [PageEntry.words], `merged` or `closed`.
   /// Its line in the chat says so.
   close,
+
+  /// Your opening again of a thread you had resolved (S1006), as you open
+  /// GitHub's again there: its last resolve closes it no more, and its thread
+  /// reads as before it.
+  reopen,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -1280,6 +1285,16 @@ List<PageNote> pageNotesOf(
           }
         }
         close(id, entry, 0);
+      case PageEntryKind.reopen:
+        final id = entry.note;
+        if (id == null || !firsts.containsKey(id)) continue;
+        final entries = threads[id]!;
+        final resolve = entries.lastIndexWhere(
+          (each) => each.kind == PageEntryKind.resolve,
+        );
+        if (resolve >= 0) entries.removeAt(resolve);
+        closedBy.remove(id);
+        stands[id]!.openedAgain();
       // A PR's review's drafts for GitHub (S258) join their note's thread,
       // as its replies do, each a word of whoever wrote it, and what you do
       // with one yours (A717): none closes or opens it.

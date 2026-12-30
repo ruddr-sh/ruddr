@@ -10046,6 +10046,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool>(),
               nullable: false,
             ),
+            'onGitHubAlone': _is.ParameterDescription(
+              name: 'onGitHubAlone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -10057,6 +10062,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['thread'],
                     params['resolved'],
+                    onGitHubAlone: params['onGitHubAlone'],
                   ),
         ),
         'discardDraft': _is.MethodConnector(

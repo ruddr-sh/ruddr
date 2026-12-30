@@ -30,6 +30,7 @@ import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/reported.dart';
+import '../widgets/toast.dart' show ToastsKeepClear;
 import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
 import 'chat_draws.dart' show drawnOf, useDrawn;
@@ -596,13 +597,15 @@ class IssueView extends HookConsumerWidget {
                     onChat: ref.read(openChatIdProvider.notifier).open,
                   ),
                 )
-              : IssueBox(
-                  project: project.id,
-                  number: number,
-                  issue: issue,
-                  page: page,
-                  onFirstNote: firstNote,
-                  onNoted: (note) => showThreads(PageNoteShows(note)),
+              : ToastsKeepClear(
+                  child: IssueBox(
+                    project: project.id,
+                    number: number,
+                    issue: issue,
+                    page: page,
+                    onFirstNote: firstNote,
+                    onNoted: (note) => showThreads(PageNoteShows(note)),
+                  ),
                 ),
         ),
       ),

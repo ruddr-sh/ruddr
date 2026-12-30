@@ -956,7 +956,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, tvaldez's thread on GitHub opened, the server at the app's build, "
-    'when Resolve is clicked on its head, its answer lost, and the server then takes it, '
+    'when Resolve here is clicked on its head, its answer lost, and the server then takes it, '
     'then it is resolved here once, sent under one id.',
     (tester) async {
       final backend = PullReview.backend();
@@ -970,7 +970,7 @@ void main() {
       await openGitHubThread(tester);
       await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
-      await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+      await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
       takes.complete();
       await letPageSettle(tester);
 

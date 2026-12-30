@@ -12736,8 +12736,9 @@ class _ReviewsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     int thread,
-    bool resolved,
-  ) async {
+    bool resolved, {
+    bool? onGitHubAlone,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -12753,6 +12754,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'thread': thread,
             'resolved': resolved,
+            'onGitHubAlone': onGitHubAlone,
           }),
           serializationManager: _serializationManager,
         );

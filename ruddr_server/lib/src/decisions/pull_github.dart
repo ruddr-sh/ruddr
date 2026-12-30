@@ -993,10 +993,10 @@ query($ids: [ID!]!) {
   /// with [resolved] false its opening again (S1006; review.md, *✓ on a GitHub
   /// thread resolves it on GitHub too*). Once GitHub answers, every device is
   /// told how it stands there, in each project's review of the PR, and your talk
-  /// in it here follows ([_talkMoves]) where it stands as you asked. One
-  /// that stands so already, as someone resolved it there first, or as GitHub
-  /// took a ✓ whose answer was lost, is done too. Returns the thread as it
-  /// stands then.
+  /// in it here follows ([_talkMoves]) where it stands as you asked, unless
+  /// [onGitHubAlone] (A787). One that stands so already, as someone resolved it
+  /// there first, or as GitHub took a ✓ whose answer was lost, is done too.
+  /// Returns the thread as it stands then.
   ///
   /// Throws [AgentException]: `notFound` for no such review, or no such thread
   /// as last read; `invalid` for a review of no PR; `unavailable` with GitHub
@@ -1007,6 +1007,7 @@ query($ids: [ID!]!) {
     int pageId,
     int thread, {
     required bool resolved,
+    bool onGitHubAlone = false,
   }) async {
     await _decisions._read.future;
     final row = _pullReviewOf(pageId);
@@ -1057,7 +1058,9 @@ query($ids: [ID!]!) {
             ? _PullActs._notDone('the thread stands as it did')
             : _PullActs._refused(refused, 'the thread stands as it did');
       }
-      await _talkMoves(pageId, thread, resolved: resolved);
+      if (!onGitHubAlone) {
+        await _talkMoves(pageId, thread, resolved: resolved);
+      }
       return _threadRead(pageId, thread);
     });
   }

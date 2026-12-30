@@ -116,6 +116,43 @@ void main() {
       );
     });
 
+    group('Given a thread you resolved here alone, GitHub\'s standing open,', () {
+      late PullOnGitHub pull;
+
+      setUp(() async {
+        (:pull, events: _) = await read();
+        await pull.world.reviews.resolveHere(pull.pageId, 101);
+      });
+
+      test(
+        'when you resolve the one on GitHub alone, then undo that, '
+        'then GitHub has it open, and your talk in it stands resolved, with no new entry.',
+        () async {
+          await pull.world.reviews.resolveThread(
+            pull.pageId,
+            101,
+            resolved: true,
+            onGitHubAlone: true,
+          );
+          await pull.world.reviews.resolveThread(
+            pull.pageId,
+            101,
+            resolved: false,
+            onGitHubAlone: true,
+          );
+
+          expect(
+            [
+              askedOf(pull),
+              pull.github.resolvedThreads[key]![101],
+              entriesOf(pull).join(' '),
+            ],
+            [2, false, 'note resolve'],
+          );
+        },
+      );
+    });
+
     group('Given a thread with your note "Soften it." to your agent,', () {
       late PullOnGitHub pull;
 

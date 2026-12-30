@@ -749,6 +749,33 @@ abstract interface class ServerApi {
   /// `pullRequests.ignore(projectId, number, ignored)` (S876).
   Future<void> ignorePullRequest(int projectId, int number, bool ignored);
 
+  /// `pullRequests.act(on, act, word:)` (S1006).
+  Future<wire.PullRequestStanding> movePull(
+    wire.PullRequestPlace on,
+    wire.PullRequestAct act, {
+    String? word,
+  });
+
+  /// `pullRequests.ask(on, people, teams)` (S1006).
+  Future<wire.PullRequestStanding> askForReview(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  );
+
+  /// `pullRequests.takeBack(on, people, teams)` (S1006).
+  Future<wire.PullRequestStanding> takeAskBack(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  );
+
+  /// `pullRequests.people(on, find)` (S1006).
+  Future<List<wire.PullRequestPerson>> pullPeople(
+    wire.PullRequestPlace on,
+    String find,
+  );
+
   /// `reviews.openPull(projectId, number)` (S567).
   Future<wire.Page> openPull(int projectId, int number);
 
@@ -1234,6 +1261,15 @@ abstract interface class ServerApi {
 
   /// `reviews.resolveHere(pageId, thread, sendId:)` (S304; S714).
   Future<wire.PageEntry> resolveHere(int pageId, int thread, {String? sendId});
+
+  /// `reviews.resolveThread(pageId, thread, resolved, onGitHubAlone:)` (S1006;
+  /// A787).
+  Future<wire.ReviewGitHubThread> resolveOnGitHub(
+    int pageId,
+    int thread,
+    bool resolved, {
+    bool? onGitHubAlone,
+  });
 
   /// `reviews.commentOnGitHub(pageId, thread, text, sendId: sendId, joins:
   /// true)` (S492; S497; A620).
@@ -3802,6 +3838,33 @@ class ClientApi implements ServerApi {
       client.pullRequests.ignore(projectId, number, ignored);
 
   @override
+  Future<wire.PullRequestStanding> movePull(
+    wire.PullRequestPlace on,
+    wire.PullRequestAct act, {
+    String? word,
+  }) => client.pullRequests.act(on, act, word: word);
+
+  @override
+  Future<wire.PullRequestStanding> askForReview(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => client.pullRequests.ask(on, people, teams);
+
+  @override
+  Future<wire.PullRequestStanding> takeAskBack(
+    wire.PullRequestPlace on,
+    List<String> people,
+    List<String> teams,
+  ) => client.pullRequests.takeBack(on, people, teams);
+
+  @override
+  Future<List<wire.PullRequestPerson>> pullPeople(
+    wire.PullRequestPlace on,
+    String find,
+  ) => client.pullRequests.people(on, find);
+
+  @override
   Future<wire.Page> openPull(int projectId, int number) =>
       client.reviews.openPull(projectId, number);
 
@@ -4389,6 +4452,19 @@ class ClientApi implements ServerApi {
     int thread, {
     String? sendId,
   }) => client.reviews.resolveHere(pageId, thread, sendId: sendId);
+
+  @override
+  Future<wire.ReviewGitHubThread> resolveOnGitHub(
+    int pageId,
+    int thread,
+    bool resolved, {
+    bool? onGitHubAlone,
+  }) => client.reviews.resolveThread(
+    pageId,
+    thread,
+    resolved,
+    onGitHubAlone: onGitHubAlone,
+  );
 
   @override
   Future<wire.PageEntry> commentOnGitHub(

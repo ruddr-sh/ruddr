@@ -39,6 +39,7 @@ import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show noteWordsLabel;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show WebPagePane;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyphs;
+import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/app.dart' show deliver, findGlyph;
 import '../support/builds.dart' show buildsUnder;
@@ -320,6 +321,21 @@ void main() {
           tester.widget<EditableText>(marginField).controller.text,
           'Which berth hits it?',
         );
+      },
+    );
+
+    testWidgets(
+      'when a note is sent from its box and Release notes picked in its Start, '
+      'then the toast with its Undo stands clear of its box (A744).',
+      (tester) async {
+        await openLocalDatabase(tester, backend);
+        await sendNoteInBox(tester, 'Say it needs a test of its own.');
+
+        await clickInStart(tester, HarborAsk.releaseNotes.name);
+
+        final toast = tester.getRect(find.byType(ToastFrame));
+        final box = tester.getRect(inIssue(find.byType(IssueBox)));
+        expect(toast.overlaps(box.inflate(ToastAtFoot.clear - 1)), isFalse);
       },
     );
 

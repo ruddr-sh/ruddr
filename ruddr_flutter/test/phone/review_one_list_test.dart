@@ -304,7 +304,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review on the phone, tvaldez's thread on GitHub open in the sheet, "
-    'when Resolve is tapped, the server silent past its wait, and Threads is tapped, '
+    'when Resolve here is tapped, the server silent past its wait, and Threads is tapped, '
     'then its row says On its way.',
     (tester) async {
       final backend = PullReview.backend()
@@ -315,7 +315,7 @@ void main() {
       await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
       await letPageSettle(tester);
 
-      await tester.tap(inReviewSheet(find.bySemanticsLabel('Resolve')));
+      await tester.tap(inReviewSheet(find.bySemanticsLabel('Resolve here')));
       await letPageSettle(tester);
       await tester.pump(Acts.wait);
       await letPageSettle(tester);

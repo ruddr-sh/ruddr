@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/github_row.dart' show commentWho;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
+import 'package:ruddr_flutter/src/shell/pull_actions.dart' show PullStateMark;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -794,23 +795,26 @@ List<String> laneRead(WidgetTester tester) => [
 /// order: its title, its second line, its tag, its load's two lines, its
 /// CI's two and its age, or, on the phone, its title, its second line, its
 /// age, its checks, its tag, its load and your review, pending; its face's
-/// initials left out. In its second
-/// line, a badge reads as its issue's number in brackets, as "[#3410]",
-/// and a pinned row's pin as " [pin]".
+/// initials left out, and a draft's mark after its title (pull-actions/p1 A).
+/// In its second line, a badge reads as its issue's number in brackets, as
+/// "[#3410]", and a pinned row's pin as " [pin]".
 List<String> rowRead(WidgetTester tester, int number) {
   final byline = find.descendant(
     of: prRow(number),
     matching: find.byType(PullRequestByline),
   );
-  // The byline is read whole, its badges and pin among its words, and a
-  // face draws no words.
+  // The byline is read whole, its badges and pin among its words, a face draws
+  // no words, and a draft's mark is read by itself.
   final apart = tester
       .widgetList<Text>(
         find.descendant(
           of: find.descendant(
             of: prRow(number),
             matching: find.byWidgetPredicate(
-              (widget) => widget is PullRequestByline || widget is GitHubFace,
+              (widget) =>
+                  widget is PullRequestByline ||
+                  widget is GitHubFace ||
+                  widget is PullStateMark,
             ),
           ),
           matching: find.byType(Text),

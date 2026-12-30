@@ -11,7 +11,6 @@ import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
 import '../widgets/wheel_glide.dart';
-import 'ask_agent.dart' show AskRowMenu;
 import 'github_reach.dart';
 import 'list_groups.dart' show ListRowGround;
 import 'list_spots.dart';
@@ -156,6 +155,26 @@ class ColumnName extends StatelessWidget {
 /// [openOn]th time: its number and its author, over its title.
 typedef GitHubRowAsked = ({Object openOn, String title, TextSpan under});
 
+/// What heads the menu of row [number], by [by], titled [title], asked for as
+/// [openOn] changes.
+GitHubRowAsked gitHubRowAsked(
+  Object openOn, {
+  required int number,
+  required String? by,
+  required String title,
+  required Palette palette,
+}) => (
+  openOn: openOn,
+  title: ['#$number', ?by].join(' · '),
+  under: TextSpan(
+    children: gitHubTitleSpans(
+      title,
+      palette: palette,
+      fontSize: SheetTitle.underSize,
+    ),
+  ),
+);
+
 /// A row of a project's list from GitHub on the phone, in lines (design pages
 /// 116, 120 and 122's `.ppr`): beside its author's face, its title, with
 /// [time] at the line's end, over the [lines] that say the rest, which differ
@@ -169,6 +188,7 @@ class GitHubPhoneRow extends StatelessWidget {
     required this.number,
     required this.title,
     this.lighter = false,
+    this.mark,
     required this.by,
     required this.login,
     required this.avatarUrl,
@@ -185,6 +205,10 @@ class GitHubPhoneRow extends StatelessWidget {
   /// Whether its title is in the lighter ink ([GitHubRowTitle.lighter]).
   final bool lighter;
 
+  /// What stands right after its title, whole, as a draft's state (A787); none
+  /// for none.
+  final Widget? mark;
+
   /// Its author as its words say them, you for yours; null for one not known.
   final String? by;
 
@@ -199,7 +223,7 @@ class GitHubPhoneRow extends StatelessWidget {
   /// theirs (`.ppr.is`), and a pull request's 10, as page 116 draws its
   /// three (`.ppr`).
   final double room;
-  final AskRowMenu Function(WidgetRef ref, GitHubRowAsked asked) menu;
+  final Widget Function(WidgetRef ref, GitHubRowAsked asked) menu;
   final VoidCallback onOpen;
 
   /// The room between a line's words and what stands at its end.
@@ -209,17 +233,16 @@ class GitHubPhoneRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return RightClickMenu(
-      menu: (context, ref, asked) => menu(ref, (
-        openOn: asked,
-        title: ['#$number', ?by].join(' · '),
-        under: TextSpan(
-          children: gitHubTitleSpans(
-            title,
-            palette: palette,
-            fontSize: SheetTitle.underSize,
-          ),
+      menu: (context, ref, asked) => menu(
+        ref,
+        gitHubRowAsked(
+          asked,
+          number: number,
+          by: by,
+          title: title,
+          palette: palette,
         ),
-      )),
+      ),
       child: ListRowGround(
         padding: EdgeInsets.symmetric(
           horizontal: GitHubRows.side,
@@ -246,7 +269,12 @@ class GitHubPhoneRow extends StatelessWidget {
                   Row(
                     spacing: toEnd,
                     children: [
-                      Expanded(child: GitHubRowTitle(title, lighter: lighter)),
+                      Expanded(
+                        child: MarkedTitle(
+                          mark: mark,
+                          title: GitHubRowTitle(title, lighter: lighter),
+                        ),
+                      ),
                       time,
                     ],
                   ),
@@ -309,6 +337,29 @@ class GitHubRowTitle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row's [title], cut short before its [mark], which stands right after it,
+/// whole.
+class MarkedTitle extends StatelessWidget {
+  const MarkedTitle({super.key, required this.title, required this.mark});
+
+  final Widget title;
+  final Widget? mark;
+
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) => switch (mark) {
+    final mark? => Row(
+      spacing: _gap,
+      children: [
+        Flexible(child: title),
+        mark,
+      ],
+    ),
+    null => title,
+  };
 }
 
 /// A row's number, then its author, [by], where it's known, and where Find

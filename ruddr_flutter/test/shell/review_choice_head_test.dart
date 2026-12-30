@@ -17,6 +17,7 @@ import '../support/app.dart' show FakeFrame;
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
+import '../support/pull_standing.dart' show resolvedHere, tvaldezThread;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -72,10 +73,10 @@ Future<void> _openDocked(
   await openReviewDockedOnFile(tester, 'picker.dart');
 }
 
-/// Clicks Resolve on the thread's head, then the line it folds to, which
+/// Clicks Resolve here on the thread's head, then the line it folds to, which
 /// opens it again, resolved.
 Future<void> _resolveAndOpen(WidgetTester tester) async {
-  await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+  await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
   await letPageSettle(tester);
   await tester.tap(find.byType(GitHubThreadFold));
   await letPageSettle(tester);
@@ -170,7 +171,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve here stand in it.",
         (tester) async {
           await _openDocked(
             tester,
@@ -181,12 +182,15 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(readsWhole(tester, _threadHead, _asks), isTrue);
-          expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
+          expect(headButtonsOf(tester, _threadHead), [
+            'Preview',
+            'Resolve here',
+          ]);
         },
       );
 
       testWidgets(
-        'when its Resolve is clicked and it opens again, resolved, '
+        'when its Resolve here is clicked and it opens again, resolved, '
         'then nothing overflows, and its head reads its lines and Ask Design pages whole, beside Preview.',
         (tester) async {
           await _openDocked(
@@ -205,7 +209,7 @@ void main() {
       );
 
       testWidgets(
-        'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
+        'when its Resolve here is clicked, the server holding it past its wait, and it opens again, '
         "then nothing overflows, its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
         (tester) async {
           backend.notedAfter = Completer<void>().future;
@@ -228,6 +232,40 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given PR #212's review docked in the side panel at its least, tvaldez's thread, which you resolved here alone before Ruddr could on GitHub, "
+    'when the line it folds to is clicked, '
+    "then nothing overflows, and its head says Resolved here once, in words or as its mark's tip, ✓ beside Preview.",
+    (tester) async {
+      await _openDocked(
+        tester,
+        PullReview.backend(
+          github: PullReview.githubOf(threads: [tvaldezThread(canMove: true)]),
+          thread: resolvedHere,
+        ),
+        panel: SideWidths.panelLeast,
+        window: const Size(1440, 900),
+      );
+
+      await tester.tap(find.byType(GitHubThreadFold));
+      await letPageSettle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find
+                .descendant(of: _threadHead, matching: findTip('Resolved here'))
+                .evaluate()
+                .length +
+            (readsWhole(tester, _threadHead, ['Resolved here']) ? 1 : 0),
+        1,
+      );
+      expect(headButtonsOf(tester, _threadHead), [
+        'Preview',
+        'Resolve on GitHub too',
+      ]);
+    },
+  );
+
   group(
     "Given PR #212's review docked in the side panel in a window 760 wide, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
     () {
@@ -238,7 +276,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve here stand in it.",
         (tester) async {
           await _openDocked(
             tester,
@@ -249,12 +287,15 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(readsWhole(tester, _threadHead, _asks), isTrue);
-          expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
+          expect(headButtonsOf(tester, _threadHead), [
+            'Preview',
+            'Resolve here',
+          ]);
         },
       );
 
       testWidgets(
-        'when its Resolve is clicked and it opens again, resolved, '
+        'when its Resolve here is clicked and it opens again, resolved, '
         'then nothing overflows, and its head reads its lines and Ask Design pages whole, beside Preview.',
         (tester) async {
           await _openDocked(
@@ -273,7 +314,7 @@ void main() {
       );
 
       testWidgets(
-        'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
+        'when its Resolve here is clicked, the server holding it past its wait, and it opens again, '
         "then nothing overflows, its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
         (tester) async {
           backend.notedAfter = Completer<void>().future;
@@ -299,7 +340,7 @@ void main() {
   testWidgets(
     "Given PR #212's review docked in the side panel as wide as it's drawn, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when it opens, '
-    'then its head reads its lines and Ask Design pages whole, beside Preview and Resolve.',
+    'then its head reads its lines and Ask Design pages whole, beside Preview and Resolve here.',
     (tester) async {
       await _openDocked(
         tester,
@@ -309,13 +350,13 @@ void main() {
       );
 
       expect(readsWhole(tester, _threadHead, _asks), isTrue);
-      expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
+      expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve here']);
     },
   );
 
   testWidgets(
     "Given PR #212's review docked in the side panel 500 wide, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
-    'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
+    'when its Resolve here is clicked, the server holding it past its wait, and it opens again, '
     "then its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
     (tester) async {
       final backend = reviewWith([dayBefore])
@@ -338,7 +379,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
-    'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
+    'when its Resolve here is clicked, the server holding it past its wait, and it opens again, '
     "then its head says its lines, GitHub's tag and On its way, before Ask Design pages, in one row.",
     (tester) async {
       final backend = reviewWith([dayBefore])

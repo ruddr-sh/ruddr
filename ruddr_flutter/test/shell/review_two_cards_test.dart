@@ -226,7 +226,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then Here only stands on your talk's head alone, and Resolve on GitHub's alone, as it's one thread (thread-apart/p1 A).",
+        "then Here only stands on your talk's head alone, and Resolve here on GitHub's alone, as it's one thread (thread-apart/p1 A).",
         (tester) async {
           await open(tester);
 
@@ -238,7 +238,7 @@ void main() {
               ),
               resolve: (
                 inGitHubCard(
-                  find.bySemanticsLabel('Resolve'),
+                  find.bySemanticsLabel('Resolve here'),
                 ).evaluate().length,
                 inTalkCard(find.bySemanticsLabel('Resolve')).evaluate().length,
               ),
