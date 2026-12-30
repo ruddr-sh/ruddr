@@ -1475,6 +1475,10 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
           },
           url: item.url,
           threads: List.unmodifiable(item.threads ?? const <int>[]),
+          comments: switch (item.comments) {
+            final comments? => List.unmodifiable(comments),
+            null => null,
+          },
           commits: List.unmodifiable(item.commits ?? const <String>[]),
           replaced: List.unmodifiable([
             for (final commit

@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
+import 'package:ruddr_flutter/src/widgets/still_list.dart' show StillRow;
 
 import '../support/motion.dart';
 import 'glide_list_large_test.dart' show inSight, row, rowsUpTo;
@@ -79,6 +81,17 @@ Widget box(ValueListenable<double> height) => ValueListenableBuilder(
       SizedBox(height: height, child: const Text('Box')),
 );
 
+/// Rows 0 to 2, then one row that holds [blocks], read as one of its own each,
+/// then rows 200 to 219.
+List<Widget> rowsRound(List<Widget> blocks) => [
+  ...rowsUpTo(3),
+  StillRow(
+    key: const ValueKey('blocks'),
+    child: GlideColumn(still: true, children: blocks),
+  ),
+  for (var n = 200; n < 220; n++) row(n),
+];
+
 /// What's in sight as the list becomes one of [rows]: at once, midway and
 /// once it's still.
 Future<List<List<String>>> framesTo(
@@ -155,6 +168,62 @@ void main() {
             (scrolled: scroll.offset, stands: under(tester)),
             (scrolled: 0.0, stands: 20.0),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a list that holds what is in sight, whose fourth row holds rows 100 to 139 as blocks, scrolled so that row 120 is the first in sight,',
+    () {
+      late ScrollController scroll;
+      late List<Widget> blocks;
+
+      Future<List<String>> opened(WidgetTester tester) async {
+        await tester.pumpWidget(listOf(rowsRound(blocks), scroll, told: false));
+        scroll.jumpTo(1160);
+        await settle(tester);
+        return inSight(tester);
+      }
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        blocks = [for (var n = 100; n < 140; n++) row(n)];
+      });
+
+      testWidgets(
+        'when a block comes third among them, '
+        'then the rows in sight stand where they stood in every frame (A749).',
+        (tester) async {
+          final stood = await opened(tester);
+
+          final frames = await framesTo(
+            tester,
+            rowsRound([...blocks.take(2), row(999), ...blocks.skip(2)]),
+            scroll,
+            told: false,
+          );
+
+          expect(stood.first, 'Row 120 at -10.00');
+          expect(frames, [stood, stood, stood]);
+        },
+      );
+
+      testWidgets(
+        'when the first five blocks leave, '
+        'then the rows in sight stand where they stood in every frame (A749).',
+        (tester) async {
+          final stood = await opened(tester);
+
+          final frames = await framesTo(
+            tester,
+            rowsRound([...blocks.skip(5)]),
+            scroll,
+            told: false,
+          );
+
+          expect(frames, [stood, stood, stood]);
         },
       );
     },

@@ -501,7 +501,8 @@ query($ids: [ID!]!) {
   /// then each comment, submitted review, run of commits pushed and force
   /// push of its [timeline], in its order, a force push with the commits
   /// it [replaced], by its event's node id (S374); a review's threads are
-  /// those [comments] whose comments it holds.
+  /// those [comments] whose comments it holds, and its own comments those
+  /// ([ReviewTalk.comments]).
   static List<ReviewTalk> _talkOf(
     _PullDescription description,
     List<Object?> timeline,
@@ -509,6 +510,7 @@ query($ids: [ID!]!) {
     Map<String, List<ReviewBlameCommit>?> replaced = const {},
   }) {
     final threadsOf = <int, List<int>>{};
+    final commentsOf = <int, List<int>>{};
     for (final comment in comments.whereType<Map<String, Object?>>()) {
       final id = _int(comment['id']);
       final review = _int(comment['pull_request_review_id']);
@@ -516,6 +518,7 @@ query($ids: [ID!]!) {
       final root = _int(comment['in_reply_to_id']) ?? id;
       final held = threadsOf[review] ??= [];
       if (!held.contains(root)) held.add(root);
+      (commentsOf[review] ??= []).add(id);
     }
     final talk = <ReviewTalk>[
       if (description.at case final at?)
@@ -588,6 +591,7 @@ query($ids: [ID!]!) {
               stateWord: word,
               url: event['html_url'] as String?,
               threads: [...?threadsOf[id]],
+              comments: [...?commentsOf[id]],
             ),
           );
         case 'head_ref_force_pushed':

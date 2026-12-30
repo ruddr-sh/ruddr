@@ -52,6 +52,7 @@ class ReviewTalk {
     this.state,
     this.url,
     this.threads = const [],
+    this.comments,
     this.commits = const [],
     this.replaced = const [],
   });
@@ -83,6 +84,24 @@ class ReviewTalk {
   /// ([ReviewGitHubThread.id]), in GitHub's order.
   final List<int> threads;
 
+  /// A review's own comments on lines (A749), by their ids
+  /// ([ReviewGitHubComment.id]), in GitHub's order: what it says in each of
+  /// [threads]. None for anything else, and from a server that doesn't say.
+  final List<int>? comments;
+
+  /// Whether it's answers on lines alone (A749), as GitHub keeps each one
+  /// written by itself: a review with no words and no verdict, every comment
+  /// of it in a thread that another review began.
+  bool get answers => switch (comments) {
+    final comments? =>
+      kind == ReviewTalkKind.review &&
+          state == ReviewTalkState.commented &&
+          (body ?? '').trim().isEmpty &&
+          comments.isNotEmpty &&
+          !comments.any(threads.contains),
+    null => false,
+  };
+
   /// A push's commits, oldest first, by sha; a force push's, the head it
   /// pushed.
   final List<String> commits;
@@ -103,6 +122,7 @@ class ReviewTalk {
       other.state == state &&
       other.url == url &&
       listEquals(other.threads, threads) &&
+      listEquals(other.comments, comments) &&
       listEquals(other.commits, commits) &&
       listEquals(other.replaced, replaced);
 
@@ -116,6 +136,7 @@ class ReviewTalk {
     state,
     url,
     Object.hashAll(threads),
+    Object.hashAll(comments ?? const []),
     Object.hashAll(commits),
     Object.hashAll(replaced),
   );
@@ -361,6 +382,69 @@ class ReviewPending {
   int get hashCode => Object.hash(id, commit, body, Object.hashAll(comments));
 }
 
+/// One of GitHub's threads on lines as a review in Conversation stands it
+/// (A749; design page 148, B).
+@immutable
+class ThreadStanding {
+  const ThreadStanding(
+    this.thread, {
+    this.said = const [],
+    this.answers = const [],
+  });
+
+  final ReviewGitHubThread thread;
+
+  /// What its review says in it that stands whole there: another's words;
+  /// none for yours, which its row says cut short.
+  final List<ReviewGitHubComment> said;
+
+  /// Its comments after the one that began it, whoever's, oldest first,
+  /// where its review is the one that did: another's stands whole, and yours
+  /// is one line.
+  final List<ReviewGitHubComment> answers;
+}
+
+/// One item of a PR's Conversation as it stands there (A749; design page
+/// 148, B): one of its [ReviewGitHub.talk], or one person's reviews of
+/// answers alone, one after another, as one line.
+@immutable
+class TalkStanding {
+  TalkStanding(
+    this.talk, {
+    this.threads = const [],
+    this.answered = const {},
+    this.first,
+    DateTime? at,
+  }) : at = at ?? talk.at;
+
+  /// What it is, the first of several.
+  final ReviewTalk talk;
+
+  /// A review's threads on lines, in GitHub's order.
+  final List<ThreadStanding> threads;
+
+  /// The threads whose first comments it answers, each begun by another of
+  /// its reviews, which holds the answer; none for none.
+  final Set<int> answered;
+
+  /// The first of those answers, by its comment's id on GitHub; null for none.
+  final int? first;
+
+  /// When, in UTC: the last of several.
+  final DateTime at;
+
+  /// Whether it's answers alone, one line that says they came.
+  bool get line => talk.answers && answered.isNotEmpty;
+
+  /// It with [next], the same person's answers right after it.
+  TalkStanding _then(TalkStanding next) => TalkStanding(
+    talk,
+    answered: {...answered, ...next.answered},
+    first: first ?? next.first,
+    at: next.at,
+  );
+}
+
 /// A PR's own parts of its review, as gh last read them (S258): its
 /// Conversation, GitHub's threads on its lines, and your review begun on
 /// GitHub.
@@ -375,6 +459,93 @@ class ReviewGitHub {
 
   /// Conversation, oldest first, its description first.
   final List<ReviewTalk> talk;
+
+  /// [talk] as Conversation stands it (A749; design page 148, B): each review
+  /// with the threads it began on lines, whoever's answers under them, and the
+  /// answers it holds in others' said by a line in it; and a review of answers
+  /// alone ([ReviewTalk.answers]) as that line itself, one person's one after
+  /// another as one, whatever comes between them parting them. An answer to a
+  /// comment whose own review isn't in [talk] keeps its place in the review
+  /// it's of. From a server that doesn't say a review's comments, each of its
+  /// threads alone, as the review has them.
+  List<TalkStanding> get conversation {
+    final byId = {for (final thread in threads) thread.id: thread};
+    // The threads whose first comment a review of [talk] holds.
+    final begun = {
+      for (final item in talk)
+        for (final id in item.comments ?? const <int>[])
+          if (byId.containsKey(id)) id,
+    };
+    final stands = <TalkStanding>[];
+    for (final item in talk) {
+      final comments = item.comments?.toSet();
+      final answered = {
+        for (final id in item.threads)
+          if (comments != null && !comments.contains(id) && begun.contains(id))
+            id,
+      };
+      final first = item.comments
+          ?.where(
+            (id) => answered.any(
+              (thread) =>
+                  byId[thread]!.comments.any((comment) => comment.id == id),
+            ),
+          )
+          .firstOrNull;
+      if (item.answers && item.threads.every(answered.contains)) {
+        final stand = TalkStanding(item, answered: answered, first: first);
+        final last = stands.lastOrNull;
+        final again =
+            last != null &&
+            last.line &&
+            last.talk.who != null &&
+            last.talk.who == item.who;
+        if (again) {
+          stands.last = last._then(stand);
+        } else {
+          stands.add(stand);
+        }
+        continue;
+      }
+      final yours = isYou(item.who ?? '');
+      stands.add(
+        TalkStanding(
+          item,
+          answered: answered,
+          first: first,
+          threads: [
+            for (final id in item.threads)
+              if (byId[id] case final thread?)
+                if (comments == null)
+                  ThreadStanding(thread)
+                else if (comments.contains(id))
+                  ThreadStanding(
+                    thread,
+                    said: [
+                      if (!yours)
+                        for (final comment in thread.comments)
+                          if (comment.id == id) comment,
+                    ],
+                    answers: [
+                      for (final comment in thread.comments)
+                        if (comment.id != id) comment,
+                    ],
+                  )
+                else if (!begun.contains(id))
+                  ThreadStanding(
+                    thread,
+                    said: [
+                      if (!yours)
+                        for (final comment in thread.comments)
+                          if (comments.contains(comment.id)) comment,
+                    ],
+                  ),
+          ],
+        ),
+      );
+    }
+    return stands;
+  }
 
   /// GitHub's threads on its lines, in GitHub's order.
   final List<ReviewGitHubThread> threads;

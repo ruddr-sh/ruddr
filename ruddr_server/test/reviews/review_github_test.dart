@@ -266,6 +266,246 @@ void main() {
     );
 
     group(
+      'Given PR acme/rocket-sled#7 by sled-maker, where rider reviewed at 11:00 with "Why 2?" on lib/sled.dart:2 and "And 4?" on lib/sled.dart:4, since outdated, '
+      'and sled-maker answered "For the hill." at 11:15 and "Gone now." at 11:16, each by itself, '
+      'and rider approved at 11:30 with "Good to go.", answering "Fine then." on lib/sled.dart:2,',
+      () {
+        late PullOnGitHub pull;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (
+                message: 'feat: Tune the brakes',
+                lines: {2: 'brakes 2', 4: 'grip 4'},
+              ),
+            ],
+          );
+          Map<String, Object?> review(
+            int id, {
+            required String who,
+            required DateTime at,
+            required String state,
+            required String body,
+          }) => reviewedEvent(
+            id: id,
+            who: who,
+            at: at,
+            state: state,
+            body: body,
+            commit: pull.head,
+            repository: repository,
+            number: 7,
+          );
+          Map<String, Object?> comment(
+            int id, {
+            required int review,
+            required String who,
+            required DateTime at,
+            required String body,
+            required int line,
+            bool outdated = false,
+            int? answers,
+          }) => reviewCommentShape(
+            id: id,
+            review: review,
+            who: who,
+            at: at,
+            body: body,
+            path: 'lib/sled.dart',
+            line: line,
+            commit: pull.head,
+            outdated: outdated,
+            inReplyTo: answers,
+            repository: repository,
+            number: 7,
+          );
+          pull.github
+            ..putList('$api/issues/7/timeline', [
+              review(
+                41,
+                who: 'rider',
+                at: DateTime.utc(2026, 11, 29, 11),
+                state: 'commented',
+                body: '',
+              ),
+              review(
+                42,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11, 15),
+                state: 'commented',
+                body: '',
+              ),
+              review(
+                43,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11, 16),
+                state: 'commented',
+                body: '',
+              ),
+              review(
+                44,
+                who: 'rider',
+                at: DateTime.utc(2026, 11, 29, 11, 30),
+                state: 'approved',
+                body: 'Good to go.',
+              ),
+            ], modified: at)
+            ..putList('$api/pulls/7/comments', [
+              comment(
+                101,
+                review: 41,
+                who: 'rider',
+                at: DateTime.utc(2026, 11, 29, 11),
+                body: 'Why 2?',
+                line: 2,
+              ),
+              comment(
+                102,
+                review: 41,
+                who: 'rider',
+                at: DateTime.utc(2026, 11, 29, 11),
+                body: 'And 4?',
+                line: 4,
+                outdated: true,
+              ),
+              comment(
+                103,
+                review: 42,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11, 15),
+                body: 'For the hill.',
+                line: 2,
+                answers: 101,
+              ),
+              comment(
+                104,
+                review: 43,
+                who: 'sled-maker',
+                at: DateTime.utc(2026, 11, 29, 11, 16),
+                body: 'Gone now.',
+                line: 4,
+                outdated: true,
+                answers: 102,
+              ),
+              comment(
+                105,
+                review: 44,
+                who: 'rider',
+                at: DateTime.utc(2026, 11, 29, 11, 30),
+                body: 'Fine then.',
+                line: 2,
+                answers: 101,
+              ),
+            ], modified: at)
+            ..resolvedThreads['$repository#7'] = {101: false, 102: false};
+          await pull.open();
+        });
+
+        group('when the app reads its review,', () {
+          late List<ReviewTalk> reviews;
+          late List<ReviewGitHubThread> threads;
+
+          setUpAll(() async {
+            final told = lastToldIn(await pull.readByDevice());
+            reviews = [
+              for (final item in told.talk)
+                if (item.kind == ReviewTalkKind.review) item,
+            ];
+            threads = told.threads;
+          });
+
+          test(
+            'then rider\'s first review holds both its comments, each the first of its thread (A749).',
+            () {
+              expect(
+                [reviews.first.threads, reviews.first.comments],
+                [
+                  [101, 102],
+                  [101, 102],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then each of sled-maker\'s answers is a review of its own, with no words, holding that answer in rider\'s thread (A749).',
+            () {
+              expect(
+                [
+                  for (final review in reviews)
+                    if (review.who == 'sled-maker')
+                      [
+                        review.body,
+                        review.state,
+                        review.threads,
+                        review.comments,
+                      ],
+                ],
+                [
+                  [
+                    null,
+                    ReviewTalkState.commented,
+                    [101],
+                    [103],
+                  ],
+                  [
+                    null,
+                    ReviewTalkState.commented,
+                    [102],
+                    [104],
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then rider\'s approval holds its words and its answer in the thread it began (A749).',
+            () {
+              final approval = reviews.last;
+              expect(
+                [
+                  approval.body,
+                  approval.state,
+                  approval.threads,
+                  approval.comments,
+                ],
+                [
+                  'Good to go.',
+                  ReviewTalkState.approved,
+                  [101],
+                  [105],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then rider\'s thread on lib/sled.dart:2 has the three comments those reviews hold, oldest first (A749).',
+            () {
+              final thread = threads.singleWhere((each) => each.id == 101);
+              expect(
+                [
+                  for (final comment in thread.comments)
+                    (comment.id, comment.who, comment.body),
+                ],
+                [
+                  (101, 'rider', 'Why 2?'),
+                  (103, 'sled-maker', 'For the hill.'),
+                  (105, 'rider', 'Fine then.'),
+                ],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given PR acme/rocket-sled#7 by sled-maker, whose commit "feat: Tune the brakes" was pushed, '
       'and sled-maker force pushed at 10:00 over "feat: Tune the brakes too hard", by Sled Maker at 09:10, and "fix: Ease off the brakes", by You at 09:20, which S80, "Ease off the brakes", built by server-implementer in the team of the coordinator in chat 12, landed in round 2, '
       'and sled-maker force pushed again at 11:00 over a head GitHub no longer holds, '
