@@ -3,14 +3,20 @@ import 'dart:async';
 import 'package:clock/clock.dart' as time;
 import 'package:flutter/foundation.dart';
 
+import '../model/asleep.dart';
+
 /// Whether the server answers, as the app's streams tell it (loading.md,
 /// *Out of reach*): reached, or lost [since] a time, its next try at
 /// [nextTry].
 @immutable
 class ServerReach {
-  const ServerReach.reached() : since = null, nextTry = null;
+  const ServerReach.reached() : since = null, nextTry = null, asleep = null;
 
-  const ServerReach.lost({required DateTime this.since, this.nextTry});
+  const ServerReach.lost({
+    required DateTime this.since,
+    this.nextTry,
+    this.asleep,
+  });
 
   /// When it was lost; null while the server answers.
   final DateTime? since;
@@ -19,15 +25,22 @@ class ServerReach {
   /// to, as while one tries.
   final DateTime? nextTry;
 
+  /// Its computer's own word that it sleeps, which is why it's lost
+  /// ([Reach.sleeps]); null with no such word.
+  final ComputerAsleep? asleep;
+
   /// Whether the server can't be reached.
   bool get lost => since != null;
 
   @override
   bool operator ==(Object other) =>
-      other is ServerReach && other.since == since && other.nextTry == nextTry;
+      other is ServerReach &&
+      other.since == since &&
+      other.nextTry == nextTry &&
+      other.asleep == asleep;
 
   @override
-  int get hashCode => Object.hash(since, nextTry);
+  int get hashCode => Object.hash(since, nextTry, asleep);
 }
 
 /// The app's one reach of its server (loading.md, *Out of reach*), fed by
@@ -61,7 +74,9 @@ class ServerReach {
 /// short to lose it. [tryNow] cuts every stream's wait short, as you ask,
 /// and says so first ([asked]); [tryAnew] does as the phone is back, their
 /// waits beginning anew. A stop the server said it makes, as it restarts, is
-/// no loss for [restartWithin] ([restarting]).
+/// no loss for [restartWithin] ([restarting]). Its computer's word that it
+/// goes to sleep loses nothing by itself: it says why the server is lost, once
+/// it is ([sleeps]), until it's heard again ([awake]).
 ///
 /// It tells what makes the app's calls of the connections they go on too
 /// (A638), as a call that a quiet one left behind hears nothing by itself: that
@@ -327,6 +342,55 @@ class Reach extends ValueNotifier<ServerReach> {
     });
   }
 
+  /// Its computer's word that it sleeps, the last that stands.
+  ComputerAsleep? _asleep;
+
+  /// Until when those words are over, by the server's clock as each of them is,
+  /// never by this device's: the server was heard since, so one said no later,
+  /// as by a push that comes late, says nothing.
+  ValueListenable<DateTime?> get wordsOver => _wordsOver;
+  final _wordsOver = ValueNotifier<DateTime?>(null);
+
+  /// The server's computer said that it goes to sleep, [word], in its stream or
+  /// by a push, just now or while Ruddr was away (loading.md, *Your computer
+  /// asleep*): a server lost is lost for that, from now until it's heard.
+  void sleeps(ComputerAsleep word) {
+    final over = _wordsOver.value;
+    if (over != null && !word.since.isAfter(over)) return;
+    if (_asleep case final before? when !word.follows(before)) return;
+    _stands(word);
+  }
+
+  /// The server's computer is awake, as a reading of its machine says, or
+  /// anything heard of a server that was lost: its words so far are over, and
+  /// so is any said by [since], when the reading says it last woke.
+  void awake([DateTime? since]) {
+    if (_asleep case final word?) wordsOverBy(word.since);
+    if (since != null) wordsOverBy(since);
+  }
+
+  /// Its computer's words said by [until] are over, as this device kept it from
+  /// when it last heard the server; one said since stands.
+  void wordsOverBy(DateTime until) {
+    if (_wordsOver.value case final over? when !until.isAfter(over)) return;
+    _wordsOver.value = until;
+    if (_asleep case final word? when !word.since.isAfter(until)) _stands(null);
+  }
+
+  /// The phone pairs anew: what the computer before said, and until when, says
+  /// nothing of this one, whose clock may be behind.
+  void pairedAnew() {
+    _wordsOver.value = null;
+    _stands(null);
+  }
+
+  void _stands(ComputerAsleep? word) {
+    _asleep = word;
+    if (value case ServerReach(:final since?, :final nextTry)) {
+      value = ServerReach.lost(since: since, nextTry: nextTry, asleep: word);
+    }
+  }
+
   /// Whether a restart the server said it makes is in its time.
   bool get _quiet =>
       _restarting != null && _now.difference(_restarting!) < restartWithin;
@@ -352,7 +416,10 @@ class Reach extends ValueNotifier<ServerReach> {
     }
     _waiting.remove(stream);
     final lost = value.lost;
-    if (lost) value = const ServerReach.reached();
+    if (lost) {
+      value = const ServerReach.reached();
+      awake();
+    }
     if (gapEnds) {
       // One open all along says nothing of a gone connection.
       if (!heardAll) returns?.call();
@@ -375,6 +442,7 @@ class Reach extends ValueNotifier<ServerReach> {
     heardAgain.dispose();
     gaps.dispose();
     asked.dispose();
+    _wordsOver.dispose();
     super.dispose();
   }
 
@@ -418,7 +486,7 @@ class Reach extends ValueNotifier<ServerReach> {
   /// minutes later. A stream that hears the server still says it's reached.
   void offline() {
     leaves?.call();
-    if (!value.lost) value = ServerReach.lost(since: _now);
+    if (!value.lost) value = ServerReach.lost(since: _now, asleep: _asleep);
   }
 
   /// The phone has a network again: with no stream that dropped meanwhile,
@@ -466,6 +534,7 @@ class Reach extends ValueNotifier<ServerReach> {
     value = ServerReach.lost(
       since: was != null && was.isBefore(since) ? was : since,
       nextTry: next,
+      asleep: _asleep,
     );
   }
 }

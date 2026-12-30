@@ -1,4 +1,5 @@
 import 'dart:io' show InternetAddress, InternetAddressType;
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -6,18 +7,21 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../model/asleep.dart';
 import '../model/pairing.dart' show AppPairing;
 import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
-import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/popover.dart' show Popover;
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'mac_install.dart' show installOfferProvider;
+import 'machine_state.dart' show machineCalledProvider;
 import 'on_its_way.dart' show WaitFace, secondsLeft, secondsLeftChange;
 import 'page_web.dart' show isLoopback;
 import 'pairing_state.dart' show appPairingProvider;
@@ -64,6 +68,15 @@ final phoneUnreachedProvider = Provider<bool>(
       ref.watch(windowFrameProvider) == null &&
       ref.watch(appPairingProvider) != AppPairing.unpaired &&
       ref.watch(serverReachProvider.select((reach) => reach.lost)),
+);
+
+/// Its computer's own word that it sleeps, where the phone's screens say that
+/// the server can't be reached ([phoneUnreachedProvider]): they say that in
+/// its place (loading.md, *Your computer asleep*). Null with no such word.
+final phoneAsleepProvider = Provider<ComputerAsleep?>(
+  (ref) => ref.watch(phoneUnreachedProvider)
+      ? ref.watch(serverReachProvider.select((reach) => reach.asleep))
+      : null,
 );
 
 /// The server the build talks to, as it names it; null where the window
@@ -114,6 +127,11 @@ DateTime? tryingAgainChanges(ServerReach reach, DateTime now) =>
     palette.line,
   ),
 );
+
+/// The ground what says that the computer sleeps is painted, and its line
+/// (design page 139's `.hd.slp`): the theme's own, as nothing is wrong.
+({Color ground, Color line}) asleepPaint(Palette palette) =>
+    (ground: palette.surface, line: palette.line);
 
 /// How much of the machine's figures shows while the server can't be
 /// reached: they're from before (page 26's `.sbf`).
@@ -432,6 +450,42 @@ class FootSays extends StatelessWidget {
 /// What the phone's screens say while the server can't be reached.
 const _unreachedWords = "Can't reach your server";
 
+/// What they say while the computer sleeps that they call [name].
+String _asleepWords(String name) => '$name is asleep';
+
+/// What stands between what a head's line says and its detail.
+const _headDot = ' · ';
+
+/// What a head's line says, and its detail after [_headDot].
+typedef HeadSaid = ({String words, String? detail});
+
+/// What a head has room for of [_asleepWords] of [name], and [since] when, as
+/// it [fits]: all of it, its name cut with … while [_leastOfName] of its letters
+/// stand, or in fewer words, down to [least] of since when; null where not even
+/// that fits whole, and the moon stands alone.
+HeadSaid? _asleepIn(
+  String name, {
+  required String since,
+  required String least,
+  required bool Function(HeadSaid said) fits,
+}) {
+  final detail = 'since $since';
+  final whole = name.characters.length;
+  for (var kept = whole; kept >= math.min(_leastOfName, whole); kept--) {
+    final cut = kept == whole ? name : '${name.characters.take(kept)}…';
+    final said = (words: _asleepWords(cut), detail: detail);
+    if (fits(said)) return said;
+  }
+  const words = 'Asleep';
+  final shorter = [
+    for (final when in [detail, since, least]) (words: words, detail: when),
+  ];
+  return [...shorter, (words: least, detail: null)].where(fits).firstOrNull;
+}
+
+/// How many letters of a computer's name a head's line cuts it to at the least.
+const _leastOfName = 3;
+
 /// What they add on a Tailscale address ([onTailscale]).
 const _tailscaleWords = 'Tailscale may be off';
 
@@ -440,7 +494,9 @@ const _tailscaleWords = 'Tailscale may be off';
 /// in the warning's colour by "Can't reach your server", and under it, on
 /// a Tailscale address, that Tailscale may be off, then when it tries
 /// again. A tap opens every stream waiting to open again at once. The foot
-/// is painted as the desktop's status bar is ([unreachedPaint]).
+/// is painted as the desktop's status bar is ([unreachedPaint]). While its
+/// computer sleeps, by its own word, it says that and since when instead, by a
+/// moon in the muted ink (design page 139).
 class UnreachedFoot extends HookConsumerWidget {
   const UnreachedFoot({super.key, required this.reach});
 
@@ -448,9 +504,12 @@ class UnreachedFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final asleep = reach.asleep;
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => tryingAgainChanges(reach, now),
+      (now) => asleep == null
+          ? tryingAgainChanges(reach, now)
+          : sleptLabelChanges(asleep.since, now),
     );
     final tailscale = onTailscale(ref.watch(serverAddressProvider));
     return Semantics(
@@ -458,13 +517,23 @@ class UnreachedFoot extends HookConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: ref.read(serverReachProvider.notifier).tryNow,
-        child: PhoneFootWords(
-          words: _unreachedWords,
-          detail: [
-            if (tailscale) _tailscaleWords,
-            tryingAgain(reach, now),
-          ].join(' · '),
-        ),
+        child: asleep != null
+            ? PhoneFootWords(
+                words: _asleepWords(
+                  asleep.name ?? ref.watch(machineCalledProvider),
+                ),
+                detail:
+                    'since ${sleptLabel(asleep.since, now, Hours.of(context))}',
+                glyph: Glyphs.moon,
+                glyphInk: Palette.of(context).ink3,
+              )
+            : PhoneFootWords(
+                words: _unreachedWords,
+                detail: [
+                  if (tailscale) _tailscaleWords,
+                  tryingAgain(reach, now),
+                ].join(' · '),
+              ),
       ),
     );
   }
@@ -475,8 +544,9 @@ class UnreachedFoot extends HookConsumerWidget {
 /// A): the warning's icon, the same words, then when it tries again, or on
 /// a Tailscale address that Tailscale may be off, on one line, cut at its
 /// end. A tap opens every stream waiting to open again at once. Once the
-/// server answers, it says what it said last, as it fades out. In a sheet it
-/// says [since] when instead ([SheetUnreached]).
+/// server answers, or its computer turns out to sleep ([AsleepLine]), it says
+/// what it said last, as it fades out. In a sheet it says [since] when instead
+/// ([SheetUnreached]).
 class UnreachedLine extends HookConsumerWidget {
   const UnreachedLine({super.key, this.since = false});
 
@@ -487,7 +557,7 @@ class UnreachedLine extends HookConsumerWidget {
     final hours = Hours.of(context);
     final now = ref.watch(serverReachProvider);
     final last = useRef(now);
-    if (now.lost) last.value = now;
+    if (now.lost && now.asleep == null) last.value = now;
     final reach = last.value;
     final time = useTime(
       ref.watch(clockProvider),
@@ -501,62 +571,169 @@ class UnreachedLine extends HookConsumerWidget {
       _ when onTailscale(ref.watch(serverAddressProvider)) => _tailscaleWords,
       _ => tryingAgain(reach, time),
     };
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: ref.read(serverReachProvider.notifier).tryNow,
-          child: PhoneHeadWords(words: _unreachedWords, detail: detail),
-        ),
+    return _TriesNow(
+      child: PhoneHeadWords(words: _unreachedWords, detail: detail),
+    );
+  }
+}
+
+/// What the head of a phone's screen says under its title while its computer
+/// sleeps, by its own word (loading.md, *Your computer asleep*; design page
+/// 139's `.hd.slp`): "Studio-PC is asleep · since 22:35", by a moon in the
+/// muted ink, as nothing is wrong. In less room it says less, but never cuts
+/// since when: with no room for it whole, the moon stands alone, and a tap says
+/// the line too. A screen reader hears it all. A tap asks for the server again at
+/// once, as [UnreachedLine]'s does. Once the server answers, it says what it said
+/// last, as it fades out.
+class AsleepLine extends HookConsumerWidget {
+  const AsleepLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(serverReachProvider.select((reach) => reach.asleep));
+    final last = useRef(now);
+    if (now != null) last.value = now;
+    final word = last.value;
+    final time = useTime(
+      ref.watch(clockProvider),
+      (now) => word == null ? null : sleptLabelChanges(word.since, now),
+    );
+    if (word == null) return const SizedBox.shrink();
+    final String name = word.name ?? ref.watch(machineCalledProvider);
+    final hours = Hours.of(context);
+    final since = sleptLabel(word.since, time, hours);
+    final least = sleptShortLabel(word.since, time, hours);
+    return _TriesNow(
+      child: PhoneHeadWords(
+        words: _asleepWords(name),
+        detail: 'since $since',
+        glyph: Glyphs.moon,
+        glyphInk: Palette.of(context).ink3,
+        cut: (fits) => _asleepIn(name, since: since, least: least, fits: fits),
+        onTapped: ref.read(serverReachProvider.notifier).tryNow,
       ),
     );
   }
 }
 
+/// [child], a head's line, whose tap opens every stream waiting to open again
+/// at once.
+class _TriesNow extends ConsumerWidget {
+  const _TriesNow({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TouchTarget(
+    child: Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: ref.read(serverReachProvider.notifier).tryNow,
+        child: child,
+      ),
+    ),
+  );
+}
+
 /// What a phone's head says under its title while it's painted (design page
-/// 124's and 128's `.hd.out em`): the warning's icon, [words], then
-/// [detail], muted, when there's any, on one line, cut at its end.
+/// 124's and 128's `.hd.out em`): the warning's icon, or [glyph] in
+/// [glyphInk], [words], then [detail], muted, when there's any, on one line,
+/// cut at its end, or as [cut] cuts it, down to its icon alone, whose tap says
+/// the line then.
 class PhoneHeadWords extends StatelessWidget {
-  const PhoneHeadWords({super.key, required this.words, this.detail});
+  const PhoneHeadWords({
+    super.key,
+    required this.words,
+    this.detail,
+    this.glyph = Glyphs.offline,
+    this.glyphInk,
+    this.cut,
+    this.onTapped,
+  });
 
   final String words;
   final String? detail;
 
+  /// Its icon: the server out of reach's, unless given.
+  final GlyphData glyph;
+
+  /// Its icon's ink: the warning's, unless given.
+  final Color? glyphInk;
+
+  /// What it says of [words] and [detail] in its room, given whether as much
+  /// fits there, null for its icon alone; none for a line cut at its end.
+  final HeadSaid? Function(bool Function(HeadSaid said) fits)? cut;
+
+  /// What a tap on its icon alone does, as one on the line does, besides saying
+  /// the line.
+  final VoidCallback? onTapped;
+
+  static const _iconSize = 14.0;
+  static const _gap = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
+    final style = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.25,
+      color: palette.ink,
+    );
+    const figures = [FontFeature.tabularFigures()];
+    TextSpan drawn(HeadSaid said) => TextSpan(
+      text: said.words,
       children: [
-        Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
+        if (said.detail case final detail?)
+          TextSpan(
+            text: '$_headDot$detail',
+            style: TextStyle(color: palette.ink2, fontFeatures: figures),
+          ),
+      ],
+    );
+    final whole = [words, ?detail].join(_headDot);
+    final icon = Glyph(
+      glyph,
+      size: _iconSize,
+      color: glyphInk ?? palette.levelWarn,
+    );
+    Widget line(HeadSaid said) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _gap,
+      children: [
+        icon,
         Flexible(
           child: Text.rich(
-            TextSpan(
-              text: words,
-              children: [
-                if (detail case final detail?)
-                  TextSpan(
-                    text: ' · $detail',
-                    style: TextStyle(
-                      color: palette.ink2,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-              ],
-            ),
+            drawn(said),
             maxLines: 1,
             softWrap: false,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.25,
-              color: palette.ink,
-            ),
+            style: style,
+            semanticsLabel: whole,
           ),
         ),
       ],
+    );
+    final cut = this.cut;
+    if (cut == null) return line((words: words, detail: detail));
+    return LayoutBuilder(
+      builder: (context, room) {
+        final left = room.maxWidth - _iconSize - _gap;
+        final said = cut(
+          (said) => spanWidthOf(context, drawn(said), style: style) <= left,
+        );
+        if (said != null) return line(said);
+        return Semantics(
+          label: whole,
+          child: Tip(
+            tip: whole,
+            excludeFromSemantics: true,
+            onPhoneTap: true,
+            onTapped: onTapped,
+            child: icon,
+          ),
+        );
+      },
     );
   }
 }
@@ -565,8 +742,9 @@ class PhoneHeadWords extends StatelessWidget {
 /// Providers' and Pause all's, which stand over Home's foot: while the server
 /// can't be reached, since when, as the head of a screen says it
 /// ([UnreachedLine]), what the sheet shows being from before (loading.md,
-/// *Out of reach*; A570). It folds open as the server goes, and away as it's
-/// back. Nothing on the desktop, whose foot stays in sight and says it.
+/// *Out of reach*; A570), or that its computer sleeps ([AsleepLine]). It folds
+/// open as the server goes, and away as it's back. Nothing on the desktop, whose
+/// foot stays in sight and says it.
 class SheetUnreached extends ConsumerWidget {
   const SheetUnreached({super.key});
 
@@ -576,7 +754,12 @@ class SheetUnreached extends ConsumerWidget {
     return Fold(
       fades: true,
       child: ref.watch(phoneUnreachedProvider)
-          ? const UnreachedLine(since: true)
+          ? CrossFade(
+              alignment: Alignment.centerLeft,
+              child: ref.watch(phoneAsleepProvider) == null
+                  ? const UnreachedLine(since: true)
+                  : const AsleepLine(),
+            )
           : null,
     );
   }

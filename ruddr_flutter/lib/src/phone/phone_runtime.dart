@@ -180,6 +180,7 @@ final class PairedRuntime {
             ).asyncExpand((push) => push?.tokens ?? const Stream.empty()),
             // The phone's push handler pairs it behind the app, and says so.
             keptBehind: KeptBehind.heard(),
+            asleepBehind: AsleepBehind.heard(),
           )
           .whenComplete(_tookUp.complete),
     );

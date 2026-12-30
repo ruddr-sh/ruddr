@@ -20,6 +20,7 @@ import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/token_keep.dart';
 import '../backend/wire.dart' show devicePlatformOf;
+import '../model/asleep.dart';
 import '../model/call.dart';
 import '../model/notifying_device.dart';
 import '../model/phone_platform.dart';
@@ -157,6 +158,26 @@ String? pairingCodeOf(Map<String, Object?> data) => switch (data) {
 /// own push, or a message that isn't a call's.
 CallItem? goneOf(Map<String, Object?> data) =>
     data['gone'] == '1' ? CallItem.fromData(data) : null;
+
+/// Keeps [word], which a push brought as the phone's computer goes to sleep
+/// (S892; loading.md, *Your computer asleep*), then tells the app, while it
+/// runs ([AsleepBehind]): in front and behind alike, as either may end before
+/// the word is needed. One of another computer than the one the phone keeps is
+/// dropped, and one [keep] can't write leaves the phone as with no word.
+Future<void> keepAsleep(ComputerAsleep word, {required TokenKeep keep}) async {
+  try {
+    if (!word.isOf((await keep.readPc())?.endpointId)) return;
+  } catch (_) {
+    // A keychain locked with the phone names no computer: the app asks again
+    // as it reads the word.
+  }
+  try {
+    await keep.keepAsleepWord(word);
+  } catch (_) {
+    return;
+  }
+  AsleepBehind.tell();
+}
 
 /// What a push's [data] carries (SPEC §24): through Anywhere's relay, its
 /// `note`, the push's fields sealed to this phone's note key, opened with
@@ -398,8 +419,9 @@ final class CallNotifications {
 /// for nothing and looks for none, whether or not one is in reach, or the
 /// phone is paired (A576). A call's gone (S112) posts nothing and takes its
 /// notification down; a note that doesn't open does nothing. A pairing code
-/// alone looks for the phone's server (S269). A message in front is FCM's
-/// onMessage's: a call's is the app's to show, unless its stream did
+/// alone looks for the phone's server (S269). The word that its computer goes
+/// to sleep is kept, and shows nothing ([keepAsleep]). A message in front is
+/// FCM's onMessage's: a call's is the app's to show, unless its stream did
 /// ([Push.called]), and a gone's taken down ([Push.gone]). While the demo shows
 /// ([DemoShows]), it drops what came before anything else: it reaches no
 /// server, and reads or writes no token (A382's map, §4, row 4; A391). A
@@ -421,6 +443,9 @@ Future<void> onPushBehind(RemoteMessage message) async {
       built: _built,
     );
     return;
+  }
+  if (ComputerAsleep.ofPush(data) case final word?) {
+    return keepAsleep(word, keep: keep);
   }
   if (goneOf(data) case final gone?) {
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
@@ -847,7 +872,8 @@ final class FirebasePush implements Push {
   /// The push posting through [_notifications], which hears [inFront],
   /// FCM's data messages while the app is in front, in order, each note
   /// opened with the pair [keep] holds: calls, by their rows on the server,
-  /// their gones and pairing codes. It hears [opened] too, FCM's
+  /// their gones, pairing codes, and the word that the phone's computer
+  /// sleeps, which [keep] keeps. It hears [opened] too, FCM's
   /// taps on a notification iOS showed from a push (S551), each opening
   /// the call its payload keeps, as a tap on one the app posted does.
   FirebasePush(
@@ -864,6 +890,9 @@ final class FirebasePush implements Push {
         .listen((data) {
           if (data == null) return;
           if (pairingCodeOf(data) case final code?) return _codes.add(code);
+          if (ComputerAsleep.ofPush(data) case final word?) {
+            return unawaited(keepAsleep(word, keep: keep));
+          }
           if (goneOf(data) case final gone?) return _gone.add(gone);
           // One of no row, as a server before S564 pushes it, tells nothing
           // the app's stream tells it by.

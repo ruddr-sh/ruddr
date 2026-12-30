@@ -12,10 +12,12 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ruddr_client/push_note.dart';
 
+import '../model/asleep.dart';
 import '../model/phone_pairing.dart';
 import '../shell/window_place.dart' show writeWhole;
 import 'linux_keyring.dart';
 import 'phone_key.dart';
+import 'reach.dart' show Reach;
 
 /// Where this app keeps the token it was given at pairing (S269;
 /// platform.md, *Answering as you*), whether you were told it paired, and
@@ -99,6 +101,24 @@ abstract interface class TokenKeep {
   /// Keeps [host] as the way the phone last reached its PC by.
   Future<void> keepLastWay(String host);
 
+  /// The last word this phone heard that its computer goes to sleep (S892;
+  /// loading.md, *Your computer asleep*), behind the app too; none before one.
+  Future<ComputerAsleep?> asleepWord();
+
+  /// Keeps [word] in place of the one before it, unless it's the older of the
+  /// two ([ComputerAsleep.follows]), as by a push that comes late. A new
+  /// pairing forgets it.
+  Future<void> keepAsleepWord(ComputerAsleep word);
+
+  /// Until when those words are over ([Reach.wordsOver]): kept apart from
+  /// them, as the app alone writes it, and the push handler, on an isolate of
+  /// its own, them. A new pairing forgets it, as another computer's clock may
+  /// be behind.
+  Future<DateTime?> asleepWordsOver();
+
+  /// Keeps [until] as that time.
+  Future<void> keepAsleepWordsOver(DateTime until);
+
   /// Whether the phone still owes Google its forgetting (L497): a pairing
   /// ended, owing it from before its token went, and its push token and
   /// its installation at Firebase weren't both deleted yet, as with no
@@ -170,6 +190,17 @@ final class KeychainTokens implements TokenKeep {
   /// The host of the way the phone last reached its PC by.
   static const _lastWay = 'ruddr.phone.way';
 
+  /// The last word that the phone's computer sleeps, and until when such words
+  /// are over.
+  static const _asleep = 'ruddr.asleep';
+  static const _asleepOver = 'ruddr.asleep.over';
+
+  /// How an iPhone keeps both: a push brings the word while the phone is
+  /// locked, and the app, still running, reads the two together then.
+  static const _whileLocked = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
   /// Whether the phone owes Google its forgetting.
   static const _forgettingOwed = 'ruddr.push.forgetting-owed';
 
@@ -212,6 +243,8 @@ final class KeychainTokens implements TokenKeep {
       await _storage.delete(key: _told);
       await _storage.delete(key: _token);
       await _storage.delete(key: _forgettingOwed);
+      await _storage.delete(key: _asleep);
+      await _storage.delete(key: _asleepOver);
     } catch (_) {
       // The pairing's entry is read before either.
     }
@@ -333,6 +366,52 @@ final class KeychainTokens implements TokenKeep {
   @override
   Future<void> keepLastWay(String host) =>
       _storage.write(key: _lastWay, value: host);
+
+  @override
+  Future<ComputerAsleep?> asleepWord() async {
+    final kept = await _storage.read(key: _asleep, iOptions: _whileLocked);
+    if (kept == null) return null;
+    try {
+      return ComputerAsleep.fromJson(jsonDecode(kept));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> keepAsleepWord(ComputerAsleep word) {
+    final kept = _asleepSteps.then((_) async {
+      if (await asleepWord() case final before? when !word.follows(before)) {
+        return;
+      }
+      await _storage.write(
+        key: _asleep,
+        value: jsonEncode(word.json),
+        iOptions: _whileLocked,
+      );
+    });
+    _asleepSteps = kept.then((_) {}, onError: (_) {});
+    return kept;
+  }
+
+  /// The word this isolate keeps, after the one before it: each push is handled
+  /// with a keychain of its own, and two may come at once.
+  static Future<void> _asleepSteps = Future.value();
+
+  @override
+  Future<DateTime?> asleepWordsOver() async => switch (int.tryParse(
+    await _storage.read(key: _asleepOver, iOptions: _whileLocked) ?? '',
+  )) {
+    final until? => DateTime.fromMicrosecondsSinceEpoch(until),
+    null => null,
+  };
+
+  @override
+  Future<void> keepAsleepWordsOver(DateTime until) => _storage.write(
+    key: _asleepOver,
+    value: '${until.microsecondsSinceEpoch}',
+    iOptions: _whileLocked,
+  );
 
   @override
   Future<bool> owesForgetting() async =>
@@ -588,6 +667,8 @@ final class MemoryTokens implements TokenKeep {
     this.pc = pc;
     _told = false;
     forgettingOwed = false;
+    asleep = null;
+    asleepOver = null;
   }
 
   @override
@@ -659,6 +740,26 @@ final class MemoryTokens implements TokenKeep {
   @override
   Future<void> keepLastWay(String host) async => way = host;
 
+  /// The last word that its computer sleeps, and until when such words are
+  /// over.
+  ComputerAsleep? asleep;
+  DateTime? asleepOver;
+
+  @override
+  Future<ComputerAsleep?> asleepWord() async => asleep;
+
+  @override
+  Future<void> keepAsleepWord(ComputerAsleep word) async {
+    if (asleep case final before? when !word.follows(before)) return;
+    asleep = word;
+  }
+
+  @override
+  Future<DateTime?> asleepWordsOver() async => asleepOver;
+
+  @override
+  Future<void> keepAsleepWordsOver(DateTime until) async => asleepOver = until;
+
   /// Whether the phone owes Google its forgetting.
   var forgettingOwed = false;
 
@@ -683,34 +784,54 @@ abstract final class KeptBehind {
 
   /// Tells the app in front, while it runs, that a token was kept: once
   /// it's written.
-  static void tell() =>
-      IsolateNameServer.lookupPortByName(portName)?.send(null);
+  static void tell() => _tellOn(portName);
 
   /// What [tell] says, in the app in front, from the moment it's listened
   /// to until it's cancelled.
-  static Stream<void> heard() {
-    ReceivePort? port;
-    late final StreamController<void> out;
-    out = StreamController<void>(
-      onListen: () {
-        final listening = port = ReceivePort();
+  static Stream<void> heard() => _heardOn(portName);
+}
+
+/// The word that the phone's computer sleeps, kept by a push
+/// ([TokenKeep.keepAsleepWord]): told to the app while it runs, as
+/// [KeptBehind] tells a token's.
+abstract final class AsleepBehind {
+  /// The name the app hears it under.
+  static const portName = 'ruddr.asleep.kept';
+
+  /// Tells the app, while it runs, that the word was kept: once it's written.
+  static void tell() => _tellOn(portName);
+
+  /// What [tell] says, from the moment it's listened to until it's cancelled.
+  static Stream<void> heard() => _heardOn(portName);
+}
+
+/// Tells whoever hears [portName] in this process, on whichever isolate.
+void _tellOn(String portName) =>
+    IsolateNameServer.lookupPortByName(portName)?.send(null);
+
+/// What [_tellOn] tells on [portName], from the moment it's listened to until
+/// it's cancelled.
+Stream<void> _heardOn(String portName) {
+  ReceivePort? port;
+  late final StreamController<void> out;
+  out = StreamController<void>(
+    onListen: () {
+      final listening = port = ReceivePort();
+      IsolateNameServer.removePortNameMapping(portName);
+      IsolateNameServer.registerPortWithName(listening.sendPort, portName);
+      listening.listen((_) => out.add(null));
+    },
+    onCancel: () {
+      final listening = port;
+      if (listening == null) return;
+      // A later listener's name stays its own.
+      if (IsolateNameServer.lookupPortByName(portName) == listening.sendPort) {
         IsolateNameServer.removePortNameMapping(portName);
-        IsolateNameServer.registerPortWithName(listening.sendPort, portName);
-        listening.listen((_) => out.add(null));
-      },
-      onCancel: () {
-        final listening = port;
-        if (listening == null) return;
-        // A later listener's name stays its own.
-        if (IsolateNameServer.lookupPortByName(portName) ==
-            listening.sendPort) {
-          IsolateNameServer.removePortNameMapping(portName);
-        }
-        listening.close();
-      },
-    );
-    return out.stream;
-  }
+      }
+      listening.close();
+    },
+  );
+  return out.stream;
 }
 
 /// A new key for what a phone keeps of your chats ([TokenKeep.copyKey]), from

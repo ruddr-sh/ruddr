@@ -14,6 +14,7 @@ import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
+import '../model/asleep.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -5255,8 +5256,10 @@ final class ServerBackend implements Backend {
 
   /// After a drop, the server's first reading gives the machine again,
   /// whole, and the last one stands until it comes. The server's word that
-  /// it's restarting, as it stops, goes to the reach (S301; [Reach.restarting]).
-  /// A kind the server adds later changes nothing.
+  /// it's restarting, as it stops, goes to the reach (S301; [Reach.restarting]),
+  /// and so does that its computer goes to sleep ([Reach.sleeps]), which any
+  /// reading ends: a phone keeps that word, as its system may end Ruddr before
+  /// the computer wakes. A kind the server adds later changes nothing.
   @override
   Stream<Machine> watchMachine() => _watched(_api.watchMachine).expand((event) {
     switch (event) {
@@ -5266,12 +5269,23 @@ final class ServerBackend implements Backend {
       ):
         _tells(KeptList.machine, (lists) => lists.copyWith(machine: machine));
         final reading = machineOf(machine);
+        reach.awake(machine.awake?.awakeSince);
         // The name the phone keeps for its PC follows the machine's
         // (A309).
         unawaited(_ways?.named(reading.name));
         return [reading];
       case wire.MachineEvent(kind: wire.MachineEventKind.restarting):
         reach.restarting();
+      case wire.MachineEvent(
+        kind: wire.MachineEventKind.sleeping,
+        :final sleepsAt?,
+      ):
+        final word = ComputerAsleep(
+          since: sleepsAt,
+          pc: pairedPc.value?.endpointId,
+        );
+        reach.sleeps(word);
+        if (_phone) _keepsAsleep(_keep?.keepAsleepWord(word));
     }
     return const <Machine>[];
   });
@@ -5636,6 +5650,7 @@ final class ServerBackend implements Backend {
     _claimsOnWiFi++;
     _watches++;
     _stopWatchingWhenBack();
+    _unhearAsleep();
     _ways?.refused.removeListener(_refusedThere);
     _stopGoingOnceFound();
     _api.paired = false;
@@ -5667,7 +5682,9 @@ final class ServerBackend implements Backend {
   /// phone pairs on the Wi-Fi through its [ways] ([pairOnWiFi]; A309), hears
   /// through them that its server doesn't admit it any more
   /// ([PhoneWays.refused]), and is listed there by its [model] (S574), which
-  /// its watch, opened again, tells once the phone's runner said it.
+  /// its watch, opened again, tells once the phone's runner said it. Each event
+  /// of [asleepBehind] says that a push had the phone keep the word that its
+  /// computer sleeps ([Reach.sleeps]).
   Future<void> startPairing({
     required TokenKeep keep,
     required TargetPlatform platform,
@@ -5675,6 +5692,7 @@ final class ServerBackend implements Backend {
     Future<String?> Function()? pushTarget,
     Stream<String>? pushTargets,
     Stream<void>? keptBehind,
+    Stream<void>? asleepBehind,
     PhoneWays? ways,
     Future<String?> Function()? model,
   }) async {
@@ -5700,6 +5718,7 @@ final class ServerBackend implements Backend {
     if (phone && ways != null && !_stoodBy) {
       pairing.value = AppPairing.reading;
     }
+    if (phone) _hearsAsleep(keep, asleepBehind);
     final listened = [_keptBehind, _newTargets];
     // Listened to before the keychain is read: a token kept behind the app
     // after that read is told.
@@ -5746,6 +5765,55 @@ final class ServerBackend implements Backend {
     // One refused while the keychain was read.
     _refusedThere();
   }
+
+  /// The phone's word that its computer sleeps (S892; loading.md, *Your
+  /// computer asleep*), as [keep] keeps it past the app's own end: read now, and
+  /// again at each of [told], as a push has it kept. How far such words are over
+  /// is kept as the server is heard ([Reach.wordsOver]).
+  void _hearsAsleep(TokenKeep keep, Stream<void>? told) {
+    _unhearAsleep();
+    void over() {
+      if (reach.wordsOver.value case final until?) {
+        _keepsAsleep(keep.keepAsleepWordsOver(until));
+      }
+    }
+
+    reach.wordsOver.addListener(over);
+    final heard = told?.listen((_) => unawaited(_readAsleep(keep)));
+    _stopsHearingAsleep = () {
+      reach.wordsOver.removeListener(over);
+      unawaited(heard?.cancel());
+    };
+    unawaited(_readAsleep(keep));
+  }
+
+  /// Takes up the word [keep] holds, unless it's over by then, or another
+  /// computer's than the one the phone is paired with.
+  Future<void> _readAsleep(TokenKeep keep) async {
+    try {
+      final until = await keep.asleepWordsOver();
+      final word = await keep.asleepWord();
+      if (_ended) return;
+      if (until != null) reach.wordsOverBy(until);
+      if (word != null && word.isOf(pairedPc.value?.endpointId)) {
+        reach.sleeps(word);
+      }
+    } catch (_) {
+      // A keychain it can't read leaves the phone as with no word.
+    }
+  }
+
+  /// [keeping], a write of the keychain's, whose failure leaves the phone as
+  /// with no word.
+  void _keepsAsleep(Future<void>? keeping) =>
+      unawaited(keeping?.catchError((Object _) {}));
+
+  void _unhearAsleep() {
+    _stopsHearingAsleep?.call();
+    _stopsHearingAsleep = null;
+  }
+
+  VoidCallback? _stopsHearingAsleep;
 
   /// With a token in hand, the phone's calls and streams go as a look finds
   /// its PC, beside the watch that says it's paired, never after it (A616):
@@ -6250,6 +6318,7 @@ final class ServerBackend implements Backend {
     // Nothing waits between these: no call goes out to either PC with the
     // other's token.
     ways.paired(kept, address: paired.address);
+    reach.pairedAnew();
     _useToken(paired.claimed.token);
     // Where Anywhere's endpoint stood as the PC answered (S610;
     // anywhere.md, What ruddr.sh does): the phone's first dial from another
