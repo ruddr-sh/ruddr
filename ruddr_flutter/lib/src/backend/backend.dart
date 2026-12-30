@@ -1900,8 +1900,9 @@ abstract interface class Backend {
   Future<PageEntry> makeItTheDraft(PageId page, String answer);
 
   /// Try again, on the packages of review [page] that couldn't be prepared
-  /// (L725's `reviews.prepareAgain`): those alone are prepared again, and how
-  /// they go comes as the rest did ([watchReviewArrival]).
+  /// (L725's `reviews.prepareAgain`), those alone, or on their folder, where
+  /// that couldn't be made (S933). How it goes comes as the rest did
+  /// ([watchReviewArrival]).
   Future<void> preparePackagesAgain(PageId page);
 
   /// Resolve on GitHub's thread [thread] of PR review [page], by its first

@@ -34,6 +34,7 @@ class ReviewComing {
     this.packages,
     this.failed = const [],
     this.whyFailed = const {},
+    this.whyNoFolder,
   });
 
   final ReviewComingStep step;
@@ -57,6 +58,10 @@ class ReviewComing {
   /// either (L725).
   final Map<String, String> whyFailed;
 
+  /// Why the folder its languages read couldn't be made, in one line; null for
+  /// one that was, and from a server before it told (S933).
+  final String? whyNoFolder;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewComing &&
@@ -66,7 +71,8 @@ class ReviewComing {
       other.prepared == prepared &&
       other.packages == packages &&
       listEquals(other.failed, failed) &&
-      mapEquals(other.whyFailed, whyFailed);
+      mapEquals(other.whyFailed, whyFailed) &&
+      other.whyNoFolder == whyNoFolder;
 
   @override
   int get hashCode => Object.hash(
@@ -77,6 +83,7 @@ class ReviewComing {
     packages,
     Object.hashAll(failed),
     Object.hashAllUnordered(whyFailed.values),
+    whyNoFolder,
   );
 }
 

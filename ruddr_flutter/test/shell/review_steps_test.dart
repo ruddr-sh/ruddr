@@ -625,6 +625,7 @@ void main() {
           await waitOutMotion(tester);
 
           review.tells(coming: packagesFailed({}));
+          await deliver(tester);
           await waitOutMotion(tester);
 
           expect(packagesSay(tester), isNull);
@@ -652,6 +653,7 @@ void main() {
           await waitOutMotion(tester);
 
           review.tells(coming: packagesFailed(_ropeMissing));
+          await deliver(tester);
           await waitOutMotion(tester);
 
           expect(
@@ -692,6 +694,131 @@ void main() {
 
           expect(tipSays(tester), ['Its cards are read without it']);
           expect(packagesAgain, findsNothing);
+        },
+      );
+
+      testWidgets(
+        "when its files are in, their folder couldn't be made, and the pointer rests on its line, "
+        'then its tip says why (S933).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: folderFailed("There's no room left for it on this PC."),
+            );
+          await waitOutMotion(tester);
+
+          await restOn(tester, find.text("Its folder couldn't be made"));
+
+          expect(tipSays(tester), ["There's no room left for it on this PC."]);
+        },
+      );
+
+      testWidgets(
+        "when its files are in, their folder couldn't be made, and Try again is clicked, "
+        'then its server is asked once, and the line stays until it answers (S933).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: folderFailed("There's no room left for it on this PC."),
+            );
+          await waitOutMotion(tester);
+
+          await tester.tap(packagesAgain);
+          await waitOutMotion(tester);
+
+          expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
+          expect(packagesSay(tester), "Its folder couldn't be made");
+        },
+      );
+
+      testWidgets(
+        'when their folder is made again after Try again, '
+        'then the line goes on at once, in its place, and the files stay where they were (S933).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: folderFailed("There's no room left for it on this PC."),
+            );
+          await waitOutMotion(tester);
+          final files = _fileRows(tester);
+          final line = tester.getRect(find.byType(ReviewPackagesLine));
+          await tester.tap(packagesAgain);
+
+          review.tells(coming: const ReviewComing(ReviewComingStep.packages));
+          await deliver(tester);
+
+          expect(
+            (
+              goes: find
+                  .descendant(
+                    of: find.byType(ReviewPackagesLine),
+                    matching: find.text('Packages'),
+                  )
+                  .evaluate()
+                  .length,
+              line: tester.getRect(find.byType(ReviewPackagesLine)),
+            ),
+            (goes: 1, line: line),
+          );
+          expect(_fileRows(tester), files);
+          await waitOutMotion(tester);
+        },
+      );
+
+      testWidgets(
+        "when their folder couldn't be made, and it is after Try again, with its packages, "
+        'then its line has gone (S933).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: folderFailed("There's no room left for it on this PC."),
+            );
+          await waitOutMotion(tester);
+          await tester.tap(packagesAgain);
+          review.tells(coming: packagesAt(6));
+          await waitOutMotion(tester);
+
+          review.tells(coming: packagesFailed({}));
+          await deliver(tester);
+          await waitOutMotion(tester);
+
+          expect(packagesSay(tester), isNull);
         },
       );
 
@@ -1288,6 +1415,51 @@ void main() {
           ),
           (says: "harbor_cli couldn't be prepared", again: 1),
         );
+      },
+    );
+
+    testWidgets(
+      "when its files are in, their folder couldn't be made, its list is opened, and the pointer rests on the line at the list's foot, "
+      'then its tip says why (S933).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: folderFailed("There's no room left for it on this PC."),
+          );
+        await waitOutMotion(tester);
+        await tester.tap(find.byType(ReviewListDoor));
+        await waitOutMotion(tester);
+
+        await restOn(tester, find.text("Its folder couldn't be made"));
+
+        expect(tipSays(tester), ["There's no room left for it on this PC."]);
+      },
+    );
+
+    testWidgets(
+      "when its files are in, their folder couldn't be made, its list is opened, and Try again is clicked, "
+      'then its server is asked for it once (S933).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: folderFailed("There's no room left for it on this PC."),
+          );
+        await waitOutMotion(tester);
+        await tester.tap(find.byType(ReviewListDoor));
+        await waitOutMotion(tester);
+
+        await tester.tap(packagesAgain);
+        await waitOutMotion(tester);
+
+        expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
       },
     );
 

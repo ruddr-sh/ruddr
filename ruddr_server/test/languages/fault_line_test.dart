@@ -169,6 +169,19 @@ Error on line 6, column 3 of pubspec.yaml: Duplicate mapping key.
   );
 
   test(
+    'Given a tool that names a folder by its whole path, in quotes, one of the folders over it named with a space, '
+    'when its line is told, '
+    'then it names the folder alone.',
+    () {
+      final line = told(
+        "Could not lock '/srv/Work Projects/harbor/dock' for its packages",
+      );
+
+      expect(line, "Could not lock 'dock' for its packages.");
+    },
+  );
+
+  test(
     'Given a tool that names a file by its path in a home folder, on Windows, '
     'when its line is told, '
     'then it names the file alone.',

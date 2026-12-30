@@ -1448,6 +1448,7 @@ ReviewComing? reviewComingOf(wire.ReviewComing coming) => switch (coming.step) {
     packages: coming.packages,
     failed: List.unmodifiable(coming.failed ?? const <String>[]),
     whyFailed: Map.unmodifiable(coming.whyFailed ?? const <String, String>{}),
+    whyNoFolder: coming.whyNoFolder,
   ),
   wire.ReviewComingStep.unknown => null,
 };

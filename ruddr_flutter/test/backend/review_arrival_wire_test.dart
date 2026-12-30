@@ -107,6 +107,30 @@ void main() {
       );
     });
 
+    test(
+      "when the server tells why the folder its languages read couldn't be made, "
+      'then its arrival has it (S933).',
+      () async {
+        api.reviewStreams[reviewPage]!.single.add(
+          _step(
+            wire.ReviewComing(
+              step: wire.ReviewComingStep.ready,
+              whyNoFolder: "There's no room left for it on this PC.",
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          arrivals.said.last.coming,
+          const ReviewComing(
+            ReviewComingStep.ready,
+            whyNoFolder: "There's no room left for it on this PC.",
+          ),
+        );
+      },
+    );
+
     test('when the folder its languages read is made, '
         'then its packages are what goes.', () async {
       api.reviewStreams[reviewPage]!.single.add(

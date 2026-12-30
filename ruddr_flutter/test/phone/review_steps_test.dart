@@ -209,6 +209,48 @@ void main() {
       },
     );
 
+    testWidgets(
+      "when its files are in, their folder couldn't be made, and its line is tapped, "
+      'then its tip says why (S933).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: folderFailed("There's no room left for it on this PC."),
+          );
+        await waitOutMotion(tester);
+
+        await tester.tap(find.text("Its folder couldn't be made"));
+        await waitOutMotion(tester);
+
+        expect(tipSays(tester), ["There's no room left for it on this PC."]);
+      },
+    );
+
+    testWidgets(
+      "when its files are in, their folder couldn't be made, and Try again is tapped, "
+      'then its server is asked for it once (S933).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(
+            coming: folderFailed("There's no room left for it on this PC."),
+          );
+        await waitOutMotion(tester);
+
+        await tester.tap(packagesAgain);
+        await waitOutMotion(tester);
+
+        expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
+      },
+    );
+
     testWidgets('when a push while its code comes has git fetch it anew, '
         'then Code counts it anew, what GitHub said done still (A662).', (
       tester,

@@ -29,6 +29,7 @@ abstract class ReviewComing
     this.preparing,
     this.failed,
     this.whyFailed,
+    this.whyNoFolder,
   });
 
   factory ReviewComing({
@@ -40,6 +41,7 @@ abstract class ReviewComing
     List<String>? preparing,
     List<String>? failed,
     Map<String, String>? whyFailed,
+    String? whyNoFolder,
   }) = _ReviewComingImpl;
 
   factory ReviewComing.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -66,6 +68,7 @@ abstract class ReviewComing
           : _iiuo4gst.Protocol().deserialize<Map<String, String>>(
               jsonSerialization['whyFailed'],
             ),
+      whyNoFolder: jsonSerialization['whyNoFolder'] as String?,
     );
   }
 
@@ -96,6 +99,11 @@ abstract class ReviewComing
   /// with none failed, and from a server before it.
   Map<String, String>? whyFailed;
 
+  /// Why the folder couldn't be made, told as [whyFailed] is, with [step]
+  /// ready, as nothing more comes until `reviews.prepareAgain` (S933). Null
+  /// for one that was, and from a server before it.
+  String? whyNoFolder;
+
   /// Returns a shallow copy of this [ReviewComing]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -108,6 +116,7 @@ abstract class ReviewComing
     List<String>? preparing = const _isc.$UndefinedList<String>(),
     List<String>? failed = const _isc.$UndefinedList<String>(),
     Map<String, String>? whyFailed = const _isc.$UndefinedMap<String, String>(),
+    String? whyNoFolder,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -121,6 +130,7 @@ abstract class ReviewComing
       if (preparing != null) 'preparing': preparing?.toJson(),
       if (failed != null) 'failed': failed?.toJson(),
       if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
+      if (whyNoFolder != null) 'whyNoFolder': whyNoFolder,
     };
   }
 
@@ -136,6 +146,7 @@ abstract class ReviewComing
       if (preparing != null) 'preparing': preparing?.toJson(),
       if (failed != null) 'failed': failed?.toJson(),
       if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
+      if (whyNoFolder != null) 'whyNoFolder': whyNoFolder,
     };
   }
 
@@ -157,6 +168,7 @@ class _ReviewComingImpl extends ReviewComing {
     List<String>? preparing,
     List<String>? failed,
     Map<String, String>? whyFailed,
+    String? whyNoFolder,
   }) : super._(
          step: step,
          received: received,
@@ -166,6 +178,7 @@ class _ReviewComingImpl extends ReviewComing {
          preparing: preparing,
          failed: failed,
          whyFailed: whyFailed,
+         whyNoFolder: whyNoFolder,
        );
 
   /// Returns a shallow copy of this [ReviewComing]
@@ -181,6 +194,7 @@ class _ReviewComingImpl extends ReviewComing {
     List<String>? preparing = const _isc.$UndefinedList<String>(),
     List<String>? failed = const _isc.$UndefinedList<String>(),
     Map<String, String>? whyFailed = const _isc.$UndefinedMap<String, String>(),
+    Object? whyNoFolder = _Undefined,
   }) {
     return ReviewComing(
       step: step ?? this.step,
@@ -205,6 +219,7 @@ class _ReviewComingImpl extends ReviewComing {
               ),
             )
           : whyFailed,
+      whyNoFolder: whyNoFolder is String? ? whyNoFolder : this.whyNoFolder,
     );
   }
 }

@@ -273,10 +273,11 @@ class ReviewsEndpoint extends Endpoint {
     await RuddrServices.reviews.markTests(pageId, path, calls, marked: marked);
   });
 
-  /// Try again, on the packages of review [pageId] that couldn't be prepared
-  /// ([ReviewComing.failed]; L725): those alone are prepared again, and what
-  /// the review shows stays meanwhile. How they go comes as `coming` does.
-  /// Nothing for a review with none, or whose last still go. An agent's
+  /// Try again, on what of review [pageId]'s code couldn't be prepared: its
+  /// folder ([ReviewComing.whyNoFolder]; S933), or its packages
+  /// ([ReviewComing.failed]; L725), those alone. What the review shows stays
+  /// meanwhile, and how it goes comes as `coming` does. Nothing for a review
+  /// with neither, or whose last try still goes. An agent's
   /// process is refused.
   Future<void> prepareAgain(Session session, int pageId) =>
       RuddrServices.ownerVoice.speak(session, () async {

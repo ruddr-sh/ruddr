@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../units/support/half_made_git.dart';
 import 'support/review_repos.dart';
 import 'support/sled_packages.dart';
 
@@ -808,6 +809,224 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, which changes the package "brakes", and no room on the disk for its review\'s folder,',
+        () {
+          const noRoom = "There's no room left for it on this PC.";
+          late HalfMadeGit git;
+          late SledPulls pulls;
+
+          setUp(() async {
+            git = await HalfMadeGit.make();
+            git.fail(
+              'worktree add',
+              words:
+                  "fatal: could not create work tree dir '/srv/reviews/review-pr-sleds-7': No space left on device",
+              always: true,
+            );
+            final held = await HeldPackages.make();
+            held.letAllGo();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+              },
+              gitPath: git.path,
+            );
+          });
+
+          test(
+            'when you open its review on two devices, '
+            'then both are told why its folder isn\'t made, its file shown (S933).',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              final others = await pulls.world.reviewViewing(
+                pageId,
+                readsSteps: true,
+              );
+              final files = [await filesOf(events), await filesOf(others)];
+              await allCame(events);
+              await allCame(others);
+
+              expect(
+                [comingIn(events)!.whyNoFolder, comingIn(others)!.whyNoFolder],
+                [noRoom, noRoom],
+              );
+              expect(
+                files,
+                [
+                  [SledPulls.fileOf('brakes')],
+                  [SledPulls.fileOf('brakes')],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when you open its review, '
+            'then what an app from before reads of it is that all came, with no package failed (S933).',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await allCame(events);
+
+              final coming = comingIn(events)!;
+              expect(
+                [coming.step, coming.failed, coming.whyFailed],
+                [ReviewComingStep.ready, null, null],
+              );
+            },
+          );
+
+          test(
+            'when you try again, and its making goes on, '
+            'then the app is told so, and neither its files nor where they stand (S933).',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await allCame(events);
+              events.clear();
+              git.holdFailing();
+              addTearDown(git.letFail);
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await until(() => git.holdsOne, what: 'its making under way');
+
+              expect(comingIn(events)!.step, ReviewComingStep.folder);
+              expect(
+                {for (final event in events) event.kind},
+                isNot(
+                  anyOf(
+                    contains(ReviewEventKind.snapshot),
+                    contains(ReviewEventKind.head),
+                  ),
+                ),
+              );
+            },
+          );
+
+          test(
+            'when there\'s room again, and you try again, '
+            'then its folder is made, and what brakes is answered from it (S933).',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await allCame(events);
+              events.clear();
+              git.mend();
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+              final hover = await pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('brakes'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+
+              expect(comingIn(events)!.whyNoFolder, isNull);
+              expect(Directory(pulls.folderOf(7)).existsSync(), isTrue);
+              expect(hover, contains('fn brakes'));
+            },
+          );
+
+          test(
+            'when there\'s no room still, and you try again, '
+            'then the app is told why again (S933).',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await allCame(events);
+              events.clear();
+
+              pulls.world.reviews.prepareAgain(pageId);
+              await allCame(events);
+
+              expect(comingIn(events)!.whyNoFolder, noRoom);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PRs acme/sleds#7, which changes "brakes", and acme/sleds#8, which changes "skids", #8\'s review open, and a file of yours where the folder of #7\'s goes,',
+        () {
+          late SledPulls pulls;
+
+          setUp(() async {
+            final held = await HeldPackages.make();
+            held.letAllGo();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+                8: ['skids'],
+              },
+            );
+            final (pageId: _, :events) = await pulls.follow(8);
+            await allCameAndTold(events);
+            await File(pulls.folderOf(7)).writeAsString('Mine.\n');
+          });
+
+          test(
+            'when you open #7\'s review, '
+            'then the app is told that something stands there, by its name alone (S933).',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await allCame(events);
+
+              expect(
+                comingIn(events)!.whyNoFolder,
+                'Something named review-pr-sleds-7 already stands where it goes.',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, which changes the package "brakes", and a git that finds the place of its review\'s folder taken, under a folder named with a space,',
+        () {
+          late SledPulls pulls;
+
+          setUp(() async {
+            final git = await HalfMadeGit.make();
+            git.fail(
+              'worktree add',
+              words:
+                  "fatal: '/srv/Work Projects/sleds/.ruddr/review-pr-sleds-7' already exists",
+              always: true,
+            );
+            final held = await HeldPackages.make();
+            held.letAllGo();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+              },
+              gitPath: git.path,
+            );
+          });
+
+          test(
+            'when you open its review, '
+            'then the app is told so by that name alone (S933).',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await allCame(events);
+
+              expect(
+                comingIn(events)!.whyNoFolder,
+                'Something named review-pr-sleds-7 already stands where it goes.',
+              );
+            },
+          );
         },
       );
 

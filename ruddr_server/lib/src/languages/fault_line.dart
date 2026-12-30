@@ -12,7 +12,14 @@ typedef Fault = ({String line, String told});
 /// tells of it, else the first line with words of its own.
 String faultLineOf(String said, List<Fault> faults) {
   final lines = [
-    for (final line in said.replaceAll(_colours, '').split('\n'))
+    for (final line
+        in said
+            .replaceAll(_colours, '')
+            .replaceAllMapped(
+              _quotedPath,
+              (match) => '${match[1]}${match[2]}${match[1]}',
+            )
+            .split('\n'))
       if (line.trim() case final words
           when words.isNotEmpty && !_stack.hasMatch(words))
         words,
@@ -57,6 +64,12 @@ final _stack = RegExp(r'^#\d+ +');
 /// and on Windows, up to its last name. A URL's isn't one.
 final _path = RegExp(
   r'''(?:file://|(?<![\w.:/~\\-]))(?:~|[A-Za-z]:)?(?:[\\/][^\\/\s"'`,;()]+)*[\\/]([^\\/\s"'`,;()]+)[\\/]?''',
+);
+
+/// One in quotes, the quote and its last name, which tells where it ends when
+/// a folder's name holds a space (S933).
+final _quotedPath = RegExp(
+  r'''(["'`])(?:file://)?(?:~|[A-Za-z]:)?[\\/][^"'`\n]*?([^\\/"'`\n]+)[\\/]?\1''',
 );
 
 /// Who a URL signs in as, its password too.
