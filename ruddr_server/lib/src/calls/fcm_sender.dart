@@ -5,6 +5,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../generated/protocol.dart';
 import 'devices.dart';
+import 'push_sender.dart' show PushSender;
 
 /// What a push names (SPEC §24): the call's type and the ids of what it
 /// names, which a tap opens. Its gone names the call's own, which a page's
@@ -20,7 +21,7 @@ typedef PushData = ({
 
 /// What came of a push (S834): the ids of the devices the relay sent it to,
 /// and whether it's still [owed] to one it couldn't be sent to now, which
-/// its caller sends it to again.
+/// [PushSender] sends it to again.
 typedef Pushed = ({List<int> reached, bool owed});
 
 /// A call's words, as its notification says them (A386; calls.md, *A42's

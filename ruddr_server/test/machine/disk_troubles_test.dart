@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_service.dart' show AgentService;
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
     show PushData, PushWords;
+import 'package:ruddr_server/src/calls/push_sender.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_note.dart';
 import 'package:ruddr_server/src/machine/disk_troubles.dart';
@@ -13,6 +14,7 @@ import 'package:serverpod/serverpod.dart' show DatabaseQueryException, Session;
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
+import '../chats/support/fake_clock.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/scratch_files.dart' show newScratch;
@@ -33,13 +35,21 @@ void main() {
 
     /// Its troubles, on a disk of their own, as a server starts them
     /// (mechanics only).
-    Future<_Told> troubles({String? noteIn, List<int> reaches = const []}) =>
-        _Told.start(
-          sessionBuilder,
-          agents,
-          noteIn: noteIn,
-          reaches: reaches,
-        );
+    Future<_Told> troubles({
+      String? noteIn,
+      List<int> reaches = const [],
+      Set<int> busy = const {},
+      bool away = false,
+      Exception? startsOn,
+    }) => _Told.start(
+      sessionBuilder,
+      agents,
+      noteIn: noteIn,
+      reaches: reaches,
+      busy: busy,
+      away: away,
+      startsOn: startsOn,
+    );
 
     /// The first reading your app gets of a PC whose disks [told] weighs,
     /// with [onC] GB left on C:, and [onImageDrive] on the drive WSL's
@@ -327,9 +337,7 @@ void main() {
       'when the server starts on it, nothing of its own written yet, '
       'then your app is told that it takes no writes.',
       () async {
-        final told = await _Told.start(
-          sessionBuilder,
-          agents,
+        final told = await troubles(
           startsOn: const FileSystemException('', null, OSError('', 30)),
         );
         await until(() => told.disk.stop != null, what: 'the trouble told');
@@ -424,6 +432,199 @@ void main() {
             }
 
             expect(logged, ['could not keep the models']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given C: with 9 GB left and the network away, so that your phone\'s call of it couldn\'t leave,',
+      () {
+        late _Told told;
+
+        setUp(() async {
+          told = await troubles(reaches: [3], away: true);
+          told.troubles.left(9 * gib, drive: 'C:', growsHere: true);
+          await until(
+            () => told.heldUp.isNotEmpty,
+            what: 'the call that couldn\'t leave',
+          );
+          await told.settled();
+        });
+
+        test(
+          'when it has 8 GB left, the network is back 15 s later, and ten minutes pass, '
+          'then your phone was called once, of the 8 GB (S894).',
+          () async {
+            told
+              ..troubles.left(8 * gib, drive: 'C:', growsHere: true)
+              ..away = false;
+            await told.passes(const Duration(seconds: 15));
+            await told.passes(const Duration(minutes: 10));
+
+            expect(
+              [for (final call in told.calls) call.words?.heading],
+              ['C: has 8 GB left'],
+            );
+          },
+        );
+
+        test(
+          'when it has 12 GB left again, and the network is back 15 s later, '
+          'then your phone isn\'t called.',
+          () async {
+            told
+              ..troubles.left(12 * gib, drive: 'C:', growsHere: true)
+              ..away = false;
+            await told.passes(const Duration(seconds: 15));
+
+            expect(told.calls, isEmpty);
+          },
+        );
+
+        test(
+          'when the disk takes no writes from then on, and the network is back 15 s later, '
+          'then your phone is called of that alone.',
+          () async {
+            told.endsWritesWith(5);
+            await until(
+              () => told.heldUp.length > 1,
+              what: 'the call of the disk that couldn\'t leave',
+            );
+            await told.settled();
+            told.away = false;
+            await told.passes(const Duration(seconds: 15));
+
+            expect(
+              [for (final call in told.calls) call.words?.heading],
+              ['Your PC\'s disk takes no writes'],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr restarts, C: as it was and the network back, '
+          'then your phone is called of it.',
+          () async {
+            await told.stop();
+            final again = await troubles(reaches: [3]);
+            again.troubles.left(9 * gib, drive: 'C:', growsHere: true);
+            await again.settled();
+
+            expect(
+              [for (final call in again.calls) call.words?.heading],
+              ['C: has 9 GB left'],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given C: with 9 GB left, your phone\'s call of it gone to the device 3 and not to the device 4, Google busy with it,',
+      () {
+        late _Told told;
+
+        setUp(() async {
+          told = await troubles(reaches: [3, 4], busy: {4});
+          told.troubles.left(9 * gib, drive: 'C:', growsHere: true);
+          await until(() => told.calls.isNotEmpty, what: 'the call');
+          await told.settled();
+        });
+
+        test(
+          'when Google takes it 15 s later, '
+          'then it goes to the device 4 alone.',
+          () async {
+            told.busy.clear();
+            await told.passes(const Duration(seconds: 15));
+
+            expect(told.wentTo, [
+              [3],
+              [4],
+            ]);
+          },
+        );
+
+        test(
+          'when Google takes it 15 s later, and C: then has 12 GB left again, '
+          'then the call goes from both.',
+          () async {
+            told.busy.clear();
+            await told.passes(const Duration(seconds: 15));
+            told.troubles.left(12 * gib, drive: 'C:', growsHere: true);
+            await until(() => told.gones.isNotEmpty, what: 'the call gone');
+
+            expect(told.gones.single.to, [3, 4]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a disk that takes no writes and the network away, so that your phone\'s call of it couldn\'t leave,',
+      () {
+        late String off;
+        late _Told told;
+
+        setUp(() async {
+          off = await newScratch('off-the-disk');
+          told = await troubles(noteIn: off, reaches: [3], away: true);
+          told.endsWritesWith(5);
+          await until(
+            () => told.heldUp.isNotEmpty,
+            what: 'the call that couldn\'t leave',
+          );
+          await told.settled();
+        });
+
+        test(
+          'when the network is back 15 s later, and ten minutes pass, '
+          'then your phone was called of it once (S894).',
+          () async {
+            told.away = false;
+            await told.passes(const Duration(seconds: 15));
+            await told.passes(const Duration(minutes: 10));
+
+            expect(
+              [for (final call in told.calls) call.words?.heading],
+              ['Your PC\'s disk takes no writes'],
+            );
+          },
+        );
+
+        test(
+          'when the disk takes writes again, and the network is back 15 s later, '
+          'then your phone isn\'t called.',
+          () async {
+            told.takesWrites();
+            await until(
+              () => told.troubles.now == null,
+              what: 'the disk to take writes again',
+            );
+            told.away = false;
+            await told.passes(const Duration(seconds: 15));
+
+            expect(told.calls, isEmpty);
+          },
+        );
+
+        test(
+          'when Ruddr restarts, the disk as it was and the network back, '
+          'then your phone is called of it.',
+          () async {
+            await told.stop();
+            final again = await troubles(
+              noteIn: off,
+              reaches: [3],
+              startsOn: const FileSystemException('', null, OSError('', 5)),
+            );
+            await again.settled();
+
+            expect(
+              [for (final call in again.calls) call.words?.heading],
+              ['Your PC\'s disk takes no writes'],
+            );
           },
         );
       },
@@ -629,13 +830,23 @@ void main() {
 /// The disk's troubles as a server has them, on a disk of the test's: what
 /// they called your phone of, and what went (mechanics only).
 final class _Told {
-  _Told._(this.disk, this.troubles, this._words);
+  _Told._(
+    this.disk,
+    this.troubles,
+    this._words,
+    this._sender,
+    this._clock,
+    this.busy, {
+    required this.away,
+  });
 
   static Future<_Told> start(
     TestSessionBuilder sessionBuilder,
     AgentService agents, {
     String? noteIn,
-    List<int> reaches = const [],
+    required List<int> reaches,
+    required Set<int> busy,
+    required bool away,
     Exception? startsOn,
   }) async {
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
@@ -655,6 +866,24 @@ final class _Told {
       newestOf: (_) async => const [],
       log: printOnFailure,
     );
+    final clock = FakeClock(DateTime.utc(2026, 12, 25, 9));
+    final sender = PushSender(
+      push: (call, data, words, {day, but = const {}}) async {
+        if (told.away) {
+          told.heldUp.add(words!.heading);
+          return (reached: const <int>[], owed: true);
+        }
+        final to = [
+          for (final device in reaches)
+            if (!but.contains(device) && !told.busy.contains(device)) device,
+        ];
+        told.calls.add((id: call, data: data, words: words));
+        told.wentTo.add(to);
+        return (reached: to, owed: told.busy.isNotEmpty);
+      },
+      gone: (call, _, to) async => told.gones.add((id: call, to: to)),
+      timer: clock.timer,
+    );
     final troubles = DiskTroubles(
       disk: disk,
       lastWords: words,
@@ -667,14 +896,11 @@ final class _Told {
               folders: () async => [noteIn],
               log: printOnFailure,
             ),
-      push: (call, data, words) async {
-        told.calls.add((id: call, data: data, words: words));
-        return (reached: reaches, owed: false);
-      },
-      gone: (call, _, to) async => told.gones.add((id: call, to: to)),
+      sender: sender,
       log: printOnFailure,
     );
-    told = _Told._(disk, troubles, words).._error = startsOn;
+    told = _Told._(disk, troubles, words, sender, clock, {...busy}, away: away)
+      .._error = startsOn;
     disk.tries.add(() async {
       if (told._error case final error?) throw error;
     });
@@ -687,7 +913,17 @@ final class _Told {
   final DiskWrites disk;
   final DiskTroubles troubles;
   final LastWords _words;
+  final PushSender _sender;
+  final FakeClock _clock;
   Exception? _error;
+
+  /// Whether no push leaves, the network away; [heldUp] has the heading of
+  /// each that couldn't.
+  bool away;
+  final heldUp = <String>[];
+
+  /// The devices no push leaves for, by id: Google busy with them.
+  final Set<int> busy;
 
   /// How often the server was to start again.
   var restarts = 0;
@@ -695,6 +931,17 @@ final class _Told {
 
   final calls = <({int id, PushData data, PushWords? words})>[];
   final gones = <({int id, List<int> to})>[];
+
+  /// The devices each of [calls] went to, in its order.
+  final wentTo = <List<int>>[];
+
+  /// Has [by] pass for the pushes that wait to go again, and what goes then
+  /// go.
+  Future<void> passes(Duration by) async {
+    _clock.moveTo(_clock.now().add(by));
+    await _sender.settled;
+    await settled();
+  }
 
   /// From now on each write ends with the system's error [number], and one
   /// of the server's just did.
@@ -722,6 +969,7 @@ final class _Told {
   Future<void> stop() async {
     if (_stopped) return;
     _stopped = true;
+    _sender.close();
     await troubles.close();
     await _words.close();
     await disk.close();
