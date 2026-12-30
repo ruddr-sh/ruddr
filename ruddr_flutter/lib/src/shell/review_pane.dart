@@ -3992,7 +3992,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .reviewPicture(widget.page, end.from, end.at, address, has: has),
     endOf: (row, side) {
       final review = ref.read(reviewScopedProvider(widget.page)).value;
-      if (review == null) return null;
+      if (review == null || row is! CodeBlock) return null;
       final (:base, :head) = review.endsOf(row.file.path);
       final at = side == CodeSide.base ? base : head;
       return (from: pathAt(row.file, side), at: at);

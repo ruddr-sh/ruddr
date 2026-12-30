@@ -68,6 +68,7 @@ import 'on_its_way.dart'
         useOnItsWay;
 import 'page_blocks.dart';
 import 'page_links.dart' show PageLinkTap;
+import 'page_row.dart';
 import 'page_selection.dart';
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
@@ -1307,7 +1308,7 @@ final class CodeLine extends CodeRow {
 /// One edited stands once: its diff, what went beside what came, or, its change
 /// [accepted], as it reads now, the two crossing as [folding] goes. One gone
 /// folds away as a removed line does, and one new stays, on the band.
-final class CodeBlock extends CodeRow {
+final class CodeBlock extends CodeRow implements PageRowDrawn {
   const CodeBlock(
     super.file,
     this.page,
@@ -1328,7 +1329,11 @@ final class CodeBlock extends CodeRow {
   }) : assert(folding == null || opens == null);
 
   final PageChange page;
+  @override
   final PagePart part;
+
+  @override
+  List<PagePart> get cardParts => page.cards[part.card] ?? [part];
 
   /// The changes it's in, or around, of those the code shows: none for one
   /// between two, or two, where they meet in one paragraph.
@@ -1341,6 +1346,7 @@ final class CodeBlock extends CodeRow {
   /// Those its box marks, where it carries one, as a change's first line does
   /// ([CodeLine.first]).
   final List<ReviewChange> boxed;
+  @override
   bool get first => boxed.isNotEmpty;
 
   @override
@@ -1360,12 +1366,16 @@ final class CodeBlock extends CodeRow {
 
   /// Whether it's where its change says show diff once it's accepted, and
   /// where it says hide diff while its diff shows again.
+  @override
   final bool saysShow;
+  @override
   final bool saysHide;
+  @override
   final int? same;
 
   /// How it stands among its changes, as a line's kind has it: one edited as
   /// one that came, which stays; one between changes as the head reads.
+  @override
   PageStands get stands => changes.isEmpty ? PageStands.same : part.stands;
   ReviewLineKind get kind => switch (stands) {
     PageStands.same => ReviewLineKind.context,
@@ -1377,19 +1387,23 @@ final class CodeBlock extends CodeRow {
   FileLines? linesAt(CodeSide side) => part.linesAt(side);
 
   /// The end a note on it is on, and its own first line there.
+  @override
   CodeSide get side => part.now == null ? CodeSide.base : CodeSide.head;
   int get number => part.block.lines.first;
 
   /// Whether its end says show diff or hide diff ([CodeLine.saysDiff]).
+  @override
   bool get saysDiff => first && marked && (saysShow || saysHide);
 
   CodeLineSays says({required bool diffs}) =>
       (same: same, shown: diffs && saysDiff ? accepted : null);
 
   /// How far its diff has folded away, from 0 to 1.
+  @override
   double get folded => folding?.value ?? (accepted ? 1 : 0);
 
   /// How far its change stands marked, from 0 to 1.
+  @override
   double get markedBy => marking?.value ?? (marked ? 1 : 0);
 
   /// All that it draws of itself, beyond its [id] ([CodeLine.drawn]).

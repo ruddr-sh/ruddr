@@ -10,7 +10,7 @@ import '../model/page_change.dart';
 import '../model/picture.dart';
 import '../model/picture_size.dart';
 import '../model/review.dart';
-import 'review_code.dart' show CodeBlock;
+import 'page_row.dart';
 
 // The pictures of a review's Markdown pages (A706; review.md, *A Markdown file
 // reads as its page*): one alone in its paragraph is drawn, as the repository has
@@ -70,7 +70,7 @@ class PagePictures extends ChangeNotifier {
 
   /// The end [row]'s words are read at, at a side; null for one with none, as
   /// before a repository's first commit.
-  final PageEnd? Function(CodeBlock row, CodeSide side) _endOf;
+  final PageEnd? Function(PageRowDrawn row, CodeSide side) _endOf;
 
   /// Whether its files are read at whatever commit is their newest, as Code's
   /// are: a block's pictures stand while those of a commit since are on their
@@ -103,7 +103,7 @@ class PagePictures extends ChangeNotifier {
 
   /// What [row]'s pictures are drawn from, equal until it changes: what its
   /// height is worked out from too. Null for a block of words.
-  Object? drawnFrom(CodeBlock row) => switch (_blockOf(row)) {
+  Object? drawnFrom(PageRowDrawn row) => switch (_blockOf(row)) {
     final block? => (block, _heldIn(block)),
     null => null,
   };
@@ -120,7 +120,7 @@ class PagePictures extends ChangeNotifier {
       picture?.size == null || bytesOf(picture!.blob) != null;
 
   /// What [wants] asks for of [row]: the same however they come.
-  Object? asksFor(CodeBlock row) => _blockOf(row);
+  Object? asksFor(PageRowDrawn row) => _blockOf(row);
 
   /// Asks for [row]'s pictures as it comes to be drawn, unless it has them or
   /// they're on their way, and tells whoever listens once they came. What it
@@ -129,7 +129,7 @@ class PagePictures extends ChangeNotifier {
   /// Those that can't be read are asked for again as the row is next drawn, or
   /// the server is back ([readAgain]), never by themselves: the call has its own
   /// way of trying again.
-  void Function()? wants(CodeBlock row) {
+  void Function()? wants(PageRowDrawn row) {
     final block = _blockOf(row);
     if (block == null) return null;
     if (_follows) _newest[block.place] = block;
@@ -239,7 +239,7 @@ class PagePictures extends ChangeNotifier {
   /// any other block, and for one that draws no picture, whose words say its
   /// name; and as the diff of one that shows the same picture as it did, whose
   /// words say what changed.
-  List<PageFrame>? framesOf(CodeBlock row, {required bool diff}) {
+  List<PageFrame>? framesOf(PageRowDrawn row, {required bool diff}) {
     final part = row.part;
     final block = _blockOf(row);
     if (block == null) return null;
@@ -292,7 +292,7 @@ class PagePictures extends ChangeNotifier {
 
   /// The block [row] is, by its pictures' addresses at each end and where they're
   /// read; null for one of words, and for one whose pictures aren't asked for.
-  _Block? _blockOf(CodeBlock row) {
+  _Block? _blockOf(PageRowDrawn row) {
     final part = row.part;
     final now = _pictureIn(part.now)?.address;
     // One that stands says the same at the base ([PagePart.stoodOn]).

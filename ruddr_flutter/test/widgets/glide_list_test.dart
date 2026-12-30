@@ -10,13 +10,17 @@ import '../support/motion.dart';
 
 /// A scrolling GlideList of [rows] in order, each as tall as it says, row 4
 /// labelled "Row 4".
-Widget listOf(Iterable<({int row, double height})> rows) => Directionality(
+Widget listOf(
+  Iterable<({int row, double height})> rows, {
+  bool glides = true,
+}) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
     data: const MediaQueryData(),
     child: CustomScrollView(
       slivers: [
         GlideList(
+          glides: glides,
           children: [
             for (final (:row, :height) in rows)
               SizedBox(
@@ -32,6 +36,21 @@ Widget listOf(Iterable<({int row, double height})> rows) => Directionality(
 );
 
 void main() {
+  testWidgets('Given a list whose rows stand at once, of one 40 tall, '
+      'when another as tall comes over it, '
+      'then in the same frame it stands under that one, whole.', (
+    tester,
+  ) async {
+    const last = (row: 1, height: 40.0);
+    await tester.pumpWidget(listOf([last], glides: false));
+
+    await tester.pumpWidget(
+      listOf([(row: 0, height: 40.0), last], glides: false),
+    );
+
+    expect(tester.getRect(find.text('Row 1')).top, 40);
+  });
+
   testWidgets('Given a list of 60 rows 50 tall, at its top, '
       'when row 40 moves to the top, '
       'then midway it is gliding up into its place from below.', (

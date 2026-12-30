@@ -162,16 +162,39 @@ final line = TextSpan(
     expect(found, isEmpty);
   });
 
+  test('Given code whose WidgetSpan is room at the middle of its line, '
+      'when the guard reads it, '
+      'then it names none.', () {
+    const source = '''
+const room = WidgetSpan(
+  alignment: PlaceholderAlignment.middle,
+  child: SizedBox.shrink(),
+);
+''';
+
+    final found = plainPiecesIn('lib/src/shell/line.dart', source);
+
+    expect(found, isEmpty);
+  });
+
+  test('Given code that puts a name at the middle of a line with a WidgetSpan, '
+      'when the guard reads it, '
+      'then it names that line.', () {
+    const source = '''
+final piece = WidgetSpan(
+  alignment: PlaceholderAlignment.middle,
+  child: Text(name),
+);
+''';
+
+    final found = plainPiecesIn('lib/src/shell/line.dart', source);
+
+    expect(found, ['lib/src/shell/line.dart:1: final piece = WidgetSpan(']);
+  });
+
   test("Given the app's code, "
       'when the guard reads it, '
-      'then every piece of words in a line grows once, as AmongWords.', () {
-    final found = plainPiecesInLib();
-
-    // The one bare WidgetSpan is room alone, by which a page's row measures
-    // its last line with what's said at its end: it's never drawn, and has no
-    // words to grow twice.
-    expect(found, [
-      matches(r'^lib/src/shell/page_blocks\.dart:\d+: const WidgetSpan\($'),
-    ]);
+      'then every piece in a line grows once, as AmongWords.', () {
+    expect(plainPiecesInLib(), isEmpty);
   });
 }

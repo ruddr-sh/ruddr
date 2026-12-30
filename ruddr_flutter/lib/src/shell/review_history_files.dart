@@ -869,6 +869,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         .read(backendProvider)
         .reviewPicture(widget.review.page, end.from, end.at, address, has: has),
     endOf: (row, side) {
+      if (row is! CodeBlock) return null;
       final diff = switch (_shown) {
         final shown? =>
           ref

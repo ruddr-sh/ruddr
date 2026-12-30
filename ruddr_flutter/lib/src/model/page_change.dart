@@ -53,9 +53,13 @@ typedef PagePiece = ({PageWord word, LineRun run, int? at});
 /// The words of a block, or of one of a table's row's cells: a block's lines
 /// joined as a page joins them, its own breaks kept.
 final class PageWords {
-  PageWords(this.runs);
+  PageWords(this.runs, {this.places});
 
   final List<LineRun> runs;
+
+  /// Where each letter of [text] stands in the file, for a caret in them; null
+  /// where that can't be told.
+  final MarkdownPlaces? places;
 
   late final String text = [for (final run in runs) run.words].join();
 
@@ -119,6 +123,22 @@ final class PageWords {
 
   /// All of it, as [word] is read.
   List<PagePiece> read(PageWord word) => _pieces(word, 0, text.length);
+
+  /// Whether [other] is the same words, with the same marks.
+  bool _drawnAs(PageWords other) {
+    if (identical(this, other)) return true;
+    if (runs.length != other.runs.length) return false;
+    for (final (at, LineRun(:words, :marks)) in runs.indexed) {
+      final its = other.runs[at];
+      if (its.words != words ||
+          !its.marks.drawsAs(marks) ||
+          its.marks.link != marks.link ||
+          its.marks.picture != marks.picture) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
 
 /// A block of the page at one end of the file: a heading, a paragraph, a
@@ -127,7 +147,17 @@ final class PageWords {
 /// blank ones after it too, a code block's fences and a table's line under
 /// its head, so that every line of the file is one block's.
 final class PageBlock {
-  PageBlock(this.block, this.lines, this.reach, {this.begins = 0});
+  PageBlock(
+    this.block,
+    this.lines,
+    this.reach, {
+    this.begins = 0,
+    List<PageWords>? words,
+  }) : _given = words;
+
+  /// Its words as whoever made it has them, where they aren't its own as they
+  /// stand: with the room you've just typed after them.
+  final List<PageWords>? _given;
 
   /// How many of what it stands in begin with it, the innermost of them: its
   /// item's, whose number or dot it's drawn after.
@@ -146,20 +176,29 @@ final class PageBlock {
   };
 
   /// Its words, a cell's each for a table's row.
-  late final List<PageWords> words = switch (block) {
-    MarkdownHeading(:final node) || MarkdownParagraph(:final node) => [
-      PageWords(wordRunsOf(node.children ?? const [])),
-    ],
-    MarkdownRow(:final node) => [
-      for (final cell in node.children ?? const <md.Node>[])
-        if (cell is md.Element)
-          PageWords(wordRunsOf(cell.children ?? const [])),
-    ],
-    MarkdownCodeLine(:final text) => [
-      PageWords([LineRun(text)]),
-    ],
-    MarkdownBreak() || MarkdownWritten() => const [],
-  };
+  late final List<PageWords> words =
+      _given ??
+      switch (block) {
+        MarkdownHeading(:final node, :final places) ||
+        MarkdownParagraph(
+          :final node,
+          :final places,
+        ) => [PageWords(wordRunsOf(node.children ?? const []), places: places)],
+        MarkdownRow(:final node, :final places) => [
+          for (final (at, cell)
+              in (node.children ?? const <md.Node>[])
+                  .whereType<md.Element>()
+                  .indexed)
+            PageWords(
+              wordRunsOf(cell.children ?? const []),
+              places: places.elementAtOrNull(at),
+            ),
+        ],
+        MarkdownCodeLine(:final text, :final places) => [
+          PageWords([LineRun(text)], places: places),
+        ],
+        MarkdownBreak() || MarkdownWritten() => const [],
+      };
 
   late final int _count = words.fold(
     0,
@@ -244,6 +283,7 @@ final class PagePart {
     this.sign,
     this.joins = false,
     this.joined = false,
+    this._like,
   });
 
   final PageStands stands;
@@ -289,6 +329,35 @@ final class PagePart {
   final bool joins;
   final bool joined;
 
+  /// The one drawn as it is that it takes the place of ([like]).
+  final PagePart? _like;
+
+  /// What it's measured as: itself, or the one whose place it takes, so that how
+  /// tall it stands is worked out once.
+  PagePart get measured => _like ?? this;
+
+  /// It, drawn as [other] is, which it takes the place of as the page is read
+  /// again, wherever its lines went.
+  PagePart like(PagePart other) => _with(like: other.measured);
+
+  /// Whether it's drawn as [other] is, letter for letter, but for its number in
+  /// a list: both as they stand.
+  bool drawnAs(PagePart other) {
+    if (stands != PageStands.same || other.stands != PageStands.same) {
+      return false;
+    }
+    if (joins != other.joins || joined != other.joined) return false;
+    if (block._look != other.block._look ||
+        block.begins != other.block.begins ||
+        block.words.length != other.block.words.length) {
+      return false;
+    }
+    for (final (at, words) in block.words.indexed) {
+      if (!words._drawnAs(other.block.words[at])) return false;
+    }
+    return true;
+  }
+
   /// The one it's drawn as.
   PageBlock get block => now ?? was!;
 
@@ -307,6 +376,7 @@ final class PagePart {
     PageSign? sign,
     bool? joins,
     bool? joined,
+    PagePart? like,
   }) => PagePart(
     stands: stands,
     was: was,
@@ -321,6 +391,7 @@ final class PagePart {
     sign: sign ?? this.sign,
     joins: joins ?? this.joins,
     joined: joined ?? this.joined,
+    like: like ?? _like,
   );
 
   /// Whether [next], the part after it, goes on what it's a piece of.
@@ -442,8 +513,8 @@ final class PageChange {
     bool mdx = false,
   }) {
     final reading = _Reading(
-      was == null ? const [] : _blocksOf(was, mdx: mdx),
-      now == null ? const [] : _blocksOf(now, mdx: mdx),
+      was == null ? const [] : pageBlocksOf(was, mdx: mdx),
+      now == null ? const [] : pageBlocksOf(now, mdx: mdx),
       was: was == null ? 0 : fileLinesOf(was).length,
       now: now == null ? 0 : fileLinesOf(now).length,
       changes: changes,
@@ -481,7 +552,7 @@ typedef PageBox = ({int from, int at, int to, List<int> changes});
 
 /// [text]'s blocks, each line of what a page can't draw one of its own, each
 /// with the lines it answers for.
-List<PageBlock> _blocksOf(String text, {required bool mdx}) {
+List<PageBlock> pageBlocksOf(String text, {bool mdx = false}) {
   final count = fileLinesOf(text).length;
   final found =
       <({MarkdownBlock block, FileLines lines, int from, int begins})>[];
@@ -545,7 +616,7 @@ List<PageRow> pageRowsOf(String text, {bool mdx = false}) {
     code: block.written || block.block is MarkdownCodeLine,
   );
   return [
-    for (final block in _blocksOf(text, mdx: mdx))
+    for (final block in pageBlocksOf(text, mdx: mdx))
       if (block.written)
         row(block, lines[block.lines.first - 1])
       else
@@ -873,7 +944,7 @@ final class _Reading {
     }
     before(_wasOf.length + _nowOf.length);
     place();
-    return _joined(_signed(_held(parts)));
+    return joinedParts(_signed(_held(parts)));
   }
 
   PagePart _same(PageBlock block) => PagePart(
@@ -1237,7 +1308,7 @@ final class _Reading {
 }
 
 /// [parts], each told what it goes on with ([PagePart.joins]).
-List<PagePart> _joined(List<PagePart> parts) => [
+List<PagePart> joinedParts(List<PagePart> parts) => [
   for (final (at, part) in parts.indexed)
     part._with(
       joins: at > 0 && parts[at - 1]._goesOnIn(part),

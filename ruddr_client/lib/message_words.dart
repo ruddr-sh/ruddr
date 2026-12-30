@@ -482,7 +482,7 @@ String pictureWordsOf(md.Element picture) {
   final address = picture.attributes['src'] ?? '';
   if (_onTheWeb.hasMatch(address)) return address;
   final words = picture.attributes['alt'] ?? '';
-  if (words.trim().isNotEmpty) return words.replaceAll(_fileBreak, ' ');
+  if (words.trim().isNotEmpty) return words.replaceAll(fileBreaks, ' ');
   // One written whole in its address has no name.
   if (address.startsWith('data:')) return address.split(RegExp('[;,]')).first;
   final path = address.split(RegExp('[?#]')).first;
@@ -1100,7 +1100,7 @@ bool _runsOf(
   for (final node in nodes) {
     final ended = switch (node) {
       md.Text(:final text) => add(
-        ofPage ? text.replaceAll(_fileBreak, ' ') : text,
+        ofPage ? text.replaceAll(fileBreaks, ' ') : text,
       ),
       md.Element(tag: mentionTag) => chip(node),
       md.Element(tag: 'br') => add('\n'),
@@ -1130,7 +1130,7 @@ List<LineRun> wordRunsOf(List<md.Node> nodes) {
 }
 
 /// A line break in a paragraph's file, with the spaces around it.
-final _fileBreak = RegExp(r' ?\n *');
+final fileBreaks = RegExp(r' ?\n *');
 
 /// Some of a line's words, and the [marks] they are drawn with.
 final class LineRun {

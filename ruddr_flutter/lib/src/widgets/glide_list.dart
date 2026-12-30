@@ -70,6 +70,7 @@ class GlideList extends StatefulWidget {
     required this.children,
     this.gap = 0,
     this.gapOverFirst = true,
+    this.glides = true,
     this.selected,
     this.selection,
     this.chosen,
@@ -146,6 +147,10 @@ class GlideList extends StatefulWidget {
   /// over the list's top, as a [GlideColumn]'s does, whichever child comes
   /// first as they move.
   final bool gapOverFirst;
+
+  /// Whether its children glide as they come, go and move; else each stands
+  /// where it goes at once, as the rows of a page you type in do.
+  final bool glides;
 
   /// The key of the child [selection] is drawn under.
   final Key? selected;
@@ -276,6 +281,10 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
     _come(widget.rows);
   }
 
+  /// How long its children take to come, go and move.
+  Duration get _time =>
+      (widget.glides ? Motion.of(context) : Motion.instant).medium;
+
   /// It goes, for good or to come back elsewhere in the same frame, which lays
   /// out what stands without it.
   @override
@@ -293,7 +302,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motion.retime(Motion.of(context).medium);
+    _motion.retime(_time);
   }
 
   @override
@@ -303,7 +312,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       _leave(oldWidget.rows);
       _come(widget.rows);
     }
-    _motion.retime(Motion.of(context).medium);
+    _motion.retime(_time);
     final list = context.findRenderObject() as _RenderGlideList?;
     _motion.items.update(
       widget.children,
