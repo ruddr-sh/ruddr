@@ -146,3 +146,6 @@ fields:
   ### over, from the server's memory. Null while nothing is, and from a
   ### server before S749.
   diskTrouble: DiskTrouble?
+  ### What keeps this computer awake, and why (S892; machine.md, Awake while
+  ### your agents work), told as it changes. Null from a server before S892.
+  awake: MachineAwake?

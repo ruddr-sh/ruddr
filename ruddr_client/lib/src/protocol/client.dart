@@ -119,6 +119,8 @@ import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
     as _ihf7niqy;
 import 'package:ruddr_client/src/protocol/github/unposted_event.dart'
     as _it8cem5w;
+import 'package:ruddr_client/src/protocol/machine/awake_held.dart' as _iyzx61f5;
+import 'package:ruddr_client/src/protocol/machine/awake_pick.dart' as _i0od3208;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
@@ -3631,6 +3633,65 @@ class EndpointMachine extends _isc.EndpointRef {
         'rename',
         {'name': name},
       );
+
+  /// Picks when this computer is kept awake (S892; machine.md, Awake while
+  /// your agents work), for the owner alone, from any app of theirs, kept in
+  /// the settings file. Returns once it's kept; [watch]'s `awake` tells it.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, `invalid`
+  /// for a pick this server doesn't know, and `unavailable` when the settings
+  /// file can't keep it.
+  _ida.Future<void> setAwakePick(_i0od3208.AwakePick pick) =>
+      caller.callServerEndpoint<void>(
+        'machine',
+        'setAwakePick',
+        {'pick': pick},
+      );
+
+  /// What the app of a computer that Ruddr's server can't hold awake itself,
+  /// as Windows around its WSL, says of its own hold (S892): one at once, as
+  /// [watch]'s `awake.wanted` has it, and one at each change, for as long as
+  /// the app is there. The end of [says], as the app quits or falls, lets go
+  /// for it alone: another one, up already as this one is replaced, holds on
+  /// by its own. Gives one true as it hears the first word, and nothing after
+  /// it, open for as long as [says] is, so that the app opens it again as its
+  /// other streams.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  _ida.Stream<bool> awakeHeld(_ida.Stream<_iyzx61f5.AwakeHeld> says) =>
+      caller.callStreamingServerEndpoint<_ida.Stream<bool>, bool>(
+        'machine',
+        'awakeHeld',
+        {},
+        {'says': says},
+      );
+
+  /// Says that this computer goes to sleep now (S892; loading.md, Your
+  /// computer asleep), as its system tells its app: each phone hears it, on
+  /// [watch] and by a push. Returns once that word is out, within 2 s at
+  /// most, what couldn't leave by then left; the computer never waits for a
+  /// phone's answer.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  _ida.Future<void> goesToSleep() => caller.callServerEndpoint<void>(
+    'machine',
+    'goesToSleep',
+    {},
+  );
+
+  /// Says that this computer woke, or didn't sleep after [goesToSleep]
+  /// (S892): [watch] goes on with its readings. The server finds it out by
+  /// itself too, some seconds later.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  _ida.Future<void> wokeUp() => caller.callServerEndpoint<void>(
+    'machine',
+    'wokeUp',
+    {},
+  );
 
   /// Restarts the server from the Mac app's binary, as an app newer than
   /// the server it carries asks once as it starts (S309; AppRestart), for

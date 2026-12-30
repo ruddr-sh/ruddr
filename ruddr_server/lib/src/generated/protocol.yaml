@@ -182,6 +182,10 @@ machine:
   - lookForAgents:
   - readAgentSignIn:
   - rename:
+  - setAwakePick:
+  - awakeHeld:
+  - goesToSleep:
+  - wokeUp:
   - restart:
   - watchDisk:
   - measureDisk:

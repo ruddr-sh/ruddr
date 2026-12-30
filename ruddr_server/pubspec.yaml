@@ -16,6 +16,10 @@ dependencies:
   archive: ^4.6.0
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
+  # Linux's own services (S892; LinuxHolder), which keep a computer awake and
+  # say that it goes to sleep: Canonical's client, as the app's notifications
+  # bring it.
+  dbus: ^0.8.1
   # Anywhere's endpoint key (S477; anywhere.md, How the two meet): Ed25519,
   # whose public key is the server's EndpointId, with the library iroh_quic
   # itself depends on.

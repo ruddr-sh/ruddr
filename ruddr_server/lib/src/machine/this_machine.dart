@@ -216,6 +216,7 @@ final class ThisMachine {
     this.languages = Languages.none,
     this.host,
     this.name,
+    this.awake = AwakePick.working,
     this.system,
     this.vm,
     this.diskName,
@@ -298,6 +299,10 @@ final class ThisMachine {
   /// null for none, as the phone calls it by its [host].
   final String? name;
 
+  /// When it's kept awake, as you picked (S892; machine.md, Awake while your
+  /// agents work): the settings' `awake`, which `machine.setAwakePick` writes.
+  final AwakePick awake;
+
   /// Its system, by name and version, such as "Ubuntu 24.04" or "macOS
   /// 27" ([systemOf]); null inside a VM, whose host's the machine's loop
   /// reads, as Windows' is, or for one not known.
@@ -340,6 +345,10 @@ final class ThisMachine {
 
   /// The settings file's name.
   static const settingsName = 'settings.yaml';
+
+  /// The settings file's key for when the computer is kept awake (S892), one
+  /// of [AwakePick]'s names; none for where it starts, while agents work.
+  static const awakeSetting = 'awake';
 
   /// Writes [value] as the settings file at [path]'s [key], or takes the
   /// key out for none (S448): the rest as it stands, its comments too, in
@@ -597,6 +606,7 @@ final class ThisMachine {
       cloud: cloud,
       host: Platform.localHostname,
       name: settings.name,
+      awake: settings.awake ?? AwakePick.working,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),
       diskName: diskNameOf(on, root: root),
@@ -1219,6 +1229,12 @@ final class ThisMachine {
   }
 }
 
+/// The picks of when it's kept awake that the settings file may name.
+final _awakePicks = {
+  for (final pick in AwakePick.values)
+    if (pick != AwakePick.unknown) pick.name,
+};
+
 /// What the settings file names; nothing when there's none.
 final class _Settings {
   const _Settings({
@@ -1229,6 +1245,7 @@ final class _Settings {
     this.cli,
     this.cloud,
     this.name,
+    this.awake,
     this.tools = const {},
     this.languages = const [],
   });
@@ -1240,6 +1257,7 @@ final class _Settings {
   final String? cli;
   final String? cloud;
   final String? name;
+  final AwakePick? awake;
   final Map<Tool, String> tools;
   final List<_NamedLanguage> languages;
 
@@ -1296,6 +1314,7 @@ final class _Settings {
     String? cli;
     String? cloud;
     String? name;
+    AwakePick? awake;
     final tools = <Tool, String>{};
     final languages = <_NamedLanguage>[];
     for (final MapEntry(:key, :value) in yaml.entries) {
@@ -1314,6 +1333,9 @@ final class _Settings {
           cloud = address;
         case ('name', final String named) when named.trim().isNotEmpty:
           name = named.trim();
+        case (ThisMachine.awakeSetting, final String picked)
+            when _awakePicks.contains(picked):
+          awake = AwakePick.values.byName(picked);
         case ('tools', final Map named):
           for (final MapEntry(:key, :value) in named.entries) {
             final tool = Tool.values.where((tool) => tool.name == key);
@@ -1349,6 +1371,7 @@ final class _Settings {
       cli: cli,
       cloud: cloud,
       name: name,
+      awake: awake,
       tools: tools,
       languages: languages,
     );

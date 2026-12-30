@@ -22,11 +22,13 @@ abstract class MachineEvent
   MachineEvent._({
     required this.kind,
     this.machine,
+    this.sleepsAt,
   });
 
   factory MachineEvent({
     required _i5xxxigb.MachineEventKind kind,
     _iwwwcd60.Machine? machine,
+    DateTime? sleepsAt,
   }) = _MachineEventImpl;
 
   factory MachineEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -39,6 +41,9 @@ abstract class MachineEvent
           : _iiuo4gst.Protocol().deserialize<_iwwwcd60.Machine>(
               jsonSerialization['machine'],
             ),
+      sleepsAt: jsonSerialization['sleepsAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['sleepsAt']),
     );
   }
 
@@ -46,12 +51,17 @@ abstract class MachineEvent
 
   _iwwwcd60.Machine? machine;
 
+  /// When the computer goes to sleep, by the server's clock, on `sleeping`
+  /// alone (S892).
+  DateTime? sleepsAt;
+
   /// Returns a shallow copy of this [MachineEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   MachineEvent copyWith({
     _i5xxxigb.MachineEventKind? kind,
     _iwwwcd60.Machine? machine = const _UndefinedMachineEvent$machine(),
+    DateTime? sleepsAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -59,6 +69,7 @@ abstract class MachineEvent
       '__className__': 'MachineEvent',
       'kind': kind.toJson(),
       if (machine != null) 'machine': machine?.toJson(),
+      if (sleepsAt != null) 'sleepsAt': sleepsAt?.toJson(),
     };
   }
 
@@ -68,6 +79,7 @@ abstract class MachineEvent
       '__className__': 'MachineEvent',
       'kind': kind.toJson(),
       if (machine != null) 'machine': machine?.toJsonForProtocol(),
+      if (sleepsAt != null) 'sleepsAt': sleepsAt?.toJson(),
     };
   }
 
@@ -86,9 +98,11 @@ class _MachineEventImpl extends MachineEvent {
   _MachineEventImpl({
     required _i5xxxigb.MachineEventKind kind,
     _iwwwcd60.Machine? machine,
+    DateTime? sleepsAt,
   }) : super._(
          kind: kind,
          machine: machine,
+         sleepsAt: sleepsAt,
        );
 
   /// Returns a shallow copy of this [MachineEvent]
@@ -98,12 +112,14 @@ class _MachineEventImpl extends MachineEvent {
   MachineEvent copyWith({
     _i5xxxigb.MachineEventKind? kind,
     _iwwwcd60.Machine? machine = const _UndefinedMachineEvent$machine(),
+    DateTime? sleepsAt = const _isc.$UndefinedDateTime(),
   }) {
     return MachineEvent(
       kind: kind ?? this.kind,
       machine: machine is _isc.UndefinedSentinel
           ? this.machine?.copyWith()
           : machine,
+      sleepsAt: sleepsAt is _isc.UndefinedSentinel ? this.sleepsAt : sleepsAt,
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/disk_words.dart' show DiskTroubleKind;
 
+import 'awake.dart';
 import 'chat.dart';
 import 'project.dart' show ProjectId;
 
@@ -25,6 +26,7 @@ class Machine {
     this.diskUnread,
     this.windowsDrive,
     this.diskTrouble,
+    this.awake,
     this.remaining = const [],
     this.providers = const [],
     this.subscriptions = const [],
@@ -91,6 +93,10 @@ class Machine {
   /// What's wrong with the disk its agents' work stands on (S749;
   /// loading.md, *A disk that takes no writes*); null while all is well.
   final DiskTrouble? diskTrouble;
+
+  /// How it stays awake while the agents work (S892); null from a server
+  /// before it.
+  final MachineAwake? awake;
 
   /// Each vendor's windows, as last read: none for a vendor not read yet.
   final List<UsageWindow> remaining;
@@ -236,10 +242,10 @@ class Machine {
   /// and the reading of
   /// each vendor it has none of keep [last]'s, and so do a vendor's when it
   /// read, how its usage stands while it hasn't read that, and a
-  /// subscription's windows it hasn't read yet. What it says of
-  /// its own state, its VM, whether hc's core answers and why it didn't
-  /// start, why Windows' figures stopped, which subscriptions there are and
-  /// until when each is out ([Subscription.readAs]), its proxy's port, what
+  /// subscription's windows it hasn't read yet. What it says of its own
+  /// state, how it stays awake, its VM, whether hc's core answers and why it
+  /// didn't start, why Windows' figures stopped, which subscriptions there are
+  /// and until when each is out ([Subscription.readAs]), its proxy's port, what
   /// it lacks and what it adds, and its agents' logins, stand as given.
   Machine over(Machine? last) {
     if (last == null) return this;
@@ -268,6 +274,7 @@ class Machine {
       diskUnread: ofDrives(diskUnread, last.diskUnread),
       windowsDrive: ofDrives(windowsDrive, last.windowsDrive),
       diskTrouble: diskTrouble,
+      awake: awake,
       // An agent's windows not read now stand as last read while they're
       // of the subscription its new chats start on now: one new chats
       // left takes none of another's (S411; S383 round 3).
@@ -346,10 +353,11 @@ class Machine {
   /// kinds of account they sign in with, [signInWays], as Ruddr's adds and the
   /// agents' sign-ins change them (A401), [coreFailure], [adding],
   /// [signedOut] and [signingIn] null when given so, and what's wrong with
-  /// its disk, [diskTrouble], too; the rest as it was, why Windows' figures
-  /// stopped and its proxy's port too.
+  /// its disk, [diskTrouble], and how it stays [awake], too; the rest as it
+  /// was, why Windows' figures stopped and its proxy's port too.
   Machine copyWith({
     Object? diskTrouble = _same,
+    Object? awake = _same,
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
     List<Subscription>? subscriptions,
@@ -377,6 +385,7 @@ class Machine {
     diskTrouble: diskTrouble == _same
         ? this.diskTrouble
         : diskTrouble as DiskTrouble?,
+    awake: awake == _same ? this.awake : awake as MachineAwake?,
     remaining: remaining ?? this.remaining,
     providers: providers ?? this.providers,
     subscriptions: subscriptions ?? this.subscriptions,

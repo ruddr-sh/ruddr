@@ -14,6 +14,7 @@ import 'package:ruddr_client/server_lacks.dart';
 import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/awake.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -5614,6 +5615,39 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> startCore() => _refusedIn(_api.startCore);
+
+  @override
+  Future<void> setAwakePick(AwakePick pick) =>
+      _refusedIn(() => _api.setAwakePick(wireAwakePickOf(pick)));
+
+  /// Each opening of `machine.awakeHeld` says the newest of [says] at once,
+  /// then each after it, as [watchCalls] does the app's place.
+  @override
+  Stream<void> awakeHeld(Stream<AwakeHeld> says) => Stream.multi((listener) {
+    AwakeHeld? newest;
+    StreamController<wire.AwakeHeld>? sending;
+    final said = says.listen((held) {
+      newest = held;
+      sending?.add(wireAwakeHeldOf(held));
+    });
+    final heard = _watched(() {
+      unawaited(sending?.close());
+      final opening = sending = StreamController<wire.AwakeHeld>();
+      if (newest case final held?) opening.add(wireAwakeHeldOf(held));
+      return _api.awakeHeld(opening.stream);
+    }).listen((_) {}, onError: listener.addError, onDone: listener.close);
+    listener.onCancel = () async {
+      await said.cancel();
+      await heard.cancel();
+      await sending?.close();
+    };
+  });
+
+  @override
+  Future<void> goesToSleep() => _api.goesToSleep();
+
+  @override
+  Future<void> wokeUp() => _api.wokeUp();
 
   @override
   Future<bool> restartServer() => _refusedIn(_api.restart);

@@ -96,6 +96,21 @@ final class Wakes implements UnreadReviews {
   /// by itself (S721): the tries stop it.
   void Function(String target)? testsLeft;
 
+  /// Told each time the asks for a time moved ([timeOf]; S892).
+  void Function()? onTimes;
+
+  /// When chat [chatId]'s agent first asked to be woken at (S297), of the
+  /// asks that wait; null for none.
+  DateTime? timeOf(int chatId) {
+    DateTime? soonest;
+    for (final ask in _asks.values) {
+      final at = ask.wakesAt;
+      if (ask.chatId != chatId || ask.firedAt != null || at == null) continue;
+      if (soonest == null || at.isBefore(soonest)) soonest = at;
+    }
+    return soonest;
+  }
+
   final _owed = TellsInOrder<int>();
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;
@@ -856,6 +871,7 @@ final class Wakes implements UnreadReviews {
   void _armTimes() {
     _times?.cancel();
     _times = null;
+    onTimes?.call();
     if (_closed) return;
     DateTime? soonest;
     for (final ask in _asks.values) {

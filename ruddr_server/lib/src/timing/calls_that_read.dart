@@ -58,6 +58,9 @@ const callsThatRead = {
   'reviews.work', 'reviews.get', 'star.watch',
   // This computer and your account.
   'machine.watch', 'machine.watchDisk', 'account.watch', 'account.price',
+  // What this computer's own app says of its hold and its sleeps (S892), which
+  // no file or row keeps: said late, it's past.
+  'machine.awakeHeld', 'machine.goesToSleep', 'machine.wokeUp',
 };
 
 /// The endpoints whose calls look in nothing that the server's start reads

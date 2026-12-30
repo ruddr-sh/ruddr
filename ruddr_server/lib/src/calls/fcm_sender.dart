@@ -127,6 +127,36 @@ final class FcmSender {
   Future<void> gone(int call, PushData data, List<int> reached) =>
       _inTurn(() => _sendAll(call, data, gone: true, to: reached.toSet()));
 
+  /// Tells every device that the computer called [name], the one of the
+  /// EndpointId [pc] (S477), goes to sleep at [at] (S892; loading.md, *Your
+  /// computer asleep*): at once, each beside the others and none behind the
+  /// pushes under way, once each, as it sleeps whether or not they arrive.
+  /// In the background, as a call's gone is, with no words to show.
+  Future<void> asleep({
+    required DateTime at,
+    required String name,
+    String? pc,
+  }) async {
+    final fields = {
+      'type': 'asleep',
+      'at': '${at.millisecondsSinceEpoch}',
+      'name': name,
+      'pc': ?pc,
+    };
+    await Future.wait([
+      for (final device in await devices.all())
+        if (device.noteKey case final noteKey?)
+          _relay(
+            device.fcmToken,
+            fields,
+            cloud.PushKind.background,
+            'that the computer sleeps',
+            retries: 0,
+            sealedTo: noteKey,
+          ),
+    ]);
+  }
+
   /// Runs [send] after the sends before it.
   Future<T> _inTurn<T>(Future<T> Function() send) {
     final sent = _pushing.then((_) => send());
@@ -207,18 +237,23 @@ final class FcmSender {
   /// Sends [fields], a data message's, to the phone of [token] through
   /// [relay] as a push of [kind], each try sealed to the note key its device
   /// holds then; none to a device that holds none. Its log names it as
-  /// [what], never by its token, nor its note.
+  /// [what], never by its token, nor its note. Tried [retries] more times
+  /// after an answer of later, [this.retries] unless given; and sealed to
+  /// [sealedTo] where whoever sends it has just read that key.
   Future<_Took> _relay(
     String token,
     Map<String, String> fields,
     cloud.PushKind kind,
-    String what,
-  ) async {
+    String what, {
+    int? retries,
+    String? sealedTo,
+  }) async {
+    final most = retries ?? this.retries;
     for (var retry = 0; ; retry++) {
       if (_closed) return _Took.away;
       final String? noteKey;
       try {
-        noteKey = await devices.noteKeyOf(token);
+        noteKey = sealedTo ?? await devices.noteKeyOf(token);
       } on Object catch (error) {
         _log('could not read a device\'s note key: $error');
         return _Took.later;
@@ -249,7 +284,7 @@ final class FcmSender {
         case cloud.PushOutcome.gone:
           await _forget(token);
           return _Took.not;
-        case cloud.PushOutcome.later when retry < retries:
+        case cloud.PushOutcome.later when retry < most:
           final wait = answer.waitSeconds;
           await Future.any([
             Future<void>.delayed(

@@ -13,6 +13,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/awake.dart';
 import '../model/answered_thread.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
@@ -2532,6 +2533,37 @@ DiskTrouble? diskTroubleOf(wire.DiskTrouble? trouble) {
   );
 }
 
+/// [awake] as Machine says it (S892), or null from a server before it. A pick
+/// the app doesn't know, a later one's, reads as where it starts.
+MachineAwake? machineAwakeOf(wire.MachineAwake? awake) => awake == null
+    ? null
+    : MachineAwake(
+        pick: switch (awake.pick) {
+          wire.AwakePick.working || wire.AwakePick.unknown => AwakePick.working,
+          wire.AwakePick.always => AwakePick.always,
+          wire.AwakePick.never => AwakePick.never,
+        },
+        wanted: awake.wanted,
+        held: awake.held,
+        onBattery: awake.onBattery,
+        working: awake.working,
+        waiting: awake.waiting,
+        resuming: awake.resuming,
+        resumesAt: awake.resumesAt,
+        awakeSince: awake.awakeSince,
+      );
+
+/// [pick] as `machine.setAwakePick` takes it.
+wire.AwakePick wireAwakePickOf(AwakePick pick) => switch (pick) {
+  AwakePick.working => wire.AwakePick.working,
+  AwakePick.always => wire.AwakePick.always,
+  AwakePick.never => wire.AwakePick.never,
+};
+
+/// [held] as `machine.awakeHeld` takes it.
+wire.AwakeHeld wireAwakeHeldOf(AwakeHeld held) =>
+    wire.AwakeHeld(held: held.held, onBattery: held.onBattery);
+
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each
 /// agent (S145), the subscriptions of each that takes them (S383), why
@@ -2556,6 +2588,7 @@ Machine machineOf(wire.Machine machine) => Machine(
     null => null,
   },
   diskTrouble: diskTroubleOf(machine.diskTrouble),
+  awake: machineAwakeOf(machine.awake),
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
       ?usageWindowOf(window),

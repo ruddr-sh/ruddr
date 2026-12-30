@@ -4,3 +4,6 @@ class: MachineEvent
 fields:
   kind: MachineEventKind
   machine: Machine?
+  ### When the computer goes to sleep, by the server's clock, on `sleeping`
+  ### alone (S892).
+  sleepsAt: DateTime?

@@ -284,6 +284,8 @@ import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/agent_sign_in.dart' as _igo6q28x;
 import 'machine/agent_sign_in_way.dart' as _i1urz4px;
 import 'machine/agent_subscription.dart' as _ig2gi11t;
+import 'machine/awake_held.dart' as _iqilxphf;
+import 'machine/awake_pick.dart' as _iaf5m9gk;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
 import 'machine/disk_outage.dart' as _isjs505x;
@@ -294,6 +296,7 @@ import 'machine/disk_trouble.dart' as _i4qyehz7;
 import 'machine/disk_trouble_kind.dart' as _i4apepl4;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_adding.dart' as _idzml7vp;
+import 'machine/machine_awake.dart' as _i08xg42k;
 import 'machine/machine_drive.dart' as _irhdi6ve;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
@@ -769,6 +772,8 @@ export 'machine/agent_sessions.dart';
 export 'machine/agent_sign_in.dart';
 export 'machine/agent_sign_in_way.dart';
 export 'machine/agent_subscription.dart';
+export 'machine/awake_held.dart';
+export 'machine/awake_pick.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
 export 'machine/disk_outage.dart';
@@ -779,6 +784,7 @@ export 'machine/disk_trouble.dart';
 export 'machine/disk_trouble_kind.dart';
 export 'machine/machine.dart';
 export 'machine/machine_adding.dart';
+export 'machine/machine_awake.dart';
 export 'machine/machine_drive.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
@@ -1269,6 +1275,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_igo6q28x.AgentSignIn>,
           _is.getType<_i1urz4px.AgentSignInWay>,
           _is.getType<_ig2gi11t.AgentSubscription>,
+          _is.getType<_iqilxphf.AwakeHeld>,
+          _is.getType<_iaf5m9gk.AwakePick>,
           _is.getType<_i8yxadr1.DiskEvent>,
           _is.getType<_i06nsdye.DiskEventKind>,
           _is.getType<_isjs505x.DiskOutage>,
@@ -1279,6 +1287,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4apepl4.DiskTroubleKind>,
           _is.getType<_ihja130y.Machine>,
           _is.getType<_idzml7vp.MachineAdding>,
+          _is.getType<_i08xg42k.MachineAwake>,
           _is.getType<_irhdi6ve.MachineDrive>,
           _is.getType<_ii4j2dhl.MachineEvent>,
           _is.getType<_icbqejlz.MachineEventKind>,
@@ -1755,6 +1764,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_igo6q28x.AgentSignIn?>,
           _is.getType<_i1urz4px.AgentSignInWay?>,
           _is.getType<_ig2gi11t.AgentSubscription?>,
+          _is.getType<_iqilxphf.AwakeHeld?>,
+          _is.getType<_iaf5m9gk.AwakePick?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
           _is.getType<_i06nsdye.DiskEventKind?>,
           _is.getType<_isjs505x.DiskOutage?>,
@@ -1765,6 +1776,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4apepl4.DiskTroubleKind?>,
           _is.getType<_ihja130y.Machine?>,
           _is.getType<_idzml7vp.MachineAdding?>,
+          _is.getType<_i08xg42k.MachineAwake?>,
           _is.getType<_irhdi6ve.MachineDrive?>,
           _is.getType<_ii4j2dhl.MachineEvent?>,
           _is.getType<_icbqejlz.MachineEventKind?>,
@@ -2495,6 +2507,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'AgentSignIn',
           'AgentSignInWay',
           'AgentSubscription',
+          'AwakeHeld',
+          'AwakePick',
           'DiskEvent',
           'DiskEventKind',
           'DiskOutage',
@@ -2505,6 +2519,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'DiskTroubleKind',
           'Machine',
           'MachineAdding',
+          'MachineAwake',
           'MachineDrive',
           'MachineEvent',
           'MachineEventKind',
@@ -11763,6 +11778,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ig2gi11t.AgentSubscription) {
       return _ig2gi11t.AgentSubscription.fromJson(data) as T;
     }
+    if (t == _iqilxphf.AwakeHeld) {
+      return _iqilxphf.AwakeHeld.fromJson(data) as T;
+    }
+    if (t == _iaf5m9gk.AwakePick) {
+      return _iaf5m9gk.AwakePick.fromJson(data) as T;
+    }
     if (t == _i8yxadr1.DiskEvent) {
       return _i8yxadr1.DiskEvent.fromJson(data) as T;
     }
@@ -11792,6 +11813,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _idzml7vp.MachineAdding) {
       return _idzml7vp.MachineAdding.fromJson(data) as T;
+    }
+    if (t == _i08xg42k.MachineAwake) {
+      return _i08xg42k.MachineAwake.fromJson(data) as T;
     }
     if (t == _irhdi6ve.MachineDrive) {
       return _irhdi6ve.MachineDrive.fromJson(data) as T;
@@ -13330,6 +13354,12 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ig2gi11t.AgentSubscription.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_iqilxphf.AwakeHeld?>()) {
+      return (data != null ? _iqilxphf.AwakeHeld.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iaf5m9gk.AwakePick?>()) {
+      return (data != null ? _iaf5m9gk.AwakePick.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i8yxadr1.DiskEvent?>()) {
       return (data != null ? _i8yxadr1.DiskEvent.fromJson(data) : null) as T;
     }
@@ -13362,6 +13392,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_idzml7vp.MachineAdding?>()) {
       return (data != null ? _idzml7vp.MachineAdding.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_i08xg42k.MachineAwake?>()) {
+      return (data != null ? _i08xg42k.MachineAwake.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_irhdi6ve.MachineDrive?>()) {
       return (data != null ? _irhdi6ve.MachineDrive.fromJson(data) : null) as T;
@@ -16126,6 +16159,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _igo6q28x.AgentSignIn => 'AgentSignIn',
       _i1urz4px.AgentSignInWay => 'AgentSignInWay',
       _ig2gi11t.AgentSubscription => 'AgentSubscription',
+      _iqilxphf.AwakeHeld => 'AwakeHeld',
+      _iaf5m9gk.AwakePick => 'AwakePick',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
       _isjs505x.DiskOutage => 'DiskOutage',
@@ -16136,6 +16171,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i4apepl4.DiskTroubleKind => 'DiskTroubleKind',
       _ihja130y.Machine => 'Machine',
       _idzml7vp.MachineAdding => 'MachineAdding',
+      _i08xg42k.MachineAwake => 'MachineAwake',
       _irhdi6ve.MachineDrive => 'MachineDrive',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
@@ -16857,6 +16893,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'AgentSignInWay';
       case _ig2gi11t.AgentSubscription():
         return 'AgentSubscription';
+      case _iqilxphf.AwakeHeld():
+        return 'AwakeHeld';
+      case _iaf5m9gk.AwakePick():
+        return 'AwakePick';
       case _i8yxadr1.DiskEvent():
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
@@ -16877,6 +16917,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Machine';
       case _idzml7vp.MachineAdding():
         return 'MachineAdding';
+      case _i08xg42k.MachineAwake():
+        return 'MachineAwake';
       case _irhdi6ve.MachineDrive():
         return 'MachineDrive';
       case _ii4j2dhl.MachineEvent():
@@ -18078,6 +18120,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'AgentSubscription') {
       return deserialize<_ig2gi11t.AgentSubscription>(data['data']);
     }
+    if (dataClassName == 'AwakeHeld') {
+      return deserialize<_iqilxphf.AwakeHeld>(data['data']);
+    }
+    if (dataClassName == 'AwakePick') {
+      return deserialize<_iaf5m9gk.AwakePick>(data['data']);
+    }
     if (dataClassName == 'DiskEvent') {
       return deserialize<_i8yxadr1.DiskEvent>(data['data']);
     }
@@ -18107,6 +18155,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'MachineAdding') {
       return deserialize<_idzml7vp.MachineAdding>(data['data']);
+    }
+    if (dataClassName == 'MachineAwake') {
+      return deserialize<_i08xg42k.MachineAwake>(data['data']);
     }
     if (dataClassName == 'MachineDrive') {
       return deserialize<_irhdi6ve.MachineDrive>(data['data']);

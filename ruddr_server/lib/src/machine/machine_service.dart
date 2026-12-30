@@ -385,6 +385,40 @@ final class MachineService implements SubscriptionRooms {
     _send(_machine.copyWith(diskTrouble: troubles?.now));
   }
 
+  /// Whether your computer is kept awake, and why (S892; Awake.now), in every
+  /// [Machine] sent. Set by the server; with none, none is told.
+  MachineAwake Function()? awake;
+
+  /// Tells what [awake] says now, from memory, at once.
+  void tellAwake() {
+    if (!_firstRead.isCompleted || _closed) return;
+    _send(_machine.copyWith(awake: awake?.call()));
+  }
+
+  /// Since when the computer goes to sleep, as told; null while it's awake.
+  DateTime? _sleepsAt;
+
+  /// Tells each watch that the computer goes to sleep, since [at] (S892;
+  /// loading.md, *Your computer asleep*). No reading follows until [woke], so
+  /// one that comes says that it's back; a watch opened meanwhile hears this
+  /// first.
+  void sleeps(DateTime at) {
+    _sleepsAt = at;
+    if (!_changes.isClosed) _changes.add(_sleeping(at));
+  }
+
+  static MachineEvent _sleeping(DateTime at) =>
+      MachineEvent(kind: MachineEventKind.sleeping, sleepsAt: at);
+
+  /// Tells each watch that the computer is awake again after [sleeps], by the
+  /// whole [Machine] as it is now.
+  void woke() {
+    if (_sleepsAt == null) return;
+    _sleepsAt = null;
+    _sent = null;
+    _send(_machine.copyWith(awake: awake?.call()));
+  }
+
   /// Gives [troubles] what the main disk has left, which your agents' work
   /// stands on: inside Windows, by the loop's line [windows], null where it
   /// can't be read, as another drive's says nothing of it (S920).
@@ -1463,9 +1497,13 @@ $out.Flush()
     var cancelled = false;
     late final StreamController<MachineEvent> controller;
     void follow() {
-      controller.add(
-        MachineEvent(kind: MachineEventKind.reading, machine: _machine),
-      );
+      controller.add(switch (_sleepsAt) {
+        final at? => _sleeping(at),
+        null => MachineEvent(
+          kind: MachineEventKind.reading,
+          machine: _machine,
+        ),
+      });
       changes = _changes.stream.listen(
         controller.add,
         onDone: controller.close,
@@ -1831,6 +1869,7 @@ $out.Flush()
       windowsStopped: _stopped,
       proxyPort: _proxyPort,
       diskTrouble: troubles?.now,
+      awake: awake?.call(),
     );
     _tellRoom();
     _send(machine);
@@ -1843,7 +1882,7 @@ $out.Flush()
     if (encoded == _sent) return;
     _sent = encoded;
     _machine = machine;
-    if (_changes.isClosed) return;
+    if (_changes.isClosed || _sleepsAt != null) return;
     _changes.add(
       MachineEvent(kind: MachineEventKind.reading, machine: machine),
     );

@@ -46,6 +46,10 @@ import 'package:ruddr_server/src/generated/files/files_noted.dart' as _i0x9932r;
 import 'package:ruddr_server/src/generated/files/named_text.dart' as _i48h6zuz;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
+import 'package:ruddr_server/src/generated/machine/awake_held.dart'
+    as _i552e70f;
+import 'package:ruddr_server/src/generated/machine/awake_pick.dart'
+    as _ibq8hf8r;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -5249,6 +5253,45 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                   ),
         ),
+        'setAwakePick': _is.MethodConnector(
+          name: 'setAwakePick',
+          params: {
+            'pick': _is.ParameterDescription(
+              name: 'pick',
+              type: _is.getType<_ibq8hf8r.AwakePick>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .setAwakePick(
+                    session,
+                    params['pick'],
+                  ),
+        ),
+        'goesToSleep': _is.MethodConnector(
+          name: 'goesToSleep',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .goesToSleep(session),
+        ),
+        'wokeUp': _is.MethodConnector(
+          name: 'wokeUp',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .wokeUp(session),
+        ),
         'restart': _is.MethodConnector(
           name: 'restart',
           params: {},
@@ -5427,6 +5470,27 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint).watch(
                 session,
               ),
+        ),
+        'awakeHeld': _is.MethodStreamConnector(
+          name: 'awakeHeld',
+          params: {},
+          streamParams: {
+            'says': _is.StreamParameterDescription<_i552e70f.AwakeHeld>(
+              name: 'says',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) =>
+                  (endpoints['machine'] as _ir192hjv.MachineEndpoint).awakeHeld(
+                    session,
+                    streamParams['says']!.cast<_i552e70f.AwakeHeld>(),
+                  ),
         ),
         'watchDisk': _is.MethodStreamConnector(
           name: 'watchDisk',

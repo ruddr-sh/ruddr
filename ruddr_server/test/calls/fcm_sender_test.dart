@@ -223,6 +223,62 @@ void main() {
           },
         );
 
+        test(
+          'when the computer Studio PC, of the EndpointId "ed25519-key", goes to sleep at 02:00 UTC, '
+          'then each phone gets a push in the background that says so, with no words to show (S892).',
+          () async {
+            await sender.asleep(
+              at: DateTime.utc(2026, 12, 29, 2),
+              name: 'Studio PC',
+              pc: 'ed25519-key',
+            );
+
+            final keys = {'phone-1': key1, 'phone-2': key2};
+            const said = {
+              'type': 'asleep',
+              'at': '1798509600000',
+              'name': 'Studio PC',
+              'pc': 'ed25519-key',
+            };
+            expect(
+              {
+                for (final push in world.cloud.pushes)
+                  push.token: (
+                    push.kind,
+                    '${PushNote.open(push.note, keys[push.token]!)}',
+                  ),
+              },
+              {
+                'phone-1': (cloud.PushKind.background, '$said'),
+                'phone-2': (cloud.PushKind.background, '$said'),
+              },
+            );
+          },
+        );
+
+        test(
+          'when the computer goes to sleep, and Google is busy for "phone-1", '
+          'then "phone-1"\'s push is tried once, as the computer sleeps by then (S892).',
+          () async {
+            world.cloud.answerPushes('phone-1', [
+              cloud.PushAnswer(outcome: cloud.PushOutcome.later),
+            ]);
+
+            await sender.asleep(
+              at: DateTime.utc(2026, 12, 29, 2),
+              name: 'Studio PC',
+            );
+
+            expect(
+              [
+                for (final push in world.cloud.pushes)
+                  if (push.token == 'phone-1') push.token,
+              ],
+              hasLength(1),
+            );
+          },
+        );
+
         group(
           'when call 41, an approval on chat 3, Allow? "a1", is pushed with its words, "Search · Allow?" over "git push", '
           'and its gone goes to "phone-1"\'s device alone,',

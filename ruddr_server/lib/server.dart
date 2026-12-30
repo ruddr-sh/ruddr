@@ -97,7 +97,12 @@ import 'src/local_proxy.dart';
 import 'src/loopback.dart';
 import 'src/answer_compression.dart';
 import 'src/stream_compression.dart';
+import 'src/machine/awake.dart';
+import 'src/machine/awake_holder.dart';
+import 'src/machine/awake_reads.dart';
+import 'src/machine/linux_power.dart';
 import 'src/machine/app_gone.dart';
+import 'src/machine/app_holder.dart';
 import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
@@ -1816,6 +1821,57 @@ Future<Serverpod> _start(
           const Duration(seconds: 2),
           onTimeout: () {},
         ),
+  );
+  // Whether this computer is kept awake while your agents work, by the pick in
+  // the settings file (S892; machine.md, Awake while your agents work). Inside
+  // Windows its own app holds it; a Mac or a Linux machine the server does
+  // itself, the installed one alone, as a development run stands beside it.
+  final awakeReads = AwakeReads(
+    agents: agents,
+    list: chatList,
+    decisions: decisions,
+    landsFor: () => units.landsFor,
+    wakeAt: wakes.timeOf,
+    loopAt: (chatId) => chatGoals.standOf(chatId)?.loop?.nextAt,
+  );
+  void awakeLog(String message) => stderr.writeln('awake: $message');
+  late final Awake awake;
+  awake = RuddrServices.awake = Awake(
+    facts: awakeReads.facts,
+    holder: switch (thisMachine) {
+      ThisMachine(vm: 'WSL') => AppHolder(),
+      _ when !installed => const NoHolder(),
+      ThisMachine(os: MachineOs.macOS) => MacHolder(log: awakeLog),
+      ThisMachine(os: MachineOs.linux) => LinuxHolder(
+        goesToSleep: () => awake.goesToSleep(),
+        woke: () => awake.wokeUp(),
+        log: awakeLog,
+      ),
+    },
+    tell: machine.tellAwake,
+    sleeps: machine.sleeps,
+    woke: machine.woke,
+    push: (at) => sender.asleep(
+      at: at,
+      name: machine.name ?? 'Ruddr',
+      pc: endpointKey?.id,
+    ),
+    pick: thisMachine.awake,
+    settingsFile: thisMachine.settingsFile,
+    log: awakeLog,
+  );
+  machine.awake = () => awake.now;
+  awakeReads.follow(awake.moved);
+  units.onLands = awake.moved;
+  wakes.onTimes = awake.moved;
+  chatGoals.moved.listen((_) => awake.moved());
+  // What it holds goes with the server, killed too: this lets go no later.
+  pod.experimental.shutdownTasks.addTask(
+    'Awake',
+    () => awakeReads
+        .close()
+        .then((_) => awake.close())
+        .timeout(const Duration(seconds: 2), onTimeout: () {}),
   );
   // What's wrong with your PC's disk, told on the machine's stream, by one
   // call to your phone, and in each chat something was lost in (S749). What

@@ -1,0 +1,9 @@
+### What this computer's app says of its hold (S892; machine.awakeHeld), on
+### Windows, where the app is the one that keeps it awake: one at once, and
+### one at each change. Its stream's end lets go.
+class: AwakeHeld
+fields:
+  ### Whether it holds the computer awake now.
+  held: bool
+  ### Whether the computer runs on its battery, where nothing holds it.
+  onBattery: bool
