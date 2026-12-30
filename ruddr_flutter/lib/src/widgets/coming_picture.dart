@@ -57,7 +57,7 @@ class ComingPicture extends StatelessWidget {
           image: ResizeImage.resizeIfNeeded(
             decodeWidth,
             null,
-            MemoryImage(bytes),
+            _PictureImage(bytes),
           ),
           fit: fit,
           alignment: alignment,
@@ -68,4 +68,24 @@ class ComingPicture extends StatelessWidget {
       },
     );
   }
+}
+
+/// A picture's bytes, which Flutter's cache of decoded pictures doesn't hold:
+/// it knows them by a key of their own, so that they go once whoever read them
+/// lets go of them, while what they decoded to stays within that cache's bound
+/// (A729).
+class _PictureImage extends MemoryImage {
+  const _PictureImage(super.bytes);
+
+  static final _keys = Expando<MemoryImage>();
+
+  @override
+  Future<MemoryImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(_keys[bytes] ??= MemoryImage(Uint8List(0)));
+
+  @override
+  ImageStreamCompleter loadImage(
+    MemoryImage key,
+    ImageDecoderCallback decode,
+  ) => super.loadImage(this, decode);
 }

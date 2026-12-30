@@ -3,6 +3,9 @@ import 'package:ruddr_flutter/src/model/code_grammar.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeTokens;
 
+import '../support/gone.dart';
+import '../support/reviews.dart' show roomForColours;
+
 // Every file's colours at once (A129; review/p1 A): VS Code's grammars read
 // each file by its name, each scope taking the kind Dark+ and Light+ colour
 // it by; a language server's tokens refine them.
@@ -81,6 +84,21 @@ String _longDart() {
     for (var line = 1; line <= 800; line++)
       "  final value${file}_$line = 'line $line'; // Its line $line.",
   ].join('\n');
+}
+
+/// A Dart file of 800 lines, each as [lineOf] has it by its number.
+String _longOf(String Function(int line) lineOf) =>
+    [for (var line = 1; line <= 800; line++) lineOf(line)].join('\n');
+
+/// Reads [text], Dart, and waits until nothing holds the tokens it gave
+/// ([untilGone]): what they were ([kindsIn]).
+Future<String> _kindsOnceGone(String text) async {
+  final (kinds, held) = () {
+    final tokens = CodeGrammar.shared.read(text, 'dart');
+    return (kindsIn(text, tokens), WeakReference<Object>(tokens));
+  }();
+  await untilGone(held);
+  return kinds;
 }
 
 void main() {
@@ -449,6 +467,84 @@ void main() {
       ]);
     },
   );
+
+  group(
+    'Given room for the colours of two files of 800 Dart lines, and one read, then another,',
+    () {
+      late String first;
+      late String second;
+
+      setUp(() {
+        // Each takes some 100 KB, its text two bytes a character.
+        roomForColours(250 * 1024);
+        first = _longDart();
+        second = _longDart();
+        CodeGrammar.shared
+          ..read(first, 'dart')
+          ..read(second, 'dart');
+      });
+
+      test('when a third is read, '
+          'then the first is to be read again (A729).', () {
+        CodeGrammar.shared.read(_longDart(), 'dart');
+
+        expect(CodeGrammar.shared.readNow(first, 'dart'), isNull);
+      });
+
+      test('when a third is read, '
+          'then the second is still at hand (A729).', () {
+        CodeGrammar.shared.read(_longDart(), 'dart');
+
+        expect(CodeGrammar.shared.readNow(second, 'dart'), hasLength(800));
+      });
+
+      test('when the first is asked for again and a third is read, '
+          'then the first is still at hand (A729).', () {
+        CodeGrammar.shared
+          ..read(first, 'dart')
+          ..read(_longDart(), 'dart');
+
+        expect(CodeGrammar.shared.readNow(first, 'dart'), hasLength(800));
+      });
+    },
+  );
+
+  test('Given room for 250 KB of colours, '
+      'when two files of 40,000 characters are read, each a comment a line, '
+      'then the first is still at hand (A729).', () {
+    roomForColours(250 * 1024);
+    final first = _longOf((line) => '// Its berth $line.'.padRight(49, '.'));
+
+    CodeGrammar.shared
+      ..read(first, 'dart')
+      ..read(_longOf((line) => '// Its quay $line.'.padRight(49, '.')), 'dart');
+
+    expect(CodeGrammar.shared.readNow(first, 'dart'), hasLength(800));
+  });
+
+  test('Given room for 250 KB of colours, '
+      'when two files of 40,000 characters are read, each 24 numbers a line, '
+      'then the first is to be read again (A729).', () {
+    roomForColours(250 * 1024);
+    final first = _longOf((_) => '1,' * 24);
+
+    CodeGrammar.shared
+      ..read(first, 'dart')
+      ..read(_longOf((_) => '2,' * 24), 'dart');
+
+    expect(CodeGrammar.shared.readNow(first, 'dart'), isNull);
+  });
+
+  test('Given 800 lines of Dart read once, what drew their colours gone since, '
+      'when they are asked for again, '
+      'then each line has the colours it had (A729).', () async {
+    final text = _longDart();
+    final before = await _kindsOnceGone(text);
+
+    final again = CodeGrammar.shared.readNow(text, 'dart')!;
+
+    expect(kindsIn(text, again), before);
+  });
 
   group('Given the app, which reads code on other threads,', () {
     setUp(() => CodeGrammar.shared.readsHere = false);

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shiki_flutter/engine.dart' as shiki;
@@ -236,32 +237,36 @@ class CodeGrammar {
   }
 
   /// Each text's tokens as last read, by its grammar's id and its text, the
-  /// latest of them, no more than [kept] and [_mostUnits] code units in all:
-  /// a file opened again, or a review's change at a new head, reads nothing
-  /// again.
-  final _read = <(String, String), CodeTokens>{};
-  var _units = 0;
+  /// latest of them, no heavier in all than [mostKept]: a file opened again, or
+  /// a review's change at a new head, reads nothing again.
+  final _read = <(String, String), _KeptTokens>{};
 
-  /// How many texts' tokens it keeps at most, the latest read.
-  static const kept = 4096;
-  static const _mostUnits = 8 << 20;
+  /// How many bytes [_read] takes.
+  var _bytes = 0;
+
+  /// How many bytes the texts it read and their tokens take at most (A729).
+  @visibleForTesting
+  int mostKept = 16 << 20;
 
   CodeTokens? _had((String, String) key) {
     final had = _read.remove(key);
-    if (had != null) _read[key] = had;
-    return had;
+    if (had == null) return null;
+    _read[key] = had;
+    return had.tokens;
   }
 
   CodeTokens _keep((String, String) key, CodeTokens tokens) {
-    if (_read.remove(key) == null) _units += key.$2.length;
-    _read[key] = tokens;
-    while (_read.length > kept || _units > _mostUnits) {
-      final oldest = _read.keys.first;
-      _read.remove(oldest);
-      _units -= oldest.$2.length;
+    _letGo(key);
+    final kept = _read[key] = _KeptTokens(tokens);
+    _bytes += kept.bytesWith(key.$2);
+    while (_bytes > mostKept) {
+      _letGo(_read.keys.first);
     }
     return tokens;
   }
+
+  void _letGo((String, String) key) =>
+      _bytes -= _read.remove(key)?.bytesWith(key.$2) ?? 0;
 
   /// [text]'s tokens by its lines' numbers from 1, as [grammar]'s reads
   /// them ([grammarOf]), now; none for no grammar.
@@ -406,6 +411,69 @@ class CodeGrammar {
     }
     return tokens;
   }
+}
+
+/// A text's tokens as the grammars keep them (A729): a number a token, where
+/// each is an object of its own in what draws them, ten times as heavy. What
+/// draws them has them made once, for as long as it holds them.
+class _KeptTokens {
+  _KeptTokens(CodeTokens tokens)
+    : _packed = _packedOf(tokens),
+      _made = WeakReference(tokens);
+
+  /// Each line that has any, its number and how many, then the tokens: where
+  /// one starts, how long it is and its kind. Both fit, as a line of
+  /// [CodeGrammar._longest] or more has none.
+  final Uint32List _packed;
+  WeakReference<CodeTokens> _made;
+
+  static const _kindBits = 5;
+  static const _lengthBits = 11;
+
+  static Uint32List _packedOf(CodeTokens tokens) {
+    assert(
+      CodeKind.values.length <= 1 << _kindBits &&
+          CodeGrammar._longest < 1 << _lengthBits,
+      'A token packs in 32 bits',
+    );
+    final packed = Uint32List(
+      tokens.values.fold(0, (all, line) => all + 2 + line.length),
+    );
+    var at = 0;
+    for (final MapEntry(key: line, value: held) in tokens.entries) {
+      packed[at++] = line;
+      packed[at++] = held.length;
+      for (final CodeToken(:start, :length, :kind) in held) {
+        packed[at++] =
+            (start << _lengthBits | length) << _kindBits | kind.index;
+      }
+    }
+    return packed;
+  }
+
+  /// The tokens, by their lines' numbers.
+  CodeTokens get tokens {
+    if (_made.target case final made?) return made;
+    final made = <int, List<CodeToken>>{};
+    for (var at = 0; at < _packed.length;) {
+      final line = _packed[at++];
+      final count = _packed[at++];
+      made[line] = [
+        for (final token in Uint32List.sublistView(_packed, at, at += count))
+          CodeToken(
+            token >> _lengthBits + _kindBits,
+            token >> _kindBits & (1 << _lengthBits) - 1,
+            CodeKind.values[token & (1 << _kindBits) - 1],
+          ),
+      ];
+    }
+    _made = WeakReference(made);
+    return made;
+  }
+
+  /// About how many bytes they take with the [text] they're of, its words at
+  /// two a character, the most a string takes.
+  int bytesWith(String text) => 128 + 2 * text.length + _packed.lengthInBytes;
 }
 
 /// A text a thread is to read, by its grammar's id and itself, and its tokens

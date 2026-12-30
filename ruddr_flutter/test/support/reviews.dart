@@ -63,6 +63,14 @@ Future<void> startCodeThread() => CodeGrammar.shared.readSoon(
   'dart',
 );
 
+/// Has the colours the grammars keep of what they read take [bytes] at most
+/// ([CodeGrammar.mostKept]), until the test ends.
+void roomForColours(int bytes) {
+  final had = CodeGrammar.shared.mostKept;
+  addTearDown(() => CodeGrammar.shared.mostKept = had);
+  CodeGrammar.shared.mostKept = bytes;
+}
+
 var _codeThreadAsked = 0;
 
 /// Waits, in the machine's time, until the grammars' own thread has

@@ -101,6 +101,7 @@ import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'device_pictures.dart';
 import 'fake_drafts.dart';
 import 'reach.dart';
 import 'reconnecting.dart';
@@ -383,6 +384,11 @@ class FakeBackend implements Backend {
       _onDevice[(id, at)] ?? _readThere(id, at);
 
   final _onDevice = <(String, PictureAt), Picture>{};
+
+  /// The small pictures the app holds, with a device's room for them unless a
+  /// test gives it another.
+  @override
+  DevicePictures pictures = DevicePictures();
 
   Future<Picture> _readThere(String id, PictureAt at) async {
     final bytes = await switch (at) {

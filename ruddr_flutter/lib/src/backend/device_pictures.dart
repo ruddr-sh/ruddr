@@ -40,7 +40,8 @@ class DevicePictures {
   final int most;
 
   /// How many it holds in memory at most, to show at once what was just
-  /// shown, as a picture in a box as its message goes.
+  /// shown, as a picture in a box as its message goes, or a page's small one
+  /// as you scroll back to it ([drawn]).
   final int mostHeld;
 
   final Clock _clock;
@@ -144,6 +145,7 @@ class DevicePictures {
 
   /// Lets go of all of them, as this device's pairing ends.
   void forget() {
+    _forgotten++;
     _held.clear();
     _looked.clear();
     if (folder case final folder?) {
@@ -161,6 +163,44 @@ class DevicePictures {
     } on Exception {
       // As with no folder, or with a keychain that doesn't open.
     }
+  }
+
+  /// How often it let go of them all ([forget]).
+  var _forgotten = 0;
+
+  /// The small picture the server draws of [name], as a page's version or an
+  /// artifact: at once where this run holds it, else as [ask] brings it, null
+  /// where the server draws none. Whoever shows it has it for as long, and says
+  /// as it no longer does ([left]): from then on it's held in memory as yours
+  /// are, within [mostHeld], those left longest ago going first (A729). None of
+  /// these is written to the device.
+  ({FutureOr<Uint8List?> bytes, void Function() left}) drawn(
+    String name,
+    Future<Uint8List?> Function() ask,
+  ) {
+    final held = 'drawn $name';
+    final pairing = _forgotten;
+    var bytes = _held[held]?.bytes;
+    var shows = true;
+    void hold() {
+      if (bytes case final bytes? when pairing == _forgotten) {
+        _hold(held, (bytes: bytes, whole: null));
+      }
+    }
+
+    return (
+      bytes:
+          bytes ??
+          ask().then((came) {
+            bytes = came;
+            if (!shows) hold();
+            return came;
+          }),
+      left: () {
+        shows = false;
+        hold();
+      },
+    );
   }
 
   void _hold(String name, Picture picture) {
