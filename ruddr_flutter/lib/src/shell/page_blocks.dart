@@ -24,6 +24,7 @@ import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/marked_words.dart' show WordsMarked;
+import '../widgets/table_columns.dart' show sharedWidths;
 import '../widgets/selection_lines.dart' show SelectionLines;
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
@@ -522,7 +523,7 @@ class PageLook {
       final source? => _readDiagram(source),
       null => null,
     };
-    if (diagram?.size case final size?) {
+    if (diagram?.sizeIn(whole) case final size?) {
       return _drawnAs(
         size,
         part,
@@ -987,7 +988,7 @@ class PageLook {
       _ => _wideOf(row),
     };
     _wide[parts] = (from, wide);
-    final columns = _shared(wide, math.max(0, room - 2 * tableBeside));
+    final columns = sharedWidths(wide, math.max(0, room - 2 * tableBeside));
     _columns[parts] = (room, from, columns);
     return columns;
   }
@@ -1012,30 +1013,6 @@ class PageLook {
       wide[at] += cellAfter;
     }
     return wide;
-  }
-
-  static List<double> _shared(List<double> wide, double room) {
-    final sum = wide.fold(0.0, (sum, each) => sum + each);
-    if (sum <= room || wide.isEmpty) return wide;
-    // The narrow ones keep their own; what's left is the others', alike.
-    var left = room;
-    var others = wide.length;
-    var share = left / others;
-    final kept = <int>{};
-    for (var more = true; more && others > 0;) {
-      more = false;
-      for (final (at, each) in wide.indexed) {
-        if (kept.contains(at) || each > share) continue;
-        kept.add(at);
-        left -= each;
-        others--;
-        more = true;
-      }
-      if (others > 0) share = left / others;
-    }
-    return [
-      for (final (at, each) in wide.indexed) kept.contains(at) ? each : share,
-    ];
   }
 
   /// [row]'s texts as it shows in [form], a table's row's one for each cell.

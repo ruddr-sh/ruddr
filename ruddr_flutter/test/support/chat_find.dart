@@ -143,8 +143,8 @@ Rect? strongWord(WidgetTester tester) {
   };
 }
 
-/// The words lit under [of], each as the characters it lights, in the order
-/// it draws them.
+/// The words lit under [of], each as the characters it lights, those of a line
+/// of code that goes on in rows one after another, in the order it draws them.
 List<String> litIn(WidgetTester tester, Finder of) => [
   for (final lit in tester.renderObjectList<RenderFoundWords>(
     find.descendant(
@@ -157,9 +157,12 @@ List<String> litIn(WidgetTester tester, Finder of) => [
     ),
   ))
     for (final match in lit.matchesIn())
-      match.paragraph.text
-          .toPlainText(includeSemanticsLabels: false)
-          .substring(match.start, match.end),
+      [
+        for (final (:paragraph, :start, :end) in match.pieces)
+          paragraph.text
+              .toPlainText(includeSemanticsLabels: false)
+              .substring(start, end),
+      ].join(),
 ];
 
 /// What page 129 finds of *context* in Design pages: today's two, five in

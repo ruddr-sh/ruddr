@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/github_alerts.dart';
 import 'package:ruddr_client/message_words.dart';
+import 'package:ruddr_client/word_edits.dart' show EditSide;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/backend.dart' show agentProvider, chatsProvider;
@@ -19,15 +20,18 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeTokens;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
-import '../theme/highlight.dart' show codeLinesSpan, codeSpan;
+import '../model/word_changes.dart' show wordsChangedIn;
+import '../theme/highlight.dart' show changedWordsGround, codeLinesOf, codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
-import '../widgets/wheel_glide.dart';
+import '../widgets/table_columns.dart' show SharedColumnWidth;
 import '../widgets/whole_pixels.dart';
+import '../widgets/wide_block.dart';
+import '../widgets/written_words.dart';
 import 'alert_head.dart';
 import 'box_lists.dart';
-import 'copy_button.dart';
+import 'code_lines.dart';
 import 'diagram.dart';
 import 'found_words.dart' show foundMarked;
 import 'image_marks.dart';
@@ -37,7 +41,6 @@ import 'mentions.dart';
 import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
 import 'open_chat.dart';
 import 'page_web.dart' show LinkWay, SiteLink;
-import 'side_scroll.dart';
 import 'trail.dart';
 import 'written_by.dart';
 
@@ -654,18 +657,36 @@ class _MessageTextState extends ConsumerState<MessageText>
     // only once it can't be read, takes one of its own.
     late final MarkdownBuilder Function([MarkdownStyleSheet? own]) markdown;
     // A mermaid block, wherever it is, as its diagram, or as the code block
-    // it is where it can't be read: with its Copy as a block of the
-    // message's own, as any code block there ([_codeBlock]).
+    // it is where it can't be read.
     Widget diagram(_DiagramBlock block) => Diagram(
       source: block.pre.textContent,
       onPage: onPage,
       asCode: () {
         final code = markdown().build([block.pre]).single;
-        return block.top
-            ? _codeBlock(code, block.pre.textContent, palette)
-            : code;
+        return block.top ? _onPageWhole(code) : code;
       },
     );
+    // A table, wherever it is: its columns share the room it has, and it
+    // scrolls sideways past its longest words ([SharedColumnWidth]). On the
+    // page, one of the message's own stands on its surface.
+    Widget table(_TableBlock block) {
+      final drawn = CustomPaint(
+        foregroundPainter: _LastFoot(
+          BorderSide(color: palette.line),
+          ratio: ratio,
+        ),
+        child: markdown().build([block.table]).single,
+      );
+      return block.top
+          ? _onPageWhole(
+              _onSurface(
+                palette,
+                (padding) => WideBlock(padding: padding, child: drawn),
+              ),
+            )
+          : WideBlock(child: drawn);
+    }
+
     markdown = ([own]) => MarkdownBuilder(
       delegate: this,
       selectable: false,
@@ -687,10 +708,12 @@ class _MessageTextState extends ConsumerState<MessageText>
         ),
         _CodeLines.tag: _CodeLines(
           sheet,
-          (code, fence) => _codeLines(sheet, palette, code, fence),
+          (code, fence) => _codeLines(palette, code, fence),
+          ground: _codeGround(palette),
+          fills: !onPage,
         ),
         _ImageMark.tag: _ImageMark(),
-        _DiagramMark.tag: _DiagramMark(diagram),
+        _BlockMark.tag: _BlockMark(diagram: diagram, table: table),
         _MentionMark.tag: _MentionMark(
           // In your bubble, on the page's ground (design page 16's
           // `.msg.me .bubble .mn`).
@@ -738,23 +761,7 @@ class _MessageTextState extends ConsumerState<MessageText>
                 ).copyWith(color: palette.codeInks.ink),
               ),
             ),
-          _ when tag == 'pre' => _codeBlock(block, node.textContent, palette),
-          // Its lines whole, scrolling sideways when it is wider than the
-          // room it has.
-          _ when tag == 'table' => _onPageWhole(
-            _onSurface(
-              SideScroll(
-                child: CustomPaint(
-                  foregroundPainter: _LastFoot(
-                    BorderSide(color: palette.line),
-                    ratio: ratio,
-                  ),
-                  child: block,
-                ),
-              ),
-              palette,
-            ),
-          ),
+          _ when tag == 'pre' => _onPageWhole(block),
           _ => block,
         });
       }
@@ -767,33 +774,6 @@ class _MessageTextState extends ConsumerState<MessageText>
   Widget _onPageWhole(Widget block) =>
       widget.onPage ? WholePixelWidth(child: block) : block;
 
-  /// A code block with its own Copy inside its top right corner, for its
-  /// [code] alone, without the line break that ends it. Its Copy stands on
-  /// the block's ground, so that a line running under it passes under that.
-  Widget _codeBlock(Widget block, String code, Palette palette) => _onPageWhole(
-    Stack(
-      fit: StackFit.passthrough,
-      children: [
-        block,
-        // Its ground out to the block's line, so that a long line shows
-        // nothing of itself past it.
-        Positioned(
-          top: _copyInset,
-          right: _codeLine,
-          child: _CodeCopy(
-            code.replaceFirst(RegExp(r'\n$'), ''),
-            ground: _codeGround(palette),
-            groundPast: _copyInset - _codeLine,
-          ),
-        ),
-      ],
-    ),
-  );
-
-  /// How far a code block's Copy sits inside its corner (the chat page's
-  /// `.bubble pre > .cpy`).
-  static const _copyInset = 4.0;
-
   /// How wide the line around a code block is.
   static const _codeLine = 1.0;
 
@@ -801,19 +781,21 @@ class _MessageTextState extends ConsumerState<MessageText>
   Color _codeGround(Palette palette) =>
       codeGroundOf(palette, onPage: widget.onPage);
 
-  /// A table on the page, on the surface ground with its corners rounded and
-  /// room inside it (the chat page's `.b-c .msg.agent .bubble table`); in a
-  /// bubble, as it is.
-  Widget _onSurface(Widget table, Palette palette) => !widget.onPage
-      ? table
-      : Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+  /// A [table] on the page, on the surface ground with its corners rounded
+  /// and room inside it (the chat page's `.b-c .msg.agent .bubble table`),
+  /// which it's given, for its bar's lane to stand in; in a bubble, as it is.
+  Widget _onSurface(
+    Palette palette,
+    Widget Function(EdgeInsets padding) table,
+  ) => !widget.onPage
+      ? table(EdgeInsets.zero)
+      : DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,
             // A table, a box in the page (look.md, *Corners*).
             borderRadius: BorderRadius.circular(Radii.card),
           ),
-          child: table,
+          child: table(const EdgeInsets.symmetric(horizontal: 10, vertical: 4)),
         );
 
   /// app.css's `.bubble` rules for what Markdown draws, on [text], the
@@ -872,20 +854,19 @@ class _MessageTextState extends ConsumerState<MessageText>
       // Each row's line along its foot, which the cell's room under it makes
       // room for: the last row's is the table's own (_LastFoot).
       tableBorder: _RowLines(line, ratio: ratio),
-      // Each column as wide as what it holds, as IntrinsicColumnWidth is,
-      // which the package would scroll itself; the table's own scroll
-      // (SideScroll) keeps a selection across its cells apart.
-      tableColumnWidth: const MaxColumnWidth(
-        IntrinsicColumnWidth(),
-        IntrinsicColumnWidth(),
-      ),
+      // Each column as wide as what it holds, and past the room it has, the
+      // wide ones sharing it. The table's own scroll ([WideBlock]) keeps a
+      // selection across its cells apart.
+      tableColumnWidth: const SharedColumnWidth(),
+      // A cell whose words wrap starts level with those beside it.
+      tableVerticalAlignment: TableCellVerticalAlignment.top,
       tableCellsPadding: cell,
       tableHeadCellsPadding: cell,
       blockquotePadding: const EdgeInsets.only(left: 10),
       blockquoteDecoration: _quoteBar(palette.line2),
-      // Its room inside, past the line around it, with room on its right for
-      // its Copy.
-      codeblockPadding: const EdgeInsets.fromLTRB(9, 7, 35, 7),
+      // Its room inside, past the line around it: a [CodeBlock] keeps its
+      // Copy's itself.
+      codeblockPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       codeblockDecoration: BoxDecoration(
         color: _codeGround(palette),
         borderRadius: BorderRadius.circular(Radii.card),
@@ -922,8 +903,9 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// words, an image as its words, a code span as its own element, what
   /// names a file as its chip's (A529), a mermaid block, at the [top] of
   /// the message or in a list or a quote, as its diagram's (decisions.md,
-  /// *Embeds*; A346), and one of GitHub's alerts with its name over its words
-  /// (A714).
+  /// *Embeds*; A346), a table in either place as its own (scroll.md, *What's
+  /// wider than its room*), and one of GitHub's alerts with its name over its
+  /// words (A714).
   List<md.Node> _shown(
     List<md.Node> nodes, {
     String? link,
@@ -950,6 +932,9 @@ class _MessageTextState extends ConsumerState<MessageText>
           _DiagramBlock(node, top: top),
         ],
         md.Element(tag: 'pre') => [node],
+        md.Element(tag: 'table', :final children?) => [
+          _TableBlock(_copy(node, _shown(children, link: link)), top: top),
+        ],
         md.Element(:final children?) when alertOf(node) != null => [
           _copy(node, [
             _AlertName(alertOf(node)!),
@@ -1019,21 +1004,16 @@ class _MessageTextState extends ConsumerState<MessageText>
     text: code.replaceAll(RegExp(r'\n$'), ''),
   );
 
-  /// A code block's [code] as [formatText] draws it, in the colours of the
-  /// grammar of the language its [fence] names, else, fenced with none,
-  /// [MessageText.codeGrammar]'s, as a review's and Files' code take them
-  /// (theme/highlight.dart): read now when that can't stall the window,
-  /// else plain until read on a thread of its own, once ([_readApart]).
-  TextSpan _codeLines(
-    MarkdownStyleSheet sheet,
-    Palette palette,
-    String code,
-    String? fence,
-  ) {
-    final plain = formatText(sheet, code);
+  /// The lines of a code block's [code], without the line break that ends it,
+  /// in the colours of the grammar of the language its [fence] names, else,
+  /// fenced with none, [MessageText.codeGrammar]'s, as a review's and Files'
+  /// code take them (theme/highlight.dart): read now when that can't stall
+  /// the window, else plain until read on a thread of its own, once
+  /// ([_readApart]).
+  List<TextSpan> _codeLines(Palette palette, String code, String? fence) {
+    final text = code.replaceFirst(RegExp(r'\n$'), '');
     final grammar = fence == null ? widget.codeGrammar : grammarOfFence(fence);
-    final text = plain.text;
-    if (grammar == null || text == null) return plain;
+    if (grammar == null) return codeLinesOf(text, const {}, palette);
     final grammars = CodeGrammar.shared;
     final apart = (text, grammar);
     final tokens = grammars.readNow(text, grammar) ?? _readApart[apart];
@@ -1049,7 +1029,7 @@ class _MessageTextState extends ConsumerState<MessageText>
         }),
       );
     }
-    return codeLinesSpan(text, tokens ?? const {}, plain.style, palette);
+    return codeLinesOf(text, tokens ?? const {}, palette);
   }
 }
 
@@ -1201,24 +1181,29 @@ class _LastFoot extends CustomPainter {
       oldDelegate.line != line || oldDelegate.ratio != ratio;
 }
 
-/// A code block's lines (`.bubble pre code`), as the package draws them,
-/// in a [SideScroll] rather than the package's own scroll, as a table's
-/// are: a drag over them takes them where they're drawn, however far
-/// they're scrolled sideways under the window's zoom, as in every
-/// [GlideScrollView] (A265), and its bar, over its last line, a press on
-/// its thumb alone. They take the colours of the language their fence
-/// names, as a review's and Files' code does (A272).
+/// A code block's lines (`.bubble pre code`), as a [CodeBlock] draws them in
+/// place of the package's own scroll, with its Copy and its Wrap, wherever
+/// Markdown puts it, on [ground]; [fills] in your bubble, as wide as it. They
+/// take the colours of the language their fence names, as a review's and Files'
+/// code does (A272).
 class _CodeLines extends MarkdownElementBuilder {
-  _CodeLines(this.sheet, this.format);
+  _CodeLines(
+    this.sheet,
+    this.format, {
+    required this.ground,
+    required this.fills,
+  });
 
   /// The tag of a code block, whose lines are the text inside it.
   static const tag = 'pre';
 
   final MarkdownStyleSheet sheet;
 
-  /// Its lines as the bubble's words, coloured by the grammar of the
-  /// language its fence names, none for none (A272).
-  final TextSpan Function(String code, String? fence) format;
+  /// Its lines, coloured by the grammar of the language its fence names,
+  /// none for none (A272).
+  final List<TextSpan> Function(String code, String? fence) format;
+  final Color ground;
+  final bool fills;
 
   /// The language the block's fence names after its backticks, as the
   /// parser gives its code's class (`language-dart`); none for none.
@@ -1229,27 +1214,23 @@ class _CodeLines extends MarkdownElementBuilder {
 
   @override
   Widget visitText(md.Text text, TextStyle? preferredStyle) {
-    final lines = format(text.text, _fence);
-    final style = lines.style ?? sheet.p;
-    return SideScroll(
-      lines: false,
-      child: Padding(
-        padding: sheet.codeblockPadding ?? EdgeInsets.zero,
-        child: Text.rich(
-          lines,
-          textScaler: sheet.textScaler,
-          // Each line as tall as its type, as the package holds a block's.
-          strutStyle: style == null
-              ? null
-              : StrutStyle(
-                  fontFamily: style.fontFamily,
-                  fontSize: style.fontSize ?? sheet.p?.fontSize,
-                  height: style.height ?? sheet.p?.height,
-                  leading: 0,
-                  forceStrutHeight: true,
-                ),
+    final style = sheet.code!;
+    return CodeBlock(
+      lines: format(text.text, _fence),
+      type: (
+        style: style,
+        // Each line as tall as its type, as the package holds a block's.
+        strut: StrutStyle(
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          height: style.height,
+          leading: 0,
+          forceStrutHeight: true,
         ),
       ),
+      ground: ground,
+      padding: sheet.codeblockPadding!.resolve(TextDirection.ltr),
+      fills: fills,
     );
   }
 }
@@ -1452,27 +1433,6 @@ class _PickMark extends MarkdownElementBuilder {
   );
 }
 
-/// A code block's Copy, which shows with its message's, on the block's
-/// [ground].
-class _CodeCopy extends StatelessWidget {
-  const _CodeCopy(this.code, {required this.ground, required this.groundPast});
-
-  final String code;
-  final Color ground;
-
-  /// How far its ground reaches past it.
-  final double groundPast;
-
-  @override
-  Widget build(BuildContext context) => CopyButton(
-    text: code,
-    label: 'Copy the code',
-    shown: CopyShown.of(context),
-    ground: ground,
-    groundPast: groundPast,
-  );
-}
-
 /// The language code block [pre]'s fence names after its backticks, as the
 /// parser gives its code's class (`language-dart`); none for none.
 String? _fenceOf(md.Element pre) {
@@ -1491,35 +1451,44 @@ String? _fenceOf(md.Element pre) {
 /// code block, [pre], at the [top] of the message, as a block of its own,
 /// or in a list or a quote.
 class _DiagramBlock extends md.Element {
-  _DiagramBlock(this.pre, {required this.top}) : super.empty(_DiagramMark.tag);
+  _DiagramBlock(this.pre, {required this.top}) : super.empty(_BlockMark.tag);
 
   final md.Element pre;
   final bool top;
 }
 
+/// A table, at the message's [top] or in a list or a quote.
+class _TableBlock extends md.Element {
+  _TableBlock(this.table, {required this.top}) : super.empty(_BlockMark.tag);
+
+  final md.Element table;
+  final bool top;
+}
+
 /// The line over an alert's words, its [kind]'s name (A714).
 class _AlertName extends md.Element {
-  _AlertName(this.kind) : super.empty(_DiagramMark.tag);
+  _AlertName(this.kind) : super.empty(_BlockMark.tag);
 
   final AlertKind kind;
 }
 
-/// A mermaid block, wherever Markdown puts it, drawn by [draw] ([Diagram]),
-/// and an alert's name ([AlertHead]); any other element of its tag, as a
-/// footnotes' section, as the package draws it.
-class _DiagramMark extends MarkdownElementBuilder {
-  _DiagramMark(this.draw);
+/// A mermaid block, wherever Markdown puts it, drawn by [diagram] ([Diagram]),
+/// a table by [table] ([WideBlock]), and an alert's name ([AlertHead]); any
+/// other element of its tag, as a footnotes' section, as the package draws it.
+class _BlockMark extends MarkdownElementBuilder {
+  _BlockMark({required this.diagram, required this.table});
 
-  /// The tag of a mermaid block ([_DiagramBlock]) and of an alert's name
-  /// ([_AlertName]): one the package draws as
-  /// a block of its own already, with nothing around it, so that no builder
+  /// The tag of a mermaid block ([_DiagramBlock]), of a table ([_TableBlock])
+  /// and of an alert's name ([_AlertName]): one the package draws as a block
+  /// of its own already, with nothing around it, so that no builder
   /// of the app's says it draws a block. The package adds the tag of each
   /// builder that does to its one list of block tags each time it builds
   /// (flutter_markdown_plus 1.0.12's `MarkdownBuilder.build`), which every
   /// later build of every message reads through.
   static const tag = 'section';
 
-  final Widget Function(_DiagramBlock block) draw;
+  final Widget Function(_DiagramBlock block) diagram;
+  final Widget Function(_TableBlock block) table;
 
   @override
   Widget? visitElementAfterWithContext(
@@ -1528,7 +1497,8 @@ class _DiagramMark extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) => switch (element) {
-    final _DiagramBlock block => draw(block),
+    final _DiagramBlock block => diagram(block),
+    final _TableBlock block => table(block),
     _AlertName(:final kind) => AlertHead(kind),
     _ => null,
   };
@@ -1574,10 +1544,15 @@ class SuggestedLines extends InheritedWidget {
 /// and Preview does (review.md, *Round 6*'s *A note's card*; page 93's
 /// `.sugg`): under its head, Suggested change, the lines it changes,
 /// [was], removed, then its own, [now], added, on the code's grounds and
-/// signs, in their file's [grammar]'s colours. With no lines known, as
-/// outside a review, its own stand alone. Its box has no ground of its
+/// signs, in their file's [grammar]'s colours, the words it changes within a
+/// line marked as the code marks them ([wordsChangedIn]). With no lines known,
+/// as outside a review, its own stand alone. Its box has no ground of its
 /// own, as `.sugg` has none: its head stands on what holds it, the
 /// composer's grey in Preview (review-r6/p3 A, #note-d).
+///
+/// A long line of it goes on under itself, at its own indent, but in one drawn
+/// with letters, which stands whole (scroll.md, *What's wider than its room*).
+/// A selection copies its lines without their signs.
 class SuggestedChange extends StatelessWidget {
   const SuggestedChange({
     super.key,
@@ -1600,24 +1575,43 @@ class SuggestedChange extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    List<Widget> side(String text, {required bool added}) {
+    final was = this.was?.split('\n') ?? const <String>[];
+    final now = this.now.split('\n');
+    final changed = wordsChangedIn([
+      for (final text in was) (side: EditSide.removed, text: text),
+      for (final text in now) (side: EditSide.added, text: text),
+    ]);
+    final starts = <int>[];
+    var end = 0;
+    for (final line in [...was, ...now]) {
+      starts.add(end);
+      end += line.length + 1;
+    }
+    final code = [...was, ...now].join('\n');
+    final wraps = !isDrawnWithLetters(code);
+    List<Widget> side(List<String> lines, {required bool added}) {
+      final first = added ? was.length : 0;
       final grammar = this.grammar;
       final tokens = grammar == null
           ? null
-          : CodeGrammar.shared.readNow(text, grammar);
+          : CodeGrammar.shared.readNow(lines.join('\n'), grammar);
       return [
-        for (final (at, line) in text.split('\n').indexed)
+        for (final (at, line) in lines.indexed)
           SuggestedLine(
             key: ValueKey((added, at)),
             text: line,
             added: added,
             style: style,
             span: codeSpan(
-              line.isEmpty ? ' ' : line,
+              line,
               tokens?[at + 1] ?? const [],
               style,
               palette,
+              words: changed[first + at],
+              wordsGround: changedWordsGround(palette, added: added),
             ),
+            from: starts[first + at],
+            wraps: wraps,
           ),
       ];
     }
@@ -1648,8 +1642,19 @@ class SuggestedChange extends StatelessWidget {
               ),
             ),
           ),
-          if (was case final was?) ...side(was, added: false),
-          ...side(now, added: true),
+          WideBlock(
+            lines: false,
+            child: WrittenWords(
+              text: code,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ...side(was, added: false),
+                  ...side(now, added: true),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1657,8 +1662,9 @@ class SuggestedChange extends StatelessWidget {
 }
 
 /// One line of a [SuggestedChange], [added] or removed: its sign, − or +,
-/// and its [text], on an added line's ground or a removed one's, as the
-/// code draws them ([CodeInks.added], [CodeInks.removed]).
+/// on its first row, no part of a selection, and its [text], which [wraps] at
+/// its own indent, on an added line's ground or a removed one's, as the code
+/// draws them ([CodeInks.added], [CodeInks.removed]).
 class SuggestedLine extends StatelessWidget {
   const SuggestedLine({
     super.key,
@@ -1666,12 +1672,18 @@ class SuggestedLine extends StatelessWidget {
     required this.added,
     required this.style,
     required this.span,
+    required this.from,
+    required this.wraps,
   });
 
   final String text;
   final bool added;
   final TextStyle style;
   final TextSpan span;
+
+  /// Where it starts in the change's text ([WrittenWords]).
+  final int from;
+  final bool wraps;
 
   @override
   Widget build(BuildContext context) {
@@ -1685,19 +1697,23 @@ class SuggestedLine extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 14,
-              child: Text(
-                added ? '+' : '−',
-                style: style.copyWith(
-                  color: added ? palette.positive : palette.negative,
+            SelectionContainer.disabled(
+              child: SizedBox(
+                width: 14,
+                child: Text(
+                  added ? '+' : '−',
+                  style: style.copyWith(
+                    color: added ? palette.positive : palette.negative,
+                  ),
                 ),
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Text.rich(span, maxLines: 1, softWrap: false),
+              child: CodeLines(
+                lines: [span],
+                type: (style: style, strut: null),
+                wrap: wraps,
+                from: from,
               ),
             ),
           ],

@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_tab.dart';
 import '../widgets/popover.dart';
+import '../widgets/side_roll.dart';
 import '../widgets/state_fade.dart';
 import '../phone/emergency_screen.dart' show PhoneTerminal, TerminalKeysRow;
 import 'chat_menu.dart' show chatActionsProvider;
@@ -260,8 +261,8 @@ class TerminalTabs extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                child: SideRoll(
+                  opensAtEnd: false,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 2,

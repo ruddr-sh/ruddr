@@ -8,6 +8,7 @@ import '../model/chat_find.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'written_words.dart' show RenderWrittenWords;
 
 /// What a Find lights in what's under it (A550; design page 129): the words
 /// it looks for in each [FoundWords], and the thing you're on, whose first
@@ -47,8 +48,9 @@ class FoundScope extends InheritedWidget {
 /// draws them (the page's `mark`): each on the accent's soft ground, and the
 /// first of the thing you're on on the accent itself (`mark.now`), as small
 /// changes of state do. A match is one run of words in one paragraph, a
-/// table's cell or a line of code, whatever the words before it are: past
-/// the first [skips] characters of each, which aren't the thing's own.
+/// table's cell or a block of code, whose lines go on in rows of their own
+/// ([RenderWrittenWords]), whatever the words before it are: past the first
+/// [skips] characters of each, which aren't the thing's own.
 class FoundWords extends StatelessWidget {
   const FoundWords({
     super.key,
@@ -179,12 +181,10 @@ class _FoundWords extends SingleChildRenderObjectWidget {
 }
 
 /// A match a [FoundWords] draws: its characters in the paragraph that draws
-/// them, and a box for each line of them, in the [RenderFoundWords]' own
-/// place.
+/// them, or in each of those that do, as the rows a long line of code goes on
+/// in, and a box for each line of them, in the [RenderFoundWords]' own place.
 typedef FoundMatch = ({
-  RenderParagraph paragraph,
-  int start,
-  int end,
+  List<({RenderParagraph paragraph, int start, int end})> pieces,
   List<Rect> boxes,
 });
 
@@ -220,22 +220,45 @@ class RenderFoundWords extends RenderProxyBox {
     final words = as?.words;
     if (as == null || words == null) return const [];
     final found = <FoundMatch>[];
+    // Those in [text], which [paragraphs] draw, each from where it says on.
+    void find(
+      String text,
+      List<({RenderParagraph paragraph, int from, int to})> paragraphs,
+    ) {
+      for (final mark in words.marksIn(text)) {
+        if (mark.start < as.skips) continue;
+        final pieces = [
+          for (final (:paragraph, :from, :to) in paragraphs)
+            if (from < mark.end && to > mark.start)
+              (
+                paragraph: paragraph,
+                start: math.max(mark.start, from) - from,
+                end: math.min(mark.end, to) - from,
+              ),
+        ];
+        final boxes = [
+          for (final (:paragraph, :start, :end) in pieces)
+            ..._boxesOf(paragraph, start, end, cut: cut),
+        ];
+        if (boxes.isNotEmpty) found.add((pieces: pieces, boxes: boxes));
+      }
+    }
+
     void visit(RenderObject object) {
+      if (object is RenderWrittenWords) {
+        return find(object.text, [
+          for (final (:paragraph, :from) in object.paragraphs)
+            if (paragraph.hasSize)
+              (
+                paragraph: paragraph,
+                from: from,
+                to: from + _wordsOf(paragraph).length,
+              ),
+        ]);
+      }
       if (object is RenderParagraph && object.hasSize) {
-        // A widget among its words stands for one character, as its boxes
-        // count it.
-        final text = object.text.toPlainText(includeSemanticsLabels: false);
-        for (final mark in words.marksIn(text)) {
-          if (mark.start < as.skips) continue;
-          final boxes = _boxesOf(object, mark.start, mark.end, cut: cut);
-          if (boxes.isEmpty) continue;
-          found.add((
-            paragraph: object,
-            start: mark.start,
-            end: mark.end,
-            boxes: boxes,
-          ));
-        }
+        final text = _wordsOf(object);
+        find(text, [(paragraph: object, from: 0, to: text.length)]);
       }
       _eachIn(object, visit);
     }
@@ -243,6 +266,11 @@ class RenderFoundWords extends RenderProxyBox {
     if (child case final child?) visit(child);
     return found;
   }
+
+  /// [paragraph]'s words, a widget among them standing for one character, as
+  /// its boxes count it.
+  static String _wordsOf(RenderParagraph paragraph) =>
+      paragraph.text.toPlainText(includeSemanticsLabels: false);
 
   /// Visits each child of [object] that shows, as a screen reader's are, and
   /// those one is told of in other words, as a line that says it whole.
@@ -353,19 +381,32 @@ class RenderFoundWords extends RenderProxyBox {
     Color ink,
     double shown,
   ) {
-    final paragraph = match.paragraph;
-    final text = paragraph.text.toPlainText(includeSemanticsLabels: false);
+    for (final (:paragraph, :start, :end) in match.pieces) {
+      _writePiece(canvas, offset, paragraph, start, end, ink, shown);
+    }
+  }
+
+  void _writePiece(
+    Canvas canvas,
+    Offset offset,
+    RenderParagraph paragraph,
+    int start,
+    int end,
+    Color ink,
+    double shown,
+  ) {
+    final text = _wordsOf(paragraph);
     canvas
       ..save()
       ..translate(offset.dx, offset.dy)
       ..transform(paragraph.getTransformTo(this).storage);
-    var from = match.start;
-    while (from < match.end) {
+    var from = start;
+    while (from < end) {
       // As far as one line and one type go.
       final (style, until) = _typeAt(paragraph.text, from);
       final line = _boxesOf(paragraph, from, from + 1).firstOrNull;
       var to = from + 1;
-      while (to < math.min(match.end, until)) {
+      while (to < math.min(end, until)) {
         final next = _boxesOf(paragraph, to, to + 1).firstOrNull;
         if (line == null || next == null || next.top > line.bottom) break;
         to++;

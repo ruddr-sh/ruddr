@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_text.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/widgets/written_words.dart' show WrittenPart;
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
@@ -19,10 +20,28 @@ import '../support/system.dart';
 
 /// The words of what [finder] finds in the panel, in order.
 List<String?> textsIn(WidgetTester tester, Finder finder) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: inPanel(finder), matching: find.byType(Text)),
-  ))
-    text.data,
+  for (final piece
+      in find
+          .descendant(
+            of: inPanel(finder),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Text || widget is WrittenPart,
+            ),
+          )
+          .evaluate())
+    if (piece.widget case final Text text
+        when piece.findAncestorWidgetOfExactType<WrittenPart>() == null)
+      text.data
+    else if (piece.widget is WrittenPart)
+      [
+        for (final row in tester.widgetList<Text>(
+          find.descendant(
+            of: find.byElementPredicate((each) => identical(each, piece)),
+            matching: find.byType(Text),
+          ),
+        ))
+          row.textSpan!.toPlainText(),
+      ].join(),
 ];
 
 /// What each of the panel's commits' rows says, top to bottom: its short

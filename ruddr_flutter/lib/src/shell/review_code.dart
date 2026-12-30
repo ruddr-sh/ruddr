@@ -10285,12 +10285,11 @@ CodeEnds codeEndsIn(TextStyle around, TextScaler scaler) => CodeEnds(
   digit: CodeSameChange.digitIn(around, scaler),
 );
 
-/// The ground of the words an added line changes and a removed one's, over
-/// its own (page 4's `--add-hi` and `--del-hi`; A136): the same colours,
-/// stronger; none on a line around a change.
+/// The ground of the words an added line changes and a removed one's
+/// ([changedWordsGround]); none on a line around a change.
 Color? wordsGroundOf(ReviewLine line, Palette palette) => switch (line.kind) {
-  ReviewLineKind.added => palette.positive.withValues(alpha: .28),
-  ReviewLineKind.removed => palette.negative.withValues(alpha: .20),
+  ReviewLineKind.added => changedWordsGround(palette, added: true),
+  ReviewLineKind.removed => changedWordsGround(palette, added: false),
   ReviewLineKind.context => null,
 };
 

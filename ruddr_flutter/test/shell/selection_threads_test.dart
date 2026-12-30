@@ -23,7 +23,13 @@ import 'page_docked_test.dart' show n4Row;
 import 'page_margin_test.dart' show n4Card, webWith;
 import 'selection_drag_test.dart' show desktop, openOnDesktop;
 import 'selection_scroll_test.dart'
-    show dragOver, endOfWords, openScrolledUp, startOfWords, tableScroll;
+    show
+        dragOver,
+        endOfWords,
+        openScrolledUp,
+        startOfWords,
+        treeAnswer,
+        wideScroll;
 import 'team_lines_test.dart' show clipboardOf;
 import 'thread_foot_test.dart' show scrollToFoot, talkIn;
 
@@ -72,24 +78,6 @@ final wordsAfternoon = <ThreadItem>[
           'It still reads the old cap $n.\n\n'
           'That keeps the field above the keyboard.',
     ),
-];
-
-/// Search's agent's answer of the command that tests the filters, in a code
-/// block whose one line runs past the bubble.
-final commandAnswer = <ThreadItem>[
-  AgentMessage(
-    id: 'command',
-    at: DateTime(2026, 11, 6, 14),
-    messageId: 'command',
-    text:
-        'Run it with:\n\n'
-        '```\n'
-        'flutter test test/search/filters_kind_date_range_and_clear_test.dart '
-        '--plain-name "Given the filters under the field, when you type, then '
-        'the filters stay under the field while the results come"\n'
-        '```\n\n'
-        'It takes a minute.',
-  ),
 ];
 
 /// Search's agent's answer of the command that formats the example, on a
@@ -236,25 +224,25 @@ void main() {
   );
 
   testWidgets(
-    "Given Search on the desktop, its answer a command in a code block whose line runs past the bubble, "
+    'Given Search on the desktop, its answer a tree drawn with letters in a code block whose second line runs past the bubble, '
     'and the block scrolled sideways to its end, '
-    'when you drag from the start of "while the results come" to its end and copy, '
+    'when you drag from the start of "as Windows draws them" to its end and copy, '
     'then the clipboard holds those words.',
     (tester) async {
-      await openOnDesktop(tester, commandAnswer);
-      final scroll = tableScroll(tester, 'while the results come');
+      await openOnDesktop(tester, treeAnswer);
+      final scroll = wideScroll(tester, 'as Windows draws them');
       scroll.jumpTo(scroll.maxScrollExtent);
       await settle(tester);
       final copied = clipboardOf(tester);
 
       await dragOver(
         tester,
-        startOfWords('while the results come'),
-        endOfWords('while the results come'),
+        startOfWords('as Windows draws them'),
+        endOfWords('as Windows draws them'),
       );
       await pressCopy(tester);
 
-      expect(copied, ['while the results come']);
+      expect(copied, ['as Windows draws them']);
     },
     variant: desktop,
   );
