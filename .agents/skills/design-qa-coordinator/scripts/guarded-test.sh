@@ -93,6 +93,11 @@
 #   which others may share, nor a folder of another name.
 #   Each test file of the app compiles to 157 MB, written twice into the run's folder: on disk, 75 GB for one land's
 #   check of the app.
+# A browser a run leaves running ends with it (L750), however it ends: each program whose command names a
+#   --user-data-dir in the run's folder is asked to end, by its pid, and killed after five seconds. A snap moves its
+#   Chromium into a scope of its own, so the end of the run's doesn't reach it (on 29 December eight of them stood, the
+#   oldest for 33 hours). At its start, a run does the same for the runs no longer going whose folders were in memory. A
+#   browser whose profile is anywhere else, as under the home folder, goes on, and so does one of a run still going.
 # A run starts on the machine's resources alone, unless GUARD_WAIT is 0, sized again each time it looks for room, so
 # a run of its name that ended as it waited counts (S592). Its history is that of the runs with their files where its
 # own go, in memory or on disk, the folder in memory taking them when it has room for the memory they expect there:
@@ -902,20 +907,75 @@ kernel_to_tree() {
     > "$kernels_used.$$" && mv -- "$kernels_used.$$" "$kernels_used"
 }
 
+# Whether $1 is the whole name of a run's temporary folder, as mktemp makes it, its guard's pid then in BASH_REMATCH[1].
+run_named() { [[ $1 =~ ^guarded-test-run\.([0-9]+)\.[A-Za-z0-9]{6}$ ]]; }
+
+# Prints `<pid> <run's folder>` of each program of this user's whose command names a browser's profile, a
+# --user-data-dir, inside a folder in the folder $1 (L750). It reads each command whole, as ps shows it, since Chromium
+# joins the words of its own into one.
+browsers_in() {
+  ps -u "$(id -u)" -ww -o pid=,args= | profile="--user-data-dir=$1/" awk '
+    BEGIN { profile = ENVIRON["profile"] }
+    (at = index($0, profile)) {
+      run = substr($0, at + length(profile))
+      if (sub(/\/.*/, "", run)) print $1, run
+    }'
+}
+
+# Prints the pids of those of the runs whose folders in $1 are named after it.
+browsers_of() {
+  local root=$1
+  shift
+  browsers_in "$root" | runs="$*" awk '
+    BEGIN { n = split(ENVIRON["runs"], named, " "); for (i = 1; i <= n; i++) wanted[named[i]] = 1 }
+    $2 in wanted && NF == 2 { print $1 }'
+}
+
+# Ends the browsers of the runs whose folders in $1 are named after it, by their pids (L750): asked first, and killed
+# once five seconds passed. It ends nothing unless each is a run's whole name: with no folder made for the run, both
+# words are empty, and every browser of yours has its profile under `/`.
+end_browsers() {
+  local pids found name since=$SECONDS
+  (( $# > 1 )) || return 0
+  for name in "${@:2}"; do
+    run_named "$name" || return 0
+  done
+  pids=($(browsers_of "$@"))
+  found=${#pids[@]}
+  (( found )) || return 0
+  kill -TERM "${pids[@]}" 2>/dev/null
+  while (( ${#pids[@]} && SECONDS <= since + 10 )); do
+    (( SECONDS > since + 5 )) && kill -KILL "${pids[@]}" 2>/dev/null
+    sleep 0.2
+    pids=($(browsers_of "$@"))
+  done
+  echo "GUARD: ended $(( found - ${#pids[@]} )) programs of browsers that runs left behind as they ended" | tee -a "$log" >&2
+}
+
+# Whether the run whose temporary folder is named $1 is no longer going (S592): the name is whole, its guard, by the pid
+# in it, has ended, and its scope, its id ending in that pid, is no longer going.
+run_over() {
+  run_named "$1" || return 1
+  local guard=${BASH_REMATCH[1]}
+  kill -0 "$guard" 2>/dev/null && return 1
+  ! scope_going "$guard"
+}
+
 # Deletes the folders in memory that a guard killed outright left (S592), in guarded-test-<uid>, the guards' own folder
 # in memory, when it's in RAM, so on Linux, whatever folder this run's GUARD_TMP_ROOT names: each
 # guarded-test-run.<pid>.XXXXXX, its name whole as mktemp makes it, a name no other tool's folder takes, this user's,
 # whose guard, by that pid, has ended, and whose scope, its id ending in that pid, is no longer going. A folder of
-# another name stays, as does all in a folder GUARD_TMP_ROOT names, which others may share.
+# another name stays, as does all in a folder GUARD_TMP_ROOT names, which others may share. The browsers of such runs
+# end first, those whose folder has gone too (L750): one still running writes in its folder, which makes it again.
 prune_memory() {
-  local folder pid n=0
+  local folder run over="" n=0
   [[ -n $memory_root && -d $memory_root ]] && in_ram "$memory_root" || return 0
+  for run in $(browsers_in "$memory_root" | cut -d' ' -f2 | sort -u); do
+    run_over "$run" && over="$over $run"
+  done
+  [[ -n $over ]] && end_browsers "$memory_root" $over
   for folder in "$memory_root"/guarded-test-run.*; do
-    [[ ${folder##*/} =~ ^guarded-test-run\.([0-9]+)\.[A-Za-z0-9]{6}$ && -d $folder && ! -L $folder && -O $folder ]] \
-      || continue
-    pid=${BASH_REMATCH[1]}
-    kill -0 "$pid" 2>/dev/null && continue
-    scope_going "$pid" && continue
+    [[ -d $folder && ! -L $folder && -O $folder ]] && run_over "${folder##*/}" || continue
     rm -rf -- "$folder" && n=$(( n + 1 ))
   done
   (( n )) && echo "GUARD: deleted ${n} temporary folders in memory of runs no longer going, left by guards killed outright" | tee -a "$log" >&2
@@ -1317,6 +1377,7 @@ cleanup() {
   trap '' INT TERM
 
   if stop_run; then
+    end_browsers "${run_tmp%/*}" "${run_tmp##*/}"
     # A run killed or cut short may have left its kernel half written.
     (( killed || cut || status > 128 )) || kernel_to_tree
     rm -rf -- "$run_tmp"
