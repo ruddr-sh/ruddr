@@ -7,7 +7,6 @@ import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
-import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show askNote;
 import 'package:ruddr_server/src/transcripts/kept_look.dart' show KeptLook;
 import 'package:test/test.dart';
@@ -20,7 +19,6 @@ import '../support/sessions.dart' show asAgent, asOwner;
 import '../threads/support/thread_world.dart';
 import '../transcripts/image_paths_test.dart' show png;
 import '../transcripts/support/fixtures.dart' show scratchFolder, writeLines;
-import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
     show
         claudeImagePrompt,
@@ -406,14 +404,14 @@ void main() {
         late ThreadChat harbor;
         late FakeHcCore core;
         late FakeHcClient waiting;
-        late ChatWorld again;
+        late ThreadWorld again;
         late SaidWorld saidAgain;
 
         /// Hc's first word comes, by which the server lists its chats.
         Future<void> lists() async {
           core.holdSubscribeReply = false;
           waiting.drop();
-          await untilDone(again.list.ready, 'the chats to be listed');
+          await untilDone(again.chats.list.ready, 'the chats to be listed');
         }
 
         setUp(() async {
@@ -428,28 +426,16 @@ void main() {
           addTearDown(core.stop);
           core.holdSubscribeReply = true;
           final subscribing = core.nextSubscriber();
-          late ThreadService threads;
-          again = await ChatWorld.start(
+          again = await ThreadWorld.start(
             builder,
+            directory: chats.directory,
             core: core,
             waitsForHc: false,
-            beforeRows: (world) async {
-              threads = ThreadService(
-                directory: chats.directory.path,
-                withSession: world.withSession,
-                agents: world.agents,
-                transcripts: world.transcripts,
-                team: world.team,
-                list: world.list,
-              );
-              await threads.start();
-            },
           );
-          addTearDown(threads.close);
           waiting = await subscribing;
           saidAgain = await SaidWorld.over(
-            again,
-            threads: threads,
+            again.chats,
+            threads: again.threads,
             folder: world.kept.folder,
           );
         });
@@ -549,7 +535,7 @@ void main() {
               ],
               ['The tide is in.'],
             );
-            expect(again.list.isReady, isFalse);
+            expect(again.chats.list.isReady, isFalse);
           },
         );
 
@@ -559,7 +545,7 @@ void main() {
           () async {
             final search = saidAgain.toldOf('tide');
             await pumpEventQueue();
-            await again.list.close();
+            await again.chats.list.close();
 
             final told = await search;
 

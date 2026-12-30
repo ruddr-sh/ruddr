@@ -13,6 +13,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
 import '../transcripts/support/counted_reads.dart';
+import '../transcripts/support/held_reads.dart';
 import '../transcripts/support/large_transcripts.dart';
 import 'support/chat_world.dart';
 import 'support/model_world.dart';
@@ -314,6 +315,106 @@ void main() {
                 expect(followed, newestFirst);
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given three made-up chats at rest, '
+      'and the server started again on them, its start\'s reads taken one at a time once the test lets them go,',
+      () {
+        late List<int> ids;
+        late ChatWorld world;
+        late Completer<void> letGo;
+
+        setUp(() async {
+          final folder = await scratch();
+          final paths = [for (var n = 0; n < 3; n++) '$folder/chat-$n.jsonl'];
+          for (final path in paths) {
+            await writeTurns(path, turns: 1);
+          }
+          final first = await start();
+          ids = await chatsOf(first, paths);
+          await first.close();
+          letGo = Completer<void>();
+          world = await start(
+            after: first,
+            atOnce: 1,
+            pace: () => letGo.future,
+          );
+        });
+
+        test(
+          'when something waits for the least recently active one\'s first read, and the start\'s reads go on, '
+          'then its tail follows first, and the others\' after it, the most recently active one\'s before the last (S984).',
+          () async {
+            final followed = tailsFollowing(world);
+            await world.list.ready;
+            final newestFirst = [
+              for (final row in world.list.rows)
+                if (ids.contains(row.chatId)) row.chatId,
+            ];
+            final waited = newestFirst.last;
+
+            final read = world.list.readOnce(waited);
+            letGo.complete();
+            await read;
+            await world.list.summarized;
+            await until(
+              () => followed.length == ids.length,
+              what: 'every tail to follow',
+            );
+
+            expect(followed, [
+              waited,
+              ...newestFirst.where((chatId) => chatId != waited),
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given two made-up chats at rest, '
+      'and the server started again on them, its start\'s reads taken one at a time and the first of them held,',
+      () {
+        late ChatWorld world;
+        late int other;
+
+        setUp(() async {
+          final folder = await scratch();
+          final paths = [for (var n = 0; n < 2; n++) '$folder/chat-$n.jsonl'];
+          for (final path in paths) {
+            await writeTurns(path, turns: 1);
+          }
+          final first = await start();
+          final ids = await chatsOf(first, paths);
+          await first.close();
+          other = ids.first;
+          final reads = HeldReads(paths.last)..hold();
+          addTearDown(reads.release);
+          world = await reads.run(
+            () => ChatWorld.start(
+              sessionBuilder,
+              core: first.core,
+              terminals: first.terminals,
+              startReadsAtOnce: 1,
+            ),
+          );
+          await untilDone(reads.held, 'the first read held');
+        });
+
+        test(
+          'when something waits for the other\'s first read, '
+          'then it\'s read while the first is held (S984).',
+          () async {
+            final before = world.list.transcriptsRead(other);
+
+            await untilDone(world.list.readOnce(other), 'its first read');
+            final after = world.list.transcriptsRead(other);
+
+            expect([before, after], [false, true]);
           },
         );
       },

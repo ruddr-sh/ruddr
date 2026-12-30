@@ -49,10 +49,11 @@ void main() {
   int waiting(ResumeWorld chats, int chatId) =>
       chats.chats.agents.recordOf(chatId)!.held;
 
-  /// Waits for the agent [agentId] to be typed [count] messages in all.
+  /// Waits for the agent [agentId] to be typed [count] messages, or more: what
+  /// its resume lets go is typed right after it.
   Future<void> untilTyped(ResumeWorld chats, String agentId, int count) =>
       until(
-        () => typed(chats, agentId).length == count,
+        () => typed(chats, agentId).length >= count,
         what: '$count typed',
       );
 

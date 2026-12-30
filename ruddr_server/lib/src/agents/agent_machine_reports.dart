@@ -561,6 +561,10 @@ abstract final class _Reports {
   /// ([_took]). One that ended [byItself] wasn't cut by the mark of the pause
   /// under way (S852; [PauseRec.cutByItsEnd]): should another have begun
   /// since, that one is ([_Rules]).
+  ///
+  /// One [read] so, of a turn begun and ended while the server was away, was
+  /// never this record's: it got past the stop before it all the same, and
+  /// closes that interruption ([_wentPast]; S984).
   static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
@@ -579,14 +583,32 @@ abstract final class _Reports {
       final it? when byItself && it.cutByItsEnd && !identical(over, t) => it,
       _ => null,
     };
+    final past = read && byItself && !identical(over, t)
+        ? _wentPast(record, at)
+        : null;
     return _Own(
-      [for (final it in ended) it.was, t, ?uncut],
+      [for (final it in ended) it.was, t, ?uncut, ?past],
       (_) => [
         for (final it in ended) it.now,
         over,
         ?uncut?.copyWith(cuts: false),
+        ?past?.copyWith(phase: InterruptionPhase.closed),
       ],
     );
+  }
+
+  /// The open interruption that a turn its agent ended by itself [at], read
+  /// back at a start, got past: one that stopped before that end. A login's
+  /// stands, as its check waits with it until that login works (AutoResume).
+  static InterruptionRec? _wentPast(AgentRecord record, DateTime at) {
+    final open = record.openInterruption;
+    final stop = open?.interruption.lastAt ?? open?.interruption.since;
+    return open != null &&
+            open.interruption.cause != InterruptionCause.login &&
+            stop != null &&
+            _past((place: null, at: at), (place: null, at: stop), same: false)
+        ? open
+        : null;
   }
 
   /// What a turn's end on [t] at [line] ends with it ([_turnsEnded]): its

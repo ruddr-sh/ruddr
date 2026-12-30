@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
+import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show sends, tokenOf;
@@ -60,7 +61,9 @@ final class ThreadWorld {
 
   /// Starts the services on a new fake core, their clock [now]; with
   /// [directory] and [hcTerminals], as a server starting again over
-  /// another's data and the terminals hc still holds. With [images], your
+  /// another's data and the terminals hc still holds. On [core], when given,
+  /// whose test stops it, it waits for hc's first word unless [waitsForHc] is
+  /// false (ChatWorld.start). With [images], your
   /// messages' images are kept there, and one with images holds its
   /// agent's lane for [pasteHold] at most (ChatWorld.start). The agents' own
   /// reads and writes run through [agentSessions] when given, and the
@@ -76,6 +79,8 @@ final class ThreadWorld {
     DateTime Function()? now,
     Directory? directory,
     List<Map<String, Object?>> hcTerminals = const [],
+    FakeHcCore? core,
+    bool waitsForHc = true,
     ChatImages? images,
     Duration pasteHold = const Duration(seconds: 10),
     Duration settleAfter = const Duration(seconds: 10),
@@ -99,6 +104,8 @@ final class ThreadWorld {
       agentSessions: agentSessions,
       now: now,
       hcTerminals: hcTerminals,
+      core: core,
+      waitsForHc: waitsForHc,
       outside: outside,
       startPace: startPace,
       tailPace: tailPace,

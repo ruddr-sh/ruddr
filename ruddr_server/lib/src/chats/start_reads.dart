@@ -15,9 +15,10 @@ import 'dart:async';
 ///   ([atWork]) before any at rest (S840).
 /// - **A chat that shows goes first** ([show]): a device's showing a chat
 ///   (`chats.seen`) puts the chat's reads before every read not begun, the
-///   chat shown latest first, and holds back every other read not begun
-///   while one of its reads, or its own ([opening]), runs or waits to be
-///   ready; until it stops showing ([hide]). A read under way goes on, and
+///   chat shown latest first, and holds back every other read not begun, but
+///   one something waits for ([awaited]), while one of its reads, or its own
+///   ([opening]), runs or waits to be ready; until it stops showing ([hide]).
+///   A read under way goes on, and
 ///   a shown chat's waits for none of them: it begins at once, past
 ///   [atOnce] when as many run (S715).
 ///   Each device shows one chat at a time: the start's reads go by every
@@ -28,6 +29,11 @@ import 'dart:async';
 ///   coordinator shows their lines, so while it shows, their reads go right
 ///   after its own. They wait for no other chat's read under way either: up to
 ///   [atOnce] of theirs run past it.
+/// - **A chat something waits for comes after those** ([awaited]; S984), as
+///   the try of an agent that stopped waits for what its own transcript says:
+///   the one waited for first before the next. It waits for no other chat's
+///   read, one that shows either: with fewer than [atOnce] running it begins at
+///   once, and else one of theirs at a time runs past them.
 /// - **A read waits to be ready** when asked so ([run]'s `ready`), as a
 ///   model's build waits for its chat's tail to open, and is taken only
 ///   once it is: none of the [atOnce] waits with it. The others go on
@@ -109,7 +115,8 @@ final class StartReads {
   static const fewAtOnce = 4;
 
   /// How many reads run at once, but a shown chat's, which wait for none, and
-  /// its team's members', which wait for each other's alone.
+  /// its team's members' and those something waits for, which wait for each
+  /// other's alone.
   final int atOnce;
 
   /// When chat [chatId] was last active, as its row says; null for a chat
@@ -150,6 +157,11 @@ final class StartReads {
 
   /// The chats whose own reads ([opening]) run, by how many.
   final _openingChats = <int, int>{};
+
+  /// The chats whose reads something waits for ([awaited]), by which was
+  /// waited for first.
+  final _awaited = <int, int>{};
+  var _awaits = 0;
 
   /// [read], a read of chat [chatId]'s transcripts a start makes, once its
   /// turn comes and [ready], when given, is done, in the zone it was asked
@@ -223,6 +235,20 @@ final class StartReads {
     }
   }
 
+  /// Something waits for chat [chatId]'s reads until [read] is done (S984;
+  /// ChatList.readOnce): those not begun go before every other's but a shown
+  /// chat's and its team's, and wait for none of them to end.
+  Future<void> awaited(int chatId, Future<void> read) async {
+    _awaited.putIfAbsent(chatId, () => ++_awaits);
+    _next();
+    try {
+      await read;
+    } finally {
+      _awaited.remove(chatId);
+      _next();
+    }
+  }
+
   /// Lets go of what every device shows, its reads not begun left as they
   /// are. The last order of its device's to close lets go of the chat that
   /// device shows: a device shows none once its streams ended, as when its
@@ -275,29 +301,36 @@ final class StartReads {
   /// The chats the devices show now, each device's.
   Iterable<int> get shown => _shown.devices.values.map((shown) => shown.chatId);
 
-  /// Whether chat [chatId]'s read waits for none under way: a shown chat's, or
-  /// one of its team's, fewer than [atOnce] of which run.
+  /// Whether chat [chatId]'s read waits for none under way: a shown chat's, one
+  /// of its team's, fewer than [atOnce] of which run, or one something waits for,
+  /// none of which runs.
   bool _passes(int chatId) =>
       _shows(chatId) ||
       _teamPlaceOf(chatId) > 0 &&
           _runningChats.entries
                   .where((running) => _teamPlaceOf(running.key) > 0)
                   .fold(0, (sum, running) => sum + running.value) <
-              atOnce;
+              atOnce ||
+      _awaited.containsKey(chatId) &&
+          !_runningChats.keys.any(_awaited.containsKey);
 
   /// Whether a shown chat's read, or its own, runs, or a shown chat's read
-  /// waits to be ready: the others wait.
+  /// waits to be ready: the others wait, but those something waits for.
   bool get _holding =>
       _runningChats.keys.any(_shows) ||
       _openingChats.keys.any(_shows) ||
       _waiting.any((read) => !read.isReady && _shows(read.chatId));
 
-  /// The reads that may be taken now: those ready, only a shown chat's
-  /// while one holds the others back.
+  /// The reads that may be taken now: those ready, only a shown chat's, or one
+  /// something waits for, while one that shows holds the others back.
   Iterable<_Read> get _takeable {
     final holding = _holding;
     return _waiting.where(
-      (read) => read.isReady && (!holding || _shows(read.chatId)),
+      (read) =>
+          read.isReady &&
+          (!holding ||
+              _shows(read.chatId) ||
+              _awaited.containsKey(read.chatId)),
     );
   }
 
@@ -321,8 +354,8 @@ final class StartReads {
   }
 
   /// Takes the read that goes first now among those that may be taken,
-  /// once [pace] says, and runs it; none, for none, nor past [atOnce] for
-  /// one that no longer [_passes].
+  /// once [pace] says, and runs it: past [atOnce], among those that [_passes]
+  /// alone, whatever goes before them (S984). None, for none.
   Future<void> _take() async {
     try {
       try {
@@ -330,10 +363,12 @@ final class StartReads {
       } finally {
         _choosing--;
       }
-      final takeable = _takeable;
+      final past = _running > atOnce;
+      final takeable = _takeable
+          .where((read) => !past || _passes(read.chatId))
+          .toList();
       if (takeable.isEmpty) return;
       final read = takeable.reduce(_first);
-      if (_running > atOnce && !_passes(read.chatId)) return;
       _waiting.remove(read);
       _count(_runningChats, read.chatId, 1);
       try {
@@ -358,11 +393,24 @@ final class StartReads {
     null => 0,
   };
 
+  /// Where chat [chatId] stands among those something waits for ([awaited]):
+  /// the earlier it was waited for, the higher; 0 for one nothing does.
+  int _awaitedPlaceOf(int chatId) => switch (_awaited[chatId]) {
+    final place? => 1 + _awaits - place,
+    null => 0,
+  };
+
   /// Which of [a] and [b] goes first: the chat shown latest, then a member of
-  /// the team whose coordinator's shows, then one whose agent is at work, then
-  /// the most recently active, then the one asked first.
+  /// the team whose coordinator's shows, then one something waits for, then one
+  /// whose agent is at work, then the most recently active, then the one asked
+  /// first.
   _Read _first(_Read a, _Read b) {
-    for (final rank in [placeOf, _teamPlaceOf, _workPlaceOf]) {
+    for (final rank in [
+      placeOf,
+      _teamPlaceOf,
+      _awaitedPlaceOf,
+      _workPlaceOf,
+    ]) {
       final first = rank(a.chatId).compareTo(rank(b.chatId));
       if (first != 0) return first > 0 ? a : b;
     }

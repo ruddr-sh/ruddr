@@ -166,6 +166,11 @@ enum _Pressed { pressed, changed, not }
 /// [resumeNow] and [resumeAll] are yours, Resume and Resume all now: Resume
 /// tries a chat a limit holds at once too, as you may know better; Resume
 /// all now leaves those out (S219).
+///
+/// As the server starts, each chat waits for its own transcripts to be read
+/// and for no other's (S984; [_takeUp]): its interruption, what comes for it
+/// meanwhile ([_inTurnOf]) and its try ([_tryDue]). The queue that all of them
+/// share ([_inTurn]) never waits for a start's reads.
 final class AutoResume {
   AutoResume({
     required this.agents,
@@ -186,6 +191,7 @@ final class AutoResume {
     this.statusEvery = const Duration(days: 1),
     this.aheadOf = const Duration(days: 3),
     this.lossReadWithin = const Duration(seconds: 10),
+    this.inOrderWithin = const Duration(seconds: 1),
     Sleeps? sleeps,
     DateTime Function()? now,
     TimerOf? timer,
@@ -292,6 +298,11 @@ final class AutoResume {
   /// agents after a restart): one stuck read never holds the others.
   final Duration lossReadWithin;
 
+  /// How long a chat whose transcripts were read, as the server starts, waits
+  /// for those of the others still to be taken up, so that reads that end
+  /// together go in their order (S984; [_takeUp]): a slower one holds none.
+  final Duration inOrderWithin;
+
   /// The computer's sleeps (S866).
   final Sleeps sleeps;
 
@@ -370,6 +381,16 @@ final class AutoResume {
   /// they're all in.
   final _lossReads = <int, Future<void>>{};
 
+  /// The chats this start is still to take up ([_takeUp]), each done once it
+  /// is, or once this closes.
+  final _toTakeUp = <int, Completer<void>>{};
+
+  /// Of [_toTakeUp], those whose own transcripts were read ([_readOwn]), each
+  /// with whether nobody asked for the turn it stopped in (S782); and what the
+  /// next one's read tells.
+  final _ownRead = <int, bool>{};
+  var _readIn = Completer<void>();
+
   /// When a resume of each cause last went in: the next of its cause goes
   /// a minute after it, whatever its time said.
   final _sentAt = <InterruptionCause?, DateTime>{};
@@ -409,6 +430,15 @@ final class AutoResume {
     return done;
   }
 
+  /// Makes [change], what came for chat [chatId], in its turn ([_inTurn]): as
+  /// the server starts, once that chat is taken up ([_takeUp]; S984), whatever
+  /// the others wait for.
+  Future<T> _inTurnOf<T>(int chatId, Future<T> Function() change) =>
+      switch (_toTakeUp[chatId]) {
+        final taken? => taken.future.then((_) => _inTurn(change)),
+        null => _inTurn(change),
+      };
+
   /// Follows the transcripts, the chats and the fleet from now on, then
   /// takes up what was kept: each chat's interruption, its check and its
   /// timer; a try that was going in when the server stopped is tried
@@ -443,12 +473,10 @@ final class AutoResume {
     // and no try is timed before they're all in.
     follow(agents.resynced, (_) {
       final reading = _readLosses()..ignore();
-      _track(
-        _inTurn(() async {
-          await reading;
-          await _restartsFirst();
-        }),
-      );
+      _track(() async {
+        await reading;
+        await _inTurn(_restartsFirst);
+      }());
     });
     follow(
       agents.lanesAnswered,
@@ -457,13 +485,13 @@ final class AutoResume {
     // A limit's question on a screen hc says is blocked (S219).
     follow(
       agents.limitMenus,
-      (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
+      (chatId) => unawaited(_inTurnOf(chatId, () => _menuShows(chatId))),
     );
     // A model picked (S506): a chat whose model wasn't in its plan goes on,
     // on it.
     follow(
       agents.picksMade,
-      (chatId) => unawaited(_inTurn(() => _picked(chatId))),
+      (chatId) => unawaited(_inTurnOf(chatId, () => _picked(chatId))),
     );
     // A subscription picked, and a pin or an unpin (S221): each hold is
     // decided again, one picked moving there now.
@@ -500,135 +528,246 @@ final class AutoResume {
     if (_closed) return;
     // The terminals a restart lost, as at this start, or as hc lost them
     // before the last server stopped, are read first (S452).
-    final reading = _readLosses()..ignore();
-    try {
-      await _inTurn(() async {
-        await reading;
-        await agents.leaveGoneSubscriptions();
-        await _takeUp();
-      });
-    } on ReadsOver {
-      // The next start takes them up (S983).
-      return;
+    final losses = _readLosses()..ignore();
+    for (final chatId in agents.chats.keys) {
+      if (_interruptionOf(chatId) != null ||
+          _runLeft(chatId) ||
+          _lossReads.containsKey(chatId)) {
+        _toTakeUp[chatId] = Completer<void>();
+      }
     }
-    _watchLogins();
-    // Each login's status, ahead of any agent's stop (S371).
-    _track(_readLogins());
+    await _inTurn(agents.leaveGoneSubscriptions);
+    await _takeUp(losses);
   }
 
-  /// Takes up each chat's interruption as a start finds it kept, the
-  /// earliest try first, coordinators before members at one time: one that
-  /// was going in when the server stopped, or that the restart's pause
-  /// opened (S233), is tried now, and one whose time passed meanwhile comes
-  /// now too, those of one cause a minute apart as each goes in
-  /// ([_goesIn]).
-  Future<void> _takeUp() async {
-    // A run whose interruption went ends at the turn's end its transcripts
-    // read (S346): they're read first, as the rows read them once. A
-    // restart's, which they decide, was read before this ([_readLosses];
-    // S452).
-    if (agents.chats.values.any((chat) => _runLeft(chat.id!))) {
-      await list.summarized;
+  /// Takes up what each chat kept as a start finds it, its interruption
+  /// ([_takesUp]) and its run of tries ([_runsLeft]), once its own transcripts
+  /// were read ([_readOwn]), and no other's (S984), however long the start's
+  /// reads take. Those whose reads end within [inOrderWithin] of the first of
+  /// them go together, the earliest try first, coordinators before members at
+  /// one time. The logins are looked at once all are taken up, or
+  /// [inOrderWithin] passed.
+  Future<void> _takeUp(Future<void> losses) async {
+    // In the order they'd go in, which the start's reads keep.
+    for (final chatId in {
+      for (final (:chat, interruption: _) in _keptOf(_toTakeUp.keys)) chat.id!,
+      ..._toTakeUp.keys,
+    }) {
+      unawaited(_readOwn(chatId, losses));
     }
-    // Those nobody asked for, as a server before S782 left them, go: their
-    // agents rest, and their resets do nothing. A restart's was told so by
-    // what its row read ([_readLosses]).
-    final unasked = <int>{};
-    for (final chat in agents.chats.values.toList()) {
-      final cause = _interruptionOf(chat.id)?.cause;
-      if (cause != null &&
-          cause != InterruptionCause.restart &&
-          await list.transcripts.begunByRuddr(chat.id!)) {
-        unasked.add(chat.id!);
+    var looked = false;
+    void looksAtLogins() {
+      if (looked || _closed || ReadsOver.stands) return;
+      looked = true;
+      _watchLogins();
+      // Each login's status, ahead of any agent's stop (S371).
+      _track(_readLogins());
+    }
+
+    final looks = _timer(inOrderWithin, looksAtLogins);
+    while (_toTakeUp.isNotEmpty) {
+      while (_ownRead.isEmpty && !_closed && !ReadsOver.stands) {
+        await _readIn.future;
+      }
+      await _readTogether();
+      // The next start takes up those still to be (S983).
+      if (_closed || ReadsOver.stands) break;
+      await _inTurn(_takeUpRead);
+    }
+    looks.cancel();
+    looksAtLogins();
+  }
+
+  /// Reads what chat [chatId]'s take-up decides by ([_takeUp]), its own
+  /// transcripts alone:
+  ///
+  /// - **The terminal hc lost** ([_readLoss]), whose restart it decides. A
+  ///   restart's try waits for [losses], every such read, as they go in order
+  ///   (S452).
+  /// - **A turn since its stop,** which its row's first read tells its record
+  ///   ([ChatList.readOnce]): one that got through while the server was away
+  ///   ends its interruption, and its run at that turn's end (S346).
+  /// - **Whether nobody asked for its turn,** as a server before S782 left
+  ///   some. A restart's was told so by what its row read ([_readLosses]).
+  ///
+  /// One that can't be read goes by what its record last heard; one whose read
+  /// the server's stop cut waits for the next start (S983).
+  Future<void> _readOwn(int chatId, Future<void> losses) async {
+    var unasked = false;
+    try {
+      if (_lossReads[chatId] case final loss?) {
+        await loss;
+        await agents.recordHeard(chatId);
+      }
+      final cause = _interruptionOf(chatId)?.cause;
+      final restarts = cause == InterruptionCause.restart;
+      if (restarts) await losses;
+      final interrupted = cause != null && !restarts;
+      if (interrupted || _runLeft(chatId)) {
+        await list.readOnce(chatId);
+        await agents.recordHeard(chatId);
+      }
+      if (interrupted) {
+        unasked = await list.transcripts.begunByRuddr(chatId);
+      }
+    } on ReadsOver {
+      // The take-up ends with it ([_takeUp]).
+      _tellReadIn();
+      return;
+    } on Object catch (error) {
+      _log('auto resume: chat $chatId\'s transcript wasn\'t read: $error');
+    }
+    if (_closed) return;
+    _ownRead[chatId] = unasked;
+    _tellReadIn();
+  }
+
+  void _tellReadIn() {
+    final readIn = _readIn;
+    _readIn = Completer<void>();
+    readIn.complete();
+  }
+
+  /// Waits, one chat's read in, for those of every other still to be taken up,
+  /// [inOrderWithin] from now at most.
+  Future<void> _readTogether() async {
+    final over = Completer<void>();
+    final timer = _timer(inOrderWithin, () {
+      if (!over.isCompleted) over.complete();
+    });
+    while (!_closed &&
+        !ReadsOver.stands &&
+        !over.isCompleted &&
+        _ownRead.length < _toTakeUp.length) {
+      await Future.any([_readIn.future, over.future]);
+    }
+    timer.cancel();
+  }
+
+  /// Takes up, in its turn, the chats whose own transcripts were read by now
+  /// ([_takeUp]). One that can't be is logged, and holds none of the others.
+  Future<void> _takeUpRead() async {
+    final read = {..._ownRead};
+    _ownRead.clear();
+    for (final chatId in read.keys) {
+      _toTakeUp.remove(chatId)?.complete();
+    }
+    Future<void> each(int chatId, Future<void> Function() takeUp) async {
+      try {
+        await takeUp();
+      } on ReadsOver {
+        // The next start takes it up (S983).
+      } on Object catch (error) {
+        _log('auto resume: could not take up chat $chatId: $error');
       }
     }
+
     final now = _now().toUtc();
-    final kept = [
-      for (final chat in agents.chats.values)
-        if (_interruptionOf(chat.id) case final interruption?)
-          (chat: chat, interruption: interruption),
-    ]..sort(_inTakeUpOrder);
-    // A run whose interruption went while the server was away, or as it
-    // started, as hc said its agent rests, ended then: at the turn's end
-    // its transcripts read since its stop, as that turn ended (S346), else
-    // why unknown. An interruption with no run, as one kept from before
-    // runs were, has one from its stop (S244).
-    for (final chat in agents.chats.values) {
-      final chatId = chat.id!;
-      if (!_runLeft(chatId)) continue;
-      if (_turnEndRead(chatId) case (:final at, :final why)?) {
-        await _turnEnds(chatId, why, at: at);
-        continue;
-      }
-      await _keepRun(
-        chatId,
-        null,
-        run: agents.lostConnectionOf(chatId)!.since,
-        endsFor: LostConnectionEnd.unknown,
-      );
+    final kept = _keptOf(read.keys);
+    for (final chatId in read.keys) {
+      await each(chatId, () => _runsLeft(chatId));
     }
     for (final (:chat, :interruption) in kept) {
-      final chatId = chat.id!;
-      if (unasked.contains(chatId)) {
-        await _dropUnasked(chatId);
-        continue;
-      }
-      if (_dropsIt(chat)) {
-        await _clear(chatId, why: _endOf(chat), run: _runOf(chatId));
-        continue;
-      }
-      // One kept from before runs were has one from its stop; one whose
-      // run ended, as an action of Ruddr's ended it, has none to start.
-      await _keepRun(
-        chatId,
-        interruption,
-        run: _runOf(chatId),
-        opens:
-            agents.latestLostConnectionOf(chatId)?.since != interruption.since,
+      await each(
+        chat.id!,
+        () => read[chat.id]!
+            ? _dropUnasked(chat.id!)
+            : _takesUp(chat, interruption, now),
       );
-      final going =
-          interruption.nextTryAt == null &&
-          interruption.waitsForYouSince == null &&
-          interruption.cause != InterruptionCause.login;
-      if (_countsHours(interruption)) _triesFirst.add(chatId);
-      // One whose try came while the server was away, or whose computer was
-      // off since it last failed, is tried now, as after a sleep (S866).
-      // Nobody knows when in the time since its last failure that was, so
-      // none of it counts: its 6 hours have left what they had left then.
-      // What a sleep since that failure left out already is left out once:
-      // no more than all the time since its stop.
-      final last = interruption.lastAt ?? interruption.since ?? now;
-      final counted =
-          now.difference(interruption.since ?? last) -
-          Duration(milliseconds: interruption.asleepMs ?? 0);
-      final away = now.difference(last);
-      final due = interruption.nextTryAt;
-      final wasAway =
-          (due != null && !due.isAfter(now)) ||
-          (restart?.bootedAt?.isAfter(last) ?? false);
-      if (_countsHours(interruption) && wasAway) {
-        await _keep(
-          chatId,
-          _awake(
-            interruption,
-            away < counted ? away : counted,
-            tryAt: _slot(interruption.cause, chatId, now),
-          ),
-        );
-      } else if (going) {
-        await _keep(
-          chatId,
-          interruption.copyWith(
-            nextTryAt: _slot(interruption.cause, chatId, now),
-          ),
-        );
-      } else if (interruption.resumesAt == null &&
-          resumesAtOf(interruption) != null) {
-        // One kept before S855 says when from here.
-        await _keep(chatId, interruption);
-      } else {
-        _arm(chatId);
-      }
+    }
+  }
+
+  /// Those of [chatIds] with an interruption, in the order a start takes them
+  /// up.
+  List<_Interrupted> _keptOf(Iterable<int> chatIds) => [
+    for (final chatId in chatIds)
+      if ((agents.chat(chatId), _interruptionOf(chatId)) case (
+        final chat?,
+        final interruption?,
+      ))
+        (chat: chat, interruption: interruption),
+  ]..sort(_inTakeUpOrder);
+
+  /// Chat [chatId]'s run whose interruption went while the server was away, or
+  /// as it started, as hc said its agent rests, ended then: at the turn's end
+  /// its transcripts read since its stop, as that turn ended (S346), else why
+  /// unknown.
+  Future<void> _runsLeft(int chatId) async {
+    if (agents.chat(chatId) == null || !_runLeft(chatId)) return;
+    if (_turnEndRead(chatId) case (:final at, :final why)?) {
+      return _turnEnds(chatId, why, at: at);
+    }
+    await _keepRun(
+      chatId,
+      null,
+      run: agents.lostConnectionOf(chatId)!.since,
+      endsFor: LostConnectionEnd.unknown,
+    );
+  }
+
+  /// Takes up [chat]'s [interruption] at [now], as a start finds it kept: one
+  /// that was going in when the server stopped, or that the restart's pause
+  /// opened (S233), is tried now, and one whose time passed meanwhile comes
+  /// now too, those of one cause a minute apart as each goes in ([_goesIn]).
+  Future<void> _takesUp(
+    Chat chat,
+    Interruption interruption,
+    DateTime now,
+  ) async {
+    final chatId = chat.id!;
+    if (_dropsIt(chat)) {
+      return _clear(chatId, why: _endOf(chat), run: _runOf(chatId));
+    }
+    // One kept from before runs were has one from its stop (S244); one whose
+    // run ended, as an action of Ruddr's ended it, has none to start.
+    await _keepRun(
+      chatId,
+      interruption,
+      run: _runOf(chatId),
+      opens: agents.latestLostConnectionOf(chatId)?.since != interruption.since,
+    );
+    final going =
+        interruption.nextTryAt == null &&
+        interruption.waitsForYouSince == null &&
+        interruption.cause != InterruptionCause.login;
+    if (_countsHours(interruption)) _triesFirst.add(chatId);
+    // One whose try came while the server was away, or whose computer was
+    // off since it last failed, is tried now, as after a sleep (S866).
+    // Nobody knows when in the time since its last failure that was, so
+    // none of it counts: its 6 hours have left what they had left then.
+    // What a sleep since that failure left out already is left out once:
+    // no more than all the time since its stop.
+    final last = interruption.lastAt ?? interruption.since ?? now;
+    final counted =
+        now.difference(interruption.since ?? last) -
+        Duration(milliseconds: interruption.asleepMs ?? 0);
+    final away = now.difference(last);
+    final due = interruption.nextTryAt;
+    final wasAway =
+        (due != null && !due.isAfter(now)) ||
+        (restart?.bootedAt?.isAfter(last) ?? false);
+    if (_countsHours(interruption) && wasAway) {
+      await _keep(
+        chatId,
+        _awake(
+          interruption,
+          away < counted ? away : counted,
+          tryAt: _slot(interruption.cause, chatId, now),
+        ),
+      );
+    } else if (going) {
+      await _keep(
+        chatId,
+        interruption.copyWith(
+          nextTryAt: _slot(interruption.cause, chatId, now),
+        ),
+      );
+    } else if (interruption.resumesAt == null &&
+        resumesAtOf(interruption) != null) {
+      // One kept before S855 says when from here.
+      await _keep(chatId, interruption);
+    } else {
+      _arm(chatId);
     }
   }
 
@@ -740,6 +879,12 @@ final class AutoResume {
     _timers.clear();
     _loginTimer?.cancel();
     _statusTimer?.cancel();
+    // Nothing more is taken up: what came for a chat meanwhile goes in now.
+    for (final taken in _toTakeUp.values) {
+      taken.complete();
+    }
+    _toTakeUp.clear();
+    _tellReadIn();
     await Future.wait([..._trying]);
     await _serial;
   }
@@ -918,7 +1063,8 @@ final class AutoResume {
             ? _statusAt(chatId)
             : null;
         unawaited(
-          _inTurn(
+          _inTurnOf(
+            chatId,
             () async => _failed(
               chatId,
               failure,
@@ -930,7 +1076,10 @@ final class AutoResume {
         );
       case TailTurnFinished(failed: false, :final at, :final earlier):
         unawaited(
-          _inTurn(() => _through(chatId, endedAt: earlier ? at : null)),
+          _inTurnOf(
+            chatId,
+            () => _through(chatId, endedAt: earlier ? at : null),
+          ),
         );
       default:
     }
@@ -2156,7 +2305,7 @@ final class AutoResume {
     // is put back.
     final login = chat == null ? null : _loginOf(chat);
     _track(
-      _inTurn(() async {
+      _inTurnOf(chatId, () async {
         if (login != null &&
             checkId != null &&
             _interruptionOf(chatId)?.checkId != checkId) {
@@ -2594,7 +2743,7 @@ final class AutoResume {
         final why = _endOf(chat);
         final run = _runOf(chat.id!);
         unawaited(
-          _inTurn(() async {
+          _inTurnOf(chat.id!, () async {
             if (agents.chat(chat.id!) == null ||
                 _interruptionOf(chat.id) != null) {
               return;
@@ -2613,13 +2762,13 @@ final class AutoResume {
     // fresh session would meet it too while its window reads out.
     if (_stateOf(chat.id!).freshing &&
         _interruptionOf(chat.id)?.cause == InterruptionCause.usageLimit) {
-      unawaited(_inTurn(() => _freshUnderLimit(chat.id!)));
+      unawaited(_inTurnOf(chat.id!, () => _freshUnderLimit(chat.id!)));
       return;
     }
     if (_dropsIt(chat)) {
       final run = _runOf(chat.id!);
       unawaited(
-        _inTurn(() async {
+        _inTurnOf(chat.id!, () async {
           if (agents.chat(chat.id!) case final now? when _dropsIt(now)) {
             if (_interruptionOf(chat.id) != null) {
               await _clear(chat.id!, why: _endOf(now), run: run);
@@ -2691,8 +2840,12 @@ final class AutoResume {
   /// One that finds its agent not ready as it goes in, or that its record
   /// refuses as what it waits on came meanwhile, gives its chat back, and
   /// looks again once it lets go (S249): a wake that came meanwhile is
-  /// never lost. One hc refused waits for what changes next.
+  /// never lost. One hc refused waits for what changes next. As the server
+  /// starts, one whose own transcripts aren't read yet, as your Resume or its
+  /// login working times it by then, is timed again as it's taken up
+  /// ([_takeUp]; S984).
   Future<void> _tryDue(int chatId) async {
+    if (_toTakeUp.containsKey(chatId)) return;
     final chat = agents.chat(chatId);
     final interruption = _interruptionOf(chatId);
     final due = interruption?.nextTryAt;
@@ -3020,7 +3173,7 @@ final class AutoResume {
       return;
     }
     _track(
-      _inTurn(() async {
+      _inTurnOf(chatId, () async {
         final now = _interruptionOf(chatId);
         if (now == null || !_same(now, missed) || _typing.contains(chatId)) {
           return;
@@ -3083,6 +3236,7 @@ final class AutoResume {
             when _untried(interruption) &&
                 interruption.nextTryAt == null &&
                 interruption.waitsForYouSince == null &&
+                !_toTakeUp.containsKey(chat.id) &&
                 !_typing.contains(chat.id) &&
                 _fromPause(chat.id))
           chat,

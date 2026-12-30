@@ -554,10 +554,21 @@ final class ChatList {
   final _summarized = Completer<void>()..future.ignore();
 
   /// The server stops before each row read its transcripts' end: who waits
-  /// for that hears so, and goes no further ([summarized]; S983).
+  /// for that, or for one's alone, hears so, and goes no further ([summarized],
+  /// [readOnce]; S983).
   void _readsOver(ReadsOver error) {
     if (!_summarized.isCompleted) _summarized.completeError(error);
+    for (final read in _awaitsRead.values) {
+      read.completeError(error);
+    }
+    _awaitsRead.clear();
   }
+
+  /// The chats whose transcripts' end was read once since the server started,
+  /// what it told their records told too, or whose read gave up; and what waits
+  /// for one's ([readOnce]).
+  final _onceRead = <int>{};
+  final _awaitsRead = <int, Completer<void>>{};
 
   /// Done once the list began ([start]), or closed: what a start recovers of
   /// the chats comes after it (S840), each chat's apart, behind a gate that only
@@ -1134,7 +1145,27 @@ final class ChatList {
   /// Done once the rows know their agents, as hc's first snapshot has
   /// them, and each read its transcripts' end once, so that when each chat
   /// last wrote holds (S140). [ReadsOver] once the server stops first (S983).
+  /// What concerns one chat waits for that chat alone ([readOnce]).
   Future<void> get summarized => _summarized.future;
+
+  /// Done once chat [chatId]'s row has read its transcripts' end once since
+  /// the server started, and its record took what that told, or that read gave
+  /// up (S984); [ReadsOver] once the server stops first (S983). What concerns
+  /// that chat alone waits for this as the server starts, never for every
+  /// chat's ([summarized]): its reads go next among the start's meanwhile
+  /// (StartReads.awaited).
+  Future<void> readOnce(int chatId) {
+    if (_onceRead.contains(chatId)) return Future.value();
+    if (_closed || _summarized.isCompleted) return summarized;
+    final read = _awaitsRead[chatId] ??= Completer<void>();
+    return startReads.awaited(chatId, read.future);
+  }
+
+  /// Chat [chatId]'s transcripts were read ([readOnce]).
+  void _wasRead(int chatId) {
+    _onceRead.add(chatId);
+    _awaitsRead.remove(chatId)?.complete();
+  }
 
   /// Whether [chatId]'s row has read its transcripts once since the server
   /// started, so that what it says of them, as its last turn's end, holds
@@ -2832,15 +2863,15 @@ final class ChatList {
   }
 
   /// What [lastAnswerOn] of terminal [terminal] needs read first, as the
-  /// server starts: every chat's transcripts ([summarized]), minutes of them
-  /// on a busy computer. Null once its own chat's are, or all that can be.
+  /// server starts: its own chat's transcripts ([readOnce]). Null once they
+  /// are.
   Future<void>? readsBeforeAnswerOn(String terminal) {
     final agent = agents.agents[terminal];
     return agent == null ||
-            transcriptsRead(agent.chatId) ||
-            _summarized.isCompleted
+            _summarized.isCompleted ||
+            _onceRead.contains(agent.chatId)
         ? null
-        : summarized;
+        : readOnce(agent.chatId);
   }
 
   /// When [chatId]'s agent's newest turn was over, however it ended (A480):
@@ -3154,6 +3185,7 @@ final class ChatList {
     // it takes them: one switched to another transcript meanwhile, as a
     // `/clear` switches it, writes none (S185; [_sessionReads]).
     final session = _sessionReads.begin(chat.id!, at: null);
+    var cut = false;
     // Its record's latest terminal, when hc runs it no more as the read
     // begins: what the read finds of its session's transcript is what that
     // terminal left, nothing writing there since (S233). hc's word, which
@@ -3449,11 +3481,13 @@ final class ChatList {
       }
     } on ReadsOver {
       // Nothing it would have read is told, nor taken for read (S983).
+      cut = true;
       rethrow;
     } on Object catch (error) {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
     } finally {
       session.end();
+      if (!cut) _wasRead(chat.id!);
     }
   }
 
@@ -3791,6 +3825,8 @@ final class ChatList {
       _pausesAsked.remove(chatId);
       _opening.remove(chatId);
       _readFrom.remove(chatId);
+      _wasRead(chatId);
+      _onceRead.remove(chatId);
       _restored.remove(chatId);
       _took.remove(chatId);
       _marks.remove(chatId);
