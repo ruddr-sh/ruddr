@@ -4,15 +4,20 @@ import '../generated/protocol.dart';
 /// it's typed in, with its time, and the id its source keeps it by.
 typedef OwedLine = ({int id, DateTime at, String line});
 
+/// Where one of yours stands among all its agent is given
+/// (DecisionService): when you sent it, as you wrote it or with the Send it
+/// waited for (S81, S967); its place in that Send's batch, -1 for none; when
+/// you wrote it; and its place in the order the server took yours since it
+/// started, 0 for one from before.
+typedef YoursStand = ({DateTime sent, int place, DateTime wrote, int taken});
+
 /// One of yours a chat's agent is owed, a note, an answer, a write on a page
-/// or a question on its state: its time; its place in the order the server
-/// took yours since it started, 0 for one from before; its line as it's
-/// typed in, before its images; their paths; and the command that answers
-/// it, which ends its line, as an answer's settle does (L332;
+/// or a question on its state: where it stands among them ([YoursStand]); its
+/// line as it's typed in, before its images; their paths; and the command
+/// that answers it, which ends its line, as an answer's settle does (L332;
 /// ChatImages.watchLineWith).
 typedef OwedOfYours = ({
-  DateTime at,
-  int taken,
+  YoursStand stand,
   String line,
   List<String> paths,
   String? then,
@@ -26,8 +31,12 @@ abstract interface class OwedQuestions {
   bool owes(int chatId);
 
   /// Those chat [chatId]'s agent is owed now, each block's in its order;
-  /// and by block's row, the number of the latest of them.
-  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(int chatId);
+  /// and by block's row, the number of the latest of them. With [before], those
+  /// you asked before then alone (S967).
+  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(
+    int chatId, {
+    DateTime? before,
+  });
 
   /// Keeps that each block's up to the number [upTo] names went into its
   /// chat's agent.

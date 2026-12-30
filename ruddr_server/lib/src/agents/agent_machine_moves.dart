@@ -1936,6 +1936,7 @@ final class YourMessage extends AgentMove {
     this.sessionKept = false,
     this.handsOver = false,
     this.asItStands = false,
+    this.behindYours = false,
   });
 
   /// An ended chat's session to resume found on disk, as its newest
@@ -1951,6 +1952,10 @@ final class YourMessage extends AgentMove {
   /// Whether it's a command that begins no work, `/compact`, which its agent
   /// runs as it stands: no launch of Ruddr's goes ahead of it (S782).
   final bool asItStands;
+
+  /// Whether its agent is owed something you wrote before it, as a note hc
+  /// refused: it's held, and goes in behind that (YoursOwed; S967).
+  final bool behindYours;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your message');
@@ -1968,6 +1973,7 @@ final class YourNote extends AgentMove {
     this.handsOver = false,
     this.goesIn = false,
     this.back = false,
+    this.ahead = false,
     this.yours = true,
     this.form,
     this.said,
@@ -1990,6 +1996,10 @@ final class YourNote extends AgentMove {
   /// after the pull that took it out with yours (AgentService.typeBack; S857):
   /// it goes in whatever waits for that agent by now, a pause or a held message.
   final bool back;
+
+  /// Whether what [goesIn] goes ahead of what's held for that agent, as you
+  /// wrote it before that (S967).
+  final bool ahead;
 
   /// Whether what [goesIn] is yours: a line of the server's, as a member's ask
   /// or a routine's run, goes into no agent that pauses.

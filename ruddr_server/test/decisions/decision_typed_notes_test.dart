@@ -38,8 +38,8 @@ const docked =
 /// their lines (S157: no agent holds a call to wait for them). A note
 /// typed in counts as given once hc took it; a paused or pausing agent
 /// wakes for it, as for your message (S462), and gets it once it's back
-/// and ready, after what was held for it. Those hc refuses wait, and go in
-/// once, as you wrote them (review.md, Notes, through hc; S835).
+/// and ready, before a message you sent after it (S967). Those hc refuses
+/// wait, and go in once, as you wrote them (review.md, Notes, through hc; S835).
 void main() {
   withServerpod('Your notes reach their agent', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -662,7 +662,7 @@ void main() {
         test(
           'when you note "Too small" on A, send "Go on" after it, '
           'and its agent is back and ready, '
-          'then "Go on" goes in first, and the note after it.',
+          'then the note goes in first, and "Go on" after it (S967).',
           () async {
             await world.decisions.note(
               decisionId,
@@ -674,7 +674,7 @@ void main() {
             final back = await world.readyBack(agent.chatId);
             await until(() => world.typedInto(back.id).length == 2);
 
-            expect(world.typedInto(back.id), ['Go on', tooSmall]);
+            expect(world.typedInto(back.id), [tooSmall, 'Go on']);
           },
         );
       },

@@ -31,6 +31,9 @@ final class FillingDisk {
     });
   }
 
+  /// Whether it takes writes, as its server has it.
+  DiskWrites get writes => _writes!;
+
   Database under(Database database) =>
       TimedDatabase(database, _turns, disk: _writes);
 

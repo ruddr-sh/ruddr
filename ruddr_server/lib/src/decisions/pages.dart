@@ -2749,10 +2749,13 @@ final class PageService {
     };
     final pageBatch = pageThread == null
         ? const <_Yours>[]
-        : _yoursIn(
+        : _itselfFirst(
             row,
-            pageThread,
-            (number) => number > from && number <= last,
+            _yoursIn(
+              row,
+              pageThread,
+              (number) => number > from && number <= last,
+            ),
           );
     final batches = {
       for (final question in sending)
@@ -3380,29 +3383,38 @@ final class PageService {
       _rows.inChat(chatId).any((row) => _givenOf(row).owesAny);
 
   /// Your notes and writes on the pages chat [chatId] holds that its agent
-  /// wasn't given, and that don't wait to be sent (S81): each with its time,
-  /// its place in the order the server took them since it started
-  /// ([DecisionService._takenOrder], 0 for one from before), its line, as
+  /// wasn't given, and that don't wait to be sent (S81): each with where it
+  /// stands among all of yours ([DecisionService._standOf]), its line, as
   /// a watch prints it before its images, and their paths (S84), in its
-  /// thread's order, a review's notes on itself first ([_itselfFirst]);
+  /// thread's order;
   /// and by page, the latest of them. One that gives its agent nothing
   /// ([_givesNothing]) has no line. Only the threads of pages whose latest
   /// of yours is past what their agent was given are read ([_lastYours];
-  /// S491), as [DecisionService._owedTo]'s.
+  /// S491), as [DecisionService._owedTo]'s, and with [before], those before then
+  /// alone ([DecisionService._owesBefore]).
   Future<({List<OwedOfYours> lines, Map<int, int> upTo})> _owedTo(
-    int chatId,
-  ) async {
+    int chatId, {
+    required DateTime? before,
+  }) async {
     final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
     for (final row in _rows.inChat(chatId)) {
       final given = _givenOf(row);
       if (!given.owesAny) continue;
       final thread = await _threadOf(row);
-      final owes = _yoursIn(row, thread, given.owes);
+      final owes = _yoursIn(
+        row,
+        thread,
+        DecisionService._owesBefore(
+          given,
+          _decisions._sendsOf(_threadFileOf(row), thread),
+          thread,
+          before,
+        ),
+      );
       for (final yours in owes) {
         lines.add((
-          at: yours.at,
-          taken: yours.taken,
+          stand: yours.stand,
           line: _watchedLineOf(
             row,
             _asGiven(row, _givenAs(thread, yours.entry)),
@@ -3420,13 +3432,13 @@ final class PageService {
 
   /// Your notes and writes on [row] no agent was given yet, waiting or
   /// not, as a give takes them with its ask (S567): their lines as a watch
-  /// prints them, each with its images' paths where [row] keeps them, in
-  /// the order its agent is given them, as [_owedTo] gives a chat's; and
-  /// their numbers, for the give to keep once they went in ([_wentIn]).
+  /// prints them, each with its images' paths where [row] keeps them, a
+  /// review's notes on itself first ([_itselfFirst]); and their numbers, for
+  /// the give to keep once they went in ([_wentIn]).
   Future<({List<String> lines, List<int> wentIn})> _toGive(Page row) async {
     final thread = await _threadOf(row);
     final given = _givenOf(row);
-    final gives = _yoursIn(row, thread, given.isNew);
+    final gives = _itselfFirst(row, _yoursIn(row, thread, given.isNew));
     final lines = <String>[];
     var first = 1;
     for (final yours in gives) {
@@ -3445,18 +3457,17 @@ final class PageService {
 
   /// Your notes and writes on [row] its [thread] holds whose numbers
   /// [owes] names, none deleted, nor one that gives its agent nothing
-  /// ([_givesNothing]), in its thread's order, a review's notes on itself
-  /// first ([_itselfFirst]), each as a batch of yours is ordered by
-  /// ([DecisionService._inGivenOrder]): its agent's message's ([_owedTo])
-  /// and a Send's ([_letGo]).
+  /// ([_givesNothing]), in its thread's order, each as a batch of yours is
+  /// ordered by ([DecisionService._inGivenOrder]): its agent's message's
+  /// ([_owedTo]) and a Send's ([_letGo]).
   List<_Yours> _yoursIn(
     Page row,
     List<Map<String, Object?>> thread,
     bool Function(int number) owes,
   ) {
     final gone = deletedIn(thread);
+    final sends = _decisions._sendsOf(_threadFileOf(row), thread);
     final yours = <_Yours>[];
-    final itself = <int>{};
     for (final entry in thread) {
       if ((entry['kind'] != 'note' && entry['kind'] != 'write') ||
           !owes(entryNumberOf(entry['id'])) ||
@@ -3464,34 +3475,34 @@ final class PageService {
           _givesNothing(entry)) {
         continue;
       }
-      if (row.kind == PageKind.review && _onItself(entry)) {
-        itself.add(yours.length);
-      }
       final id = 'page:${row.id}:${entry['id']}';
       yours.add((
         id: id,
-        at: DateTime.parse(entry['at'] as String),
-        taken: _decisions._takenOrder[id] ?? 0,
+        stand: DecisionService._standOf(
+          sends,
+          entry,
+          _decisions._takenOrder[id] ?? 0,
+        ),
         entry: entry,
       ));
     }
-    return _itselfFirst(yours, itself);
+    return yours;
   }
 
-  /// [yours], a review's that its agent is given at once, in its thread's
-  /// order, with its notes on the review itself, at [itself]'s places,
-  /// first (S206: its agent reads what's on the review before what's on
-  /// its lines): at the time of the first of them all, and before it, so
-  /// that they keep their place among its other pages' and its
-  /// decisions', the order by time ([DecisionService._inGivenOrder]).
-  static List<_Yours> _itselfFirst(List<_Yours> yours, Set<int> itself) {
-    if (itself.isEmpty) return yours;
-    final (id: _, :at, :taken, entry: _) = yours.first;
+  /// [batch], what one Send of [row]'s lets go of, or one give takes, in its
+  /// thread's order, with a review's notes on itself first (S206: its agent
+  /// reads what's on the review before what's on its lines): where the first of
+  /// them all stands, and before it, so that they keep their place among its
+  /// questions' ([DecisionService._inGivenOrder]). What went by itself, or with
+  /// another Send, has its own place (S967).
+  static List<_Yours> _itselfFirst(Page row, List<_Yours> batch) {
+    if (row.kind != PageKind.review || batch.isEmpty) return batch;
+    final first = batch.first.stand;
     return [
-      for (final index in itself)
-        (id: yours[index].id, at: at, taken: taken, entry: yours[index].entry),
-      for (final (index, one) in yours.indexed)
-        if (!itself.contains(index)) one,
+      for (final one in batch)
+        if (_onItself(one.entry)) (id: one.id, stand: first, entry: one.entry),
+      for (final one in batch)
+        if (!_onItself(one.entry)) one,
     ];
   }
 
@@ -4671,14 +4682,11 @@ typedef _Tag = ({
 /// One of yours, a note, an answer or a write, in a batch of yours its
 /// agent is given or a Send lets go of, as they're ordered
 /// ([DecisionService._inGivenOrder]): the id of its line in its chat, as
-/// `page:1:n3` or `decision:4:n2`, the time it was written, its place in
-/// the order the server took them since it started
-/// ([DecisionService._takenOrder]; 0 for one from before), and its entry
-/// in its thread.
+/// `page:1:n3` or `decision:4:n2`, where it stands among them
+/// ([DecisionService._standOf]), and its entry in its thread.
 typedef _Yours = ({
   String id,
-  DateTime at,
-  int taken,
+  YoursStand stand,
   Map<String, Object?> entry,
 });
 

@@ -91,7 +91,9 @@ void main() {
 
       /// Lets each of the server's looks go, its time come, until [done]: one
       /// that comes before anything tells, as a server starts or a message is
-      /// still watched going in, comes again (mechanics only).
+      /// still watched going in, comes again. So each may press the Enter of a
+      /// box that still keeps its words, the one after the first too, while the
+      /// first's is on its way (mechanics only).
       Future<void> looksUntil(
         FutureOr<bool> Function() done, {
         required String what,
@@ -1640,7 +1642,7 @@ void main() {
             what: 'its Enter',
           );
 
-          expect(world.terminals.pressed, ['${agent.id} enter']);
+          expect(world.terminals.pressed.toSet(), {'${agent.id} enter'});
         },
       );
 
@@ -1678,7 +1680,7 @@ void main() {
                 what: 'its Enter',
               );
 
-              expect(again.terminals.pressed, ['${agent.id} enter']);
+              expect(again.terminals.pressed.toSet(), {'${agent.id} enter'});
             },
           );
 
@@ -1697,7 +1699,7 @@ void main() {
                 what: 'its Enter',
               );
 
-              expect(world.terminals.pressed, ['${agent.id} enter']);
+              expect(world.terminals.pressed.toSet(), {'${agent.id} enter'});
             },
           );
         },
