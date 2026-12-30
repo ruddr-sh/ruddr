@@ -57,6 +57,7 @@ final class MemberAnswers {
       );
     }
     final (:caller, :member) = await _memberOf(token, name);
+    await list.ready;
     final pending = list
         .rowOf(member.id!)
         ?.pendingApprovals
@@ -109,6 +110,7 @@ final class MemberAnswers {
       );
     }
     final (caller: _, :member) = await _memberOf(token, name);
+    await list.ready;
     final chatId = member.id!;
     final row = list.rowOf(chatId);
     if (_stopId.firstMatch(item) case final match?) {

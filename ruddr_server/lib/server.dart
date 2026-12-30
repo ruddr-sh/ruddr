@@ -2422,6 +2422,10 @@ Future<Serverpod> _start(
   // rule rows have no read of their own to wait for, each filling its
   // rows as it starts.
   await agents.load();
+  // Each row as it last read its transcripts, served at once (S301): before
+  // hc's first word, at which the records go on with what the stop left, as
+  // whether a pause or a resume under way compacts its agent first (S768).
+  await chatList.restore();
   // Before the gateway connects (S232): hc's core, started when none
   // answers. One that isn't is said here, and the gateway tries as ever.
   // What it found, the machine's readings say until the gateway connects
@@ -2461,8 +2465,6 @@ Future<Serverpod> _start(
   unawaited(team.settleNames());
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
-  // Each row as it last read its transcripts, served at once (S301).
-  await chatList.restore();
   // Before the rows' tails open, every service that follows what they
   // tell (S343): a tail tells the turn its transcript holds open, and what
   // it reads, as it opens, and keeps none of it for a listener that comes

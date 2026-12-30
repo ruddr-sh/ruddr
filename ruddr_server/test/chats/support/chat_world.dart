@@ -378,12 +378,14 @@ final class ChatWorld {
     transcripts.start();
     await projects?.start();
     beforeHc?.call(world);
-    await agents.start();
+    // As `run` starts them: each row's last read before hc's first word.
+    await agents.load();
+    await world.list.restore();
+    agents.connect();
     // In the background, as `run` has it (S256).
     world.namesSettled = team.settleNames();
     await world.asks.start();
     await beforeRows?.call(world);
-    await world.list.restore();
     world.list.start();
     if (readsArtifacts) world.list.readArtifacts();
     addTearDown(world.close);

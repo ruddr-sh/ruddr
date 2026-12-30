@@ -1363,7 +1363,7 @@ final class Pauses {
   /// When [chatId]'s agent last had a turn, or began, or came back.
   DateTime _lastTurn(int chatId) => [
     agents.chat(chatId)!.createdAt,
-    ?list.rowOf(chatId)?.lastTurnEndedAt,
+    ?list.lastTurnEndedAtOf(chatId),
     ?agents.lastResumedAt(chatId),
   ].reduce((a, b) => a.isAfter(b) ? a : b);
 

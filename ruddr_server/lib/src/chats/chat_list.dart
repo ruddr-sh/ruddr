@@ -128,7 +128,7 @@ final class ChatList {
       ..placeOf = transcripts.placeOf
       ..readSince = transcripts.readSince
       ..comesAfter = transcripts.comesAfter
-      ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
+      ..hadTurn = ((chatId) => lastTurnEndedAtOf(chatId) != null)
       ..titleOf = _titledOf
       ..titleBack = _titleBack
       ..turnsRead = transcriptsRead
@@ -540,9 +540,10 @@ final class ChatList {
 
   /// Reads back what each row last read of its transcripts, as [reads]
   /// kept it (S301): [start] builds each row from it, and the first read
-  /// of its transcripts reads only what they gained since. Call it after
-  /// the agent service started, before [start]. A read that fails leaves
-  /// every row to be read whole, as with no [reads].
+  /// of its transcripts reads only what they gained since. Call it once the
+  /// agents' chats are loaded, before hc's first word: what the records decide
+  /// at it reads them ([contextTokensOf], [lastTurnEndedAtOf]). A read that
+  /// fails leaves every row to be read whole, as with no [reads].
   Future<void> restore() async {
     final reads = this.reads;
     if (reads == null) return;
@@ -1078,6 +1079,15 @@ final class ChatList {
   /// told it since the server started, live or read back (S346): its end,
   /// unfailed or failed, a failure's line, or an interrupt; null for none.
   TurnEnding? lastTurnEndingOf(int chatId) => _context[chatId]?.ending;
+
+  /// How many tokens chat [chatId]'s context holds, as its transcripts last
+  /// told it: what its row shows, and what the last server's row did from
+  /// [restore] on, before [start] builds any. Null for none known.
+  int? contextTokensOf(int chatId) => _context[chatId]?.tokens;
+
+  /// When chat [chatId]'s agent's last turn ended, as its transcripts told it,
+  /// known as early as [contextTokensOf]; null for none known.
+  DateTime? lastTurnEndedAtOf(int chatId) => _context[chatId]?.lastTurnEndedAt;
 
   /// Done once the rows know their agents, as hc's first snapshot has
   /// them, and each read its transcripts' end once, so that when each chat

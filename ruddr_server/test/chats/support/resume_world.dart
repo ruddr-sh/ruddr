@@ -89,7 +89,9 @@ final class ResumeWorld {
   /// read the machine's restart from [restart] when given (S700), and its
   /// resume when it booted (S866); its pauses are
   /// made with [pausesAtOnce] before hc first answers, as `run` makes them:
-  /// a pause a server left under way asks its agent's step then (S768). What
+  /// a pause a server left under way asks its agent's step then (S768). With
+  /// [rowsAfterHc], its chats' rows are built only once its records went on
+  /// from hc's first word, as `run` builds them after it. What
   /// went into an agent with hc's answer lost is looked for [settleAfter]
   /// later (S750).
   static Future<ResumeWorld> start(
@@ -132,6 +134,7 @@ final class ResumeWorld {
     LateStart? restart,
     Duration settleAfter = const Duration(seconds: 10),
     bool pausesAtOnce = false,
+    bool rowsAfterHc = false,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -284,6 +287,7 @@ final class ResumeWorld {
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.
         beforeRows: (world) async {
+          if (rowsAfterHc) await world.agents.ready;
           await startThreads(world);
           startResume(world, null);
         },

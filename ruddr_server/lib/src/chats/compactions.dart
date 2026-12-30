@@ -195,10 +195,10 @@ final class Compactor {
     }
   }
 
-  /// Whether chat [chatId]'s context is over [threshold], as its row last
-  /// read it: what a pause that compacts asks.
-  bool isLarge(int chatId) =>
-      (list.rowOf(chatId)?.contextTokens ?? 0) > threshold;
+  /// Whether chat [chatId]'s context is over [threshold], as its transcripts
+  /// last told it: what a pause that compacts asks, one a restart of the
+  /// server met too, before the rows are built.
+  bool isLarge(int chatId) => (list.contextTokensOf(chatId) ?? 0) > threshold;
 
   /// Whether chat [chatId]'s agent, brought back now, compacts before its
   /// first turn (S708): its context large ([isLarge]), and more than
