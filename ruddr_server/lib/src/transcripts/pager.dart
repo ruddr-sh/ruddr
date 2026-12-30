@@ -139,12 +139,112 @@ final class PagePosition {
 /// null at the chat's start; and how many of its items, the newest, the
 /// transcript it starts in gave (S475), all of them for a page within it.
 /// A page read through a [PagesPass] whose compaction's context lies
-/// before it gets that context as the pages after it read it.
+/// before it gets that context as the pages after it read it. [start] is
+/// what told where it begins, for a newest page read to a given end, which
+/// goes on telling it as its transcript grows; null for any other.
 typedef TranscriptPage = ({
   List<ChatItem> items,
   PagePosition? before,
   int ofFirst,
+  PageStart? start,
 });
+
+/// Where a chat's newest page begins, told here alone (S824): at the last
+/// place with enough after it, a page's items or as many bytes as one
+/// scans. A place is the first line at or after each
+/// [TranscriptPager.window] of its newest transcript's bytes, counted from
+/// the file's start, so what's in the file says it, whenever it's read. A
+/// page read back from its end asks it, window by window, whether that's
+/// enough ([_enough]). One kept holds it from then on, tells it how far its
+/// transcript is read ([readTo]) and what comes ([added]) and goes
+/// ([left]), and is built again once one read now begins elsewhere
+/// ([moved]).
+final class PageStart {
+  PageStart._(this._pager, {required int to})
+    : _reads = _pager._wholeWindows(to);
+
+  final TranscriptPager _pager;
+
+  /// Where the windows it read to end: the next place is the first line
+  /// from there on.
+  int _reads;
+
+  /// How many bytes come after where it begins, whole windows of them.
+  var _scanned = 0;
+
+  /// The next place a page would begin at, by how many of the page's items
+  /// come after it, and how many bytes; null while its record doesn't
+  /// reach one.
+  ({int items, int scanned})? _next;
+
+  /// Whether [items] and [scanned] bytes are enough for a page to begin
+  /// before them. A call that still runs counts once it ended, as its end
+  /// can take it off the page again (a Codex call's line goes as its output
+  /// comes): a page that counted it would have to begin earlier then.
+  bool _enough(Iterable<ChatItem> items, int scanned) =>
+      scanned >= _pager.maxScan ||
+      items
+              .where((item) => !RunningCalls.runs(item))
+              .take(_pager.minItems)
+              .length >=
+          _pager.minItems;
+
+  /// Takes a window of [bytes] more read back, [after] items after it. With
+  /// none after it, the next place is past what it read, or, where its last
+  /// line [spans] windows, the window that line ends in, with nothing yet.
+  void _readBack({
+    required int after,
+    required int bytes,
+    required bool spans,
+  }) {
+    if (_scanned > 0) {
+      _next = (items: after, scanned: _scanned);
+    } else if (spans) {
+      _next = (items: 0, scanned: _pager.window);
+    }
+    _scanned += bytes;
+  }
+
+  /// Whether a page read now begins elsewhere than this one, which holds
+  /// [items] and begins its chat or not, [atStart]: at a later place, with
+  /// enough after it now, or earlier, with too little left here.
+  bool moved(List<ChatItem> items, {required bool atStart}) {
+    if (_next case (
+      items: final after,
+      :final scanned,
+    ) when _enough(items.skip(_max(0, items.length - after)), scanned)) {
+      return true;
+    }
+    return !atStart && !_enough(items, _scanned);
+  }
+
+  /// Takes that its transcript is read to [to] now, before the items that
+  /// brings. Which of them came before a place they reached, none tells:
+  /// all count as after it, so that a page is built again too soon at most,
+  /// which begins where it did, and knows.
+  void readTo(int to) {
+    final reads = _pager._wholeWindows(to);
+    if (reads <= _reads) return;
+    final (:items, :scanned) = _next ?? (items: 0, scanned: 0);
+    _next = (items: items, scanned: scanned + reads - _reads);
+    _scanned += reads - _reads;
+    _reads = reads;
+  }
+
+  /// Takes that the page holds an item more, its newest.
+  void added() {
+    if (_next case (:final items, :final scanned)) {
+      _next = (items: items + 1, scanned: scanned);
+    }
+  }
+
+  /// Takes that the item with [after] items after it left the page.
+  void left({required int after}) {
+    if (_next case (:final items, :final scanned) when after < items) {
+      _next = (items: items - 1, scanned: scanned);
+    }
+  }
+}
 
 /// Told, as a page reads a line of the transcript [key] that starts at
 /// [offset], the items it draws there, in the order it draws them
@@ -215,8 +315,10 @@ final class TranscriptPager {
   /// a call whose result is just newer than the page is not drawn running.
   final int lookAhead;
 
-  /// The page ending at [before], or the newest page. Each transcript's
-  /// record of the commands its agent left running, read to its end, marks
+  /// The page ending at [before], or the newest page, its newest transcript
+  /// read to [newestTo] when given, which begins where its record alone says
+  /// ([PageStart]). Each transcript's record of the commands its agent left
+  /// running, read to its end, marks
   /// the page's records and polls and tells which of its calls stand
   /// (S336; [CommandLedger]): [ledgerOf] gives it by the transcript's path,
   /// asked as the read reaches that transcript, so a page waits for none
@@ -230,30 +332,37 @@ final class TranscriptPager {
   /// the page reads none of them itself. With [until], a line's start at
   /// or before [before], it reads no line before it, and ends there as it
   /// ends where it has enough (S598): a piece's lines, read again where a
-  /// chat's map says they start. Each line it draws, it tells
-  /// [drawnAt]. Given [adapterOf], each transcript that names its agent is
+  /// chat's map says they start. With [whole], it ends there alone, or at the
+  /// chat's start without one, however little or much that is: a stretch of a
+  /// chat's map, read again from its top, holds what it held as it was cut
+  /// (S824). Each line it draws, it tells [drawnAt]. Given [adapterOf], each transcript that names its agent is
   /// read by that agent's adapter (S648), any other by its [adapter]. Given
   /// [aside], its lines are read and parsed off the server's loop (S808), by
   /// adapters that read through it ([LinesAside.over]).
   Future<TranscriptPage> page(
     List<TranscriptFile> files, {
     PagePosition? before,
+    int? newestTo,
     LedgerOf? ledgerOf,
     PagesPass? pass,
     PagePosition? until,
+    bool whole = false,
     LineDrawn? drawnAt,
     AdapterOf? adapterOf,
     NoteRead? notedAt,
     LinesAside? aside,
   }) async {
     var index = before?.index ?? files.length - 1;
-    var end = before?.offset;
+    var end = before == null ? newestTo : before.offset;
     if (pass?._leftWaiting(before) case final left?) {
       await _contextOf(files, left, adapterOf);
     }
     final chunks = <List<ChatItem>>[];
     var count = 0;
-    var scanned = 0;
+    final start = PageStart._(this, to: newestTo ?? 0);
+    bool enough() =>
+        !whole &&
+        start._enough(chunks.expand((chunk) => chunk), start._scanned);
     // A compaction whose context before it lies in lines older than its
     // window's (§22): it takes what they leave, as the stream reads it.
     ({List<ChatItem> chunk, String id})? waiting;
@@ -279,7 +388,12 @@ final class TranscriptPager {
         next,
         open == null ? null : (items: items, id: open.id, left: maxScan),
       );
-      return (items: items, before: next, ofFirst: ofFirst ?? count);
+      return (
+        items: items,
+        before: next,
+        ofFirst: ofFirst ?? count,
+        start: before == null && newestTo != null ? start : null,
+      );
     }
 
     while (index >= 0) {
@@ -300,17 +414,23 @@ final class TranscriptPager {
             )
           : files[index];
       final ledger = await ledgerOf?.call(file.path);
+      final grows = before == null && index == files.length - 1;
       final read = await _readBackwards(
         file,
         file.readBy(adapter, adapterOf),
         end: end,
         movedPast: _movedPast(files, index),
-        enough: () => count >= minItems || scanned >= maxScan,
+        fromPlaces: grows,
+        enough: enough,
         onChunk: (items, bytes, context) {
+          start._readBack(
+            after: count,
+            bytes: bytes,
+            spans: grows && bytes > window,
+          );
           final chunk = List.of(items);
           chunks.insert(0, chunk);
           count += items.length;
-          scanned += bytes;
           if (context == null) return;
           if (waiting case final open? when context.sets) {
             fill(open, context.last);
@@ -330,7 +450,7 @@ final class TranscriptPager {
       if (stops) return done(until);
       index--;
       end = null;
-      if (count >= minItems || scanned >= maxScan) break;
+      if (enough()) break;
     }
     return done(index >= 0 ? PagePosition(index) : null);
   }
@@ -505,10 +625,10 @@ final class TranscriptPager {
       files[index].movedPast ||
       files.skip(index + 1).any((later) => later.path != files[index].path);
 
-  /// Reads [file] backwards from [end] until [enough], handing each chunk's
-  /// items to [onChunk]. Returns the offset it stopped at: 0 when it read the
-  /// file to its start. Its calls are drawn as what it read after each
-  /// leaves it ([RunningCalls], S279): every line's ends count, whether or
+  /// Reads [file] backwards from [end] until it's [enough] where a chunk
+  /// starts, handing each chunk's items to [onChunk]. Returns the offset it
+  /// stopped at: 0 when it read the file to its start. Its calls are drawn as
+  /// what it read after each leaves it ([RunningCalls], S279): every line's ends count, whether or
   /// not [file] draws its line, and a file the chat [movedPast] runs none.
   /// Its [ledger], its record of the commands its agent left running
   /// (S336), marks its records and polls, and tells which of its calls
@@ -516,12 +636,15 @@ final class TranscriptPager {
   /// read before, and the lines it reads go into it (S475). One whose lines
   /// that pass holds from a read before it ([HeldLines]) is read from those,
   /// in the same windows, none of its file read; and so is one read
-  /// [aside]. [adapter], its agent's, reads its lines.
+  /// [aside]. [adapter], its agent's, reads its lines. With [fromPlaces],
+  /// its windows start where a page of a transcript that grows may begin
+  /// ([PageStart]), and [onChunk]'s bytes are whole windows'.
   Future<int> _readBackwards(
     TranscriptFile file,
     TranscriptAdapter adapter, {
     required int? end,
     required bool movedPast,
+    bool fromPlaces = false,
     required bool Function() enough,
     required void Function(
       List<ChatItem> items,
@@ -546,6 +669,7 @@ final class TranscriptPager {
         _HeldSource(held, pass!),
         stop: end ?? file.to!,
         movedPast: movedPast,
+        fromPlaces: fromPlaces,
         enough: enough,
         onChunk: onChunk,
         newestAt: newestAt,
@@ -574,6 +698,7 @@ final class TranscriptPager {
         _AsideSource(aside, file, lines, this, from),
         stop: stop,
         movedPast: movedPast,
+        fromPlaces: fromPlaces,
         enough: enough,
         onChunk: onChunk,
         newestAt: newestAt,
@@ -603,6 +728,7 @@ final class TranscriptPager {
         _FileSource(raf, file.path, length, pass),
         stop: stop,
         movedPast: movedPast,
+        fromPlaces: fromPlaces,
         enough: enough,
         onChunk: onChunk,
         newestAt: newestAt,
@@ -624,6 +750,7 @@ final class TranscriptPager {
     _LineSource source, {
     required int stop,
     required bool movedPast,
+    required bool fromPlaces,
     required bool Function() enough,
     required void Function(
       List<ChatItem> items,
@@ -663,9 +790,26 @@ final class TranscriptPager {
     // [window]; the window grows past it while it holds no whole line.
     var base = _min(firstWindow ?? window, window);
     var size = base;
+    // Where the last window it read starts: the next is before it, from a
+    // place ([fromPlaces]).
+    var top = _wholeWindows(stop);
     while (stop > file.from && !enough()) {
-      final start = _max(file.from, stop - size);
-      final read = await source.window(start, stop);
+      // As far as a line may be long, it starts where any read's does.
+      final places = fromPlaces && size < maxWindow;
+      var start = _max(
+        file.from,
+        (places ? _wholeWindows(top) : stop) - size,
+      );
+      var read = await source.window(start, stop);
+      if (fromPlaces && (size > window || !places) && read != null) {
+        // One that grew starts anywhere: it's read from the last place.
+        final last = read.lines.lastOrNull?.start ?? start;
+        final place = _max(file.from, last ~/ window * window);
+        if (place != start) {
+          start = place;
+          read = await source.window(start, stop);
+        }
+      }
       if (read == null) {
         if (size < maxWindow) {
           size = _min(size * 2, maxWindow);
@@ -680,10 +824,10 @@ final class TranscriptPager {
               (await transcriptAt(file.path).lastModified()).toUtc(),
         );
         drawnAt?.call(file.key, lineStart, [stub]);
-        onChunk([stub], stop - lineStart, null);
+        onChunk([stub], (fromPlaces ? top : stop) - lineStart, null);
         pass?._window(stop - lineStart, null);
         source.tooLong(lineStart, stop);
-        stop = lineStart;
+        stop = top = lineStart;
         size = base;
         continue;
       }
@@ -734,13 +878,14 @@ final class TranscriptPager {
       }
       onChunk(
         adapter.settle([for (final items in drawn.reversed) ...items]),
-        stop - first,
+        fromPlaces ? top - start ~/ window * window : stop - first,
         _windowContext([
           for (final (:entry, at: _, :drawn) in entries)
             if (drawn) entry,
         ]),
       );
       stop = first;
+      top = start;
       base = _min(base * 2, window);
       size = base;
     }
@@ -769,6 +914,10 @@ final class TranscriptPager {
     }
     return calls.of(item);
   }
+
+  /// [offset], or the end of the [window] it lies in, those of the file told
+  /// one after another from its start.
+  int _wholeWindows(int offset) => (offset + window - 1) ~/ window * window;
 
   /// The start of the line holding [offset]: just after the newline before
   /// it, or 0. Null when [budget] runs out first.

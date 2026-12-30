@@ -802,7 +802,8 @@ void main() {
         late String before;
 
         setUpAll(() async {
-          world = await worldOf(minItems: 2, window: 512);
+          // Windows shorter than a line: its newest page may begin at any.
+          world = await worldOf(minItems: 2, window: 64);
           chat = await world.chatWith('app', [
             claudePrompt('p1', 'Start.', at(1)),
             claudeReply('r1', 'Ready.', at(2), tokens: 1000),

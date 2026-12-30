@@ -33,14 +33,14 @@ import 'support/compaction_world.dart'
 /// A chat's newest page, kept (S140, S151; chat.md, An active chat opens
 /// at once): every chat's but an archived one's, built once with its
 /// cursor, grows with the lines its rail's tail reads, and is built again
-/// once it grew a page, opened or not; a line the tail hasn't told yet, a
-/// reply, a call's output or a compaction, is in the page as a page read
-/// now has it; a page asked with a cursor its kept turn doesn't hold is
-/// read as before; the page and the stream after it agree; an archived
-/// chat's is let go, and an ended chat's kept; and as the server starts,
-/// every kept chat's newest page and the active chats' maps are built in
-/// the background, one at a time, never in a request's way, a chat whose
-/// decision waits on you among the active.
+/// once a page read now begins later, opened or not (S824); a line the tail
+/// hasn't told yet, a reply, a call's output or a compaction, is in the
+/// page as a page read now has it; a page asked with a cursor its kept turn
+/// doesn't hold is read as before; the page and the stream after it agree;
+/// an archived chat's is let go, and an ended chat's kept; and as the server
+/// starts, every kept chat's newest page and the active chats' maps are
+/// built in the background, one at a time, never in a request's way, a chat
+/// whose decision waits on you among the active.
 
 /// Where the live app's window goes: options A, the recommendation, and B.
 const window =
@@ -696,7 +696,7 @@ void main() {
             });
 
             test(
-              'then its transcript is read for its page all the same: grown a page past what it was built with, it\'s built anew.',
+              'then its transcript is read for its page all the same: a page read now begins later, so it\'s built anew (S824).',
               () {
                 expect(reads.count, greaterThan(0));
               },
@@ -752,11 +752,11 @@ void main() {
 
         test(
           'when its newest page is asked, '
-          'then it holds the newest replies alone, as a page read now does: "Reply 198." and "Reply 199.".',
+          'then it holds the newest replies alone, as a page read now does: "Reply 197." to "Reply 199.".',
           () async {
             final page = await world.streams.page(agent.chatId);
 
-            expect(textsOf(page), ['Reply 198.', 'Reply 199.']);
+            expect(textsOf(page), ['Reply 197.', 'Reply 198.', 'Reply 199.']);
           },
         );
       },
@@ -1679,7 +1679,7 @@ void main() {
     );
 
     group(
-      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then a cleared one of your message "Run the tests." and its reply "They pass.", its pages two items at least, its turn kept as the server warmed, and the reads of when its first transcript was written held,',
+      'Given a working Claude chat whose agent ran a session of your message "Plan the parser." and its reply "Planned.", then a cleared one of your message "Run the tests." and its reply "They pass.", its pages three items at least, its turn kept as the server warmed, and the reads of when its first transcript was written held,',
       () {
         final reads = Reads();
         late ChatWorld world;
@@ -1690,7 +1690,7 @@ void main() {
         setUpAll(() async {
           final first = '${(await scratchFolder()).path}/first.jsonl';
           held = HeldWrittenAt(first);
-          world = await held.run(() => worldOf(reads, minItems: 2));
+          world = await held.run(() => worldOf(reads, minItems: 3));
           addTearDown(held.release);
           (agent, _) = await chatOf(
             world,

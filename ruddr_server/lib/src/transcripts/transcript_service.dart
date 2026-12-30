@@ -1361,9 +1361,10 @@ final class TranscriptService {
   /// ([turnPages] at most). Its newest page grows with the lines its rail's
   /// tail reads ([follow]'s `feedsNewest`), never read again from its
   /// transcript but when the tail hasn't told a line it has yet, as the
-  /// page is asked, or it grew a page more; with no live tail, its pages
-  /// are read again once its transcript's end moved. Its recorded lines
-  /// are taken anew each time. Any other page is read as it always was.
+  /// page is asked, or it grew so that one read now begins elsewhere
+  /// ([PageStart]; S824); with no live tail, its pages are read again once
+  /// its transcript's end moved. Its recorded lines are taken anew each
+  /// time. Any other page is read as it always was.
   ///
   /// Each place of a run on it carries its run and its place there (S238;
   /// [_stampedMerge]).
@@ -1840,6 +1841,43 @@ final class TranscriptService {
     return -1;
   }
 
+  /// Where a page of chat [chatId]'s transcripts [files] read back from
+  /// [top] begins (S824), from the top of a stretch of its kept map: where the
+  /// stretch before it ends, or, for the first, null, the chat's start. A
+  /// stretch keeps the start it was cut with, so that two of them, read by
+  /// their cursors, leave nothing between them and hold nothing twice, though
+  /// a page read from there now would begin elsewhere: one cut as the newest
+  /// page began at its own places ([PageStart]), or one shorter than a page,
+  /// left between that one and the map's last cut. Null for any other top.
+  Future<({PagePosition? at})?> _stretchStart(
+    Chat chat,
+    int chatId,
+    List<TranscriptFile> files,
+    PagePosition top, {
+    required List<ChatTranscript> rows,
+    required List<ChatItem> lines,
+  }) async {
+    final map = await _keptMapFor(chat, chatId, rows, lines);
+    if (map == null) return null;
+    final at = _stretchBelow(map, files, top);
+    if (at == null || at < 0) return null;
+    final stretch = map.stretches[at];
+    if (stretch.session != files[top.index].key ||
+        stretch.offset != top.offset) {
+      return null;
+    }
+    if (at == 0) return (at: null);
+    final before = map.stretches[at - 1];
+    final index = _fileAbove(files, before.session, before.offset);
+    if (index < 0) return null;
+    // One that ends its transcript: this one began with the next.
+    final ends =
+        index < top.index &&
+        before.offset >=
+            (files[index].to ?? await _lineEndOf(files[index].path));
+    return (at: PagePosition(index, ends ? null : before.offset));
+  }
+
   /// A page's lead, and the turn its cursor carries, read from chat
   /// [chatId]'s kept map where it holds (A171; [_leadOfMap]): nothing
   /// before the page is read back for it, so a fill that skips a run's
@@ -2137,16 +2175,29 @@ final class TranscriptService {
       chat,
       _adaptersOf(chat, aside: aside),
     );
+    final top = cursor == null
+        ? null
+        : PagePosition(files.length - 1, cursor.offset);
+    var asked = recordedLines;
+    final stretch = top == null
+        ? null
+        : await _stretchStart(
+            chat,
+            chatId,
+            files,
+            top,
+            rows: transcripts,
+            lines: asked ??= await _recordedLinesOf(chatId),
+          );
     final page = await pager.page(
       files,
       adapterOf: adapterOf,
       ledgerOf: _ledgerOf(chat),
       aside: aside,
-      before: cursor != null
-          ? PagePosition(files.length - 1, cursor.offset)
-          : newestTo != null && files.isNotEmpty
-          ? PagePosition(files.length - 1, newestTo)
-          : null,
+      before: top,
+      until: stretch?.at,
+      whole: stretch != null,
+      newestTo: newestTo,
     );
     // The recorded lines from this page's oldest item, or from the chat's
     // start on its last page, to where the newer page began: each shows
@@ -2155,7 +2206,7 @@ final class TranscriptService {
         ? null
         : page.items.firstOrNull?.at ?? cursor?.until;
     final until = cursor?.until;
-    final lines = recordedLines ?? await _recordedLinesOf(chatId);
+    final lines = asked ?? await _recordedLinesOf(chatId);
     final recorded = _byTime([
       for (final line in lines)
         if ((from == null || !line.at.isBefore(from)) &&
@@ -2230,7 +2281,7 @@ final class TranscriptService {
       lead: page.before == null ? null : lead.lead,
       from: from,
       until: until,
-      minItems: pager.minItems,
+      start: page.start,
     );
   }
 
@@ -2243,7 +2294,7 @@ final class TranscriptService {
   final _keptPages = <int, _NewestPage>{};
 
   /// Each chat's current turn being built, to be kept once it is: its
-  /// first, or one to take the place of a kept one grown too long.
+  /// first, or one to take the place of a kept one that begins elsewhere now.
   final _buildingPages = <int, _NewestPage>{};
 
   /// Each chat's builds of its current turn (S185; SPEC §12.5), by its
@@ -2286,10 +2337,10 @@ final class TranscriptService {
 
   /// Each chat's turn as it's kept anew (S154), by the [ChatTurn]'s
   /// [turn] reads it with: a chat's first after a start, and each that
-  /// took another's place, grown a page past it, its transcript switched
-  /// or written anew. A chat's model's turn moves on with it. Each kept
-  /// turn is told once more, under the number it has, as the view its fill
-  /// fills moved ([refill]; S614).
+  /// took another's place, as its record begins it elsewhere now (S824), its
+  /// transcript switched or written anew. A chat's model's turn moves on
+  /// with it. Each kept turn is told once more, under the number it has, as
+  /// the view its fill fills moved ([refill]; S614).
   Stream<({int chatId, int serial})> get turnKept => _kept.stream;
 
   final _kept = TellsInOrder<({int chatId, int serial})>();
@@ -2465,10 +2516,10 @@ final class TranscriptService {
   }
 
   /// Chat [chatId]'s newest page as kept, built first when none is, and
-  /// built again when the kept one grew a page past what it was built
-  /// with. Null when it isn't kept, and when it can't be: [page] reads it
-  /// then. Null too when its transcript has a line its tail hasn't told
-  /// yet as the page is asked: a page read now holds it, read as the
+  /// built again when the kept one grew so that one read now begins elsewhere
+  /// ([PageStart]). Null when it isn't kept, and when it can't be: [page]
+  /// reads it then. Null too when its transcript has a line its tail hasn't
+  /// told yet as the page is asked: a page read now holds it, read as the
   /// adapter reads it with the lines before it (a call's output takes its
   /// call away, a compaction tells the context before it), and the kept
   /// one takes it once the tail tells it; with [lagging], a chat's model's
@@ -2502,7 +2553,7 @@ final class TranscriptService {
           // Kept with its newest page alone (S519): what every read serves
           // until it's kept whole, however it grew meanwhile.
           return kept;
-        } else if (kept.items.length <= kept.most) {
+        } else if (!kept.moved) {
           if (!kept.gone && max(kept.holdsTo, told) >= end) return kept;
           // A tail brings what it hasn't told; with none, the lines past
           // what it holds are read again from the transcript's end.
@@ -2562,8 +2613,8 @@ final class TranscriptService {
   /// ([_turnBefore]) and its fill (A170) are read, and it's kept whole and
   /// told again, as another turn kept ([_NewestPage.built]); the warming
   /// waits for each, so that its own run one at a time. One that takes
-  /// the place of a kept turn grown too long is kept whole at once, its
-  /// fill joined to the one before.
+  /// the place of a kept turn that begins elsewhere now is kept whole at once,
+  /// its fill joined to the one before.
   _NewestPage _buildNewest(
     Chat chat,
     int chatId,
@@ -2679,6 +2730,9 @@ final class TranscriptService {
         build.end();
         if (identical(_buildingPages[chatId], kept)) {
           _buildingPages.remove(chatId);
+          if (tail != null && !_closing && identical(_feeding[chatId], tail)) {
+            _buildMoved(chatId, tail);
+          }
         }
       }
     }();
@@ -2708,9 +2762,7 @@ final class TranscriptService {
     told: _told[chatId] ?? 0,
     order: [for (final row in rows) row.path],
     leftOut: _leftOutOf(chatId, rows, to),
-    // What it was read with and a page more, as a page read whole
-    // windows holds more than a page's items.
-    most: read.read.length + read.minItems,
+    start: read.start!,
     lead: lead,
     older: older,
     touched: _touchedOf(rows, oldestBefore),
@@ -3047,8 +3099,11 @@ final class TranscriptService {
       TellsInOrder<({int chatId, TailItems event, int told})>();
 
   /// What chat [chatId]'s rail's tail told, for its kept newest page and
-  /// the one being built (S140). One that grew a page past what it was
-  /// built with is built again at once, opened or not, so none holds more.
+  /// the one being built (S140). One that a page read now would begin
+  /// elsewhere than is built again at once, opened or not (S824;
+  /// [_buildMoved]): so each begins where its record says, whatever the
+  /// server's starts, and none holds more than a page read and a page's
+  /// items.
   void _newestHeard(int chatId, ChatTail tail, TailEvent event) {
     switch (event) {
       case TailSwitched():
@@ -3087,18 +3142,33 @@ final class TranscriptService {
             told: told,
           ));
         }
-        final kept = _keptPages[chatId];
-        if (kept == null ||
-            kept.items.length <= kept.most ||
-            _buildingPages.containsKey(chatId)) {
-          return;
+        _buildMoved(chatId, tail);
+      case TailWrote():
+        // Lines it drew nothing of count too, by their bytes (S824).
+        for (final kept in {?_keptPages[chatId], ?_buildingPages[chatId]}) {
+          kept.take(const [], const [], to: tail.readTo, told: 0);
         }
-        if (chatOf(chatId) case final chat? when _keeps(chatId)) {
-          _buildNewest(chat, chatId, tail, kept.path);
-        } else {
-          _letGoNewest(chatId);
-        }
+        _buildMoved(chatId, tail);
       default:
+    }
+  }
+
+  /// Builds chat [chatId]'s kept turn again, its rail's [tail] going on,
+  /// once a page read now begins elsewhere than it ([PageStart]; S824): as
+  /// its tail tells it lines, and as a build ends, which may have been told
+  /// more than it read.
+  void _buildMoved(int chatId, ChatTail tail) {
+    final kept = _keptPages[chatId];
+    if (kept == null ||
+        kept.pending ||
+        !kept.moved ||
+        _buildingPages.containsKey(chatId)) {
+      return;
+    }
+    if (chatOf(chatId) case final chat? when _keeps(chatId)) {
+      _buildNewest(chat, chatId, tail, kept.path);
+    } else {
+      _letGoNewest(chatId);
     }
   }
 
@@ -3369,9 +3439,12 @@ final class TranscriptService {
       final page0 = pages.length;
       // Where each item it draws starts, as the map's pieces keep it.
       final places = <String, LinePlace>{};
+      // The newest begins where the history's does ([PageStart]; S824).
+      final newest = pages.isEmpty;
       final page = await pager.page(
         files,
-        before: top,
+        before: newest ? null : top,
+        newestTo: newest ? files.last.to : null,
         ledgerOf: _ledgerOf(chat),
         pass: pass,
         adapterOf: adapterOf,
@@ -4283,7 +4356,12 @@ final class TranscriptService {
       _adaptersOf(chat, aside: aside),
     );
     final TranscriptPage page = files.isEmpty
-        ? (items: const <ChatItem>[], before: null, ofFirst: 0)
+        ? (
+            items: const <ChatItem>[],
+            before: null,
+            ofFirst: 0,
+            start: null,
+          )
         : await pager.page(
             files,
             before: cursor == null
@@ -6049,15 +6127,16 @@ typedef _Resends = Map<String, _Answer>;
 /// the chat's transcript is another.
 /// A page as [TranscriptService._read] reads it: the page, the items its
 /// transcripts gave, before its recorded lines joined them, its lead when
-/// it was read before the page, the time its recorded lines start at, and
-/// how many items its pager's pages hold at least.
+/// it was read before the page, the time its recorded lines start at, and,
+/// for the newest read to where its transcript ended, what tells when it
+/// begins elsewhere (S824).
 typedef _ReadPage = ({
   ChatPage page,
   List<ChatItem> read,
   ChatPageLead? lead,
   DateTime? from,
   DateTime? until,
-  int minItems,
+  PageStart? start,
 });
 
 /// What reads a page's lead back from the items before it, newest first:
@@ -6211,9 +6290,14 @@ final class _NewestPage {
   var order = const <String>[];
   var leftOut = '';
 
-  /// How many items it holds at most before it's built again: those it
-  /// was built with, and a page's more.
-  var most = 0;
+  /// What tells where it begins, by its record alone (S824).
+  late PageStart start;
+
+  /// Whether a page read now begins elsewhere: it's built again then. Never
+  /// one that holds no line past those it was read with, which would be read
+  /// alike.
+  bool get moved =>
+      holdsTo > builtTo && start.moved(items, atStart: cursor == null);
 
   /// Its pages older than its newest, newest first (S151).
   var older = const <_OlderPage>[];
@@ -6266,7 +6350,7 @@ final class _NewestPage {
     required int told,
     required List<String> order,
     required String leftOut,
-    required int most,
+    required PageStart start,
     required ChatPageLead? lead,
     required List<_OlderPage> older,
     required Map<String, ({int size, DateTime modified})> touched,
@@ -6283,7 +6367,7 @@ final class _NewestPage {
     builtTo = holdsTo = to;
     this.order = order;
     this.leftOut = leftOut;
-    this.most = most;
+    this.start = start;
     final waiting = _waiting ?? const [];
     _waiting = null;
     // What the tail told up to now: what it told while it was read is in
@@ -6331,7 +6415,9 @@ final class _NewestPage {
       return const [];
     }
     if (told > this.told) this.told = told;
-    if (pending || refilling) {
+    start.readTo(to);
+    if ((pending || refilling) &&
+        (heard.isNotEmpty || removed.isNotEmpty || ended.isNotEmpty)) {
       _toldPending.add((items: heard, removed: removed, ended: ended));
     }
     for (final item in heard) {
@@ -6341,6 +6427,7 @@ final class _NewestPage {
       } else if (!_putOlder(item) && !_putAbove(item)) {
         _at[item.id] = items.length;
         items.add(item);
+        start.added();
         if (pending || refilling) _newPending.add(item.id);
       }
     }
@@ -6353,10 +6440,7 @@ final class _NewestPage {
     }
     if (removed.isNotEmpty) {
       final gone = removed.toSet();
-      if (items.any((item) => gone.contains(item.id))) {
-        items.removeWhere((item) => gone.contains(item.id));
-        _index();
-      }
+      _leave(gone);
       for (final page in older) {
         page.read.removeWhere((item) => gone.contains(item.id));
       }
@@ -6437,10 +6521,18 @@ final class _NewestPage {
       }
     }
     _newPending.clear();
-    if (moved.isNotEmpty) {
-      items.removeWhere((item) => moved.contains(item.id));
-      _index();
+    _leave(moved);
+  }
+
+  /// Lets go of its newest page's items with [ids].
+  void _leave(Set<String> ids) {
+    final kept = items.length;
+    for (var at = items.length - 1; at >= 0; at--) {
+      if (!ids.contains(items[at].id)) continue;
+      start.left(after: items.length - 1 - at);
+      items.removeAt(at);
     }
+    if (items.length != kept) _index();
   }
 
   /// Whether a kept turn holds [item], as its tail tells it: never one
