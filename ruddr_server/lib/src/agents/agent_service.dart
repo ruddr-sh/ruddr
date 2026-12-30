@@ -19013,6 +19013,10 @@ final class AgentService {
     _typingHeld.add(chatId);
     final waited = Stopwatch()..start();
     var typed = 0;
+    // Whether the lane it goes in by has its ask, which answers it. However else
+    // this ends, it's answered that nothing went in: its record asks for no
+    // other until then, so all that's held would wait for good.
+    var answered = false;
     unawaited(() async {
       try {
         while (true) {
@@ -19032,17 +19036,20 @@ final class AgentService {
             }
             next = _nextHeld(chatId);
           }
-          if (next == null) {
-            // Nothing is left to type, and no lane answers its ask.
-            _report(chatId, m.NotTyped(address, ask: ask));
-            return;
-          }
+          if (next == null) return;
           final message = await _setHeld(
             next,
             HeldState.going,
             since: _sinceNow(chatId),
           );
-          if (message == null) return;
+          if (message == null) {
+            // The server stops, and let go of it. Refused by the disk, it waits
+            // still. One you cancelled as it was marked is gone, and the next
+            // goes in its place.
+            if (_closed) return;
+            if (_held[chatId]?.any((it) => it.id == next!.id) ?? false) return;
+            continue;
+          }
           // Yours is watched going in (L103, S335): one with a send, left
           // in its box, lets go, and says Not sent. So is Ruddr's own note,
           // which yours comes after: left there, its Enter goes at its
@@ -19061,6 +19068,7 @@ final class AgentService {
           // Its own words left in the box before, when it's their Send again,
           // held as its agent asked you something (S755).
           _GoingIn? itsLeft;
+          answered = true;
           try {
             await _inLane<Object>(
               address,
@@ -19106,6 +19114,8 @@ final class AgentService {
               _leftIn.putIfAbsent(chatId, () => left);
             }
             if (_notSettled(error) && waited.elapsed < attentionAfter) {
+              // Tried again, by the lane or not at all.
+              answered = false;
               if (await _setHeld(message, HeldState.waiting) == null) return;
               await Future<void>.delayed(firstTaskRetry);
               if (!(gateway.terminals[address]?.live ?? false) ||
@@ -19159,6 +19169,11 @@ final class AgentService {
           return;
         }
       } finally {
+        // Left open as the server stops: it may be marked as going in on disk,
+        // and by that ask the next start knows it never did ([_untypedOf]; S938).
+        if (!answered && !_closed) {
+          _report(chatId, m.NotTyped(address, ask: ask));
+        }
         _typingHeld.remove(chatId);
         // Its record's batches went once one went in; what still waits is
         // held again, for its next held typing, and so is what one refused

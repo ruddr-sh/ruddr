@@ -188,6 +188,67 @@ void main() {
     );
 
     group(
+      'Given "First", "Second" and "Third" held for an agent, and "First" being marked as going in,',
+      () {
+        late PauseWorld world;
+        late AgentView agent;
+        late ({Future<void> reached, void Function() release}) marking;
+
+        setUp(() async {
+          final writes = HeldWrites(builder);
+          world = await PauseWorld.start(builder, agentSessions: writes.call);
+          final (paused, _) = await world.pausedChat('cancel-as-marked');
+          for (final text in ['First', 'Second', 'Third']) {
+            await world.agents.sendToChat(paused.chatId, text);
+          }
+          marking = writes.hold<HeldMessage>();
+          agent = await world.readyResumed(paused);
+          await untilDone(marking.reached, 'the mark\'s write begun');
+        });
+
+        test(
+          'when you cancel "First" then, '
+          'then "Second" and "Third" go in, in that order.',
+          () async {
+            final first = world.agents.heldOf(agent.chatId).first;
+            await world.agents.cancelHeld(agent.chatId, first.id);
+            marking.release();
+            await until(
+              () => world.typedInto(agent.id).length >= 2,
+              what: 'the two behind it typed',
+            );
+
+            expect(world.typedInto(agent.id), ['Second', 'Third']);
+          },
+        );
+
+        test(
+          'when you cancel all three then, '
+          'then none goes in, and its record waits for no answer to typing one.',
+          () async {
+            for (final held in world.agents.heldOf(agent.chatId)) {
+              await world.agents.cancelHeld(agent.chatId, held.id);
+            }
+            marking.release();
+            await until(
+              () => !world.agents
+                  .recordOf(agent.chatId)!
+                  .liveAsks
+                  .any(
+                    (it) =>
+                        it.what == m.Typing.held &&
+                        it.phase == m.AskPhase.asked,
+                  ),
+              what: 'its record told that nothing went in',
+            );
+
+            expect(world.typedInto(agent.id), isEmpty);
+          },
+        );
+      },
+    );
+
+    group(
       'Given a new chat without a first task whose agent is still starting,',
       () {
         late PauseWorld world;
