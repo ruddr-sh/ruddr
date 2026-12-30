@@ -12,6 +12,7 @@
 #include "closed_window.h"
 #include "copied_picture.h"
 #include "one_ruddr.h"
+#include "stay_awake.h"
 #include "store_updates.h"
 #include "system_hours.h"
 #include "system_motion.h"
@@ -85,6 +86,9 @@ class FlutterWindow : public Win32Window {
 
   // How Windows writes the time of day (system_hours.h).
   std::unique_ptr<SystemHours> system_hours_;
+
+  // The computer held awake while your agents work (stay_awake.h).
+  std::unique_ptr<StayAwake> stay_awake_;
 
   // Whether you copied a picture (copied_picture.h).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
