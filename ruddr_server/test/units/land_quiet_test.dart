@@ -180,6 +180,7 @@ void main() {
           late String program;
 
           setUp(() async {
+            final timers = HeldTimers();
             pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
@@ -190,6 +191,8 @@ projects:
     check: 'true'
     after: bash $scripts/after.sh
 ''',
+              timers: timers,
+              now: () => DateTime(2026, 12, 7, 14, 5),
               passed: {
                 'S80': {'app/s80.txt': 'S80\n'},
               },
@@ -202,6 +205,9 @@ projects:
             );
             await pool.land('S80');
             await untilGated(pool.afters, 1);
+            // Its gate may come before the server waits for the script, and only
+            // then does a stop reach it.
+            await _untilTimed(timers, TeamRuns.quietAfter);
             program = File(
               '${pool.afters}/program',
             ).readAsStringSync().trim();

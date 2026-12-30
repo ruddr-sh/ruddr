@@ -25,6 +25,7 @@ final class SdkRegistry {
   final HttpServer _server;
   final _packages = <String, List<int>>{};
   final _instead = <String, List<Future<void> Function(HttpRequest)>>{};
+  final _refused = <String, int>{};
 
   /// What it was asked for, in order: each package by its name.
   final asked = <String>[];
@@ -45,6 +46,13 @@ final class SdkRegistry {
     request.response.statusCode = code;
     await request.response.close();
   });
+
+  /// Answers each ask for package [name] with the status [code], however many
+  /// come, until the call it returns.
+  void Function() refusesUntil(String name, int code) {
+    _refused[name] = code;
+    return () => _refused.remove(name);
+  }
 
   /// Gives half of package [name] at the next ask, then drops the
   /// connection.
@@ -102,7 +110,10 @@ final class SdkRegistry {
     asked.add(name);
     final instead = _instead[name];
     try {
-      if (instead != null && instead.isNotEmpty) {
+      if (_refused[name] case final code?) {
+        request.response.statusCode = code;
+        await request.response.close();
+      } else if (instead != null && instead.isNotEmpty) {
         await instead.removeAt(0)(request);
       } else {
         await _give(request, name);

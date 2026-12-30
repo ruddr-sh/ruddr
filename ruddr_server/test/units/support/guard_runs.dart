@@ -133,10 +133,20 @@ final class GuardRun {
     };
   }
 
-  /// Stops the guard, as an interrupted land does, and waits for its end.
-  Future<int> stop() {
+  /// Stops the guard, as an interrupted land does, and waits for its end. It
+  /// is asked each second until then: bash loses a signal now and then that
+  /// comes as it reads a command's output, and a land's stop goes on to KILL.
+  Future<int> stop() async {
     _guardProcess.kill();
-    return ended;
+    final again = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _guardProcess.kill(),
+    );
+    try {
+      return await ended;
+    } finally {
+      again.cancel();
+    }
   }
 
   /// Holds the guard where it is, as a busy disk does, its run going on, till
