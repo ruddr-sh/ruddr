@@ -106,7 +106,8 @@ final class ChatWorld {
   /// which a leading `~` in a launch's folder names, [roles] the roles a
   /// launch can start in, [runTimeout] how long a launch waits for hc's
   /// answer, [projects] the projects its chats join, started first, and
-  /// [recordedLines] the lines its pages take from the server's records.
+  /// [recordedLines] the lines its pages take from the server's records, and
+  /// [saidLines] those of them that were said, looked for among them without.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// A start that tells nothing, or whose answer was lost, is called after
   /// [startLimit], and an agent blocked on a dialog of its own shows it
@@ -184,6 +185,7 @@ final class ChatWorld {
     Duration runTimeout = const Duration(seconds: 60),
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
+    List<ChatItem> Function(int chatId)? saidLines,
     Duration startLimit = m.AgentMachine.noStatusAfter,
     Duration settleAfter = const Duration(seconds: 10),
     Duration dialogAfter = defaultDialogAfter,
@@ -333,6 +335,7 @@ final class ChatWorld {
       senderChat: agents.chatAt,
       teamTarget: team.lineTarget,
       recordedLines: recordedLines,
+      saidLines: saidLines,
       // The lines its usage limits' lines take the place of, as the
       // server's (S549).
       limitLines: agents.limitLinesOf,
