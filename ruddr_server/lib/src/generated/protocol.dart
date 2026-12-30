@@ -56,6 +56,7 @@ import 'package:ruddr_server/src/generated/reviews/review_text.dart'
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
+import 'package:ruddr_server/src/generated/state/state_unit.dart' as _ijv1o7nt;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
 import 'package:serverpod/protocol.dart' as _isp;
@@ -472,6 +473,7 @@ import 'rows/rule_row.dart' as _im7gcnvy;
 import 'rows/rule_row_status.dart' as _i23eiuma;
 import 'star/star_ask.dart' as _ikipbbku;
 import 'star/star_outcome.dart' as _iblpr2fo;
+import 'state/earlier_units.dart' as _i2nxs1bk;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
 import 'state/state_closed.dart' as _i71jmoo3;
@@ -961,6 +963,7 @@ export 'rows/rule_row.dart';
 export 'rows/rule_row_status.dart';
 export 'star/star_ask.dart';
 export 'star/star_outcome.dart';
+export 'state/earlier_units.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
 export 'state/state_closed.dart';
@@ -1465,6 +1468,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i23eiuma.RuleRowStatus>,
           _is.getType<_ikipbbku.StarAsk>,
           _is.getType<_iblpr2fo.StarOutcome>,
+          _is.getType<_i2nxs1bk.EarlierUnits>,
           _is.getType<_inzkjam3.StateBlock>,
           _is.getType<_ifyec8zy.StateBlockView>,
           _is.getType<_i71jmoo3.StateClosed>,
@@ -1955,6 +1959,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i23eiuma.RuleRowStatus?>,
           _is.getType<_ikipbbku.StarAsk?>,
           _is.getType<_iblpr2fo.StarOutcome?>,
+          _is.getType<_i2nxs1bk.EarlierUnits?>,
           _is.getType<_inzkjam3.StateBlock?>,
           _is.getType<_ifyec8zy.StateBlockView?>,
           _is.getType<_i71jmoo3.StateClosed?>,
@@ -2272,6 +2277,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_inchexlm.AgentRole>>,
           _is.getType<List<_izi3j5yl.TeamTemplate>>,
           _is.getType<List<String>?>,
+          _is.getType<List<_ijv1o7nt.StateUnit>>,
           _is.getType<List<_iraysovv.TeamMemberView>>,
           _is.getType<_imtqc230.MachinePlan>,
           _is.getType<_imtqc230.MachinePlanName>,
@@ -2699,6 +2705,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'RuleRowStatus',
           'StarAsk',
           'StarOutcome',
+          'EarlierUnits',
           'StateBlock',
           'StateBlockView',
           'StateClosed',
@@ -12359,6 +12366,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iblpr2fo.StarOutcome) {
       return _iblpr2fo.StarOutcome.fromJson(data) as T;
     }
+    if (t == _i2nxs1bk.EarlierUnits) {
+      return _i2nxs1bk.EarlierUnits.fromJson(data) as T;
+    }
     if (t == _inzkjam3.StateBlock) {
       return _inzkjam3.StateBlock.fromJson(data) as T;
     }
@@ -14044,6 +14054,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iblpr2fo.StarOutcome?>()) {
       return (data != null ? _iblpr2fo.StarOutcome.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2nxs1bk.EarlierUnits?>()) {
+      return (data != null ? _i2nxs1bk.EarlierUnits.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_inzkjam3.StateBlock?>()) {
       return (data != null ? _inzkjam3.StateBlock.fromJson(data) : null) as T;
@@ -15908,6 +15921,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ijv1o7nt.StateUnit>) {
+      return (data as List)
+              .map((e) => deserialize<_ijv1o7nt.StateUnit>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iraysovv.TeamMemberView>) {
       return (data as List)
               .map((e) => deserialize<_iraysovv.TeamMemberView>(e))
@@ -16370,6 +16389,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i23eiuma.RuleRowStatus => 'RuleRowStatus',
       _ikipbbku.StarAsk => 'StarAsk',
       _iblpr2fo.StarOutcome => 'StarOutcome',
+      _i2nxs1bk.EarlierUnits => 'EarlierUnits',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
       _i71jmoo3.StateClosed => 'StateClosed',
@@ -17293,6 +17313,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StarAsk';
       case _iblpr2fo.StarOutcome():
         return 'StarOutcome';
+      case _i2nxs1bk.EarlierUnits():
+        return 'EarlierUnits';
       case _inzkjam3.StateBlock():
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
@@ -18709,6 +18731,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'StarOutcome') {
       return deserialize<_iblpr2fo.StarOutcome>(data['data']);
+    }
+    if (dataClassName == 'EarlierUnits') {
+      return deserialize<_i2nxs1bk.EarlierUnits>(data['data']);
     }
     if (dataClassName == 'StateBlock') {
       return deserialize<_inzkjam3.StateBlock>(data['data']);

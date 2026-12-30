@@ -1,0 +1,12 @@
+### What a state sent with its team's recent units alone says of the week's
+### others (S924; state.md, *Today and Next*): those landed or dropped more
+### than a day ago, which `state.earlierUnits` reads as the panel opens.
+class: EarlierUnits
+fields:
+  ### Tells them from any others: another once one of them joined, left or
+  ### changed, so that an app reads them again only then.
+  mark: String
+  ### The earliest step among them, in UTC: how far the day scrolls back.
+  since: DateTime
+  ### The coordinator's state items they're under, each once.
+  items: List<String>

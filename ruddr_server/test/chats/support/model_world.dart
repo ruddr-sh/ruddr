@@ -405,6 +405,7 @@ final class ModelStream {
             blocks: event.stateChange!.blocks!,
             seenAt: event.stateChange!.seenAt,
             units: event.stateChange!.units!,
+            earlierUnits: event.stateChange!.earlierUnits,
             lands: event.stateChange!.lands,
             closedAt: event.stateChange!.closedAt,
           ),

@@ -244,6 +244,7 @@ import 'package:ruddr_server/src/generated/state/state_entry.dart' as _icpaqc6w;
 import 'package:ruddr_server/src/generated/state/state_event.dart' as _isimbvdh;
 import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
+import 'package:ruddr_server/src/generated/state/state_unit.dart' as _ijv1o7nt;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
 import 'package:ruddr_server/src/generated/terminals/chat_terminal.dart'
@@ -2285,6 +2286,7 @@ class _ChatEndpoint {
     bool? cards,
     bool? holdsNone,
     bool? messagesFirst,
+    bool? recentUnits,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -2302,6 +2304,7 @@ class _ChatEndpoint {
             'cards': cards,
             'holdsNone': holdsNone,
             'messagesFirst': messagesFirst,
+            'recentUnits': recentUnits,
           }),
           serializationManager: _serializationManager,
         );
@@ -2911,6 +2914,7 @@ class _ChatsEndpoint {
     bool? cards,
     bool? holdsNone,
     List<_iodsdy6r.HeldChat>? holds,
+    bool? recentUnits,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
@@ -2931,6 +2935,7 @@ class _ChatsEndpoint {
                 'cards': cards,
                 'holdsNone': holdsNone,
                 'holds': holds,
+                'recentUnits': recentUnits,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
@@ -13315,6 +13320,37 @@ class _StateEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_io0kzfp8.StateBlockView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ijv1o7nt.StateUnit>> earlierUnits(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'state',
+            method: 'earlierUnits',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'state',
+          methodName: 'earlierUnits',
+          parameters: _ist.testObjectToJson({'chatId': chatId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ijv1o7nt.StateUnit>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

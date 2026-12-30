@@ -362,12 +362,15 @@ final class ChatModels {
   /// names, read as any other, only what isn't as the app holds it comes,
   /// `held` in its model's place when its turn, its decisions and its pages
   /// are. An app from before names nothing, and takes no mark.
+  /// With [recentUnits], a coordinator's state holds its team's units of the
+  /// last day alone (S924; [StateService.stateOf]).
   Stream<ChatModelEvent> watch({
     ChatView? view,
     int? app,
     bool cards = false,
     bool holdsNone = false,
     List<HeldChat>? holds,
+    bool recentUnits = false,
   }) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
@@ -407,6 +410,7 @@ final class ChatModels {
               app: app,
               cards: cards,
               holdsNone: holdsNone,
+              recentUnits: recentUnits,
               marks: holds == null
                   ? null
                   : MarkMaker(
@@ -488,7 +492,9 @@ final class ChatModels {
   /// With [cards], each decision and page comes as its card reads it, as
   /// on a stream that names cards ([watch]), else whole.
   ///
-  /// A page no chat holds is in it only with [holdsNone] ([shows]).
+  /// A page no chat holds is in it only with [holdsNone] ([shows]), and with
+  /// [recentUnits], its state holds its team's units of the last day alone,
+  /// as [watch] has them.
   ///
   /// With [messagesFirstTo], the paired app that asks, whose stream holds the
   /// chat, it's sent once its messages are read, on its own call, which
@@ -504,6 +510,7 @@ final class ChatModels {
     int chatId, {
     bool cards = false,
     bool holdsNone = false,
+    bool recentUnits = false,
     int? messagesFirstTo,
   }) async {
     if (!agents.isLoaded) await agents.loaded;
@@ -535,6 +542,7 @@ final class ChatModels {
       chatId,
       _Told(),
       forStream: false,
+      recentUnits: recentUnits,
     ).whole(cards: cards, holdsNone: holdsNone);
   }
 
@@ -998,9 +1006,13 @@ final class ChatModels {
   }
 
   /// Chat [chatId]'s state as its model holds it, with how many of the
-  /// state's changes were told before it.
-  Future<({ChatState state, int told})> _stateOf(int chatId) async =>
-      await state?.stateOf(chatId) ??
+  /// state's changes were told before it; with [recentUnits], its team's
+  /// units of the last day alone.
+  Future<({ChatState state, int told})> _stateOf(
+    int chatId, {
+    required bool recentUnits,
+  }) async =>
+      await state?.stateOf(chatId, recentUnits: recentUnits) ??
       (state: ChatState(blocks: [], units: []), told: 0);
 
   Future<_Seen<List<ChatThread>>> _threadsOf(int chatId) async {
@@ -1446,6 +1458,7 @@ final class _Client {
     required this.app,
     required this.cards,
     required this.holdsNone,
+    required this.recentUnits,
     required this.marks,
   });
 
@@ -1468,6 +1481,11 @@ final class _Client {
 
   /// Whether its app takes a page no chat holds (S567; [ChatModels.shows]).
   final bool holdsNone;
+
+  /// Whether its app takes a state's units of the last day alone, and reads
+  /// the week's others itself (S924): else all of them, as an app from
+  /// before does.
+  final bool recentUnits;
 
   /// What makes the marks its app takes of what it holds (S643;
   /// [ChatMark]); null for an app that takes none, as one from before.
@@ -1676,7 +1694,13 @@ final class _Client {
     final chat = told[chatId];
     if (chat == null) return;
     final clock = chat.clock?..begins();
-    final reads = _ModelReads(models, chatId, chat, clock: clock);
+    final reads = _ModelReads(
+      models,
+      chatId,
+      chat,
+      recentUnits: recentUnits,
+      clock: clock,
+    );
     final _Records? standing;
     final ChatModel model;
     final List<ChatModelPart> asHeld;
@@ -2726,6 +2750,7 @@ final class _Client {
               blocks: state.blocks,
               seenAt: state.seenAt,
               units: state.units,
+              earlierUnits: state.earlierUnits,
               lands: state.lands,
               closedAt: state.closedAt,
             ),
@@ -3407,6 +3432,7 @@ final class _ModelReads {
     this.chatId,
     this.told, {
     bool forStream = true,
+    required bool recentUnits,
     this.clock,
   }) {
     turn = ChatModels._timed(
@@ -3429,7 +3455,7 @@ final class _ModelReads {
         ChatModels._timed(
           clock,
           BuildPart.state,
-          () => models._stateOf(chatId),
+          () => models._stateOf(chatId, recentUnits: recentUnits),
         ).then((read) => _StateRead(read.state, read.told)),
       ),
       ChatModelPart.threads: _PartRead(
