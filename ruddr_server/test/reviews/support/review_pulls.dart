@@ -4,14 +4,15 @@ import 'package:ruddr_server/src/starts/starts.dart';
 
 import '../../decisions/support/decision_world.dart';
 import '../../github/support/fake_github.dart';
+import '../../github/support/pull_shapes.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import 'review_repos.dart';
 
-/// The PR [number] of acme/brakes, as GitHub tells it, from [repository]'s
-/// branch "pads" onto its main, opened as a review in Ruddr's own clone of
-/// the repository, read in [languages], a device following it, its code's
-/// folder and its packages there: its world and its page's id.
+/// The PR [number] of acme/brakes, yours, as GitHub tells it, from
+/// [repository]'s branch "pads" onto its main, opened as a review in Ruddr's own
+/// clone of the repository, read in [languages], a device following it, its
+/// code's folder and its packages there: its world and its page's id.
 Future<(DecisionWorld, int)> openPull(
   TestSessionBuilder sessionBuilder,
   String repository, {
@@ -32,6 +33,7 @@ Future<(DecisionWorld, int)> openPull(
     ..put('/repos/acme/brakes/pulls/$number', {
       'number': number,
       'title': 'Fit softer pads',
+      'user': gitHubUser('you'),
       'head': {
         'sha': await tipOf('pads'),
         'ref': 'pads',

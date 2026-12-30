@@ -53,6 +53,10 @@ enum AgentErrorKind implements _isc.SerializableModel {
   /// What the call writes over changed since it was read, as a role's file
   /// an agent wrote meanwhile (A569): nothing is written.
   changed,
+
+  /// The call would run what a pull request from somebody you don't work with
+  /// brings, which waits for your Prepare (S961): nothing of it runs.
+  unprepared,
   unknown;
 
   static AgentErrorKind fromJson(String name) {
@@ -79,6 +83,8 @@ enum AgentErrorKind implements _isc.SerializableModel {
         return AgentErrorKind.heldOff;
       case 'changed':
         return AgentErrorKind.changed;
+      case 'unprepared':
+        return AgentErrorKind.unprepared;
       case 'unknown':
         return AgentErrorKind.unknown;
       default:

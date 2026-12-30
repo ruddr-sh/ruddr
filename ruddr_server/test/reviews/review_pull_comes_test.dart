@@ -175,6 +175,7 @@ void main() {
               expect(comingIn(events)!.whyFailed, {
                 'runners': 'Nothing came of its download for 2 minutes.',
               });
+              expect(dart.goesOn('runners'), isFalse);
             },
           );
 

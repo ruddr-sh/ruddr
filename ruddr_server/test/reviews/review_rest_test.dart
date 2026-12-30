@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
 import '../github/support/fake_github.dart';
+import '../github/support/pull_shapes.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
@@ -439,7 +440,7 @@ void main() {
     );
 
     group(
-      'Given the PR acme/sled#7, whose commit makes "slow" in lib/sled.sled return "bled" rather than 1, its review opened by chat desk, followed by a device, its code read by sled\'s server, and a second chat beside desk,',
+      'Given your PR acme/sled#7, whose commit makes "slow" in lib/sled.sled return "bled" rather than 1, its review opened by chat desk, followed by a device, its code read by sled\'s server, and a second chat beside desk,',
       () {
         late Teammate second;
 
@@ -474,6 +475,7 @@ void main() {
             ..put('/repos/acme/sled/pulls/7', {
               'number': 7,
               'title': 'Bleed the brakes',
+              'user': gitHubUser('you'),
               'head': {
                 'sha': bled,
                 'ref': 'bleed',

@@ -279,6 +279,7 @@ import 'github/pull_request_ignore.dart' as _i04l6roa;
 import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_pin.dart' as _ivx8oo22;
+import 'github/pull_request_prepared.dart' as _i3n68ty0;
 import 'github/pull_request_row.dart' as _igofs35x;
 import 'github/unposted_event.dart' as _ia1uixvt;
 import 'github/unposted_event_kind.dart' as _io94r724;
@@ -773,6 +774,7 @@ export 'github/pull_request_ignore.dart';
 export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_pin.dart';
+export 'github/pull_request_prepared.dart';
 export 'github/pull_request_row.dart';
 export 'github/unposted_event.dart';
 export 'github/unposted_event_kind.dart';
@@ -1282,6 +1284,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_inr2scs9.PullRequestIssue>,
           _is.getType<_i8gj18a2.PullRequestLane>,
           _is.getType<_ivx8oo22.PullRequestPin>,
+          _is.getType<_i3n68ty0.PullRequestPrepared>,
           _is.getType<_igofs35x.PullRequestRow>,
           _is.getType<_ia1uixvt.UnpostedEvent>,
           _is.getType<_io94r724.UnpostedEventKind>,
@@ -1777,6 +1780,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_inr2scs9.PullRequestIssue?>,
           _is.getType<_i8gj18a2.PullRequestLane?>,
           _is.getType<_ivx8oo22.PullRequestPin?>,
+          _is.getType<_i3n68ty0.PullRequestPrepared?>,
           _is.getType<_igofs35x.PullRequestRow?>,
           _is.getType<_ia1uixvt.UnpostedEvent?>,
           _is.getType<_io94r724.UnpostedEventKind?>,
@@ -2528,6 +2532,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PullRequestIssue',
           'PullRequestLane',
           'PullRequestPin',
+          'PullRequestPrepared',
           'PullRequestRow',
           'UnpostedEvent',
           'UnpostedEventKind',
@@ -7912,6 +7917,60 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'pull_request_prepared',
+      dartName: 'PullRequestPrepared',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'preparedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'pull_request_prepared_number_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'review',
       dartName: 'Review',
       schema: 'public',
@@ -8086,6 +8145,18 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'association',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'byYou',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
         ),
       ],
       foreignKeys: [],
@@ -11900,6 +11971,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ivx8oo22.PullRequestPin) {
       return _ivx8oo22.PullRequestPin.fromJson(data) as T;
     }
+    if (t == _i3n68ty0.PullRequestPrepared) {
+      return _i3n68ty0.PullRequestPrepared.fromJson(data) as T;
+    }
     if (t == _igofs35x.PullRequestRow) {
       return _igofs35x.PullRequestRow.fromJson(data) as T;
     }
@@ -13486,6 +13560,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ivx8oo22.PullRequestPin?>()) {
       return (data != null ? _ivx8oo22.PullRequestPin.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i3n68ty0.PullRequestPrepared?>()) {
+      return (data != null
+              ? _i3n68ty0.PullRequestPrepared.fromJson(data)
+              : null)
           as T;
     }
     if (t == _is.getType<_igofs35x.PullRequestRow?>()) {
@@ -16347,6 +16427,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _ivx8oo22.PullRequestPin => 'PullRequestPin',
+      _i3n68ty0.PullRequestPrepared => 'PullRequestPrepared',
       _igofs35x.PullRequestRow => 'PullRequestRow',
       _ia1uixvt.UnpostedEvent => 'UnpostedEvent',
       _io94r724.UnpostedEventKind => 'UnpostedEventKind',
@@ -17079,6 +17160,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PullRequestLane';
       case _ivx8oo22.PullRequestPin():
         return 'PullRequestPin';
+      case _i3n68ty0.PullRequestPrepared():
+        return 'PullRequestPrepared';
       case _igofs35x.PullRequestRow():
         return 'PullRequestRow';
       case _ia1uixvt.UnpostedEvent():
@@ -18310,6 +18393,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'PullRequestPin') {
       return deserialize<_ivx8oo22.PullRequestPin>(data['data']);
     }
+    if (dataClassName == 'PullRequestPrepared') {
+      return deserialize<_i3n68ty0.PullRequestPrepared>(data['data']);
+    }
     if (dataClassName == 'PullRequestRow') {
       return deserialize<_igofs35x.PullRequestRow>(data['data']);
     }
@@ -19238,6 +19324,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i04l6roa.PullRequestIgnore.t;
       case _ivx8oo22.PullRequestPin:
         return _ivx8oo22.PullRequestPin.t;
+      case _i3n68ty0.PullRequestPrepared:
+        return _i3n68ty0.PullRequestPrepared.t;
       case _ig2gi11t.AgentSubscription:
         return _ig2gi11t.AgentSubscription.t;
       case _isjs505x.DiskOutage:

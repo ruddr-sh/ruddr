@@ -37,8 +37,8 @@ void main() {
       return '${scratch.path}/server.log';
     }
 
-    /// Harbor with its PR [number], [title], by tove, writing [writes],
-    /// its code read in sled's servers, which log to [log].
+    /// Harbor with its PR [number], [title], by tove, a member, writing
+    /// [writes], its code read in sled's servers, which log to [log].
     Future<HarborPulls> harborWithSled(
       String log, {
       required int number,
@@ -55,7 +55,7 @@ void main() {
           number,
           title: title,
           author: 'tove',
-          association: 'CONTRIBUTOR',
+          association: 'MEMBER',
           at: mooringOpened,
           writes: writes,
         ),

@@ -16,8 +16,9 @@ Map<String, Object?> gitHubUser(String login) => {
 };
 
 /// PR [number] of [repository], as `acme/rocket-sled`: [title] and its
-/// description [body] by [author], opened [at], its head [head] on
-/// [headRef] over [baseRef], whose tip is [base], both in [cloneUrl].
+/// description [body] by [author], who is [association] there, opened [at], its
+/// head [head] on [headRef], in [headRepository], [repository] unless given,
+/// over [baseRef], whose tip is [base], both in [cloneUrl].
 Map<String, Object?> pullShape({
   required String repository,
   required int number,
@@ -30,22 +31,29 @@ Map<String, Object?> pullShape({
   required String base,
   required String baseRef,
   required String cloneUrl,
+  required String association,
+  String? headRepository,
 }) => {
   'number': number,
   'title': title,
   'user': gitHubUser(author),
+  'author_association': association,
   'body': body,
   'created_at': gitHubTime(at),
   'html_url': 'https://github.com/$repository/pull/$number',
   'head': {
     'sha': head,
     'ref': headRef,
-    'repo': {'clone_url': cloneUrl},
+    'repo': {
+      'full_name': headRepository ?? repository,
+      'fork': headRepository != null && headRepository != repository,
+      'clone_url': cloneUrl,
+    },
   },
   'base': {
     'sha': base,
     'ref': baseRef,
-    'repo': {'clone_url': cloneUrl},
+    'repo': {'full_name': repository, 'fork': false, 'clone_url': cloneUrl},
   },
 };
 
@@ -275,7 +283,8 @@ Map<String, Object?> reopenedEvent({
 
 /// An open PR of [repository]'s list (`pulls?state=open`; S556), as the
 /// PRs view reads it: [number] and [title] by [author], whose association
-/// with the repository is [association], opened [at] and last updated
+/// with the repository is [association], its branch in [headRepository], the
+/// repository itself unless given, opened [at] and last updated
 /// [updated], a [draft] or not, asking [requested] and [teams] to review
 /// it, its description [body], its head [head] on [headRef] over
 /// [baseRef], whose tip is [base], both in [cloneUrl].
@@ -296,6 +305,7 @@ Map<String, Object?> listedPullShape({
   required String base,
   required String baseRef,
   required String cloneUrl,
+  String? headRepository,
 }) => {
   ...pullShape(
     repository: repository,
@@ -309,10 +319,11 @@ Map<String, Object?> listedPullShape({
     base: base,
     baseRef: baseRef,
     cloneUrl: cloneUrl,
+    association: association,
+    headRepository: headRepository,
   ),
   'state': 'open',
   'draft': draft,
-  'author_association': association,
   'updated_at': gitHubTime(updated),
   'requested_reviewers': [for (final login in requested) gitHubUser(login)],
   'requested_teams': [

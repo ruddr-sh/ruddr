@@ -27,3 +27,10 @@ fields:
   ### ready, as nothing more comes until `reviews.prepareAgain` (S933). Null
   ### for one that was, and from a server before it.
   whyNoFolder: String?
+  ### Who wrote the PR, by their GitHub login, while its packages wait for
+  ### your Prepare (S961; github.md, *Whose code your PC prepares*): somebody
+  ### you don't work with, `ghost` for an account that's gone. It comes with
+  ### [step] ready, as nothing more comes until `reviews.prepare`, or until a
+  ### login comes to your Collaborators list; and it comes back as one goes.
+  ### Null for a review that waits for nothing, and from a server before it.
+  waitsFor: String?

@@ -114,6 +114,14 @@ fields:
   ### restart, its PR closed or not. Null for one read last before S709.
   author: String?
   avatarUrl: String?
+  ### What a PR's author is to its repository, as GitHub last gave it, such as
+  ### MEMBER: whether its code is prepared by itself goes by it (S961). Null
+  ### for one GitHub gives none of, and for one read last before S961.
+  association: String?
+  ### Whether you wrote the PR, by your login on GitHub as it was last read: an
+  ### agent of yours too, which writes there by it (S961). Null before one was,
+  ### and for a PR read last before S961.
+  byYou: bool?
 indexes:
   review_page_idx:
     fields: pageId

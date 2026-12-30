@@ -244,6 +244,9 @@ final class ReviewService {
   /// a review shows was read (S875).
   late final _heads = _HeadFolders(this);
 
+  /// Whose code may be run (S961).
+  late final _whose = _WhoseCode(this);
+
   /// The clones they're read in, once nobody needs them (S863).
   late final _atRest = _ClonesAtRest(this);
 
@@ -896,6 +899,7 @@ final class ReviewService {
     _work._rows.remove(projectId);
     _lanes._polls.remove(projectId)?.cancel();
     _lanes._projects.remove(projectId);
+    _lanes._standings.remove(projectId);
     _issueLists._polls.remove(projectId)?.cancel();
     _issueLists._links.remove(projectId);
     _issueLists._shown.remove(projectId);
@@ -943,6 +947,12 @@ final class ReviewService {
   /// (DecisionService.follow, S545).
   void _followAll() {
     _cleared = _clearLeftovers();
+    // Read ahead of the first look at one of somebody else's pull requests.
+    if (_rows.values.any(
+      (row) => row.closed == null && !_whose.mayRun(row.pageId),
+    )) {
+      unawaited(_whose.learn());
+    }
     for (final pageId in _rows.keys.toList()) {
       if (_pages._rows[pageId]?.droppedAt == null &&
           _rows[pageId]?.closed == null) {
@@ -966,6 +976,7 @@ final class ReviewService {
     for (final follow in follows) {
       await follow.stop();
     }
+    await _whose.close();
     await _servers.close();
     await _work.close();
     await _heads.close();
@@ -1319,6 +1330,8 @@ final class ReviewService {
       title: pull.title,
       author: pull.description.who,
       avatarUrl: pull.description.avatarUrl,
+      association: pull.association,
+      byYou: pull.byYou,
       // Where they meet is git's to say, once its code is in.
       base: pull.headSha,
       head: pull.headSha,
@@ -1527,10 +1540,12 @@ final class ReviewService {
   /// no [path], all of them. At once for a folder that isn't Ruddr's. Whether
   /// there's a folder to read: past [DecisionService.packageWithin], one whose
   /// packages go on still is read without them, as after a failed one, for an
-  /// answer in time.
+  /// answer in time. No, at once, for one that waits for your word
+  /// ([_WhoseCode]).
   Future<bool> _headReady(int pageId, _Source source, [String? path]) async {
     final worktree = source.worktree;
     if (worktree == null) return true;
+    if (!await _whose.letsRun(pageId)) return false;
     // The server started since it was made, or halfway through it.
     if (_heads[worktree] == null) _askHead(pageId);
     await _heads
@@ -1569,7 +1584,8 @@ final class ReviewService {
 
   /// How far review [pageId]'s code came (S875; [ReviewComing]): git's fetch,
   /// with its own count, then its files, then the worktree its cards read,
-  /// and its packages. Null for a review with none to bring.
+  /// and its packages, or whose word they wait for (S961). Null for a review
+  /// with none to bring.
   ReviewComing? _comingOf(int pageId) {
     final row = _rows[pageId];
     if (row == null || row.closed != null) return null;
@@ -1589,14 +1605,20 @@ final class ReviewService {
     final folder = _heads[worktree];
     if (folder == null || !folder.begun && !folder.ended) {
       // Not asked yet since the server started, or not looked at.
-      return ReviewComing(
-        step: _heads.isThere(worktree)
-            ? ReviewComingStep.ready
-            : ReviewComingStep.folder,
-      );
+      return _heads.isThere(worktree)
+          ? ReviewComing(
+              step: ReviewComingStep.ready,
+              waitsFor: _whose.waitsFor(pageId),
+            )
+          : ReviewComing(step: ReviewComingStep.folder);
     }
     if (folder.why case final why?) {
       return ReviewComing(step: ReviewComingStep.ready, whyNoFolder: why);
+    }
+    if (folder.waits || folder.ended) {
+      if (_whose.waitsFor(pageId) case final who?) {
+        return ReviewComing(step: ReviewComingStep.ready, waitsFor: who);
+      }
     }
     final packages = folder.packages;
     return ReviewComing(
@@ -1633,6 +1655,10 @@ final class ReviewService {
     if (row == null || row.closed != null || worktree == null) return;
     _heads.again(worktree);
   }
+
+  /// Prepare, on review [pageId] of a PR from somebody you don't work with
+  /// ([_WhoseCode.prepare]; S961).
+  Future<void> prepare(int pageId) => _whose.prepare(pageId);
 
   /// Tells the devices that follow review [pageId] how far its code came.
   void _tellComing(int pageId) {
@@ -2447,6 +2473,8 @@ final class ReviewService {
             }, onDone: controller.close);
         try {
           await _reviewOf(pageId);
+          // Whom its code waits for is said once it's known.
+          if (readsSteps) await _whose.letsRun(pageId);
           if (readsSteps && !cancelled) {
             awaiting = true;
             _awaited[pageId] = (_awaited[pageId] ?? 0) + 1;
@@ -2915,7 +2943,8 @@ final class ReviewService {
   /// read-aheads, read ahead as its cursor moves, a newer one of that key
   /// dropping the one before it, never another device's ([_placeAheads]).
   /// None for a file of no language, one that end doesn't have or one
-  /// that's generated, or when its server can't answer, logged.
+  /// that's generated, or when its server can't answer, logged; nor while its
+  /// code waits for your word, as it's asked with no click of yours (S961).
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<List<ReviewSymbolPlace>> places(
@@ -2930,6 +2959,8 @@ final class ReviewService {
     _placeAheads,
     none: const [],
     (cancel) async {
+      await _codeReviewOf(pageId);
+      if (!await _whose.letsRun(pageId)) return const [];
       try {
         return await _askingAt<List<CodeHighlight>, List<ReviewSymbolPlace>>(
               pageId,
@@ -7011,6 +7042,7 @@ final class ReviewService {
     // A generated file's are never asked of its server (S160), and before its
     // package is there, they show with none (S875).
     if (shown.isNotEmpty &&
+        await _whose.letsRun(pageId) &&
         switch (source.worktree) {
           final worktree? => _heads.isReady(worktree, local),
           null => true,
@@ -7073,8 +7105,9 @@ final class ReviewService {
   /// path in its folder's head's, as [code] reads a commit's ends.
   ///
   /// Throws [LspException] when its server can't answer, and
-  /// [AgentException] `invalid` for a [commit] the review doesn't have, or
-  /// one git can't read.
+  /// [AgentException]: `invalid` for a [commit] the review doesn't have, or
+  /// one git can't read; `unprepared` while its code waits for your word
+  /// ([_WhoseCode]; S961).
   Future<R?> _askingAt<T, R>(
     int pageId,
     String path,
@@ -7136,6 +7169,7 @@ final class ReviewService {
       if (generated ?? await _generatedAt(pageId, source, named, local, held)) {
         return null;
       }
+      if (!await _whose.letsRun(pageId)) throw _whose.refused(pageId);
       final asked = await _readingAt(
         pageId,
         source,
@@ -8326,26 +8360,31 @@ final class ReviewService {
   /// language serving [root], with [also] in its workspace, held by the
   /// review itself ([_serversHolderOf], [LanguageServers.asking]): the
   /// server it asked kept as one of the review's, by its pid, once the ask
-  /// started its process.
+  /// started its process. Null, with none started, while its code waits for
+  /// your word: every ask of a review's comes by here ([_WhoseCode]; S961).
   Future<T?> _asking<T>(
     int pageId,
     String root,
     String path,
     Future<T> Function(LanguageServer server) ask, {
     List<String> also = const [],
-  }) => _servers.asking<T?>(
-    root,
-    path,
-    holder: _serversHolderOf(pageId),
-    also: also,
-    (server) async {
-      try {
-        return await ask(server);
-      } finally {
-        if (server.pid case final pid?) (_askedBy[pid] ??= {}).add(pageId);
-      }
-    },
-  );
+  }) async => !await _whose.letsRun(pageId)
+      ? null
+      : await _servers.asking<T?>(
+          root,
+          path,
+          holder: _serversHolderOf(pageId),
+          also: also,
+          (server) async {
+            try {
+              return await ask(server);
+            } finally {
+              if (server.pid case final pid?) {
+                (_askedBy[pid] ??= {}).add(pageId);
+              }
+            }
+          },
+        );
 
   /// The language servers running that a review asked, by their pid: the
   /// topics of the pages of the reviews that asked each, whichever chat
@@ -11003,6 +11042,8 @@ final class ReviewService {
         'the server reads no GitHub: a PR\'s review needs gh',
       );
     }
+    // Beside it, as GitHub gives it once for the server's whole run.
+    final you = _yourLogin(github);
     try {
       final read = await github.read(
         '/repos/${address.owner}/${address.repository}/pulls/${address.number}',
@@ -11012,6 +11053,7 @@ final class ReviewService {
       final base = pull['base'] as Map<String, Object?>;
       final repository = base['repo'] as Map<String, Object?>;
       final author = pull['user'];
+      final login = await you;
       return (
         address: address,
         headSha: head['sha'] as String,
@@ -11037,6 +11079,12 @@ final class ReviewService {
           _ => null,
         },
         changed: read.changed,
+        association: pull['author_association'] as String?,
+        byYou: switch (author) {
+          {'login': final String who} when login != null =>
+            who.toLowerCase() == login.toLowerCase(),
+          _ => null,
+        },
         description: (
           who: switch (author) {
             {'login': final String login} => login,
@@ -11059,6 +11107,16 @@ final class ReviewService {
       throw _PullLanes._lasting(error)
           ? DecisionService._invalid(words)
           : DecisionService._unavailable(words);
+    }
+  }
+
+  /// Your login on GitHub; null when it can't be read, logged.
+  Future<String?> _yourLogin(GitHubClient github) async {
+    try {
+      return await github.login();
+    } on GitHubException catch (error) {
+      _decisions._log('your login on GitHub not read: ${error.message}');
+      return null;
     }
   }
 
@@ -11137,13 +11195,24 @@ final class ReviewService {
     }
     _github.took(row.pageId, pull);
     final (:who, :avatarUrl, at: _, body: _, url: _) = pull.description;
-    if (pull.title != row.title ||
+    // One whose login couldn't be read now is whose it was.
+    final byYou = pull.byYou ?? (who == row.author ? row.byYou : null);
+    final whose =
         who != row.author ||
-        avatarUrl != row.avatarUrl) {
+        pull.association != row.association ||
+        byYou != row.byYou;
+    if (whose || pull.title != row.title || avatarUrl != row.avatarUrl) {
       _rows[row.pageId] = await _updated(
-        row.copyWith(title: pull.title, author: who, avatarUrl: avatarUrl),
-        (t) => [t.title, t.author, t.avatarUrl],
+        row.copyWith(
+          title: pull.title,
+          author: who,
+          avatarUrl: avatarUrl,
+          association: pull.association,
+          byYou: byYou,
+        ),
+        (t) => [t.title, t.author, t.avatarUrl, t.association, t.byYou],
       );
+      if (whose) _whose.moved();
       await _decisions._write(() async {
         if (_pages._rows[row.pageId] case final page?) await _pages._told(page);
       });
@@ -11714,8 +11783,10 @@ typedef _PullAddress = ({
 
 /// A PR as gh reads it, and whether it changed since gh's last read of it;
 /// how many commits it holds and files it changes, which its card draws
-/// before its code is in (S712), null where GitHub counts none; its
-/// description as its Conversation starts with it (S258).
+/// before its code is in (S712), null where GitHub counts none; what its
+/// author is to its repository, by GitHub's word, and whether that's you,
+/// null while your login can't be read (S961); its description as its
+/// Conversation starts with it (S258).
 typedef _Pull = ({
   _PullAddress address,
   String headSha,
@@ -11727,6 +11798,8 @@ typedef _Pull = ({
   ({int commits, int files})? holds,
   _PullClose? closed,
   bool changed,
+  String? association,
+  bool? byYou,
   _PullDescription description,
 });
 

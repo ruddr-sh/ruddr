@@ -55,6 +55,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.cardEnds,
     this.author,
     this.avatarUrl,
+    this.association,
+    this.byYou,
   }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
   factory Review({
@@ -86,6 +88,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? cardEnds,
     String? author,
     String? avatarUrl,
+    String? association,
+    bool? byYou,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -140,6 +144,10 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       cardEnds: jsonSerialization['cardEnds'] as String?,
       author: jsonSerialization['author'] as String?,
       avatarUrl: jsonSerialization['avatarUrl'] as String?,
+      association: jsonSerialization['association'] as String?,
+      byYou: jsonSerialization['byYou'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
     );
   }
 
@@ -282,6 +290,16 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String? avatarUrl;
 
+  /// What a PR's author is to its repository, as GitHub last gave it, such as
+  /// MEMBER: whether its code is prepared by itself goes by it (S961). Null
+  /// for one GitHub gives none of, and for one read last before S961.
+  String? association;
+
+  /// Whether you wrote the PR, by your login on GitHub as it was last read: an
+  /// agent of yours too, which writes there by it (S961). Null before one was,
+  /// and for a PR read last before S961.
+  bool? byYou;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -317,6 +335,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? cardEnds,
     String? author,
     String? avatarUrl,
+    String? association,
+    bool? byYou,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -350,6 +370,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (cardEnds != null) 'cardEnds': cardEnds,
       if (author != null) 'author': author,
       if (avatarUrl != null) 'avatarUrl': avatarUrl,
+      if (association != null) 'association': association,
+      if (byYou != null) 'byYou': byYou,
     };
   }
 
@@ -423,6 +445,8 @@ class _ReviewImpl extends Review {
     String? cardEnds,
     String? author,
     String? avatarUrl,
+    String? association,
+    bool? byYou,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -452,6 +476,8 @@ class _ReviewImpl extends Review {
          cardEnds: cardEnds,
          author: author,
          avatarUrl: avatarUrl,
+         association: association,
+         byYou: byYou,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -487,6 +513,8 @@ class _ReviewImpl extends Review {
     Object? cardEnds = _Undefined,
     Object? author = _Undefined,
     Object? avatarUrl = _Undefined,
+    Object? association = _Undefined,
+    Object? byYou = _Undefined,
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -521,6 +549,8 @@ class _ReviewImpl extends Review {
       cardEnds: cardEnds is String? ? cardEnds : this.cardEnds,
       author: author is String? ? author : this.author,
       avatarUrl: avatarUrl is String? ? avatarUrl : this.avatarUrl,
+      association: association is String? ? association : this.association,
+      byYou: byYou is bool? ? byYou : this.byYou,
     );
   }
 }
@@ -674,6 +704,16 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     table.avatarUrl,
     value,
   );
+
+  _is.ColumnValue<String, String> association(String? value) => _is.ColumnValue(
+    table.association,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> byYou(bool? value) => _is.ColumnValue(
+    table.byYou,
+    value,
+  );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -789,6 +829,14 @@ class ReviewTable extends _is.Table<int?> {
     );
     avatarUrl = _is.ColumnString(
       'avatarUrl',
+      this,
+    );
+    association = _is.ColumnString(
+      'association',
+      this,
+    );
+    byYou = _is.ColumnBool(
+      'byYou',
       this,
     );
   }
@@ -927,6 +975,16 @@ class ReviewTable extends _is.Table<int?> {
 
   late final _is.ColumnString avatarUrl;
 
+  /// What a PR's author is to its repository, as GitHub last gave it, such as
+  /// MEMBER: whether its code is prepared by itself goes by it (S961). Null
+  /// for one GitHub gives none of, and for one read last before S961.
+  late final _is.ColumnString association;
+
+  /// Whether you wrote the PR, by your login on GitHub as it was last read: an
+  /// agent of yours too, which writes there by it (S961). Null before one was,
+  /// and for a PR read last before S961.
+  late final _is.ColumnBool byYou;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -957,6 +1015,8 @@ class ReviewTable extends _is.Table<int?> {
     cardEnds,
     author,
     avatarUrl,
+    association,
+    byYou,
   ];
 }
 
