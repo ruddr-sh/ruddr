@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/reviews/blob_text.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/cut_reads.dart';
 import '../support/scratch_files.dart';
 
 /// A review's long file, as the server stops (S983): its lines are found in an
@@ -27,7 +28,7 @@ void main() {
       );
       await until(() => _isOpen(file.path), what: 'the file to be read');
 
-      endReads();
+      endsReadsHere(endReads);
       final ended = await untilDone(read, 'the read\'s end');
 
       expect(ended, isA<ReadsOver>());

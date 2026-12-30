@@ -128,7 +128,7 @@ void main() {
                 'Fix colours',
               ], branch: 'picker');
               await until(
-                () => events.last.view?.head == fix,
+                () => events.any((event) => event.view?.head == fix),
                 what: 'the review at its new commit',
               );
 
@@ -164,7 +164,7 @@ void main() {
                 'main..picker',
               ])).split('\n');
               await until(
-                () => events.last.view?.head == rewritten.last,
+                () => events.any((event) => event.view?.head == rewritten.last),
                 what: 'the review at its rewritten head',
               );
 

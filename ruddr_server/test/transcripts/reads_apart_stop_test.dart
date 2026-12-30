@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:test/test.dart';
 
+import '../support/cut_reads.dart';
+
 /// A long read of a transcript, gigabytes at times, never holds the server's
 /// stop (S828): it's let go of where it stands. The stop is the process's own,
 /// once, so this file holds no other read.
@@ -28,7 +30,7 @@ void main() {
         late Object? later;
 
         setUpAll(() async {
-          stopReadsApart();
+          endsReadsHere(stopReadsApart);
           ended = await Future.wait(reads);
           later = await readApart(() => 'read').then<Object?>(
             (value) => value,

@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:test/test.dart';
 
+import '../support/cut_reads.dart';
+
 /// A long read given its turn just as the server stops makes none (S828). The
 /// stop is the process's own, once, so this file holds no other read.
 void main() {
@@ -27,7 +29,7 @@ void main() {
         'then the third is let go, as no more is read.',
         () async {
           await ending;
-          stopReadsApart();
+          endsReadsHere(stopReadsApart);
           final answer = await waiting;
 
           expect(answer, isA<ReadsOver>());
