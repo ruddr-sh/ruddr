@@ -993,6 +993,12 @@ class _StepRow extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final size = phone ? 14.0 : 13.0;
+    // Its name's, and its time's.
+    final ink = switch (stands) {
+      ReviewStepStands.toCome => palette.ink3,
+      ReviewStepStands.done => palette.ink2,
+      _ => palette.ink,
+    };
     return Semantics(
       container: true,
       explicitChildNodes: why != null,
@@ -1047,18 +1053,17 @@ class _StepRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: size,
                         fontWeight: goes ? FontWeight.w500 : FontWeight.w400,
-                        color: switch (stands) {
-                          ReviewStepStands.toCome => palette.ink3,
-                          ReviewStepStands.done => palette.ink2,
-                          _ => palette.ink,
-                        },
+                        color: ink,
                       ),
                     ),
                   ),
                   ExcludeSemantics(
                     child: Text(
                       time,
-                      style: ReviewSteps._timeStyle(palette, phone: phone),
+                      style: ReviewSteps._timeStyle(
+                        palette,
+                        phone: phone,
+                      ).copyWith(color: ink),
                     ),
                   ),
                 ],
