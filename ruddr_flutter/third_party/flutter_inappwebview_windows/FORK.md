@@ -5,9 +5,9 @@ LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
 `Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)`,
-`Ruddr (A422)`, `Ruddr (A448)` or `Ruddr (A562)` where it is. The example,
-the Dart tests, the README and the changelog are left out, and line endings
-are LF.
+`Ruddr (A422)`, `Ruddr (A448)`, `Ruddr (A562)` or `Ruddr (A727)` where it is.
+The example, the Dart tests, the README and the changelog are left out, and
+line endings are LF.
 Everything else is 0.6.0's, with the notices of the code it carries from
 others added where 0.6.0 left them out (S444):
 
@@ -254,3 +254,18 @@ screen meanwhile, as a notification opens another chat.
     in. That window is now disabled while the page sleeps, inside which
     Windows gives no window the keys, and those the page had go to Flutter's
     view (`setTakesKeys`).
+
+Then the owner clicked a link on an agent's page, and the site took the page's
+place in its view (A727). A page of Ruddr's now never leaves its view: the app
+is asked of each of its moves (`shouldOverrideUrlLoading`).
+
+18. **A move the app can't be asked of goes nowhere.** 0.6.0 asks as a page's
+    request goes to the network (`Fetch.requestPaused`), so a move with no
+    request, as a script's to about:blank, to a blob or to data, was never
+    asked of, nor was the window a page opened that the app refused, which
+    0.6.0 then loads in the view itself. A view that asks now refuses those as
+    they start (`NavigationStarting`). A view that asks nothing, as a site's,
+    goes on as before.
+19. **A move says whether a press of yours began it.** WebView2 names it as the
+    move starts (`IsUserInitiated`), which 0.6.0 left out of what it asks the
+    app: `hasGesture`, as Android's says.

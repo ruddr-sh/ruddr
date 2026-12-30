@@ -414,11 +414,14 @@ namespace flutter_inappwebview_plugin
                 std::optional<NavigationActionType> navigationType = isRedirect ? NavigationActionType::other : std::optional<NavigationActionType>{};
 
                 auto urlRequest = std::make_shared<URLRequest>(url, method, headers, body);
+                // Ruddr (A727): the request says of no press, but the move it is
+                // for, which started just before it, does.
                 auto navigationAction = std::make_shared<NavigationAction>(
                   urlRequest,
                   isForMainFrame,
                   isRedirect,
-                  navigationType
+                  navigationType,
+                  isForMainFrame && lastNavigationAction_ ? lastNavigationAction_->hasGesture : std::optional<bool>{}
                 );
 
                 auto callback = std::make_unique<WebViewChannelDelegate::ShouldOverrideUrlLoadingCallback>();
@@ -540,7 +543,8 @@ namespace flutter_inappwebview_plugin
             urlRequest,
             true,
             isRedirect,
-            navigationType
+            navigationType,
+            isUserInitiated == TRUE
           );
 
           lastNavigationAction_ = navigationAction;
@@ -555,7 +559,12 @@ namespace flutter_inappwebview_plugin
             channelDelegate->onLoadStart(url);
             channelDelegate->onProgressChanged(0);
           }
-          args->put_Cancel(false);
+          // Ruddr (A727): a move that loads nothing over the network, as to
+          // about:blank or a blob, never comes to Fetch.requestPaused, where
+          // the app is asked: a view that asks refuses it here.
+          auto asksNowhere = [&url](const char* scheme) { return url.has_value() && url.value().rfind(scheme, 0) == 0; };
+          args->put_Cancel(settings->useShouldOverrideUrlLoading
+            && (asksNowhere("about:") || asksNowhere("blob:") || asksNowhere("data:") || asksNowhere("file:")));
 
           return S_OK;
         }

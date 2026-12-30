@@ -122,15 +122,22 @@ int? issueNumberOf(Uri link, String repository) {
 
 /// Opens [link], tapped in what a chat's agent wrote, as the issue's screen
 /// over it, where it's an issue of the chat's own project (A473; live.md),
-/// and says whether it did: on the phone alone, from the chat or its
-/// threads, the issue its project's Issues show, which Back goes past to
-/// where the link was (A521). Any other link is a live page's.
-bool openIssueLinked(BuildContext context, WidgetRef ref, Uri link) {
+/// and says whether it did: on the phone alone, from the chat, its threads or
+/// a page of its, [from], the issue its project's Issues show, which Back
+/// goes past to where the link was (A521). Any other link is a live page's.
+bool openIssueLinked(
+  BuildContext context,
+  WidgetRef ref,
+  Uri link, {
+  ChatId? from,
+}) {
   if (FormFactor.of(context) != FormFactor.phone) return false;
-  final chat = switch (ref.read(phoneTopProvider).place) {
-    (PlaceKind.chat || PlaceKind.threads, final ChatId chat) => chat,
-    _ => null,
-  };
+  final chat =
+      from ??
+      switch (ref.read(phoneTopProvider).place) {
+        (PlaceKind.chat || PlaceKind.threads, final ChatId chat) => chat,
+        _ => null,
+      };
   final of = ref
       .read(chatsProvider)
       .value

@@ -53,6 +53,7 @@ import 'message_text.dart';
 import 'page_life.dart' show PageAway, SiteLife;
 import 'page_pane.dart'
     show
+        PageHeadBack,
         PageHeadButtons,
         PageHeadChanges,
         PageHeadEdits,
@@ -118,17 +119,14 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
   @override
   void initState() {
     super.initState();
-    // The head's keys, pressed in the page's own view, or in its Glance's.
+    // The head's keys, pressed in the page's own view.
     _keys = ref.read(livePagesProvider.notifier).keys.listen((pressed) {
       final (id, key) = pressed;
       if (!mounted || widget.alone) return;
       final page = ref.read(livePagesProvider).currentOf(widget.chat);
       final glance = ref.read(liveGlanceProvider);
-      if (glance != null && glance.id == id && glance.chat == widget.chat) {
-        glanceKey(ref, key);
-      } else if (page?.id == id) {
-        liveKey(ref, page!, key);
-      }
+      // A Glance's keys are its own ([LiveGlanceOver]), opening as a tab too.
+      if (page?.id == id && glance?.id != id) liveKey(ref, page!, key);
     });
   }
 
@@ -149,14 +147,16 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
           );
     // A Glance opened as a tab is on screen at once, while the Glance
     // widens over the page it was asked from, which stays under it until
-    // it hands its view to its tab (live.md, *Round 2*).
-    final under = ref.watch(
+    // it hands its view to its tab (live.md, *Round 2*). One asked from a
+    // page of Ruddr's has no tab under it: it stands over the page itself.
+    final (:widens, :under) = ref.watch(
       liveGlanceProvider.select(
-        (glance) =>
-            glance != null && glance.id == page?.id ? glance.from : null,
+        (glance) => glance != null && glance.id == page?.id
+            ? (widens: true, under: glance.from)
+            : (widens: false, under: null),
       ),
     );
-    final life = page == null
+    final life = page == null || widens && under == null
         ? null
         : ref.read(livePagesProvider.notifier).lifeOf(under ?? page.id);
     // A new page's options stand over the page, which stays as it is
@@ -240,8 +240,7 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
 /// renderer went (A93), at 100% (L189); and why its page didn't load, over
 /// what its view shows of that (L256), in its [chat]'s words, or that it
 /// waits for the PC, on a phone that hasn't heard from it yet (L696). The panel's
-/// site's and a Glance's alike. Where the pointer goes up over it, its life
-/// keeps ([SiteLife.pointerUp]). Its view goes while its panel is kept out
+/// site's and a Glance's alike. Its view goes while its panel is kept out
 /// of sight, for the chat's preview to show, and comes back with it, the
 /// rest standing as it was ([PageAway]; A283). On a Linux that has the app
 /// draw none, [url] opened in your browser, and its place says so
@@ -266,35 +265,31 @@ class LiveSiteView extends ConsumerWidget {
     final unrouted =
         onPcAlone(url, phone: ref.watch(onPhoneProvider)) &&
         ref.watch(localhostProxyProvider.select((proxy) => proxy.isLoading));
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerUp: (event) => life.pointerUp = event.position,
-      child: ValueListenableBuilder(
-        valueListenable: PageAway.of(context),
-        builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
-        child: ListenableBuilder(
-          listenable: life,
-          builder: (context, _) => life.view(
-            key: ObjectKey(life),
-            over: [
-              if (siteFailedWait(life.failure, again: life.again) ??
-                      (unrouted ? ViewReading('Opening ${siteOf(url)}') : null)
-                  case final wait?)
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: Palette.of(context).page,
-                    child: OnItsWayFace(wait: wait, chat: chat),
-                  ),
-                ),
+    return ValueListenableBuilder(
+      valueListenable: PageAway.of(context),
+      builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
+      child: ListenableBuilder(
+        listenable: life,
+        builder: (context, _) => life.view(
+          key: ObjectKey(life),
+          over: [
+            if (siteFailedWait(life.failure, again: life.again) ??
+                    (unrouted ? ViewReading('Opening ${siteOf(url)}') : null)
+                case final wait?)
               Positioned.fill(
-                child: PagesElsewhere(
-                  open: () => openElsewhere(ref.read, () => url),
-                  ground: Palette.of(context).page,
-                  chat: chat,
+                child: ColoredBox(
+                  color: Palette.of(context).page,
+                  child: OnItsWayFace(wait: wait, chat: chat),
                 ),
               ),
-            ],
-          ),
+            Positioned.fill(
+              child: PagesElsewhere(
+                open: () => openElsewhere(ref.read, () => url),
+                ground: Palette.of(context).page,
+                chat: chat,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -856,17 +851,13 @@ class LiveHead extends HookConsumerWidget {
               },
             ),
             children: [
-              // One ‹ at its start, the panel's (L370): the page's, back to
-              // where it was opened from, from any depth of it (L115), while
-              // the page is on screen; else the site's (p1 A), dimmed with
-              // nowhere to go.
-              if (pageShows)
+              // One ‹ at its start, the panel's (L370): the page's, while the
+              // page is on screen; else the site's (p1 A), dimmed with nowhere
+              // to go.
+              if (page case final page? when pageShows)
                 LayoutId(
                   id: _HeadPart.back,
-                  child: PanelBack(
-                    label: ref.backTipOf(owner, (PlaceKind.page, page)),
-                    onPressed: panel.goBack,
-                  ),
+                  child: PageHeadBack(page: page, owner: owner),
                 )
               else if (opened)
                 LayoutId(

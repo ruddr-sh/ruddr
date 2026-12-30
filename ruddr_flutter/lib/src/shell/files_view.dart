@@ -62,6 +62,7 @@ import 'list_groups.dart';
 import 'note_on.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
+import 'message_text.dart' show openPageLink;
 import 'on_show.dart' show OnShow;
 import 'vs_code.dart';
 import 'composer_text.dart' show ComposerMarks;
@@ -96,6 +97,7 @@ import 'page_web.dart'
         PageEvent,
         PageKey,
         PageLayer,
+        PageLink,
         PageNoteClick,
         PagePlaces,
         PageSaveKey;
@@ -1710,6 +1712,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         editHeard(event);
       case PageKey(:final key):
         windowKey(ref, key);
+      // A link in it, beside it as a page's own opens; a Shift+click as a
+      // click, since a Glance stands over the side panel's Pages alone.
+      case PageLink(:final link):
+        openPageLink(context, ref, link, glances: false);
       // A Ctrl+click on a block, or the Note chip on words, notes the lines
       // of the blocks it's on, its card opening level with them (A301).
       // Its lines are those of the text the page shows, your changes waiting

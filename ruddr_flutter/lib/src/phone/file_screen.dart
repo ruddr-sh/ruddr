@@ -36,7 +36,9 @@ import '../shell/page_pane.dart'
         heldInSheet,
         pageLayerColors,
         sheetShareIn;
-import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
+import '../shell/message_text.dart' show openPageLink;
+import '../shell/page_web.dart'
+    show BlockLines, PageLayer, PageLink, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
@@ -657,6 +659,8 @@ class _FileAsPage extends HookConsumerWidget {
             last: last,
             side: CodeSide.head,
           ), of: page.fileShown);
+        } else if (event case PageLink(:final link) when context.mounted) {
+          openPageLink(context, ref, link, glances: false);
         }
       });
       return () => unawaited(heard.cancel());

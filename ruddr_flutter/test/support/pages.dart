@@ -179,6 +179,24 @@ class FakePageSurface implements PageSurface {
     if (!_events.isClosed) _events.add(event);
   }
 
+  /// Has its page ask to open [link], as a click, a middle click or a
+  /// Shift+click on a link of its, or a window it asks for, do (A727).
+  void asks(SiteLink link) => tell(PageLink(link));
+
+  /// Has a link in its page take its view to another file its version keeps,
+  /// in the page's place, which loads there and tells it's ready (A727).
+  void goesToFileBeside() {
+    tell(const PageAside());
+    tell(const PageReady(address: '', aside: true));
+  }
+
+  /// Has a link in its page take its view to another file its version keeps,
+  /// at [url], whose load fails before it tells anything of itself (A727).
+  void failsToFileBeside(Uri url) {
+    tell(const PageAside());
+    tell(PageFailed(LoadFailed(url)));
+  }
+
   @override
   String get title => _title;
   var _title = '';

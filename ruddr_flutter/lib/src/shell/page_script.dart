@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 
+import '../model/phone_platform.dart' show isPhone;
 import '../theme/motion.dart';
 import 'page_web.dart' show handedKeys;
 import 'window_keys.dart' show Keys;
@@ -80,6 +81,16 @@ import '../widgets/primary_key.dart';
 ///   Escape too once the page leaves it (navigation.md, *Doors, menus and
 ///   keys*, rule 5; A109), as a site's page hands them on ([handedKeys]):
 ///   `ruddrKey` with each one's code. The page never sees them.
+/// - **Its links** (live.md, *A link on a page*; A727): the page never leaves
+///   its view. A click on a link goes to the app, a middle click and a
+///   Shift+click too, as a site's do ([handedKeys]), once the page and a note
+///   leave it; a link to a part of the page stays the page's (`part`). A click
+///   a script makes is none of yours, and goes on as any other move, a
+///   script's, a form's or one a handler of the page's kept: the browser asks
+///   the app of it, naming the press that began it, if any. A form that sends
+///   elsewhere asks for a window, which carries what it sends, where the app
+///   gives windows ([_windows]); on the phone, it's a move like the others, but
+///   for one that posts, which goes nowhere, as Android asks the app of none.
 /// - **As rendered:** `rendered()`, each element in document order, for
 ///   comparing two versions.
 /// - **A touchpad's pans:** `pan(x, y, dx, dy)` scrolls what is under the
@@ -105,8 +116,8 @@ import '../widgets/primary_key.dart';
 /// what a note says comes from the page, not from a proven click.
 String get pageScript =>
     '$_script(${jsonEncode(_times)}, ${jsonEncode(_primary)}, '
-    '${jsonEncode(_presses)});\n'
-    '${handedKeys(head: false)}';
+    '${jsonEncode(_presses)}, $_windows);\n'
+    '${handedKeys(head: false, links: true, stays: true)}';
 
 /// How the script tells a finger held down where the web view doesn't, as
 /// WebKit's on an iPhone sends no context menu for a touch (A582): how long
@@ -116,6 +127,10 @@ String get pageScript =>
 Map<String, num>? get _presses => defaultTargetPlatform == TargetPlatform.iOS
     ? {'hold': kLongPressTimeout.inMilliseconds, 'slop': kTouchSlop}
     : null;
+
+/// Whether a page's view gives the windows its page asks for, each a tab in
+/// front: on the desktop, never on the phone (live.md, *Round 2*).
+bool get _windows => !isPhone(defaultTargetPlatform);
 
 /// The primary key, Ctrl or ⌘ on macOS (A123), as the script reads it: as
 /// a pointer's or a key's event names it held, and as its key's own event
@@ -144,7 +159,7 @@ final _times = {
 
 /// [pageScript] as a function of [_times], [_primary] and [_presses].
 const _script = r'''
-((times, primary, presses) => {
+((times, primary, presses, windows) => {
   if (window.__ruddr) return;
   const send = (name, data) => {
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
@@ -885,6 +900,40 @@ const _script = r'''
     else noteOn(e);
   }, true);
 
+  // ---- Its links (live.md, A link on a page): the page never leaves its
+  // view, and what it would go to opens beside it.
+
+  // Whether [href] is a part of the page, or the page itself.
+  const bare = (href) => href.split('#')[0];
+  const part = (href) => bare(href) === bare(location.href);
+  // The files of the version the app serves the page from, /p<page>/v<version>/.
+  const files = location.origin + location.pathname.split('/').slice(0, 3).join('/') + '/';
+  // Whether [form], sent by its button [by] or by a script, goes on as it is:
+  // to the page's own files, to a frame of its, or to a window of its own,
+  // which one sent elsewhere is given here, for that once: the browser names
+  // the press that began it, if any, as it asks for the window.
+  const sends = (form, by) => {
+    const of = (name) => (by && by.getAttribute('form' + name)) ?? form.getAttribute(name) ?? '';
+    const method = of('method').toLowerCase();
+    if (method === 'dialog' || !/^(|_self|_top|_parent)$/i.test(of('target'))) return true;
+    let to;
+    try { to = new URL(of('action') || location.href, document.baseURI).href; } catch (_) { return true; }
+    if (part(to) || to.startsWith(files)) return true;
+    if (!windows) return method !== 'post';
+    const [node, name] = by && by.hasAttribute('formtarget') ? [by, 'formtarget'] : [form, 'target'];
+    const was = node.getAttribute(name);
+    node.setAttribute(name, '_blank');
+    setTimeout(() => was === null ? node.removeAttribute(name) : node.setAttribute(name, was));
+    return true;
+  };
+  addEventListener('submit', (e) => {
+    if (!e.defaultPrevented && !sends(e.target, e.submitter)) e.preventDefault();
+  });
+  const submit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    if (sends(this)) submit.call(this);
+  };
+
   // ---- Words you select (docs.md, A note on words): the Note chip beside
   // them, which notes them, as a click to note inside them does.
 
@@ -1223,7 +1272,7 @@ const _script = r'''
   });
   addEventListener('flutterInAppWebViewPlatformReady', () => {
     state.ready = true;
-    send('ruddrReady', { address: location.hash, name: nameOf(location.hash) });
+    send('ruddrReady', { address: location.hash, name: nameOf(location.hash), path: location.pathname });
     tellTitle();
     tellBox();
   });
@@ -1728,6 +1777,8 @@ const _script = r'''
 
   window.__ruddr = {
     textScale,
+    // Whether an address is a part of the page (A727).
+    part,
     // Note mode, which the bar's toggle sets.
     noting(on) {
       state.noting = !!on;

@@ -22,8 +22,10 @@ namespace flutter_inappwebview_plugin
     const bool isForMainFrame;
     const std::optional<bool> isRedirect;
     const std::optional<NavigationActionType> navigationType;
+    // Ruddr (A727): whether a press of the user's began it, as WebView2 says.
+    const std::optional<bool> hasGesture;
 
-    NavigationAction(std::shared_ptr<URLRequest> request, const bool& isForMainFrame, const std::optional<bool>& isRedirect, const std::optional<NavigationActionType>& navigationType);
+    NavigationAction(std::shared_ptr<URLRequest> request, const bool& isForMainFrame, const std::optional<bool>& isRedirect, const std::optional<NavigationActionType>& navigationType, const std::optional<bool>& hasGesture);
     ~NavigationAction() = default;
 
     flutter::EncodableMap toEncodableMap() const;
