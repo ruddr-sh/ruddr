@@ -163,4 +163,31 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given your reviewer, '
+    'when the server stops, and your roles are asked for after it, '
+    'then they\'re read, and no folder is watched (S930).',
+    () async {
+      final watchers = FileWatchers.allTaken()..free();
+      final roles = Roles(
+        directory: '$root/roles',
+        teams: '$root/teams',
+        every: const Duration(minutes: 1),
+      );
+      await roles.close();
+      final read = await roles.list();
+
+      expect(
+        [
+          [for (final role in read) role.name],
+          watchers.started,
+        ],
+        [
+          ['reviewer'],
+          isEmpty,
+        ],
+      );
+    },
+  );
 }

@@ -129,6 +129,8 @@ final class StarAsks {
   /// gives them.
   Future<void> start({required List<Stream<Object?>> yours}) async {
     _kept = await _readKept();
+    // The server stopped meanwhile: it follows nothing (S930).
+    if (_closed) return;
     for (final each in yours) {
       _following.add(each.listen((_) => _yoursWent()));
     }

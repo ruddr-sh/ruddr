@@ -410,14 +410,16 @@ final class CallService {
   /// gones made go.
   Future<void> close() async {
     _closed = true;
+    await _unfollow();
+    await _checking;
+    await _pushes;
+    // After them, as a check or a push under way sets one of its own (S930);
+    // what one of these brings meanwhile checks nothing ([_queue]).
     _comingBack?.cancel();
     _again?.cancel();
     for (final owed in _owed.values) {
       owed.confirming?.cancel();
     }
-    await _unfollow();
-    await _checking;
-    await _pushes;
     for (final watcher in _watchers.toList()) {
       await watcher.close();
     }

@@ -2260,6 +2260,8 @@ final class FilesService {
     for (final (at, path) in _openFiles.keys) {
       if (at == top) kept.follow(path);
     }
+    // Asked as the server stops, it watches nothing (S930).
+    if (_closed) unawaited(kept.close());
     // One whose listing failed is listed again at the next need.
     kept.ready.catchError((Object _) {
       if (identical(_kept[top], kept)) _kept.remove(top);

@@ -292,4 +292,21 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given Claude settings that keep transcripts 90 days, '
+    'when the server stops as it starts reading them, '
+    'then it watches nothing (S930).',
+    () async {
+      await settings.writeAsString('{"cleanupPeriodDays": 90}');
+      final changes = StreamController<FileSystemEvent>.broadcast(sync: true);
+      addTearDown(changes.close);
+      final io = SettingsIo()..events = changes.stream;
+      final starting = io.run(history.start);
+      await history.close();
+      await starting;
+
+      expect(changes.hasListener, isFalse);
+    },
+  );
 }

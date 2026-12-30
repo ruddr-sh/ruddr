@@ -179,10 +179,10 @@ final class _WorkRows {
     await _feed.close();
   }
 
-  /// Follows the chats and the agents' turns, once.
+  /// Follows the chats and the agents' turns, once, and never once closed.
   void _listen() {
     final agents = _decisions.agents;
-    if (agents == null || _chats != null) return;
+    if (agents == null || _chats != null || _closed) return;
     _chats = agents.chatChanges.listen((change) {
       // A deleted chat's rows stay until its project's next read.
       final chat = change.chat;
@@ -1053,6 +1053,8 @@ final class _WorkRows {
     }
     var moved = false;
     for (final folder in folders) {
+      // Closed while one it left ended, or one before this started (S930).
+      if (_closed) return;
       final known = _follows[folder];
       if (known != null) {
         if (known.rows.add(holder) && known.movedSince(since)) moved = true;

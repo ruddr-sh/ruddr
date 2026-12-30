@@ -234,7 +234,6 @@ void main() {
                 ['Dock it', 'Snap it'],
               ]);
             },
-            skip: 'S930 mends it',
           );
         },
       );

@@ -931,6 +931,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   Future<void> followFolders() async {
     await _read.future;
     await lookAtFolders();
+    // The server stopped meanwhile: it looks no more (S930).
+    if (_closed) return;
     _looks ??= Timer.periodic(every, (_) => unawaited(lookAtFolders()));
   }
 
@@ -1394,8 +1396,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     if (_configs.remove(projectId) case final held?) unawaited(held.close());
   }
 
-  /// Follows the projects' folders no more.
+  /// Follows the projects' folders no more: what's asked from then on is read
+  /// ([_heldLocalOf]).
   Future<void> close() async {
+    _closed = true;
     _looks?.cancel();
     final held = [..._configs.values];
     _configs.clear();
@@ -1740,17 +1744,22 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// config changes (S808): what shows the project goes by it, and what acts
   /// on its repository, as a post, by [_localOf]. One that isn't there, as
   /// with its folder away, or that git couldn't read, is read at each ask.
-  Future<_Local> _heldLocalOf(Project project) =>
-      (_configs[project.id!] ??= HeldRead(
-        follow: (moved) => _followOf('${project.gitDir}/config', moved),
-        read: () => _localOf(project, asks: false),
-        holds: (local) => local.read,
-        changed: (was, now) =>
-            unawaited(_folderMoved(project.id!, was: was, now: now)),
-      )).now;
+  Future<_Local> _heldLocalOf(Project project) {
+    final held = _configs[project.id!] ??= HeldRead(
+      follow: (moved) => _followOf('${project.gitDir}/config', moved),
+      read: () => _localOf(project, asks: false),
+      holds: (local) => local.read,
+      changed: (was, now) =>
+          unawaited(_folderMoved(project.id!, was: was, now: now)),
+    );
+    // Asked as the server stops, it follows nothing (S930).
+    if (_closed) unawaited(held.close());
+    return held.now;
+  }
 
   /// Each git project's config, held ([_heldLocalOf]).
   final _configs = <int, HeldRead<_Local>>{};
+  var _closed = false;
 
   /// Tells [watch]'s listeners project [projectId] once its config, which
   /// said [was], has it read another repository or hold another door.

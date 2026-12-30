@@ -809,6 +809,22 @@ void main() {
         },
       );
 
+      test(
+        'Given a chat whose agent runs in "t4", '
+        'when the server stops, and its tail is asked for after it, '
+        'then there is none (S930).',
+        () async {
+          final core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          final chat = await chatIn('t4');
+          core.terminals = [terminalRecord('t4', labels: labelsOf(chat, []))];
+          final service = await started(core, [chat]);
+          await service.close();
+
+          expect(await service.follow(chat.id!), isNull);
+        },
+      );
+
       group('Given a chat whose agent\'s terminal is gone,', () {
         late FakeHcCore core;
         late Chat chat;

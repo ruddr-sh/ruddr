@@ -186,6 +186,7 @@ final class Roles {
   /// held until a file in it changes, comes or goes (S808).
   final _roles = <String, HeldRead<_Folder<RoleFile>>>{};
   final _teams = <String, HeldRead<_Folder<TeamTemplate>>>{};
+  var _closed = false;
 
   /// The path of each of those whose files changed, once they're read
   /// again: what [watch] tells from.
@@ -216,7 +217,7 @@ final class Roles {
     T Function(_TemplateText read) parse,
   ) {
     _Folder<T>? last;
-    return HeldRead(
+    final held = HeldRead<_Folder<T>>(
       follow: (moved) => RefFollow.folder(
         path: folder,
         hears: hearsWrites,
@@ -240,6 +241,9 @@ final class Roles {
         if (was.marks != now.marks) _moved.add(folder);
       },
     );
+    // Asked as the server stops, it follows nothing (S930).
+    if (_closed) unawaited(held.close());
+    return held;
   }
 
   /// Holds what the project in [project], a folder, has of its own no more,
@@ -253,8 +257,9 @@ final class Roles {
     }
   }
 
-  /// Follows no folder more.
+  /// Follows no folder more: what's asked from then on is read ([_held]).
   Future<void> close() async {
+    _closed = true;
     final held = [..._roles.values, ..._teams.values];
     _roles.clear();
     _teams.clear();

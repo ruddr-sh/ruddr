@@ -1195,7 +1195,7 @@ Future<Serverpod> _start(
     accounts.close,
   );
   // The calls' times that wait are written as the server stops (S155).
-  pod.experimental.shutdownTasks.addTask('Call times', () {
+  pod.experimental.shutdownTasks.addTask('Call times', () async {
     loop.stop();
     Sleeps.here.close();
     return callTimes.close();
@@ -1319,7 +1319,13 @@ Future<Serverpod> _start(
     log: diskWrites.once((message) => stderr.writeln('transcripts: $message')),
   );
   // What the scans read and haven't kept yet is kept as the server stops.
-  pod.experimental.shutdownTasks.addTask('Transcript scans', scans.keepNow);
+  // Begun in a function that's async, as each of the stop's tasks is: they're
+  // begun one after another, and one that threw there would leave the rest of
+  // the stop undone (S930).
+  pod.experimental.shutdownTasks.addTask(
+    'Transcript scans',
+    () async => scans.keepNow(),
+  );
   final metGoals = MetGoals(
     withSession: sessionsOf('goals met'),
     tellLine: agents.tellLine,
@@ -1514,7 +1520,10 @@ Future<Serverpod> _start(
   adds.onChange = agentsMoved;
   signIns.onChange = agentsMoved;
   // What the rows read and haven't kept yet is kept as the server stops.
-  pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
+  pod.experimental.shutdownTasks.addTask(
+    'Chat rows',
+    () async => chatList.keepNow(),
+  );
   // An agent's message to another names its chat as the list does (S684).
   agents.shownName = chatList.shownNameOf;
   // A project's kept list sends its pages beside its artifacts (S173),
@@ -1795,12 +1804,13 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('calls: $message'),
   );
   // A push that couldn't leave by then is the next start's (S834), which a
-  // cloud that says nothing never holds the stop for.
+  // cloud that says nothing never holds the stop for. The calls close
+  // whatever became of the sender's close (S930).
   pod.experimental.shutdownTasks.addTask(
     'Calls',
     () => sender
         .close()
-        .then((_) => calls.close())
+        .whenComplete(calls.close)
         .timeout(
           const Duration(seconds: 2),
           onTimeout: () {},
@@ -1831,10 +1841,10 @@ Future<Serverpod> _start(
   );
   machine.troubles = troubles;
   troubles.moves.listen((_) => machine.tellDisk());
-  pod.experimental.shutdownTasks.addTask('Disk troubles', () async {
-    await lastWords.close();
-    await troubles.close();
-  });
+  pod.experimental.shutdownTasks.addTask(
+    'Disk troubles',
+    () => lastWords.close().whenComplete(troubles.close),
+  );
   RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
   RuddrServices.memberAnswers = MemberAnswers(
     withSession: sessionsOf('member answers'),

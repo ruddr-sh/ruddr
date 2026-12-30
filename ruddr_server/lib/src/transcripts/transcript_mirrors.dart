@@ -71,6 +71,9 @@ final class TranscriptMirrors {
   final void Function(String message) _log;
   StreamSubscription<HcChange>? _changes;
 
+  /// Whether it follows no session more, as the server stops (S930).
+  var _closed = false;
+
   /// Each terminal's state as last seen, with what a block was on and the
   /// turn hc counted then, and when its agent started to work after its
   /// last rest, by its address.
@@ -339,6 +342,7 @@ final class TranscriptMirrors {
   /// Stops following hc and each session, once the reads and writes under
   /// way ended.
   Future<void> close() async {
+    _closed = true;
     await _changes?.cancel();
     final follows = [..._follows.values];
     _follows.clear();
@@ -538,7 +542,7 @@ final class TranscriptMirrors {
     String address, {
     required bool ran,
   }) {
-    if (_follows.containsKey(session)) return;
+    if (_closed || _follows.containsKey(session)) return;
     _unwritten.remove(session);
     final home = homes[program.kind];
     if (home == null) {
