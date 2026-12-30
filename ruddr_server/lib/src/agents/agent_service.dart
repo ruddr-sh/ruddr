@@ -2605,6 +2605,20 @@ final class AgentService {
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
 
+  /// Whether chat [chatId]'s agent rests, as its record has it, with [besides]
+  /// what may still run of what it started (S896; [m.AgentRecord.rests]); false
+  /// with no record.
+  bool rests(
+    int chatId,
+    m.StillRuns besides, {
+    bool held = false,
+    bool failed = false,
+  }) => recordOf(chatId)?.rests(besides, held: held, failed: failed) ?? false;
+
+  /// Whether what Ruddr has for chat [chatId]'s agent by itself goes in now
+  /// ([m.AgentRecord.takesRuddrsOwn]); false with no record.
+  bool takesRuddrsOwn(int chatId) => recordOf(chatId)?.takesRuddrsOwn ?? false;
+
   /// Whether chat [chatId]'s agent is at rest with no process (S783;
   /// [m.AgentRecord.asleep]).
   bool asleep(int chatId) => _moves.recordOf(chatId)?.asleep ?? false;
@@ -2724,6 +2738,12 @@ final class AgentService {
 
   /// Every record's move, once it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moves.moved;
+
+  /// Each chat whose agent ended a turn, as the chats' list tells it, a command
+  /// it left running or not (S896; [m.AgentRecord.endedTurnSince]).
+  Stream<int> get turnsEnded => moved
+      .where((event) => event.moved.record.endedTurnSince(event.before))
+      .map((event) => event.chatId);
 
   /// Each chat whose record went, which no move tells ([AgentMoves.gone]).
   Stream<int> get recordsGone => _moves.gone;

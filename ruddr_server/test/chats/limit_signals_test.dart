@@ -384,7 +384,7 @@ void main() {
             'then it holds its usage limit, and its row reads no stop.',
             () async {
               final agent = await world.chatOn('Second', 's219-no-wait');
-              await world.chats.resume.compactor.compact(agent.chatId);
+              await world.chats.compact(agent.chatId);
               await until(
                 () => world.chats.typedInto(agent.agentId).contains('/compact'),
                 what: 'its /compact',
@@ -652,7 +652,7 @@ void main() {
                   agent.chatId,
                   (record) => record.atWork,
                 );
-                await world.chats.resume.compactor.compactMember(
+                await world.chats.compactMember(
                   agent.chatId,
                 );
                 await world.chats.writes(agent.path, [

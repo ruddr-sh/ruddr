@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show StillRuns;
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -84,11 +85,17 @@ void main() {
         await world.watchWith(implementer, 'unit $unit is yours');
       }
 
-      /// Ends [teammate]'s turn and waits for the units to see it rest
-      /// (mechanics only).
+      /// Ends [teammate]'s turn and waits for its record to have hc say it
+      /// rests, its runs going on or not (mechanics only).
       Future<void> rested(UnitWorld world, Teammate teammate) async {
         await world.endTurn(teammate);
-        await until(() => world.units.rests(teammate.chatId));
+        await until(
+          () => world.chats.agents.rests(
+            teammate.chatId,
+            StillRuns.untold,
+          ),
+          what: 'its turn ended',
+        );
       }
 
       /// Starts [teammate]'s background run [id] of [command], as
@@ -358,7 +365,6 @@ void main() {
             final resume = AutoResume(
               agents: world.chats.agents,
               list: world.chats.list,
-              compactor: world.compactor,
               decisions: world.decisions,
               now: () => clock,
             );

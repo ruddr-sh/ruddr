@@ -1879,7 +1879,6 @@ Future<Serverpod> _start(
   final autoResume = RuddrServices.autoResume = AutoResume(
     agents: agents,
     list: chatList,
-    compactor: compactor,
     decisions: decisions,
     loginFiles: {
       for (final program in agentPrograms)

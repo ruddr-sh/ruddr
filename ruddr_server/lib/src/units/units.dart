@@ -13628,7 +13628,7 @@ final class Units implements OwedLines, TeamUnits {
     // Its own shells running count as work for its stall (S297, d1): a
     // task's notice starts its next turn, and it rests from that turn's
     // end.
-    if (_rests(chatId) && agents.backgroundRunning(chatId).isEmpty) {
+    if (agents.rests(chatId, m.StillRuns.nothing)) {
       _restingSince.putIfAbsent(chatId, _now);
     } else {
       _restingSince.remove(chatId);
@@ -13644,14 +13644,11 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Whether member chat [chatId]'s agent rests: its transcript marked its
-  /// turn's end after all the server typed, and nothing waits on it
-  /// ([Compactor.settledIn], SPEC §22), so hc saying idle within a turn
-  /// isn't rest: its record's one reading of rest (S169), a compactor or
-  /// none.
-  bool _rests(int chatId) => switch (agents.recordOf(chatId)) {
-    final record? => Compactor.settledIn(record),
-    null => false,
-  };
+  /// turn's end after all the server typed, and nothing waits on it, so hc
+  /// saying idle within a turn isn't rest: its record's one reading of rest
+  /// (S169; [m.AgentRecord.rests]). Its own runs are waited for, whether hc
+  /// counts them as its work or not: each one's end begins its next turn.
+  bool _rests(int chatId) => agents.rests(chatId, m.StillRuns.unheard);
 
   /// Hands member chat [chatId] its next unit if it has none in hand and
   /// rests, and wakes it for that unit while it's paused ([_wake], S344),
@@ -13783,8 +13780,7 @@ final class Units implements OwedLines, TeamUnits {
     bool idle() =>
         !_idleWakes.containsKey(chatId) &&
         agents.chat(chatId)?.role == implementerRole &&
-        _rests(chatId) &&
-        agents.backgroundRunning(chatId).isEmpty &&
+        agents.rests(chatId, m.StillRuns.nothing) &&
         _inHandOf(teamId, name) == null &&
         _nextToHand(teamId, name) == null;
     // Looked at with each of its moves: the lock only for a wake to write.
@@ -16202,11 +16198,12 @@ final class Units implements OwedLines, TeamUnits {
       _landsNow(unit.id!) ? null : _units[unit.id]?.landFailed;
 
   /// Whether chat [chatId]'s agent rests, for whoever waits until it does
-  /// (S157): its turn over and nothing waiting on it ([_rests]), or left at rest
-  /// with no process, as Resume all or a restart leaves one (S884;
-  /// [AgentService.asleep]). A unit starts one so left before it's handed to it
-  /// ([_wake]), so that goes by [_rests] alone.
-  bool rests(int chatId) => _rests(chatId) || agents.asleep(chatId);
+  /// (S157): its turn over, nothing waiting on it and none of its own runs going
+  /// on, a Codex's too (S896), or left at rest with no process, as Resume all or
+  /// a restart leaves one (S884; [AgentService.asleep]). A unit starts one so
+  /// left before it's handed to it ([_wake]), so that goes by [_rests] alone.
+  bool rests(int chatId) =>
+      agents.rests(chatId, m.StillRuns.nothing) || agents.asleep(chatId);
 
   /// Whether chat [chatId]'s wakes gather now, kept and not yet due: what
   /// comes for it meanwhile goes with them (S157).

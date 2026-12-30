@@ -152,7 +152,7 @@ final class ResumeWorld {
       ]);
     });
     final logLines = <String>[];
-    // One compactor, the resume's, which your picks wait on too.
+    // One compactor, which your picks wait on too.
     Compactor? compactor;
     Compactor compactorOn(ChatWorld chats) => compactor ??= Compactor(
       agents: chats.agents,
@@ -166,7 +166,6 @@ final class ResumeWorld {
         AutoResume(
           agents: chats.agents,
           list: chats.list,
-          compactor: compactorOn(chats),
           decisions: decisions,
           loginFiles: loginFiles,
           loginStatus:
@@ -385,8 +384,9 @@ final class ResumeWorld {
   }
 
   /// Has chat [chatId]'s agent compact at its next rest, as its coordinator
-  /// asks it (S165; Compactor.compactMember).
-  Future<void> compactMember(int chatId) => _compactor.compactMember(chatId);
+  /// asks it, with [focus] where it gives one (S165; Compactor.compactMember).
+  Future<void> compactMember(int chatId, {String focus = ''}) =>
+      _compactor.compactMember(chatId, focus: focus);
 
   /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
   /// Pause all, Resume all and one chat's Pause, made at their first use. A

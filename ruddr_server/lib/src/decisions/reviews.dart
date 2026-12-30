@@ -295,7 +295,7 @@ final class ReviewService {
 
   /// The agents' turns, as hc tells them: a chat's work is read again
   /// for a folder it wasn't in (S130).
-  StreamSubscription<FleetEvent>? _turns;
+  StreamSubscription<int>? _turns;
 
   /// Each chat's work's folders (S130), by its review's page's id, the
   /// one it started in first, then in the order they joined.
@@ -315,9 +315,6 @@ final class ReviewService {
   /// by its page's id (S130), and a local branch's, where it's checked out:
   /// what a look at them tells them apart by ([_look]).
   final _seenWork = <int, _WorkRead>{};
-
-  /// The turns' ends the reviews' folders are looked at on ([_turned]).
-  final _turnEnds = _TurnEnds();
 
   /// The repository each folder is in, as git said, by the folder, one
   /// that's there; null for one in none (S130). Each stands while the
@@ -897,7 +894,7 @@ final class ReviewService {
         _resting[chat.id!] = _rests(chat);
       }
       _chatMoves = agents.chatChanges.listen(_chatMoved);
-      _turns = agents.watchFleet().listen(_turned);
+      _turns = agents.followWhole(agents.turnsEnded, _turned);
       // The decisions start before the agents read their chats, as the
       // server starts: each review's page is summed again once they are.
       if (!agents.isLoaded) {
@@ -5414,11 +5411,10 @@ final class ReviewService {
     return left;
   }
 
-  /// An agent's turn moved (S130): a turn's end of a chat has the folders
-  /// of the reviews it holds looked at ([_look]).
-  void _turned(FleetEvent event) {
-    final chatId = _turnEnds.of(event)?.chatId;
-    if (chatId == null) return;
+  /// Chat [chatId]'s agent ended a turn (S130), as the chats' list tells it
+  /// ([AgentService.turnsEnded]; S896), a command it left running or not: the
+  /// folders of the reviews it holds are looked at ([_look]).
+  void _turned(int chatId) {
     for (final pageId in _rows.keys.toList()) {
       if (_pages._rows[pageId]?.holder == chatId) _look(pageId);
     }
@@ -11018,30 +11014,6 @@ final class _FileRead {
 
 /// git's id of no blob: zeros.
 final _noBlob = RegExp(r'^0+$');
-
-/// Tells the fleet's changes that end a turn (S130): an agent come to rest,
-/// told once however often it changes while it rests, as each end has the
-/// folders its chat works in looked at (S736).
-final class _TurnEnds {
-  /// Each agent's word as it was last told, and since when, by its id.
-  final _words = <String, (AgentState, DateTime?)>{};
-
-  /// The agent whose turn [event] ended; null for any other change.
-  AgentView? of(FleetEvent event) {
-    if (event.agentId case final gone?) _words.remove(gone);
-    final agent = event.agent;
-    final status = agent?.status;
-    if (event.kind != FleetEventKind.changed ||
-        agent == null ||
-        status == null) {
-      return null;
-    }
-    final word = (status.state, status.since);
-    if (_words[agent.id] == word) return null;
-    _words[agent.id] = word;
-    return AgentService.turnEnded(status.state) ? agent : null;
-  }
-}
 
 /// What a read of a chat's work's folders took of it (S130): the tops of
 /// the folders it worked in, and those of its repository it follows; or

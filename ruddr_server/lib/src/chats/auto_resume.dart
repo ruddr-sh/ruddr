@@ -25,7 +25,6 @@ import '../transcripts/chat_tail.dart';
 import '../transcripts/lost_connection_lines.dart';
 import '../transcripts/turn_failures.dart';
 import 'chat_list.dart';
-import 'compactions.dart';
 
 /// Makes a timer that calls [callback] once [after] has passed: the
 /// clock's own, or a test's.
@@ -169,7 +168,6 @@ final class AutoResume {
   AutoResume({
     required this.agents,
     required this.list,
-    required this.compactor,
     this.decisions,
     this.loginFiles = const {},
     this.loginStatus,
@@ -198,10 +196,6 @@ final class AutoResume {
 
   final AgentService agents;
   final ChatList list;
-
-  /// Whether an agent's turn has ended and nothing waits, as a resume
-  /// waits for it.
-  final Compactor compactor;
 
   /// Where the login's check opens and settles; none without it.
   final DecisionService? decisions;
@@ -2683,11 +2677,12 @@ final class AutoResume {
       return false;
     }
     final record = agents.recordOf(chatId);
-    return compactor.settled(
-      chatId,
-      failed: true,
-      held: record?.holdingCompaction != null || record?.heldNow == 0,
-    );
+    return record != null &&
+        record.rests(
+          m.StillRuns.untold,
+          failed: true,
+          held: record.holdingCompaction != null || record.heldNow == 0,
+        );
   }
 
   /// Tries each due chat whose agent is ready now: [chatId]'s, or every

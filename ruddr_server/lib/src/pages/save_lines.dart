@@ -2,7 +2,6 @@ import 'dart:async';
 
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart' show AgentService, WithSession;
-import '../chats/compactions.dart' show Compactor;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
@@ -13,9 +12,10 @@ import '../tells_in_order.dart';
 /// Files, to the chat working where it is. Each is kept in the database as
 /// it's owed, so a restart keeps it, and goes once, typed in as a line of
 /// the `<ruddr-watch>` message ([OwedLines]) at its agent's next rest, as a
-/// wake's fires, never mid-turn and never held with your notes: the file
-/// changed on disk already, and its agent knows before it writes there
-/// again (the coordinator's answer on S408).
+/// routine's run goes in (S896; [AgentService.takesRuddrsOwn]): beside a command
+/// it left running, never mid-turn, and never held with your notes. The file
+/// changed on disk already, and its agent knows before it writes there again
+/// (the coordinator's answer on S408).
 final class SaveLines implements OwedLines {
   SaveLines({
     required this.withSession,
@@ -54,7 +54,7 @@ final class SaveLines implements OwedLines {
 
   /// Follows the agents as they rest, once the server's state is whole
   /// ([AgentService.ready]): a chat owed a line is told owed as its agent
-  /// rests, its record's one reading of rest ([Compactor.settledIn]).
+  /// rests ([AgentService.takesRuddrsOwn]).
   Future<void> follow() async {
     _moves ??= agents.followWhole(
       agents.moved,
@@ -87,23 +87,17 @@ final class SaveLines implements OwedLines {
     if (chatId != null && owes(chatId) && !_owed.isClosed) _owed.add(chatId);
   }
 
-  /// Whether chat [chatId]'s agent rests: its last turn ended and nothing
-  /// waits on it ([Compactor.settledIn]).
-  bool _rests(int chatId) => switch (agents.recordOf(chatId)) {
-    final record? => Compactor.settledIn(record),
-    null => false,
-  };
-
   /// Whether chat [chatId] is owed a line now: one waits, and its agent
   /// rests.
   @override
   bool owes(int chatId) =>
-      _lines.values.any((row) => row.chatId == chatId) && _rests(chatId);
+      _lines.values.any((row) => row.chatId == chatId) &&
+      agents.takesRuddrsOwn(chatId);
 
   /// The lines chat [chatId] is owed now: none while its agent works.
   @override
   List<OwedLine> owedTo(int chatId) => [
-    if (_rests(chatId))
+    if (agents.takesRuddrsOwn(chatId))
       for (final row in _lines.values)
         if (row.chatId == chatId) (id: row.id!, at: row.at, line: row.line),
   ];

@@ -225,34 +225,6 @@ final class Compactor {
   Future<bool> holds(int chatId) async =>
       (await agents.recordHeard(chatId))?.holdingCompaction != null;
 
-  /// Whether chat [chatId]'s agent's last turn has ended and nothing waits
-  /// (§22), as its record has it: at rest, interrupted or stopped, its
-  /// status idle or done, hc's answers all in, Claude's own queue empty,
-  /// nothing held for it, unless [held], and its transcript marked a
-  /// turn's end after anything the server typed. With [failed], what a
-  /// resume waits for (S146; AutoResume), its status may be error too, as a
-  /// turn that failed leaves it.
-  bool settled(int chatId, {bool held = false, bool failed = false}) {
-    final record = agents.recordOf(chatId);
-    return record != null && settledIn(record, held: held, failed: failed);
-  }
-
-  /// Whether [record]'s agent's last turn has ended and nothing waits, as
-  /// [settled] reads it: its one reading of rest (ruling 8), so none sees
-  /// rest while a compaction is going (compaction.md, At rest).
-  static bool settledIn(
-    m.AgentRecord record, {
-    bool held = false,
-    bool failed = false,
-  }) {
-    final rests = switch (record.stand) {
-      m.Running() || m.Interrupted() || m.Stopped() => true,
-      _ => false,
-    };
-    return rests &&
-        record.settledWith(held: held ? 0 : record.held, failed: failed);
-  }
-
   /// Waits until [done], or [timeout]; whether [done] came first. Asked at
   /// each change of a chat, a row, the fleet, a lane or a record.
   Future<bool> until(bool Function() done, {Duration? timeout}) async {
@@ -363,14 +335,12 @@ final class Compactor {
     );
   }
 
-  /// Whether chat [chatId]'s agent rests since its turn's end
-  /// (S152): its status is idle or done, and its transcripts told no line
-  /// after that end, as a turn that starts again does.
-  bool _rests(int chatId) {
-    final state = agents.agentOf(chatId)?.status?.state;
-    return (state == AgentState.idle || state == AgentState.done) &&
-        !list.wroteSinceEnd(chatId);
-  }
+  /// Whether chat [chatId]'s agent rests since its turn's end (S152), as its
+  /// `/compact` goes in, beside its turn's shells too, and its transcripts told
+  /// no line after that end, as a turn that starts again does.
+  bool _rests(int chatId) =>
+      agents.rests(chatId, m.StillRuns.shells, held: true) &&
+      !list.wroteSinceEnd(chatId);
 
   /// The idle rule's turn for chat [chatId], idle since [from]: each
   /// change of its row timed it again or stopped it, so it still applies.

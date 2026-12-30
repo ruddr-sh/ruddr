@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/agents/agent_machine.dart' show StillRuns;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -681,7 +681,8 @@ projects:
                 await world.endTurn(implementer);
                 await world.chats.agents.until(
                   implementer.chatId,
-                  Compactor.settledIn,
+                  (record) => record.rests(StillRuns.untold),
+                  timeout: hangAfter,
                 );
                 await world.member(
                   coordinator,

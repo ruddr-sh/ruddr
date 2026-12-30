@@ -61,6 +61,37 @@ void main() {
       },
     );
 
+    test(
+      'Given a Claude chat at 160000 tokens whose turn ended 10 minutes ago, and the 50-minute rule, '
+      'when hc says it works beside the shell that turn left running, "1 shell still running", '
+      'then its row tells the rule\'s time: 50 minutes after the turn\'s end (S896).',
+      () async {
+        final world = await CompactionWorld.start(builder);
+        final end = DateTime.now().toUtc().subtract(
+          const Duration(minutes: 10),
+        );
+        final agent = await world.launch();
+        final path = '${(await scratchFolder()).path}/transcript.jsonl';
+        await writeLines(path, [
+          claudeReply('reply', 'It runs.', end, tokens: 160000),
+          claudeTurnEnd('end', end),
+        ]);
+        await world.labelSession(agent.id, path);
+
+        await world.status(agent.id, 'working', msg: '1 shell still running');
+        await rowRead(
+          world.list,
+          agent.chatId,
+          (row) => row.compactsAt != null,
+        );
+
+        expect(
+          world.rowOf(agent.chatId).compactsAt,
+          end.add(const Duration(minutes: 50)),
+        );
+      },
+    );
+
     group(
       'Given an idle Claude chat at 40000 tokens whose turn ended 10 minutes ago,',
       () {
@@ -311,6 +342,9 @@ void main() {
           'then its row tells no time for the rule.',
           () async {
             await world.status(agent.id, 'working');
+            // Its row goes by its record, which hears hc's word after the
+            // fleet shows it (S896).
+            await world.agents.recordHeard(agent.chatId);
 
             expect(world.rowOf(agent.chatId).compactsAt, isNull);
           },
@@ -398,6 +432,8 @@ void main() {
               (row) => row.lastTurnEndedAt == next,
             );
             await world.status(agent.id, 'idle');
+            // As its record, which its row goes by, hears it too (S896).
+            await world.agents.recordHeard(agent.chatId);
             compactsAt = world.rowOf(agent.chatId).compactsAt;
           });
 
