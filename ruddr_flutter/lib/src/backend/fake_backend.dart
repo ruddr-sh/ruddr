@@ -8551,10 +8551,30 @@ class FakeBackend implements Backend {
 
   @override
   Stream<List<AgentPage>> watchIssuePages() => Stream.multi((listener) {
-    void tell() => listener.add(List.unmodifiable(_issuePages.values));
+    void tell() =>
+        listener.add(List.unmodifiable(issuePagesBefore ?? _issuePages.values));
     tell();
     listener.onCancel = _issuePageChanges.stream.listen((_) => tell()).cancel;
   });
+
+  /// The issues' pages as an earlier read had them, which their watches tell
+  /// until they're read again ([readPagesAgain]), as a phone's from before it
+  /// slept; as they are now for null.
+  List<AgentPage>? issuePagesBefore;
+
+  /// What each read of the pages again waits for, while it's set.
+  Future<void>? pagesAgainHeld;
+
+  /// How many times the pages were read again.
+  var pagesReadAgain = 0;
+
+  @override
+  Future<void> readPagesAgain() async {
+    pagesReadAgain++;
+    await pagesAgainHeld;
+    issuePagesBefore = null;
+    _issuePageChanges.add(null);
+  }
 
   /// Changes page [id]'s row by [change], a list's or an issue's, and tells
   /// the watch it comes on.

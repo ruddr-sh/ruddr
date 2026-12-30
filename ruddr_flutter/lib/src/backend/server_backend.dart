@@ -2865,6 +2865,7 @@ final class ServerBackend implements Backend {
         (lists) => lists.copyWith(pages: _rowsOf(rows)),
       ),
     ),
+    asKept: () => asKept.value.contains(KeptList.pages),
   );
 
   static List<_Told<wire.Page, AgentPage>> _toldPages(
@@ -2879,6 +2880,9 @@ final class ServerBackend implements Backend {
 
   @override
   Stream<List<AgentPage>> watchIssuePages() => _pages.listed(issues: true);
+
+  @override
+  Future<void> readPagesAgain() => _pages.again();
 
   /// After a drop, the server's snapshot gives the view again, whole. A
   /// version published comes on a later watch, which the page's row tells
@@ -6637,9 +6641,12 @@ final class ServerBackend implements Backend {
 /// the watch opens for the first list that hears it and ends with the last,
 /// and a list that comes meanwhile starts on them as they stand.
 class _PagesHeard {
-  _PagesHeard(this._watch);
+  _PagesHeard(this._watch, {required this._asKept});
 
   final Stream<List<AgentPage>> Function() _watch;
+
+  /// Whether they're as the phone kept them, the server yet to tell its own.
+  final bool Function() _asKept;
 
   /// As last told; none before they are.
   List<AgentPage>? _pages;
@@ -6658,21 +6665,7 @@ class _PagesHeard {
       Stream.multi((list) {
         _lists[list] = (issues: issues, heard: null);
         _tell(list);
-        _changes ??= _watch().listen(
-          (pages) {
-            _pages = pages;
-            _lists.keys.toList().forEach(_tell);
-          },
-          onError: (Object error, StackTrace stack) {
-            for (final MapEntry(key: list, value: (:issues, heard: _))
-                in _lists.entries.toList()) {
-              _lists[list] = (issues: issues, heard: null);
-              list.addError(error, stack);
-            }
-          },
-          // Refused, it's opened again for the next list that asks.
-          onDone: () => _changes = null,
-        );
+        if (_changes == null) _open();
         list.onCancel = () {
           _lists.remove(list);
           if (_lists.isNotEmpty) return null;
@@ -6682,6 +6675,50 @@ class _PagesHeard {
           return changes?.cancel();
         };
       });
+
+  /// Opens the watch, which tells each list its own.
+  void _open() => _changes = _watch().listen(
+    (pages) {
+      _pages = pages;
+      _lists.keys.toList().forEach(_tell);
+      if (_asKept()) return;
+      for (final asked in _takeAsked()) {
+        asked.complete();
+      }
+    },
+    onError: (Object error, StackTrace stack) {
+      for (final MapEntry(key: list, value: (:issues, heard: _))
+          in _lists.entries.toList()) {
+        _lists[list] = (issues: issues, heard: null);
+        list.addError(error, stack);
+      }
+      for (final asked in _takeAsked()) {
+        asked.completeError(error, stack);
+      }
+    },
+    // Refused, it's opened again for the next list that asks.
+    onDone: () => _changes = null,
+  );
+
+  /// Each read asked for again ([again]), until the server told it.
+  var _asked = <Completer<void>>[];
+
+  List<Completer<void>> _takeAsked() {
+    final asked = _asked;
+    _asked = [];
+    return asked;
+  }
+
+  /// Opens the watch again, for the server to tell them as they are now, and
+  /// is done once the lists heard them; at once with no list to hear them.
+  Future<void> again() {
+    if (_lists.isEmpty) return Future.value();
+    final read = Completer<void>();
+    _asked.add(read);
+    unawaited(_changes?.cancel());
+    _open();
+    return read.future;
+  }
 
   /// Tells [list] its own among the pages, unless they stand as it heard them.
   void _tell(MultiStreamController<List<AgentPage>> list) {

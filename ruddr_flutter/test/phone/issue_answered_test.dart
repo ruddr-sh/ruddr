@@ -252,6 +252,68 @@ void main() {
   );
 
   group(
+    "Given on a phone that slept, Release notes with an answer on harbor's #6150, and its list of the issues you opened from before #6150 was, on the PC,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> read;
+
+      setUp(() async {
+        // Sync, as it is made outside the test's clock: it hands on as it
+        // completes.
+        read = Completer.sync();
+        addTearDown(() => read.isCompleted ? null : read.complete());
+        backend = await backendAnswering(
+          note: 'Which berth hits it?',
+          answer: 'Berth 12, on Windows alone.',
+        );
+        backend
+          ..issuePagesBefore = const []
+          ..pagesAgainHeld = read.future;
+      });
+
+      testWidgets(
+        "when Release notes' Finished notification is tapped, then the answer's chip, a second passes and the list read since comes, "
+        "then the waiting face stood meanwhile, nothing of a page, and the issue's screen stands over the chat (A751).",
+        (tester) async {
+          final push = FakePush();
+          await startOnIssuesPhone(
+            tester,
+            backend,
+            page: null,
+            overrides: [
+              pushProvider.overrideWithValue(push),
+              pageWebProvider.overrideWithValue(FakePageWeb()),
+            ],
+          );
+          push.tap(CallItem(CallType.finished, HarborAsk.releaseNotes.id));
+          // The tap is heard, then the chat's screen comes in.
+          await waitOutMotion(tester);
+          await waitOutMotion(tester);
+          await tester.tap(find.byType(AnsweredChip));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          final meanwhile = (
+            panes: find.byType(PagePane).evaluate().length,
+            faces: find.byType(OnItsWayFace).evaluate().length,
+            reads: backend.pagesReadAgain,
+          );
+
+          read.complete();
+          await letIssueOpen(tester);
+
+          expect(
+            (meanwhile: meanwhile, stack: stackOf(tester)),
+            (
+              meanwhile: (panes: 0, faces: 1, reads: 1),
+              stack: 'Home > ChatScreen > IssueScreen',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given a phone that kept Release notes with #6150's page over it, on your answered note, and a server that lists the issues before its agents' pages,",
     () {
       late FakeBackend backend;

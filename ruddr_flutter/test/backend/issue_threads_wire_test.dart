@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Backend, Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -65,12 +65,13 @@ String topicsOf(List<AgentPage> pages) =>
 void main() {
   group("Given the window hearing the agents' pages and the issues',", () {
     late FakeApi api;
+    late Backend backend;
     late Heard<List<AgentPage>> agents;
     late Heard<List<AgentPage>> issues;
 
     setUp(() {
       api = FakeApi();
-      final backend = backendOver(api);
+      backend = backendOver(api);
       agents = Heard(backend.watchAgentPages());
       issues = Heard(backend.watchIssuePages());
     });
@@ -98,6 +99,32 @@ void main() {
         await pumpEventQueue();
 
         expect(issues.said.single.single.repository, 'harbor-dev/harbor');
+      },
+    );
+
+    test(
+      "when the server's snapshot comes without #7's, the pages are read again and the next one has it, "
+      "then the issues' pages are told again with #7's, and the read is done (A751).",
+      () async {
+        api.pageLists.last.add(pagesOf([decisionsPageRow()]));
+        await pumpEventQueue();
+        var done = false;
+
+        final read = backend.readPagesAgain().then((_) => done = true);
+        await pumpEventQueue();
+        final before = done;
+        api.pageLists.last.add(pagesOf([decisionsPageRow(), issuePageRow()]));
+        await read;
+        await pumpEventQueue();
+
+        expect(
+          (
+            told: [for (final pages in issues.said) topicsOf(pages)].join('|'),
+            before: before,
+            watches: api.pageLists.length,
+          ),
+          (told: '|issue-harbor-7', before: false, watches: 2),
+        );
       },
     );
 
