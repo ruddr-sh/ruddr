@@ -58,9 +58,7 @@ class LivePageScreen extends ConsumerWidget {
               title: NewPageField(key: ValueKey(('new', chat)), chat: chat),
             ),
             const ScreenHeadRule(),
-            Expanded(
-              child: WebPagePane(chat: chat, expanded: false, alone: true),
-            ),
+            Expanded(child: WebPagePane(chat: chat, alone: true)),
           ],
         ),
       );
@@ -105,7 +103,7 @@ class LivePageScreen extends ConsumerWidget {
               ],
             ),
             const ScreenHeadRule(),
-            Expanded(child: WebPagePane(chat: chat, expanded: false)),
+            Expanded(child: WebPagePane(chat: chat)),
           ],
         ),
       ),

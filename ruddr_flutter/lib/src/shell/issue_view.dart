@@ -51,6 +51,7 @@ import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
+import 'pane_room.dart' show AcrossPane;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
 import 'project_prs.dart' show pullClosingProvider;
@@ -959,11 +960,13 @@ class _BarRow extends StatelessWidget {
       padding: const EdgeInsetsDirectional.only(start: 12, end: 20),
       child: WindowRow(children: children),
     ),
-    final ends => PanelRow(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 6, end: 8),
-        child: CutRow(
-          children: [...children, const SizedBox(width: 4), ...ends],
+    final ends => AcrossPane(
+      child: PanelRow(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 6, end: 8),
+          child: CutRow(
+            children: [...children, const SizedBox(width: 4), ...ends],
+          ),
         ),
       ),
     ),

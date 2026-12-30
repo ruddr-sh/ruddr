@@ -770,58 +770,60 @@ class IssueThreads extends HookConsumerWidget {
                     right: -width * (1 - sliding),
                     // The talk is what scrolls round its cards, as a page is
                     // round its margin's (L95; A694).
-                    child: ScrollMark(
-                      taker: () => switch (scroll.value?.context) {
-                        final ScrollableState talk when talk.mounted =>
-                          ScrollTaker.view(talk),
-                        _ => null,
-                      },
-                      child: ReadSelection(
-                        child: PageMargin(
-                          page: page.id,
-                          shows: shows,
-                          places: places,
-                          showingNotes: {
-                            for (final note in notes) note.id,
-                            for (final note in begun) note.key,
-                          },
-                          showingQuestions: const {},
-                          pageWidth: talkWidth,
-                          laidWidth: width,
-                          cards: cards,
-                          rested: rested,
-                          onShowVersion: () {},
-                          onClose: onClose,
-                          onLevel: scrollBy,
-                          writing: writing,
-                          onBegun: openBegun,
-                          composer: on == null || writing == null || !open
-                              ? null
-                              : (
-                                  top: element.value?.top ?? 0,
-                                  child: NewNoteInMargin(
-                                    key: ValueKey(writing),
-                                    open: composing.value,
-                                    onGone: () {
-                                      if (composing.value) return;
-                                      click.value = null;
-                                      box.value = null;
-                                    },
-                                    row:
-                                        begun.every(
-                                          (each) => each.box != writing,
-                                        )
-                                        ? null
-                                        : BegunFold(
-                                            box: writing,
-                                            where: begunWhereOnPage(
-                                              on.toKept(),
+                    child: AtPanesEnd(
+                      child: ScrollMark(
+                        taker: () => switch (scroll.value?.context) {
+                          final ScrollableState talk when talk.mounted =>
+                            ScrollTaker.view(talk),
+                          _ => null,
+                        },
+                        child: ReadSelection(
+                          child: PageMargin(
+                            page: page.id,
+                            shows: shows,
+                            places: places,
+                            showingNotes: {
+                              for (final note in notes) note.id,
+                              for (final note in begun) note.key,
+                            },
+                            showingQuestions: const {},
+                            pageWidth: talkWidth,
+                            laidWidth: width,
+                            cards: cards,
+                            rested: rested,
+                            onShowVersion: () {},
+                            onClose: onClose,
+                            onLevel: scrollBy,
+                            writing: writing,
+                            onBegun: openBegun,
+                            composer: on == null || writing == null || !open
+                                ? null
+                                : (
+                                    top: element.value?.top ?? 0,
+                                    child: NewNoteInMargin(
+                                      key: ValueKey(writing),
+                                      open: composing.value,
+                                      onGone: () {
+                                        if (composing.value) return;
+                                        click.value = null;
+                                        box.value = null;
+                                      },
+                                      row:
+                                          begun.every(
+                                            (each) => each.box != writing,
+                                          )
+                                          ? null
+                                          : BegunFold(
+                                              box: writing,
+                                              where: begunWhereOnPage(
+                                                on.toKept(),
+                                              ),
+                                              onOpen: () {},
                                             ),
-                                            onOpen: () {},
-                                          ),
-                                    card: newNote(on, writing, boxed: true),
+                                      card: newNote(on, writing, boxed: true),
+                                    ),
                                   ),
-                                ),
+                          ),
                         ),
                       ),
                     ),
@@ -856,7 +858,7 @@ class IssueThreads extends HookConsumerWidget {
                     bottom: 0,
                     right: width * sliding - 1,
                     width: 1,
-                    child: ColoredBox(color: palette.line),
+                    child: AtPanesEnd(child: ColoredBox(color: palette.line)),
                   ),
                 if (open &&
                     sliding == 1 &&
@@ -866,14 +868,18 @@ class IssueThreads extends HookConsumerWidget {
                     top: 0,
                     bottom: 0,
                     width: 2 * SideLine.reach,
-                    child: SideLine(
-                      width: kept,
-                      widensLeft: true,
-                      within: within,
-                      onLeft: ref.read(sideWidthsProvider.notifier).leaveMargin,
-                      onDrawn: () => ref
-                          .read(sideWidthsProvider.notifier)
-                          .leaveMargin(SideWidths.drawnMargin),
+                    child: AtPanesEnd(
+                      child: SideLine(
+                        width: kept,
+                        widensLeft: true,
+                        within: within,
+                        onLeft: ref
+                            .read(sideWidthsProvider.notifier)
+                            .leaveMargin,
+                        onDrawn: () => ref
+                            .read(sideWidthsProvider.notifier)
+                            .leaveMargin(SideWidths.drawnMargin),
+                      ),
                     ),
                   ),
               ],

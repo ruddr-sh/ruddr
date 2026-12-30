@@ -119,7 +119,8 @@ import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 import 'review_state.dart' show linesMoved;
-import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
+import 'pane_room.dart' show AtPanesEnd;
+import 'side_panel.dart' show sideWidthsProvider;
 import 'side_widths.dart';
 import 'trail.dart';
 
@@ -749,13 +750,7 @@ class _FilesBesideState extends ConsumerState<_FilesBeside>
       ) {
         if (file == null) setState(() => _tree.chosen = null);
       });
-    // Laid out as its panel rests, which its motion uncovers, as a review
-    // is ([PanelWidths.restOf]).
     return WidthBuilder(
-      restsAt: files.chat == null
-          ? null
-          : (width) =>
-                PanelWidths.restOf(this.context, expanded: false, width: width),
       builder: (context, width) {
         _tree.layIn(
           width,
@@ -769,75 +764,68 @@ class _FilesBesideState extends ConsumerState<_FilesBeside>
         _moveOver(over);
         if (over) _top = path == null ? 0 : marginHead;
         _built = over || (_built && !beside) || !_over.isDismissed;
-        return ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            minWidth: width,
-            maxWidth: width,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ListColumn(
-                  width: const AlwaysStoppedAnimation(filesTreeWidth),
-                  glides: _tree.glides,
-                  keeps: beside,
-                  list: beside && shown ? widget.column : null,
-                ),
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Each file's own, its face kept as the next takes its
-                      // place (loading/p4 A).
-                      FacePlace(
-                        child: switch ((worktree, path)) {
-                          (final worktree?, final path?) => FilesCode(
-                            key: ValueKey((files, worktree.path, path)),
-                            files: files,
-                            worktree: worktree,
-                            path: path,
-                            treeShown: shown,
-                            onTree: () => _toggle(shown: shown),
-                            under: over ? _over : null,
-                          ),
-                          _ when beside => Center(
-                            child: Text(
-                              'Pick a file, or find one',
-                              style: TextStyle(
-                                fontSize: FontSizes.s,
-                                color: palette.ink3,
-                              ),
-                            ),
-                          ),
-                          _ => const SizedBox(),
-                        },
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListColumn(
+              width: const AlwaysStoppedAnimation(filesTreeWidth),
+              glides: _tree.glides,
+              keeps: beside,
+              list: beside && shown ? widget.column : null,
+            ),
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Each file's own, its face kept as the next takes its
+                  // place (loading/p4 A).
+                  FacePlace(
+                    child: switch ((worktree, path)) {
+                      (final worktree?, final path?) => FilesCode(
+                        key: ValueKey((files, worktree.path, path)),
+                        files: files,
+                        worktree: worktree,
+                        path: path,
+                        treeShown: shown,
+                        onTree: () => _toggle(shown: shown),
+                        under: over ? _over : null,
                       ),
-                      if (_built)
-                        Positioned(
-                          left: 0,
-                          top: _top,
-                          right: 0,
-                          bottom: 0,
-                          child: IgnorePointer(
-                            ignoring: !over,
-                            child: FadeTransition(
-                              opacity: _overCurved,
-                              child: OutOfSight(
-                                hidden: !over && _over.isDismissed,
-                                child: ColoredBox(
-                                  color: palette.page,
-                                  child: widget.column,
-                                ),
-                              ),
+                      _ when beside => Center(
+                        child: Text(
+                          'Pick a file, or find one',
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          ),
+                        ),
+                      ),
+                      _ => const SizedBox(),
+                    },
+                  ),
+                  if (_built)
+                    Positioned(
+                      left: 0,
+                      top: _top,
+                      right: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        ignoring: !over,
+                        child: FadeTransition(
+                          opacity: _overCurved,
+                          child: OutOfSight(
+                            hidden: !over && _over.isDismissed,
+                            child: ColoredBox(
+                              color: palette.page,
+                              child: widget.column,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ],
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
+          ],
         );
       },
     );
@@ -3008,63 +2996,65 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                 top: 0,
                 bottom: 0,
                 width: marginAtRest,
-                child: OutOfSight(
-                  hidden: !beside,
-                  child: margin(
-                    _FilesMargin(
-                      files: widget.files,
-                      worktree: widget.worktree,
-                      path: widget.path,
-                      notes: notes,
-                      begun: _begun,
-                      onBegun: (each) =>
-                          _openNote((on: each.on, box: each.note.box)),
-                      shown: read?.file,
-                      wait: notesWait,
-                      focused: placeFocused,
-                      rects: _cards,
-                      rested: _rested,
-                      headed: !spans,
-                      // Beside its lines in the code, or beside a Markdown
-                      // file's page, its blocks (A301).
-                      inCode: _inCode,
-                      relayout: _inCode
-                          ? Listenable.merge([_scroll, _layout.moved])
-                          : _host!.places,
-                      placeOf: _inCode
-                          ? _codePlaceOf
-                          : (key, _, _) => _pagePlaceOf(key),
-                      waits: waits && !_cardsStay,
-                      stays: waits && _cardsStay,
-                      composer: switch ((_new, _box)) {
-                        (final on?, final box?) => (
-                          on: on,
-                          box: box,
-                          open: _composing,
-                          focus: _noteFocus,
-                          onClose: _closeComposer,
-                          onGone: () {
-                            if (mounted && !_composing) {
-                              setState(() => _new = _box = null);
-                            }
-                          },
-                          onSent: _sent,
-                        ),
-                        _ => null,
-                      },
-                      onClose: () => _toggleThreads(shows: true),
-                      // In the page's pixels, as a page's margin levels its page
-                      // (page_margin.dart).
-                      onLevel: switch (_host) {
-                        final host? when !_inCode => (by) => host.level(
-                          by / (host.places.value?.scale ?? 1),
-                          Motion.of(context),
-                        ),
-                        _ => null,
-                      },
+                child: AtPanesEnd(
+                  child: OutOfSight(
+                    hidden: !beside,
+                    child: margin(
+                      _FilesMargin(
+                        files: widget.files,
+                        worktree: widget.worktree,
+                        path: widget.path,
+                        notes: notes,
+                        begun: _begun,
+                        onBegun: (each) =>
+                            _openNote((on: each.on, box: each.note.box)),
+                        shown: read?.file,
+                        wait: notesWait,
+                        focused: placeFocused,
+                        rects: _cards,
+                        rested: _rested,
+                        headed: !spans,
+                        // Beside its lines in the code, or beside a Markdown
+                        // file's page, its blocks (A301).
+                        inCode: _inCode,
+                        relayout: _inCode
+                            ? Listenable.merge([_scroll, _layout.moved])
+                            : _host!.places,
+                        placeOf: _inCode
+                            ? _codePlaceOf
+                            : (key, _, _) => _pagePlaceOf(key),
+                        waits: waits && !_cardsStay,
+                        stays: waits && _cardsStay,
+                        composer: switch ((_new, _box)) {
+                          (final on?, final box?) => (
+                            on: on,
+                            box: box,
+                            open: _composing,
+                            focus: _noteFocus,
+                            onClose: _closeComposer,
+                            onGone: () {
+                              if (mounted && !_composing) {
+                                setState(() => _new = _box = null);
+                              }
+                            },
+                            onSent: _sent,
+                          ),
+                          _ => null,
+                        },
+                        onClose: () => _toggleThreads(shows: true),
+                        // In the page's pixels, as a page's margin levels its page
+                        // (page_margin.dart).
+                        onLevel: switch (_host) {
+                          final host? when !_inCode => (by) => host.level(
+                            by / (host.places.value?.scale ?? 1),
+                            Motion.of(context),
+                          ),
+                          _ => null,
+                        },
+                      ),
+                      pageWidth: codeWidth,
+                      marginLeft: width - marginAtRest * grown,
                     ),
-                    pageWidth: codeWidth,
-                    marginLeft: width - marginAtRest * grown,
                   ),
                 ),
               ),

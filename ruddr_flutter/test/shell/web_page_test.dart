@@ -100,15 +100,17 @@ void main() {
       expect(web.shownSite.loads, [ClaudeArtifact.url]);
     });
 
-    testWidgets('when its line is clicked, '
-        'then the web page lies docked beside the chat, '
-        'laid out as wide as the panel.', (tester) async {
-      await clickLine(tester);
+    testWidgets(
+      'when its line is clicked, '
+      'then the web page lies docked beside the chat, laid out as wide as the panel is beside its line.',
+      (tester) async {
+        await clickLine(tester);
 
-      final panel = tester.getSize(find.byType(SidePanelView)).width;
-      expect(panel, lessThan(windowWidth(tester) / 2));
-      expect(web.shownSite.sizes.last.width, panel);
-    });
+        final panel = tester.getSize(find.byType(SidePanelView)).width;
+        expect(panel, lessThan(windowWidth(tester) / 2));
+        expect(web.shownSite.sizes.last.width, panel - SidePanelView.edgeWidth);
+      },
+    );
 
     testWidgets(
       'when its line is clicked, '

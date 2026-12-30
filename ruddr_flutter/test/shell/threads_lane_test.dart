@@ -1169,7 +1169,7 @@ void main() {
 
     testWidgets(
       "when the chat's Threads is clicked, "
-      "then midway its lane is on its way out from under P8's edge, the chat ending at it.",
+      "then midway its lane is on its way out from under P8's edge, over the chat, which ends where the lane comes to rest (A794).",
       (tester) async {
         await _start(tester, points: 1745);
         await _openP8(tester);
@@ -1182,7 +1182,8 @@ void main() {
         final p8 = tester.getRect(sidePanel);
         expect(left, inExclusiveRange(p8.left - SideWidths.laneLeast, p8.left));
         expect(right, greaterThan(p8.left));
-        expect(chat, _about(left));
+        await letPageSettle(tester);
+        expect(chat, _about(laneNow(tester).left));
       },
     );
 

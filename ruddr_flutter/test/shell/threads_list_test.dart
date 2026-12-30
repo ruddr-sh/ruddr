@@ -1521,18 +1521,16 @@ void main() {
       final panel = tester.getRect(find.byType(ChatThreads));
       final card = tester.getRect(cardOf(Threaded.pause));
       expect(
+        tester.getSize(find.byType(SidePanelView)).width,
+        moreOrLessEquals(SideWidths.panelLeast),
+      );
+      expect(
         (
-          wide: tester.getSize(find.byType(SidePanelView)).width,
           look: lookOf(tester, Threaded.pause),
           inside: card.left > panel.left && card.right < panel.right,
           overflow: tester.takeException(),
         ),
-        (
-          wide: SideWidths.panelLeast,
-          look: ThreadCardLook.whole,
-          inside: true,
-          overflow: null,
-        ),
+        (look: ThreadCardLook.whole, inside: true, overflow: null),
       );
     },
   );
