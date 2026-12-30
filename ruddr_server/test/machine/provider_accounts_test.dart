@@ -405,6 +405,17 @@ void main() {
           );
         });
 
+        test('then its failure says that it took too long (S864).', () {
+          expect(
+            failure,
+            isA<AccountException>().having(
+              (error) => error.tookTooLong,
+              'tookTooLong',
+              isTrue,
+            ),
+          );
+        });
+
         test('then its app server is stopped.', () {
           expect(Directory('/proc/$pid').existsSync(), isFalse);
         });

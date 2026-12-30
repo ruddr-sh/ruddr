@@ -58,7 +58,7 @@ codex:
           );
           world.agents.here = AgentsHere(
             has: {AgentKind.codex}.contains,
-            signedOut: () => const [],
+            signedIn: (_) => true,
           );
           RuddrServices.team = world.team;
           addTearDown(() => RuddrServices.team = null);
@@ -145,7 +145,7 @@ codex:
           () async {
             world.agents.here = AgentsHere(
               has: {AgentKind.claude, AgentKind.codex}.contains,
-              signedOut: () => const [],
+              signedIn: (_) => true,
             );
             final member = await startIn(world, coordinator, 'implementer');
 
@@ -172,7 +172,7 @@ codex:
         final world = await teamWorld(builder);
         world.agents.here = AgentsHere(
           has: {AgentKind.claude}.contains,
-          signedOut: () => const [],
+          signedIn: (_) => true,
         );
         final coordinator = await coordinatorIn(world);
 
@@ -191,7 +191,7 @@ codex:
         final world = await teamWorld(builder);
         world.agents.here = AgentsHere(
           has: {AgentKind.antigravity}.contains,
-          signedOut: () => const [],
+          signedIn: (_) => true,
         );
         final coordinator = await coordinatorIn(
           world,
@@ -216,7 +216,7 @@ codex:
         final world = await teamWorld(builder);
         world.agents.here = AgentsHere(
           has: {AgentKind.grok}.contains,
-          signedOut: () => const [],
+          signedIn: (_) => true,
         );
         final coordinator = await coordinatorIn(world, kind: AgentKind.grok);
 
@@ -244,7 +244,7 @@ codex:
           );
           world.agents.here = AgentsHere(
             has: {AgentKind.codex, AgentKind.grok}.contains,
-            signedOut: () => const [AgentKind.codex],
+            signedIn: (kind) => kind != AgentKind.codex,
           );
         });
 

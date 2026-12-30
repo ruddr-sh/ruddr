@@ -5325,6 +5325,35 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
                   .cancelAgentSignIn(session),
         ),
+        'lookForAgents': _is.MethodConnector(
+          name: 'lookForAgents',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .lookForAgents(session),
+        ),
+        'readAgentSignIn': _is.MethodConnector(
+          name: 'readAgentSignIn',
+          params: {
+            'agent': _is.ParameterDescription(
+              name: 'agent',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .readAgentSignIn(
+                    session,
+                    params['agent'],
+                  ),
+        ),
         'rename': _is.MethodConnector(
           name: 'rename',
           params: {

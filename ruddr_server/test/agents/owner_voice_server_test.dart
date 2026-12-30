@@ -323,6 +323,7 @@ void main() {
         'RUDDR_CODEX': await accounts.codexProgram(),
         'RUDDR_CLOUD': 'http://127.0.0.1:${cloud.port}/',
       },
+      agents: {'claude'},
     );
     addTearDown(server.stop);
     await until(() => core.connections > 0);

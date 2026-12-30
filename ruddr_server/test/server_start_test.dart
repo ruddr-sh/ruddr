@@ -407,7 +407,10 @@ class StartedServer {
   /// are scripts its hooks folder holds, by name: copies of the paths
   /// given, to run. [programs] are the stand-ins its PATH finds first, by
   /// name: copies of the paths given, in its folder's `bin`, which the
-  /// Linux tests alone run (AGENTS.md). [files] are in its folder, its
+  /// Linux tests alone run (AGENTS.md). [agents] are the agents' own programs
+  /// that are here, by name, such as `claude`, each a stand-in that does
+  /// nothing: an agent that isn't here can't be launched (S864), and a fake
+  /// core runs none. [files] are in its folder, its
   /// data folder, before it starts, each a text by its path there, as a
   /// sign-in it keeps (S479). [executable] runs in place of [entrypoint]'s
   /// build, such as a bundle's server (S479).
@@ -420,6 +423,7 @@ class StartedServer {
     Map<String, String> environment = const {},
     Map<String, String> hooks = const {},
     Map<String, String> programs = const {},
+    Set<String> agents = const {},
     Map<String, String> files = const {},
     String? executable,
   }) async {
@@ -444,6 +448,9 @@ class StartedServer {
       }
       for (final MapEntry(key: name, value: source) in programs.entries) {
         copyExecutable(source, '${directory.path}/bin/$name');
+      }
+      for (final name in agents) {
+        writeExecutable('${directory.path}/bin/$name', '#!/bin/sh\n');
       }
       await writeFiles(directory.path, files);
 

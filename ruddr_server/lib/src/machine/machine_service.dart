@@ -1803,6 +1803,7 @@ $out.Flush()
       missing: [..._missing, ?grokGap?.call()],
       adding: adds?.adding,
       signedOut: signIns?.signedOut,
+      signIns: signIns?.answers,
       signingIn: signIns?.signingIn,
       signInWays: signIns?.signInWays,
       host: host,

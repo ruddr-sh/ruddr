@@ -107,6 +107,11 @@ final class AgentVersions {
   /// nothing.
   final _told = <AgentKind, int>{};
   final _looks = <Future<void> Function(AgentKind kind)>[];
+
+  /// What runs before each of the reads that come [every] so often: a look
+  /// for the programs themselves, one of yours added or gone since
+  /// (MachineAdds.look; S864). Set by the server.
+  Future<void> Function()? lookFirst;
   Timer? _again;
   Timer? _updateAgain;
   var _closed = false;
@@ -140,8 +145,17 @@ final class AgentVersions {
   void _schedule() {
     if (_closed) return;
     _again = _timer(every, () {
-      unawaited(read().whenComplete(_schedule));
+      unawaited(_lookAndRead().whenComplete(_schedule));
     });
+  }
+
+  Future<void> _lookAndRead() async {
+    try {
+      await lookFirst?.call();
+    } on Object catch (error) {
+      _log('could not look for the programs: $error');
+    }
+    await read();
   }
 
   void _scheduleUpdate() {

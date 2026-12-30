@@ -52,8 +52,9 @@ final class DiskWorld {
         ...world.disk.environment,
         'HC_SOCKET': core.socketPath,
         // The server runs none of this machine's for its models.
-        'RUDDR_CODEX': '$programs/codex',
+        if (kind != AgentKind.codex) 'RUDDR_CODEX': '$programs/codex',
       },
+      agents: {kind.name},
     );
     addTearDown(() => world.server.stop());
     // What it said, told by a wait that runs out.

@@ -157,6 +157,7 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
         .value!
         .firstWhere((each) => each.id == known);
     _rolesRead = _readRoles(project);
+    unawaited(ref.read(agentLooksProvider)());
     return NewChat(
       key: draftKey,
       seed: ref.read(seedProvider)(),

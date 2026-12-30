@@ -230,6 +230,27 @@ final class AgentSignIn extends FirstStep {
       Object.hash(agent, Object.hashAll(ways), waiting, refused);
 }
 
+/// [agent], which is here, didn't say whether you're signed in, for [why], in
+/// the server's words (S864): Try again asks it once more, [asking] while it
+/// does.
+final class AgentUnread extends FirstStep {
+  const AgentUnread(this.agent, this.why, {this.asking = false});
+
+  final AgentDescriptor agent;
+  final String why;
+  final bool asking;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentUnread &&
+      other.agent == agent &&
+      other.why == why &&
+      other.asking == asking;
+
+  @override
+  int get hashCode => Object.hash(agent, why, asking);
+}
+
 /// Where a first start stands: its line's [stops], the one it's [at], its
 /// work there [underWay], and what that stop shows, [step].
 @immutable
@@ -360,6 +381,10 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// stopping: a sign-in asked meanwhile is asked once it's ended, as the
   /// server refuses another while one waits (A459).
   Future<void>? _cancelling;
+
+  /// The agent asked again whether you're signed in (S864), until it
+  /// answered, or couldn't.
+  AgentKind? _askedAgain;
 
   /// The agent whose sign-in Cancel stopped, while it may still read as
   /// waiting: until a reading of the server's says it doesn't, or the
@@ -538,10 +563,13 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
         machine.coreAnswers == false) {
       return ruddr();
     }
-    if (here.any((kind) => !signedOut.contains(kind))) return null;
+    if (here.any(machine.signedInTo)) return null;
+    // One just found here says whether it's in within moments: until then
+    // what showed stands.
     final signingOn = [
       for (final kind in here)
-        if (signedOut.contains(kind)) kind,
+        if (signedOut.contains(kind) || machine.unreadOf(kind)?.why != null)
+          kind,
     ];
     final pickedHere = signingOn.contains(_picked);
     if (signingOn.isNotEmpty && (pickedHere || !_another)) {
@@ -560,6 +588,16 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       final waiting =
           !_cancelled &&
           (machine.signingIn == kind || (_asking != null && !_sawWaiting));
+      // A sign-in is asked for only where the agent said you're out.
+      if (machine.unreadOf(kind)?.why case final why? when !waiting) {
+        final asking = _askedAgain == kind;
+        return FirstMinutes(
+          stops: stops,
+          at: FirstStop.agent,
+          step: AgentUnread(agents.of(kind), why, asking: asking),
+          underWay: asking,
+        );
+      }
       return FirstMinutes(
         stops: stops,
         at: FirstStop.agent,
@@ -716,7 +754,8 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   }
 
   /// Tries again what failed: WSL's start, Ruddr's server's set-up, hc's
-  /// install or its core's start, or the agent's install.
+  /// install or its core's start, the agent's install, or asking it whether
+  /// you're signed in.
   void tryAgain() {
     switch (state?.step) {
       case RuddrFailed(what: RuddrFailure.wsl):
@@ -730,8 +769,27 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       case AgentPick(:final failed?, :final tiles):
         final tile = tiles.where((each) => each.agent.kind == failed.agent);
         if (tile.firstOrNull?.what case final what?) unawaited(_add(what));
+      case AgentUnread(:final agent):
+        unawaited(_askAgain(agent.kind));
       case _:
     }
+  }
+
+  /// Has the server ask [kind] again whether you're signed in, whose answer
+  /// its reading tells; a press meanwhile asks nothing more. One that can't
+  /// be asked leaves what it said standing.
+  Future<void> _askAgain(AgentKind kind) async {
+    if (_askedAgain != null) return;
+    _askedAgain = kind;
+    ref.invalidateSelf();
+    try {
+      await ref.read(backendProvider).readAgentSignIn(kind);
+    } on Object {
+      // Its reading's words stand.
+    }
+    if (!ref.mounted) return;
+    _askedAgain = null;
+    ref.invalidateSelf();
   }
 
   /// Asks the server to add [what]; one it refuses says so, in its words.
@@ -822,13 +880,16 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     if (!ref.mounted || opened || _elseOpen()) return;
     final machine = ref.read(machineProvider).value;
     final agents = ref.read(agentsProvider).value;
-    final signedOut = machine?.signedOut ?? const <AgentKind>[];
-    final signedIn = [
+    // One not known to be in or out keeps its place, as it does wherever
+    // nobody chose ([agentOn]).
+    final runs = [
       for (final kind in agents?.kinds ?? const <AgentKind>[])
-        if (machine?.gapOf(kind) == null && !signedOut.contains(kind)) kind,
+        if (machine?.gapOf(kind) == null &&
+            !(machine?.signedOut?.contains(kind) ?? false))
+          kind,
     ];
     final chats = ref.read(newChatProvider.notifier)..open(at: place);
-    final kind = signedIn.contains(_picked) ? _picked : signedIn.firstOrNull;
+    final kind = runs.contains(_picked) ? _picked : runs.firstOrNull;
     if (kind != null) chats.runOn(kind);
   }
 
@@ -862,8 +923,19 @@ class FirstMinutesView extends HookConsumerWidget {
   /// Try a demo's words, in each stop (A402).
   static const tryDemoLabel = 'Try a demo';
 
+  /// How often the server looks again for the agents on this computer while a
+  /// stop stands on one, as you may install yours yourself (S864).
+  static const lookEvery = Duration(seconds: 3);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final onAgent = minutes.at == FirstStop.agent;
+    useEffect(() {
+      if (!onAgent) return null;
+      final look = ref.read(agentLooksProvider);
+      unawaited(look());
+      return Timer.periodic(lookEvery, (_) => unawaited(look())).cancel;
+    }, [onAgent]);
     final step = _keyOf(minutes.step);
     final last = useRef(step);
     final rise = useRef(0.0);
@@ -908,6 +980,7 @@ class FirstMinutesView extends HookConsumerWidget {
     PairRuddr() => #pair,
     AgentPick() => FirstStop.agent,
     AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
+    AgentUnread(:final agent) => (#unread, agent.kind),
   };
 
   /// Where a step's view, by [_keyOf], comes in a first start's order.
@@ -969,6 +1042,12 @@ class _StepView extends ConsumerWidget {
         refused ??
             "With your own plan, on its maker's page in your browser. Ruddr "
                 'never sees your password.',
+      ),
+      AgentUnread(:final agent, :final why) => (
+        agent.program,
+        sentenceOf(
+          "${agent.program} didn't say whether you're signed in: $why",
+        ),
       ),
     };
     // Page 104's room over its words, which a short window's room takes
@@ -1075,6 +1154,19 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.primary,
             onPressed: first.tryAgain,
           ),
+          ?_tryDemo(tryDemo),
+        ]),
+        AgentUnread(:final agent, asking: true) => _Buttons([
+          _Waits(underWay('Asking ${agent.program}')),
+          ?_tryDemo(tryDemo),
+        ]),
+        AgentUnread() => _Buttons([
+          Button(
+            label: 'Try again',
+            look: ButtonLook.primary,
+            onPressed: first.tryAgain,
+          ),
+          _another(first),
           ?_tryDemo(tryDemo),
         ]),
         AgentSignIn(waiting: true) => _Buttons([

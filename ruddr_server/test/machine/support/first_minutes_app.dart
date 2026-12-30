@@ -10,13 +10,15 @@ typedef MachineRead = ({
   String? adding,
   String? failed,
   List<String> missing,
+  List<String> signedOut,
 });
 
 /// What the app reads of [server]'s machine once a reading holds [until]
 /// (S580): `core` for hc's core answering and nothing being added,
 /// `coreSilent` for hc here, its core not answering and nothing being added,
-/// `failed` for an add that failed, `adding` for one under way, `any` for
-/// the first reading. Read through its `machine.watch`, from a process of
+/// `failed` for an add that failed, `adding` for one under way, `out:<agent>`
+/// for that agent saying itself that you're signed out (S864), `gone:<what>`
+/// for a program missing, `any` for the first reading. Read through its `machine.watch`, from a process of
 /// its own with no variable of this test's but the app's token, as the
 /// app, on the client this package resolves: its core's answer, why
 /// it didn't start, what's being added, and what's missing, by name. Its token is [token], as a
@@ -34,8 +36,14 @@ Future<MachineRead> appReadsMachine(
     adding: read['adding'] as String?,
     failed: read['failed'] as String?,
     missing: (read['missing'] as List).cast<String>(),
+    signedOut: (read['signedOut'] as List).cast<String>(),
   );
 }
+
+/// Has the app ask [server] to look again for the agents on its machine
+/// (S864; `machine.lookForAgents`): `ok`, or the refusal's kind and words.
+Future<String> appLooksForAgents(StartedServer server) =>
+    _run(server, ['look']);
 
 /// Has the app add [what] to [server]'s machine (S580; `machine.add`), as
 /// [appReadsMachine] reads it: `ok`, or the refusal's kind and words.
@@ -68,7 +76,7 @@ Future<String> _run(
   return said;
 }
 
-/// The app's side: `add <what>`, or `read <until>`, the first reading of
+/// The app's side: `add <what>`, `look`, or `read <until>`, the first reading of
 /// its watch that holds it, as JSON, failing once 90 s pass first.
 const _app = r'''
 import 'dart:async';
@@ -82,9 +90,11 @@ Future<void> main(List<String> args) async {
   final client = Client(args[0])
     ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
-    if (args[1] == 'add') {
+    if (args[1] == 'add' || args[1] == 'look') {
       try {
-        await client.machine.add(args[2]);
+        await (args[1] == 'look'
+            ? client.machine.lookForAgents()
+            : client.machine.add(args[2]));
         print('ok');
       } on AgentException catch (error) {
         print('${error.kind.name}: ${error.message}');
@@ -98,6 +108,11 @@ Future<void> main(List<String> args) async {
           && !(machine.missing ?? []).any((gap) => gap.what == 'hc'),
       'failed' => machine.adding?.failed != null,
       'adding' => machine.adding != null && machine.adding?.failed == null,
+      _ when until.startsWith('out:') => (machine.signIns ?? []).any(
+        (each) => each.signedIn == false && 'out:${each.agent.name}' == until,
+      ),
+      _ when until.startsWith('gone:') =>
+        (machine.missing ?? []).any((gap) => 'gone:${gap.what}' == until),
       _ => true,
     };
     final read = await client.machine
@@ -113,6 +128,10 @@ Future<void> main(List<String> args) async {
       'adding': read.adding?.what,
       'failed': read.adding?.failed,
       'missing': [for (final gap in read.missing ?? <MachineGap>[]) gap.what],
+      'signedOut': [
+        for (final each in read.signIns ?? <AgentSignIn>[])
+          if (each.signedIn == false) each.agent.name,
+      ],
     }));
   } finally {
     client.close();

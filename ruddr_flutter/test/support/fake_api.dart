@@ -4161,6 +4161,17 @@ class FakeApi implements ServerApi {
   @override
   Future<void> cancelAgentSignIn() async => calls.add(['cancelAgentSignIn']);
 
+  /// How many times `machine.lookForAgents` was asked, apart from [calls], as
+  /// every new chat asks it.
+  var agentLooks = 0;
+
+  @override
+  Future<void> lookForAgents() async => agentLooks++;
+
+  @override
+  Future<void> readAgentSignIn(wire.AgentKind agent) async =>
+      calls.add(['readAgentSignIn', agent]);
+
   /// `machine.rename(name)`: the name it gives back, its host's for an
   /// empty one.
   @override

@@ -54,6 +54,7 @@ void main() {
       'statusline.sh': 'hooks/statusline.sh',
       'cli.sh': 'hooks/cli.sh',
     },
+    agents: {'claude'},
   );
 
   /// Your app on [server], with [token] (mechanics only).

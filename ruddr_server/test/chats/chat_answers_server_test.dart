@@ -38,6 +38,7 @@ void main() {
         'HC_SOCKET': core.socketPath,
         'RUDDR_CODEX': '${noCodex.path}/codex',
       },
+      agents: {'claude'},
     );
     addTearDown(server.stop);
     await until(() => core.connections > 0, what: 'the server on hc');

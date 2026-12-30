@@ -221,6 +221,7 @@ final class ThisMachine {
     this.diskName,
     this.paths = FolderPaths.exact,
     this.loginPath,
+    this.profile = const {},
     this.cloud = defaultCloud,
   });
 
@@ -265,6 +266,11 @@ final class ThisMachine {
   /// The PATH your login shell gives, as an interactive login shell has
   /// it, as `PATH` writes it; null when it couldn't be read.
   final String? loginPath;
+
+  /// When each file of your login shell's profile had last changed as
+  /// [loginPath] was read ([profileTimes]), which tells that it may have
+  /// changed since (S864).
+  final Map<String, DateTime?> profile;
 
   /// What a program the server runs for you starts with over the server's
   /// own environment (S303): your login shell's PATH ([loginPath]) alone,
@@ -501,6 +507,10 @@ final class ThisMachine {
         settings.shell ??
         await (systemShell ?? () => systemShellOf(on))() ??
         _set(environment['SHELL']);
+    // Read first, so one changed meanwhile is told as changed since.
+    final profile = await _timesOf(
+      LoginShell.of(shell).profileIn(environment, home: home, root: root),
+    );
     final shellPath = shell == null
         ? const <String>[]
         : await _shellPath(shell, environment, shellWait, missing, log);
@@ -583,6 +593,7 @@ final class ThisMachine {
       homes: agentHomesIn(environment, home),
       languages: languages,
       loginPath: shellPath.isEmpty ? null : shellPath.join(':'),
+      profile: profile,
       cloud: cloud,
       host: Platform.localHostname,
       name: settings.name,
@@ -611,36 +622,99 @@ final class ThisMachine {
     Duration shellWait = const Duration(seconds: 10),
     String root = '',
   }) async {
+    final looked = await lookAgain(
+      [tool],
+      shellPath: await readShellPath(environment, wait: shellWait) ?? const [],
+      environment: environment,
+      root: root,
+    );
+    return looked[tool]!.$1;
+  }
+
+  /// The folders on the PATH your login shell gives now, read anew as [find]
+  /// reads it, given [wait] to answer; null for no login shell known, or one
+  /// that didn't answer.
+  Future<List<String>?> readShellPath(
+    Map<String, String> environment, {
+    Duration wait = const Duration(seconds: 10),
+  }) async {
+    final shell = this.shell;
+    if (shell == null) return null;
     final unread = <MachineGap>[];
+    final path = await _shellPath(shell, environment, wait, unread, null);
+    return unread.isEmpty ? path : null;
+  }
+
+  /// Where each of [tools] is now, as [find] looks for it, with [shellPath]
+  /// your login shell's: its full path, or its gap. It asks for their files
+  /// alone, in the background, and starts no program (S864).
+  Future<Map<Tool, (String?, MachineGap?)>> lookAgain(
+    Iterable<Tool> tools, {
+    required List<String> shellPath,
+    required Map<String, String> environment,
+    String root = '',
+  }) async {
     final settings = _Settings.read(
       settingsFile,
       home: home,
-      missing: unread,
+      missing: [],
     );
-    final shell = this.shell;
-    final shellPath = shell == null
-        ? const <String>[]
-        : await _shellPath(shell, environment, shellWait, unread, null);
-    final (path, _) = _lookFor(
-      tool,
-      environment: environment,
-      settings: settings,
-      folders: {
-        ...shellPath,
-        ...usualPlaces(os, home: home, root: root),
-        ..._pathOf(environment['PATH']),
-      },
-      os: os,
-      home: home,
-      root: root,
-    );
-    return path;
+    final folders = {
+      ...shellPath,
+      ...usualPlaces(os, home: home, root: root),
+      ..._pathOf(environment['PATH']),
+    };
+    final asked = <String>{};
+    Map<Tool, (String?, MachineGap?)> look(bool Function(String path) runs) => {
+      for (final tool in tools)
+        tool: _lookFor(
+          tool,
+          environment: environment,
+          settings: settings,
+          folders: folders,
+          os: os,
+          home: home,
+          root: root,
+          runs: runs,
+        ),
+    };
+    // Every path it would ask for, then where those that run put each.
+    look((path) {
+      asked.add(path);
+      return false;
+    });
+    return look((await runnableOf(asked)).contains);
+  }
+
+  /// When each file your login shell's profile is read from last changed, by
+  /// its path, null for one that isn't there (LoginShell.profileIn): what
+  /// tells that its PATH may have, as an installer adds a line there, with
+  /// no shell started (S864). [environment] is the server's, and the
+  /// system's own folders are under [root].
+  Future<Map<String, DateTime?>> profileTimes(
+    Map<String, String> environment, {
+    String root = '',
+  }) => _timesOf(loginShell.profileIn(environment, home: home, root: root));
+
+  /// When each of [files] last changed, by its path; null for one that isn't
+  /// there.
+  static Future<Map<String, DateTime?>> _timesOf(List<String> files) async {
+    final stats = await Future.wait([
+      for (final file in files) FileStat.stat(file),
+    ]);
+    return {
+      for (final (at, file) in files.indexed)
+        file: stats[at].type == FileSystemEntityType.notFound
+            ? null
+            : stats[at].modified,
+    };
   }
 
   /// Where [tool] is, as [find] and [findAgain] look for it: its variable's
   /// path, else the settings', else the first of [folders] that holds it,
   /// then, on macOS, an app in Applications. Its full path, or the gap its
   /// absence is, by what it turns off and the agent it's the program of.
+  /// [runs] says whether a path is a program ([isRunnable]).
   static (String?, MachineGap?) _lookFor(
     Tool tool, {
     required Map<String, String> environment,
@@ -649,6 +723,7 @@ final class ThisMachine {
     required MachineOs os,
     required String? home,
     required String root,
+    bool Function(String path) runs = isRunnable,
   }) {
     final variable = [tool.variable, ...tool.also].firstWhere(
       (variable) => _set(environment[variable]) != null,
@@ -658,7 +733,7 @@ final class ThisMachine {
         ? (settingsName, settings.tools[tool])
         : (variable, environment[variable]);
     if (named != null) {
-      if (isRunnable(named)) return (named, null);
+      if (runs(named)) return (named, null);
       return (
         null,
         MachineGap(
@@ -676,6 +751,7 @@ final class ThisMachine {
       apps: os == MachineOs.macOS
           ? ['$root/Applications', if (home != null) '$home/Applications']
           : const [],
+      runs: runs,
     );
     if (found != null) return (found, null);
     return (
@@ -941,11 +1017,13 @@ final class ThisMachine {
     Tool tool,
     Iterable<String> folders, {
     Iterable<String> apps = const [],
+    bool Function(String path) runs = isRunnable,
   }) => programIn(
     tool.programs ?? [tool.name],
     folders,
     apps: apps,
     inApps: tool.apps,
+    runs: runs,
   );
 
   /// One of [programs], by name, as a full path, a tool's or a language
@@ -953,20 +1031,22 @@ final class ThisMachine {
   /// one of them, the first of them there, so a folder that comes first
   /// wins whichever of them it holds; else one of [inApps], a program in
   /// an app, in one of [apps], the Applications folders; null for none.
+  /// [runs] says whether a path is a program.
   static String? programIn(
     Iterable<String> programs,
     Iterable<String> folders, {
     Iterable<String> apps = const [],
     Iterable<String> inApps = const [],
+    bool Function(String path) runs = isRunnable,
   }) {
     for (final folder in folders) {
       for (final program in programs) {
-        if (isRunnable('$folder/$program')) return '$folder/$program';
+        if (runs('$folder/$program')) return '$folder/$program';
       }
     }
     for (final folder in apps) {
       for (final app in inApps) {
-        if (isRunnable('$folder/$app')) return '$folder/$app';
+        if (runs('$folder/$app')) return '$folder/$app';
       }
     }
     return null;

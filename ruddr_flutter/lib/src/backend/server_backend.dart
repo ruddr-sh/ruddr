@@ -5017,6 +5017,13 @@ final class ServerBackend implements Backend {
   Future<void> cancelAgentSignIn() => _refusedIn(_api.cancelAgentSignIn);
 
   @override
+  Future<void> lookForAgents() => _refusedIn(_api.lookForAgents);
+
+  @override
+  Future<void> readAgentSignIn(AgentKind agent) =>
+      _refusedIn(() => _api.readAgentSignIn(wireKindOf(agent)));
+
+  @override
   Future<void> startLoop() => _api.startLoop();
 
   @override

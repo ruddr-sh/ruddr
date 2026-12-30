@@ -42,6 +42,7 @@ void main() {
             'HC_SOCKET': core.socketPath,
             'RUDDR_CODEX': '${noCodex.path}/codex',
           },
+          agents: {'claude'},
         );
         await until(
           () => core.connections > 0,

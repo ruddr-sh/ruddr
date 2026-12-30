@@ -157,6 +157,7 @@ void main() {
         terminals.onRun = (address) => terminals.status(address, 'working');
         server = await StartedServer.start(
           environment: {'HC_SOCKET': core.socketPath},
+          agents: {'claude'},
         );
         addTearDown(server.stop);
         await until(() => core.connections > 0);

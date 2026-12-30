@@ -1219,6 +1219,42 @@ void main() {
     );
 
     test(
+      'when a reading comes whose list for older apps has Claude and Codex signed out, and where Codex alone says so, Claude taking too long to answer, '
+      "then the machine names Codex alone signed out, and Claude as not known, with why.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              signedOut: [wire.AgentKind.claude, wire.AgentKind.codex],
+              signIns: [
+                wire.AgentSignIn(
+                  agent: wire.AgentKind.claude,
+                  why: 'it took too long to answer',
+                ),
+                wire.AgentSignIn(agent: wire.AgentKind.codex, signedIn: false),
+                wire.AgentSignIn(agent: wire.AgentKind.grok, signedIn: true),
+              ],
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          [machine.signedOut, machine.signInUnread],
+          [
+            [AgentKind.codex],
+            [
+              const AgentSignInUnread(
+                AgentKind.claude,
+                why: 'it took too long to answer',
+              ),
+            ],
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Grok Build's two kinds of account, a Cursor account and a Grok account, "
       'then Grok Build signs in with both, in its order.',
       () async {
@@ -1625,6 +1661,28 @@ void main() {
       }, "Codex's sign-in waits in your browser: cancel it first.");
     },
   );
+
+  test('Given the machine, '
+      'when the app asks Claude again whether its login is in, '
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).readAgentSignIn(AgentKind.claude);
+
+    expect(api.calls, [
+      ['readAgentSignIn', wire.AgentKind.claude],
+    ]);
+  });
+
+  test('Given the machine, '
+      'when the app has it look for the agents, '
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).lookForAgents();
+
+    expect(api.agentLooks, 1);
+  });
 
   test('Given the machine, '
       "when the app cancels the agent's sign-in under way, "

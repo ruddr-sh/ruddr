@@ -3678,6 +3678,28 @@ class EndpointMachine extends _isc.EndpointRef {
     {},
   );
 
+  /// Looks again for the agents' own programs on this machine (S864;
+  /// startup.md, The first minutes), as the app asks while its first minutes
+  /// stand on an agent, and as New chat opens: one you installed yourself, or
+  /// removed, is told at once, in [watch]'s `missing` and in the agents each
+  /// list holds. It asks for a few files, and starts none of them. Returns
+  /// once it looked.
+  _ida.Future<void> lookForAgents() => caller.callServerEndpoint<void>(
+    'machine',
+    'lookForAgents',
+    {},
+  );
+
+  /// Asks [agent] again now whether its own login is in (S864), as Try again
+  /// does where it didn't say: [watch]'s `signIns` then tells. Returns once
+  /// it answered, or couldn't.
+  _ida.Future<void> readAgentSignIn(_ik4xnqtv.AgentKind agent) =>
+      caller.callServerEndpoint<void>(
+        'machine',
+        'readAgentSignIn',
+        {'agent': agent},
+      );
+
   /// Names this PC [name] as a phone calls it (S448; phone.md, On your own
   /// Wi-Fi), for the owner alone, in the settings file; an empty one goes
   /// back to its own name, its host's. [watch]'s `name` tells it. Returns

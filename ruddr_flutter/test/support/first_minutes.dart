@@ -42,13 +42,15 @@ const grok = AgentKind('grok');
 final hcGap = gapOf(MachineGap.hc);
 
 /// The machine as a first start's server reads it: what it [missing],
-/// what it's [adding], the agents [signedOut], the kinds of account they
+/// what it's [adding], the agents [signedOut], those not known to be in or
+/// out, [signInUnread], the kinds of account they
 /// sign in with, [signInWays], and the one [signingIn], whether hc's core
 /// answers, as it does unless told, and why its start failed, [coreFailure].
 Machine readingWith({
   List<MachineGap> missing = const [],
   MachineAdding? adding,
   List<AgentKind> signedOut = const [],
+  List<AgentSignInUnread> signInUnread = const [],
   List<AgentSignInWay> signInWays = const [],
   AgentKind? signingIn,
   bool coreAnswers = true,
@@ -61,6 +63,7 @@ Machine readingWith({
   missing: missing,
   adding: adding,
   signedOut: signedOut,
+  signInUnread: signInUnread,
   signInWays: signInWays,
   signingIn: signingIn,
 );

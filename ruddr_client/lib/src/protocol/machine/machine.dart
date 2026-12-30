@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../machine/agent_sign_in.dart' as _iiiek3cw;
 import '../machine/agent_sign_in_way.dart' as _i5758cut;
 import '../machine/disk_trouble.dart' as _ildqwbkd;
 import '../machine/machine_adding.dart' as _ifa2uqkt;
@@ -46,6 +47,7 @@ abstract class Machine
     this.missing,
     this.adding,
     this.signedOut,
+    this.signIns,
     this.signingIn,
     this.signInWays,
     this.host,
@@ -79,6 +81,7 @@ abstract class Machine
     List<_itqw3mvr.MachineGap>? missing,
     _ifa2uqkt.MachineAdding? adding,
     List<_i36msw6e.AgentKind>? signedOut,
+    List<_iiiek3cw.AgentSignIn>? signIns,
     _i36msw6e.AgentKind? signingIn,
     List<_i5758cut.AgentSignInWay>? signInWays,
     String? host,
@@ -134,6 +137,11 @@ abstract class Machine
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_i36msw6e.AgentKind>>(
               jsonSerialization['signedOut'],
+            ),
+      signIns: jsonSerialization['signIns'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_iiiek3cw.AgentSignIn>>(
+              jsonSerialization['signIns'],
             ),
       signingIn: jsonSerialization['signingIn'] == null
           ? null
@@ -233,11 +241,17 @@ abstract class Machine
   /// while it adds nothing, and from a server before S580.
   _ifa2uqkt.MachineAdding? adding;
 
-  /// The agents found here with no login of their own, as each reads its
-  /// login (S580; startup.md, The first minutes): an agent leaves it once
-  /// its login reads in. Null before the first read, and from a server
-  /// before S580.
+  /// For an app from before S864 alone, whose place [signIns] takes: the
+  /// agents found here not known to be in their own login (S580; startup.md,
+  /// The first minutes), each leaving once it reads in. Null before the first
+  /// read, and from a server before S580.
   List<_i36msw6e.AgentKind>? signedOut;
+
+  /// Whether each agent found here is signed in to its own login (S864), in
+  /// its three answers. An app goes by it alone, and by [signedOut] on a
+  /// server from before it. Null before the first read, and from such a
+  /// server.
+  List<_iiiek3cw.AgentSignIn>? signIns;
 
   /// The agent whose sign-in waits in your browser (S580;
   /// `machine.signInAgent`): null while none does, and from a server
@@ -345,6 +359,8 @@ abstract class Machine
     _ifa2uqkt.MachineAdding? adding = const _UndefinedMachine$adding(),
     List<_i36msw6e.AgentKind>? signedOut =
         const _isc.$UndefinedList<_i36msw6e.AgentKind>(),
+    List<_iiiek3cw.AgentSignIn>? signIns =
+        const _isc.$UndefinedList<_iiiek3cw.AgentSignIn>(),
     _i36msw6e.AgentKind? signingIn,
     List<_i5758cut.AgentSignInWay>? signInWays =
         const _isc.$UndefinedList<_i5758cut.AgentSignInWay>(),
@@ -386,6 +402,8 @@ abstract class Machine
       if (adding != null) 'adding': adding?.toJson(),
       if (signedOut != null)
         'signedOut': signedOut?.toJson(valueToJson: (v) => v.toJson()),
+      if (signIns != null)
+        'signIns': signIns?.toJson(valueToJson: (v) => v.toJson()),
       if (signingIn != null) 'signingIn': signingIn?.toJson(),
       if (signInWays != null)
         'signInWays': signInWays?.toJson(valueToJson: (v) => v.toJson()),
@@ -433,6 +451,8 @@ abstract class Machine
       if (adding != null) 'adding': adding?.toJsonForProtocol(),
       if (signedOut != null)
         'signedOut': signedOut?.toJson(valueToJson: (v) => v.toJson()),
+      if (signIns != null)
+        'signIns': signIns?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (signingIn != null) 'signingIn': signingIn?.toJson(),
       if (signInWays != null)
         'signInWays': signInWays?.toJson(
@@ -490,6 +510,7 @@ class _MachineImpl extends Machine {
     List<_itqw3mvr.MachineGap>? missing,
     _ifa2uqkt.MachineAdding? adding,
     List<_i36msw6e.AgentKind>? signedOut,
+    List<_iiiek3cw.AgentSignIn>? signIns,
     _i36msw6e.AgentKind? signingIn,
     List<_i5758cut.AgentSignInWay>? signInWays,
     String? host,
@@ -521,6 +542,7 @@ class _MachineImpl extends Machine {
          missing: missing,
          adding: adding,
          signedOut: signedOut,
+         signIns: signIns,
          signingIn: signingIn,
          signInWays: signInWays,
          host: host,
@@ -562,6 +584,8 @@ class _MachineImpl extends Machine {
     _ifa2uqkt.MachineAdding? adding = const _UndefinedMachine$adding(),
     List<_i36msw6e.AgentKind>? signedOut =
         const _isc.$UndefinedList<_i36msw6e.AgentKind>(),
+    List<_iiiek3cw.AgentSignIn>? signIns =
+        const _isc.$UndefinedList<_iiiek3cw.AgentSignIn>(),
     Object? signingIn = _Undefined,
     List<_i5758cut.AgentSignInWay>? signInWays =
         const _isc.$UndefinedList<_i5758cut.AgentSignInWay>(),
@@ -608,6 +632,9 @@ class _MachineImpl extends Machine {
       signedOut: signedOut is _isc.UndefinedSentinel
           ? this.signedOut?.map((e0) => e0).toList()
           : signedOut,
+      signIns: signIns is _isc.UndefinedSentinel
+          ? this.signIns?.map((e0) => e0.copyWith()).toList()
+          : signIns,
       signingIn: signingIn is _i36msw6e.AgentKind? ? signingIn : this.signingIn,
       signInWays: signInWays is _isc.UndefinedSentinel
           ? this.signInWays?.map((e0) => e0.copyWith()).toList()

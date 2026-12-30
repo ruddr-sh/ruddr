@@ -75,6 +75,9 @@ final class SignInWorld {
   /// read works again.
   final ownFails = <AgentKind>{};
 
+  /// How each of [ownFails]' reads fails.
+  AccountException ownFailure = const AccountException('its read timed out');
+
   /// Its sign-ins, from [serverStarts].
   late final SignIns signIns;
 
@@ -138,7 +141,7 @@ final class SignInWorld {
       signedIn: (kind) async {
         if (ownAfter != null) await ownAfter;
         if (ownFails.contains(kind)) {
-          throw const AccountException('its read timed out');
+          throw ownFailure;
         }
         return ownIn[kind] ?? false;
       },
