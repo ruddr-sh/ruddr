@@ -44,6 +44,7 @@ import 'chat_draws.dart';
 import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
+import 'decisions_state.dart' show PanelKind;
 import 'empty_states.dart';
 import 'first_minutes.dart';
 import 'in_turn.dart';
@@ -609,6 +610,11 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
   /// ([NameAndDoors]).
   var _doors = 0.0;
 
+  /// Each door's place, the same on one line and in two rows: the first
+  /// door to come can bring the second row, and opens there, as the last one
+  /// to go folds away on the line it leaves (A632).
+  final _places = {for (final kind in PanelKind.doors) kind: GlobalKey()};
+
   /// What one line leaves its name, Pause and doors ([NameAndDoors]), as
   /// the head last laid out: on one line, their room itself; in two rows,
   /// the first row's room for its name, with Pause and the team's faces
@@ -785,6 +791,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
                 _room = size.width;
               },
               child: NameAndDoors(
+                chat: chat,
                 name: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -794,6 +801,7 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
                   ],
                 ),
                 doors: doors,
+                places: _places,
                 onWidest: (width) => _doors = width,
               ),
             ),
@@ -845,9 +853,11 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
             ),
           ),
           DoorsRow(
+            chat: chat,
             sides: 20,
             gap: _ChatHead._doorGap,
             phone: false,
+            places: _places,
             onWidest: (width) => _doors = width,
             team: members.isEmpty ? null : team(),
             doors: doors,

@@ -165,6 +165,7 @@ class ChatScreen extends HookConsumerWidget {
       if (!oneLine) return name;
       const gap = 2.0;
       return NameAndDoors(
+        chat: chat,
         gap: gap,
         phone: true,
         name: HeadTitleGap(
@@ -299,7 +300,7 @@ class ChatScreen extends HookConsumerWidget {
                     key: ValueKey(doorsCome),
                     child: !doorsRow || !doorsCome
                         ? null
-                        : DoorsRow(team: team, doors: doors),
+                        : DoorsRow(chat: chat, team: team, doors: doors),
                   ),
                 // A new chat's project chip, the app's own at the phone's size, in
                 // a row of its own 10 px under its name, over the thread's top

@@ -13,6 +13,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_ground.dart';
 import '../widgets/popover.dart';
@@ -20,7 +21,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
-import 'chat_pages.dart' show chatOwnPagesProvider;
+import 'chat_pages.dart' show chatOwnPagesProvider, chatOwnPagesToldProvider;
 import 'chat_terminals.dart'
     show
         PrintedDot,
@@ -56,17 +57,18 @@ import 'window_keys.dart' show Keys;
 /// on you, once it has one, as Pages and Decisions: a thread from nothing
 /// starts from the chat's menu's New thread instead (threads.md, *Threads
 /// is the chat's third door*; L162, which took back L159's door in every
-/// chat); until the chat's model brings its threads, as its row tells
-/// them, so a chat opened before its model came has the door from its
-/// first frame, as Pages has it from the row's artifacts (S377). Code, its
-/// rows of its project's work waiting on you, as Code's
-/// Work lists them, once it has a row there (A156). Terminals, once the
+/// chat), and while one you began waits in it, none there yet, it has the door
+/// too, on each of your devices ([threadBegunProvider]; A632); until the chat's
+/// model brings its threads, as its row tells them, so a chat opened before its
+/// model came has the door from its first frame, as Pages has it from the row's
+/// artifacts (S377). Code, its rows of its project's work waiting on you, as
+/// Code's Work lists them, once it has a row there (A156). Terminals, once the
 /// chat has terminals of yours, its own or its team's: 1 while one printed
 /// since you last looked at it, which its door's dot says, else 0 (A257;
-/// terminal.md, *A chat's own terminals*). Routines, once the chat has one,
-/// on or off, as its row says: always 0, since a routine doesn't wait on you
-/// (routines.md, *In its chat*); none in an archived chat, whose routines
-/// are stopped.
+/// terminal.md, *A chat's own terminals*). Routines, once the chat has one, on
+/// or off, as its row says: always 0, since a routine doesn't wait on you
+/// (routines.md, *In its chat*); none in an archived chat, whose routines are
+/// stopped.
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -102,6 +104,8 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         final threads = ref.watch(
           chatModelProvider(chat).select((model) => model?.threads),
         );
+        // What you began there waits on nobody but you, and counts nothing.
+        final begun = ref.watch(threadBegunProvider(chat)) ? 0 : null;
         // Its row says, until its model comes (S377).
         if (threads == null) {
           return ref.watch(
@@ -109,11 +113,13 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
               final row = chats.value
                   ?.where((each) => each.id == chat)
                   .firstOrNull;
-              return row == null || !row.hasThreads ? null : row.threadsWaiting;
+              return row == null || !row.hasThreads
+                  ? begun
+                  : row.threadsWaiting;
             }),
           );
         }
-        if (threads.isEmpty) return null;
+        if (threads.isEmpty) return begun;
         return threads
             .where((thread) => threadStanding(thread) == Standing.waiting)
             .length;
@@ -167,6 +173,38 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
     }
   },
 );
+
+/// Whether what tells of a chat's door to a kind has told it yet: the chat's
+/// row, then its pages, the decisions, its project's work for Code, or its
+/// terminals. What comes with that is what the chat opens with ([_DoorFold]).
+final _doorToldProvider = Provider.autoDispose
+    .family<bool, (ChatId, PanelKind)>((ref, of) {
+      final (chat, kind) = of;
+      final (listed, project) = ref.watch(
+        chatsProvider.select((chats) {
+          final row = chats.value?.where((each) => each.id == chat).firstOrNull;
+          return (row != null, row?.projectId);
+        }),
+      );
+      return listed &&
+          switch (kind) {
+            PanelKind.pages => ref.watch(chatOwnPagesToldProvider(chat)),
+            PanelKind.decisions => ref.watch(
+              decisionsProvider.select((decisions) => decisions.hasValue),
+            ),
+            PanelKind.code =>
+              project == null ||
+                  ref.watch(
+                    projectWorkProvider(
+                      project,
+                    ).select((work) => work.hasValue),
+                  ),
+            PanelKind.terminals => ref.watch(
+              chatTerminalsProvider(chat).select((listed) => listed.hasValue),
+            ),
+            _ => true,
+          };
+    });
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
 /// phone's doors row: one for each kind the chat has, Pages, Decisions,
@@ -598,16 +636,21 @@ class _IconDoor extends StatelessWidget {
 class DoorsRow extends StatelessWidget {
   const DoorsRow({
     super.key,
+    required this.chat,
     this.team,
     required this.doors,
     this.sides = 8,
     this.gap = 2,
     this.phone = true,
     this.onWidest,
+    this.places,
   });
 
   /// How tall it is (page 21's `.doors`).
   static const height = 44.0;
+
+  /// The chat whose doors they are.
+  final ChatId chat;
 
   final Widget? team;
   final List<Widget> doors;
@@ -620,14 +663,19 @@ class DoorsRow extends StatelessWidget {
   /// Hears what every door takes ([NameAndDoors]).
   final ValueChanged<double>? onWidest;
 
+  /// Each door's place in a head of two forms ([NameAndDoors]).
+  final Map<PanelKind, GlobalKey>? places;
+
   @override
   Widget build(BuildContext context) => Container(
     height: height,
     padding: EdgeInsets.fromLTRB(sides, 0, sides, 6),
     child: NameAndDoors(
+      chat: chat,
       gap: gap,
       phone: phone,
       onWidest: onWidest,
+      places: places,
       name: team ?? const SizedBox.shrink(),
       doors: doors,
     ),
@@ -642,23 +690,31 @@ class DoorsRow extends StatelessWidget {
 /// own widths (A131). The [phone]'s doors or the desktop's; [onWidest]
 /// hears what the doors it keeps room for take, as it lays out: on the
 /// desktop every kind, so that no head moves as a door's first item comes
-/// (A131); on the phone the doors the chat has. In the chat's header and
-/// the phone's app bar.
+/// (A131); on the phone the doors the chat has. A door that comes opens in
+/// its place, fading in, as those before it glide aside, and one that goes
+/// folds away there; one that [chat] opens with stands at once ([_DoorFold];
+/// A632). In a head of two forms, each door's own place, of [places], is the
+/// same in both, so that what opens or folds as the head takes its other form
+/// goes on there. In the chat's header and the phone's app bar.
 class NameAndDoors extends StatelessWidget {
   const NameAndDoors({
     super.key,
+    required this.chat,
     required this.name,
     required this.doors,
     this.gap = 10,
     this.phone = false,
     this.onWidest,
+    this.places,
   });
 
+  final ChatId chat;
   final Widget name;
   final List<Widget> doors;
   final double gap;
   final bool phone;
   final ValueChanged<double>? onWidest;
+  final Map<PanelKind, GlobalKey>? places;
 
   @override
   Widget build(BuildContext context) {
@@ -668,14 +724,30 @@ class NameAndDoors extends StatelessWidget {
               if (door case ChatDoor(:final kind)) kind,
           ]
         : PanelKind.doors;
+    final apart = phone ? doorsGap : _desktopDoorsGap;
     return _NameAndDoorsRow(
       gap: gap,
-      apart: phone ? doorsGap : _desktopDoorsGap,
+      apart: apart,
       onWidest: onWidest,
       kept: kept.length,
       children: [
         name,
-        ...doors,
+        for (final kind in PanelKind.doors)
+          _DoorFold(
+            key: places?[kind] ?? ValueKey(kind),
+            chat: chat,
+            kind: kind,
+            door: switch (doors
+                .where((door) => door is ChatDoor && door.kind == kind)
+                .firstOrNull) {
+              // What parts it from the one before comes and goes with it.
+              final door? => Padding(
+                padding: EdgeInsetsDirectional.only(start: apart),
+                child: door,
+              ),
+              null => null,
+            },
+          ),
         // Each door it keeps room for at its widest, measured, never drawn.
         for (final kind in kept)
           Offstage(
@@ -684,6 +756,34 @@ class NameAndDoors extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Chat [chat]'s [door] to [kind] in its row, null while it has none: it opens
+/// in its place and folds away there (motion.md). One that comes as what tells
+/// of it first does ([_doorToldProvider]), such as its project's work read
+/// once the chat shows, stands at once, as what a thread opens with does
+/// (motion.md, *The thread*; A632).
+class _DoorFold extends HookConsumerWidget {
+  const _DoorFold({
+    super.key,
+    required this.chat,
+    required this.kind,
+    required this.door,
+  });
+
+  final ChatId chat;
+  final PanelKind kind;
+  final Widget? door;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Fold(
+    axis: Axis.horizontal,
+    fades: true,
+    // Its count stands over its icon's corner.
+    cutsOpen: false,
+    glides: usePrevious(ref.watch(_doorToldProvider((chat, kind)))) ?? false,
+    child: door,
+  );
 }
 
 class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
@@ -697,7 +797,7 @@ class _NameAndDoorsRow extends MultiChildRenderObjectWidget {
 
   final double gap;
 
-  /// How far apart its doors stand.
+  /// How far apart its doors stand, which each holds before it.
   final double apart;
 
   final ValueChanged<double>? onWidest;
@@ -757,7 +857,7 @@ class RenderNameAndDoors extends RenderBox
     markNeedsLayout();
   }
 
-  /// How far apart its doors stand.
+  /// How far apart its doors stand, which each holds before it.
   double _apart;
 
   set apart(double apart) {
@@ -784,20 +884,21 @@ class RenderNameAndDoors extends RenderBox
     final tall = BoxConstraints(maxHeight: constraints.maxHeight);
     double widthOf(RenderBox door) =>
         door.getMaxIntrinsicWidth(double.infinity);
-    // What [boxes] take, each [width] wide, with the gaps before them.
-    double across(List<RenderBox> boxes, double Function(RenderBox) width) =>
-        boxes.isEmpty
-        ? 0
-        : boxes.fold<double>(
-            _gap - _apart,
-            (sum, box) => sum + _apart + width(box),
-          );
+    // What stands before the first door, past its own gap: none where there's
+    // none, and no more than the doors take, as the first one opens.
+    double before(double doors) => math.min(_gap - _apart, doors);
+    // What [boxes] take, each [width] wide.
+    double across(Iterable<RenderBox> boxes, double Function(RenderBox) width) {
+      final all = boxes.fold<double>(0, (sum, box) => sum + width(box));
+      return all + before(all);
+    }
+
     // A door at its widest, as its face lays out under its Offstage.
     RenderBox faceOf(RenderBox door) => (door as RenderProxyBox).child!;
     for (final door in widest) {
       door.layout(tall.copyWith(maxWidth: widthOf(faceOf(door))));
     }
-    onWidest?.call(across(widest, (door) => widthOf(faceOf(door))));
+    onWidest?.call(across(widest, (door) => _apart + widthOf(faceOf(door))));
     final doorsWidth = across(doors, widthOf);
     name.layout(
       tall.copyWith(maxWidth: math.max(0, room - doorsWidth)),
@@ -813,9 +914,10 @@ class RenderNameAndDoors extends RenderBox
       0,
       (size.height - name.size.height) / 2,
     );
-    var x = size.width - doorsWidth + _gap - _apart;
+    var x =
+        size.width -
+        doors.fold<double>(0, (sum, each) => sum + each.size.width);
     for (final door in doors) {
-      x += _apart;
       (door.parentData! as _DoorSlot).offset = Offset(
         x,
         (size.height - door.size.height) / 2,
