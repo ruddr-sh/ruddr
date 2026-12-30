@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../chats/pictures_endpoint.dart';
 import '../loopback.dart';
+import '../own_server.dart';
 import '../raw_bodies.dart';
 import '../refusals.dart';
 import '../serial.dart';
@@ -158,27 +159,11 @@ final class WifiListener {
   });
 }
 
-/// Serverpod's server for the listener, its database the API's.
-final class _WifiServer extends Server {
-  _WifiServer(this._api, {required super.port, required super.endpoints})
-    : super(
-        serverpod: _api.serverpod,
-        serverId: _api.serverId,
-        serializationManager: _api.serializationManager,
-        databasePoolManager: null,
-        passwords: _api.passwords,
-        runMode: _api.runMode,
-        name: 'Wi-Fi',
-        caches: _api.caches,
-        whitelistedExternalCalls: _api.whitelistedExternalCalls,
-        httpResponseHeaders: _api.httpResponseHeaders,
-        httpOptionsResponseHeaders: _api.httpOptionsResponseHeaders,
-      );
-
-  final Server _api;
-
-  @override
-  Database createDatabase(Session session) => _api.createDatabase(session);
+/// The listener's server, over the API's: its endpoints behind the gate, and
+/// its database, the API's.
+final class _WifiServer extends OwnServer {
+  _WifiServer(super.over, {required super.port, required super.endpoints})
+    : super(name: 'Wi-Fi', pinned: true);
 }
 
 /// The API's endpoints behind the listener's gate.
