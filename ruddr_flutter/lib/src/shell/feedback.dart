@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -21,11 +22,12 @@ import 'box_lists.dart' show BoxLists;
 import 'changes_state.dart' show changesProvider;
 import 'composer.dart';
 import 'draft_sync.dart' show draftSyncProvider;
+import 'kept_box_draft.dart' show KeptWhy;
 import 'kept_boxes.dart';
 import 'last_answer.dart';
 import 'menu_toast.dart';
 import 'on_its_way.dart';
-import 'sent_once.dart' show unansweredProvider;
+import 'sent_once.dart' show postsOnceProvider;
 import 'time.dart';
 import 'whats_new.dart' show WindowSheetHead;
 
@@ -111,12 +113,22 @@ class AnswerFormNotifier extends Notifier<AnswerForm> {
   /// Gives [report] to your server, and says what came of it. Send it tries
   /// again, and nothing else does (feedback.md): one whose answer was lost
   /// goes again under the id it went with, while it says the same, so that
-  /// your server never sends it on twice (A509).
+  /// your server never sends it on twice (A509), over a restart of Ruddr too,
+  /// your words back in their box (A646).
   Future<AnswerReported> send(AnswerReport report) {
     final backend = ref.read(backendProvider);
     return ref
-        .read(unansweredProvider)
-        .send(report, (sendId) => backend.reportAnswer(report, sendId: sendId));
+        .read(postsOnceProvider)
+        .press(
+          feedbackDraft,
+          what: jsonEncode({
+            'quote': KeptWhy.digestOf(report.quote),
+            'agent': report.agent.name,
+            'model': ?report.model,
+          }),
+          words: report.words,
+          go: (_, sendId) => backend.reportAnswer(report, sendId: sendId),
+        );
   }
 }
 
@@ -234,6 +246,8 @@ class AnswerSheet extends HookConsumerWidget {
       }
       sending.value = true;
       said.value = null;
+      // Why the last didn't go, as over a restart, goes with it.
+      ref.read(composerNotSentProvider.notifier).sent(feedbackDraft);
       final AnswerReported outcome;
       try {
         outcome = await ref

@@ -53,6 +53,7 @@ sealed class SendTo {
       ToIssue._of(json) ??
       ToIssueReply._of(json) ??
       ToNewIssue._of(json) ??
+      ToPress._of(json) ??
       ToNote._of(json) ??
       ToNewChat._of(json) ??
       ToStartingChat._of(json);
@@ -669,6 +670,31 @@ final class ToIssueReply extends SendTo {
     'project': project.value,
     'number': number,
   };
+}
+
+/// What you press in a sheet with a box of its own, as an ask you give an
+/// agent or an agent's answer you report (A646): [what] it does with your
+/// words, and to whom, by which the same press again is known. It waits for
+/// your next press rather than go by itself: until it's answered, what you
+/// change there is another.
+final class ToPress extends SendTo {
+  const ToPress(this.what);
+
+  final String what;
+
+  @override
+  Object get place => ('press', what);
+
+  @override
+  bool get goesByItself => false;
+
+  static ToPress? _of(Map<String, Object?> json) => switch (json) {
+    {'kind': 'press', 'what': final String what} => ToPress(what),
+    _ => null,
+  };
+
+  @override
+  Map<String, Object?> _toJson() => {'kind': 'press', 'what': what};
 }
 
 /// The note [note] of [project] as a new issue in its repository on GitHub,

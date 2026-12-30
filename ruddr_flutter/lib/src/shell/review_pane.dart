@@ -58,7 +58,7 @@ import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
 import 'code_blame.dart';
-import 'composer.dart' show boxHolds;
+import 'composer.dart' show boxHolds, composerNotSentProvider;
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_left.dart';
@@ -618,7 +618,80 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         continue;
       }
       _growThread(key, to: stands ? 1 : 0);
+      if (stands) _keepBoxInSight();
     }
+  }
+
+  /// Whether the new note's box is kept in sight now, and since when, by the
+  /// frames' clock; none before the first of them.
+  bool _keepsBox = false;
+  Duration? _keepsBoxSince;
+
+  /// Keeps the new note's box open in sight as what comes over it opens, as the
+  /// comment you sent from it does under its lines, and as it says why that
+  /// didn't go (review.md, *The thread you're in holds still*: "never the card
+  /// out of view"): the code moves under it, frame by frame, by as little as
+  /// shows its foot over the pill. One you had scrolled out of sight stays so,
+  /// and a scroll of yours meanwhile ends it.
+  void _keepBoxInSight() {
+    if (_phone || !_stillOpen(null)) return;
+    if (_boxStands() case (:final past, foot: >= 0) when past < 1) {
+      _keepsBoxSince = null;
+      if (_keepsBox) return;
+      _keepsBox = true;
+      var stood = _scroll.position.pixels;
+      void keep(Duration at) {
+        final since = _keepsBoxSince ??= at;
+        if (!mounted ||
+            !_stillOpen(null) ||
+            !_scroll.hasClients ||
+            _scroll.position.pixels != stood) {
+          _keepsBox = false;
+          return;
+        }
+        final position = _scroll.position;
+        if (_boxStands() case (:final past, foot: _) when past > 0) {
+          position.jumpTo(
+            math.min(position.pixels + past, position.maxScrollExtent),
+          );
+        }
+        // Its time ends it on a frame that moves nothing: one that came late
+        // can hold all of what opened.
+        if (position.pixels == stood && at - since > Motion.full.long) {
+          _keepsBox = false;
+          return;
+        }
+        stood = position.pixels;
+        WidgetsBinding.instance
+          ..addPostFrameCallback(keep)
+          ..ensureVisualUpdate();
+      }
+
+      WidgetsBinding.instance
+        ..addPostFrameCallback(keep)
+        ..ensureVisualUpdate();
+    }
+  }
+
+  /// Where the new note's box stands in the code's view: how far down it its
+  /// [foot] is, from under what's kept over its rows; and how far [past] the
+  /// view that is, over its pill, or its head from the view's top where that's
+  /// less, as in a view that can't hold it whole. None where the code doesn't
+  /// hold it.
+  ({double foot, double past})? _boxStands() {
+    final at = _layout.indexOf(('thread', null));
+    if (at == null || !_scroll.hasClients) return null;
+    final position = _scroll.position;
+    final under = _layout.metrics.top + _cursor.keptOver;
+    final top = _layout.inView(at, position.pixels);
+    final foot = top + _layout.heightAt(at);
+    return (
+      foot: foot - under,
+      past: math.min(
+        foot - (position.viewportDimension - codeFoot),
+        top - under,
+      ),
+    );
   }
 
   /// Whether the pointer going down now went down in the open card, for
@@ -1015,6 +1088,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         })
         ..ensureVisualUpdate();
     }, fireImmediately: true);
+    ref.listenManual(
+      composerNotSentProvider.select((whys) => whys[newNoteDraft(widget.page)]),
+      (_, why) {
+        if (why != null) _keepBoxInSight();
+      },
+    );
     // Its card goes as another of your devices sends the note.
     hearNewNoteSent(
       ref,
