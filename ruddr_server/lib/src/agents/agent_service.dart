@@ -1167,6 +1167,10 @@ final class AgentService {
   final _loaded = Completer<void>()..future.ignore();
   var _isLoaded = false;
   var _closed = false;
+
+  /// Whether the stop is over: hc runs nothing for this server any more, and
+  /// all it was writing is in ([close]; S957).
+  var _stopped = false;
   StreamSubscription<HcChange>? _changes;
 
   /// [leftovers] following hc's terminals, from [connect] (S637).
@@ -4784,12 +4788,13 @@ final class AgentService {
     await _comingIn.close();
     await sendOnce.close();
     // What it began reading and writing is in before it stops (S216): the
-    // choices a pause reads, and the row writes nothing awaits, those a
-    // read under way makes too.
+    // choices a pause reads, and the writes of rows and rules nothing
+    // awaits, those a read under way makes too.
     while (!_choiceReads.isIdle || _writes.isNotEmpty) {
       await _choiceReads.idle;
       await Future.wait(_writes.toList());
     }
+    _stopped = true;
     await keepLog();
   }
 
@@ -9004,8 +9009,17 @@ final class AgentService {
   ///
   /// Throws [AgentException] `unavailable` with no [credentials] folder, or
   /// one the file can't be written in: a chat on a subscription never runs
-  /// on Main in its place.
-  Future<_Credential?> _credentialOf(Chat chat) async {
+  /// on Main in its place. So once the server stopped ([_tooLate]).
+  Future<_Credential?> _credentialOf(Chat chat) {
+    if (_tooLate(chat.id!) case final late?) return Future.error(late);
+    final readied = _readyCredential(chat);
+    // A stop waits it out, as the rules' ([close]).
+    unawaited(_write(readied));
+    return readied;
+  }
+
+  /// Makes ready what [_credentialOf] gives.
+  Future<_Credential?> _readyCredential(Chat chat) async {
     final kept = chat.subscriptionId;
     if (kept == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
@@ -11763,6 +11777,8 @@ final class AgentService {
   }) async {
     final kind = chat.agentKind;
     await _trust(chat.cwd, kind);
+    // One the stop overtook there writes no home either (S957).
+    if (_tooLate(chat.id!) case final late?) throw late;
     if ((programOf(kind), homes[kind]) case (final program?, final home?)) {
       await _homesReadied.run(home, () => program.prepareHome(home, _log));
     }
@@ -11789,13 +11805,15 @@ final class AgentService {
   /// Throws [AgentException] `unavailable`, logged, for a folder that
   /// couldn't be written: its agent never runs without its role and
   /// Ruddr's skills (S385), so its launch runs nothing, as one whose
-  /// token's file couldn't be written, and the next writes it again.
+  /// token's file couldn't be written, and the next writes it again. So once
+  /// the server stopped ([_tooLate]).
   Future<String?> _writeRules(
     int chatId,
     AgentKind kind, {
     required String? body,
     required int? coordinatorChatId,
   }) {
+    if (_tooLate(chatId) case final late?) return Future.error(late);
     final folders = rulesFolders;
     final program = programOf(kind);
     final files = program?.rulesFiles(
@@ -11803,7 +11821,7 @@ final class AgentService {
     );
     if (folders == null || files == null) return Future.value();
     final folder = '$folders/$chatId';
-    final written = (_rulesWrites[chatId] ?? Future<Object?>.value())
+    final written = (_rulesWrites[chatId] ?? Future<void>.value())
         .then((_) => writeWhole(folder, files))
         .then<String?>(
           (_) => folder,
@@ -11817,15 +11835,25 @@ final class AgentService {
             );
           },
         );
-    _rulesWrites[chatId] = written.then<Object?>(
-      (folder) => folder,
-      onError: (Object _) => null,
-    );
+    // A stop waits it out too, whoever asked for it ([close]).
+    _rulesWrites[chatId] = _write(written);
     return written;
   }
 
+  /// Why nothing is written for chat [chatId]'s launch, its rules or its
+  /// token's file, that comes that far only once the server stopped
+  /// ([_stopped]): hc runs it no more, and nothing is written behind a stop
+  /// (S957). Null before.
+  AgentException? _tooLate(int chatId) => _stopped
+      ? refusal(
+          AgentErrorKind.unavailable,
+          'the server stopped before chat $chatId\'s launch ran',
+          says: 'Ruddr restarted before the agent started. Try again.',
+        )
+      : null;
+
   /// Each chat's latest write of its rules ([_writeRules]).
-  final _rulesWrites = <int, Future<Object?>>{};
+  final _rulesWrites = <int, Future<void>>{};
 
   /// Writes again the rules of each chat whose agent runs ([_writeRules]),
   /// its role's body as its row keeps it and the skills as they are now:
@@ -16852,8 +16880,10 @@ final class AgentService {
   /// another for each chat (S216).
   final _runsOnWrites = KeyedSerial<int>('runs on');
 
-  /// The writes of the chats' rows not awaited where they're made, which
-  /// [close] waits for (S216): the next start reads what this one kept.
+  /// The writes of the chats' rows not awaited where they're made, and those
+  /// of their rules and their tokens' files ([_writeRules], [_credentialOf]),
+  /// which [close] waits for (S216, S957): the next start reads what this one
+  /// kept, and nothing is written behind it.
   final _writes = <Future<void>>{};
 
   /// Keeps [write] among [_writes] until it's done, a failure going to
@@ -17491,6 +17521,8 @@ final class AgentService {
           ),
           _ => chat.effort,
         };
+    // One the next start runs writes nothing for its agent now (S957).
+    if (_leftToNextStart(chatId)) return;
     // Its rules as its role's file holds it now, and the subscription it ran
     // on (S203): a resume as it ran (§8.6).
     final String? rulesFolder;
@@ -17498,6 +17530,8 @@ final class AgentService {
     try {
       (:rulesFolder, :credential) = await _readies(chat, body: body);
     } on Object catch (error) {
+      // A stop that overtook it there refuses nothing: its move stays open.
+      if (_leftToNextStart(chatId)) return;
       // Its rules or its token's file couldn't be written: hc runs
       // nothing, and its move fails as one hc refused does, a relaunch's
       // too, which waits for no return of hc's; the next launch, as its

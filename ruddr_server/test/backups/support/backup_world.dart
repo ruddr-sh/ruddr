@@ -65,6 +65,12 @@ void makeDatabase(String path, List<String> notes) {
   }
 }
 
+/// A pipe at [path], whose reader waits for one who writes it.
+Future<void> pipeAt(String path) async {
+  final made = await Process.run('mkfifo', [path]);
+  if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+}
+
 /// Grows the SQLite database [path] by [megabytes] of random bytes, which gzip
 /// can't shrink, so tar takes a while to archive it.
 void growDatabase(String path, int megabytes) {

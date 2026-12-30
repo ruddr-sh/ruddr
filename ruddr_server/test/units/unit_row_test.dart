@@ -108,15 +108,15 @@ void main() {
           "then the implementer's row isn't told again.",
           () async {
             final told = rowsTold(world.chats.list, implementer.chatId);
-            final queued = world.units.changes
-                .firstWhere((unit) => unit.name == 'S81')
-                .timeout(const Duration(seconds: 10));
+            final queued = world.units.changes.firstWhere(
+              (unit) => unit.name == 'S81',
+            );
             await world.units.add(
               coordinator.token,
               member: 'server-implementer',
               brief: briefOf('S81', 'The picker has a tip'),
             );
-            await queued;
+            await untilDone(queued, 'S81 told');
             await pumpEventQueue();
 
             expect(told, isEmpty);

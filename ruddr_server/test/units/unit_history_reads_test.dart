@@ -7,17 +7,16 @@ import '../team/support/team_support.dart';
 import 'support/team_reviews.dart';
 import 'support/unit_world.dart';
 
-/// A unit's show answers within a second while the team's review reads a
-/// hand-in, whatever the team's history holds (S597;
-/// docs/probes/s597-slow-calls.md): what landed of the review's commits,
-/// and the patch a unit's last land made again, are read by an index of
-/// the lands' entries, never the team's lands' rows, which the owner's
-/// team had 1,910 of, each with its place's parts and its checks.
+/// A unit's show and the team's review read what landed by an index of the
+/// lands' entries, never the lands' rows, whatever the team's history holds
+/// (S597; docs/probes/s597-slow-calls.md): the owner's team had 1,910 of
+/// those, each with its place's parts and its checks, and a read of them all
+/// held up every call. So a show rests on what it's asked, not on the
+/// history's length nor the machine's speed (S957).
 void main() {
   withServerpod('A team\'s history in its reads', (sessionBuilder, _) {
-    /// The rows of [count] lands of [coordinator]'s team that landed, as
-    /// the owner's team's are: each its coordinator's commit of one entry,
-    /// with its place's 12 parts and 4 checks of 2 KB (mechanics only).
+    /// The rows of [count] lands of [coordinator]'s team that landed, each
+    /// its coordinator's commit of one entry (mechanics only).
     List<UnitLand> landsOf(Teammate coordinator, int count) => [
       for (var at = 0; at < count; at++)
         UnitLand(
@@ -37,23 +36,14 @@ void main() {
               commit: at.toRadixString(16).padLeft(40, '0'),
             ),
           ],
-          checks: [for (var check = 0; check < 4; check++) 'x' * 2048],
+          checks: const ['All tests passed!'],
           place: LandPlace(
             project: 'app',
             folder: '/home/you/app',
             branch: 'main',
             push: const ['origin'],
             guard: 'GUARD_PROFILE=suite',
-            parts: [
-              for (var part = 0; part < 12; part++)
-                LandPart(
-                  name: 'part$part',
-                  paths: ['lib/part$part/', 'test/part$part/'],
-                  check: 'dart test test/part$part',
-                  tests: 'test/part$part',
-                  reads: ['lib/shared/'],
-                ),
-            ],
+            parts: const [],
           ),
           phase: LandPhase.landed,
           queuedAt: DateTime.utc(2026, 12, 1),
@@ -63,7 +53,7 @@ void main() {
     ];
 
     group(
-      'Given Payments\'s team, whose history holds 1,910 lands of the owner\'s size, written as the units were down, '
+      'Given Payments\'s team, whose history holds three lands, written as the units were down, '
       'and S1 handed in with a patch writing a.txt as "a" and given findings back, S2 with one writing b.txt as "b", '
       'and their review opened from Payments\'s chat, a device following it,',
       () {
@@ -71,6 +61,8 @@ void main() {
         late Teammate coordinator;
         late Teammate implementer;
         late List<ReviewEvent> events;
+        // Each query of the units' and of what reads them.
+        final asked = <String>[];
 
         setUpAll(() async {
           final Teammate reviewer;
@@ -110,8 +102,9 @@ void main() {
           await world.restart(
             whileDown: () => UnitLand.db.insert(
               sessionBuilder.build(),
-              landsOf(coordinator, 1910),
+              landsOf(coordinator, 3),
             ),
+            told: asked.add,
           );
           final pageId = (await world.decisions.reviews.openForChat(
             coordinator.chatId,
@@ -124,32 +117,34 @@ void main() {
         });
 
         group(
-          'when its coordinator shows S2 again and again, from before S1\'s round 2 is handed in until the device is told S1\'s round 2,',
+          'when S1\'s round 2 is handed in, the device told it, and its coordinator shows S2,',
           () {
-            final shows = <Duration>[];
+            late List<String> meanwhile;
 
             setUpAll(() async {
               await world.watchWith(implementer, 'unit S1 findings, round 1');
               final patch = await world.patchWriting(coordinator, {
                 'a.txt': 'a2\n',
               });
-              // Each show after the one before, from before the hand-in,
-              // so the review's read of it runs while one is asked.
-              final showing = Future(() async {
-                do {
-                  final watch = Stopwatch()..start();
-                  await world.units.show(coordinator.token, 'S2');
-                  shows.add(watch.elapsed);
-                } while (!unitsOf(events).contains(('S1', 2)));
-              });
+              asked.clear();
               await handIn(world, implementer, 'S1', patch);
-              await untilDone(showing, 'the device told S1\'s round 2');
+              await until(
+                () => unitsOf(events).contains(('S1', 2)),
+                what: 'the device told S1\'s round 2',
+              );
+              await world.units.show(coordinator.token, 'S2');
+              meanwhile = [...asked];
             });
 
             test(
-              'then each show answered within a second, as the brief asks (S597).',
+              'then the lands are read by the index of their entries alone, never their rows (S597).',
               () {
-                expect(shows, everyElement(lessThan(_withinASecond)));
+                expect(
+                  {
+                    for (final query in meanwhile) ?_landsReadBy(query),
+                  },
+                  {'land_entry_index'},
+                );
               },
             );
           },
@@ -159,6 +154,8 @@ void main() {
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
-/// What S597's brief asks of a unit's show while the team works: "a unit
-/// shows within a second".
-const _withinASecond = Duration(seconds: 1);
+/// Which of the lands' tables [query] reads: their rows', or the index of
+/// their entries; null for one that reads neither.
+String? _landsReadBy(String query) => RegExp(
+  'FROM "(unit_land|land_entry_index)"',
+).firstMatch(query)?[1];

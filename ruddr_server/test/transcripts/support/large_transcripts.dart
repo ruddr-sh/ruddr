@@ -53,35 +53,47 @@ Future<Uint8List> _heldOn(String pipe) =>
 /// turn ended, the last [endedAgo] ago, and every call has its result; with
 /// [leftRunning], the first turn's first call ran in the background as the
 /// command it describes, and its task never reported back, so it runs on.
+/// With [afterMib], they go after the lines of a transcript of that many that
+/// this wrote there, as its session's next turns.
 Future<void> writeLargeTranscript(
   String path, {
   required int mib,
+  int afterMib = 0,
   String? leftRunning,
   Duration endedAgo = const Duration(minutes: 5),
 }) => writeTurns(
   path,
-  turns: (mib * 1024 * 1024 / _turn(2, DateTime.now()).length).ceil(),
+  turns: _turnsIn(mib),
+  after: _turnsIn(afterMib),
   leftRunning: leftRunning,
   endedAgo: endedAgo,
 );
 
+/// How many turns a transcript of about [mib] MiB holds.
+int _turnsIn(int mib) =>
+    (mib * 1024 * 1024 / _turn(2, DateTime.now()).length).ceil();
+
 /// Writes a Claude transcript of [turns] turns at [path], each as
-/// [writeLargeTranscript]'s, every one ended, the last [endedAgo] ago.
+/// [writeLargeTranscript]'s, every one ended, the last [endedAgo] ago; after
+/// the [after] turns it holds, when given.
 Future<void> writeTurns(
   String path, {
   required int turns,
+  int after = 0,
   String? leftRunning,
   Duration endedAgo = const Duration(minutes: 5),
 }) async {
   final first = DateTime.now().toUtc().subtract(
     endedAgo + _turnLength * turns,
   );
-  final sink = File(path).openWrite();
+  final sink = File(
+    path,
+  ).openWrite(mode: after == 0 ? FileMode.write : FileMode.append);
   final chunk = StringBuffer();
   for (var n = 1; n <= turns; n++) {
     chunk.write(
       _turn(
-        n,
+        after + n,
         first.add(_turnLength * (n - 1)),
         leftRunning: n == 1 ? leftRunning : null,
       ),

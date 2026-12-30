@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/call_world.dart';
 
@@ -638,10 +639,10 @@ void main() {
         'when its stream opens, '
         'then the server first says it hears which calls the app showed.',
         () async {
-          final first = await world.calls
-              .watch(const Stream.empty())
-              .first
-              .timeout(const Duration(seconds: 10));
+          final first = await untilDone(
+            world.calls.watch(const Stream.empty()).first,
+            'the stream\'s first event',
+          );
 
           expect(first.kind, CallEventKind.hearsShown);
         },

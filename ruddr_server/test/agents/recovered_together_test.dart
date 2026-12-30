@@ -14,9 +14,7 @@ import 'package:ruddr_server/src/agents/compaction_log.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:serverpod/serverpod.dart' show InternalSession, Server, Session;
-import 'package:serverpod_database/serverpod_database.dart'
-    show LogQueryFunction;
+import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../chats/support/held_sessions.dart';
@@ -24,6 +22,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
+import '../support/told_sessions.dart';
 
 /// What a server's start recovers of its agents, squared with hc, is stored
 /// in one transaction, whatever their number (S713): the list waits for it.
@@ -139,16 +138,11 @@ void main() {
       Future<int> writesOfAStart({required int agents}) async {
         final chats = await agentsRunning(agents);
         final writes = <String>[];
-        final service = server(<T>(action) async {
-          final session = _ToldSession(builder.build().server, (query) {
+        final service = server(
+          ToldSessions(builder, (query) {
             if (!query.startsWith('SELECT')) writes.add(query);
-          });
-          try {
-            return await action(session);
-          } finally {
-            await session.close();
-          }
-        });
+          }).call,
+        );
         await service.start();
         await service.ready;
         await service.close();
@@ -444,24 +438,6 @@ void main() {
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
-}
-
-/// A session that tells each query it makes, a batch of them once.
-final class _ToldSession extends InternalSession {
-  _ToldSession(Server server, this._told)
-    : super(server: server, enableLogging: false);
-
-  final void Function(String query) _told;
-
-  @override
-  LogQueryFunction? get logQuery =>
-      ({
-        required query,
-        required duration,
-        required numRowsAffected,
-        required error,
-        required stackTrace,
-      }) => _told(query);
 }
 
 /// The looks at the folder at [path], where Claude keeps what it runs, that
