@@ -264,6 +264,22 @@ void main() {
           expect(numbersInInk(tester, phoneCode), ['13']);
         },
       );
+
+      testWidgets('when Go to it in this review is tapped, then Next change, '
+          'then no line is edged any more (L723).', (tester) async {
+        await openHistoryOnPhone(tester, backend);
+        await tester.tap(historyFileRow(ReviewPage.picker));
+        await letPageSettle(tester);
+        await tester.tap(
+          inHistory(find.bySemanticsLabel('Go to it in this review')),
+        );
+        await letPageSettle(tester);
+
+        await tester.tap(inReview(find.bySemanticsLabel('Next change')));
+        await letPageSettle(tester);
+
+        expect(linesStoodOnIn(tester, phoneCode), isEmpty);
+      });
     },
   );
 }

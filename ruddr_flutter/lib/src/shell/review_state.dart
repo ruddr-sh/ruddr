@@ -2016,10 +2016,7 @@ ReviewChange? stepIn(
 /// [marked] are, round from the last to the first, generated code passed
 /// by (S160); null for none.
 ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
-  final files = [
-    for (final file in review.files)
-      if (!file.generated || file.path == path) file,
-  ];
+  final files = _filesThrough(review, path);
   final from = files.indexWhere((file) => file.path == path);
   for (var step = 1; step <= files.length; step++) {
     final file = files[(from + step) % files.length];
@@ -2029,6 +2026,50 @@ ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
     }
   }
   return null;
+}
+
+/// The files of [review] you go through from its file at [path], in its
+/// order: generated code's but its own passed by (S160).
+List<ReviewFile> _filesThrough(Review review, String path) => [
+  for (final file in review.files)
+    if (!file.generated || file.path == path) file,
+];
+
+/// Every file of [review] with its changes, as the phone's pill goes through
+/// them from the one its code shows alone, at [path] (review-phone/p1 A): in
+/// the order [nextFileLeft] does.
+List<ReviewSection> sectionsThrough(Review review, String path) => [
+  for (final file in _filesThrough(review, path))
+    ReviewSection(file, file.changes),
+];
+
+/// Where you are among the changes left of every file of [review], its code
+/// showing the one at [path] alone (review-phone/p1 A): in front of you, the
+/// one [standingIn] that file, and once none of its is left, the next file's
+/// first ([nextFileLeft]).
+({ReviewChange? at, int place, int left}) standingThrough(
+  Review review,
+  String path,
+  Set<String> marked,
+  String? at,
+) {
+  final sections = sectionsThrough(review, path);
+  final own = standingIn(
+    [
+      for (final section in sections)
+        if (section.file.path == path) section,
+    ],
+    marked,
+    at,
+  ).at;
+  final front =
+      own ??
+      nextFileLeft(
+        review,
+        path,
+        marked,
+      )?.changes.where((change) => !marked.contains(change.id)).firstOrNull;
+  return standingIn(sections, marked, front?.id);
 }
 
 /// What [review] is called on its bar, its card and its row: a chat's
