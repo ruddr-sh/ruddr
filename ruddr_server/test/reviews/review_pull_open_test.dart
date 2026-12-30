@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/git_runs.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -671,6 +672,26 @@ void main() {
               expect(codeOf(view), [
                 ['feat: Tune the brakes', 'fix: Bleed the brakes'],
                 ['lib/sled.dart'],
+              ]);
+            },
+          );
+
+          test(
+            'when git can fetch it again, and the app opens it again, nobody having given its repository\'s password since, '
+            'then git asks for it once more, and it holds both commits (S895).',
+            () async {
+              await git.fail('');
+              final host = UnansweredRemotes.hostOf(pull.bare);
+              UnansweredRemotes.here.add(host);
+              addTearDown(UnansweredRemotes.here.askAgain);
+
+              final view = (await pull.world.reviewViewing(
+                pull.pageId,
+              )).first.view!;
+
+              expect(codeOf(view).first, [
+                'feat: Tune the brakes',
+                'fix: Bleed the brakes',
               ]);
             },
           );

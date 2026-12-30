@@ -3990,6 +3990,7 @@ final class Units implements OwedLines, TeamUnits {
       await _cleaned.future;
     }
     final caller = await _coordinator(token);
+    landing.askAgain();
     final teamId = caller.id!;
     if (message.trim().isEmpty) {
       throw _invalid(
@@ -4169,6 +4170,7 @@ final class Units implements OwedLines, TeamUnits {
   }) async {
     if (!_cleaned.isCompleted) await _cleaned.future;
     final caller = await _coordinator(token);
+    landing.askAgain();
     final teamId = caller.id!;
     final place = await _placeOf(caller);
     final land = _landOf(place);

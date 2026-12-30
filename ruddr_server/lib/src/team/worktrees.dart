@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../git_runs.dart';
 import '../projects/repositories.dart';
 import '../reviews/review_git.dart' show ListedWorktree, ReviewGit;
 import '../serial.dart';
@@ -33,6 +34,13 @@ final class Worktrees {
   /// Which repository a chat's folder is in (S845); what [git] says without
   /// it.
   final RepositoryIn? repositoryIn;
+
+  /// Its git (S895).
+  late final _runs = GitRuns(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
 
   late final _repositories = Repositories(
     git: git,
@@ -69,9 +77,7 @@ final class Worktrees {
         final failed = await _turns.layOut(
           repository,
           path,
-          git: _git,
-          starts: _starts,
-          environment: environment,
+          git: _runs,
         );
         if (failed != null) throw _failed('add', failed);
         return path;
@@ -82,15 +88,12 @@ final class Worktrees {
   Future<({String repository, String path, bool made})> _foundTwice(
     String cwd,
     String branch,
-  ) async {
-    try {
-      return await _found(cwd, branch);
-    } on AgentException catch (error) {
-      if (error.kind != AgentErrorKind.failed) rethrow;
-      await _turns.settled(cwd);
-      return _found(cwd, branch);
-    }
-  }
+  ) => _turns.twice(
+    cwd,
+    () => _found(cwd, branch),
+    failedBy: (error) =>
+        error is AgentException && error.kind == AgentErrorKind.failed,
+  );
 
   /// The worktree of [branch] for the repository [cwd] is in, and whether
   /// its files are to be laid out: [made] now, when there's none, or by an
@@ -207,5 +210,5 @@ final class Worktrees {
   }
 
   Future<ProcessResult> _git(String cwd, List<String> args) =>
-      _starts.run(git, ['-C', cwd, ...args], environment: environment);
+      _runs.run(cwd, args);
 }

@@ -2,12 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'git_folder.dart';
+import 'git_runs.dart';
 import 'serial.dart';
-import 'starts/starts.dart';
-
-/// Runs git with [args] in [folder], as its caller runs its own.
-typedef GitIn =
-    Future<ProcessResult> Function(String folder, List<String> args);
 
 /// The turns the server's git takes on a repository's worktrees (S703).
 ///
@@ -66,7 +62,7 @@ final class WorktreeTurns {
   Future<ProcessResult> run(
     String folder,
     Future<ProcessResult> Function() command,
-  ) => turn(folder, () => _twice(folder, command));
+  ) => turn(folder, () => twice(folder, command, failed: _failed));
 
   /// [command], a list of the worktrees of [folder]'s repository, as [run]
   /// runs one that writes, but in one turn with the lists given just before
@@ -82,7 +78,7 @@ final class WorktreeTurns {
     });
     try {
       await lists.joined();
-      return await _twice(folder, command);
+      return await twice(folder, command, failed: _failed);
     } finally {
       if (lists.left() && identical(_lists[repository], lists)) {
         _lists.remove(repository);
@@ -90,15 +86,27 @@ final class WorktreeTurns {
     }
   }
 
-  Future<ProcessResult> _twice(
+  /// What [command], git's on [folder]'s repository, gives, run once more when
+  /// git failed it for a reason of its own, as [failed] tells of what it gave
+  /// and [failedBy] of what it threw: another git's worktree half made is whole
+  /// by then ([settled]).
+  Future<T> twice<T>(
     String folder,
-    Future<ProcessResult> Function() command,
-  ) async {
-    final ran = await command();
-    if (ran.exitCode == 0) return ran;
+    Future<T> Function() command, {
+    bool Function(T ran)? failed,
+    bool Function(Object error)? failedBy,
+  }) async {
+    try {
+      final ran = await command();
+      if (!(failed?.call(ran) ?? false)) return ran;
+    } on Object catch (error) {
+      if (!(failedBy?.call(error) ?? false)) rethrow;
+    }
     await settled(folder);
     return command();
   }
+
+  static bool _failed(ProcessResult ran) => ran.exitCode != 0;
 
   /// [command], a fetch into [folder]'s repository. The whole of it takes
   /// no turn: git sets no limit of its own on its network, so one whose
@@ -150,28 +158,26 @@ final class WorktreeTurns {
   /// add --no-checkout`, as git does itself without that: its HEAD's
   /// files, then the repository's post-checkout hook, told by its zeros
   /// that the worktree is new, with none of git's variables that would hold
-  /// it to this repository. Run by [git], and the hook by [starts], with
-  /// [environment] over the server's. Returns null once it's laid out, else
+  /// it to this repository. Run by [git], and the hook as its runs are started,
+  /// in its environment. Returns null once it's laid out, else
   /// what failed: one whose files can't be is removed, as git does, and
   /// one whose hook failed stays.
   Future<ProcessResult?> layOut(
     String repository,
     String path, {
-    required GitIn git,
-    required Starts starts,
-    Map<String, String>? environment,
+    required GitRuns git,
   }) async {
-    final laid = await git(path, [
+    final laid = await git.run(path, [
       'reset',
       '-q',
       '--hard',
       '--no-recurse-submodules',
-    ]);
+    ], runsYourPrograms: true);
     if (laid.exitCode != 0) {
       await remove(repository, path, git: git);
       return laid;
     }
-    final named = await git(path, [
+    final named = await git.run(path, [
       'rev-parse',
       'HEAD',
       '--path-format=absolute',
@@ -184,11 +190,11 @@ final class WorktreeTurns {
     if (found.type != FileSystemEntityType.file || found.mode & 0x49 == 0) {
       return null;
     }
-    final ran = await starts.run(
+    final ran = await git.starts.run(
       hook,
       ['0' * head.length, head, '1'],
       workingDirectory: path,
-      environment: environment,
+      environment: git.environment,
     );
     return ran.exitCode == 0 ? null : ran;
   }
@@ -200,7 +206,7 @@ final class WorktreeTurns {
   Future<ProcessResult> remove(
     String repository,
     String path, {
-    required GitIn git,
+    required GitRuns git,
   }) async {
     final folder = Directory(path);
     if (await folder.exists()) {
@@ -214,7 +220,7 @@ final class WorktreeTurns {
     }
     return turn(
       repository,
-      () => git(repository, ['worktree', 'remove', '--force', path]),
+      () => git.run(repository, ['worktree', 'remove', '--force', path]),
     );
   }
 }
