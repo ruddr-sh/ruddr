@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart' show whyNotStartedIn;
@@ -6,6 +7,7 @@ import 'package:ruddr_server/src/chats/chat_marks.dart' show MarkMaker;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import 'support/backup_world.dart'
     show integrityOf, makeDatabase, rowsOf, scratchFolder, writeFiles;
 
@@ -61,6 +63,20 @@ void main() {
 
       expect(failed, isNull);
       expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given data of migration 2, and a server whose last migration is 2, '
+    'when it starts on that data, '
+    'then nothing written waits for its update, as no copy could come back over it (S871).',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2'], folder: folder);
+
+      await wayBack.keep();
+
+      expect(wayBack.settled, isNull);
     },
   );
 
@@ -263,6 +279,89 @@ void main() {
 
           expect(whyNotStartedIn(folder), isNull);
         },
+      );
+    },
+  );
+
+  group(
+    'Given data of migration 2, an install.sh waiting, and a server with migration 3 too, which kept the data as it was and answers on its port,',
+    () {
+      late WayBack wayBack;
+      late Future<String> settled;
+
+      setUp(() async {
+        final folder = await _data(version: '2', notes: ['atlas']);
+        await Directory('$folder/build.old').create();
+        await _answersOnPortIn(folder);
+        wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+        await wayBack.keep();
+        settled = wayBack.settled!.then(
+          (_) => 'stays',
+          onError: (Object error) => '$error',
+        );
+      });
+
+      test(
+        'when it says that it answers, '
+        'then what waits to be written stays from there on, and what comes next waits for nothing (S871).',
+        () async {
+          await wayBack.answered();
+
+          expect([await settled, wayBack.settled], ['stays', null]);
+        },
+      );
+
+      test(
+        'when it stops before it says so, '
+        'then what waits to be written ends with nothing begun, and so does what comes next (S871).',
+        () async {
+          wayBack.close();
+
+          const undone =
+              'the server stops before the update that put it in is done: '
+              'nothing of this call was begun';
+          expect(await settled, undone);
+          await expectLater(
+            wayBack.settled,
+            throwsA(
+              isA<UpdateUndone>().having((it) => '$it', 'words', undone),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given data of migration 2, and a server with migration 3 too, which kept the data as it was and can\'t reach itself, '
+    'when the time in which the server before it would be back is over, '
+    'then what waits to be written goes on, what comes next waits for nothing, and its log says so once (S871).',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      final logged = <String>[];
+      final wayBack = await _serverWith(
+        ['1', '2', '3'],
+        folder: folder,
+        takenBackBy: const Duration(seconds: 1),
+        log: logged.add,
+      );
+      addTearDown(wayBack.close);
+      await wayBack.keep();
+      final waits = [wayBack.settled!, wayBack.settled!];
+      unawaited(wayBack.answered());
+
+      await untilDone(Future.wait(waits), 'what waits to go on');
+
+      expect(
+        [wayBack.settled, logged],
+        [
+          null,
+          [
+            'it isn\'t told as done after 1 s, and the version before isn\'t '
+                'back: what you do from here on is kept, and what waited for it '
+                'goes on',
+          ],
+        ],
       );
     },
   );
@@ -499,12 +598,15 @@ Future<void> _answersOnPortIn(String folder) async {
 
 /// The way back of a server with [migrations], and with the empty folders of
 /// those [discarded], on the data in [folder], whose disk has [free] bytes
-/// free.
+/// free. The server before it would be back within [takenBackBy], and [log]
+/// hears when that passed.
 Future<WayBack> _serverWith(
   List<String> migrations, {
   required String folder,
   List<String> discarded = const [],
   int free = 1000000000,
+  Duration takenBackBy = const Duration(minutes: 10),
+  void Function(String message)? log,
 }) async {
   final server = await scratchFolder('server');
   await writeFiles(server, {
@@ -518,6 +620,8 @@ Future<WayBack> _serverWith(
     database: '$folder/ruddr.db',
     server: Directory(server),
     freeOn: (_) async => free,
+    takenBackBy: takenBackBy,
+    log: log ?? (_) {},
   );
 }
 

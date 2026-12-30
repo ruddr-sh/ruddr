@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart' show AgentErrorKind, AgentException;
@@ -6,6 +8,7 @@ import '../refusals.dart' show noLongerThere;
 import 'call_time.dart';
 import 'call_times.dart';
 import 'call_timing.dart';
+import 'calls_that_read.dart';
 import 'loop_watch.dart';
 
 /// Times every call of [endpoints]' (S155), but a stream's: each runs in a
@@ -114,30 +117,63 @@ void sayRefusals(
       }
     };
   });
-  for (final connector in endpoints.connectors.values) {
-    final methods = connector.methodConnectors;
-    for (final MapEntry(key: name, value: method) in methods.entries.toList()) {
-      if (method is! MethodStreamConnector) continue;
-      if (method.params.containsKey('token')) continue;
-      methods[name] = MethodStreamConnector(
-        name: method.name,
-        params: method.params,
-        returnType: method.returnType,
-        streamParams: method.streamParams,
-        call: (session, params, streams) =>
-            switch (method.call(session, params, streams)) {
-              final Stream<dynamic> events => events.handleError(
-                (Object error, StackTrace trace) => Error.throwWithStackTrace(
-                  _said(error as AgentException),
-                  trace,
-                ),
-                test: (error) => error is AgentException,
-              ),
-              final other => other,
-            },
-      );
-    }
-  }
+  _wrapStreams(endpoints, (endpoint, name, method) {
+    if (method.params.containsKey('token')) return method.call;
+    return (session, params, streams) =>
+        switch (method.call(session, params, streams)) {
+          final Stream<dynamic> events => events.handleError(
+            (Object error, StackTrace trace) => Error.throwWithStackTrace(
+              _said(error as AgentException),
+              trace,
+            ),
+            test: (error) => error is AgentException,
+          ),
+          final other => other,
+        };
+  });
+}
+
+/// Has each call and each stream of [endpoints]' that writes wait for what
+/// [until] gives, asked as it comes, null for nothing (S871): the update that
+/// put this server in, which can still be taken back, and with it all that was
+/// written since (WayBack.settled). The one place for all of them, whichever
+/// listener they came through. Those of [reads], by name, go on at once; any
+/// other is taken for one that writes.
+///
+/// They go on in the order they came. Where [until] fails, as the server stops
+/// first, so do they, none of them begun: whoever called has no answer, and
+/// asks the next server. What the server does by itself waits for nothing here.
+void holdWrites(
+  EndpointDispatch endpoints,
+  Future<void>? Function() until, {
+  Set<String> reads = callsThatRead,
+}) {
+  _wrapCalls(endpoints, (endpoint, name, method) {
+    if (reads.contains('$endpoint.$name')) return method.call;
+    return (session, params) async {
+      if (until() case final settled?) {
+        await CallTiming.timed(
+          CallPart.update,
+          () => CallTiming.waiting(() => settled),
+        );
+      }
+      return method.call(session, params);
+    };
+  });
+  _wrapStreams(endpoints, (endpoint, name, method) {
+    if (reads.contains('$endpoint.$name')) return method.call;
+    return (session, params, streams) => switch (until()) {
+      null => method.call(session, params, streams),
+      final settled
+          when method.returnType == MethodStreamReturnType.streamType =>
+        Stream.fromFuture(settled).asyncExpand(
+          (_) => method.call(session, params, streams) as Stream<dynamic>,
+        ),
+      final settled => settled.then(
+        (_) => method.call(session, params, streams),
+      ),
+    };
+  });
 }
 
 /// [refused], with words for you where it's for what isn't there and has none.
@@ -166,6 +202,32 @@ void _wrapCalls(
         name: method.name,
         params: method.params,
         returnsVoid: method.returnsVoid,
+        call: around(endpoint, name, method),
+      );
+    }
+  }
+}
+
+/// Puts in place of each stream of [endpoints]' what [around] makes of it.
+void _wrapStreams(
+  EndpointDispatch endpoints,
+  MethodStream Function(
+    String endpoint,
+    String name,
+    MethodStreamConnector method,
+  )
+  around,
+) {
+  for (final MapEntry(key: endpoint, value: connector)
+      in endpoints.connectors.entries) {
+    final methods = connector.methodConnectors;
+    for (final MapEntry(key: name, value: method) in methods.entries.toList()) {
+      if (method is! MethodStreamConnector) continue;
+      methods[name] = MethodStreamConnector(
+        name: method.name,
+        params: method.params,
+        returnType: method.returnType,
+        streamParams: method.streamParams,
         call: around(endpoint, name, method),
       );
     }

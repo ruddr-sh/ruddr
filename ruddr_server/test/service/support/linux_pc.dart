@@ -151,7 +151,12 @@ esac
 final class LinuxPc {
   LinuxPc._(this.root, this.systemd);
 
-  static Future<LinuxPc> create(String name) async {
+  /// Makes one in a scratch folder named after [name], whose service and
+  /// installs run with [environment] too, over their own.
+  static Future<LinuxPc> create(
+    String name, {
+    Map<String, String> environment = const {},
+  }) async {
     final root = await newScratch(name);
     final systemd = await StandInSystemd.create(
       '$root/systemd',
@@ -167,6 +172,7 @@ final class LinuxPc {
         // Ports of 127.0.0.1 that nothing serves, and no Codex to run.
         'RUDDR_CLOUD': 'http://127.0.0.1:9/',
         'RUDDR_CODEX': '$root/no-codex',
+        ...environment,
       },
     );
     await Directory('$root/run').create();
@@ -311,7 +317,7 @@ COMMIT;
       ..._folders(root),
       'PATH': '$root/bin:$noWindows:/usr/bin:/bin',
       'RUDDR_SHELL': '/bin/sh',
-      'HC_SOCKET': '$root/no-core.sock',
+      'HC_SOCKET': systemd.environment['HC_SOCKET']!,
       'RUDDR_CODEX': '$root/no-codex',
       'SYSTEMCTL': systemd.command,
       'LOGINCTL': '$root/bin/loginctl',
