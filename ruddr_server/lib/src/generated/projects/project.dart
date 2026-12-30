@@ -124,8 +124,9 @@ abstract class Project
   /// When it was made: projects are listed in that order.
   DateTime createdAt;
 
-  /// When you last opened its flags' fold in Notes (S150; flags.md), on
-  /// any device; null until you do. The flags filed after it are new.
+  /// When you last opened its flags' fold in Notes (S150), which is gone
+  /// with the flags (S367): neither read nor written since S898. S908 drops
+  /// the column, a version later: the version before starts on this data too.
   DateTime? flagsSeenAt;
 
   /// Your fork's source and your fork, as `owner/name`, as GitHub last
@@ -536,8 +537,9 @@ class ProjectTable extends _is.Table<int?> {
   /// When it was made: projects are listed in that order.
   late final _is.ColumnDateTime createdAt;
 
-  /// When you last opened its flags' fold in Notes (S150; flags.md), on
-  /// any device; null until you do. The flags filed after it are new.
+  /// When you last opened its flags' fold in Notes (S150), which is gone
+  /// with the flags (S367): neither read nor written since S898. S908 drops
+  /// the column, a version later: the version before starts on this data too.
   late final _is.ColumnDateTime flagsSeenAt;
 
   /// Your fork's source and your fork, as `owner/name`, as GitHub last

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import 'package:ruddr_server/src/agents/outside_sessions.dart';
+import 'package:ruddr_server/src/claude/claude_sessions.dart';
 
 import '../../tool/contract_live.dart' show hidesOf, machineZone;
 import '../../tool/sanitize_recording.dart' as sanitizer;
@@ -150,8 +150,8 @@ void main() {
       final hides = await hidesOf('/home/madeup', '/nonexistent', const {});
 
       expect(
-        hides[OutsideSessions.claudeProjectOf('/home/madeup')],
-        OutsideSessions.claudeProjectOf('/home/someone'),
+        hides[ClaudeSessions.projectOf('/home/madeup')],
+        ClaudeSessions.projectOf('/home/someone'),
       );
     },
   );
@@ -200,7 +200,7 @@ void main() {
         final sanitized = sanitizedArguments([
           '$atlas/notes.txt',
           '~/src/repos/atlas',
-          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+          '/tmp/claude-1000/${ClaudeSessions.projectOf(atlas)}/scratchpad',
         ], hides);
 
         expect(sanitized, [
@@ -233,7 +233,7 @@ void main() {
         final sanitized = sanitizedArguments([
           '$atlas/notes.txt',
           '~/src/repos/atlas',
-          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+          '/tmp/claude-1000/${ClaudeSessions.projectOf(atlas)}/scratchpad',
         ], hides);
 
         expect(sanitized, [
@@ -280,7 +280,7 @@ void main() {
         final sanitized = sanitizedArguments([
           '$atlas/notes.txt',
           '~/src/repos/atlas',
-          '/tmp/claude-1000/${OutsideSessions.claudeProjectOf(atlas)}/scratchpad',
+          '/tmp/claude-1000/${ClaudeSessions.projectOf(atlas)}/scratchpad',
         ], hides);
 
         expect(sanitized, [

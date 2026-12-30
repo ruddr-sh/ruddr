@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import '../claude/claude_sessions.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
@@ -682,11 +681,6 @@ final class OutsideSessions {
         ? line
         : '${String.fromCharCodes(runes.take(199))}…';
   }
-
-  /// Claude's folder name for [folder] ([ClaudeSessions.projectOf]), by
-  /// its name from before S180, as S179's contract suite reads it.
-  static String claudeProjectOf(String folder) =>
-      ClaudeSessions.projectOf(folder);
 
   /// [file]'s lines from its start, up to [headBytes]; a line cut there
   /// comes as it is, and reads as no JSON.

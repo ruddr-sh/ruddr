@@ -8,8 +8,7 @@ import 'support/machine_world.dart';
 
 /// Reset now by the agent's kind (S180; machine.md, Providers): an agent
 /// that can reset its usage (AgentCan.resets), Codex, uses one of its
-/// account's resets, as `machine.resetCodex` did; one that can't is
-/// refused before its account is asked.
+/// account's resets; one that can't is refused before its account is asked.
 void main() {
   final now = DateTime.utc(2026, 11, 10, 9);
 

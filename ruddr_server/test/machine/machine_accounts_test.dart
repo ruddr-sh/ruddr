@@ -586,7 +586,7 @@ void main() {
 
       group('when the owner resets it,', () {
         setUpAll(() async {
-          await world.machine.resetCodex();
+          await world.machine.resetUsage(AgentKind.codex);
           await until(
             () => events.last.machine?.providers?.single.resetsLeft == 1,
             what: 'the machine telling the reset used',
@@ -643,7 +643,7 @@ void main() {
 
         setUpAll(() async {
           try {
-            await world.machine.resetCodex();
+            await world.machine.resetUsage(AgentKind.codex);
           } on AgentException catch (error) {
             refusal = error;
           }
@@ -707,7 +707,7 @@ void main() {
 
         setUpAll(() async {
           try {
-            await world.machine.resetCodex();
+            await world.machine.resetUsage(AgentKind.codex);
           } on AgentException catch (error) {
             refusal = error;
           }

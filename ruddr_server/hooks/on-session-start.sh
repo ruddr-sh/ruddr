@@ -12,7 +12,6 @@
 # A session with no transcript is none Ruddr can read or resume, so never
 # its terminal's: Codex starts its memory agent's in the agent's own
 # process, and its labels would leave the chat following nothing (S225).
-# An agent started before the rename to Ruddr carries COMMAND_AGENT instead.
 # Claude's and Codex's alone: they name no RUDDR_AGENT_KIND, and an agent
 # that names another, as Antigravity does, labels its session its own way
 # (S259).
@@ -24,7 +23,7 @@
 # transcript, its `source`, `cli` or `exec`. One started there in a terminal
 # of its own says what the chat's says, as does a session begun in a terminal
 # that `codex exec resume` goes on with, and neither is told apart.
-[ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT:-}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
 case "${RUDDR_AGENT_KIND:-claude}" in claude | codex) ;; *) cat >/dev/null; exit 0 ;; esac
 # Its input whole, its trailing newlines too, which $(...) alone drops.
 j=$(cat; printf .)

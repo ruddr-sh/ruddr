@@ -13,11 +13,10 @@
 # the session's, whichever kind comes first. The once is kept per session
 # id in Ruddr's data folder, the hooks folder's parent, so a resume keeps
 # it. Anything it can't read or keep lets the call through.
-# An agent started before the rename to Ruddr carries COMMAND_AGENT instead.
 # Claude's alone, which names no RUDDR_AGENT_KIND (S187). What it reads of
 # its input it reads with what POSIX sh has (json.sh; S268), as neither jq
 # nor GNU's date is on every machine.
-[ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT:-}" = 1 ] || { cat >/dev/null; exit 0; }
 [ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 j=$(cat)
 . "${0%/*}/json.sh"
@@ -37,7 +36,7 @@ case $(field "$j" tool_name) in
 esac
 sid=$(field "$j" session_id) || exit 0
 case "$sid" in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
-hooks=${RUDDR_HOOKS:-${COMMAND_HOOKS:-}}
+hooks=${RUDDR_HOOKS:-}
 [ -n "$hooks" ] || exit 0
 nudged="$hooks/../artifact-nudged"
 mkdir -p "$nudged" 2>/dev/null || exit 0

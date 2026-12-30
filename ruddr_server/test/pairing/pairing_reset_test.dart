@@ -30,13 +30,13 @@ void main() {
     late StartedServer server;
     late String token;
 
-    /// What `pairing.code`, a call in your voice, answers with [key]:
+    /// What `pairing.pairPhone`, a call in your voice, answers with [key]:
     /// `ok`, or its refusal's kind.
-    Future<String> codeWith(String? key) async {
+    Future<String> panelWith(String? key) async {
       final app = Client('http://127.0.0.1:${server.port}/')
         ..authKeyProvider = PairedKey(key);
       try {
-        await app.pairing.code();
+        await untilDone(app.pairing.pairPhone().first, 'a code or a refusal');
         return 'ok';
       } on AgentException catch (error) {
         return error.kind.name;
@@ -77,7 +77,7 @@ void main() {
 
         setUp(() async {
           reset = await resetPairing();
-          refused = await codeWith(token);
+          refused = await panelWith(token);
         });
 
         test('then it prints that it unpaired your app, and exits 0.', () {
@@ -105,8 +105,11 @@ void main() {
         final app = Client('http://127.0.0.1:${server.port}/');
         addTearDown(app.close);
 
-        final again = await app.pairing.claim(DevicePlatform.windows, null);
-        final answered = await codeWith(again);
+        final again = await app.pairing.claimWithKeys(
+          DevicePlatform.windows,
+          null,
+        );
+        final answered = await panelWith(again.token);
 
         expect(answered, 'ok');
       },

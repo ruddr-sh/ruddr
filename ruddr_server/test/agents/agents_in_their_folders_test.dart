@@ -46,22 +46,11 @@ void main() {
       ]..sort();
 
       expect(naming, [
-        'lib/src/agents/outside_sessions.dart: ClaudeSessions.projectOf(folder);',
-        'lib/src/agents/outside_sessions.dart: import \'../claude/claude_sessions.dart\';',
-        'lib/src/agents/outside_sessions.dart: static String claudeProjectOf(String folder) =>',
-        'lib/src/machine/machine_endpoint.dart: Future<void> resetCodex(Session session) =>',
-        'lib/src/machine/machine_endpoint.dart: await RuddrServices.machine.resetCodex();',
-        'lib/src/machine/machine_service.dart: Future<void> resetCodex() => resetUsage(AgentKind.codex);',
         'lib/src/machine/provider_accounts.dart: AgentKind.claude: ?claude,',
         'lib/src/machine/provider_accounts.dart: AgentKind.codex: ?codex,',
-        'lib/src/machine/provider_accounts.dart: Future<(UsageReset, UsageReading?)> resetCodex() => reset(AgentKind.codex);',
-        'lib/src/machine/provider_accounts.dart: Future<TokenCheck> checkClaudeToken(String token) =>',
-        'lib/src/machine/provider_accounts.dart: Future<UsageReading?> readClaude() => read(AgentKind.claude);',
-        'lib/src/machine/provider_accounts.dart: Future<UsageReading?> readCodex() => read(AgentKind.codex);',
         'lib/src/machine/provider_accounts.dart: List<String>? claude,',
         'lib/src/machine/provider_accounts.dart: List<String>? claudeCheck,',
         'lib/src/machine/provider_accounts.dart: List<String>? codex,',
-        'lib/src/machine/provider_accounts.dart: checkToken(AgentKind.claude, token);',
         'lib/src/machine/provider_accounts.dart: checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),',
       ]);
     },

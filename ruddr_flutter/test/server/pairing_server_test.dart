@@ -154,7 +154,10 @@ void main() {
         final first = apiOf(server);
         before = await appOver(first);
         await untilStands(before, AppPairing.paired);
-        final code = (await first.client.pairing.code()).code;
+        final panel = StreamIterator(first.client.pairing.pairPhone());
+        addTearDown(panel.cancel);
+        await panel.moveNext();
+        final code = panel.current.code!.code;
         phone = apiOf(server);
         addTearDown(phone.client.close);
         phone.pairedToken = (await phone.claimPairing(

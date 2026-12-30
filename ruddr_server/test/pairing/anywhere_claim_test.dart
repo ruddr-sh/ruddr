@@ -5,7 +5,6 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:test/test.dart';
@@ -25,17 +24,9 @@ import 'support/wifi_clients.dart';
 /// addresses once it's bound. An app from before reads the token and the
 /// EndpointId alone, as it did.
 void main() {
-  /// A client of [server]'s API port, with [token], a paired app's.
-  Client apiOf(StartedServer server, String token) {
-    final client = Client('http://127.0.0.1:${server.port}/')
-      ..authKeyProvider = PairedKey(token);
-    addTearDown(client.close);
-    return client;
-  }
-
   /// A code your app made on [server], with what its QR carries.
   Future<PairingQr> codeOf(StartedServer server) async =>
-      apiOf(server, await server.appToken).pairing.code();
+      shownQr(server, await server.appToken);
 
   /// The answer of a phone's claim with keys on [server]'s Wi-Fi listener
   /// with [qr]'s code, pinning its key, naming an EndpointId of its own.
@@ -176,10 +167,7 @@ void main() {
               },
             );
             endpointId = answer['endpointId'] as String?;
-            made = await apiOf(
-              server,
-              answer['token'] as String,
-            ).pairing.code();
+            made = await qrSeen(server, answer['token'] as String);
           });
 
           test(

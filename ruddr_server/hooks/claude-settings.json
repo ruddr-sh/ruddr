@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-session-start.sh"
+            "command": "\"${RUDDR_HOOKS}\"/on-session-start.sh"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-ask.sh",
+            "command": "\"${RUDDR_HOOKS}\"/on-ask.sh",
             "timeout": 60
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-artifact.sh",
+            "command": "\"${RUDDR_HOOKS}\"/on-artifact.sh",
             "timeout": 10
           }
         ]
@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-permission.sh",
+            "command": "\"${RUDDR_HOOKS}\"/on-permission.sh",
             "timeout": 3600
           }
         ]
@@ -49,7 +49,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/on-stop.sh",
+            "command": "\"${RUDDR_HOOKS}\"/on-stop.sh",
             "async": true,
             "timeout": 60
           }
@@ -59,7 +59,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "\"${RUDDR_HOOKS:-$COMMAND_HOOKS}\"/statusline.sh"
+    "command": "\"${RUDDR_HOOKS}\"/statusline.sh"
   },
   "permissions": {
     "allow": [

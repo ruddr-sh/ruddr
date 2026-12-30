@@ -9,8 +9,8 @@ import '../generated/protocol.dart';
 import 'agent_programs.dart';
 
 /// The option of a limit's question that waits and goes on at the reset,
-/// as an agent's screen shows it: the [key] that chooses it, by hc's name
-/// (pressOf), and the [option]'s words as the agent showed them.
+/// as an agent's screen shows it: the [key] that chooses it, by hc's name,
+/// and the [option]'s words as the agent showed them.
 typedef LimitAnswer = ({String key, String option});
 
 /// How an agent's usage limit asks what to do, as its screen shows it.

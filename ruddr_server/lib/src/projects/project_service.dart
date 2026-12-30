@@ -79,10 +79,8 @@ typedef _Local = ({
 /// wrote it, naming the chat, the flag's id in its state and the unit it
 /// came from. Flags are retired since round 3 (S367; state-r3/p4 A;
 /// flags.md): the state's start deletes the agents' notes once
-/// ([retireFlags]), yours staying. The fold of a project's flags counts as
-/// new those filed after you last opened it ([openFlags]), as the app still
-/// asks. Any note can go to the project's repository on GitHub as an
-/// issue ([postIssue]).
+/// ([retireFlags]), yours staying. Any note can go to the project's
+/// repository on GitHub as an issue ([postIssue]).
 final class ProjectService {
   ProjectService({
     required this.withSession,
@@ -1594,7 +1592,6 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       gitHub: read.gitHub,
       gitHubFork: read.fork,
       repository: now.gitDir != null,
-      flagsSeenAt: now.flagsSeenAt,
       notesMovedAt: _notesMovedAt[now.id],
       archivedAt: _awaySince(now),
       gone: _gone[now.id],
@@ -2511,34 +2508,6 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       _log('deleted the ${flags.length} notes the agents left, as flags');
     }
   });
-
-  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
-  /// filed until now count as seen, on every device, and [watch] tells the
-  /// project as it is now. Never moved back.
-  ///
-  /// Throws [AgentException] `notFound` for no such project.
-  Future<void> openFlags(int projectId) => _find(() async {
-    await _read.future;
-    final project = _project(projectId);
-    final at = _now().toUtc();
-    if (project.flagsSeenAt case final seen? when !at.isAfter(seen)) return;
-    await _seenFlags(project, at);
-  });
-
-  /// Keeps [project]'s flags seen at [at], and tells [watch]'s listeners.
-  Future<void> _seenFlags(Project project, DateTime at) async {
-    final kept = await _change(
-      project.id!,
-      (project) => project.copyWith(flagsSeenAt: at),
-      (t) => [t.flagsSeenAt],
-    );
-    _changes.add(
-      ProjectEvent(
-        kind: ProjectEventKind.changed,
-        project: await _view(kept),
-      ),
-    );
-  }
 
   /// [words], as GitHub gets them in a post for project [projectId] (L645),
   /// as each post does (`GitHubClient.post`) and as each place that shows

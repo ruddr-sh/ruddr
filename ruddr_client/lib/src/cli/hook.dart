@@ -111,15 +111,11 @@ Future<int> statusLine(
 }
 
 /// Sends [line] to the server, in an agent it launched: one that names
-/// itself so, with `RUDDR_AGENT`, or `COMMAND_AGENT` from before the
-/// rename, Claude's, which names no other kind in `RUDDR_AGENT_KIND`, in
-/// an hc terminal, with its token. Whatever the server says, or none,
-/// changes nothing here.
+/// itself so, with `RUDDR_AGENT`, Claude's, which names no other kind in
+/// `RUDDR_AGENT_KIND`, in an hc terminal, with its token. Whatever the
+/// server says, or none, changes nothing here.
 Future<void> _send(Map<String, String> environment, String line) async {
-  final agent = switch (environment['RUDDR_AGENT']) {
-    final set? when set.isNotEmpty => set,
-    _ => environment['COMMAND_AGENT'],
-  };
+  final agent = environment['RUDDR_AGENT'];
   final terminal = environment['HC_TERMINAL_ID'] ?? '';
   final token = environment['RUDDR_TOKEN'] ?? '';
   final kind = switch (environment['RUDDR_AGENT_KIND']) {

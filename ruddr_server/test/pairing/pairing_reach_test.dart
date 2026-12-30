@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart' show untilDone;
 import '../server_start_test.dart' show StartedServer;
+import 'support/wifi_clients.dart' show shownQr;
 import '../support/proxy_stand_in.dart';
 
 /// What goes without a token (S446; SPEC §15), against the compiled server:
@@ -95,7 +96,7 @@ void main() {
           final refusal = await refusalOf(
             () => keyless(
               tailnet.port,
-            ).pairing.claim(DevicePlatform.windows, null),
+            ).pairing.claimWithKeys(DevicePlatform.windows, null),
           );
 
           expect(
@@ -207,11 +208,14 @@ void main() {
         'when a phone with no token claims through the tailnet with a code your app made, '
         'then its watch through the tailnet says it stands paired.',
         () async {
-          final code = (await app.pairing.code()).code;
+          final qr = await shownQr(server, await server.appToken);
           final phone = Client('http://127.0.0.1:${tailnet.port}/');
           addTearDown(phone.close);
           phone.authKeyProvider = PairedKey(
-            await phone.pairing.claim(DevicePlatform.android, code),
+            (await phone.pairing.claimWithKeys(
+              DevicePlatform.android,
+              qr.code,
+            )).token,
           );
 
           final state = await phone.pairing.watch('phone-target').first;

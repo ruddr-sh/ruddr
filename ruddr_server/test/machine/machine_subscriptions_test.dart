@@ -230,7 +230,7 @@ void main() {
             );
             final subscriptions = await keptSubscriptions(
               builder,
-              check: accounts.checkClaudeToken,
+              check: (token) => accounts.checkToken(AgentKind.claude, token),
               now: () => added,
             );
             await subscriptions.add('Second', 'second-token');

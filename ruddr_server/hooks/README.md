@@ -168,10 +168,10 @@ theirs, and an agent launched before it came runs them as before;
 Antigravity's launch names `antigravity`, which their hooks skip, for the
 CLI's status line to run agy's own.
 
-An agent the server launched before the rename to Ruddr carries
-`COMMAND_AGENT` and `COMMAND_HOOKS` instead, and runs these hooks through the
-former service folder's `hooks`, a link here: each hook reads the `COMMAND_*`
-one when the `RUDDR_*` one is missing, and so does the Codex entry.
+The Codex entry still reads `COMMAND_HOOKS`, the name from before the rename
+to Ruddr, when `RUDDR_HOOKS` is missing, though no agent carries it any more:
+Codex trusts a hook by its words, so other words would have everyone who uses
+Codex trust it again (S898).
 
 The hooks call hc and the agents' CLI by the full paths each launch gives
 them (S267; platform.md, *What every machine needs*), `RUDDR_HC` and

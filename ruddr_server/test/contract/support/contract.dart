@@ -940,7 +940,7 @@ void contract(Kit kit) {
           addTearDown(accounts.close);
           final subscriptions = await keptSubscriptions(
             builder,
-            check: accounts.checkClaudeToken,
+            check: (token) => accounts.checkToken(AgentKind.claude, token),
           );
           final status = refusedStatus(kit.lines('usage/token_refused.jsonl'));
           Object? refused;
@@ -974,7 +974,7 @@ void contract(Kit kit) {
           addTearDown(accounts.close);
           final subscriptions = await keptSubscriptions(
             builder,
-            check: accounts.checkClaudeToken,
+            check: (token) => accounts.checkToken(AgentKind.claude, token),
           );
 
           await subscriptions.add('Other', token);
@@ -1419,11 +1419,9 @@ void contract(Kit kit) {
           });
 
           group(
-            'when its screen and its block play, and you press the keys that answered it,',
+            'when its screen and its block play,',
             () {
               late List<String?> attention;
-              late List<String> pressed;
-
               setUpAll(() async {
                 player.screen(
                   world.terminals,
@@ -1446,31 +1444,11 @@ void contract(Kit kit) {
                     if (event.kind == ChatEventKind.needsAttention)
                       event.screenText,
                 ];
-                final keys =
-                    jsonDecode(
-                          utf8.decode(kit.bytes('keys/permission.json')),
-                        )
-                        as List;
-                for (final key in keys) {
-                  await world.agents.keys(agent.id, key as String);
-                }
-                pressed = [...world.terminals.pressed];
               });
 
               test('then the chat brings its screen\'s question to you.', () {
                 expect(attention, [
                   kit.json('screens/permission.json')['text'],
-                ]);
-              });
-
-              test('then your keys reach its terminal.', () {
-                expect(pressed, [
-                  for (final key
-                      in jsonDecode(
-                            utf8.decode(kit.bytes('keys/permission.json')),
-                          )
-                          as List)
-                    '${agent.id} $key',
                 ]);
               });
             },

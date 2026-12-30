@@ -607,30 +607,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['agentId'],
                   ),
         ),
-        'keys': _is.MethodConnector(
-          name: 'keys',
-          params: {
-            'agentId': _is.ParameterDescription(
-              name: 'agentId',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'key': _is.ParameterDescription(
-              name: 'key',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).keys(
-                session,
-                params['agentId'],
-                params['key'],
-              ),
-        ),
         'stop': _is.MethodConnector(
           name: 'stop',
           params: {
@@ -5620,16 +5596,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['agent'],
                   ),
         ),
-        'resetCodex': _is.MethodConnector(
-          name: 'resetCodex',
-          params: {},
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
-                  .resetCodex(session),
-        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {},
@@ -5684,39 +5650,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['agent'],
                     streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
                   ),
-        ),
-        'signIn': _is.MethodStreamConnector(
-          name: 'signIn',
-          params: {
-            'agent': _is.ParameterDescription(
-              name: 'agent',
-              type: _is.getType<_iz9qp2ye.AgentKind>(),
-              nullable: false,
-            ),
-            'name': _is.ParameterDescription(
-              name: 'name',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          streamParams: {
-            'view': _is.StreamParameterDescription<_ibwqvhse.TerminalView>(
-              name: 'view',
-              nullable: false,
-            ),
-          },
-          returnType: _is.MethodStreamReturnType.streamType,
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-                Map<String, Stream> streamParams,
-              ) => (endpoints['machine'] as _ir192hjv.MachineEndpoint).signIn(
-                session,
-                params['agent'],
-                params['name'],
-                streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
-              ),
         ),
       },
     );
@@ -6814,31 +6747,6 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'pairing',
       endpoint: endpoints['pairing']!,
       methodConnectors: {
-        'claim': _is.MethodConnector(
-          name: 'claim',
-          params: {
-            'platform': _is.ParameterDescription(
-              name: 'platform',
-              type: _is.getType<_i1330vsi.DevicePlatform>(),
-              nullable: false,
-            ),
-            'code': _is.ParameterDescription(
-              name: 'code',
-              type: _is.getType<String?>(),
-              nullable: true,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['pairing'] as _iku2870h.PairingEndpoint).claim(
-                    session,
-                    params['platform'],
-                    params['code'],
-                  ),
-        ),
         'claimWithKeys': _is.MethodConnector(
           name: 'claimWithKeys',
           params: {
@@ -6906,16 +6814,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['platform'],
                     secret: params['secret'],
                   ),
-        ),
-        'code': _is.MethodConnector(
-          name: 'code',
-          params: {},
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
-                  .code(session),
         ),
         'reset': _is.MethodConnector(
           name: 'reset',
@@ -7301,25 +7199,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['id'],
                 params['projectId'],
               ),
-        ),
-        'openFlags': _is.MethodConnector(
-          name: 'openFlags',
-          params: {
-            'projectId': _is.ParameterDescription(
-              name: 'projectId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).openFlags(
-                    session,
-                    params['projectId'],
-                  ),
         ),
         'postIssue': _is.MethodConnector(
           name: 'postIssue',

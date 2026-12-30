@@ -52,12 +52,12 @@ typedef FakeServer = ({int port, Future<void> Function() stop});
 typedef OpenedStream = ({String endpoint, String method, String? key});
 
 /// A call the app made to a [fakeRuddr], by its path, as
-/// `/pairing/claim`, and the `Authorization` it carried: none for none.
+/// `/pairing/claimWithKeys`, and the `Authorization` it carried: none for none.
 typedef MadeCall = ({String path, String? key});
 
 /// A server on [port], or with 0 on one the system gives it as it binds,
 /// that answers as Ruddr's: each call whose path
-/// [calls] holds, as `/pairing/claim`, with what it gives for the call's
+/// [calls] holds, as `/pairing/claimWithKeys`, with what it gives for the call's
 /// arguments, once that comes; else `ruddr.identify` with `ruddr`,
 /// `changes.list` with [build] and no changes, and every other call with
 /// 404; and over its WebSocket, `machine.watch` with one reading,

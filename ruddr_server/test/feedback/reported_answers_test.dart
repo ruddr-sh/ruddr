@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     as rc
@@ -818,16 +817,16 @@ void main() {
           listeners: 2,
           environment: {'RUDDR_WIFI_PORT': '0'},
         );
-        final desk = Client('http://127.0.0.1:${server.port}/')
-          ..authKeyProvider = PairedKey(await server.appToken);
-        addTearDown(desk.close);
-        final qr = await desk.pairing.code();
+        final qr = await shownQr(server, await server.appToken);
         final claiming = await wifiClient(server.wifiPort!, qr.key!);
         addTearDown(claiming.close);
         phone = await wifiClient(
           server.wifiPort!,
           qr.key!,
-          token: await claiming.pairing.claim(DevicePlatform.android, qr.code),
+          token: (await claiming.pairing.claimWithKeys(
+            DevicePlatform.android,
+            qr.code,
+          )).token,
         );
         addTearDown(phone.close);
       });

@@ -207,7 +207,10 @@ void main() {
         // Paired as the app pairs, the first to claim, its token on each
         // call after (S269).
         client.authKeyProvider = PairedKey(
-          await client.pairing.claim(wire.DevicePlatform.macOS, null),
+          (await client.pairing.claimWithKeys(
+            wire.DevicePlatform.macOS,
+            null,
+          )).token,
         );
         events = [];
         ended = Completer();

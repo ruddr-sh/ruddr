@@ -44,7 +44,10 @@ final class AgentPc {
     final ran = await pc.install(await pc.bundle('old'));
     if (ran.code != 0) throw StateError('the install failed: ${ran.err}');
     final client = Client('http://127.0.0.1:$port/');
-    agentPc._token = await client.pairing.claim(DevicePlatform.windows, null);
+    agentPc._token = (await client.pairing.claimWithKeys(
+      DevicePlatform.windows,
+      null,
+    )).token;
     client.close();
     return agentPc;
   }

@@ -56,7 +56,7 @@ void main() {
         final app = Client('http://127.0.0.1:${server.port}/')
           ..authKeyProvider = PairedKey(await server.appToken);
         addTearDown(app.close);
-        final qr = await app.pairing.code();
+        final qr = await shownQr(server, await server.appToken);
         key = qr.key!;
         phone = await AnywherePhone.make();
         final wifi = await wifiClient(server.wifiPort!, key);

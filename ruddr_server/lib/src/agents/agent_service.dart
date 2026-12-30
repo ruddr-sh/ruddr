@@ -117,7 +117,6 @@ import 'no_effort.dart';
 import 'outside_sessions.dart';
 import 'owner_voice.dart';
 import 'restart_words.dart';
-import 'screen_keys.dart';
 import 'send_once.dart';
 import 'server_hc.dart';
 import 'shortcut_lists.dart';
@@ -11679,47 +11678,18 @@ final class AgentService {
   /// ended, as it was then: what a view open on it has yet to hear of.
   final _letGo = <int, HcTerminal>{};
 
-  /// Presses one [key] in the agent's terminal (`terminal.keys`): a
-  /// character, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
-  /// `down`, `left`, `right` or `ctrl+c` (SPEC §12.3). No line tells it
-  /// (the owner, 2026-11-11: "we should not log keypresses as info
-  /// lines").
-  ///
-  /// Throws [AgentException]: `notFound` for an agent this server doesn't
-  /// have (`unavailable` before hc first told it its terminals), `stopped`
-  /// for one whose terminal has finished, `invalid` for a key hc can't
-  /// press.
-  Future<void> keys(String agentId, String key) async {
-    final agent = _agent(agentId);
-    final press = pressOf(key);
-    if (press == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'hc can\'t press "$key"',
-      );
-    }
-    if (!agent.live) {
-      throw refusal(
-        AgentErrorKind.stopped,
-        '$agentId has finished',
-        says: 'Its agent\'s terminal has ended.',
-      );
-    }
-    await _hc(() => gateway.keys(agentId, [press]));
-  }
-
   /// Whether hc, asked now, reports [agentId] blocked, on a dialog that
   /// would take a key the server presses by itself (S653).
   Future<bool> blockedNow(String agentId) async =>
       EnterPressed.isBlocked(await gateway.get(agentId));
 
-  /// Presses [key], as [keys] takes it, in [agentId]'s terminal: the
+  /// Presses [key], by hc's name, in [agentId]'s terminal: the
   /// server's own answer to a question on its screen, which takes it once
   /// (S653). It says what became of it, so its caller knows whether another
   /// may follow (S660), and logs why it didn't go in.
   Future<OwnKey> pressOwn(String agentId, String key) async {
     try {
-      await gateway.keys(agentId, [pressOf(key)!]);
+      await gateway.keys(agentId, [key]);
       return OwnKey.pressed;
     } on Object catch (error) {
       final refused = _refused(error);
@@ -11737,7 +11707,8 @@ final class AgentService {
   /// as a pull of its queue presses Up and empties the box (S57). No line
   /// tells them.
   ///
-  /// Throws [AgentException] as [keys] does.
+  /// Throws [AgentException]: `notFound` for an agent this server doesn't
+  /// have (`unavailable` before hc first told it its terminals).
   Future<void> pressAll(String agentId, List<String> keys) async {
     _agent(agentId);
     await _hc(() => gateway.keys(agentId, keys));

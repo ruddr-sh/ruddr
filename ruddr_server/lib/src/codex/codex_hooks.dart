@@ -6,10 +6,14 @@ import '../server_clock.dart';
 
 /// The command Codex's `SessionStart` entry runs (SPEC §8.2): the hook in
 /// `$RUDDR_HOOKS`, the folder the server sets at each launch, so it follows
-/// the server whether it runs as the service or from a checkout. An agent
-/// started before the rename to Ruddr has `$COMMAND_HOOKS` instead. In a
+/// the server whether it runs as the service or from a checkout. In a
 /// Codex the server didn't launch, it reads the hook's input and does
 /// nothing.
+///
+/// It still reads `$COMMAND_HOOKS`, the name from before the rename to
+/// Ruddr, though no agent carries it any more (S898): Codex trusts a hook by
+/// its words, so other words, here or in [codexPermissionCommand], would have
+/// everyone who uses Codex trust it again.
 const codexSessionStartCommand =
     r'hooks=${RUDDR_HOOKS:-${COMMAND_HOOKS:-}}; '
     r'test -n "$hooks" && exec "$hooks/on-session-start.sh"; cat >/dev/null';
@@ -129,28 +133,6 @@ enum CodexHookInstall {
   /// The entry was already there; nothing changed.
   alreadyInstalled,
 }
-
-/// Adds the `SessionStart` entry running [command] to `hooks.json` in
-/// [codexHome] ([installCodexHooks]), in the place of each of the commands
-/// it [replaces].
-Future<CodexHookInstall> installCodexSessionStartHook({
-  required String codexHome,
-  required String command,
-  List<String> replaces = const [],
-  DateTime Function() now = serverNow,
-}) async => (await installCodexHooks(
-  codexHome: codexHome,
-  entries: [
-    (
-      event: 'SessionStart',
-      command: command,
-      matcher: null,
-      timeout: null,
-      replaces: replaces,
-    ),
-  ],
-  now: now,
-)).single;
 
 /// Adds each of [entries] to `hooks.json` in [codexHome] (SPEC §8.2;
 /// S189), keeping every other entry: herdr, Orca and Emdash use the same

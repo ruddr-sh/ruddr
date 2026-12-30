@@ -24,7 +24,7 @@ void main() {
           'hooks': [
             {
               'type': 'command',
-              'command': r'"${RUDDR_HOOKS:-$COMMAND_HOOKS}"/on-stop.sh',
+              'command': r'"${RUDDR_HOOKS}"/on-stop.sh',
               'async': true,
               'timeout': 60,
             },

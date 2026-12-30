@@ -73,7 +73,7 @@ void main() {
         );
         addTearDown(server.stop);
         at = await anywhereAt(server);
-        final qr = await apiOf(server, await server.appToken).pairing.code();
+        final qr = await shownQr(server, await server.appToken);
         key = qr.key!;
         phone = await AnywherePhone.make();
         final wifi = await wifiClient(server.wifiPort!, key);
@@ -158,7 +158,8 @@ void main() {
                 connection,
                 key,
                 null,
-                (client) => client.pairing.claim(DevicePlatform.windows, null),
+                (client) =>
+                    client.pairing.claimWithKeys(DevicePlatform.windows, null),
               ),
             );
           });
@@ -435,7 +436,7 @@ void main() {
         addTearDown(server.stop);
         final at = await anywhereAt(server);
         appToken = await server.appToken;
-        final qr = await apiOf(server, appToken).pairing.code();
+        final qr = await shownQr(server, appToken);
         final phone = await AnywherePhone.make();
         final wifi = await wifiClient(server.wifiPort!, qr.key!);
         addTearDown(wifi.close);
@@ -510,7 +511,7 @@ void main() {
           () => cloud.keysAsked.isNotEmpty,
           what: 'ruddr.sh to be asked for the keys as the server started',
         );
-        final qr = await apiOf(server, await server.appToken).pairing.code();
+        final qr = await shownQr(server, await server.appToken);
         key = qr.key!;
         phone = await AnywherePhone.make();
         final wifi = await wifiClient(server.wifiPort!, key);

@@ -70,7 +70,7 @@ void main() {
           'hooks': [
             {
               'type': 'command',
-              'command': r'"${RUDDR_HOOKS:-$COMMAND_HOOKS}"/on-ask.sh',
+              'command': r'"${RUDDR_HOOKS}"/on-ask.sh',
               'timeout': 60,
             },
           ],

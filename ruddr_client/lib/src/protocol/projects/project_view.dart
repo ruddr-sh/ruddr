@@ -32,7 +32,6 @@ abstract class ProjectView
     this.gitHub,
     this.gitHubFork,
     bool? repository,
-    this.flagsSeenAt,
     this.notesMovedAt,
     this.archivedAt,
     this.gone,
@@ -49,7 +48,6 @@ abstract class ProjectView
     String? gitHub,
     _ie7za58f.GitHubFork? gitHubFork,
     bool? repository,
-    DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
     DateTime? archivedAt,
     _imydnojq.ProjectGone? gone,
@@ -79,11 +77,6 @@ abstract class ProjectView
       repository: jsonSerialization['repository'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['repository']),
-      flagsSeenAt: jsonSerialization['flagsSeenAt'] == null
-          ? null
-          : _isc.DateTimeJsonExtension.fromJson(
-              jsonSerialization['flagsSeenAt'],
-            ),
       notesMovedAt: jsonSerialization['notesMovedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
@@ -139,10 +132,6 @@ abstract class ProjectView
   /// the project is told again then; true from a server before S212.
   bool repository;
 
-  /// When you last opened its flags' fold (S150; notes.openFlags), on any
-  /// device; null until you do. The flags filed after it are new.
-  DateTime? flagsSeenAt;
-
   /// When a note of its last changed (A608), or moved into it or out of it
   /// (S501), as this server keeps it since it started; null for none since.
   /// A device that shows its Notes reads them again as it changes, though its
@@ -174,7 +163,6 @@ abstract class ProjectView
     String? gitHub,
     _ie7za58f.GitHubFork? gitHubFork = const _UndefinedProjectView$gitHubFork(),
     bool? repository,
-    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _isc.$UndefinedDateTime(),
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     _imydnojq.ProjectGone? gone = const _UndefinedProjectView$gone(),
@@ -193,7 +181,6 @@ abstract class ProjectView
       if (gitHub != null) 'gitHub': gitHub,
       if (gitHubFork != null) 'gitHubFork': gitHubFork?.toJson(),
       'repository': repository,
-      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (gone != null) 'gone': gone?.toJson(),
@@ -214,7 +201,6 @@ abstract class ProjectView
       if (gitHub != null) 'gitHub': gitHub,
       if (gitHubFork != null) 'gitHubFork': gitHubFork?.toJsonForProtocol(),
       'repository': repository,
-      if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (gone != null) 'gone': gone?.toJsonForProtocol(),
@@ -256,7 +242,6 @@ class _ProjectViewImpl extends ProjectView {
     String? gitHub,
     _ie7za58f.GitHubFork? gitHubFork,
     bool? repository,
-    DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
     DateTime? archivedAt,
     _imydnojq.ProjectGone? gone,
@@ -271,7 +256,6 @@ class _ProjectViewImpl extends ProjectView {
          gitHub: gitHub,
          gitHubFork: gitHubFork,
          repository: repository,
-         flagsSeenAt: flagsSeenAt,
          notesMovedAt: notesMovedAt,
          archivedAt: archivedAt,
          gone: gone,
@@ -293,7 +277,6 @@ class _ProjectViewImpl extends ProjectView {
     Object? gitHub = _Undefined,
     _ie7za58f.GitHubFork? gitHubFork = const _UndefinedProjectView$gitHubFork(),
     bool? repository,
-    DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _isc.$UndefinedDateTime(),
     DateTime? archivedAt = const _isc.$UndefinedDateTime(),
     _imydnojq.ProjectGone? gone = const _UndefinedProjectView$gone(),
@@ -313,9 +296,6 @@ class _ProjectViewImpl extends ProjectView {
           ? this.gitHubFork?.copyWith()
           : gitHubFork,
       repository: repository ?? this.repository,
-      flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
-          ? this.flagsSeenAt
-          : flagsSeenAt,
       notesMovedAt: notesMovedAt is _isc.UndefinedSentinel
           ? this.notesMovedAt
           : notesMovedAt,

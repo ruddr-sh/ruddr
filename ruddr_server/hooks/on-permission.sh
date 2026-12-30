@@ -3,8 +3,7 @@
 # ruddr.ack.<id> says what it did: the answer it took, or "expired" when it
 # gave up, after which Claude shows its own dialog (§10). A deny may carry its
 # reason in ruddr.why.<id>, a coordinator's (S55), which Claude reads in place
-# of the hook's own words. An agent started before the rename to Ruddr carries
-# COMMAND_AGENT instead. Claude's, and Codex's, whose entry names it with
+# of the hook's own words. Claude's, and Codex's, whose entry names it with
 # the argument `codex` (S189): each names no RUDDR_AGENT_KIND, and an agent
 # that names another, as Antigravity does, asks on its own dialog (S259).
 # Codex runs this hook before its own reviewer, so it asks only where that
@@ -22,7 +21,7 @@
 # in one second never share one, where a `date` without `%N` gave both the
 # second alone. What it reads of a JSON it reads with what POSIX sh has
 # (json.sh).
-[ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT:-}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] || { cat >/dev/null; exit 0; }
 [ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 # Its input whole, its trailing newlines too, which $(...) alone drops.
 j=$(cat; printf .)

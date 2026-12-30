@@ -110,32 +110,6 @@ void main() {
             );
           },
         );
-
-        test(
-          'when an app signs one of Grok\'s in through S351\'s call, naming it Second, its login writes its file, and its program ends, '
-          'then it\'s kept, named second@example.org by its account, as the call of the last release\'s server still signs in (grok-subs/p2 A).',
-          () async {
-            final opened = await world.opens(
-              through: (view) => endpoints.machine.signIn(
-                asOwner(builder),
-                AgentKind.grok,
-                'Second',
-                view,
-              ),
-            );
-            await world.loginWrites(opened.address);
-            world.programEnds(opened.address);
-            await opened.view.ended;
-
-            expect(
-              [
-                for (final row in world.subscriptions.of(AgentKind.grok))
-                  row.name,
-              ],
-              ['second@example.org'],
-            );
-          },
-        );
       },
     );
 

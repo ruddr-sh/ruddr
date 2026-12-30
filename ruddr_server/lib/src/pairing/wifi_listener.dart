@@ -30,9 +30,9 @@ import 'pairing.dart';
 ///
 /// Its gate is its own, whatever the API's port takes: no call or stream
 /// without a paired app's token but `ruddr.identify`, `pairing.watch`, and
-/// `pairing.claim` and `pairing.claimWithKeys` (S477) with a code; never
-/// what SPEC §15 takes from loopback alone, the open claim,
-/// `pairing.reset` and `ruddr savings`, nor what's your desktop's alone,
+/// `pairing.claimWithKeys` (S477) with a code; never what SPEC §15 takes
+/// from loopback alone, the open claim, `pairing.reset` and
+/// `ruddr savings`, nor what's your desktop's alone,
 /// `pairing.phones` and `pairing.unpair` (S574). A phone leaves through it
 /// (`pairing.leave`).
 /// No call through it is loopback, though one comes from 127.0.0.1, through
@@ -246,15 +246,13 @@ final class _Gated extends EndpointDispatch {
     switch ((endpoint, method)) {
       case ('ruddr', 'identify') || ('pairing', 'watch'):
         return;
-      case ('pairing', 'claim' || 'claimWithKeys')
-          when arguments['code'] != null:
+      case ('pairing', 'claimWithKeys') when arguments['code'] != null:
         return;
       // From loopback alone (SPEC §15), which a call here never is; and the
       // list of your phones and the end of one, your desktop's alone (S574).
       case (
             'pairing',
-            'claim' ||
-                'claimWithKeys' ||
+            'claimWithKeys' ||
                 'claimInstead' ||
                 'reset' ||
                 'phones' ||

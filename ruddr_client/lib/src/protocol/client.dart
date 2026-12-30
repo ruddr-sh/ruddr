@@ -145,7 +145,6 @@ import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
 import 'package:ruddr_client/src/protocol/pairing/paired_phones_event.dart'
     as _iy0s4goz;
-import 'package:ruddr_client/src/protocol/pairing/pairing_qr.dart' as _irz095i3;
 import 'package:ruddr_client/src/protocol/pairing/pairing_state.dart'
     as _iqrc1nbe;
 import 'package:ruddr_client/src/protocol/pairing/pairing_token.dart'
@@ -565,9 +564,8 @@ class EndpointAgents extends _isc.EndpointRef {
   /// before S228, which tells no size (S142; shell.md, The agent's live
   /// terminal): its size, then its output from hc's history and the screen
   /// now on, raw, for a terminal emulator, a new size before the output
-  /// drawn at it, and its end when its program ends. It only watches: what
-  /// you type goes by [keys] and [send], and this watch never resizes the
-  /// agent's terminal. [sizedTerminal] is the app's since.
+  /// drawn at it, and its end when its program ends. It only watches, and
+  /// never resizes the agent's terminal. [sizedTerminal] is the app's since.
   ///
   /// The app sends in [drawn] how many bytes of output it has drawn, in
   /// all, as it draws them: past a mebibyte sent and not drawn, the server
@@ -606,8 +604,8 @@ class EndpointAgents extends _isc.EndpointRef {
   /// (`input`), as a terminal sends a key press or a paste in the program's
   /// modes (terminal/p2 A; terminal.md, *Your keys reach the program as
   /// bytes*). The server types them in order through the terminal's one
-  /// sizer, never [keys], so the narrowest view keeps the size. Refused,
-  /// and only the app watches and types, as [terminal].
+  /// sizer, so the narrowest view keeps the size. Refused, and only the app
+  /// watches and types, as [terminal].
   _ida.Stream<_i5kpgm5v.TerminalEvent> sizedTerminal(
     int chatId,
     _ida.Stream<_iq66cojg.TerminalView> view,
@@ -621,21 +619,6 @@ class EndpointAgents extends _isc.EndpointRef {
         {'chatId': chatId},
         {'view': view},
       );
-
-  /// Presses one key in the agent's terminal: a character, or `enter`,
-  /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
-  /// `ctrl+c`. As you: an agent's process is refused.
-  _ida.Future<void> keys(
-    String agentId,
-    String key,
-  ) => caller.callServerEndpoint<void>(
-    'agents',
-    'keys',
-    {
-      'agentId': agentId,
-      'key': key,
-    },
-  );
 
   /// Ends the agent's program and removes its terminal.
   _ida.Future<void> stop(String agentId) => caller.callServerEndpoint<void>(
@@ -3904,28 +3887,6 @@ class EndpointMachine extends _isc.EndpointRef {
         {'view': view},
       );
 
-  /// S351's sign-in, which took the subscription's [name]: kept as the
-  /// last release's server has it, as the wire only grows (startup.md). A
-  /// subscription is named by its account now (grok-subs/p2 A), so [name]
-  /// goes unread, and it signs in as [signInSubscription] does.
-  _ida.Stream<_i5kpgm5v.TerminalEvent> signIn(
-    _ik4xnqtv.AgentKind agent,
-    String name,
-    _ida.Stream<_iq66cojg.TerminalView> view,
-  ) =>
-      caller.callStreamingServerEndpoint<
-        _ida.Stream<_i5kpgm5v.TerminalEvent>,
-        _i5kpgm5v.TerminalEvent
-      >(
-        'machine',
-        'signIn',
-        {
-          'agent': agent,
-          'name': name,
-        },
-        {'view': view},
-      );
-
   /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
   /// changes it, for the owner alone: the server's question of its plan,
   /// if one is open, is withdrawn. Main's plan is its login's, and no row
@@ -3977,16 +3938,6 @@ class EndpointMachine extends _isc.EndpointRef {
         'resetUsage',
         {'agent': agent},
       );
-
-  /// Codex's Reset now, as the wire asked it before S180: [resetUsage] of
-  /// Codex, which the app calls until A147 reads the descriptors.
-  ///
-  /// Throws as [resetUsage] does.
-  _ida.Future<void> resetCodex() => caller.callServerEndpoint<void>(
-    'machine',
-    'resetCodex',
-    {},
-  );
 }
 
 /// What the server is, by name, for an app that looks for it on this
@@ -4682,31 +4633,15 @@ class EndpointPairing extends _isc.EndpointRef {
   /// One through the Wi-Fi listener is limited (S448; Pairing.claim), and
   /// is never the open claim, which the listener refuses.
   ///
-  /// Throws [AgentException] `unauthorized` for a claim with no code from
-  /// elsewhere, the tailnet's included.
-  _ida.Future<String> claim(
-    _iqu4gab7.DevicePlatform platform,
-    String? code,
-  ) => caller.callServerEndpoint<String>(
-    'pairing',
-    'claim',
-    {
-      'platform': platform,
-      'code': code,
-    },
-  );
-
-  /// Pairs the app on [platform] that calls as [claim] does, with
-  /// Anywhere's keys both ways (S477; anywhere.md, How the two meet): a
-  /// phone names [endpointId], its own EndpointId, which its pairing
-  /// keeps, and its [model] (S574), as it's listed by on your desktop; a
-  /// desktop names neither. Returns its token, as [claim] does, and
-  /// the server's EndpointId, which a phone checks against its QR's; none
-  /// where the server holds no key. With them, where Anywhere's endpoint
-  /// stands as the claim is made (S610; Pairing.anywhereAt): its home relay
-  /// and its direct addresses, which a phone dials first from another
-  /// network; none while it isn't bound. [claim] stays as it was, for an
-  /// app from before, which reads its answer as the token alone.
+  /// Anywhere's keys go both ways with it (S477; anywhere.md, How the two
+  /// meet): a phone names [endpointId], its own EndpointId, which its
+  /// pairing keeps, and its [model] (S574), as it's listed by on your
+  /// desktop; a desktop names neither. The answer names the server's
+  /// EndpointId, which a phone checks against its QR's; none where the
+  /// server holds no key. With them, where Anywhere's endpoint stands as
+  /// the claim is made (S610; Pairing.anywhereAt): its home relay and its
+  /// direct addresses, which a phone dials first from another network; none
+  /// while it isn't bound.
   ///
   /// The app names a [secret] of its own, one for each claim, which it sends
   /// again each time it asks that claim again (A537): asked again before any
@@ -4755,21 +4690,12 @@ class EndpointPairing extends _isc.EndpointRef {
     },
   );
 
-  /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
-  /// for a paired app to show, with what its QR carries besides the
-  /// addresses (S448): when the code ends, the Wi-Fi listener's port and
-  /// key, the machine's name, and the server's EndpointId (S477). Yours
-  /// alone: only a paired app's call makes one.
-  _ida.Future<_irz095i3.PairingQr> code() =>
-      caller.callServerEndpoint<_irz095i3.PairingQr>(
-        'pairing',
-        'code',
-        {},
-      );
-
   /// A paired app's Pair a phone panel, while it's open (S448; phone.md,
-  /// On your own Wi-Fi): a code for its QR, as [code] gives one, then one
-  /// in place of each that ends; once a phone claims the one shown,
+  /// On your own Wi-Fi): a code that pairs one device within 5 minutes, as
+  /// `8Q3-M7T`, with what its QR carries besides the addresses: when the
+  /// code ends, the Wi-Fi listener's port and key, the machine's name, and
+  /// the server's EndpointId (S477); then one in place of each that ends;
+  /// once a phone claims the one shown,
   /// `paired` with what it runs on, and the stream ends. Cancelling it
   /// ends the code shown at once, and so does the end of the app's own
   /// pairing. Yours alone.
@@ -5034,15 +4960,6 @@ class EndpointNotes extends _isc.EndpointRef {
       'id': id,
       'projectId': projectId,
     },
-  );
-
-  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
-  /// filed until now count as seen, on every device, and `projects.watch`
-  /// tells the project with its `flagsSeenAt`. Never moved back.
-  _ida.Future<void> openFlags(int projectId) => caller.callServerEndpoint<void>(
-    'notes',
-    'openFlags',
-    {'projectId': projectId},
   );
 
   /// Post as an issue (S150; github.md, What Post sends): posts [title] and
