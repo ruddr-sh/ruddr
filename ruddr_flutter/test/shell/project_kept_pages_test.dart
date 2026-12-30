@@ -48,14 +48,14 @@ FakeBackend archivedDesignPages({AgentPageView? stateThread}) {
     ..pageViewHeld = held.future;
 }
 
-/// What Projects' Pages counts, as its row draws it; none while it draws
-/// none.
-String? projectsPagesCount(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: projectView('Pages'), matching: find.byType(Text)),
-  ))
-    if (text.data != 'Pages') text.data,
-].firstOrNull;
+/// What Projects' Pages counts, as its icon's badge draws it; none while it
+/// draws none.
+String? projectsPagesCount(WidgetTester tester) => tester
+    .widgetList<Text>(
+      find.descendant(of: projectView('Pages'), matching: find.byType(Text)),
+    )
+    .firstOrNull
+    ?.data;
 
 /// The rail as the window's tests drive it.
 RailViews railOf(WidgetTester tester) => ProviderScope.containerOf(

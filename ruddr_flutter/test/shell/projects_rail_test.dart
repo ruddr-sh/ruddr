@@ -21,6 +21,8 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
+import '../support/project_terminals.dart'
+    show projectViewIcon, projectViewNamed;
 import '../support/row_selection.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
@@ -37,13 +39,7 @@ Future<void> showView(WidgetTester tester, String label) async {
 }
 
 /// The project's views in the rail: Overview, or Notes.
-Finder projectView(String label) => find.ancestor(
-  of: find.descendant(
-    of: find.byType(ProjectViews),
-    matching: find.text(label),
-  ),
-  matching: find.byType(ProjectViewRow),
-);
+Finder projectView(String label) => projectViewNamed(label);
 
 /// The row of the project named [name] at the rail's foot.
 Finder footRow(String name) => find.ancestor(
@@ -207,18 +203,13 @@ void main() {
       await showView(tester, 'Projects');
 
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: find.byType(ProjectViews),
-            matching: find.text('Overview'),
-          ),
-        ),
+        tester.getSemantics(projectViewIcon('Overview')),
         isSemantics(label: 'Overview', isSelected: true),
       );
     });
 
     testWidgets('when you click Projects, '
-        "then Overview's row is drawn on the selection's ground.", (
+        "then Overview's icon is drawn on the selection's ground.", (
       tester,
     ) async {
       setDesktopDrawingSize(tester);
@@ -470,12 +461,7 @@ void main() {
       await settle(tester);
 
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: find.byType(ProjectViews),
-            matching: find.text('Notes'),
-          ),
-        ),
+        tester.getSemantics(projectViewIcon('Notes')),
         isSemantics(label: 'Notes', isSelected: true),
       );
     });
@@ -527,12 +513,7 @@ void main() {
     await showProject(tester, Projects.kestrel.id);
 
     expect(
-      tester.getSemantics(
-        find.descendant(
-          of: find.byType(ProjectViews),
-          matching: find.text('Notes'),
-        ),
-      ),
+      tester.getSemantics(projectViewIcon('Notes')),
       isSemantics(label: 'Notes', value: ''),
     );
   });
@@ -959,7 +940,7 @@ void main() {
               ),
             )
             .color,
-        Palette.dark.ink2,
+        Palette.dark.ink,
       );
     },
   );

@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
-import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/app.dart';
@@ -17,6 +16,7 @@ import '../support/decisions_view.dart';
 import '../support/decisions_view_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/project_terminals.dart' show projectViewIcon;
 import '../support/semantics.dart';
 import '../support/system.dart';
 import 'projects_rail_test.dart' show projectView;
@@ -113,12 +113,7 @@ void main() {
       await showProject(tester, Projects.larch.id);
 
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: find.byType(ProjectViews),
-            matching: find.text('Decisions'),
-          ),
-        ),
+        tester.getSemantics(projectViewIcon('Decisions')),
         isSemantics(label: 'Decisions', value: '2'),
       );
     },
@@ -136,12 +131,7 @@ void main() {
       await showProject(tester, Projects.kestrel.id);
 
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: find.byType(ProjectViews),
-            matching: find.text('Decisions'),
-          ),
-        ),
+        tester.getSemantics(projectViewIcon('Decisions')),
         isSemantics(label: 'Decisions', value: '4'),
       );
     },

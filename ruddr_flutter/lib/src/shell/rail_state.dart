@@ -52,7 +52,7 @@ enum ProjectPage {
     _ => true,
   };
 
-  /// Its name, as its row in the rail names it.
+  /// Its name, as its icon's tip in the rail says it.
   final String label;
 }
 

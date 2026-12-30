@@ -93,7 +93,9 @@ class OwnRoom extends StatelessWidget {
 /// another fill a line, then the next; any other child ends their lines.
 /// One that changes place glides there along its line and down the
 /// column, as a row does; one that leaves gives its place up at once and
-/// folds away where it stood, the tiles after it gliding up.
+/// folds away where it stood, the tiles after it gliding up. What one draws
+/// past its corner, as a badge, stands over the tile beside it and the one
+/// over it.
 class GlideTile extends StatelessWidget {
   const GlideTile({
     required super.key,
@@ -660,7 +662,9 @@ class _RenderGlideColumn extends RenderBox
         }
         continue;
       }
-      if (line != lines) {
+      // One folding away folds where it stood, though the lines it leaves
+      // hold more tiles or fewer now.
+      if (line != lines && !(data.leaving && lines != null)) {
         endLines();
         lines = line;
         start = y;
@@ -711,10 +715,34 @@ class _RenderGlideColumn extends RenderBox
     if ((_selection, selectionRect) case (final selection?, final rect?)) {
       context.paintChild(selection, offset + rect.topLeft);
     }
-    for (final row in _rows) {
+    for (final row in _painted) {
       if (_shut(row)) continue;
       context.paintChild(row, offset + _drawnAt(row));
     }
+  }
+
+  /// The children in the order they're painted: down the column, and each
+  /// line of [GlideTile]s from its end, so that what a tile draws past its
+  /// corner, as a badge, stands over the ground of the one beside it.
+  Iterable<RenderBox> get _painted sync* {
+    final line = <RenderBox>[];
+    for (final row in _rows) {
+      final data = _dataOf(row);
+      final ends =
+          line.isNotEmpty &&
+          (data.line == null ||
+              data.laidOutAt!.dy != _dataOf(line.last).laidOutAt!.dy);
+      if (ends) {
+        yield* line.reversed;
+        line.clear();
+      }
+      if (data.line == null) {
+        yield row;
+      } else {
+        line.add(row);
+      }
+    }
+    yield* line.reversed;
   }
 
   /// Whether [row] left and folded away whole, so that it draws nothing.

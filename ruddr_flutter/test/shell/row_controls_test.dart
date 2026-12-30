@@ -1127,7 +1127,7 @@ void main() {
 
     testWidgets(
       'when it is selected, '
-      'then from the next frame its icon darkens from ink-3 a step at each frame until it stands in ink-2.',
+      'then from the next frame its icon darkens from ink-2 a step at each frame until it stands in ink.',
       (tester) async {
         setWindowSize(tester, const Size(1280, 800));
         final selected = ValueNotifier(false);
@@ -1154,8 +1154,7 @@ void main() {
                 find.descendant(of: row, matching: find.byType(Glyph)),
               )
               .color!;
-          return (colour.r - palette.ink3.r) /
-              (palette.ink2.r - palette.ink3.r);
+          return (colour.r - palette.ink2.r) / (palette.ink.r - palette.ink2.r);
         }
 
         selected.value = true;
@@ -1237,51 +1236,64 @@ void main() {
             rest: whole.withValues(alpha: 0),
             whole: whole,
           ),
-          easing: tester.hasRunningAnimations,
+          // The tip with its name stands beside it by then, and follows it
+          // from a callback that asks for no frame.
+          easing: moving(tester),
         ),
         (ground: 1.0, easing: false),
       );
     },
   );
 
-  testWidgets("Given a project's view row, Notes, selected, on the desktop, "
-      'when the mouse comes onto it, '
-      'then nothing on it eases, its icon and its name as they stood.', (
-    tester,
-  ) async {
-    setWindowSize(tester, const Size(1280, 800));
-    await pumpOnGround(
-      tester,
-      placedWide(
-        ProjectViewRow(
-          glyph: Glyphs.note,
-          label: 'Notes',
-          selected: true,
-          onTap: () {},
+  testWidgets(
+    "Given a project's view row, Notes, selected, on the desktop, "
+    'when the mouse comes onto it, '
+    'then its icon and its ground stand as they stood at each frame, nothing on it easing.',
+    (tester) async {
+      setWindowSize(tester, const Size(1280, 800));
+      await pumpOnGround(
+        tester,
+        placedWide(
+          ProjectViewRow(
+            glyph: Glyphs.note,
+            label: 'Notes',
+            selected: true,
+            onTap: () {},
+          ),
         ),
-      ),
-    );
-    final row = find.byType(ProjectViewRow);
-    ({Color? icon, Color? name}) inks() => (
-      icon: tester
-          .widget<Glyph>(find.descendant(of: row, matching: find.byType(Glyph)))
-          .color,
-      name: tester
-          .widget<Text>(find.descendant(of: row, matching: find.text('Notes')))
-          .style
-          ?.color,
-    );
-    final stood = inks();
-    final mouse = await mouseIn(tester);
+      );
+      final row = find.byType(ProjectViewRow);
+      // Read on the row alone: the tip with its name fades in beside it.
+      ({Color? ink, Color? ground}) look() => (
+        ink: tester
+            .widget<Glyph>(
+              find.descendant(of: row, matching: find.byType(Glyph)),
+            )
+            .color,
+        ground:
+            (tester
+                        .widgetList<DecoratedBox>(
+                          find.descendant(
+                            of: row,
+                            matching: find.byType(DecoratedBox),
+                          ),
+                        )
+                        .first
+                        .decoration
+                    as BoxDecoration)
+                .color,
+      );
+      final stood = look();
+      final mouse = await mouseIn(tester);
 
-    await mouse.moveTo(tester.getCenter(row));
-    await tester.pump();
+      await mouse.moveTo(tester.getCenter(row));
+      await tester.pump();
+      final onto = look();
+      final frames = await eachFrame(tester, motionLimit, look);
 
-    expect(
-      (easing: tester.hasRunningAnimations, inks: inks()),
-      (easing: false, inks: stood),
-    );
-  });
+      expect([onto, ...frames], everyElement(stood));
+    },
+  );
 
   testWidgets("Given a project's view row, Notes, on the phone, "
       'when you tap 1 px below its bottom edge, '

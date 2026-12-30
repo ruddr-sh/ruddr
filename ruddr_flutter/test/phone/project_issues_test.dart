@@ -37,7 +37,8 @@ import '../support/motion.dart';
 import '../support/pages.dart' show siteWeb;
 import '../support/phone.dart';
 import '../support/phone_issues.dart';
-import '../support/project_terminals.dart' show viewsRead, waitOutMotion;
+import '../support/project_terminals.dart'
+    show projectViewNamed, viewsRead, waitOutMotion;
 import '../support/pull_asks.dart' show HarborAsk;
 import '../support/pull_requests.dart'
     show
@@ -164,7 +165,7 @@ void main() {
     ) async {
       await startOnIssuesPhone(tester, backend, page: null);
 
-      await tester.tap(find.text('Issues'));
+      await tester.tap(projectViewNamed('Issues'));
       await waitOutMotion(tester);
 
       expect(screenTitle(tester), ('Issues', 'harbor · harbor-dev/harbor'));
