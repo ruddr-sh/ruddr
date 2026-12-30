@@ -109,14 +109,19 @@ void goalsContract(
       }
 
       /// Its agent at rest, in a world whose pulls tell the time by [clock]
-      /// where given (mechanics only).
-      Future<void> atRestIn({FakeClock? clock}) async {
+      /// where given, and whose terminals wait [stopWait] for what they end
+      /// (mechanics only).
+      Future<void> atRestIn({
+        FakeClock? clock,
+        Duration stopWait = const Duration(seconds: 10),
+      }) async {
         await noEarlierChats(builder);
         await goal.start();
         world = await PauseWorld.start(
           builder,
           homes: goal.homes,
           pullClock: clock,
+          stopWait: stopWait,
         );
         session = 's787-${DateTime.now().microsecondsSinceEpoch}';
         agent = await goal.launch(world, session);
@@ -243,6 +248,29 @@ void goalsContract(
           what: 'its goal\'s resume known by its line',
         );
       }
+
+      test(
+        'Given an agent at work toward its goal, which no read tells any more, '
+        'when you press Pause now, '
+        'then it pauses.',
+        () async {
+          await atRestIn(stopWait: const Duration(milliseconds: 100));
+          await worksToward(objective);
+          final never = Completer<void>();
+          addTearDown(never.complete);
+          world.goalsWait.add(never.future);
+
+          await untilDone(
+            world.pauses.pause(agent.chatId, now: true),
+            'Pause now to answer',
+          );
+
+          expect(
+            world.agents.recordOf(agent.chatId)?.stand,
+            isA<m.Paused>(),
+          );
+        },
+      );
 
       group('Given an agent at work toward its goal, which Pause now stopped,', () {
         setUp(() async {

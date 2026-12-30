@@ -4231,11 +4231,20 @@ final class AgentService {
       // record has that before its terminal goes, whose word stands then. So
       // with a read of its goal under way: one begun before you stopped that
       // goal could tell it going as the terminal ends, and the read after it,
-      // which tells it stopped, come once no terminal is there to take it.
+      // which tells it stopped, come once no terminal is there to take it. A
+      // read that doesn't come back keeps no terminal past [stopWait], as its
+      // program doesn't: its record goes by what it last heard.
       if (record?.openPause != null &&
           ((record?.latestTerminal?.goalGoing ?? false) ||
               (goalReading?.call(chatId) ?? false))) {
-        await goalRead?.call(chatId);
+        try {
+          await goalRead?.call(chatId).timeout(stopWait);
+        } on TimeoutException {
+          _log(
+            'chat $chatId\'s goal wasn\'t read within '
+            '${stopWait.inSeconds} s: it stops as its record has it',
+          );
+        }
         // Told here too: a first read that finds no goal tells of no change.
         goalMoved(chatId);
       }
