@@ -200,7 +200,8 @@ enum _Hour {
 /// read (S258) goes the same way, a POST that's never conditional.
 ///
 /// Calls only go to the API's own origin, so the token reaches nothing
-/// else.
+/// else: a file that GitHub keeps elsewhere, a job's log, is read with none
+/// ([open]).
 final class GitHubClient {
   GitHubClient({
     Uri? api,
@@ -437,6 +438,81 @@ final class GitHubClient {
     return GitHubPages._(changed, pages, listOf);
   }
 
+  /// Opens the text GitHub keeps in a file beside its API and names at [url],
+  /// a path of the API, as a job's log (S970): its bytes as they come, none of
+  /// them kept here, its one call counted in [calls]. GitHub answers with where
+  /// the file is, on another machine, by an address that opens it to whoever
+  /// has it for some minutes: it's read with no token, and no word of it is
+  /// ever said, in a failure or in the log.
+  ///
+  /// Throws [GitHubException] as a [read] does, [GitHubFailure.refused] with
+  /// GitHub's 404 for a job that hasn't ended, and its 410 for a log it
+  /// deleted. What's opened ends in [GitHubFailure.unreachable] where the rest
+  /// of it doesn't come.
+  Future<Stream<List<int>>> open(String url, {GitHubCalls? calls}) async {
+    calls?.made++;
+    try {
+      final resolved = _resolve(url);
+      _holdForLimit(resolved);
+      Future<http.Response> send(String token) => _reaching(
+        () async => http.Response.fromStream(
+          await _http.send(
+            http.Request('GET', resolved)
+              ..followRedirects = false
+              ..headers.addAll(_headers(token)),
+          ),
+        ),
+      );
+      final token = await _tokenNow();
+      var answer = await send(token);
+      if (answer.statusCode == HttpStatus.unauthorized) {
+        final fresh = await _tokenAfterRefusal(token);
+        if (fresh != token) answer = await send(fresh);
+      }
+      if (!answer.isRedirect) {
+        _refuseFor(resolved, answer);
+        _refused(resolved, answer);
+      }
+      _wentThrough(resolved, answer.headers);
+      final place = switch (Uri.tryParse(answer.headers['location'] ?? '')) {
+        final place? => resolved.resolveUri(place),
+        null => null,
+      };
+      if (place == null ||
+          place.host.isEmpty ||
+          (place.scheme != 'https' && !_isApis(place))) {
+        throw const GitHubException(
+          GitHubFailure.refused,
+          'GitHub names no place this file can be read safely at',
+        );
+      }
+      final file = await _reaching(
+        () => _http.send(
+          http.Request('GET', place)..headers['user-agent'] = 'ruddr',
+        ),
+        named: false,
+      );
+      if (file.statusCode != HttpStatus.ok) {
+        unawaited(file.stream.listen((_) {}, onError: (_) {}).cancel());
+        throw GitHubException(
+          GitHubFailure.refused,
+          'GitHub names this file, and answers ${file.statusCode} for it',
+        );
+      }
+      return file.stream
+          .timeout(_timeout)
+          .handleError(
+            (Object error) => throw GitHubException(
+              GitHubFailure.unreachable,
+              'GitHub\'s file ended midway: ${error.runtimeType}',
+            ),
+          );
+    } on GitHubException catch (error) {
+      calls?.fell(error);
+      rethrow;
+    }
+  }
+
   /// Notes that [read] answers [bodies], its pages'; whether they differ
   /// from what it last answered.
   bool _answered(String read, List<String> bodies) {
@@ -452,13 +528,15 @@ final class GitHubClient {
 
   Uri _resolve(String url) {
     final resolved = api.resolve(url);
-    if (resolved.scheme != api.scheme ||
-        resolved.host != api.host ||
-        resolved.port != api.port) {
+    if (!_isApis(resolved)) {
       throw ArgumentError.value(url, 'url', 'not a URL of $api');
     }
     return resolved;
   }
+
+  /// Whether [url] is of the API's own origin.
+  bool _isApis(Uri url) =>
+      url.scheme == api.scheme && url.host == api.host && url.port == api.port;
 
   /// Writes [body], as JSON, to [path], a path of the API, with a POST, as
   /// your gh login (S150; github.md, What Post sends), and returns GitHub's
@@ -735,17 +813,23 @@ final class GitHubClient {
     ),
   );
 
-  /// [call]'s answer, in time; a failure to reach GitHub as one.
-  Future<http.Response> _reaching(Future<http.Response> Function() call) async {
+  /// [call]'s answer, in time; a failure to reach GitHub as one, which says
+  /// what it called unless [named] is false.
+  Future<T> _reaching<T extends http.BaseResponse>(
+    Future<T> Function() call, {
+    bool named = true,
+  }) async {
     try {
       return await call().timeout(_timeout);
     } on Object catch (error) {
-      if (error is! IOException &&
+      if (named &&
+          error is! IOException &&
           error is! http.ClientException &&
           error is! TimeoutException) {
         rethrow;
       }
-      final message = 'could not reach GitHub: $error';
+      final message =
+          'could not reach GitHub: ${named ? error : error.runtimeType}';
       _say('unreachable', message);
       throw GitHubException(GitHubFailure.unreachable, message);
     }

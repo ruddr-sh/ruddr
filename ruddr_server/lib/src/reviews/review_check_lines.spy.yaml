@@ -1,0 +1,6 @@
+### Some lines of a check's log, one after another (S970).
+class: ReviewCheckLines
+fields:
+  ### The number of the first of them in the log GitHub gave, from 1.
+  first: int
+  lines: List<ReviewCheckLine>

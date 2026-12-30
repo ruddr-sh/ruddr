@@ -180,6 +180,12 @@ import 'package:ruddr_client/src/protocol/reviews/review_change_commits.dart'
     as _ipelo58l;
 import 'package:ruddr_client/src/protocol/reviews/review_changes.dart'
     as _igkzfo51;
+import 'package:ruddr_client/src/protocol/reviews/review_check_event.dart'
+    as _ieqms5f6;
+import 'package:ruddr_client/src/protocol/reviews/review_check_found.dart'
+    as _imyojf2l;
+import 'package:ruddr_client/src/protocol/reviews/review_check_lines.dart'
+    as _i54ng5un;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
     as _itlfgrmt;
 import 'package:ruddr_client/src/protocol/reviews/review_commit_changes.dart'
@@ -5583,7 +5589,10 @@ class EndpointReviews extends _isc.EndpointRef {
   /// are. One another chat holds is refused, as one review a PR. With
   /// [sendId], the app's id for it, it's given once (S714): a call of an id
   /// whose message went tells its chat nothing more, and answers with the
-  /// page as it stands; an app built before S714 calls without. An agent's
+  /// page as it stands; an app built before S714 calls without. With [check],
+  /// one of the PR's checks by its row's id ([ReviewChecksRow.id]), the
+  /// message also names where that one's log is kept here, read from GitHub
+  /// first where it wasn't (S970); an app from before names none. An agent's
   /// process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_i2vynv2w.Page> giveTo(
@@ -5594,6 +5603,7 @@ class EndpointReviews extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    String? check,
   }) => caller.callServerEndpoint<_i2vynv2w.Page>(
     'reviews',
     'giveTo',
@@ -5605,6 +5615,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'chips': chips,
       'sendId': sendId,
       'box': box,
+      'check': check,
     },
   );
 
@@ -5613,7 +5624,7 @@ class EndpointReviews extends _isc.EndpointRef {
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
   /// ask, its first message, with [LaunchRequest.chips] (S757), and
-  /// [keepAsk] as it takes it. Returns the new
+  /// [keepAsk] and [check] as it takes them. Returns the new
   /// chat's agent. With the app's [sendId] for it, it starts once (S591):
   /// the same start again answers as the first did. An agent's process is
   /// refused.
@@ -5624,6 +5635,7 @@ class EndpointReviews extends _isc.EndpointRef {
     bool? keepAsk,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    String? check,
   }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
     'reviews',
     'startReviewer',
@@ -5633,6 +5645,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'keepAsk': keepAsk,
       'sendId': sendId,
       'box': box,
+      'check': check,
     },
   );
 
@@ -5745,6 +5758,97 @@ class EndpointReviews extends _isc.EndpointRef {
         },
         {},
       );
+
+  /// Check [check] of PR review [pageId], by its row's id
+  /// ([ReviewChecksRow.id]), as you open it (S970): whole first, with its
+  /// steps, how its log stands, or another app's summary, and for one that
+  /// failed or was cancelled the last lines of the step it ended at; then
+  /// whole again each time it moves: its steps while it runs, read as its row
+  /// is, its log as it ends, and how a check that failed stands on the base
+  /// branch, once that's read. Its log is kept with the review until that
+  /// closes, which ends the stream.
+  ///
+  /// It fails with [AgentException]: `notFound` for no such review; `invalid`
+  /// for one of no PR, or a closed one; `failed` for a check GitHub doesn't let
+  /// you read; `unavailable` for what another go may read.
+  _ida.Stream<_ieqms5f6.ReviewCheckEvent> watchCheck(
+    int pageId,
+    String check,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ieqms5f6.ReviewCheckEvent>,
+        _ieqms5f6.ReviewCheckEvent
+      >(
+        'reviews',
+        'watchCheck',
+        {
+          'pageId': pageId,
+          'check': check,
+        },
+        {},
+      );
+
+  /// Lines [from] to [to], from 1, of the log of check [check] of PR review
+  /// [pageId], kept as [watchCheck] says (S970): those of them it has, from the
+  /// first, a thousand and 100 KB of them at most, one at least. Fewer than it
+  /// has, the rest is asked from where they end. `notFound` for a check with no
+  /// log.
+  _ida.Future<_i54ng5un.ReviewCheckLines> checkLines(
+    int pageId,
+    String check,
+    int from,
+    int to,
+  ) => caller.callServerEndpoint<_i54ng5un.ReviewCheckLines>(
+    'reviews',
+    'checkLines',
+    {
+      'pageId': pageId,
+      'check': check,
+      'from': from,
+      'to': to,
+    },
+  );
+
+  /// The lines of the log of check [check] of PR review [pageId] that hold
+  /// [words] (S970), as every Find reads them: each apart, in any order, and
+  /// those in quotes as they stand, small or capital, with or without accents,
+  /// and whatever their colours. The first 5000, by their numbers, and how many
+  /// there are. `notFound` for a check with no log.
+  _ida.Future<_imyojf2l.ReviewCheckFound> checkFind(
+    int pageId,
+    String check,
+    String words,
+  ) => caller.callServerEndpoint<_imyojf2l.ReviewCheckFound>(
+    'reviews',
+    'checkFind',
+    {
+      'pageId': pageId,
+      'check': check,
+      'words': words,
+    },
+  );
+
+  /// The file that each of [paths] names, as the log of check [check] of PR
+  /// review [pageId] writes them, in their order (S970): its path from the
+  /// repository's top, at the commit the check ran on ([ReviewCheck.commit]),
+  /// null for none, and where two would do. One below the folder GitHub's
+  /// runner checks the repository out in is that path; `package:<name>/<path>`
+  /// is that package's own `lib` file; any other is the one file whose path
+  /// ends so, as a program names it from the folder it ran in. `unavailable`
+  /// while the review's code isn't in.
+  _ida.Future<List<String?>> checkFiles(
+    int pageId,
+    String check,
+    List<String> paths,
+  ) => caller.callServerEndpoint<List<String?>>(
+    'reviews',
+    'checkFiles',
+    {
+      'pageId': pageId,
+      'check': check,
+      'paths': paths,
+    },
+  );
 
   /// You opened review [pageId] (A199), as its pane shows it outside a
   /// chat's preview, and again as its agent asks while it shows: its

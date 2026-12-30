@@ -102,7 +102,8 @@ final class FolderReads implements LinkReads {
   }) => git.headedAt(folder, null, paths, pattern: pattern, within: within);
 }
 
-/// Where the addresses in the Markdown of some files lead.
+/// Where the addresses in the Markdown of some files lead, and the paths a
+/// program wrote as it ran among them.
 final class LinkedFiles {
   /// In a commit's [files].
   LinkedFiles(CommitFiles files, this._reads)
@@ -170,6 +171,79 @@ final class LinkedFiles {
   Future<String?> pictureOf(String address, {required String from}) async {
     final path = _read(address)?.path ?? '';
     return path.isEmpty ? null : _named(path, from, _siteOf(from));
+  }
+
+  /// The file that [written] names, a path a program wrote as it ran in a
+  /// folder of [repository], by its name, as a check's log has them (S970):
+  /// null for none, and where two would do.
+  ///
+  /// - One from the disk's top is the repository's below the folder GitHub's
+  ///   runner checks it out in, which has its name twice, as
+  ///   `/home/runner/work/tides/tides/lib/a.dart`.
+  /// - `package:tides/a.dart` is `lib/a.dart` of the package whose pubspec has
+  ///   that name.
+  /// - Any other is from the folder the program ran in, which nothing says: the
+  ///   one file whose path ends so.
+  Future<String?> writtenBy(
+    String written, {
+    required String repository,
+  }) async {
+    final path = written.replaceAll(r'\', '/');
+    final checkout = '/$repository/$repository/';
+    final below = path.lastIndexOf(checkout);
+    if (below >= 0) {
+      return _joinedHere(path.substring(below + checkout.length));
+    }
+    if (_package.firstMatch(path) case final package?) {
+      return _inPackage(package[1]!, 'lib/${package[2]}');
+    }
+    if (path.startsWith('/') || path.contains(':')) return null;
+    final wanted = _joined(const [], path);
+    if (wanted == null || wanted.isEmpty) return null;
+    return _onlyOf(_endingIn(wanted.join('/')));
+  }
+
+  /// `package:<name>/<path>`, as Dart writes a library's file.
+  static final _package = RegExp(r'^package:([A-Za-z0-9_]+)/(.+)$');
+
+  String? _joinedHere(String path) {
+    final wanted = _joined(const [], path)?.join('/');
+    return blobs.containsKey(wanted) ? wanted : null;
+  }
+
+  static String? _onlyOf(List<String> paths) =>
+      paths.length == 1 ? paths.single : null;
+
+  /// The files whose path is [end], or ends in it, from a folder's name on.
+  List<String> _endingIn(String end) => [
+    for (final path in _byName[end.split('/').last] ?? const <String>[])
+      if (path == end || path.endsWith('/$end')) path,
+  ];
+
+  /// The files listed, by their names.
+  late final Map<String, List<String>> _byName = () {
+    final byName = <String, List<String>>{};
+    for (final path in blobs.keys) {
+      (byName[path.split('/').last] ??= []).add(path);
+    }
+    return byName;
+  }();
+
+  /// The file at [path] of the package [name], by its pubspec's name.
+  Future<String?> _inPackage(String name, String path) async {
+    final pubspecs = {
+      for (final file in _endingIn(path))
+        if ('${file.substring(0, file.length - path.length)}pubspec.yaml'
+            case final pubspec when blobs.containsKey(pubspec))
+          pubspec: file,
+    };
+    if (pubspecs.isEmpty) return null;
+    final named = await _reads.headed(
+      [...pubspecs.keys],
+      pattern: '^name:[[:space:]]*["\']?$name["\']?[[:space:]]*(#.*)?\$',
+      within: _longestFrontMatter,
+    );
+    return _onlyOf([for (final pubspec in named) pubspecs[pubspec]!]);
   }
 
   /// What [address] says: a path, and the heading after its `#`; null for one on

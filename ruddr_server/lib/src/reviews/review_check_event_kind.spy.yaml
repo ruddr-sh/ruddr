@@ -1,0 +1,8 @@
+### What an event of a check tells (S970).
+enum: ReviewCheckEventKind
+serialized: byName
+default: unknown
+values:
+  ### The check whole, as it stands: first, and each time it moved.
+  - check
+  - unknown

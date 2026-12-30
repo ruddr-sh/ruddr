@@ -58,6 +58,10 @@ final class _PullChecks {
   /// Review [pageId]'s checks, as last read; null before a read.
   ReviewChecks? readOf(int pageId) => _held[pageId];
 
+  /// Whether check [id] of review [pageId] is a job of Actions, as its row was
+  /// last read; false before a read.
+  bool isJob(int pageId, String id) => _jobs[pageId]?.containsKey(id) ?? false;
+
   /// [head]'s checks in [repository], as `owner/name`: its check runs, the
   /// latest of each, and its commit statuses, the calls counted in
   /// [calls]. Each review of it a device looks at takes them.
@@ -100,8 +104,9 @@ final class _PullChecks {
   /// Reads review [pageId]'s PR's checks again, after the read under way,
   /// once for all asked meanwhile, its PR's row taking their counts
   /// ([_PullLanes.checksRead]), then the steps its failed jobs failed at
-  /// ([_readSteps]). One GitHub fails to give now is said in the log, and
-  /// the next read reads it again. Never throws.
+  /// ([_readSteps]), and those a device opened ([_OpenedChecks.readWatched]).
+  /// One GitHub fails to give now is said in the log, and the next read reads
+  /// it again. Never throws.
   void read(int pageId) {
     if (_reviews._closed || !_queued.add(pageId)) return;
     unawaited(
@@ -116,6 +121,8 @@ final class _PullChecks {
           final rows = await readHead(repository, pull.headSha);
           _reviews._lanes.checksRead(repository, pull.headSha, checksOf(rows));
           await _readSteps(pageId, repository);
+          // A log may take long: the next read of the rows doesn't wait.
+          unawaited(_reviews._opened.readWatched(pageId));
         } on GitHubException catch (error) {
           _decisions._log('review $pageId: its checks not read now: $error');
         } on Object catch (error) {

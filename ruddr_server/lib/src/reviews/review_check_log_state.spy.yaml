@@ -1,0 +1,16 @@
+### Where a check's log is (S970).
+enum: ReviewCheckLogState
+serialized: byName
+default: unknown
+values:
+  ### Kept here, with its review, until that closes: `reviews.checkLines`
+  ### gives its lines.
+  - kept
+  ### GitHub gives it only once the check ended: it comes then.
+  - coming
+  ### GitHub deleted it before you opened it here.
+  - gone
+  ### It has none: another app's check, a commit status, or a job of which
+  ### nothing ran.
+  - none
+  - unknown

@@ -189,7 +189,9 @@ final class _ReviewGives {
   /// With [keepAsk] false, as an ask about one of its checks, the review's
   /// own ask stays as it was (S698). The skills, commands and files you
   /// picked in [ask], its [chips], are written in that chat's agent's own
-  /// form, as a message's are (S757). Returns its page.
+  /// form, as a message's are (S757). With [check], one of its checks by its
+  /// row's id, the message names where that one's log is kept, so its agent
+  /// asks GitHub nothing for it (S970; [_logLine]). Returns its page.
   ///
   /// With the app's [sendId], it's given once (S714): the same give again,
   /// as after an answer lost on the way, or a restart, whose message went
@@ -207,6 +209,7 @@ final class _ReviewGives {
     List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
+    String? check,
   }) => _starts.run(
     pageId,
     () => _giveTo(
@@ -216,6 +219,7 @@ final class _ReviewGives {
       chips: chips,
       keepAsk: keepAsk,
       sendId: sendId,
+      check: check,
     ),
   );
 
@@ -227,6 +231,7 @@ final class _ReviewGives {
     required List<MessageChip> chips,
     required bool keepAsk,
     required String? sendId,
+    required String? check,
   }) async {
     await _pullReviewOf(pageId);
     final agents = _decisions.agents;
@@ -241,6 +246,7 @@ final class _ReviewGives {
         attempt,
         chips: chips,
         keepAsk: keepAsk,
+        check: check,
       ),
       again: (_) => _pages._rows[pageId]!,
     );
@@ -254,9 +260,11 @@ final class _ReviewGives {
     SendAttempt attempt, {
     required List<MessageChip> chips,
     required bool keepAsk,
+    required String? check,
   }) async {
     _checkTaker(pageId, chatId);
     final asked = MessageChips.bare(ask, chips);
+    final log = await _logLine(pageId, check);
     final message = await _decisions._write(() async {
       final page = _pages._rows[pageId]!;
       if (page.holder case final holder? when holder != chatId) {
@@ -267,7 +275,7 @@ final class _ReviewGives {
           says: 'Another chat has this review. Each pull request has one.',
         );
       }
-      return _given(pageId, chatId, asked.text, reviewer: false);
+      return _given(pageId, chatId, asked.text, reviewer: false, log: log);
     });
     if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
     await _send(pageId, chatId, message, asked.chips, attempt);
@@ -282,8 +290,9 @@ final class _ReviewGives {
   /// [keepAsk] is false: that message
   /// is the new chat's first. Its agent starts at once,
   /// and the message goes in once it's ready. Undo stops and deletes it
-  /// ([takeBack]); so does a message that went nowhere. Returns the new
-  /// chat's agent.
+  /// ([takeBack]); so does a message that went nowhere. With [check], the
+  /// message names where that check's log is kept, as [giveTo]'s does (S970).
+  /// Returns the new chat's agent.
   ///
   /// With the app's [sendId], it starts once (S591), its chat's row keeping
   /// the id, as any launch's does (S629; [AgentService.launch]): the same
@@ -299,9 +308,16 @@ final class _ReviewGives {
     LaunchRequest request, {
     bool keepAsk = true,
     String? sendId,
+    String? check,
   }) => _starts.run(
     pageId,
-    () => _startReviewer(pageId, request, keepAsk: keepAsk, sendId: sendId),
+    () => _startReviewer(
+      pageId,
+      request,
+      keepAsk: keepAsk,
+      sendId: sendId,
+      check: check,
+    ),
   );
 
   /// [startReviewer], in review [pageId]'s turn of [_starts].
@@ -310,6 +326,7 @@ final class _ReviewGives {
     LaunchRequest request, {
     required bool keepAsk,
     required String? sendId,
+    required String? check,
   }) async {
     final review = await _pullReviewOf(pageId);
     final agents = _decisions.agents;
@@ -360,6 +377,7 @@ final class _ReviewGives {
       sendId: sendId,
     );
     final chatId = started.chatId;
+    final log = await _logLine(pageId, check);
     final AskSent message;
     try {
       message = await _decisions._write(() async {
@@ -371,7 +389,7 @@ final class _ReviewGives {
             says: 'Another chat took this review meanwhile.',
           );
         }
-        return _given(pageId, chatId, asked.text, reviewer: true);
+        return _given(pageId, chatId, asked.text, reviewer: true, log: log);
       });
     } on Object {
       await _deleted(chatId);
@@ -425,12 +443,14 @@ final class _ReviewGives {
   /// your notes stood before it, and the reviewer it started. Its
   /// language servers stay its own: the chat's pause stops them while it
   /// holds the review ([ReviewService._chatMoved]). Returns the message the
-  /// chat gets, [ask] first, with no space at either end.
+  /// chat gets, [ask] first, with no space at either end, with [log], the line
+  /// on its check's log, after the PR's address.
   Future<AskSent> _given(
     int pageId,
     int chatId,
     String ask, {
     required bool reviewer,
+    required String? log,
   }) async {
     var page = _pages._rows[pageId]!;
     final row = _reviews._rows[pageId]!;
@@ -465,8 +485,21 @@ final class _ReviewGives {
           ...checkAsks(check.name, number),
       },
       line: line,
-      rest: [row.url!, ...rest],
+      rest: [row.url!, ?log, ...rest],
     );
+  }
+
+  /// What an ask about check [check] of review [pageId] says of its log to the
+  /// agent it goes to (S970): how to read it here, so that GitHub isn't asked
+  /// for it. Null for an ask about no check, and for one with no log kept.
+  Future<String?> _logLine(int pageId, String? check) async {
+    if (check == null) return null;
+    return switch (await _reviews._opened.logFor(pageId, check)) {
+      (:final name, :final path) =>
+        'The log of $name is kept here, so don\'t ask GitHub for it: read it '
+            'with `gzip -dc ${shellWord(path)}`.',
+      null => null,
+    };
   }
 
   /// Sends [message], with [chips] in your words of it, to chat

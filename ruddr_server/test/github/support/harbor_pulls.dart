@@ -320,6 +320,57 @@ final class HarborPulls {
     modified: updated,
   );
 
+  /// [branch]'s commits on GitHub are [commits], the newest first, each by its sha
+  /// with its parents and its check runs, last updated at [updated] (S970).
+  void putBase(
+    String branch,
+    List<({String sha, List<String> parents, List<Map<String, Object?>> runs})>
+    commits, {
+    required DateTime updated,
+  }) {
+    github.putBranch(repository, branch, [
+      for (final (:sha, :parents, runs: _) in commits)
+        (sha: sha, parents: parents),
+    ]);
+    for (final (:sha, parents: _, :runs) in commits) {
+      github
+        ..putCheckRuns(
+          '$api/commits/$sha/check-runs',
+          runs,
+          modified: updated,
+        )
+        ..put('$api/commits/$sha/status?per_page=100', {
+          'state': 'success',
+          'sha': sha,
+          'statuses': const <Object?>[],
+        }, modified: updated);
+    }
+  }
+
+  /// Job [id]'s log on GitHub is [text] (S970).
+  void putLog(int id, String text) =>
+      github.putLog('$api/actions/jobs/$id/logs', text);
+
+  /// The calls GitHub got for job [id]'s log, and for its file (S970).
+  ({List<GitHubRequest> calls, List<GitHubRequest> files}) logReadsOf(int id) {
+    final path = '$api/actions/jobs/$id/logs';
+    return (
+      calls: github.requestsOf(path),
+      files: github.filesReadOf(path),
+    );
+  }
+
+  /// What a device that opens the check of row [check] in review [pageId] is
+  /// told, followed until the test or group ends, once it was told the check
+  /// (S970).
+  Future<List<ReviewCheckEvent>> openCheck(int pageId, String check) async {
+    final events = <ReviewCheckEvent>[];
+    final watching = world.reviews.watchCheck(pageId, check).listen(events.add);
+    addTearDown(watching.cancel);
+    await until(() => events.isNotEmpty, what: 'check $check');
+    return events;
+  }
+
   /// The reads GitHub got of the checks of PR [number]'s head, each page's
   /// of its check runs (S698).
   List<GitHubRequest> runsReadOf(int number) => [
@@ -362,6 +413,25 @@ final class HarborPulls {
       'merged_at': merged ? gitHubTime(at) : null,
       'merged': merged,
     }, modified: at);
+  }
+
+  /// Harbor's PR [number] goes into [branch], made at main's commit, since
+  /// [at], its head as it was, for its list and for its review's reads (S970).
+  Future<void> retarget(
+    int number, {
+    required String branch,
+    required DateTime at,
+  }) async {
+    await pushTo(checkout, bare, main, 'refs/heads/$branch');
+    final shape = _listed[repository]![number]!;
+    final retargeted = {
+      ...shape,
+      'base': {...shape['base']! as Map<String, Object?>, 'ref': branch},
+      'updated_at': gitHubTime(at),
+    };
+    _listed[repository]![number] = retargeted;
+    _putList(repository, at);
+    github.put('$api/pulls/$number', retargeted, modified: at);
   }
 
   void _putList(String repository, DateTime updated) {

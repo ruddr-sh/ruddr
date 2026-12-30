@@ -1,0 +1,22 @@
+### One check of a PR, opened (S970; design page 149, *A pull request's
+### checks, with their logs*): what's in it, beside its row's name, state,
+### times and page ([ReviewChecksRow]).
+class: ReviewCheck
+fields:
+  ### Its row's ([ReviewChecksRow.id]).
+  id: String
+  ### The commit it ran on, which the paths in its log are of, whatever was
+  ### pushed since; null for a commit status of a commit before the PR's last.
+  commit: String?
+  ### A job of Actions' steps, in their order: as they go, while it runs.
+  ### None for another app's check, nor once GitHub deleted them.
+  steps: List<ReviewCheckStep>
+  log: ReviewCheckLog
+  ### What another app wrote of it, as Markdown; null where it wrote nothing,
+  ### and for a job of Actions.
+  summary: String?
+  ### For one that failed: how the check of its name stands on the branch the
+  ### PR goes into, at the newest commit there whose checks all ended. Null
+  ### until that's read, where two checks have its name, as two workflows' jobs
+  ### may, and for any other.
+  onBase: ReviewCheckOnBase?

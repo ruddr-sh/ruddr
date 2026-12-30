@@ -174,6 +174,7 @@ final class GitHubStandIn {
       list: (path) => at(path) as List<Object?>? ?? const [],
       runs: (head) => under('commits/$head/check-runs', 'check_runs'),
       statuses: (head) => under('commits/$head/status', 'statuses'),
+      branch: (_) => null,
     );
   }
 

@@ -1,0 +1,11 @@
+### How a check stands on the branch a PR goes into (S970).
+enum: ReviewCheckOnBase
+serialized: byName
+default: unknown
+values:
+  - passed
+  ### So the PR's change isn't what broke it.
+  - failed
+  ### No check of its name passed or failed there.
+  - notThere
+  - unknown

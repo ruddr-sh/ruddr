@@ -1,0 +1,10 @@
+### What `reviews.watchCheck` streams of a check (S970).
+class: ReviewCheckEvent
+fields:
+  kind: ReviewCheckEventKind
+  ### A `check`'s.
+  check: ReviewCheck?
+  ### A `check`'s, of one that failed or was cancelled, once, as its log is
+  ### first told: the last lines of the step it ended at, else its log's, 200
+  ### and 100 KB of them at most.
+  lines: ReviewCheckLines?

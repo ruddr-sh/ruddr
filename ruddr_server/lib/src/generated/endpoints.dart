@@ -8074,6 +8074,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8089,6 +8094,7 @@ class Endpoints extends _is.EndpointDispatch {
                     chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    check: params['check'],
                   ),
         ),
         'startReviewer': _is.MethodConnector(
@@ -8119,6 +8125,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8132,6 +8143,7 @@ class Endpoints extends _is.EndpointDispatch {
                     keepAsk: params['keepAsk'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    check: params['check'],
                   ),
         ),
         'takeBack': _is.MethodConnector(
@@ -8225,6 +8237,105 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['token'],
                     params['topic'],
+                  ),
+        ),
+        'checkLines': _is.MethodConnector(
+          name: 'checkLines',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'to': _is.ParameterDescription(
+              name: 'to',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .checkLines(
+                    session,
+                    params['pageId'],
+                    params['check'],
+                    params['from'],
+                    params['to'],
+                  ),
+        ),
+        'checkFind': _is.MethodConnector(
+          name: 'checkFind',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).checkFind(
+                    session,
+                    params['pageId'],
+                    params['check'],
+                    params['words'],
+                  ),
+        ),
+        'checkFiles': _is.MethodConnector(
+          name: 'checkFiles',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'paths': _is.ParameterDescription(
+              name: 'paths',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .checkFiles(
+                    session,
+                    params['pageId'],
+                    params['check'],
+                    params['paths'],
                   ),
         ),
         'opened': _is.MethodConnector(
@@ -9705,6 +9816,34 @@ class Endpoints extends _is.EndpointDispatch {
                 readsViewMoves: params['readsViewMoves'],
                 readsSteps: params['readsSteps'],
               ),
+        ),
+        'watchCheck': _is.MethodStreamConnector(
+          name: 'watchCheck',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'check': _is.ParameterDescription(
+              name: 'check',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .watchCheck(
+                    session,
+                    params['pageId'],
+                    params['check'],
+                  ),
         ),
       },
     );

@@ -56,6 +56,8 @@ const callsThatRead = {
   'reviews.changeCommits', 'reviews.commitChanges', 'reviews.lines',
   'reviews.texts', 'reviews.linked', 'reviews.picture', 'reviews.code',
   'reviews.blame', 'reviews.postSheet', 'reviews.work', 'reviews.get',
+  'reviews.watchCheck', 'reviews.checkLines', 'reviews.checkFind',
+  'reviews.checkFiles',
   'star.watch',
   // This computer and your account.
   'machine.watch', 'machine.watchDisk', 'account.watch', 'account.price',

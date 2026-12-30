@@ -1,0 +1,13 @@
+### How a check's log stands (S970).
+class: ReviewCheckLog
+fields:
+  state: ReviewCheckLogState
+  ### Of one that's kept: the numbers of its first line kept, 1 unless it was
+  ### too long to keep whole, and of its last. An empty log has a last of 0.
+  firstLine: int?
+  lastLine: int?
+  ### How many bytes of its start aren't kept: null for one kept whole.
+  missingBytes: int?
+  ### Of one that's gone: for how many days its repository keeps its logs, as
+  ### it's set now; null where GitHub doesn't let you read that.
+  keptDays: int?
