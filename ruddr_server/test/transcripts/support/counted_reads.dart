@@ -6,9 +6,10 @@ import 'dart:typed_data';
 /// What the files that what [run] starts makes read (S194): each read of
 /// a file's bytes, where it starts and where it ends, in order, through a
 /// handle or a stream. Its looks at a file, its length, when it was
-/// written and its watch, aren't reads. With [only], the files whose path it takes
-/// alone are counted, the others as they are. With [listed], the files a
-/// folder's list gives are counted too, as those of the agents' homes.
+/// written and its watch, aren't reads; [looks] has those of its stat. With
+/// [only], the files whose path it takes alone are counted, the others as
+/// they are. With [listed], the files a folder's list gives are counted too,
+/// as those of the agents' homes.
 final class CountedReads {
   CountedReads({this.only, this.listed = false});
 
@@ -20,6 +21,9 @@ final class CountedReads {
 
   /// Each read, the file it read, and from where to where.
   final ranges = <({String path, int start, int end})>[];
+
+  /// The file each look at one's stat was at, in order (S922).
+  final looks = <String>[];
 
   /// Every byte read, the same ones read twice counted twice.
   int get bytes =>
@@ -113,10 +117,16 @@ final class _CountedFile implements File {
   int lengthSync() => _file.lengthSync();
 
   @override
-  Future<FileStat> stat() => _file.stat();
+  Future<FileStat> stat() {
+    _reads.looks.add(path);
+    return _file.stat();
+  }
 
   @override
-  FileStat statSync() => _file.statSync();
+  FileStat statSync() {
+    _reads.looks.add(path);
+    return _file.statSync();
+  }
 
   @override
   Future<File> create({bool recursive = false, bool exclusive = false}) =>

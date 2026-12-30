@@ -1722,7 +1722,14 @@ final class TranscriptService {
       if (filled.filled || next == null) {
         final topped = whole || !filled.filled
             ? filled
-            : _wholeTop(chat, chatId, filled, await mapOf(), rows!, lines);
+            : await _wholeTop(
+                chat,
+                chatId,
+                filled,
+                await mapOf(),
+                rows!,
+                lines,
+              );
         if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
         return topped;
       }
@@ -1755,6 +1762,11 @@ final class TranscriptService {
         leads = read.lead;
         next = read.before;
         whole = true;
+        continue;
+      }
+      // Its map was read whole again, a transcript above gone (S922).
+      if (pieced != null && !identical(pieced, _maps[chatId])) {
+        mapped = false;
         continue;
       }
       final page = await readAt(cursor);
@@ -1821,11 +1833,14 @@ final class TranscriptService {
       return null;
     }
     final bySession = {for (final row in rows) row.sessionId: row};
-    final ends = await _endsOf(rows);
-    if (!_stillHolds(kept, bySession, ends, const {})) {
+    final whole = await _linesOfEach(rows);
+    if (!_stillHolds(kept, bySession, whole)) {
       _leadless.add(chatId);
       return null;
     }
+    // What its next read for a line goes by, a transcript written anew from
+    // here on told by it.
+    kept.lines = whole;
     return _maps[chatId] ??= kept;
   }
 
@@ -1883,10 +1898,24 @@ final class TranscriptService {
         stretch.offset != top.offset) {
       return null;
     }
-    if (at == 0) return (at: null);
-    final before = map.stretches[at - 1];
-    final index = _fileAbove(files, before.session, before.offset);
+    final before = at == 0 ? null : map.stretches[at - 1];
+    final index = before == null
+        ? 0
+        : _fileAbove(files, before.session, before.offset);
     if (index < 0) return null;
+    if (!await _holdsAcross(chatId, map, [
+      for (final file in files.sublist(index, top.index + 1)) file.key,
+    ])) {
+      return _stretchStart(
+        chat,
+        chatId,
+        files,
+        top,
+        rows: rows,
+        lines: lines,
+      );
+    }
+    if (before == null) return (at: null);
     // One that ends its transcript: this one began with the next.
     final ends =
         index < top.index &&
@@ -1970,6 +1999,20 @@ final class TranscriptService {
     final file = stretch == null
         ? 0
         : _fileAbove(files, stretch.session, stretch.offset);
+    if (!await _holdsAcross(chatId, map, [
+      for (final each in files.sublist(file, start.index + 1)) each.key,
+    ])) {
+      return _leadOfMap(
+        chat,
+        chatId,
+        rows,
+        files,
+        start,
+        page,
+        lines: lines,
+        chatLines: chatLines,
+      );
+    }
     final between = <ChatItem>[];
     final atTop =
         stretch != null &&
@@ -3206,18 +3249,36 @@ final class TranscriptService {
   /// as it is, and cut anew in the background ([_recutLater]). A chat's
   /// map reads run one at a time. An empty map for a chat this server
   /// doesn't have.
-  Future<ChatMap> map(int chatId) async => (await mapRead(chatId)).map;
+  ///
+  /// As the chat opens: each of its transcripts is looked at ([mapOpens]).
+  Future<ChatMap> map(int chatId) async {
+    mapOpens(chatId);
+    return (await mapRead(chatId)).map;
+  }
 
-  /// Chat [chatId]'s [map], with how its read went (S342): its kept map as
-  /// it was, extended, or cut anew; and what that read took, after those
-  /// of the same map before it.
+  /// Has the next read of chat [chatId]'s map to begin look at each of its
+  /// transcripts, as the chat opens (S922): what came late into one it moved
+  /// past, or took it away, shows from then on.
+  void mapOpens(int chatId) => _mapsOpening.add(chatId);
+
+  final _mapsOpening = <int>{};
+
+  /// Chat [chatId]'s [map] as its agent goes on, with how its read went
+  /// (S342): its kept map as it was, extended, or cut anew; and what that read
+  /// took, after those of the same map before it. It looks at the transcript a
+  /// line came into, however many the chat has (S922; [_linesFor]), and at each
+  /// of them only as the chat opens ([mapOpens]), after a start, and before a
+  /// map is cut anew.
   Future<({ChatMap map, MapRead read, Duration took})> mapRead(
     int chatId,
   ) => _mapReadsNext[chatId] ??= _inMapReads(chatId, () async {
     unawaited(_mapReadsNext.remove(chatId));
     _mapReadsBegun[chatId] = mapReadsBegun(chatId) + 1;
     final watch = Stopwatch()..start();
-    final (:map, :read) = await _mapOf(chatId);
+    final (:map, :read) = await _mapOf(
+      chatId,
+      opens: _mapsOpening.remove(chatId),
+    );
     return (map: map, read: read, took: watch.elapsed);
   });
 
@@ -3250,7 +3311,10 @@ final class TranscriptService {
     return reading;
   }
 
-  Future<({ChatMap map, MapRead read})> _mapOf(int chatId) async {
+  Future<({ChatMap map, MapRead read})> _mapOf(
+    int chatId, {
+    required bool opens,
+  }) async {
     final chat = chatOf(chatId);
     if (chat == null) {
       return (
@@ -3260,50 +3324,53 @@ final class TranscriptService {
     }
     final rows = await transcriptsOf(chatId);
     final bySession = {for (final row in rows) row.sessionId: row};
-    final whole = await _linesOfEach(rows);
-    final ends = {
-      for (final row in rows) row.sessionId: whole[row.path]?.to ?? 0,
-    };
-    final writings = {
-      for (final MapEntry(key: path, value: lines) in whole.entries)
-        path: ?lines?.writing,
-    };
     final held =
         _maps[chatId] ?? await _keeper.load(chatId, createdAt: chat.createdAt);
+    final known = opens || held == null
+        ? const <String, WholeLines?>{}
+        : held.lines;
+    var whole = await _linesFor(rows, known);
     final lines = await _recordedLinesOf(chatId);
     final holds =
         held != null &&
-        _stillHolds(held, bySession, ends, writings) &&
+        _stillHolds(held, bySession, whole) &&
         held.leftOut == _leftOutUpTo(chatId, held.cutTo) &&
         _holdsRuns(held, lines) &&
         held.holdsLines(lines);
-    final kept = holds
-        ? held
-        : KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
-    kept.writings = writings;
-    _maps[chatId] = kept;
-    // One kept before its stretches kept their leads (A171), or its pieces
-    // (S598), goes on as it is, its pages read as before, and is cut anew
-    // in the background, never awaited.
-    if (!kept.hasLeads || !kept.hasPieces) _recutLater(chatId, kept);
-    final (:map, :cut) = await _extended(
-      chat,
-      chatId,
-      kept,
-      rows: _inParts(rows),
-      bySession: bySession,
-      ends: ends,
-      lines: lines,
-      writings: writings,
+    Future<({ChatMap map, bool cut})?> cutOn(KeptMap kept) {
+      kept.lines = whole;
+      _maps[chatId] = kept;
+      // One kept before its stretches kept their leads (A171), or its
+      // pieces (S598), goes on as it is, its pages read as before, and is
+      // cut anew in the background, never awaited.
+      if (!kept.hasLeads || !kept.hasPieces) _recutLater(chatId, kept);
+      return _extended(
+        chat,
+        chatId,
+        kept,
+        rows: _inParts(rows),
+        bySession: bySession,
+        ends: _endsIn(whole, rows),
+        lines: lines,
+        writings: {
+          for (final MapEntry(key: path, value: lines) in whole.entries)
+            path: ?lines?.writing,
+        },
+      );
+    }
+
+    if (holds) {
+      if (await cutOn(held) case (:final map, :final cut)) {
+        return (map: map, read: cut ? MapRead.extended : MapRead.kept);
+      }
+    }
+    // One cut anew is read from what's there now.
+    if (known.isNotEmpty) whole = await _linesOfEach(rows);
+    // Cut from nothing, it takes all there is in order.
+    final anew = await cutOn(
+      KeptMap(fold: ThreadFold(createdAt: chat.createdAt)),
     );
-    return (
-      map: map,
-      read: !holds
-          ? MapRead.cutAnew
-          : cut
-          ? MapRead.extended
-          : MapRead.kept,
-    );
+    return (map: anew!.map, read: MapRead.cutAnew);
   }
 
   /// The chats whose kept map is cut anew in the background (A171), each
@@ -3361,14 +3428,16 @@ final class TranscriptService {
     final chat = chatOf(chatId);
     if (chat == null || _closing) return;
     final rows = await transcriptsOf(chatId);
-    final recut = KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
+    final whole = await _linesOfEach(rows);
+    final recut = KeptMap(fold: ThreadFold(createdAt: chat.createdAt))
+      ..lines = whole;
     await _extended(
       chat,
       chatId,
       recut,
       rows: _inParts(rows),
       bySession: {for (final row in rows) row.sessionId: row},
-      ends: await _endsOf(rows),
+      ends: _endsIn(whole, rows),
       lines: await _recordedLinesOf(chatId),
       keeps: false,
     );
@@ -3597,7 +3666,12 @@ final class TranscriptService {
   /// parts is cut on in each part as it comes (S648), its cut, by its
   /// session, standing in the newest part it reached. With [writings], what
   /// stays uncut is held for the next read ([_pagesPast]).
-  Future<({ChatMap map, bool cut})> _extended(
+  ///
+  /// Null, [kept] left as it was, where a transcript gained what the thread
+  /// draws once a newer one was cut into [kept], as a reply that came late
+  /// into one the chat moved past (S922): its place is among what's cut
+  /// already, which only a cut anew gives it.
+  Future<({ChatMap map, bool cut})?> _extended(
     Chat chat,
     int chatId,
     KeptMap kept, {
@@ -3620,6 +3694,22 @@ final class TranscriptService {
       from: kept.cutTo,
       writings: writings,
     );
+    final newestCut = _partFiles(
+      chatId,
+      rows,
+    ).lastIndexWhere((file) => _isCutInto(kept, file));
+    final behind = {
+      for (final (index, file) in files.indexed)
+        if (shown[index] < newestCut) file.key,
+    };
+    if (behind.isNotEmpty &&
+        pages.any(
+          (page) => page.items.any(
+            (item) => behind.contains(page.places[item.id]?.session),
+          ),
+        )) {
+      return null;
+    }
     int countOf(Iterable<_MapPage> pages) =>
         pages.fold(0, (count, page) => count + page.items.length);
     final uncut = _unsettled(pages, minItems);
@@ -4087,26 +4177,60 @@ final class TranscriptService {
       !kept.tellsLimits && kept.runs == _runsInto(kept, lines, limits: false);
 
   /// Whether [kept] still holds for a chat whose transcripts are
-  /// [bySession], each ending at [ends] now, its lines of the writing
-  /// [writings] says, by its path: each it was cut from is still the
-  /// chat's, at its path, at least as long as it was cut, and not written
-  /// anew since, however long (S803).
+  /// [bySession], the lines of each [whole] now, by its path: each it was cut
+  /// from is still the chat's, at its path, at least as long as it was cut, and
+  /// not written anew since, however long (S803).
   static bool _stillHolds(
     KeptMap kept,
     Map<String, ChatTranscript> bySession,
-    Map<String, int> ends,
-    Map<String, int> writings,
+    Map<String, WholeLines?> whole,
   ) {
     for (final MapEntry(key: session, value: cut) in kept.cutTo.entries) {
       final row = bySession[session];
       if (row == null || row.path != cut.path) return false;
-      if ((ends[session] ?? 0) < cut.offset) return false;
-      final was = kept.writings[cut.path];
-      if (was != null && (writings[cut.path] ?? was) != was) return false;
+      if (!_holdsIn(kept, cut, whole[cut.path])) return false;
     }
-    return kept.stretches.every(
-      (stretch) => stretch.path.every(bySession.containsKey),
-    );
+    return kept.sessions.every(bySession.containsKey);
+  }
+
+  /// Whether [kept] still holds for the transcript it's cut in at [cut], whose
+  /// lines are [now].
+  static bool _holdsIn(
+    KeptMap kept,
+    ({String path, int offset}) cut,
+    WholeLines? now,
+  ) {
+    if ((now?.to ?? 0) < cut.offset) return false;
+    final was = kept.lines[cut.path]?.writing;
+    return was == null || (now?.writing ?? was) == was;
+  }
+
+  /// Whether [map] is cut into [file], a transcript or a part of one.
+  static bool _isCutInto(KeptMap map, TranscriptFile file) =>
+      switch (map.cutTo[file.key]) {
+        final cut? => file.from == 0 || cut.offset > file.from,
+        null => false,
+      };
+
+  /// Whether chat [chatId]'s [map] still holds for the transcripts of
+  /// [sessions], those a page crosses by it, each looked at now (S922): its
+  /// reads for a line look at none of them. Where one is gone or was written
+  /// anew, the chat's map is read whole again first, and who asks begins again
+  /// from that one.
+  Future<bool> _holdsAcross(
+    int chatId,
+    KeptMap map,
+    Iterable<String> sessions,
+  ) async {
+    final cuts = [for (final session in sessions.toSet()) ?map.cutTo[session]];
+    final now = await Future.wait([
+      for (final cut in cuts) FileTail.linesOf(cut.path),
+    ]);
+    if (cuts.indexed.every((each) => _holdsIn(map, each.$2, now[each.$1]))) {
+      return true;
+    }
+    if (identical(_maps[chatId], map)) await this.map(chatId);
+    return false;
   }
 
   /// Where the last whole line of the transcript at [path] ends now; 0
@@ -4128,14 +4252,41 @@ final class TranscriptService {
     };
   }
 
-  /// Where the last whole line of each of [rows]' transcripts ends now, by
-  /// its session, as [_lineEndOf] tells one's.
-  static Future<Map<String, int>> _endsOf(List<ChatTranscript> rows) async {
-    final lines = await _linesOfEach(rows);
+  /// [_linesOfEach] for a line of the chat's agent (S922): as [known], what its
+  /// map's last read found, has them, but for the transcripts a line may have
+  /// come into since, which are looked at: its newest, the one that was then,
+  /// whose last lines may have come after that read and before the chat moved
+  /// on, and each that [known] doesn't have.
+  static Future<Map<String, WholeLines?>> _linesFor(
+    List<ChatTranscript> rows,
+    Map<String, WholeLines?> known,
+  ) async {
+    final written = {rows.lastOrNull?.path, known.keys.lastOrNull};
+    final looked = await _linesOfEach([
+      for (final row in rows)
+        if (written.contains(row.path) || !known.containsKey(row.path)) row,
+    ]);
     return {
-      for (final row in rows) row.sessionId: lines[row.path]?.to ?? 0,
+      for (final row in rows)
+        row.path: looked.containsKey(row.path)
+            ? looked[row.path]
+            : known[row.path],
     };
   }
+
+  /// Where the last whole line of each of [rows]' transcripts ends now, by
+  /// its session, as [_lineEndOf] tells one's.
+  static Future<Map<String, int>> _endsOf(List<ChatTranscript> rows) async =>
+      _endsIn(await _linesOfEach(rows), rows);
+
+  /// Where each of [rows]' transcripts ends, by its session, as [whole] has its
+  /// lines, by its path; 0 for one that isn't there.
+  static Map<String, int> _endsIn(
+    Map<String, WholeLines?> whole,
+    List<ChatTranscript> rows,
+  ) => {
+    for (final row in rows) row.sessionId: whole[row.path]?.to ?? 0,
+  };
 
   static DateTime _oldest(List<ChatItem> items) =>
       items.map((item) => item.at).reduce((a, b) => b.isBefore(a) ? b : a);
@@ -4158,7 +4309,12 @@ final class TranscriptService {
     List<ChatTranscript> rows, {
     ChatTranscript? current,
   }) {
-    final spans = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
+    final spans = <String, List<ThreadSpan>>{};
+    for (final span in threads?.spansOf(chatId) ?? const <ThreadSpan>[]) {
+      if (span.kind != ThreadSpanKind.from) {
+        (spans[span.path] ??= []).add(span);
+      }
+    }
     final agent = chatOf(chatId)?.agentKind;
     return [
       for (final row in rows)
@@ -4167,9 +4323,8 @@ final class TranscriptService {
           path: row.path,
           movedPast: current != null && row.id != current.id,
           leftOut: [
-            for (final span in spans)
-              if (span.path == row.path && span.kind != ThreadSpanKind.from)
-                _leftOut(span),
+            for (final span in spans[row.path] ?? const <ThreadSpan>[])
+              _leftOut(span),
           ],
           agent: agent == null ? row.agent : row.writtenBy(agent),
         ),

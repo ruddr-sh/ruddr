@@ -6,6 +6,7 @@ import '../generated/protocol.dart' show ChatItem, MapDay, MapStretch;
 import '../machine/disk_writes.dart';
 import '../reads_aside.dart';
 import '../serial.dart';
+import 'file_tail.dart' show WholeLines;
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -417,6 +418,21 @@ final class KeptMap {
   final stretches = <KeptStretch>[];
   final days = <KeptDay>[];
 
+  /// The sessions its stretches' pages read, each once (S922): each stretch
+  /// names all those before its own, so an old chat's thousands name its
+  /// hundreds over and over.
+  Set<String> get sessions {
+    for (; _sessionsOf < stretches.length; _sessionsOf++) {
+      _sessions.addAll(stretches[_sessionsOf].path);
+    }
+    return _sessions;
+  }
+
+  final _sessions = <String>{};
+
+  /// How many of its stretches [_sessions] holds the sessions of.
+  var _sessionsOf = 0;
+
   /// Each transcript's offset its stretches are cut to, a line's end, and
   /// its path, by session.
   final cutTo = <String, ({String path, int offset})>{};
@@ -460,10 +476,12 @@ final class KeptMap {
     );
   }
 
-  /// Which writing of each transcript its stretches were cut from, by its
-  /// path (FileTail.linesOf), as this server knows them: another since, and
-  /// it's cut anew (S803). None for one loaded, until its first read.
-  var writings = const <String, int>{};
+  /// The whole lines of each of its chat's transcripts, by its path, as its
+  /// last read found them (FileTail.linesOf), its newest last: null for one
+  /// that wasn't there. One of another writing since has it cut anew (S803),
+  /// and a read for a line takes from here all but the transcript the line
+  /// came into (S922). None for one loaded, until its first read.
+  var lines = const <String, WholeLines?>{};
 
   /// Its stretches as its chat's map tells them, each made once (S803): a
   /// chat of years has thousands, which a line its agent writes doesn't
