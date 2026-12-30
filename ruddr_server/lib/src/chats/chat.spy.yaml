@@ -51,12 +51,11 @@ fields:
   ### Whether the idle rule compacts its agent (SPEC §22, chats.setAutoCompact);
   ### null for the agent's default, on for Claude and off for Codex.
   autoCompact: bool?
-  ### The id of the transcript line that last let one of its held messages
-  ### go (SPEC §21): each line lets one go, in the order they were typed, so
-  ### a line up to it, read again as after a restart, lets none go.
+  ### The transcript line that last let one of its held messages go, and what
+  ### Claude's queue took of them, before each message had its own ask (S857):
+  ### neither read nor written since. S908 drops both columns, and
+  ### HeldDequeue, once no version that names them is one to go back to (S995).
   heldLineId: String?, scope=serverOnly
-  ### What Claude's queue took of its held messages, whose dequeued lines
-  ### let none go (SPEC §21, HeldDequeue).
   heldDequeues: List<HeldDequeue>?, scope=serverOnly
   ### What you're writing in its composer (SPEC §6): the last write from
   ### any device, null once it is cleared. A chat's stream sends it as a
