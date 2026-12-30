@@ -511,12 +511,6 @@ void main() {
               );
               await world.chats.close();
               await world.restartChats();
-              final corrections = <ChatItem>[];
-              final watch = world.chats.chats.agents.liveLines
-                  .where((live) => live.chatId == agent.chatId)
-                  .listen((live) => corrections.add(live.line));
-              addTearDown(watch.cancel);
-
               final line = claudeApiError(
                 'limit',
                 'You\'ve hit your session limit · resets 2pm',
@@ -527,14 +521,10 @@ void main() {
                 rateLimitType: 'five_hour',
               );
               await world.chats.writes(agent.path, [line, line]);
-              await until(
-                () =>
-                    corrections
-                        .where((item) => item.kind == ChatItemKind.limitReached)
-                        .length ==
-                    2,
-                what: 'its line read twice',
-              );
+              await world.chats.readThrough(agent.chatId, agent.path);
+              // It takes all it heard before it stops: the second changes
+              // nothing, which tells no one.
+              await world.chats.close();
               final reports = await SubscriptionLimit.db.find(
                 builder.build(),
                 where: (t) => t.chatId.equals(agent.chatId),

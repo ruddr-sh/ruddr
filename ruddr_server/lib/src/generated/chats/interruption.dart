@@ -43,6 +43,7 @@ abstract class Interruption
     this.goesOnAt,
     this.waitsWindow,
     this.model,
+    this.resumesAt,
   });
 
   factory Interruption({
@@ -65,6 +66,7 @@ abstract class Interruption
     DateTime? goesOnAt,
     _i5itut1t.UsageWindowKind? waitsWindow,
     String? model,
+    DateTime? resumesAt,
   }) = _InterruptionImpl;
 
   factory Interruption.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -120,6 +122,9 @@ abstract class Interruption
               (jsonSerialization['waitsWindow'] as String),
             ),
       model: jsonSerialization['model'] as String?,
+      resumesAt: jsonSerialization['resumesAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['resumesAt']),
     );
   }
 
@@ -222,6 +227,13 @@ abstract class Interruption
   /// agent names it, as "GPT-6 Luna". Null for the others.
   String? model;
 
+  /// When its agent resumes, as every place says it (S855; L619): the
+  /// minute of Ruddr's next try, or the reset where its limit's question
+  /// was answered, as its agent goes on by itself then. While a limit's
+  /// try goes in, the minute it went in at. The app says it as it is. Null
+  /// while it waits for you or your login, or for none known.
+  DateTime? resumesAt;
+
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -245,6 +257,7 @@ abstract class Interruption
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     _i5itut1t.UsageWindowKind? waitsWindow,
     String? model,
+    DateTime? resumesAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -270,6 +283,7 @@ abstract class Interruption
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
       if (model != null) 'model': model,
+      if (resumesAt != null) 'resumesAt': resumesAt?.toJson(),
     };
   }
 
@@ -294,6 +308,7 @@ abstract class Interruption
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (waitsWindow != null) 'waitsWindow': waitsWindow?.toJson(),
       if (model != null) 'model': model,
+      if (resumesAt != null) 'resumesAt': resumesAt?.toJson(),
     };
   }
 
@@ -326,6 +341,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? goesOnAt,
     _i5itut1t.UsageWindowKind? waitsWindow,
     String? model,
+    DateTime? resumesAt,
   }) : super._(
          cause: cause,
          since: since,
@@ -346,6 +362,7 @@ class _InterruptionImpl extends Interruption {
          goesOnAt: goesOnAt,
          waitsWindow: waitsWindow,
          model: model,
+         resumesAt: resumesAt,
        );
 
   /// Returns a shallow copy of this [Interruption]
@@ -372,6 +389,7 @@ class _InterruptionImpl extends Interruption {
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     Object? waitsWindow = _Undefined,
     Object? model = _Undefined,
+    DateTime? resumesAt = const _is.$UndefinedDateTime(),
   }) {
     return Interruption(
       cause: cause is _ip0x67ji.InterruptionCause? ? cause : this.cause,
@@ -403,6 +421,9 @@ class _InterruptionImpl extends Interruption {
           ? waitsWindow
           : this.waitsWindow,
       model: model is String? ? model : this.model,
+      resumesAt: resumesAt is _is.UndefinedSentinel
+          ? this.resumesAt
+          : resumesAt,
     );
   }
 }

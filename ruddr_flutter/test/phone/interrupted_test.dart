@@ -148,6 +148,7 @@ void main() {
             resetsAt: at(14, 40),
             nextTryAt: at(14, 45),
             answeredAt: at(14, 30),
+            resumesAt: at(14, 40),
           ),
         );
       await showPhone(tester, backend);

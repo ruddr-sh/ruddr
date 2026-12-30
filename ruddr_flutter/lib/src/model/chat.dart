@@ -3,7 +3,6 @@ import 'package:ruddr_client/agent_name.dart';
 import 'package:ruddr_client/efforts.dart';
 import 'package:ruddr_client/interruption_words.dart' show InterruptionCause;
 import 'package:ruddr_client/message_words.dart' show ChatId;
-import 'package:ruddr_client/resume_minute.dart';
 
 import 'answered_thread.dart';
 import 'box_draft.dart';
@@ -601,10 +600,10 @@ class Interruption {
     this.window,
     this.waitsFor,
     this.waitsOn,
-    this.waitsUntil,
     this.waitsWindow,
     this.model,
-  });
+    DateTime? resumesAt,
+  }) : resumesAt = resumesAt ?? nextTryAt;
 
   final InterruptionCause cause;
 
@@ -652,14 +651,9 @@ class Interruption {
   /// null for [LimitWait.room], which names none.
   final String? waitsOn;
 
-  /// When it goes on, as the server decided it (S219): its window's reset
-  /// where it runs, the other subscription's five hours' reset, or the
-  /// first week known to reset; null for none known.
-  final DateTime? waitsUntil;
-
   /// The window it waits for, of [waitsOn] (S221): for
-  /// [LimitWait.itsReset], the one that holds it out where it runs until
-  /// [waitsUntil], which can be its week where its five hours ran out; for
+  /// [LimitWait.itsReset], the one that holds it out where it runs the
+  /// longest, which can be its week where its five hours ran out; for
   /// [LimitWait.moveAt], the other one's five hours; null for
   /// [LimitWait.room], and while none is known.
   final UsageWindowKind? waitsWindow;
@@ -678,15 +672,11 @@ class Interruption {
   /// the reset by itself.
   bool get answered => answeredAt != null;
 
-  /// When its agent resumes, as every place says it ([resumeMinute]; L619):
-  /// at Ruddr's next try, or at its limit's reset once its question was
-  /// [answered]. A wait whose try is going in keeps the reset it waited for.
-  DateTime? get resumesAt => resumeMinute(
-    until: waitsUntil ?? resetsAt,
-    nextTryAt: nextTryAt,
-    answeredAt: answeredAt,
-    moves: waitsFor == LimitWait.moveAt,
-  );
+  /// When its agent resumes, as the server says it to every place (S855;
+  /// L619): the minute of Ruddr's next try, [nextTryAt], or its limit's reset
+  /// once its question was [answered], and its wait's line's. A limit whose
+  /// try is going in keeps the minute it went in at. Null for none known.
+  final DateTime? resumesAt;
 
   @override
   bool operator ==(Object other) =>
@@ -702,9 +692,9 @@ class Interruption {
       other.window == window &&
       other.waitsFor == waitsFor &&
       other.waitsOn == waitsOn &&
-      other.waitsUntil == waitsUntil &&
       other.waitsWindow == waitsWindow &&
-      other.model == model;
+      other.model == model &&
+      other.resumesAt == resumesAt;
 
   @override
   int get hashCode => Object.hash(
@@ -719,9 +709,9 @@ class Interruption {
     window,
     waitsFor,
     waitsOn,
-    waitsUntil,
     waitsWindow,
     model,
+    resumesAt,
   );
 }
 

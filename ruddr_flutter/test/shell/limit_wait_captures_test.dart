@@ -31,7 +31,6 @@ Interruption secondsFiveHours() => Interruption(
   window: UsageWindowKind.fiveHours,
   waitsFor: LimitWait.itsReset,
   waitsOn: 'Second',
-  waitsUntil: at(16, 0),
 );
 
 /// No subscription with room, until Sunday at 01:00.
@@ -41,7 +40,6 @@ Interruption noRoom() => Interruption(
   nextTryAt: DateTime(2026, 11, 8, 1, 1),
   window: UsageWindowKind.week,
   waitsFor: LimitWait.room,
-  waitsUntil: DateTime(2026, 11, 8, 1, 0),
 );
 
 /// Design pages' thread up to its limit, on [subscription]'s [window].

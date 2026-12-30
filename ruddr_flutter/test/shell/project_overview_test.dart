@@ -446,7 +446,6 @@ void main() {
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Main',
                 waitsWindow: UsageWindowKind.week,
-                waitsUntil: DateTime(2026, 11, 7, 20, 55),
                 nextTryAt: DateTime(2026, 11, 7, 20, 56),
               ),
             ),

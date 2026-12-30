@@ -229,7 +229,6 @@ void main() {
               nextTryAt: DateTime(2026, 11, 29, 1, 1),
               window: UsageWindowKind.week,
               waitsFor: LimitWait.room,
-              waitsUntil: DateTime(2026, 11, 29, 1),
             ),
             word: 'error',
           ),

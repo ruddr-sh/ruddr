@@ -125,7 +125,6 @@ FakeBackend teamOf26() {
     waitsFor: LimitWait.itsReset,
     waitsOn: 'Main',
     waitsWindow: UsageWindowKind.week,
-    waitsUntil: resets,
     nextTryAt: resets.add(const Duration(minutes: 1)),
   );
   final outAlone = Interruption(

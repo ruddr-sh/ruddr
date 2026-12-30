@@ -105,6 +105,7 @@ void main() {
             late List<List<String>> at0900;
             late DateTime? secondNext;
             late Interruption? firstAgain;
+            late List<ChatItem> firstLines;
 
             setUpAll(() async {
               await machine.machine.resetUsage(AgentKind.codex);
@@ -134,6 +135,9 @@ void main() {
                 what: 'the first\'s limit met again',
               );
               firstAgain = world.interruptionOf(first.chatId);
+              firstLines = (await world.chats.transcripts.page(
+                first.chatId,
+              )).items;
             });
 
             test(
@@ -166,6 +170,27 @@ void main() {
                     InterruptionCause.usageLimit,
                     DateTime.utc(2026, 12, 8, 9, 17),
                   ),
+                );
+              },
+            );
+
+            test(
+              'then the first\'s chat says that limit once, with no reset, and its one wait, until 09:17 (S855).',
+              () {
+                expect(
+                  [
+                    for (final line in firstLines)
+                      if (line.subscriptionLine case final said?)
+                        (line.kind, said.resetsAt, said.goesOnAt),
+                  ],
+                  [
+                    (ChatItemKind.limitReached, null, null),
+                    (
+                      ChatItemKind.limitWait,
+                      null,
+                      DateTime.utc(2026, 12, 8, 9, 17),
+                    ),
+                  ],
                 );
               },
             );

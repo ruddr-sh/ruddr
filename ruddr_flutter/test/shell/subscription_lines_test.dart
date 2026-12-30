@@ -203,9 +203,9 @@ void main() {
   );
 
   test(
-    "Given a wait's line a server before L619 kept, naming Second's reset at 11:30, while it holds its chat, Ruddr's try at 11:31, "
-    'when it is drawn, '
-    "then it says the try's minute, 11:31, as the chat's row does.",
+    "Given the line of a wait that's over, resuming at 11:01, its chat in another since, until 11:31, "
+    'when it is drawn at 11:12, '
+    "then it says its own minute, never that it's resuming.",
     () {
       final detail = subscriptionDetail(
         SubscriptionChange(
@@ -215,7 +215,7 @@ void main() {
           subscription: 'Second',
           window: UsageWindowKind.fiveHours,
           waitsFor: LimitWait.itsReset,
-          goesOnAt: DateTime(2026, 11, 27, 11, 30),
+          goesOnAt: DateTime(2026, 11, 27, 11, 1),
         ),
         _now,
         wait: Interruption(
@@ -223,11 +223,10 @@ void main() {
           nextTryAt: DateTime(2026, 11, 27, 11, 31),
           waitsFor: LimitWait.itsReset,
           waitsOn: 'Second',
-          waitsUntil: DateTime(2026, 11, 27, 11, 30),
         ),
       );
 
-      expect(detail, '· resumes at 11:31');
+      expect(detail, '· resumes at 11:01');
     },
   );
 

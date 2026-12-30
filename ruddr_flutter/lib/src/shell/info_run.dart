@@ -503,9 +503,9 @@ String? subscriptionDetail(
     return '· by $who, $stamp';
   }
   if (change.waitsFor case final waitsFor?) {
-    final held = _holds(change, wait) ? wait?.resumesAt : null;
-    return switch (held ?? change.goesOnAt) {
-      final at? when held != null && minuteOver(at, now) => '· $resumingLabel',
+    return switch (change.goesOnAt) {
+      final at? when _holds(change, wait) && minuteOver(at, now) =>
+        '· $resumingLabel',
       final at? when waitsFor == LimitWait.room =>
         '· waits until ${tryLabel(at, change.at)}',
       final at? => '· resumes at ${tryLabel(at, change.at)}',
@@ -532,14 +532,13 @@ String? subscriptionDetail(
 }
 
 /// Whether [change], a wait's line, is the one that holds its chat now, in
-/// [wait]: it waits for the same, until no sooner. A line of a wait before
-/// it named a reset that's gone.
+/// [wait]: it waits for the same, until the same minute, as the server keeps
+/// the two (S855). A wait before it has a minute of its own.
 bool _holds(SubscriptionChange change, Interruption? wait) =>
-    switch ((wait?.waitsUntil, change.goesOnAt)) {
-      (final until?, final at?) =>
-        wait!.waitsFor == change.waitsFor && !at.isBefore(until),
-      _ => false,
-    };
+    wait != null &&
+    change.goesOnAt != null &&
+    change.goesOnAt == wait.resumesAt &&
+    change.waitsFor == wait.waitsFor;
 
 /// When [subscriptionDetail] of [change] next reads otherwise after [now]:
 /// as its stamp does, for a pin or a pick; as its reset's time does, for a

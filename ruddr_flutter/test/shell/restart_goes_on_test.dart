@@ -458,7 +458,6 @@ void main() {
                 window: UsageWindowKind.fiveHours,
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Main',
-                waitsUntil: at(15, 10),
               ),
             );
       });

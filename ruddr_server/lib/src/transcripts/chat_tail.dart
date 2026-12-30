@@ -277,7 +277,12 @@ final class TailTurnInterrupted extends TailEvent {
 /// why: Claude's API error line, after its item, or Codex's failed turn's
 /// end, before its [TailTurnFinished].
 final class TailTurnFailed extends TailEvent {
-  const TailTurnFailed(this.failure, {this.place, this.unasked = false});
+  const TailTurnFailed(
+    this.failure, {
+    this.place,
+    this.unasked = false,
+    this.yours = false,
+  });
 
   final TurnFailure failure;
 
@@ -285,6 +290,10 @@ final class TailTurnFailed extends TailEvent {
   /// for the agent is all that began it ([TurnLines]), so nothing of it
   /// is resumed. False where none of its lines says who began it.
   final bool unasked;
+
+  /// Whether a message of yours went into it (S855): what's said of its end
+  /// answers you.
+  final bool yours;
 
   /// Where its line stands; null for a failure hc told, no line of it.
   final TranscriptPlace? place;
@@ -791,6 +800,22 @@ final class ChatTail {
     }
   }
 
+  /// Whether a message of yours went into the turn under way (S855), and none
+  /// ended since, a failure's end included.
+  var _yours = false;
+
+  /// Takes [entry] for [_yours].
+  void _takeYours(TranscriptEntry entry) {
+    if (entry case ItemEntry(
+      :final item,
+      :final after,
+    ) when [item, ...after].any((each) => isYours(each) && !each.queued)) {
+      _yours = true;
+    } else if (endsTurn(entry) && !endsEarlier(entry)) {
+      _yours = false;
+    }
+  }
+
   /// The agent's own queue now, oldest first: yours, another agent's and
   /// its notices alike.
   List<QueuedMessage> get queuedMessages => List.unmodifiable(_queued);
@@ -905,6 +930,7 @@ final class ChatTail {
     _path = path;
     _turn.reset();
     _tookStep = false;
+    _yours = false;
     _machine = LineMachine();
     _ledger = CommandLedger();
     _routing = ThreadRouting();
@@ -1127,6 +1153,7 @@ final class ChatTail {
       }
       _turn.takeEntry(entry);
       _takeStep(entry);
+      _takeYours(entry);
       // The thread whose run the turn under way is, if any (S94); its
       // calls run in it, as live delivery draws them (S279); and what
       // names its line, as live delivery leaves it (S336).
@@ -1446,6 +1473,8 @@ final class ChatTail {
         line.offset,
       );
       _takeStep(entry);
+      final yours = _yours;
+      _takeYours(entry);
       _told = _told.then(TurnLines.of(entry));
       // Which thread its items go to (S94), its items as it draws them,
       // and the calls it ends (S279).
@@ -1525,7 +1554,14 @@ final class ChatTail {
           // its end, below, when its line ends its turn.
           if (failure != null && !endsTurn) {
             flush();
-            _tell(TailTurnFailed(failure, place: place, unasked: unasked));
+            _tell(
+              TailTurnFailed(
+                failure,
+                place: place,
+                unasked: unasked,
+                yours: yours,
+              ),
+            );
           }
         case ContextEntry(reading: final read):
           reading = (reading: read, place: place);
@@ -1592,7 +1628,14 @@ final class ChatTail {
         flush();
         turnEnded(line, withIt: entry is ItemEntry, failed: failure != null);
         if (failure != null) {
-          _tell(TailTurnFailed(failure, place: place, unasked: unasked));
+          _tell(
+            TailTurnFailed(
+              failure,
+              place: place,
+              unasked: unasked,
+              yours: yours,
+            ),
+          );
         }
         _tell(
           TailTurnFinished(

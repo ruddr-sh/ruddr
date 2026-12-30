@@ -83,6 +83,15 @@ final class Room {
     modelOutUntil,
   ]);
 
+  /// Until when its own [window] is out, whatever else holds it; null while
+  /// that one has room.
+  DateTime? outUntilOf(UsageWindowKind window) => switch (window) {
+    UsageWindowKind.week => weekOutUntil,
+    UsageWindowKind.fiveHours => fiveHoursOutUntil,
+    UsageWindowKind.model => modelOutUntil,
+    UsageWindowKind.unknown => outUntil,
+  };
+
   /// The reset of its week it knows: its week's, else an unknown window's;
   /// with its [model]'s own week out, the later of that and its week's.
   DateTime? get weekBack => _latest([weekOutUntil ?? outUntil, modelOutUntil]);

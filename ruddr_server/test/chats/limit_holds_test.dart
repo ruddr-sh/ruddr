@@ -957,10 +957,17 @@ void main() {
                   rateLimitType: 'five_hour',
                 ),
               ]);
+              // Its report, not its row, which says when Second is back
+              // (S855): at 13:00, as the first chat's limit holds it.
               await until(
-                () =>
-                    world.chats.interruptionOf(other.chatId)?.resetsAt ==
-                    DateTime.utc(2026, 11, 27, 11),
+                () async =>
+                    (await SubscriptionLimit.db.find(
+                      builder.build(),
+                      where: (t) => t.chatId.equals(other.chatId),
+                    )).any(
+                      (report) =>
+                          report.until == DateTime.utc(2026, 11, 27, 11),
+                    ),
                 what: 'the other\'s line correcting its limit',
               );
               world.clock.moveTo(DateTime.utc(2026, 11, 27, 11, 1));

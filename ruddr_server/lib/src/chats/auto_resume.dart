@@ -355,6 +355,10 @@ final class AutoResume {
   /// The chats your Resume tries now, whatever their limit's rules say.
   final _forced = <int>{};
 
+  /// The chats a usage limit holds that you resumed (S855), until it's met
+  /// again, which is said then, or their interruption goes.
+  final _resumed = <int>{};
+
   /// When each chat's tail last told a line that starts a turn (S211), as
   /// it heard it, in its order, before the failure after it (S640): its
   /// record takes that start a beat later, through the chat list, so a
@@ -617,6 +621,10 @@ final class AutoResume {
             nextTryAt: _slot(interruption.cause, chatId, now),
           ),
         );
+      } else if (interruption.resumesAt == null &&
+          resumesAtOf(interruption) != null) {
+        // One kept before S855 says when from here.
+        await _keep(chatId, interruption);
       } else {
         _arm(chatId);
       }
@@ -764,6 +772,9 @@ final class AutoResume {
         says: 'It isn\'t waiting to resume any more.',
       );
     }
+    if (interruption.cause == InterruptionCause.usageLimit) {
+      _resumed.add(chatId);
+    }
     await _inTurn(() => _tryNow(chatId, interruption));
   }
 
@@ -895,7 +906,7 @@ final class AutoResume {
     switch (event) {
       case TailTurnFailed(:final failure, unasked: true):
         _endsUnasked(chatId, failure);
-      case TailTurnFailed(:final failure):
+      case TailTurnFailed(:final failure, :final yours):
         _unasked.remove(chatId);
         // The run its turn was in, or the one its failure started, as it's
         // read: what the queue keeps of it later keeps that run alone.
@@ -912,6 +923,7 @@ final class AutoResume {
               failure,
               run: run,
               status: await status,
+              yours: yours,
             ),
           ),
         );
@@ -1102,12 +1114,14 @@ final class AutoResume {
 
   /// Chat [chatId]'s turn ended short as [failure] tells, its run of tries
   /// the one that stopped at [run] (S244): the run its turn was in, or the
-  /// one its failure started, as it was read.
+  /// one its failure started, as it was read. With [yours], a message of
+  /// yours went into that turn (S855).
   Future<void> _failed(
     int chatId,
     TurnFailure failure, {
     required DateTime? run,
     LoginStatus? status,
+    bool yours = false,
   }) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
@@ -1139,6 +1153,11 @@ final class AutoResume {
       return;
     }
     if (before?.waitsForYouSince != null) {
+      // It waits for you on; a usage limit it meets meanwhile is said all the
+      // same, as no error of one is drawn by itself (S855; [heldFromLive]).
+      if (cause == InterruptionCause.usageLimit) {
+        await _limitMet(chat, failure, since: before!.since, yours: yours);
+      }
       await agents.turnFailed(chatId, before!.copyWith(lastAt: at));
       _arm(chatId);
       return;
@@ -1187,23 +1206,13 @@ final class AutoResume {
             ? before
             : null;
         if (room == null) {
-          // With no room, as for an agent whose windows the machine reads
-          // none of, it resets as its failure says.
-          final reset = failure.resetsAt;
+          final (window: _, :reset, report: _) = await _limitMet(
+            chat,
+            failure,
+            since: held?.since,
+            yours: yours,
+          );
           final ahead = reset != null && reset.isAfter(at) ? reset : null;
-          // Its limit keeps its own line, as a subscription's does, on its
-          // account as Providers names it (S380; agents.md, Auto resume, In
-          // the chat, once): once, never for the same limit told again.
-          if (!agents.keepsLimit(chatId, at: at, line: failure.line)) {
-            await agents.limitReached(
-              chatId,
-              at: at,
-              subscription: Subscriptions.main,
-              line: failure.line,
-              window: failure.window,
-              resetsAt: reset,
-            );
-          }
           // The same failure told again keeps the answer its question took
           // (S182).
           final answered = held?.lastAt == at ? held?.answeredAt : null;
@@ -1233,7 +1242,14 @@ final class AutoResume {
             // transcript holds it (L239; team/p21 A): it never reaches the
             // limit held now.
             _Evidence.earlier => _earlier(chatId, held!),
-            _Evidence.newer => await _limitOf(chat, next, failure, room: room),
+            _Evidence.newer => await _limitOf(
+              chat,
+              next,
+              failure,
+              room: room,
+              yours: yours,
+              held: held,
+            ),
           };
         }
       // None of its agent's choices is Ruddr's: it waits for your pick
@@ -1245,10 +1261,10 @@ final class AutoResume {
           nextTryAt: _slot(cause, chatId, at.add(_waitOf(next))),
         );
     }
-    next = _ownWeekNamed(chatId, next);
+    next = _asSaid(chatId, next);
     // Its wait's line first, so its row's wait reads it as it changes; its
     // run counts its tries on, or ends as another cause takes over (S244).
-    await _waitLine(chatId, before, next);
+    await _waitLine(chatId, next);
     await _keepRun(chatId, next, run: run);
     await agents.turnFailed(chatId, next);
     _arm(chatId);
@@ -1273,40 +1289,100 @@ final class AutoResume {
   SubscriptionRoom? _roomOf(Chat chat) => rooms?.of(chat.agentKind);
 
   /// [chat]'s new usage limit, which [failure] tells, held as [next] says
-  /// (S204, S219; subscriptions.md, The switch, at the limit): the limit of
-  /// the subscription its process was launched on, its window as its line
-  /// labels it, else as that one's windows read, its model's own week
-  /// among them (S500); its reset as its line says it, else as the window
-  /// it labels reads it, else as that one's windows all used read it;
-  /// what ran out kept with the subscription before anything moves, held
-  /// until its reset, else as long as a capacity's last wait
-  /// ([_heldUntil]); its line recorded; then what the rules decide
-  /// ([_decided]).
+  /// (S204, S219; subscriptions.md, The switch, at the limit): kept with its
+  /// line ([_limitMet]), then what the rules decide ([_decided]). It may be
+  /// the one that holds the chat already, [held], refusing it again.
   Future<Interruption> _limitOf(
     Chat chat,
     Interruption next,
     TurnFailure failure, {
     required SubscriptionRoom room,
+    required bool yours,
+    required Interruption? held,
+  }) async {
+    final (:window, :reset, :report) = await _limitMet(
+      chat,
+      failure,
+      since: held?.since,
+      yours: yours,
+    );
+    return _decided(
+      chat.id!,
+      next.copyWith(resetsAt: reset, window: window, limitReport: report),
+      room: room,
+    );
+  }
+
+  /// [chat]'s turn met a usage limit, as [failure] tells: the limit of the
+  /// subscription its process was launched on, its window as its line labels
+  /// it, else as that one's windows read, its model's own week among them
+  /// (S500); its reset as its line says it, else as the window it labels
+  /// reads it, else as that one's windows all used read it; what ran out kept
+  /// with the subscription before anything moves, held until its reset, else
+  /// as long as a capacity's last wait ([_heldUntil]); and its line recorded,
+  /// which stands for its agent's own error of it, whatever comes of the chat
+  /// then ([heldFromLive]). For an agent whose windows the machine reads none
+  /// of, both as its failure says, on its account as Providers names it
+  /// (S380). The same failure told again changes nothing.
+  ///
+  /// It may be one met since [since], when what holds the chat began, again
+  /// (S855; AgentService.limitAgain), whose line stands for it then: it knows
+  /// what that one named where neither it nor its windows name it, its reset
+  /// only until its window reads back ([SubscriptionRoom.roomAgain]), as Reset
+  /// now has it. Never where it refused what you asked, a message of [yours]
+  /// or your Resume, which is said.
+  Future<({UsageWindowKind? window, DateTime? reset, LimitReport? report})>
+  _limitMet(
+    Chat chat,
+    TurnFailure failure, {
+    required DateTime? since,
+    required bool yours,
   }) async {
     final chatId = chat.id!;
     final at = failure.at.toUtc();
+    final room = _roomOf(chat);
     final on = agents.subscriptionRunning(chatId);
-    final model = agents.ownWeekOf(chatId);
+    final model = room == null ? null : agents.ownWeekOf(chatId);
     final labelled = failure.window;
-    final reset =
+    final read =
         failure.resetsAt ??
         (labelled == null
-            ? room.resetOf(on, model: model)
-            : room.windowResetOf(on, labelled));
-    final window = limitWindow(
-      labelled: failure.window,
-      room: room,
-      on: on,
-      reset: reset,
-      at: at,
-      model: model,
-    );
-    final report = await room.ranOut(
+            ? room?.resetOf(on, model: model)
+            : room?.windowResetOf(on, labelled));
+    final met = room == null
+        ? labelled
+        : limitWindow(
+            labelled: labelled,
+            room: room,
+            on: on,
+            reset: read,
+            at: at,
+            model: model,
+          );
+    final subscription = room?.nameOf(on) ?? Subscriptions.main;
+    final asked = yours || _resumed.contains(chatId);
+    final again = since == null || asked
+        ? null
+        : agents.limitAgain(
+            chatId,
+            at: at,
+            since: since,
+            subscription: subscription,
+            window: met,
+            model: model,
+          );
+    final window = met ?? again?.window;
+    final readBack =
+        again != null &&
+        (room?.roomAgain(
+              on,
+              window: again.window,
+              since: again.at,
+              model: model,
+            ) ??
+            false);
+    final reset = read ?? (readBack ? null : again?.resetsAt);
+    final report = await room?.ranOut(
       on,
       window,
       _heldUntil(reset, at),
@@ -1314,20 +1390,21 @@ final class AutoResume {
       at: at,
       model: model,
     );
-    await agents.limitReached(
-      chatId,
-      at: at,
-      subscription: room.nameOf(on),
-      line: failure.line,
-      window: window,
-      resetsAt: reset,
-      model: model,
-    );
-    return _decided(
-      chatId,
-      next.copyWith(resetsAt: reset, window: window, limitReport: report),
-      room: room,
-    );
+    if (!agents.keepsLimit(chatId, at: at, line: failure.line)) {
+      await agents.limitReached(
+        chatId,
+        at: at,
+        subscription: subscription,
+        line: failure.line,
+        window: window,
+        resetsAt: reset,
+        model: model,
+        again: again,
+        answersYou: asked,
+      );
+      _resumed.remove(chatId);
+    }
+    return (window: window, reset: reset, report: report);
   }
 
   /// Which limit [failure], read while chat [chatId]'s usage limit [held]
@@ -1523,6 +1600,15 @@ final class AutoResume {
     // its own.
     DateTime? soonest(DateTime? until) =>
         back == null || (until != null && until.isBefore(back)) ? until : back;
+    // The reset its limit named, unless its window reads as out past it now:
+    // its line and its wait's say the one time (S855).
+    final window = held.window;
+    final outUntil = guessed || window == null
+        ? null
+        : room.roomOf(on, model: agents.ownWeekOf(chatId)).outUntilOf(window);
+    final resetsAt = outUntil != null && outUntil.isAfter(held.resetsAt!)
+        ? outUntil
+        : held.resetsAt;
     return switch (hold) {
       MovesNow(:final to) => held.copyWith(
         switchingTo: to.name,
@@ -1541,6 +1627,7 @@ final class AutoResume {
         nextTryAt: _slot(cause, chatId, now),
       ),
       WaitsForItsReset(:final until, :final window) => held.copyWith(
+        resetsAt: resetsAt,
         switchingTo: null,
         waitsFor: LimitWait.itsReset,
         waitsOn: room.nameOf(on),
@@ -1549,6 +1636,7 @@ final class AutoResume {
         nextTryAt: _slot(cause, chatId, tryAt(back ?? until)),
       ),
       MovesAt(:final to, :final at) => held.copyWith(
+        resetsAt: resetsAt,
         switchingTo: null,
         waitsFor: LimitWait.moveAt,
         waitsOn: to.name,
@@ -1557,6 +1645,7 @@ final class AutoResume {
         nextTryAt: _slot(cause, chatId, at.add(afterReset)),
       ),
       WaitsForRoom(:final until) => held.copyWith(
+        resetsAt: resetsAt,
         switchingTo: null,
         waitsFor: LimitWait.room,
         waitsOn: null,
@@ -1762,7 +1851,12 @@ final class AutoResume {
     await _failed(
       chatId,
       TurnFailure(
-        at: _now().toUtc(),
+        // Now, in whole milliseconds as its rows keep it and as every line of a
+        // transcript is dated, so that what's read back is of that moment (S855).
+        at: DateTime.fromMillisecondsSinceEpoch(
+          _now().millisecondsSinceEpoch,
+          isUtc: true,
+        ),
         cause: InterruptionCause.usageLimit,
         resetsAt: reset,
         window: window,
@@ -3174,12 +3268,13 @@ final class AutoResume {
     return at;
   }
 
-  /// [interruption], chat [chatId]'s, with the model whose own week its
-  /// window or its wait's is, by the name that week goes by (S502), as
-  /// its lines and its row name it; none for the others.
-  /// A model not in its plan keeps the model it names (S506).
-  Interruption _ownWeekNamed(int chatId, Interruption interruption) =>
+  /// [interruption], chat [chatId]'s, as its lines and its row say it: when
+  /// its agent resumes ([resumesAtOf]; S855), and the model whose own week its
+  /// window or its wait's is, by the name that week goes by (S502); none for
+  /// the others. A model not in its plan keeps the model it names (S506).
+  Interruption _asSaid(int chatId, Interruption interruption) =>
       interruption.copyWith(
+        resumesAt: resumesAtOf(interruption),
         model: interruption.cause == InterruptionCause.notInPlan
             ? interruption.model
             : interruption.window == UsageWindowKind.model ||
@@ -3188,18 +3283,17 @@ final class AutoResume {
             : null,
       );
 
-  /// Keeps [interruption] as chat [chatId]'s, with the model whose own
-  /// week its window or its wait's is ([_ownWeekNamed]), and times what
-  /// comes next.
+  /// Keeps [interruption] as chat [chatId]'s, as its lines and its row say it
+  /// ([_asSaid]), and times what comes next.
   Future<void> _keep(
     int chatId,
     Interruption kept, {
     bool lifts = false,
   }) async {
-    final interruption = _ownWeekNamed(chatId, kept);
+    final interruption = _asSaid(chatId, kept);
     // Its wait's line first, so its row's wait reads it as it changes, and
     // its run's (S244).
-    await _waitLine(chatId, _interruptionOf(chatId), interruption);
+    await _waitLine(chatId, interruption);
     await _keepRun(chatId, interruption, run: _runOf(chatId), opens: lifts);
     await agents.setInterruption(chatId, interruption, lifts: lifts);
     _arm(chatId);
@@ -3310,30 +3404,25 @@ final class AutoResume {
   static bool _ownRun(Interruption interruption, ChatLostConnection run) =>
       interruption.since == run.since;
 
-  /// Records the line of what chat [chatId]'s usage limit's hold waits
-  /// for, once its rules decided a wait other than [before]'s (S221; the
-  /// limits page's `#desk`): what it waits for, the subscription it names
-  /// and the minute its agent resumes at ([_resumesAt]). The same wait whose
-  /// minute moved, as its question was answered, says it on its own line
-  /// (L619). A move at once, or going on where it runs, waits for nothing.
-  Future<void> _waitLine(
-    int chatId,
-    Interruption? before,
-    Interruption next,
-  ) async {
+  /// Records what chat [chatId]'s usage limit's hold waits for, as its rules
+  /// decided it (S221; the limits page's `#desk`): what it waits for, the
+  /// subscription it names and the minute its agent resumes at
+  /// ([Interruption.resumesAt]). A wait that stands already takes no other
+  /// line (AgentService.limitWaits). A move at once waits for nothing, and
+  /// neither does going on where it runs, whose wait's line, if it had one,
+  /// says it goes on now.
+  ///
+  /// The limit's own line says the reset it's held to first, as its window
+  /// may read a later one since (S855).
+  Future<void> _waitLine(int chatId, Interruption next) async {
+    if (next.cause != InterruptionCause.usageLimit) return;
+    if (next.switchingTo == null && next.resetsAt != null) {
+      await agents.limitResetMoves(chatId, resetsAt: next.resetsAt!);
+    }
     final waitsFor = next.waitsFor;
-    if (next.cause != InterruptionCause.usageLimit || waitsFor == null) return;
-    final resumes = limitResumesAt(next);
-    if (before != null &&
-        before.waitsFor == waitsFor &&
-        before.waitsOn == next.waitsOn &&
-        before.goesOnAt == next.goesOnAt &&
-        before.waitsWindow == next.waitsWindow) {
-      // Its try going in takes its time away, and its line keeps it.
-      if (next.nextTryAt != null &&
-          resumes != null &&
-          resumes != limitResumesAt(before)) {
-        await agents.limitWaitMoved(chatId, resumesAt: resumes);
+    if (waitsFor == null) {
+      if (next.switchingTo == null) {
+        await agents.limitWaitMoves(chatId, resumesAt: next.resumesAt);
       }
       return;
     }
@@ -3341,7 +3430,7 @@ final class AutoResume {
       chatId,
       waitsFor: waitsFor,
       waitsOn: next.waitsOn,
-      resumesAt: resumes,
+      resumesAt: next.resumesAt,
       window: next.waitsWindow,
       model: next.model,
     );
@@ -3362,6 +3451,7 @@ final class AutoResume {
     _due.remove(chatId);
     _triesFirst.remove(chatId);
     _forced.remove(chatId);
+    _resumed.remove(chatId);
     _answerInMove.remove(chatId);
     final chat = agents.chat(chatId);
     final checkId = _interruptionOf(chatId)?.checkId;
@@ -3569,13 +3659,26 @@ bool heldForLostConnection(AgentService agents, int chatId, ChatItem item) {
 
 /// Whether chat [chatId]'s live items leave [item] out, a line of
 /// Ruddr's standing for it as its pages have it: the agent's own error of
-/// a usage limit, whose limit's line comes in its place under its id
+/// a usage limit that a limit's line does ([AgentService
+/// .limitsStandForItem]; S855), or is about to, in its place under its id
 /// (S204, S549: never drawn as the agent's words, in its chat or its
 /// thread, before that line comes); or what a run of tries' line stands
-/// for ([heldForLostConnection]).
-bool heldFromLive(AgentService agents, int chatId, ChatItem item) =>
-    item.failureCause == InterruptionCause.usageLimit ||
-    heldForLostConnection(agents, chatId, item);
+/// for ([heldForLostConnection]). None is about to for a chat that drops its
+/// interruption, or a turn nobody asked anything in, [unasked]: its agent's
+/// own words tell that limit, as they come and in its pages.
+bool heldFromLive(
+  AgentService agents,
+  int chatId,
+  ChatItem item, {
+  required bool unasked,
+}) {
+  if (item.failureCause != InterruptionCause.usageLimit) {
+    return heldForLostConnection(agents, chatId, item);
+  }
+  if (agents.limitsStandForItem(chatId, item)) return true;
+  final chat = agents.chat(chatId);
+  return chat != null && !unasked && !dropsInterruption(agents, chat);
+}
 
 /// Which limit a usage limit's evidence is of, read while one holds its
 /// chat (AutoResume._evidenceOf).

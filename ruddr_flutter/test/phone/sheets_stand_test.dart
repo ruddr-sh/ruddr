@@ -661,7 +661,6 @@ void main() {
               window: UsageWindowKind.fiveHours,
               waitsFor: LimitWait.itsReset,
               waitsOn: 'Second',
-              waitsUntil: at(16, 0),
             ),
             word: 'error',
           ),

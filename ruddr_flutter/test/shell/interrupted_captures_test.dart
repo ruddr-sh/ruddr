@@ -78,6 +78,7 @@ FakeBackend limitAnswered() {
     since: at(14, 28),
     resetsAt: at(15, 10),
     nextTryAt: nextTry,
+    resumesAt: at(15, 10),
     answeredAt: at(14, 28),
   );
   return FakeBackend(

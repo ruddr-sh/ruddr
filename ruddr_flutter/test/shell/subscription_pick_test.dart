@@ -96,7 +96,6 @@ Interruption heldOnSecond({
   window: window,
   waitsFor: LimitWait.itsReset,
   waitsOn: 'Second',
-  waitsUntil: until,
   waitsWindow: waitsWindow,
 );
 
@@ -713,7 +712,6 @@ void main() {
             window: UsageWindowKind.week,
             waitsFor: LimitWait.moveAt,
             waitsOn: 'Second',
-            waitsUntil: DateTime(2026, 11, 27, 11),
             waitsWindow: UsageWindowKind.fiveHours,
           ),
           word: 'error',
@@ -781,7 +779,6 @@ void main() {
         window: UsageWindowKind.week,
         waitsFor: LimitWait.moveAt,
         waitsOn: 'Second',
-        waitsUntil: DateTime(2026, 11, 6, 16),
         waitsWindow: UsageWindowKind.fiveHours,
       );
       setDesktopDrawingSize(tester);

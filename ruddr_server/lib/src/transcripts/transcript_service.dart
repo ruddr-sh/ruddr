@@ -151,6 +151,7 @@ final class TranscriptService {
     this.compactionLine,
     this._recordedLines,
     this.limitLines,
+    this.limitsStandFor,
     this.images,
     this.typedByRuddr,
     this.withSendId,
@@ -271,6 +272,14 @@ final class TranscriptService {
   /// Claude's informational line, draws nothing wherever it's read (S549),
   /// as one after a usage limit's line read with it. None without it.
   final Set<String> Function(int chatId)? limitLines;
+
+  /// Whether chat `chatId`'s lines of its usage limits stand for an item, its
+  /// agent's own error of one (S855; AgentService.limitsStandForItem): no page
+  /// draws it, as it never came live. None does without it.
+  final bool Function(int chatId, ChatItem item)? limitsStandFor;
+
+  LimitsStandFor _limitsOf(int chatId) =>
+      (item) => limitsStandFor?.call(chatId, item) ?? false;
 
   /// Chat [chatId]'s [_recordedLines], its threads' messages among them, their
   /// read's time counted for the model build that asked for them, if any
@@ -915,7 +924,7 @@ final class TranscriptService {
           (
             items: [
               for (final item in _merged(
-                withoutTries(page.items, recorded),
+                withoutTries(page.items, recorded, limits: _limitsOf(chatId)),
                 // Up to the page after it that holds any.
                 saidBefore(
                   pages
@@ -1921,7 +1930,7 @@ final class TranscriptService {
       if (read == ReadOn.spent) return null;
       for (final window in windows.reversed) {
         // As its pages draw them, its tries' lines left out (S244).
-        between.addAll(withoutTries(window, lines));
+        between.addAll(withoutTries(window, lines, limits: _limitsOf(chatId)));
       }
     }
     final run = (RunStamper(
@@ -2130,7 +2139,7 @@ final class TranscriptService {
     // A lost connection's line stands for its tries' lines (S244): they're
     // left out before the page's runs are read and stamped, as its live
     // lines are.
-    final read = withoutTries(page.items, lines);
+    final read = withoutTries(page.items, lines, limits: _limitsOf(chatId));
     final items = recorded.isEmpty ? read : _merged(read, recorded);
     // What the app's thread holds as it reaches the page (S74), and the run
     // open there (S238).
@@ -2909,7 +2918,7 @@ final class TranscriptService {
     ]);
     return ChatPage(
       items: _stampedMerge(
-        withoutTries(older.read, lines),
+        withoutTries(older.read, lines, limits: _limitsOf(chatId)),
         recorded,
         runOfLead(older.lead),
       ),
@@ -2975,7 +2984,7 @@ final class TranscriptService {
     ]);
     final told = kept.told;
     // Its tries' lines left out first, as on its pages (S244).
-    final read = withoutTries(kept.items, lines);
+    final read = withoutTries(kept.items, lines, limits: _limitsOf(chatId));
     final items = recorded.isEmpty ? read : _merged(read, recorded);
     // One that starts the chat reads its lead from its items, as [page]
     // does; another's was read before it as it was built.
@@ -3503,6 +3512,7 @@ final class TranscriptService {
         order: rows.reversed.toList(),
         newestUntil: held.lastOrNull?.items.firstOrNull?.at,
         runs: lines,
+        limits: _limitsOf(chatId),
       );
       for (final (file, offset) in _cutEnds(files, shown, cut, held)) {
         kept.cutTo[file.key] = (path: file.path, offset: offset);
@@ -3521,6 +3531,7 @@ final class TranscriptService {
       order: rows.reversed.toList(),
       bySession: bySession,
       runs: lines,
+      limits: _limitsOf(chatId),
     );
     final stretches = [
       ..._stretchesOf(kept, bySession),
@@ -3627,6 +3638,7 @@ final class TranscriptService {
     List<ChatItem> left, {
     required List<ChatTranscript> order,
     required Map<String, ChatTranscript> bySession,
+    required LimitsStandFor limits,
     List<ChatItem> runs = const [],
   }) {
     final sessions = [for (final row in order) row.sessionId];
@@ -3649,6 +3661,7 @@ final class TranscriptService {
       final items = withoutTries(
         taken.isEmpty ? read : _merged(read, taken),
         runs,
+        limits: limits,
       );
       if (items.isEmpty) continue;
       final counts = (fold..takeAll(items)).cut();
@@ -3700,6 +3713,7 @@ final class TranscriptService {
     List<_MapPage> pages,
     List<ChatItem> unheld, {
     required List<ChatTranscript> order,
+    required LimitsStandFor limits,
     DateTime? newestUntil,
     List<ChatItem> runs = const [],
   }) {
@@ -3723,13 +3737,14 @@ final class TranscriptService {
       final items = withoutTries(
         held.isEmpty ? page.items : _merged(page.items, held),
         runs,
+        limits: limits,
       );
       // Its places as a page read stamps them, without the tries a lost
       // connection's line stands for (S244): each one's stamp, and the run
       // open after it.
       final stamped = <String, ({ChatItem item, OpenRun after})>{};
       var running = stamps.run!;
-      for (final item in withoutTries(page.items, runs)) {
+      for (final item in withoutTries(page.items, runs, limits: limits)) {
         stamped[item.id] = (item: stamps.stamp(item), after: stamps.run!);
       }
       if (items.isEmpty) continue;
@@ -4271,7 +4286,7 @@ final class TranscriptService {
         ...recorded,
         ...runs,
         ...placed,
-      ]))
+      ], limits: _limitsOf(chatId)))
         item.threadId == null ? item.copyWith(threadId: threadId) : item,
     ];
     final items = inRange.isEmpty ? read : _merged(read, inRange);
@@ -4567,7 +4582,11 @@ final class TranscriptService {
       aside: aside,
       (read) {
         // As its pages draw them, its tries' lines left out (S244).
-        for (final item in withoutTries(read, lines).reversed) {
+        for (final item in withoutTries(
+          read,
+          lines,
+          limits: _limitsOf(chat.id!),
+        ).reversed) {
           takeLinesFrom(item.at);
           reader
             ..takeTurns(item)

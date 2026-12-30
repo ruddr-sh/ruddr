@@ -593,7 +593,13 @@ final class ChatStreams {
         ) {
           final shown = [
             for (final item in items)
-              if (!heldFromLive(agents, chatId, item)) item,
+              if (!heldFromLive(
+                agents,
+                chatId,
+                item,
+                unasked: tail!.unasked,
+              ))
+                item,
           ];
           toldCalls
             ..addAll([
