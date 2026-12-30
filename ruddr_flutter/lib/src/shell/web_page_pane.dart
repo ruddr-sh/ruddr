@@ -72,7 +72,6 @@ import 'pages_elsewhere.dart';
 import 'pages_state.dart' show agentPageProvider;
 import 'phone_line.dart';
 import 'search_engine.dart';
-import 'side_panel.dart';
 import 'time.dart';
 import 'trail.dart';
 import 'window_bar.dart' show CutRow, WindowFrameRegion;
@@ -81,8 +80,7 @@ import 'window_keys.dart';
 /// A chat's live page under the side panel's Pages (decisions.md, *Any page
 /// by its address*; live.md; L52, L105), as a chat's artifact line or a
 /// link opens it: the line saying it slept, once it woke from its address,
-/// over the site's own page, laid out at the width the panel rests at,
-/// docked or given the window, as a page is (L45, L46). Its head is the
+/// over the site's own page. Its head is the
 /// panel's ([LiveHead]). None of a page's own: no notes, Threads, versions
 /// or Seen, and no layer of the app's in it. Its links go on in it, and
 /// where they take it is kept, for Reopen to hand over. It lasts as you
@@ -92,16 +90,12 @@ class WebPagePane extends ConsumerStatefulWidget {
   const WebPagePane({
     super.key,
     required this.chat,
-    required this.expanded,
     this.alone = false,
     this.options = true,
   });
 
   /// The chat whose live page it shows, its current one.
   final ChatId? chat;
-
-  /// Whether it has the whole window.
-  final bool expanded;
 
   /// Whether it holds a new page asked for alone in [chat], its options on
   /// the page's ground with none of the chat's live pages under them
@@ -146,7 +140,6 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final expanded = widget.expanded;
     final page = widget.alone
         ? null
         : ref.watch(
@@ -179,60 +172,40 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, room) {
-                  // Laid out at the width the panel rests at, docked or
-                  // given the window, from the start of its motion, which
-                  // uncovers it (L45, L46).
-                  final widths = PanelWidths.of(context);
-                  final width = expanded
-                      ? widths?.whole ?? room.maxWidth
-                      : widths?.docked ?? room.maxWidth;
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          minWidth: width,
-                          maxWidth: width,
-                          child: Semantics(
-                            container: true,
-                            label: 'The web page',
-                            // Each page's own view, as its life has it:
-                            // as it was left, what the window drew of it
-                            // standing in its place until it paints, and
-                            // a new one once its renderer went (A93), at
-                            // 100% (L189).
-                            child: switch (life) {
-                              final life? => LiveSiteView(
-                                life: life,
-                                url: page!.url,
-                                chat: page.chat,
-                              ),
-                              null => const SizedBox.expand(),
-                            },
-                          ),
-                        ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Semantics(
+                    container: true,
+                    label: 'The web page',
+                    // Each page's own view, as its life has it:
+                    // as it was left, what the window drew of it
+                    // standing in its place until it paints, and
+                    // a new one once its renderer went (A93), at
+                    // 100% (L189).
+                    child: switch (life) {
+                      final life? => LiveSiteView(
+                        life: life,
+                        url: page!.url,
+                        chat: page.chat,
                       ),
-                      // Over the page, which never moves under it as it
-                      // comes and goes (live.md, *Round 2*).
-                      Positioned(
-                        top: _SleptBand.inset,
-                        left: _SleptBand.inset,
-                        right: _SleptBand.inset,
-                        child: _SleptBand.over(page),
-                      ),
-                      // A link Shift+clicked in the site, over it, the
-                      // page dimmed (live.md, *Round 2*).
-                      if (!widget.alone) LiveGlanceOver(chat: widget.chat),
-                      if (newing && widget.options)
-                        NewPageOptions(
-                          asked: _asked ?? NewPageAsked(widget.chat),
-                        ),
-                    ],
-                  );
-                },
+                      null => const SizedBox.expand(),
+                    },
+                  ),
+                  // Over the page, which never moves under it as it
+                  // comes and goes (live.md, *Round 2*).
+                  Positioned(
+                    top: _SleptBand.inset,
+                    left: _SleptBand.inset,
+                    right: _SleptBand.inset,
+                    child: _SleptBand.over(page),
+                  ),
+                  // A link Shift+clicked in the site, over it, the
+                  // page dimmed (live.md, *Round 2*).
+                  if (!widget.alone) LiveGlanceOver(chat: widget.chat),
+                  if (newing && widget.options)
+                    NewPageOptions(asked: _asked ?? NewPageAsked(widget.chat)),
+                ],
               ),
             ),
           ],

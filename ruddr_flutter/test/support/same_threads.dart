@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart' show Decision;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/work.dart' show WorkRow;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCard;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, PageSheet;
@@ -187,7 +188,7 @@ FakePageWeb pageWebWith(List<Same> threads) => FakePageWeb()
 
 /// [threads] on socket_path.dart's lines in kestrel's Files, each a line of
 /// its own in turn down the file, told in another order than the lines'.
-FakeBackend fileWith(List<Same> threads) {
+FakeBackend fileWith(List<Same> threads, {List<WorkRow> work = const []}) {
   DateTime at(int minute) => DateTime(2026, 11, 19, 14, minute);
   final notes = [
     for (final (index, same) in threads.indexed)
@@ -222,6 +223,7 @@ FakeBackend fileWith(List<Same> threads) {
     chats: CodeWork.chats,
     worktrees: CodeFiles.worktrees,
     files: CodeFiles.files,
+    work: work,
     notes: notes,
     said: {
       for (final (index, same) in threads.indexed)

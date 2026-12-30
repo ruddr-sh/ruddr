@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, mapEquals, precisionErrorTolerance;
@@ -27,6 +28,7 @@ import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show KeyArea;
 import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
+import '../widgets/own_layer.dart';
 import '../widgets/scrolled_in.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
@@ -58,6 +60,7 @@ import 'on_show.dart';
 import 'page_life.dart' show PageAway;
 import 'page_pane.dart';
 import 'page_views.dart';
+import 'pane_room.dart';
 import 'pages_state.dart';
 import 'files_view.dart' show ChatCode;
 import 'review_pane.dart';
@@ -168,9 +171,15 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
 /// after them, and so does the panel's once Expand gives it the window
 /// ([LightsRoom], [PanelRow]).
 ///
+/// As the panel or the lane opens, closes or takes another width, the chat, the
+/// lane and what the panel holds are each laid out once, at the width they end
+/// at, in the motion's first frame, and only the edges between them move, over
+/// what stands under them (motion.md, *Side panel*; A794). The two go on one
+/// clock: whatever sets out in a frame gets there together.
+///
 /// The panel moves in layout alone, so nothing builds again as it moves
-/// but the room the buttons keep at the end of the chat's header row as
-/// the panel's edge comes to them ([WindowRow]), and so do the rail and
+/// but the room the buttons keep at the end of the lane's head as the
+/// panel's edge comes to them ([PanelRow]), and so do the rail and
 /// the panel as a drag or a double click sets their widths. The rail and
 /// the chat sit in no [LayoutBuilder]: one puts off what builds under it to
 /// a frame callback of its own, which reads as an animation running where
@@ -230,6 +239,18 @@ class WindowBody extends HookConsumerWidget {
     final fitted = useRef(fits);
     final moved = fitted.value != fits;
     fitted.value = fits;
+    // What's on its way stops where it was drawn, as what sets the sides out
+    // changes, and goes on with them, below.
+    final edges = useMemoized(_Edges.new);
+    edges.setBy((
+      panel: state.besideLane.open,
+      panelWhole: state.besideLane.whole,
+      holds: state.besideLane.shows.size,
+      lane: state.laneOpen,
+      laneWhole: state.laneShown?.whole,
+      widths: sides,
+      room: _roomOf(context),
+    ));
     final side = _useStanding(
       ref,
       state.besideLane,
@@ -353,20 +374,35 @@ class WindowBody extends HookConsumerWidget {
     // chat area shows another's, and as the window changes size.
     final size = side.shown.shows.size;
     final rests = _Rests(sides, room, ratio);
-    final panelWidth = useGlideWidth(
-      sides.panelIn(
-        size,
-        room: room,
-        lane: lane.showing ? rests.lane(panel: true) : 0,
-      ),
-      duration: motion.long,
-      jump: side.closed || !side.stands || side.switched || resized,
+    final panelRests = sides.panelIn(
+      size,
+      room: room,
+      lane: lane.showing ? rests.lane(panel: true) : 0,
     );
-    final laneWidth = useGlideWidth(
-      rests.lane(panel: side.showing),
-      duration: motion.long,
-      jump: lane.closed || !lane.stands || lane.switched || resized,
+    final laneRests = rests.lane(panel: side.showing);
+    double drawn(double width) => onWholePixels(width, ratio);
+    final panelWidth = _useSideWidth(
+      side,
+      panelRests,
+      drawn: drawn,
+      jump: resized,
     );
+    final laneWidth = _useSideWidth(
+      lane,
+      laneRests,
+      drawn: drawn,
+      jump: resized,
+    );
+    for (final (each, width, rests) in [
+      (side, panelWidth, panelRests),
+      (lane, laneWidth, laneRests),
+    ]) {
+      edges
+        ..goesOn(each.open, motion, to: each.showing ? 1 : 0)
+        ..goesOn(each.expanded, motion, to: each.grows ? 1 : 0)
+        ..goesOn(width, motion, to: each.showing ? rests : width.value);
+    }
+    edges.haveSetOut();
     // How wide each rests now, and how wide those the chat area left stood, as
     // they fade out.
     final now = (
@@ -415,6 +451,15 @@ class WindowBody extends HookConsumerWidget {
     }, [renewed]);
     final reopen = _useCurved(reopening);
     final reopenWidth = frame == null ? 0.0 : ReopenButton.widthOf(context);
+    // The chat's room, which the edges beside it move over.
+    final chatRoom = useMemoized(
+      () => PaneRoom(
+        past: _noOverhang,
+        widens: Listenable.merge([side.open, lane.open, panelWidth, laneWidth]),
+      ),
+      [side.open, lane.open, panelWidth, laneWidth],
+    );
+    useEffect(() => chatRoom.dispose, [chatRoom]);
     final surface = useMemoized(() => AnimationMax(side.open, lane.open), [
       side.open,
       lane.open,
@@ -511,9 +556,12 @@ class WindowBody extends HookConsumerWidget {
                 widths: (child) => PanelWidths(
                   whole: wholeWidth,
                   docked: dockedWidth,
+                  overhang: overhang,
                   size: size,
                   gliding: panelWidth,
-                  grown: side.expanding,
+                  grown: side.expanded,
+                  grows: side.grows,
+                  leaves: !side.showing,
                   rests: beside ? rests.panels(lane: lane.showing) : null,
                   child: child,
                 ),
@@ -542,9 +590,12 @@ class WindowBody extends HookConsumerWidget {
                     widths: (child) => PanelWidths(
                       whole: wholeWidth,
                       docked: laneDocked,
+                      overhang: laneOverhang,
                       size: PanelKind.threads.size,
                       gliding: laneWidth,
-                      grown: lane.expanding,
+                      grown: lane.expanded,
+                      grows: lane.grows,
+                      leaves: !lane.showing,
                       rests: {
                         for (final each in PanelSize.values) each: now.lane,
                       },
@@ -567,12 +618,14 @@ class WindowBody extends HookConsumerWidget {
           panel: _SideAt(
             side,
             width: panelWidth,
+            rests: now.panel,
             overhang: overhang,
             docked: dockedWidth,
           ),
           lane: _SideAt(
             lane,
             width: laneWidth,
+            rests: now.lane,
             overhang: laneOverhang,
             docked: laneDocked,
           ),
@@ -582,6 +635,8 @@ class WindowBody extends HookConsumerWidget {
           rail: railWidth,
           ratio: ratio,
           wholeWidth: wholeWidth,
+          chatRoom: chatRoom,
+          edges: edges,
         ),
         children: [
           LayoutId(
@@ -610,20 +665,23 @@ class WindowBody extends HookConsumerWidget {
                     : previewOut,
                 child: cornerOver(
                   past: [
-                    if (beside) ...[
-                      (
-                        open: side.open,
-                        width: now.panel,
-                        grown: kAlwaysDismissedAnimation,
-                      ),
-                      (
-                        open: lane.open,
-                        width: now.lane,
-                        grown: kAlwaysDismissedAnimation,
-                      ),
-                    ],
+                    // As it's laid out, once they rest.
+                    if (beside)
+                      for (final (each, width) in [
+                        (side, now.panel),
+                        (lane, now.lane),
+                      ])
+                        if (each.showing)
+                          (
+                            open: kAlwaysCompleteAnimation,
+                            width: width,
+                            grown: kAlwaysDismissedAnimation,
+                          ),
                   ],
-                  const KeyArea(child: ChatArea()),
+                  PaneRoomScope(
+                    room: chatRoom,
+                    child: const KeyArea(child: ChatArea()),
+                  ),
                 ),
               ),
             ),
@@ -815,7 +873,6 @@ class _Standing {
     required this.fromPreview,
     required this.opens,
     required this.switching,
-    required this.expanding,
     required this.open,
     required this.expanded,
     required this.opened,
@@ -850,11 +907,10 @@ class _Standing {
   /// What it opened by, with its chat's view; null for none.
   final Opening? opens;
   final AnimationController switching;
-  final AnimationController expanding;
 
   /// How far it opened, and how far Expand has grown it.
-  final Animation<double> open;
-  final Animation<double> expanded;
+  final AnimationController open;
+  final AnimationController expanded;
   final AnimationStatus opened;
   final AnimationStatus growing;
 
@@ -1027,8 +1083,6 @@ _Standing _useStanding(
     duration: motion.medium,
     initialValue: 1,
   );
-  opening.duration = motion.long;
-  expanding.duration = motion.long;
   switching.duration = motion.medium;
   // Shown at once as the next one stands, as wide as it does, or none.
   useEffect(() {
@@ -1065,7 +1119,7 @@ _Standing _useStanding(
     if (moved) {
       opening.value = showing ? 1 : 0;
     } else {
-      showing ? opening.forward() : opening.reverse();
+      _Edges.go(opening, motion, to: showing ? 1 : 0);
     }
     return null;
   }, [showing]);
@@ -1085,7 +1139,7 @@ _Standing _useStanding(
   // Closed, it keeps its layout as it slides out.
   useEffect(() {
     if (!showing) return null;
-    grows ? expanding.forward() : expanding.reverse();
+    _Edges.go(expanding, motion, to: grows ? 1 : 0);
     return null;
   }, [grows, showing]);
   // Once it is out, it is docked again for the next one it shows.
@@ -1098,8 +1152,6 @@ _Standing _useStanding(
     opening.addStatusListener(out);
     return () => opening.removeStatusListener(out);
   }, [opening, expanding]);
-  final open = _useCurved(opening);
-  final expanded = _useCurved(expanding);
   final opened = _useStatus(opening);
   final growing = _useStatus(expanding);
   // The panel left stays in the panel's place while it fades out.
@@ -1132,9 +1184,8 @@ _Standing _useStanding(
     fromPreview: fromPreview,
     opens: opens.value,
     switching: switching,
-    expanding: expanding,
-    open: open,
-    expanded: expanded,
+    open: opening,
+    expanded: expanding,
     opened: opened,
     growing: growing,
     left: held ? left.value : null,
@@ -1142,6 +1193,104 @@ _Standing _useStanding(
     stands: panelShows,
     warm: warmPanel.value,
   );
+}
+
+/// What moves the sides' edges: how far each opened and Expand has grown it, and
+/// how wide it stands. All of it goes on one clock: as any of it sets out, what's
+/// on its way sets out again with it, from where the last frame drew it, so that
+/// no edge turns back, wherever a motion is broken off (A794).
+class _Edges {
+  final _drawn = <AnimationController, double>{};
+  final _brokenOff = <AnimationController>{};
+  Object? _set;
+
+  /// What sets them out is [set] now: as it changes, each on its way stops where
+  /// it was drawn, still on its way.
+  void setBy(Object set) {
+    if (set == _set) return;
+    _set = set;
+    for (final MapEntry(key: each, value: drawn) in _drawn.entries) {
+      if (!each.isAnimating) continue;
+      _brokenOff.add(each);
+      each.value = _under(each, drawn);
+    }
+  }
+
+  /// [each] goes on [to] where it ends now, if it was on its way or set out.
+  void goesOn(AnimationController each, Motion motion, {required double to}) {
+    _drawn.putIfAbsent(each, () => each.value);
+    if (_brokenOff.contains(each) && each.value != to) {
+      go(each, motion, to: to);
+    }
+  }
+
+  /// All that were stopped have gone on.
+  void haveSetOut() => _brokenOff.clear();
+
+  /// Each stands where the body lays it out now.
+  void drawn() {
+    for (final each in _drawn.keys) {
+      _drawn[each] = each.value;
+    }
+  }
+
+  /// [value], for [each] that's on its way: short of the end it opens to and
+  /// past the one it closes to, whose status tells it's there.
+  static double _under(AnimationController each, double value) =>
+      each.upperBound.isFinite ? value.clamp(1e-9, 1 - 1e-9) : value;
+
+  /// Has [each] go [to] another on the one curve, over the same time wherever it
+  /// sets out from: what sets out in a frame comes to rest together.
+  static void go(
+    AnimationController each,
+    Motion motion, {
+    required double to,
+  }) => unawaited(
+    to == 0
+        ? each.animateBack(to, duration: motion.long, curve: Motion.curve)
+        : each.animateTo(to, duration: motion.long, curve: Motion.curve),
+  );
+}
+
+/// How wide [side] stands docked, [rests] once it's there: at once for the next
+/// one it shows, closed or not on show, as the chat area turns to another's, and
+/// as it [jump]s.
+///
+/// Its width and its opening never go at once, so that its edge goes one way
+/// from wherever its motion was broken off (A794). It goes out as wide as it
+/// stands, and one that isn't all in yet, as it comes back or is to rest at
+/// another width, comes in from where its edge is, by its widths as they're
+/// [drawn].
+AnimationController _useSideWidth(
+  _Standing side,
+  double rests, {
+  required double Function(double width) drawn,
+  required bool jump,
+}) {
+  final motion = Motion.of(useContext());
+  final width = useAnimationController(
+    initialValue: rests,
+    upperBound: double.infinity,
+  );
+  useEffect(() {
+    if (jump || side.closed || !side.stands || side.switched) {
+      width.value = rests;
+    } else if (!side.showing) {
+      width.stop();
+    } else if (width.value == rests) {
+      return null;
+    } else if (side.open.isCompleted) {
+      _Edges.go(width, motion, to: rests);
+    } else {
+      final taken = drawn(width.value) * side.open.value;
+      width.value = math.max(taken, rests);
+      side.open.value = _Edges._under(side.open, taken / drawn(width.value));
+      _Edges.go(side.open, motion, to: 1);
+      if (taken > rests) _Edges.go(width, motion, to: rests);
+    }
+    return null;
+  }, [rests, side.showing]);
+  return width;
 }
 
 /// [parent] on the one curve both ways, disposed with the widget.
@@ -1182,14 +1331,18 @@ class _SideAt {
   _SideAt(
     _Standing side, {
     required this.width,
+    required this.rests,
     required this.overhang,
     required this.docked,
-  }) : open = side.open,
+  }) : showing = side.showing,
+       open = side.open,
        expanded = side.expanded,
        held = side.left != null,
        heldWhole = side.leftWhole,
        keptOnly = !side.draws;
 
+  /// Whether it's open, or on its way there.
+  final bool showing;
   final Animation<double> open;
   final Animation<double> expanded;
 
@@ -1203,7 +1356,19 @@ class _SideAt {
   /// room it last showed in.
   final bool keptOnly;
 
-  final Animation<double> width;
+  final AnimationController width;
+
+  /// How wide it rests docked, once it's there.
+  final double rests;
+
+  /// How much of the chat's room it takes once it rests, [now] wide, as a
+  /// drag on a line leaves it: what it holds is laid out for it from the first
+  /// frame of its motion.
+  double takes(double now) => !showing
+      ? 0
+      : width.isAnimating
+      ? rests
+      : now;
 
   /// How far its end stands past the body's, as it slides.
   final ValueNotifier<double> overhang;
@@ -1218,23 +1383,27 @@ class _SideAt {
   @override
   bool operator ==(Object other) =>
       other is _SideAt &&
+      other.showing == showing &&
       other.open == open &&
       other.expanded == expanded &&
       other.held == held &&
       other.heldWhole == heldWhole &&
       other.keptOnly == keptOnly &&
       other.width == width &&
+      other.rests == rests &&
       other.overhang == overhang &&
       other.docked == docked;
 
   @override
   int get hashCode => Object.hash(
+    showing,
     open,
     expanded,
     held,
     heldWhole,
     keptOnly,
     width,
+    rests,
     overhang,
     docked,
   );
@@ -1242,14 +1411,16 @@ class _SideAt {
 
 /// Where the rail, the chat, Threads' [lane] and the [panel] stand as each
 /// side opens and grows: the rail at the left, [rail] wide and as tall as the
-/// body; the chat beside it, narrowed by what the sides take when they sit
-/// [beside] the chat; the panel at the right, as wide as its own width, or as
+/// body; the chat beside it, narrowed by what the sides take once they rest
+/// [beside] it, from the first frame of their motion, which moves their edges
+/// over it (A794); the panel at the right, as wide as its own width, or as
 /// the rail and the lane leave what takes [size] in a window [room] wide, or
 /// over the chat's place; and the lane between the chat and the panel, coming
 /// out from the panel's edge, or from the window's with none open. Each grows
 /// to the whole body, its end past the body's as it slides. The rail ends, and
 /// each side docked beside the chat starts, on a whole pixel of a screen that
-/// draws [ratio] pixels a point, so that the chat starts and ends on one. The
+/// draws [ratio] pixels a point, as they move too, so that the chat starts and
+/// ends on one and what a side holds moves in a layer of its own. The
 /// lines' reach stands across the rail's end and each docked side's start.
 /// The window's corner stands at the top right, over the chat's header
 /// row, and over a side's once it is open: the window's buttons at their
@@ -1264,6 +1435,8 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.rail,
     required this.ratio,
     required this.wholeWidth,
+    required this.chatRoom,
+    required this.edges,
   }) : super(
          relayout: Listenable.merge([
            rail,
@@ -1288,10 +1461,16 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   /// How wide a side is once it has the whole body: the body's width.
   final ValueNotifier<double> wholeWidth;
 
+  /// The chat's room as the sides' edges move over it.
+  final PaneRoom chatRoom;
+
+  final _Edges edges;
+
   @override
   void performLayout(Size size) {
     // Read as the sides lay out, below.
     wholeWidth.value = size.width;
+    edges.drawn();
     final rail = onWholePixels(this.rail.value, ratio);
     layoutChild(
       _Part.rail,
@@ -1320,14 +1499,20 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       ),
       ratio,
     );
-    final panelTaken = beside ? panelWidth * panel.open.value : 0.0;
-    final laneTaken = beside ? laneWidth * lane.open.value : 0.0;
+    // Each edge by itself, so that none is a pixel back as the two sides go
+    // opposite ways.
+    double edgeAt(double taken) =>
+        onWholePixels(size.width - (beside ? taken : 0), ratio);
+    final panelTaken = panelWidth * panel.open.value;
+    final panelStart = edgeAt(panelTaken);
+    final laneStart = edgeAt(panelTaken + laneWidth * lane.open.value);
+    final chatRests = beside
+        ? math.max(0.0, chat - panel.takes(panelWidth) - lane.takes(laneWidth))
+        : chat;
+    chatRoom.stands(laid: chatRests, now: math.max(0, laneStart - rail));
     layoutChild(
       _Part.chat,
-      BoxConstraints.tightFor(
-        width: math.max(0, chat - panelTaken - laneTaken),
-        height: size.height,
-      ),
+      BoxConstraints.tightFor(width: chatRests, height: size.height),
     );
     positionChild(_Part.rail, Offset.zero);
     positionChild(_Part.chat, Offset(rail, 0));
@@ -1338,45 +1523,42 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       );
       positionChild(_Part.buttons, Offset(size.width - buttons.width, 0));
     }
-    final panelStart = size.width - panelTaken;
     _placeLine(_Part.railLine, rail, size);
-    _placeLine(_Part.laneLine, panelStart - laneTaken, size);
+    _placeLine(_Part.laneLine, laneStart, size);
     _placeLine(_Part.panelLine, panelStart, size);
     _placeWarm(size);
     _placeSide(
       _Part.panel,
       panel,
-      beside
-          ? Rect.fromLTWH(
-              size.width - panelWidth * panel.slid,
-              0,
-              panelWidth,
-              size.height,
-            )
-          : Rect.fromLTWH(
-              rail + chat * (1 - panel.slid),
-              0,
-              math.max(0, chat),
-              size.height,
-            ),
       size,
+      docked: beside
+          ? (
+              left: panel.held ? size.width - panelWidth : panelStart,
+              width: panelWidth,
+            )
+          : (left: rail + chat * (1 - panel.slid), width: math.max(0, chat)),
     );
     _placeSide(
       _Part.lane,
       lane,
-      Rect.fromLTWH(
-        panelStart - laneWidth * lane.slid,
-        0,
-        laneWidth,
-        size.height,
-      ),
       size,
+      docked: (
+        left: lane.held || !beside
+            ? panelStart - laneWidth * lane.slid
+            : laneStart,
+        width: laneWidth,
+      ),
     );
   }
 
   /// Lays out [side]'s [part] where it stands, [docked] or growing to the whole
   /// body [size].
-  void _placeSide(_Part part, _SideAt side, Rect docked, Size size) {
+  void _placeSide(
+    _Part part,
+    _SideAt side,
+    Size size, {
+    required ({double left, double width}) docked,
+  }) {
     if (!hasChild(part) || side.keptOnly) {
       side.overhang.value = 0;
       if (hasChild(part)) {
@@ -1386,19 +1568,35 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       return;
     }
     // Over the whole window, it slides in and out whole.
-    final whole = Offset(size.width * (1 - side.slid), 0) & size;
-    final at = Rect.lerp(
-      docked,
-      whole,
-      side.heldWhole ? 1 : side.expanded.value,
-    )!;
+    final whole = (left: size.width * (1 - side.slid), width: size.width);
+    final grown = side.heldWhole ? 1.0 : side.expanded.value;
+    final left = onWholePixels(
+      lerpDouble(docked.left, whole.left, grown)!,
+      ratio,
+    );
+    // To the last digit as wide as it was while it only moves, so that what it
+    // holds lays out nothing again; to its end as it grows.
+    final width = switch (grown) {
+      0 => docked.width,
+      1 => whole.width,
+      _ =>
+        lerpDouble(
+              docked.left + docked.width,
+              whole.left + whole.width,
+              grown,
+            )! -
+            left,
+    };
     // Read as it lays out, below: the docked width, at which what it holds is
     // laid out.
     side.docked.value = docked.width;
     // Only what its head draws hears it, as it paints.
-    side.overhang.value = math.max(0, at.right - size.width);
-    layoutChild(part, BoxConstraints.tight(at.size));
-    positionChild(part, at.topLeft);
+    side.overhang.value = math.max(0, left + width - size.width);
+    layoutChild(
+      part,
+      BoxConstraints.tightFor(width: width, height: size.height),
+    );
+    positionChild(part, Offset(left, 0));
   }
 
   /// Lays out what warms over the whole body, which places its parts as
@@ -1429,7 +1627,9 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.room != room ||
       oldDelegate.rail != rail ||
       oldDelegate.ratio != ratio ||
-      oldDelegate.wholeWidth != wholeWidth;
+      oldDelegate.wholeWidth != wholeWidth ||
+      oldDelegate.chatRoom != chatRoom ||
+      oldDelegate.edges != edges;
 }
 
 /// What warms as the pointer rests on a chat's row (chat/p1, B; A65), over
@@ -1683,7 +1883,9 @@ class _WarmPlace extends HookConsumerWidget {
                     widths: (child) => PanelWidths(
                       whole: wholeWidth,
                       docked: laneDocked,
+                      overhang: _noOverhang,
                       size: PanelKind.threads.size,
+                      grows: lane.expanded,
                       rests: null,
                       lane: true,
                       child: child,
@@ -1702,7 +1904,9 @@ class _WarmPlace extends HookConsumerWidget {
                   widths: (child) => PanelWidths(
                     whole: wholeWidth,
                     docked: dockedWidth,
+                    overhang: _noOverhang,
                     size: size,
+                    grows: panel.expanded,
                     rests: beside && docked
                         ? rests.panels(lane: lane != null)
                         : null,
@@ -1836,20 +2040,21 @@ class _WarmLayout extends MultiChildLayoutDelegate {
       oldDelegate.laneDocked != laneDocked;
 }
 
-/// How wide the side panel is at rest, as the window's body lays out,
-/// before the panel does: whole, once it has the whole window, the body's
-/// width, and docked, as wide as it is for what it shows, which a drag on
-/// its line sets. What the panel lays out at its resting size from the start
-/// of its motion reads them as it lays out (L45: the agent's page, laid out
-/// once as the panel grows, not at each of its widths).
+/// How wide a side stands, as the window's body lays out, before the side does:
+/// whole, once it has the whole window, the body's width, and docked, as wide as
+/// it is for what it shows, which a drag on its line sets. What it holds is laid
+/// out by them as wide as it ends at, from the start of its motion ([_AtRest]).
 class PanelWidths extends InheritedWidget {
   const PanelWidths({
     super.key,
     required this.whole,
     required this.docked,
+    required this.overhang,
     required this.size,
     this.gliding,
     this.grown = kAlwaysDismissedAnimation,
+    required this.grows,
+    this.leaves = false,
     required this.rests,
     this.lane = false,
     required super.child,
@@ -1860,6 +2065,9 @@ class PanelWidths extends InheritedWidget {
   /// How wide it stands docked now, as the body lays it out.
   final ValueListenable<double> docked;
 
+  /// How far its end stands past the window's, as it slides.
+  final ValueListenable<double> overhang;
+
   /// What the panel shows takes this of its widths.
   final PanelSize size;
 
@@ -1867,8 +2075,13 @@ class PanelWidths extends InheritedWidget {
   /// that does neither.
   final AnimationController? gliding;
 
-  /// How far Expand has grown it.
+  /// How far Expand has grown it, and whether that gives it the window, or has.
   final Animation<double> grown;
+  final bool grows;
+
+  /// Whether it's closed, on its way out or gone: what it holds stays as it's
+  /// laid out.
+  final bool leaves;
 
   /// How wide it rests for each size, beside the chat; null in the chat's
   /// place, where all are as wide as that.
@@ -1886,98 +2099,137 @@ class PanelWidths extends InheritedWidget {
         PanelWidths() => ActedIn.panel,
       };
 
-  /// How wide the panel rests docked for what takes [size]: as wide as it
-  /// stands, but for what isn't on show and while it glides, which rests at
-  /// its own already.
-  double _dockedFor(PanelSize size) => switch (rests) {
-    final rests? when size != this.size || (gliding?.isAnimating ?? false) =>
-      rests[size]!,
-    _ => docked.value,
-  };
-
-  /// The panel's widths over [context], whole and docked, as its body last
-  /// laid out, for the kind [context] is in, if it is in a window's body.
-  static ({double whole, double docked})? of(BuildContext context) {
-    final widths = context.getInheritedWidgetOfExactType<PanelWidths>();
-    if (widths == null) return null;
-    final size = context.getInheritedWidgetOfExactType<_KindSize>()?.size;
-    return (
-      whole: widths.whole.value,
-      docked: widths._dockedFor(size ?? widths.size),
-    );
-  }
-
-  /// How wide what the panel over [context] holds is once the panel rests,
-  /// given the window, [expanded], or docked, beside the line on its left,
-  /// as its body lays out: what it holds laid out at that from the start of
-  /// the panel's motion lays out once, and the motion uncovers it
-  /// (motion.md, *Side panel*). Its own [width] in no window's body.
-  static double restOf(
-    BuildContext context, {
-    required bool expanded,
-    required double width,
-  }) => switch (of(context)) {
-    null => width,
-    (:final whole, docked: _) when expanded => whole,
-    (whole: _, :final docked) => docked - SidePanelView.edgeWidth,
-  };
+  /// How wide what takes [size] stands in it once it rests, beside its line,
+  /// [line] wide: as wide as the window with that, else docked, as wide as it
+  /// stands, but for what isn't on show and while it glides, which rests at its
+  /// own already.
+  double _restFor(PanelSize size, {required double line}) => grows
+      ? whole.value
+      : math.max(
+          0,
+          switch (rests) {
+                final rests?
+                    when size != this.size || (gliding?.isAnimating ?? false) =>
+                  rests[size]!,
+                _ => docked.value,
+              } -
+              line,
+        );
 
   @override
   bool updateShouldNotify(PanelWidths oldWidget) =>
       whole != oldWidget.whole ||
       docked != oldWidget.docked ||
+      overhang != oldWidget.overhang ||
       size != oldWidget.size ||
       gliding != oldWidget.gliding ||
       grown != oldWidget.grown ||
+      grows != oldWidget.grows ||
+      leaves != oldWidget.leaves ||
       lane != oldWidget.lane ||
       !mapEquals(rests, oldWidget.rests);
 }
 
-/// Which of the panel's widths the kind over what reads it takes
-/// ([PanelWidths.of]).
-class _KindSize extends InheritedWidget {
-  const _KindSize({required this.size, required super.child});
-
-  final PanelSize size;
-
-  @override
-  bool updateShouldNotify(_KindSize oldWidget) => size != oldWidget.size;
-}
-
-/// [child], a kind's content, laid out as wide as the panel rests docked for
-/// what takes [size], beside the panel's line, [line] wide, whatever width
-/// the panel has as it glides to another's: it lays out once, against the
-/// panel's start, and the motion uncovers it (motion.md, *Side panel*), so
-/// that no page is drawn stretched, and one another kind covers keeps its
-/// width (A712). As wide as the panel lets it as a drag moves its line, and
-/// as Expand grows it.
-class _AtRest extends SingleChildRenderObjectWidget {
-  const _AtRest({required this.size, required this.line, required super.child});
+/// [child], a kind's content, laid out as wide as its side ends at, docked for
+/// what takes [size] or given the window, beside the side's line, [line] wide,
+/// whatever width the side has on its way there: it lays out once, against the
+/// side's start, and the motion uncovers it (motion.md, *Side panel*), so that
+/// no page is drawn stretched, and one another kind covers keeps its width
+/// (A712). As wide as the side lets it as a drag moves its line. What stands at
+/// its end follows the side's own ([AtPanesEnd]), and its [ground] goes on to
+/// the side's end where the side is wider yet. It has a layer of its own, which
+/// the motion moves and paints none of.
+class _AtRest extends HookWidget {
+  const _AtRest({
+    required this.size,
+    required this.line,
+    required this.ground,
+    required this.child,
+  });
 
   final PanelSize size;
   final double line;
+  final Color ground;
+  final Widget child;
 
-  static PanelWidths? _of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PanelWidths>();
+  @override
+  Widget build(BuildContext context) {
+    final widths = context.dependOnInheritedWidgetOfExactType<PanelWidths>();
+    final past = widths?.overhang ?? _noOverhang;
+    final (gliding, grown) = (widths?.gliding, widths?.grown);
+    final room = useMemoized(
+      () => PaneRoom(past: past, widens: Listenable.merge([gliding, grown])),
+      [past, gliding, grown],
+    );
+    useEffect(() => room.dispose, [room]);
+    return _LaidAtRest(
+      widths: widths,
+      size: size,
+      line: line,
+      ground: ground,
+      room: room,
+      child: PaneRoomScope(
+        room: room,
+        child: OwnLayer(child: child),
+      ),
+    );
+  }
+}
+
+/// [_AtRest]'s layout, by [widths] for [size].
+class _LaidAtRest extends SingleChildRenderObjectWidget {
+  const _LaidAtRest({
+    required this.widths,
+    required this.size,
+    required this.line,
+    required this.ground,
+    required this.room,
+    required super.child,
+  });
+
+  final PanelWidths? widths;
+  final PanelSize size;
+  final double line;
+  final Color ground;
+  final PaneRoom room;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderAtRest(_of(context), size, line);
+      _RenderAtRest(widths, size, line, ground, room);
 
   // Held as it stood, out of sight or on its way out, it lays out nothing
   // again, whatever becomes of the panel on show (A280).
   @override
   void updateRenderObject(BuildContext context, _RenderAtRest renderObject) {
+    renderObject.room = room;
     if (OutOfSight.holdsOf(context)) return;
     renderObject
-      ..widths = _of(context)
+      ..widths = widths
       ..kind = size
-      ..line = line;
+      ..line = line
+      ..ground = ground;
   }
 }
 
 class _RenderAtRest extends RenderProxyBox {
-  _RenderAtRest(this._widths, this._kind, this._line);
+  _RenderAtRest(this._widths, this._kind, this._line, this._ground, this._room);
+
+  Color _ground;
+
+  set ground(Color ground) {
+    if (ground == _ground) return;
+    _ground = ground;
+    markNeedsPaint();
+  }
+
+  PaneRoom _room;
+
+  /// A new one takes over how it stands, and lays out nothing again.
+  set room(PaneRoom room) {
+    if (room == _room) return;
+    room.stands(laid: _room.laid, now: _room.now);
+    _room = room;
+  }
 
   /// Read as it lays out; each new one has it lay out again.
   PanelWidths? _widths;
@@ -2012,17 +2264,22 @@ class _RenderAtRest extends RenderProxyBox {
 
   @override
   void performLayout() {
-    final widths = _widths;
-    final rests =
-        widths != null && widths.rests != null && widths.grown.isDismissed;
-    child?.layout(
-      BoxConstraints.tightFor(
-        width: rests
-            ? math.max(0, widths._dockedFor(_kind) - _line)
-            : size.width,
-        height: size.height,
-      ),
-    );
+    final width = switch (_widths) {
+      null => size.width,
+      PanelWidths(leaves: true) when _room.laid > 0 => _room.laid,
+      final widths => widths._restFor(_kind, line: _line),
+    };
+    // Read as what it holds lays out, below.
+    _room.stands(laid: width, now: size.width);
+    child?.layout(BoxConstraints.tightFor(width: width, height: size.height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_room.laid < size.width) {
+      context.canvas.drawRect(offset & size, Paint()..color = _ground);
+    }
+    super.paint(context, offset);
   }
 }
 
@@ -2647,27 +2904,31 @@ class SidePanelView extends HookConsumerWidget {
       key: ValueKey(each),
       on: kind == each,
       fadesIn: held.length > 1,
-      child: _KindSize(
+      child: _AtRest(
         size: each.size,
-        child: _AtRest(
-          size: each.size,
-          line: line,
-          child: switch (each) {
-            PanelKind.pages => const _PagesShows(),
-            PanelKind.decisions => const _DecisionsShows(),
-            PanelKind.threads => const _ThreadsShows(),
-            PanelKind.code => const _CodeShows(),
-            // A chat's terminals of yours (A257): only the one that shows is
-            // watched, as you looking at it, and none while the panel slides
-            // out or stands in a chat kept warm.
-            PanelKind.terminals => const _TerminalsShows(),
-            PanelKind.routines => const _RoutinesShows(),
-            PanelKind.background => const _BackgroundShows(),
-            PanelKind.issue => const _IssueShows(),
-            // Over all else the panel holds (A550).
-            PanelKind.find => const _FindShows(),
-          },
-        ),
+        line: line,
+        ground: switch (each) {
+          PanelKind.threads ||
+          PanelKind.terminals ||
+          PanelKind.routines ||
+          PanelKind.background => palette.surface,
+          _ => palette.page,
+        },
+        child: switch (each) {
+          PanelKind.pages => const _PagesShows(),
+          PanelKind.decisions => const _DecisionsShows(),
+          PanelKind.threads => const _ThreadsShows(),
+          PanelKind.code => const _CodeShows(),
+          // A chat's terminals of yours (A257): only the one that shows is
+          // watched, as you looking at it, and none while the panel slides
+          // out or stands in a chat kept warm.
+          PanelKind.terminals => const _TerminalsShows(),
+          PanelKind.routines => const _RoutinesShows(),
+          PanelKind.background => const _BackgroundShows(),
+          PanelKind.issue => const _IssueShows(),
+          // Over all else the panel holds (A550).
+          PanelKind.find => const _FindShows(),
+        },
       ),
     );
     return Container(
@@ -2924,7 +3185,6 @@ class _HeldShows extends HookConsumerWidget {
             fadesIn: agentPage != null,
             child: WebPagePane(
               chat: alone ? shown.newPageOf : shown.webFrom ?? chat,
-              expanded: shown.expanded,
               alone: alone,
               options: false,
             ),

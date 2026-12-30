@@ -157,6 +157,7 @@ import 'page_life.dart';
 import 'page_markdown.dart';
 import 'page_views.dart';
 import 'page_web.dart';
+import 'pane_room.dart';
 import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_beside.dart';
 import 'list_groups.dart' show Standing;
@@ -1755,7 +1756,6 @@ class _PagePaneState extends ConsumerState<PagePane>
         : () => unawaited(_seeIn(version: shown));
     _changes = changes;
     final notes = view?.notes ?? const <PageNote>[];
-    final expanded = widget.expanded;
     final margin = _margin;
     final click = _note;
     final box = _box;
@@ -1976,37 +1976,14 @@ class _PagePaneState extends ConsumerState<PagePane>
               builder: (context, _) => WidthBuilder(
                 key: _room,
                 builder: (context, width) {
-                  // The page is laid out at the width it has once the panel
-                  // rests, docked or given the window, from the start of the
-                  // panel's motion, and shows as much of it as the room lets:
-                  // it lays out once as the panel moves, not at each of its
-                  // widths, and the motion uncovers it (L45). Docked, that is
-                  // the panel's own width, as a drag on its line leaves it
-                  // (L46). Beside the margin, the page takes the rest of it,
+                  // The pane is as wide as the panel ends at from the start of
+                  // the panel's motion, which uncovers it: the page lays out
+                  // once as the panel moves, not at each of its widths (L45,
+                  // A794). Beside the margin, the page takes the rest of it,
                   // the margin as wide as its line leaves it, down to the
                   // page's least, and the margin's own least in a panel too
-                  // narrow for both (L95).
-                  final widths = PanelWidths.of(context);
-                  final whole = widths?.whole ?? width;
-                  final docked = widths?.docked ?? width;
-                  final rest = expanded ? whole : docked;
-                  // What the pane has at rest, docked beside the panel's
-                  // edge.
-                  final held = PanelWidths.restOf(
-                    context,
-                    expanded: expanded,
-                    width: width,
-                  );
-                  // The page is laid out beside the margin as it stands at
-                  // rest; the margin itself, at each frame, as wide as its
-                  // own or as leaves the page its least in the room it has
-                  // now, so that it narrows with the panel as collapsing
-                  // returns it and widens as Expand grows it (motion.md,
-                  // *Side panel*).
-                  final marginAtRest = SideWidths.marginWithin(
-                    _marginWidth.value,
-                    room: held,
-                  );
+                  // narrow for both (L95). It stands at the panel's own end as
+                  // the panel moves ([AtPanesEnd]).
                   final marginWidth = SideWidths.marginWithin(
                     _marginWidth.value,
                     room: width,
@@ -2019,7 +1996,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // margin is out.
                   final besideMargin = !_sheeted && (margin || grown > 0);
                   final questionWhole = widget.shows is PageQuestionShows;
-                  final pageWidth = besideMargin ? held - marginAtRest : rest;
+                  final pageWidth = besideMargin ? width - marginWidth : width;
                   _host.laid(pageWidth, whole: 1 / Zoom.factorOf(context));
                   final marginLeft = width - marginWidth * grown;
                   // The line between them, once the margin stands whole, on
@@ -2027,7 +2004,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final marginLine =
                       margin &&
                       grown == 1 &&
-                      (width - held).abs() < .5 &&
                       ref.watch(windowFrameProvider) != null;
                   // Where the element a new note is on stands in the
                   // page's room, the page's own pixels to the window's, as
@@ -2256,92 +2232,94 @@ class _PagePaneState extends ConsumerState<PagePane>
                           width:
                               marginWidth +
                               PageMarginScroll.besidePage(questionWhole),
-                          child: PageBeside(
-                            host: _host,
-                            pageWidth: pageWidth,
-                            marginLeft: marginLeft,
-                            atPage: questionWhole,
-                            child: ReadSelection(
-                              // As the element a new note is on moves, its
-                              // card follows it.
-                              child: ValueListenableBuilder(
-                                valueListenable: _element,
-                                builder: (context, _, _) {
-                                  final element = elementNow();
-                                  return PageMargin(
-                                    page: widget.page,
-                                    shows: widget.shows,
-                                    places: _host.places,
-                                    waits: _host.waits,
-                                    showingNotes: _showingNotes,
-                                    showingQuestions: _showingQuestions,
-                                    pageWidth: pageWidth,
-                                    laidWidth: marginAtRest,
-                                    cards: _cards,
-                                    rested: _rested,
-                                    onShowVersion: showVersion,
-                                    onClose: _putThreadsAway,
-                                    onLevel: (by) =>
-                                        _host.level(by, Motion.of(context)),
-                                    writing: box,
-                                    onBegun: (note) => unawaited(
-                                      _openBegun(note, byYou: true),
-                                    ),
-                                    composer:
-                                        click == null ||
-                                            box == null ||
-                                            element == null
-                                        ? null
-                                        : (
-                                            top: element.top,
-                                            child: NewNoteInMargin(
-                                              key: ValueKey(box),
-                                              open: _composing,
-                                              onGone: _composerGone,
-                                              row:
-                                                  begun
-                                                      .where(
-                                                        (each) =>
-                                                            each.box == box,
-                                                      )
-                                                      .isEmpty
-                                                  ? null
-                                                  : BegunFold(
-                                                      box: box,
-                                                      where: begunWhereOnPage(
-                                                        click.toKept(),
+                          child: AtPanesEnd(
+                            child: PageBeside(
+                              host: _host,
+                              pageWidth: pageWidth,
+                              marginLeft: marginLeft,
+                              atPage: questionWhole,
+                              child: ReadSelection(
+                                // As the element a new note is on moves, its
+                                // card follows it.
+                                child: ValueListenableBuilder(
+                                  valueListenable: _element,
+                                  builder: (context, _, _) {
+                                    final element = elementNow();
+                                    return PageMargin(
+                                      page: widget.page,
+                                      shows: widget.shows,
+                                      places: _host.places,
+                                      waits: _host.waits,
+                                      showingNotes: _showingNotes,
+                                      showingQuestions: _showingQuestions,
+                                      pageWidth: pageWidth,
+                                      laidWidth: marginWidth,
+                                      cards: _cards,
+                                      rested: _rested,
+                                      onShowVersion: showVersion,
+                                      onClose: _putThreadsAway,
+                                      onLevel: (by) =>
+                                          _host.level(by, Motion.of(context)),
+                                      writing: box,
+                                      onBegun: (note) => unawaited(
+                                        _openBegun(note, byYou: true),
+                                      ),
+                                      composer:
+                                          click == null ||
+                                              box == null ||
+                                              element == null
+                                          ? null
+                                          : (
+                                              top: element.top,
+                                              child: NewNoteInMargin(
+                                                key: ValueKey(box),
+                                                open: _composing,
+                                                onGone: _composerGone,
+                                                row:
+                                                    begun
+                                                        .where(
+                                                          (each) =>
+                                                              each.box == box,
+                                                        )
+                                                        .isEmpty
+                                                    ? null
+                                                    : BegunFold(
+                                                        box: box,
+                                                        where: begunWhereOnPage(
+                                                          click.toKept(),
+                                                        ),
+                                                        onOpen: () {},
                                                       ),
-                                                      onOpen: () {},
-                                                    ),
-                                              card: NewNoteCard(
-                                                draft: box,
-                                                elsewhere: begunElsewhere,
-                                                element: noteTitleOf(
-                                                  click.text,
-                                                  click.path,
-                                                  click.words,
+                                                card: NewNoteCard(
+                                                  draft: box,
+                                                  elsewhere: begunElsewhere,
+                                                  element: noteTitleOf(
+                                                    click.text,
+                                                    click.path,
+                                                    click.words,
+                                                  ),
+                                                  onWords: click.words != null,
+                                                  name:
+                                                      click.name ??
+                                                      reading.nameOf(
+                                                        click.address,
+                                                      ),
+                                                  page: widget.page,
+                                                  going: newNoteGoing(
+                                                    widget.page,
+                                                    click,
+                                                  ),
+                                                  agent: agent,
+                                                  focus: _focus,
+                                                  ready: _canSend,
+                                                  onSend: _send,
+                                                  onClose: _closeComposer,
                                                 ),
-                                                onWords: click.words != null,
-                                                name:
-                                                    click.name ??
-                                                    reading.nameOf(
-                                                      click.address,
-                                                    ),
-                                                page: widget.page,
-                                                going: newNoteGoing(
-                                                  widget.page,
-                                                  click,
-                                                ),
-                                                agent: agent,
-                                                focus: _focus,
-                                                ready: _canSend,
-                                                onSend: _send,
-                                                onClose: _closeComposer,
                                               ),
                                             ),
-                                          ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -2377,17 +2355,19 @@ class _PagePaneState extends ConsumerState<PagePane>
                           top: 0,
                           bottom: 0,
                           width: 2 * SideLine.reach,
-                          child: SideLine(
-                            width: _marginWidth,
-                            widensLeft: true,
-                            within: (width) =>
-                                SideWidths.marginWithin(width, room: held),
-                            onLeft: ref
-                                .read(sideWidthsProvider.notifier)
-                                .leaveMargin,
-                            onDrawn: () => ref
-                                .read(sideWidthsProvider.notifier)
-                                .leaveMargin(SideWidths.drawnMargin),
+                          child: AtPanesEnd(
+                            child: SideLine(
+                              width: _marginWidth,
+                              widensLeft: true,
+                              within: (margin) =>
+                                  SideWidths.marginWithin(margin, room: width),
+                              onLeft: ref
+                                  .read(sideWidthsProvider.notifier)
+                                  .leaveMargin,
+                              onDrawn: () => ref
+                                  .read(sideWidthsProvider.notifier)
+                                  .leaveMargin(SideWidths.drawnMargin),
+                            ),
                           ),
                         ),
                     ],

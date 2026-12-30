@@ -7,12 +7,7 @@ import 'package:flutter/widgets.dart';
 /// and builds none of it (A178). As [LayoutBuilder], it builds again too as
 /// its parent builds it anew, or as what [builder] reads changes.
 class WidthBuilder extends AbstractLayoutBuilder<double> {
-  const WidthBuilder({super.key, this.restsAt, required this.builder});
-
-  /// The width [builder] builds for in a room so wide, where that's
-  /// another, as the one a panel that moves rests at: each width on the way
-  /// there builds nothing. Null for the room's own.
-  final double Function(double width)? restsAt;
+  const WidthBuilder({super.key, required this.builder});
 
   @override
   final Widget Function(BuildContext context, double width) builder;
@@ -20,25 +15,14 @@ class WidthBuilder extends AbstractLayoutBuilder<double> {
   @override
   RenderAbstractLayoutBuilderMixin<double, RenderBox> createRenderObject(
     BuildContext context,
-  ) => _RenderWidthBuilder(restsAt);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderWidthBuilder).restsAt = restsAt;
+  ) => _RenderWidthBuilder();
 }
 
 /// Lays its child out as [LayoutBuilder]'s box does, its child built by the
 /// width alone.
 class _RenderWidthBuilder extends RenderBuiltAsLaidOut<double> {
-  _RenderWidthBuilder(this.restsAt);
-
-  /// [WidthBuilder.restsAt], read as it lays out: its widget, built anew,
-  /// has it lay out again.
-  double Function(double width)? restsAt;
-
   @override
-  double get layoutInfo =>
-      restsAt?.call(constraints.maxWidth) ?? constraints.maxWidth;
+  double get layoutInfo => constraints.maxWidth;
 }
 
 /// Lays its child out as [LayoutBuilder]'s box does, its child built by what

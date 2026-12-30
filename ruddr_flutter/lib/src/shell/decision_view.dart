@@ -745,14 +745,6 @@ class _Decision extends HookConsumerWidget {
                     children: [
                       Expanded(
                         child: _LeastWidth(
-                          // What the panel has yet to grow by to the
-                          // window, which its columns are laid out with
-                          // from the start of its motion (L71).
-                          growing: math.max(
-                            0,
-                            (PanelWidths.of(context)?.whole ?? 0) -
-                                room.maxWidth,
-                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -913,24 +905,20 @@ class _ThreadColumn extends StatelessWidget {
 
 /// The expanded decision beside its thread's column, laid out [least] wide
 /// at the least, and cut where the column covers it: in a window too narrow
-/// for both, so that nothing in it is squeezed past its room. While the
-/// panel grows to the window, [growing] short of it, it is laid out as wide
-/// as it will rest, and the motion uncovers it (L71): its option columns
-/// lay out as they do at rest from its first frame.
+/// for both, so that nothing in it is squeezed past its room.
 class _LeastWidth extends StatelessWidget {
-  const _LeastWidth({required this.growing, required this.child});
+  const _LeastWidth({required this.child});
 
   /// The least width its capture bar, its option columns and its field
   /// take.
   static const least = 480.0;
 
-  final double growing;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, room) {
-      final width = math.max(least, room.maxWidth + growing);
+      final width = math.max(least, room.maxWidth);
       return ClipRect(
         clipBehavior: width > room.maxWidth ? Clip.hardEdge : Clip.none,
         child: OverflowBox(

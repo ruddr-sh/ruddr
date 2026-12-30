@@ -20,7 +20,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/semantics.dart';
-import '../support/side_lines.dart' show drawnWideIn;
+import '../support/side_lines.dart' show drawnWideIn, sidePanel;
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n1Rule, onScreen, twoNotesBackend, webWith;
 import 'reopen_test.dart' show reopen;
@@ -373,8 +373,9 @@ void main() {
       );
 
       expect(reopened.shownSite.loads, [ClaudeArtifact.shared]);
+      final panel = tester.widget<SidePanelView>(sidePanel);
       final pane = tester.widget<WebPagePane>(find.byType(WebPagePane));
-      expect((pane.expanded, pane.chat), (false, PagesPage.chat.id));
+      expect((panel.shown.expanded, pane.chat), (false, PagesPage.chat.id));
     },
   );
 

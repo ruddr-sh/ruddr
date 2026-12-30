@@ -166,20 +166,22 @@ void main() {
       },
     );
 
-    testWidgets('when Open page is clicked, '
-        'then the page itself shows in the panel, as wide as the panel is.', (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when Open page is clicked, '
+      'then the page itself shows in the panel, as wide as the panel is beside its line.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
 
-      await tester.tap(find.widgetWithText(Button, 'Open page'));
-      await letPageSettle(tester);
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
 
-      expect(
-        tester.getSize(inPage(find.bySemanticsLabel('The page'))).width,
-        tester.getRect(find.byType(SidePanelView)).width,
-      );
-    });
+        expect(
+          tester.getSize(inPage(find.bySemanticsLabel('The page'))).width,
+          tester.getRect(find.byType(SidePanelView)).width -
+              SidePanelView.edgeWidth,
+        );
+      },
+    );
 
     testWidgets('when Open page is clicked, '
         "then the page loads its v1 at the page's own start.", (tester) async {

@@ -77,6 +77,7 @@ import 'page_links.dart' show openPageLink;
 import 'page_pictures.dart' show PagePictures, PictureSizes;
 import 'page_reads.dart';
 import 'page_selection.dart' show PageQuoted;
+import 'pane_room.dart' show AcrossPane;
 import 'new_note_sent.dart';
 import 'note_on.dart';
 import 'pages_state.dart';
@@ -115,7 +116,7 @@ import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_left.dart';
 import 'review_list.dart';
-import 'side_panel.dart' show PanelWidths, SideLine, sideWidthsProvider;
+import 'side_panel.dart' show SideLine, sideWidthsProvider;
 import 'project_prs.dart' show pullRequestsKeptProvider;
 import 'pull_actions.dart';
 import 'side_widths.dart';
@@ -7179,36 +7180,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             child: Stack(
               children: [
                 // Its bar and its body as the room has the list (L278), once
-                // its panel rests: the body is laid out as it rests from the
-                // start of the panel's motion, which uncovers it, and the
-                // bar ends where the panel does, as a page's
-                // ([PanelWidths.restOf]).
+                // its panel rests.
                 WidthBuilder(
-                  restsAt: (width) => PanelWidths.restOf(
-                    this.context,
-                    expanded: expanded,
-                    width: width,
-                  ),
                   builder: (context, width) {
                     _besideIn(width);
                     _hold.looksAgain();
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        barOf(),
+                        AcrossPane(child: barOf()),
                         Expanded(
                           child: ClipRect(
-                            child: OverflowBox(
-                              alignment: Alignment.topLeft,
-                              minWidth: width,
-                              maxWidth: width,
-                              child: WaitsFor(
-                                placed: true,
-                                wait: wait,
-                                atOnce: waitsAtOnce,
-                                chat: ofChat,
-                                builder: (_) => body,
-                              ),
+                            child: WaitsFor(
+                              placed: true,
+                              wait: wait,
+                              atOnce: waitsAtOnce,
+                              chat: ofChat,
+                              builder: (_) => body,
                             ),
                           ),
                         ),
@@ -8861,8 +8849,6 @@ class PullOpening extends HookConsumerWidget {
         container: true,
         label: 'The review',
         child: WidthBuilder(
-          restsAt: (width) =>
-              PanelWidths.restOf(context, expanded: expanded, width: width),
           builder: (context, room) {
             beside.layIn(
               room,
@@ -8907,56 +8893,53 @@ class PullOpening extends HookConsumerWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageBar(
-                  page: null,
-                  chatName: null,
-                  shown: null,
-                  expanded: expanded,
-                  changes: 0,
-                  canSee: false,
-                  noting: false,
-                  threads: 0,
-                  listOpen: false,
-                  onSeen: null,
-                  onNoting: null,
-                  onList: null,
-                  onBack: onBack,
-                  backTip: backTip,
-                  listShown: shown,
-                  onShownList: () => turnList(shown),
-                  onTitle: null,
-                  toSend: 0,
-                  title: titleRunsOf(pull.title),
-                  state: switch (asked.project) {
-                    final project? => pullChipOf(
-                      context,
-                      ref,
-                      PullOfProject(project, pull.number),
-                      number: pull.number,
-                    ),
-                    null => null,
-                  },
-                  onGitHub: _opensPull(ref, stands),
-                  comes: true,
+                AcrossPane(
+                  child: PageBar(
+                    page: null,
+                    chatName: null,
+                    shown: null,
+                    expanded: expanded,
+                    changes: 0,
+                    canSee: false,
+                    noting: false,
+                    threads: 0,
+                    listOpen: false,
+                    onSeen: null,
+                    onNoting: null,
+                    onList: null,
+                    onBack: onBack,
+                    backTip: backTip,
+                    listShown: shown,
+                    onShownList: () => turnList(shown),
+                    onTitle: null,
+                    toSend: 0,
+                    title: titleRunsOf(pull.title),
+                    state: switch (asked.project) {
+                      final project? => pullChipOf(
+                        context,
+                        ref,
+                        PullOfProject(project, pull.number),
+                        number: pull.number,
+                      ),
+                      null => null,
+                    },
+                    onGitHub: _opensPull(ref, stands),
+                    comes: true,
+                  ),
                 ),
                 Expanded(
                   child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.topLeft,
-                      minWidth: room,
-                      maxWidth: room,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ListColumn(
-                            width: width,
-                            least: least,
-                            glides: beside.glides,
-                            list: holds && shown ? list : null,
-                          ),
-                          Expanded(child: !holds && shown ? list : code),
-                        ],
-                      ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListColumn(
+                          width: width,
+                          least: least,
+                          glides: beside.glides,
+                          list: holds && shown ? list : null,
+                        ),
+                        Expanded(child: !holds && shown ? list : code),
+                      ],
                     ),
                   ),
                 ),

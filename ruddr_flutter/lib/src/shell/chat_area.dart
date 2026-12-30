@@ -16,6 +16,7 @@ import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/centred_column.dart' show SliverCentredColumn;
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
@@ -57,6 +58,7 @@ import 'new_chat.dart';
 import 'new_chat_face.dart';
 import 'news.dart';
 import 'open_chat.dart';
+import 'pane_room.dart' show InPanesMiddle;
 import 'pause.dart';
 import 'project_choice_menu.dart';
 import 'project_rename.dart' show ChatProjectName, RenamingAfter;
@@ -442,6 +444,19 @@ class _ChatView extends HookConsumerWidget {
       });
     }
 
+    // Where its column starts in a chat [width] wide, its thread's and its
+    // message box's.
+    final Sizes(:threadPadding, :threadColumn) = Sizes.of(context);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    double columnIn(double width) => switch (threadColumn) {
+      final column? => SliverCentredColumn.startIn(
+        width,
+        padding: threadPadding,
+        column: column,
+        ratio: ratio,
+      ),
+      null => 0,
+    };
     // Its body draws none of its team, and stays as it was built as the
     // team or its strip changes (A181).
     final body = useMemoized(
@@ -498,7 +513,10 @@ class _ChatView extends HookConsumerWidget {
                     id: _Under.state,
                     child: StateStrip(chat: chat, team: inTeam, folded: strip),
                   ),
-                LayoutId(id: _Under.body, child: body),
+                LayoutId(
+                  id: _Under.body,
+                  child: InPanesMiddle(startIn: columnIn, child: body),
+                ),
               ],
             ),
           ),

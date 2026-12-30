@@ -155,7 +155,7 @@ void main() {
       );
       expect(
         tester.getSize(find.byType(SidePanelView)).width,
-        SideWidths.panelLeast,
+        moreOrLessEquals(SideWidths.panelLeast),
       );
       expect(
         [for (final line in lines) panel.expandToInclude(line) == panel],

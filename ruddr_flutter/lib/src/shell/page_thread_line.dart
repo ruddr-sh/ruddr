@@ -13,9 +13,9 @@ part of 'page_pane.dart';
 /// time, rather than one going as the other comes. [card] is the focused
 /// card's key among [cards], or the sheet's thread's, or null for none;
 /// its element is its note's, as [places] has it, or [element], in the
-/// page's room, for a new note's. The margin starts [marginLeft] in. A new [moment], as a pick takes
-/// the page to an option's state, brings it in anew, from nothing (asks/p1
-/// n3).
+/// page's room, for a new note's. The margin starts [marginLeft] in, as it's
+/// laid out ([AtPanesEnd]). A new [moment], as a pick takes the page to an
+/// option's state, brings it in anew, from nothing (asks/p1 n3).
 class PageThreadLine extends StatefulWidget {
   const PageThreadLine({
     super.key,
@@ -23,7 +23,6 @@ class PageThreadLine extends StatefulWidget {
     required this.cards,
     required this.places,
     required this.element,
-
     required this.marginLeft,
     this.sheet,
     this.sheetFirst = 0,
@@ -81,12 +80,16 @@ class _PageThreadLineState extends State<PageThreadLine>
   late String? _shown = widget.card;
   _Ends? _was;
 
+  /// The room its pane has in the side panel; null in none.
+  PaneRoom? _room;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final motion = Motion.of(context);
     _fade.duration = motion.short;
     _glide.duration = motion.medium;
+    _room = PaneRoom.of(context);
   }
 
   @override
@@ -127,7 +130,11 @@ class _PageThreadLineState extends State<PageThreadLine>
   _Ends? _endsNow(PageThreadLine line) {
     final card = _shown;
     if (card == null) return null;
-    final target = _endsOf(card, line);
+    final target = _endsOf(
+      card,
+      line,
+      marginLeft: line.marginLeft + (_room?.shift ?? 0),
+    );
     final was = _was;
     if (target == null || was == null || _glide.isCompleted) return target;
     final t = _gliding.value;
@@ -157,10 +164,15 @@ class _PageThreadLineState extends State<PageThreadLine>
   /// thread's ‹ and ›, as page 9's path rises (*A thread*: 9 of 385).
   static const _sheetEdge = 9.0;
 
-  /// Where the line for [card] goes, as [line] lays it out: null while the
-  /// card or its element isn't laid out, or the element reaches the card,
-  /// or, on the phone, stands under the sheet.
-  static _Ends? _endsOf(String card, PageThreadLine line) {
+  /// Where the line for [card] goes, as [line] lays it out, its margin
+  /// starting [marginLeft] in now: null while the card or its element isn't
+  /// laid out, or the element reaches the card, or, on the phone, stands under
+  /// the sheet.
+  static _Ends? _endsOf(
+    String card,
+    PageThreadLine line, {
+    required double marginLeft,
+  }) {
     final placed = line.places.value;
     final scale = placed?.scale ?? 1;
     Rect? to;
@@ -211,9 +223,9 @@ class _PageThreadLineState extends State<PageThreadLine>
           )
         : line.cards.value[card];
     if (from == null) return null;
-    final start = Offset(line.marginLeft + from.left, from.top + _firstLine);
+    final start = Offset(marginLeft + from.left, from.top + _firstLine);
     final end = Offset(
-      math.min(to.right + _ring * scale, line.marginLeft - 1),
+      math.min(to.right + _ring * scale, marginLeft - 1),
       level,
     );
     if (end.dx >= start.dx) return null;
@@ -221,19 +233,22 @@ class _PageThreadLineState extends State<PageThreadLine>
   }
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.infinite,
-    painter: _LinePainter(
-      ends: () => _endsNow(widget),
-      shown: _fade,
-      repaint: Listenable.merge([
-        widget.cards,
-        widget.places,
-        _fade,
-        _glide,
-        ?widget.moving,
-      ]),
-      color: Palette.of(context).line2,
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: _LinePainter(
+        ends: () => _endsNow(widget),
+        shown: _fade,
+        repaint: Listenable.merge([
+          widget.cards,
+          widget.places,
+          _fade,
+          _glide,
+          ?widget.moving,
+          ?_room,
+        ]),
+        color: Palette.of(context).line2,
+      ),
     ),
   );
 }
