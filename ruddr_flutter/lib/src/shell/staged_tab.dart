@@ -14,6 +14,7 @@ import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
@@ -228,6 +229,11 @@ class StagedList extends HookConsumerWidget {
     }, [staged.isEmpty]);
     final phone = Popover.inSheet(context);
     final notifier = ref.read(stagedProvider.notifier);
+    void bringBack(Staged staged) {
+      notifier.bringBack(chat, staged);
+      close();
+    }
+
     return MenuPanel(
       width: width,
       children: [
@@ -242,12 +248,16 @@ class StagedList extends HookConsumerWidget {
         GlideColumn(
           children: [
             for (final (index, each) in staged.indexed)
-              _StagedRow(
+              MenuEntry(
                 key: ValueKey(notifier.shownKey(each)),
-                chat: chat,
-                staged: each,
-                newest: index == 0,
-                close: close,
+                label: each.box.text,
+                onPress: () => bringBack(each),
+                child: _StagedRow(
+                  chat: chat,
+                  staged: each,
+                  newest: index == 0,
+                  onBringBack: () => bringBack(each),
+                ),
               ),
           ],
         ),
@@ -262,11 +272,10 @@ class StagedList extends HookConsumerWidget {
 /// larger.
 class _StagedRow extends HookConsumerWidget {
   const _StagedRow({
-    super.key,
     required this.chat,
     required this.staged,
     this.newest = false,
-    required this.close,
+    required this.onBringBack,
   });
 
   final ChatId chat;
@@ -276,7 +285,7 @@ class _StagedRow extends HookConsumerWidget {
   /// back, as its Bring it back's tip names (navigation.md, *Doors, menus
   /// and keys*, rule 5).
   final bool newest;
-  final VoidCallback close;
+  final VoidCallback onBringBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -284,11 +293,6 @@ class _StagedRow extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final hovered = useState(false);
     final notifier = ref.read(stagedProvider.notifier);
-    void bringBack() {
-      notifier.bringBack(chat, staged);
-      close();
-    }
-
     final acts = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: phone ? 4 : 2,
@@ -298,7 +302,7 @@ class _StagedRow extends HookConsumerWidget {
           label: 'Bring it back',
           keys: newest ? Keys.stage : null,
           small: !phone,
-          onPressed: bringBack,
+          onPressed: onBringBack,
         ),
         IconButtonGhost(
           glyph: Glyphs.trash,
@@ -332,7 +336,7 @@ class _StagedRow extends HookConsumerWidget {
     );
     final placedActs = Transform.translate(
       offset: const Offset(4, -3),
-      child: acts,
+      child: MenuEntry.apart(context, acts),
     );
     final style = TextStyle(
       fontSize: phone ? 14 : 13,
@@ -358,11 +362,11 @@ class _StagedRow extends HookConsumerWidget {
       onExit: (_) => hovered.value = false,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: bringBack,
+        onTap: onBringBack,
         // As you rest on it, its ground fades in and its icons take its
         // time's place, fading in as the time fades out (motion.md).
         child: StateFade(
-          on: hovered.value && !phone,
+          on: MenuEntry.litOf(context, hovered: hovered.value && !phone),
           builder: (context, t, words) => Container(
             padding: phone
                 ? const EdgeInsets.symmetric(horizontal: 6, vertical: 10)
@@ -376,7 +380,12 @@ class _StagedRow extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 10,
               children: [
-                Expanded(child: words!),
+                Expanded(
+                  child: Semantics(
+                    focused: MenuEntry.focusedOf(context),
+                    child: words,
+                  ),
+                ),
                 if (phone)
                   placedActs
                 else

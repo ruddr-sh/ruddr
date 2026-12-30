@@ -39,6 +39,7 @@ import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/folding_row.dart' show RowFolds;
 import '../widgets/glyph.dart';
 import '../widgets/head_tab.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -1068,7 +1069,7 @@ List<Widget> siteRowsOf(
   required VoidCallback close,
 }) => [
   for (final page in sites)
-    LivePageRow(
+    LivePageRow.item(
       key: ValueKey(page.id),
       page: page,
       // As its tab would, beside the page of Ruddr's too.
@@ -2332,6 +2333,30 @@ class LivePageRow extends StatelessWidget {
     this.sheet = false,
     this.current = false,
   });
+
+  /// The same in a menu or a sheet, one of its items for the keyboard
+  /// ([MenuEntry]), which presses it as [onTap] does.
+  static Widget item({
+    Key? key,
+    required LivePage page,
+    required VoidCallback onTap,
+    VoidCallback? onClose,
+    EdgeInsets padding = ListedRow.room,
+    bool sheet = false,
+    bool current = false,
+  }) => MenuEntry(
+    key: key,
+    label: page.label,
+    onPress: onTap,
+    child: LivePageRow(
+      page: page,
+      onTap: onTap,
+      onClose: onClose,
+      padding: padding,
+      sheet: sheet,
+      current: current,
+    ),
+  );
 
   final LivePage page;
   final VoidCallback onTap;

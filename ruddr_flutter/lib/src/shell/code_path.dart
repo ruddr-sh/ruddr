@@ -360,6 +360,8 @@ class _EntriesMenu extends HookWidget {
       children: [
         for (final entry in tree.under(shown.value))
           MenuItem(
+            // Another folder's are others, the keyboard on the first of them.
+            key: ValueKey(entry.path),
             label: entry.name,
             // A file's mark, Seti's; a folder's glyph.
             glyph: entry.folder ? Glyphs.folder : null,

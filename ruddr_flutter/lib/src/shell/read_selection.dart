@@ -21,6 +21,7 @@ import '../widgets/floating.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/menu_keys.dart' show MenuHeld, MenuKeys;
 import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel, Popover;
 import '../widgets/primary_key.dart';
 import '../widgets/selection_lens.dart';
@@ -101,9 +102,10 @@ class ReadSelection extends HookConsumerWidget {
     grows.duration = Motion.of(context).short;
     final growing = useMemoized(() => Motion.curved(grows), [grows]);
     final entry = useMemoized(FloatingEntry.new);
-    final shown = useRef<({Offset at, List<SelectionAct> acts, bool bar})?>(
-      null,
-    );
+    final shown =
+        useRef<
+          ({Offset at, List<SelectionAct> acts, bool bar, VoidCallback onGo})?
+        >(null);
     final asked = useRef<Object?>(null);
     // What the bar asks by.
     final bar = useMemoized(Object.new);
@@ -124,7 +126,7 @@ class ReadSelection extends HookConsumerWidget {
     host = useMemoized(
       () => _MenuHost(
         // Nothing once the region itself went, its toolbar with it.
-        open: (by, at, acts) {
+        open: (by, at, acts, onGo) {
           if (!context.mounted) return;
           asked.value = by;
           final was = shown.value;
@@ -133,26 +135,28 @@ class ReadSelection extends HookConsumerWidget {
           // The bar of the word you double-clicked, on its way out since the
           // third click landed there too, turns back for the paragraph's.
           if (!again) grows.value = 0;
-          shown.value = (at: at, acts: acts, bar: by == bar);
+          shown.value = (at: at, acts: acts, bar: by == bar, onGo: onGo);
           going.value = false;
           entry.show(
             context,
             (_) => Popover.holding(context, switch (shown.value) {
-              (:final at, :final acts, bar: false) => SelectionMenu(
-                at: at,
-                growth: growing,
-                going: going.value,
-                acts: acts,
-              ),
+              (:final at, :final acts, bar: false, :final onGo) =>
+                SelectionMenu(
+                  at: at,
+                  growth: growing,
+                  going: going.value,
+                  acts: acts,
+                  onGo: onGo,
+                ),
               // Its own for each selection, so it never says Copied for
               // the selection before it.
-              (:final at, :final acts, bar: true) => SelectionBar(
+              (:final at, :final acts, bar: true, :final onGo) => SelectionBar(
                 key: ObjectKey(acts),
                 at: at,
                 growth: growing,
                 going: going.value,
                 acts: acts,
-                onGo: () => host.close(bar),
+                onGo: onGo,
               ),
               null => const SizedBox.shrink(),
             }),
@@ -161,8 +165,8 @@ class ReadSelection extends HookConsumerWidget {
         },
         update: (by, acts) {
           if (!context.mounted || asked.value != by) return;
-          if (shown.value case (:final at, acts: _, :final bar)) {
-            shown.value = (at: at, acts: acts, bar: bar);
+          if (shown.value case (:final at, acts: _, :final bar, :final onGo)) {
+            shown.value = (at: at, acts: acts, bar: bar, onGo: onGo);
             entry.rebuild();
           }
         },
@@ -282,6 +286,7 @@ class ReadSelection extends HookConsumerWidget {
               host: host,
               at: area.contextMenuAnchors.primaryAnchor,
               acts: actsOf(area, onSearch: () => search(area)),
+              onGo: area.hideToolbar,
             );
           },
           child: onPhone
@@ -296,7 +301,7 @@ class ReadSelection extends HookConsumerWidget {
                       ))
                         if (act.atHand && act.onTap != null) act,
                     ];
-                    if (acts.isNotEmpty) host.open(bar, at, acts);
+                    if (acts.isNotEmpty) host.open(bar, at, acts, dropBar);
                   },
                   onNone: dropBar,
                   child: child,
@@ -370,8 +375,8 @@ class SelectionAct {
 
 /// What the selection's toolbar tells its [ReadSelection]'s menu, each by
 /// the [_MenuAsked] that asked: that it opened at a place, with what it
-/// offers; that as it's built again; and that it went. Its bar is told the
-/// same as you let go ([_LetGo]).
+/// offers and what closes it; that as it's built again; and that it went. Its
+/// bar is told the same as you let go ([_LetGo]).
 class _MenuHost {
   const _MenuHost({
     required this.open,
@@ -379,7 +384,13 @@ class _MenuHost {
     required this.close,
   });
 
-  final void Function(Object by, Offset at, List<SelectionAct> acts) open;
+  final void Function(
+    Object by,
+    Offset at,
+    List<SelectionAct> acts,
+    VoidCallback onGo,
+  )
+  open;
   final void Function(Object by, List<SelectionAct> acts) update;
   final void Function(Object by) close;
 }
@@ -390,11 +401,19 @@ class _MenuHost {
 /// goes in, as the toolbar comes and goes at once. A toolbar that went
 /// after another came closes nothing.
 class _MenuAsked extends StatefulWidget {
-  const _MenuAsked({required this.host, required this.at, required this.acts});
+  const _MenuAsked({
+    required this.host,
+    required this.at,
+    required this.acts,
+    required this.onGo,
+  });
 
   final _MenuHost host;
   final Offset at;
   final List<SelectionAct> acts;
+
+  /// Closes the toolbar, and the menu with it.
+  final VoidCallback onGo;
 
   @override
   State<_MenuAsked> createState() => _MenuAskedState();
@@ -410,7 +429,7 @@ class _MenuAskedState extends State<_MenuAsked> {
     // Where it opened is where the pointer was as it opened, which the
     // selection's anchors say once.
     final at = widget.at;
-    _then(() => widget.host.open(_by, at, widget.acts));
+    _then(() => widget.host.open(_by, at, widget.acts, widget.onGo));
   }
 
   @override
@@ -593,14 +612,17 @@ class _Quotables extends InheritedWidget {
 /// was as it opened, under it or over it, where it fits
 /// ([FloatBelow.atPointer]), inside the window, and growing from its corner
 /// there by [growth], as a menu grows from its control's, and folding back
-/// into it as it goes, taking no clicks while it [going]s.
-class SelectionMenu extends StatelessWidget {
+/// into it as it goes, taking no clicks while it [going]s. The keyboard goes
+/// through its items as any menu's ([MenuKeys]), the words still selected, and
+/// closes it by [onGo].
+class SelectionMenu extends HookWidget {
   const SelectionMenu({
     super.key,
     required this.at,
     required this.growth,
     required this.going,
     required this.acts,
+    required this.onGo,
   });
 
   /// Where it stands, in the window's pixels, as a pointer's place is.
@@ -609,31 +631,45 @@ class SelectionMenu extends StatelessWidget {
   final Animation<double> growth;
   final bool going;
   final List<SelectionAct> acts;
+  final VoidCallback onGo;
 
   /// How wide it is (`.sm`).
   static const width = 208.0;
 
   @override
-  Widget build(BuildContext context) => _ByPointer(
-    at: at,
-    growth: growth,
-    going: going,
-    modal: true,
-    child: MenuPanel(
-      width: width,
-      children: [
-        for (final act in acts) ...[
-          if (act.apart) const MenuDivider(),
-          MenuItem(
-            label: act.label,
-            glyph: act.glyph,
-            keys: act.keys,
-            onTap: act.onTap,
-          ),
-        ],
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final keys = useMemoized(MenuKeys.new);
+    final closes = useRef(onGo)..value = onGo;
+    useEffect(
+      () => going
+          ? null
+          : keys.open(takes: () => true, close: () => closes.value()),
+      [going],
+    );
+    return _ByPointer(
+      at: at,
+      growth: growth,
+      going: going,
+      modal: true,
+      child: MenuHeld(
+        keys: keys,
+        child: MenuPanel(
+          width: width,
+          children: [
+            for (final act in acts) ...[
+              if (act.apart) const MenuDivider(),
+              MenuItem(
+                label: act.label,
+                glyph: act.glyph,
+                keys: act.keys,
+                onTap: act.onTap,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The bar where you let go of words you selected (design page 108's

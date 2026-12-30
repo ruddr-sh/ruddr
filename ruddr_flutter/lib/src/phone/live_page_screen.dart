@@ -237,7 +237,7 @@ class _OpenSheet extends HookConsumerWidget {
                   ref.read(livePagesProvider.notifier).show(page.id);
                 },
               ),
-              child: LivePageRow(
+              child: LivePageRow.item(
                 page: page,
                 sheet: true,
                 current: page.id == current,
