@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 
@@ -15,6 +17,16 @@ A decision opens from its chat's card.
 - The card opens the decision.
 - Needs you is what blocks.
 ''';
+
+/// The file as Save writes it over [v1]: each change of [edits] in the place of the
+/// lines of [v1] that it names.
+String _writes(MarkdownEdits edits) {
+  final lines = MarkdownEdits.linesOf(v1);
+  for (final MarkdownEdit(:from, :to, lines: put) in edits.pending.reversed) {
+    lines.replaceRange(from - 1, to, put);
+  }
+  return lines.join('\n');
+}
 
 void main() {
   group('Given v1, six lines, with no change,', () {
@@ -260,4 +272,82 @@ void main() {
       });
     },
   );
+
+  test('Given v1 with four lines of yours typed after its paragraph, line 3, '
+      'when the second of them is changed, '
+      'then every line of v1 is still there.', () {
+    final edits = MarkdownEdits.of(
+      1,
+      v1,
+    ).replaced(4, 3, ['', 'Tide', 'Berth', 'Quay']);
+
+    final changed = edits.replaced(5, 5, ['Tides']);
+
+    expect(changed.changes, [
+      const MarkdownEdit(from: 4, to: 3, lines: ['', 'Tides', 'Berth', 'Quay']),
+    ]);
+  });
+
+  test('Given v1, '
+      'when letters and lines are typed, pasted, cut and undone at places all over it, '
+      'then after each what Save would write is what shows.', () {
+    String? wrong;
+
+    for (var seed = 0; seed < 40 && wrong == null; seed++) {
+      final random = math.Random(seed);
+      var edits = MarkdownEdits.of(1, v1);
+      final shown = [edits.text];
+      // Where the last one was, which every other goes in, across or beside.
+      var near = 0;
+      for (var edit = 0; edit < 25 && wrong == null; edit++) {
+        final was = shown.last;
+        final at = random.nextBool()
+            ? random.nextInt(was.length + 1)
+            : (near + random.nextInt(41) - 20).clamp(0, was.length);
+        final cutTo = math.min(was.length, at + random.nextInt(50));
+        final pasted = [
+          for (var line = random.nextInt(6); line >= 0; line--)
+            random.nextInt(3) == 0 ? '' : 'Line $edit.$line',
+        ].join('\n');
+        final now = switch (random.nextInt(5)) {
+          0 => was.replaceRange(at, at, 'x'),
+          1 => was.replaceRange(at, at, pasted),
+          2 => was.replaceRange(at, cutTo, ''),
+          3 => was.replaceRange(at, cutTo, pasted),
+          _ => shown[random.nextInt(shown.length)],
+        };
+        edits = edits.typed(now);
+        shown.add(now);
+        near = at;
+        if (_writes(edits) != now) wrong = 'seed $seed, edit $edit: $now';
+      }
+    }
+
+    expect(wrong, isNull);
+  });
+
+  test('Given v1, '
+      'when blocks of it are closed with other lines, one over another, '
+      'then after each what Save would write is what shows.', () {
+    String? wrong;
+
+    for (var seed = 0; seed < 40 && wrong == null; seed++) {
+      final random = math.Random(seed);
+      var edits = MarkdownEdits.of(1, v1);
+      for (var edit = 0; edit < 25 && wrong == null; edit++) {
+        final was = edits.lines;
+        final from = random.nextInt(was.length + 1);
+        final to = math.min(was.length, from + random.nextInt(4));
+        final put = [
+          for (var line = random.nextInt(5); line > 0; line--)
+            'Line $edit.$line',
+        ];
+        final now = [...was.take(from), ...put, ...was.skip(to)].join('\n');
+        edits = edits.replaced(from + 1, to, put);
+        if (_writes(edits) != now) wrong = 'seed $seed, edit $edit: $now';
+      }
+    }
+
+    expect(wrong, isNull);
+  });
 }

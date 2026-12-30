@@ -343,11 +343,13 @@ final class MarkdownEdits {
         if (touches(index)) index,
     ];
     // Where the edit's ends stand in the version's lines, past the changes
-    // wholly before it.
+    // wholly before it; one inside a change, whose lines aren't the version's,
+    // at that change's own.
     int versionAt(int at, {required bool start}) {
       var shift = 0;
       for (final (index, change) in changes.indexed) {
         final c0 = starts[index], c1 = c0 + change.lines.length;
+        if (c0 < at && at < c1) return start ? change.from - 1 : change.to;
         final before = change.lines.isEmpty
             ? (start ? c0 <= at : c0 < at)
             : c1 <= at;
