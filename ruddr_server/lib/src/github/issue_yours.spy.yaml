@@ -47,8 +47,16 @@ fields:
   ### The Undos of a Delete here that were taken (A670), each by the id its
   ### Delete gave it, kept with what it brought back: one asked again, as
   ### after its answer was lost, brings back nothing, even once you deleted
-  ### that again. Null for none. Last, as a migration adds its column.
+  ### that again. Null for none.
   undone: List<String>?
+  ### When your last Post reply here went to GitHub, its address and its
+  ### comment's id there, and its words (S979), which your agent reads in its
+  ### note's thread. Null for none, and the address and the id for one GitHub
+  ### gave none of. Last, as a migration adds its column.
+  repliedAt: DateTime?
+  repliedUrl: String?
+  repliedWords: String?
+  repliedComment: int?
 indexes:
   issue_yours_idx:
     fields: projectId, repository, number

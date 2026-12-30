@@ -32,6 +32,9 @@ abstract class IssueReplyDraft
     required this.writtenAt,
     this.byChatId,
     this.draftVersion,
+    this.agentWords,
+    this.agentWroteAt,
+    this.agentChatId,
   });
 
   factory IssueReplyDraft({
@@ -43,6 +46,9 @@ abstract class IssueReplyDraft
     required DateTime writtenAt,
     int? byChatId,
     int? draftVersion,
+    String? agentWords,
+    DateTime? agentWroteAt,
+    int? agentChatId,
   }) = _IssueReplyDraftImpl;
 
   factory IssueReplyDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -57,6 +63,13 @@ abstract class IssueReplyDraft
       ),
       byChatId: jsonSerialization['byChatId'] as int?,
       draftVersion: jsonSerialization['draftVersion'] as int?,
+      agentWords: jsonSerialization['agentWords'] as String?,
+      agentWroteAt: jsonSerialization['agentWroteAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['agentWroteAt'],
+            ),
+      agentChatId: jsonSerialization['agentChatId'] as int?,
     );
   }
 
@@ -93,6 +106,16 @@ abstract class IssueReplyDraft
   /// [SentMessage.draftVersion]). Null for one that took none.
   int? draftVersion;
 
+  /// The words an agent drafted, which yours took the place of (S979), when
+  /// it wrote them and the chat it was: its agent reads what you changed by
+  /// them. Null for a reply no agent drafted, and while its words are the
+  /// agent's own.
+  String? agentWords;
+
+  DateTime? agentWroteAt;
+
+  int? agentChatId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -108,6 +131,9 @@ abstract class IssueReplyDraft
     DateTime? writtenAt,
     int? byChatId,
     int? draftVersion,
+    String? agentWords,
+    DateTime? agentWroteAt = const _is.$UndefinedDateTime(),
+    int? agentChatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -121,6 +147,9 @@ abstract class IssueReplyDraft
       'writtenAt': writtenAt.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
       if (draftVersion != null) 'draftVersion': draftVersion,
+      if (agentWords != null) 'agentWords': agentWords,
+      if (agentWroteAt != null) 'agentWroteAt': agentWroteAt?.toJson(),
+      if (agentChatId != null) 'agentChatId': agentChatId,
     };
   }
 
@@ -169,6 +198,9 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     required DateTime writtenAt,
     int? byChatId,
     int? draftVersion,
+    String? agentWords,
+    DateTime? agentWroteAt,
+    int? agentChatId,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -178,6 +210,9 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
          writtenAt: writtenAt,
          byChatId: byChatId,
          draftVersion: draftVersion,
+         agentWords: agentWords,
+         agentWroteAt: agentWroteAt,
+         agentChatId: agentChatId,
        );
 
   /// Returns a shallow copy of this [IssueReplyDraft]
@@ -193,6 +228,9 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     DateTime? writtenAt,
     Object? byChatId = _Undefined,
     Object? draftVersion = _Undefined,
+    Object? agentWords = _Undefined,
+    DateTime? agentWroteAt = const _is.$UndefinedDateTime(),
+    Object? agentChatId = _Undefined,
   }) {
     return IssueReplyDraft(
       id: id is int? ? id : this.id,
@@ -203,6 +241,11 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
       writtenAt: writtenAt ?? this.writtenAt,
       byChatId: byChatId is int? ? byChatId : this.byChatId,
       draftVersion: draftVersion is int? ? draftVersion : this.draftVersion,
+      agentWords: agentWords is String? ? agentWords : this.agentWords,
+      agentWroteAt: agentWroteAt is _is.UndefinedSentinel
+          ? this.agentWroteAt
+          : agentWroteAt,
+      agentChatId: agentChatId is int? ? agentChatId : this.agentChatId,
     );
   }
 }
@@ -245,6 +288,22 @@ class IssueReplyDraftUpdateTable extends _is.UpdateTable<IssueReplyDraftTable> {
     table.draftVersion,
     value,
   );
+
+  _is.ColumnValue<String, String> agentWords(String? value) => _is.ColumnValue(
+    table.agentWords,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> agentWroteAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.agentWroteAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> agentChatId(int? value) => _is.ColumnValue(
+    table.agentChatId,
+    value,
+  );
 }
 
 class IssueReplyDraftTable extends _is.Table<int?> {
@@ -279,6 +338,18 @@ class IssueReplyDraftTable extends _is.Table<int?> {
       'draftVersion',
       this,
     );
+    agentWords = _is.ColumnString(
+      'agentWords',
+      this,
+    );
+    agentWroteAt = _is.ColumnDateTime(
+      'agentWroteAt',
+      this,
+    );
+    agentChatId = _is.ColumnInt(
+      'agentChatId',
+      this,
+    );
   }
 
   late final IssueReplyDraftUpdateTable updateTable;
@@ -309,6 +380,16 @@ class IssueReplyDraftTable extends _is.Table<int?> {
   /// [SentMessage.draftVersion]). Null for one that took none.
   late final _is.ColumnInt draftVersion;
 
+  /// The words an agent drafted, which yours took the place of (S979), when
+  /// it wrote them and the chat it was: its agent reads what you changed by
+  /// them. Null for a reply no agent drafted, and while its words are the
+  /// agent's own.
+  late final _is.ColumnString agentWords;
+
+  late final _is.ColumnDateTime agentWroteAt;
+
+  late final _is.ColumnInt agentChatId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -319,6 +400,9 @@ class IssueReplyDraftTable extends _is.Table<int?> {
     writtenAt,
     byChatId,
     draftVersion,
+    agentWords,
+    agentWroteAt,
+    agentChatId,
   ];
 }
 

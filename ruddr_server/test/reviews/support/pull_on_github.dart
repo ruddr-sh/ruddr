@@ -19,6 +19,7 @@ final class PullOnGitHub {
   PullOnGitHub._({
     required this.world,
     required this.github,
+    required this.gh,
     required this.first,
     required this.main,
     required this.commits,
@@ -30,6 +31,9 @@ final class PullOnGitHub {
 
   final DecisionWorld world;
   final FakeGitHub github;
+
+  /// The gh GitHub's client asks for its login.
+  final FakeGh gh;
 
   /// The coordinator whose chat opens the review.
   final Teammate first;
@@ -136,12 +140,12 @@ final class PullOnGitHub {
   }
 
   /// What a device following its review is told: its snapshot, then each
-  /// event, followed until the test ends, once a GitHub event came, as it
-  /// does once its GitHub parts are first read.
+  /// event, followed until the test ends, once it has its GitHub parts: an
+  /// event's as they are first read, or its snapshot's, for a second device.
   Future<List<ReviewEvent>> readByDevice() async {
     final events = await world.reviewViewing(pageId);
     await until(
-      () => events.any((event) => event.kind == ReviewEventKind.github),
+      () => events.any((event) => event.github != null),
       what: 'the review\'s GitHub parts',
     );
     return events;
@@ -278,6 +282,7 @@ Future<PullOnGitHub> pullOnGitHub(
   return PullOnGitHub._(
     world: world,
     github: github,
+    gh: gh,
     first: await world.coordinatorOf('desk'),
     main: main,
     commits: shas,

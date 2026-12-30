@@ -11,7 +11,9 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../pages/draft_given.dart' as _iz4ph9l4;
 import '../pages/page_kind.dart' as _intqx8ga;
 import '../pages/page_notes.dart' as _ia2yxasw;
 import '../reviews/work_waits.dart' as _i1bp5t7n;
@@ -44,6 +46,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.issue,
     this.repository,
     this.notesLineKept,
+    this.draftsGiven,
     this.notesLine,
     this.title,
     this.reviewRepository,
@@ -79,6 +82,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? issue,
     String? repository,
     String? notesLineKept,
+    List<_iz4ph9l4.DraftGiven>? draftsGiven,
     String? notesLine,
     String? title,
     String? reviewRepository,
@@ -124,6 +128,11 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       issue: jsonSerialization['issue'] as int?,
       repository: jsonSerialization['repository'] as String?,
       notesLineKept: jsonSerialization['notesLineKept'] as String?,
+      draftsGiven: jsonSerialization['draftsGiven'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iz4ph9l4.DraftGiven>>(
+              jsonSerialization['draftsGiven'],
+            ),
       notesLine: jsonSerialization['notesLine'] as String?,
       title: jsonSerialization['title'] as String?,
       reviewRepository: jsonSerialization['reviewRepository'] as String?,
@@ -254,6 +263,11 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// server's own.
   String? notesLineKept;
 
+  /// The drafts for GitHub on it that its chat's agent has as you left them
+  /// (S979): one goes in with your words only while it isn't among them.
+  /// Null for none.
+  List<_iz4ph9l4.DraftGiven>? draftsGiven;
+
   /// That line as it goes now, worked out each time the row is sent, never
   /// kept in its table (A675): what you left there, empty where none goes, or
   /// the server's own. Null for a file's page, whose notes go with no ask, and
@@ -313,6 +327,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? issue,
     String? repository,
     String? notesLineKept,
+    List<_iz4ph9l4.DraftGiven>? draftsGiven =
+        const _is.$UndefinedList<_iz4ph9l4.DraftGiven>(),
     String? notesLine,
     String? title,
     String? reviewRepository,
@@ -345,6 +361,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (issue != null) 'issue': issue,
       if (repository != null) 'repository': repository,
       if (notesLineKept != null) 'notesLineKept': notesLineKept,
+      if (draftsGiven != null)
+        'draftsGiven': draftsGiven?.toJson(valueToJson: (v) => v.toJson()),
       if (notesLine != null) 'notesLine': notesLine,
       if (title != null) 'title': title,
       if (reviewRepository != null) 'reviewRepository': reviewRepository,
@@ -438,6 +456,7 @@ class _PageImpl extends Page {
     int? issue,
     String? repository,
     String? notesLineKept,
+    List<_iz4ph9l4.DraftGiven>? draftsGiven,
     String? notesLine,
     String? title,
     String? reviewRepository,
@@ -466,6 +485,7 @@ class _PageImpl extends Page {
          issue: issue,
          repository: repository,
          notesLineKept: notesLineKept,
+         draftsGiven: draftsGiven,
          notesLine: notesLine,
          title: title,
          reviewRepository: reviewRepository,
@@ -500,6 +520,8 @@ class _PageImpl extends Page {
     Object? issue = _Undefined,
     Object? repository = _Undefined,
     Object? notesLineKept = _Undefined,
+    List<_iz4ph9l4.DraftGiven>? draftsGiven =
+        const _is.$UndefinedList<_iz4ph9l4.DraftGiven>(),
     Object? notesLine = _Undefined,
     Object? title = _Undefined,
     Object? reviewRepository = _Undefined,
@@ -533,6 +555,9 @@ class _PageImpl extends Page {
       notesLineKept: notesLineKept is String?
           ? notesLineKept
           : this.notesLineKept,
+      draftsGiven: draftsGiven is _is.UndefinedSentinel
+          ? this.draftsGiven?.map((e0) => e0.copyWith()).toList()
+          : draftsGiven,
       notesLine: notesLine is String? ? notesLine : this.notesLine,
       title: title is String? ? title : this.title,
       reviewRepository: reviewRepository is String?
@@ -657,6 +682,12 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
         table.notesLineKept,
         value,
       );
+
+  _is.ColumnValue<List<_iz4ph9l4.DraftGiven>, List<_iz4ph9l4.DraftGiven>>
+  draftsGiven(List<_iz4ph9l4.DraftGiven>? value) => _is.ColumnValue(
+    table.draftsGiven,
+    value,
+  );
 }
 
 class PageTable extends _is.Table<int?> {
@@ -748,6 +779,10 @@ class PageTable extends _is.Table<int?> {
     );
     notesLineKept = _is.ColumnString(
       'notesLineKept',
+      this,
+    );
+    draftsGiven = _is.ColumnSerializable<List<_iz4ph9l4.DraftGiven>>(
+      'draftsGiven',
       this,
     );
   }
@@ -862,6 +897,11 @@ class PageTable extends _is.Table<int?> {
   /// server's own.
   late final _is.ColumnString notesLineKept;
 
+  /// The drafts for GitHub on it that its chat's agent has as you left them
+  /// (S979): one goes in with your words only while it isn't among them.
+  /// Null for none.
+  late final _is.ColumnSerializable<List<_iz4ph9l4.DraftGiven>> draftsGiven;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -885,6 +925,7 @@ class PageTable extends _is.Table<int?> {
     issue,
     repository,
     notesLineKept,
+    draftsGiven,
   ];
 }
 

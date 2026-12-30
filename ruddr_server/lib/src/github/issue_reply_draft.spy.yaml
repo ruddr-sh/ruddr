@@ -29,6 +29,13 @@ fields:
   ### its own write cut, empties it, as a chat's does (S802;
   ### [SentMessage.draftVersion]). Null for one that took none.
   draftVersion: int?
+  ### The words an agent drafted, which yours took the place of (S979), when
+  ### it wrote them and the chat it was: its agent reads what you changed by
+  ### them. Null for a reply no agent drafted, and while its words are the
+  ### agent's own.
+  agentWords: String?
+  agentWroteAt: DateTime?
+  agentChatId: int?
 indexes:
   issue_reply_draft_idx:
     fields: projectId, repository, number

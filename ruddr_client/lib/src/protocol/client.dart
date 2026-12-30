@@ -4253,6 +4253,36 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr note show`: [note]'s thread, on the caller's page, review or
+  /// decision, as `pr-rocket-sled-7/n3` or `shell/p8/n1` (S979): what it's on,
+  /// each message with whose it is and when, and its draft for GitHub as it
+  /// stands, with the agent's own from before your edit.
+  _ida.Future<String> showNote(
+    String token,
+    String note,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'showNote',
+    {
+      'token': token,
+      'note': note,
+    },
+  );
+
+  /// `ruddr note ls`: the threads of the caller's page or review on [topic],
+  /// a line each (S979): what each is on, whose turn it is and its draft.
+  _ida.Future<String> listNotes(
+    String token,
+    String topic,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'listNotes',
+    {
+      'token': token,
+      'topic': topic,
+    },
+  );
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   _ida.Future<String> resolve(

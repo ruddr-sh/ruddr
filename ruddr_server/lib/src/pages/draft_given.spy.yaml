@@ -1,0 +1,20 @@
+### A draft for GitHub of a page's that the agent of the chat that holds it
+### has as you left it (S979; review.md, *An agent reads a draft you
+### edited*): it went in with words of yours, or the agent read it itself
+### (`ruddr note show`), so it goes in with no others. By its thread, the
+### last of each ([Page.draftsGiven]).
+class: DraftGiven
+serverOnly: true
+fields:
+  ### The note whose thread it's in, as `n3`; null for an issue's one reply,
+  ### which is in none.
+  note: String?
+  ### Which draft: its entry's id, as `n5`, its first one's where your Undo
+  ### put it back; an issue's reply's, when it was written.
+  draft: String
+  ### The number of your note or write it went in with, as 8 for n8: that one
+  ### owed again, as after an Undo, the draft is too. 0 for one the agent read
+  ### itself.
+  wentWith: int
+  ### The chat whose agent has it: another one the page goes to hasn't.
+  chatId: int

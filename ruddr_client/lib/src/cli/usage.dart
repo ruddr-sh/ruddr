@@ -1287,6 +1287,22 @@ const commandHelps = [
       as in their notes' threads, `<topic> page note n6 in n5 · “…”`:
       answer with `note reply`. Lines or a commit the review doesn't hold
       are refused, with what it holds. Prints its id, as review-picker/n5.'''),
+  CommandHelp('note', 'show', 'Prints a note\'s thread and its draft.', '''
+  $cliName note show <note>
+      Prints the thread of the note <note>, as review-picker/n3, or
+      shell/p8/n1 for a decision's, on a page, a review or a decision of
+      your chat: whose turn it is, `on you` or `on the owner`, and what
+      it's on; each message with whose it is and when, GitHub's among
+      them; and its draft for GitHub as it stands, not posted, with whose
+      words it is. One the owner edited has your own from before under it,
+      so you see what they changed; one they posted says where. What they
+      wrote and haven't sent you isn't in it.'''),
+  CommandHelp('note', 'ls', 'Lists a page\'s or a review\'s threads.', '''
+  $cliName note ls <topic>
+      Lists the threads of your page or review <topic>, a line each: the
+      note's id, what it's on, its lines, the review or your review's
+      summary, whose turn it is, and its draft, as `draft edited by the
+      owner at 16:07`; an issue's one reply that waits has its own line.'''),
   CommandHelp('note', 'reply', 'Answers a note in its thread.', '''
   $cliName note reply <note> <<'MD'
       Answers the note <note>, as design/n3, in its thread with the

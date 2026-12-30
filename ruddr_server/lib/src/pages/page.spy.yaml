@@ -94,6 +94,10 @@ fields:
   ### box holds the ask*): empty once you emptied it, and null while it's the
   ### server's own.
   notesLineKept: String?, scope=serverOnly
+  ### The drafts for GitHub on it that its chat's agent has as you left them
+  ### (S979): one goes in with your words only while it isn't among them.
+  ### Null for none.
+  draftsGiven: List<DraftGiven>?, scope=serverOnly
   ### That line as it goes now, worked out each time the row is sent, never
   ### kept in its table (A675): what you left there, empty where none goes, or
   ### the server's own. Null for a file's page, whose notes go with no ask, and

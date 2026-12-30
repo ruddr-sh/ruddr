@@ -2719,6 +2719,7 @@ final class StateService implements OwedQuestions {
           },
           paths: _pathsOf(row.chatId, entry),
           then: null,
+          below: null,
         ));
       }
       if (given.movedBy([for (final asked in owed) _numberOf(asked.id)])

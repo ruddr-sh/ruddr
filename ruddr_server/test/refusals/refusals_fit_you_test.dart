@@ -54,6 +54,7 @@ const _nobodys = {
     '"\$id" is no decision',
     '\$topic has no note \$from',
   ],
+  'decisions/note_reads.dart': ['\$id has no note \$note'],
   'decisions/pages.dart': ['error.message', '\$id was answered'],
   'decisions/reviews.dart': [
     '\$path has no test call',

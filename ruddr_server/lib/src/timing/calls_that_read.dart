@@ -33,7 +33,12 @@ const callsThatRead = {
   // Your decisions and pages.
   'decisions.show', 'decisions.listOpen', 'decisions.find',
   'decisions.search', 'decisions.capture', 'decisions.watch', 'decisions.get',
-  'pages.kit', 'pages.image', 'pages.file', 'pages.filePart', 'pages.picture',
+  'pages.listNotes',
+  'pages.kit',
+  'pages.image',
+  'pages.file',
+  'pages.filePart',
+  'pages.picture',
   'pages.block', 'pages.watch', 'pages.get',
   // The projects, their files and notes.
   'projects.list', 'projects.gitHubWords',

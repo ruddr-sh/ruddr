@@ -287,8 +287,9 @@ final class _IssueGlances {
   /// agent, or yours with none, as [reply] says, written now, or [at]: in
   /// place of the one [held], which [over] is asked first, or under it where it
   /// [joins] that. One from the issue's box keeps the number of the draft it
-  /// took there, [box], joined or not ([_IssueBoxes._went]). Returns when it
-  /// was written.
+  /// took there, [box], joined or not ([_IssueBoxes._went]). An agent's that
+  /// yours takes the place of stays beside it, for its agent to read what you
+  /// changed (S979; [_NoteReads]). Returns when it was written.
   Future<DateTime> _keepReply(
     _IssueKey key,
     String said, {
@@ -329,12 +330,19 @@ final class _IssueGlances {
             )
           : IssueReplyDraft.db.updateRow(
               session,
-              held.copyWith(
-                words: kept,
-                writtenAt: written,
-                byChatId: same ? held.byChatId : by,
-                draftVersion: box,
-              ),
+              (same || by == null && held.byChatId == null
+                      ? held
+                      : held.copyWith(
+                          agentWords: by == null ? held.words : null,
+                          agentWroteAt: by == null ? held.writtenAt : null,
+                          agentChatId: by == null ? held.byChatId : null,
+                        ))
+                  .copyWith(
+                    words: kept,
+                    writtenAt: written,
+                    byChatId: same ? held.byChatId : by,
+                    draftVersion: box,
+                  ),
             ),
     );
     _tell(key);
@@ -469,6 +477,7 @@ final class _IssueGlances {
         );
       }
       await _dropReply(key);
+      await _replied(key, answer, draft.words);
       await _reviews._issueBoxes.posted(key, draft.words);
       if (answer case final Map<String, Object?> comment) {
         _read[key] = _read[key]!.withComment(comment);
@@ -635,7 +644,8 @@ final class _IssueGlances {
           )
           .firstOrNull,
       wroteOf: (_, comment) => comment['id']! as int,
-      confirmed: (lost, _) async {
+      confirmed: (lost, comment) async {
+        await _replied(key, comment, lost.words);
         final draft = _replies[key];
         if (draft == null || draft.writtenAt != lost.writtenAt) return;
         await _dropReply(key);
@@ -645,6 +655,26 @@ final class _IssueGlances {
       },
     );
     return sent;
+  }
+
+  /// Your reply to issue [key], [words], went to GitHub as [comment], as its
+  /// API gives one: that, when, and where, is kept for your agent
+  /// ([_IssueBoxes.replied]; S979). It went all the same where that can't be.
+  Future<void> _replied(_IssueKey key, Object? comment, String words) async {
+    final said = comment is Map<String, Object?> ? comment : const {};
+    try {
+      await _reviews._issueBoxes.replied(
+        key,
+        at:
+            DateTime.tryParse('${said['created_at']}')?.toUtc() ??
+            _decisions._now().toUtc(),
+        url: said['html_url'] as String?,
+        comment: said['id'] as int?,
+        words: words,
+      );
+    } on Object catch (error) {
+      _decisions._log('#${key.number}: where your reply went not kept: $error');
+    }
   }
 
   /// Your reply to issue [key], read from the database once; null for none.

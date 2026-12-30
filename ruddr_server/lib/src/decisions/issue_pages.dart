@@ -65,7 +65,10 @@ final class _IssuePages {
   /// The place of a note on the issue's opening post.
   static const post = 'post';
 
-  /// The place of a note on a comment, by GitHub's id, as `comment-701`.
+  /// The place of a note on comment [id], as GitHub numbers it: `comment-701`.
+  static String commentPlace(int id) => 'comment-$id';
+
+  /// [commentPlace], read back.
   static final _comment = RegExp(r'^comment-(\d+)$');
 
   /// Where each note's words stand, when not as written, by its page and
@@ -419,17 +422,22 @@ final class _IssuePages {
     };
   }
 
+  /// The post or the comment at [element] of an issue as last [read], as GitHub
+  /// gives it; null for a comment it doesn't have.
+  static Map<String, Object?>? _itemAt(_IssueRead read, String element) =>
+      switch (_comment.firstMatch(element)?.group(1)) {
+        null => read.issue,
+        final id =>
+          read.comments.where((each) => '${each['id']}' == id).firstOrNull,
+      };
+
   /// The Markdown at [element] of an issue as last [read], and its author;
   /// null for a comment it doesn't have.
   static ({String body, String author})? _saidAt(
     _IssueRead read,
     String element,
   ) {
-    final item = switch (_comment.firstMatch(element)?.group(1)) {
-      null => read.issue,
-      final id =>
-        read.comments.where((each) => '${each['id']}' == id).firstOrNull,
-    };
+    final item = _itemAt(read, element);
     if (item == null) return null;
     return (
       body: item['body'] as String? ?? '',
@@ -450,21 +458,28 @@ final class _IssuePages {
 
   /// The call that answers [entry], your Draft reply on [row] in the thread
   /// of note [note], on lines of its own, with the reply it's to write
-  /// again, if one waited as you asked.
+  /// again, if one waited as you asked, [edited] saying that you did, and
+  /// when (S979).
   static String _draftAskOf(
     Page row,
     Map<String, Object?> entry,
     Object? note,
+    String edited,
   ) {
     final waiting = switch (entry['again']) {
       final String words =>
-        '\n  It takes the place of the one that waits:\n'
-            '${words.split('\n').map((line) => '  > $line').join('\n')}',
+        '\n  It takes the place of the one that waits$edited:\n'
+            '${_NoteReads.quoted(words)}',
       _ => '',
     };
     return '\n  Draft reply: draft it for GitHub with `ruddr note draft '
         '${row.topic}/$note`; it waits for the owner\'s Post reply.$waiting';
   }
+
+  /// Whether [entry], your Draft reply, quotes [draft] itself, as the reply
+  /// it's to write again ([_draftAskOf]).
+  static bool _quotes(Map<String, Object?> entry, _Draft draft) =>
+      entry['draft'] == true && entry['again'] == draft.words;
 
   // ---- An agent joins, and leaves.
 
@@ -484,7 +499,7 @@ final class _IssuePages {
       page = await _pages._moveTo(page, link.chatId, line: false);
     }
     final notes = await _pages._toGive(page);
-    await _pages._wentIn(page, notes.wentIn);
+    await _pages._wentIn(page, notes.wentIn, notes.drafts);
     return (lines: notes.lines, kept: page.notesLineKept, before: before);
   });
 
@@ -935,6 +950,27 @@ final class _IssueBoxes {
     if (await said(row.draft?.trim() ?? '') != await said(words)) return;
     await cleared(key, row.draftVersion);
   }
+
+  /// Your reply to issue [key], [words], went to GitHub at [at], and is at
+  /// [url] there, as its [comment], each null where it gave none: kept for your
+  /// agent, which reads it in a note's thread there (S979; [_NoteReads]), as a
+  /// review's thread keeps what you posted from it.
+  Future<void> replied(
+    _IssueKey key, {
+    required DateTime at,
+    required String? url,
+    required int? comment,
+    required String words,
+  }) => _write(
+    key,
+    (row) => row.copyWith(
+      repliedAt: at,
+      repliedUrl: url,
+      repliedWords: words,
+      repliedComment: comment,
+    ),
+    (t) => [t.repliedAt, t.repliedUrl, t.repliedWords, t.repliedComment],
+  );
 
   // ---- What you haven't posted (S709; [_Unposted]).
 

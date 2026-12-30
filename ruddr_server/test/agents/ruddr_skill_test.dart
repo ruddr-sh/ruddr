@@ -37,7 +37,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a routine\'s set (S682), a page\'s open (L227), a kit\'s page (S208), a drawing\'s shot (L663), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a routine\'s set (S682), a page\'s open (L227), a kit\'s page (S208), a drawing\'s shot (L663), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514), a note\'s show for a draft the owner edited (S979) and your housekeeping\'s groups (S358).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -57,6 +57,7 @@ void main() {
             'page shot',
             'review open',
             'note open',
+            'note show',
             'chat ls',
             'project new',
           });
@@ -190,6 +191,18 @@ void main() {
               'on its lines, what to change and why:\n'
               '`ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is\n'
               'well, `--on review`. Your chat says only that it\'s open and how many notes.',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then a draft the owner edited is read with its note\'s show, never pasted by them (S979).',
+        () {
+          expect(
+            skill,
+            contains(
+              'A draft the owner edited: read it with `ruddr note show`, never ask them to paste it.\n',
             ),
           );
         },
