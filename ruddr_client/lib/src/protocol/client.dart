@@ -1562,13 +1562,16 @@ class EndpointChats extends _isc.EndpointRef {
   /// before names nothing, and gets no mark. With [recentUnits], as an app
   /// since S924 asks, a coordinator's state holds its team's units open or
   /// over in the last day alone, `state.earlierUnits` reading the week's
-  /// others; an app from before names none, and gets them all.
+  /// others; an app from before names none, and gets them all. [shows] is the
+  /// chat the app opens on, read before the others as the server starts (S840);
+  /// an app from before names none.
   _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(
     _isamarns.ChatView? view, {
     bool? cards,
     bool? holdsNone,
     List<_i3znyyex.HeldChat>? holds,
     bool? recentUnits,
+    int? shows,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
@@ -1582,6 +1585,7 @@ class EndpointChats extends _isc.EndpointRef {
           'holdsNone': holdsNone,
           'holds': holds,
           'recentUnits': recentUnits,
+          'shows': shows,
         },
         {},
       );

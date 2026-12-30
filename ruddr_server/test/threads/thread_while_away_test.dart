@@ -15,9 +15,11 @@ import '../chats/support/compaction_world.dart'
         codexPrompt,
         codexReply;
 import '../chats/support/resume_world.dart' show codexTurnEnd;
+import '../chats/support/link_lines.dart' show claudeOutput, claudeToolUse;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/held_reads.dart' show HeldReads;
 import 'support/thread_world.dart';
 
 DateTime at(int minute) => DateTime.utc(2026, 11, 14, 9, minute);
@@ -326,6 +328,131 @@ void main() {
               (ChatItemKind.threadLine, 'Fixed notes', begun.id),
             ]);
           });
+        },
+      );
+
+      group(
+        'Given your thread "Fixed notes", started with "Which notes?" in an idle Claude chat as the server stopped, which Claude answered since after 60 calls, '
+        'and another chat, its last message "None here.",',
+        () {
+          late ThreadWorld before;
+          late ThreadChat chat;
+          late ThreadChat other;
+          late ChatThread begun;
+
+          setUpAll(() async {
+            before = await ThreadWorld.start(builder, now: () => at(0));
+            chat = await before.claudeChat(session: 's840-slow');
+            other = await before.claudeChat(session: 's840-other');
+            await before.write(
+              other,
+              [
+                claudePrompt('q1', 'And here?', at(0)),
+                claudeReply('a1', 'None here.', at(1), tokens: 9),
+                claudeTurnEnd('d1', at(1)),
+              ],
+              read: () =>
+                  before.chats.list.rowOf(other.chatId)?.latestMessage ==
+                  'None here.',
+            );
+            begun = await before.threads.begin(
+              chat.chatId,
+              'Which notes?',
+              topic: 'Fixed notes',
+            );
+            await before.close();
+            await appendLines(chat.path, [
+              claudePrompt(
+                'p1',
+                '[thread t1 · Fixed notes] Which notes?',
+                at(1),
+              ),
+              for (var call = 0; call < 60; call++) ...[
+                claudeToolUse('c$call', 'Read', {
+                  'file_path': 'note-$call.md',
+                }, at(2)),
+                claudeOutput('c$call-out', 'c$call', 'Note $call.', at(2)),
+              ],
+              claudeReply('r1', 'The fixed ones.', at(3), tokens: 9),
+              claudeTurnEnd('e1', at(4)),
+            ]);
+          });
+
+          group(
+            'when the server starts again, its reads of the first chat\'s transcript held until the list and the other chat came, then let go,',
+            () {
+              late List<int> listed;
+              late List<ChatItem> inOther;
+              late bool drawnMeanwhile;
+              late ChatThread thread;
+              late List<ChatItem> inThread;
+              late List<ChatItem> inChat;
+
+              setUpAll(() async {
+                final reads = HeldReads(chat.path)..hold();
+                addTearDown(reads.release);
+                final after = await reads.run(
+                  () => ThreadWorld.start(
+                    builder,
+                    now: () => DateTime.utc(2026, 11, 14, 10),
+                    directory: before.directory,
+                    hcTerminals: before.chats.terminals.records.values.toList(),
+                  ),
+                );
+                await untilDone(reads.held, 'the read on for its threads');
+                await untilDone(after.chats.list.ready, 'the list');
+                listed = [for (final row in after.chats.list.rows) row.chatId];
+                inOther = await after.chatItems(other);
+                var came = false;
+                final drawing = after.chatItems(chat).whenComplete(() {
+                  came = true;
+                });
+                await pumpEventQueue();
+                drawnMeanwhile = came;
+                reads.release();
+                inChat = await drawing;
+                await after.threads.written;
+                thread = after.threadOf(chat, 1);
+                inThread = await after.threadItems(begun.id!);
+              });
+
+              test(
+                'then the list and the other chat came, waiting for none of it (S840).',
+                () {
+                  expect(listed, containsAll([chat.chatId, other.chatId]));
+                  expect(drawn(inOther).last.$2, 'None here.');
+                },
+              );
+
+              test(
+                'then the first chat waited, and holds the thread\'s line alone.',
+                () {
+                  expect(drawnMeanwhile, isFalse);
+                  expect(drawn(inChat), [
+                    (ChatItemKind.threadLine, 'Fixed notes', begun.id),
+                  ]);
+                },
+              );
+
+              test(
+                'then the thread holds your words, then Claude\'s after its 60 calls, unread.',
+                () {
+                  expect(
+                    (
+                      drawn(inThread).first.$2,
+                      drawn(inThread).last.$2,
+                      said(thread),
+                    ),
+                    (
+                      'Which notes?',
+                      'The fixed ones.',
+                      (1, at(3), true, true),
+                    ),
+                  );
+                },
+              );
+            },
+          );
         },
       );
 

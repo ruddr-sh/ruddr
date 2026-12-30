@@ -23,6 +23,7 @@ import '../chats/support/compaction_world.dart'
         claudeBackgroundCall,
         claudeCommandCall,
         claudeCommandEnded,
+        claudeCompaction,
         claudeEnqueue,
         claudeInterrupt,
         claudePrompt,
@@ -119,12 +120,13 @@ void main() {
     'Words to you',
     (sessionBuilder, _) {
       /// A chat of [agent]'s whose one transcript is [lines], its pages of
-      /// [minItems] items at least, its map kept in the folder [maps] when given
-      /// (mechanics only).
+      /// [minItems] items at least, read back [maxScan] bytes at most, its map kept
+      /// in the folder [maps] when given (mechanics only).
       Future<AgentMoves> chatOf(
         AgentKind agent,
         List<String> lines, {
         int minItems = 50,
+        int maxScan = 8 * 1024 * 1024,
         String? maps,
       }) async {
         final moves = await AgentMoves.start(
@@ -136,6 +138,7 @@ void main() {
             adapter: adapter,
             window: 512,
             minItems: minItems,
+            maxScan: maxScan,
           ),
         );
         await moves.writes('s-1', lines);
@@ -1348,6 +1351,88 @@ void main() {
           await tail.caughtUp();
 
           expect(wordsIn(told.values), [('Looks done.', false)]);
+        },
+      );
+
+      group(
+        'Given a chat of Claude\'s with a turn a member\'s mail began, then one your note began, which ran forty commands, more than a page reads back, its map cut there and kept,',
+        () {
+          late AgentMoves moves;
+
+          setUp(() async {
+            moves = await chatOf(
+              AgentKind.claude,
+              [
+                claudePrompt(
+                  'm0',
+                  '<hc from="t9 painter">done: A1.</hc>',
+                  at(0),
+                ),
+                claudeReply('r0', 'A1 lands.', at(0, 5), tokens: 3000),
+                claudeTurnEnd('e0', at(0, 6)),
+                claudePrompt('w1', typedNote([noteOnReview]), at(1)),
+                for (var n = 0; n < 40; n++) ...[
+                  claudeCommandCall('c$n', 'git show HEAD~$n', at(2, n)),
+                  claudeCommandEnded('c$n', '74271b$n', at(2, n)),
+                ],
+              ],
+              minItems: 2,
+              maxScan: 2048,
+              maps: (await scratchFolder()).path,
+            );
+            await moves.service.map(moves.chat.id!);
+          });
+
+          test(
+            'when it runs three more and ends that turn with "The wording is fixed.", and a server started again reads its newest page, '
+            'then those words are to you, as the map tells whose the turn is (S840).',
+            () async {
+              await moves.writes('s-1', [
+                for (var n = 40; n < 43; n++) ...[
+                  claudeCommandCall('c$n', 'git show HEAD~$n', at(3, n)),
+                  claudeCommandEnded('c$n', '74271b$n', at(3, n)),
+                ],
+                claudeReply('r1', 'The wording is fixed.', at(4), tokens: 3000),
+                claudeTurnEnd('e1', at(4, 1)),
+              ]);
+
+              final page = await moves.startedNow().page(moves.chat.id!);
+
+              expect(wordsIn(page.items), [('The wording is fixed.', true)]);
+            },
+          );
+
+          test(
+            'when it says "Half are fixed.", a member\'s mail comes into that turn, it\'s compacted, and it runs three more and ends it with "The wording is fixed.", and a server started again reads its newest page, '
+            'then those words are to you, as the map tells whose the turn is (S840).',
+            () async {
+              await moves.writes('s-1', [
+                claudeReply('h1', 'Half are fixed.', at(3), tokens: 3000),
+                claudePrompt(
+                  'm1',
+                  '<hc from="t9 painter">done: A2.</hc>',
+                  at(3, 1),
+                ),
+                claudeCompaction(
+                  'k1',
+                  at(3, 2),
+                  trigger: 'auto',
+                  before: 160000,
+                  after: 20000,
+                ),
+                for (var n = 40; n < 43; n++) ...[
+                  claudeCommandCall('c$n', 'git show HEAD~$n', at(3, n)),
+                  claudeCommandEnded('c$n', '74271b$n', at(3, n)),
+                ],
+                claudeReply('r1', 'The wording is fixed.', at(4), tokens: 3000),
+                claudeTurnEnd('e1', at(4, 1)),
+              ]);
+
+              final page = await moves.startedNow().page(moves.chat.id!);
+
+              expect(wordsIn(page.items), [('The wording is fixed.', true)]);
+            },
+          );
         },
       );
 

@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
-import '../transcripts/support/fixtures.dart' show appendLines;
+import '../transcripts/support/fixtures.dart' show appendLines, scratchFolder;
 import 'support/compaction_world.dart' show claudeReply;
 import 'support/model_world.dart';
 
@@ -380,6 +380,118 @@ void main() {
                 expect(told, [triage, brief]);
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Harbor, a coordinator\'s chat, with its member Tide, and Atlas, a newer chat of no team, '
+      'and the server started again on them, its reads and its models\' builds one at a time, Atlas\'s tail held as it opens,',
+      () {
+        late ModelWorld world;
+        late int harbor;
+        late int tide;
+        late int atlas;
+        late Completer<void> atlasOpens;
+        late TestSessionBuilder phone;
+
+        setUpAll(() async {
+          phone = asOwner(sessionBuilder, app: 2);
+          final reads = DatabaseRowReads(
+            <T>(action) => action(sessionBuilder.build()),
+          );
+          final first = await ModelWorld.start(sessionBuilder, reads: reads);
+          List<String> said(String id, String words, {required int hour}) => [
+            claudeReply(
+              id,
+              words,
+              DateTime.utc(2026, 12, 17, hour),
+              tokens: 1000,
+            ),
+          ];
+          final lead = await first.chatWith(
+            'harbor',
+            said('h1', 'The pier is drawn.', hour: 9),
+            last: 'The pier is drawn.',
+          );
+          final member = await first.world.memberIn(
+            lead,
+            (await scratchFolder()).path,
+            name: 'Tide',
+          );
+          await first.world.recordFor(
+            member,
+            said('t1', 'The tables are in.', hour: 10),
+            session: 'tide-session',
+          );
+          await until(
+            () =>
+                first.chats.list.rowOf(member.chatId)?.latestMessage ==
+                'The tables are in.',
+            what: 'Tide\'s row to read its line',
+          );
+          final other = await first.chatWith(
+            'atlas',
+            said('a1', 'The map is up.', hour: 11),
+            last: 'The map is up.',
+          );
+          (harbor, tide, atlas) = (lead.chatId, member.chatId, other.chatId);
+          await first.close();
+
+          atlasOpens = Completer<void>();
+          addTearDown(() {
+            if (!atlasOpens.isCompleted) atlasOpens.complete();
+          });
+          final atlasWaits = Completer<void>();
+          world = await ModelWorld.start(
+            sessionBuilder,
+            after: first,
+            reads: reads,
+            startReadsAtOnce: 1,
+            buildsAtOnce: 1,
+            tailPace: (chatId) {
+              if (chatId != atlas) return null;
+              if (!atlasWaits.isCompleted) atlasWaits.complete();
+              return atlasOpens.future;
+            },
+          );
+          serve(world);
+          await untilDone(atlasWaits.future, 'Atlas\'s tail to wait');
+        });
+
+        group(
+          'when the phone opens its stream of the chats\' models on Harbor, Atlas\'s tail held still,',
+          () {
+            late List<int> told;
+            late List<String?> tideSaid;
+
+            setUpAll(() async {
+              final stream = ModelStream(
+                endpoints.chats.watchModels(phone, null, shows: harbor),
+              );
+              await stream.until(
+                (_) => toldOf(stream, [harbor, tide]).length == 2,
+                what: 'Harbor\'s and Tide\'s models',
+              );
+              told = toldOf(stream, [harbor, tide, atlas]);
+              // As its messages came: its map comes once every model did.
+              tideSaid = [
+                for (final item in (await stream.modelSentOf(tide)).turn.items)
+                  item.text,
+              ];
+            });
+
+            test(
+              'then Harbor\'s model comes, and its member Tide\'s next, waiting for nothing of Atlas\'s (S840).',
+              () {
+                expect(told, [harbor, tide]);
+              },
+            );
+
+            test('then Tide\'s holds its line (S840).', () {
+              expect(tideSaid, ['The tables are in.']);
+            });
           },
         );
       },

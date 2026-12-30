@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show LoopTurns, ReadsOver, readOnLoop;
 import '../server_clock.dart';
 import 'adapter.dart';
 import 'answered.dart';
@@ -495,6 +496,8 @@ final class ChatTail {
     this.ledgerOf,
     this.jobsLeft,
     this.workingSince,
+    this.aside,
+    this.unread,
   }) : _log = log ?? ((_) {}) {
     if (key != null && path != null) _follow(key, path);
   }
@@ -529,6 +532,14 @@ final class ChatTail {
   final void Function(TailEvent event)? heard;
 
   final TranscriptAdapter adapter;
+
+  /// What reads the lines of its open turn back off the server's loop, which
+  /// [adapter] is made over (S840; [LinesAside.over]); on it, by [adapter]
+  /// itself, without one.
+  final LinesAside? aside;
+
+  /// Hears the names those lines hold that their adapter doesn't know (S848).
+  final OnUnread? unread;
 
   final void Function(String message) _log;
 
@@ -806,26 +817,28 @@ final class ChatTail {
     TaggedThread? Function(int number)? threadOf,
     TypedByRuddr? typedByRuddr,
     ReadBudget? budget,
+    LinesAside? aside,
   }) async {
     final told = <TailEvent>[];
     final tail = ChatTail(
       adapter: adapter,
+      aside: aside,
       queuedImages: queuedImages,
       threadOf: threadOf,
       typedByRuddr: typedByRuddr,
       heard: told.add,
     );
     try {
-      final lines = <TailLine>[];
-      final raf = await transcriptAt(path).open();
-      try {
-        await for (final line in linesBefore(raf, to, budget: budget)) {
-          if (line.offset <= after) break;
-          lines.add(TailLine(line.offset, line.text));
-        }
-      } finally {
-        await raf.close();
-      }
+      final lines = [
+        await for (final line in tail._back.before(
+          path,
+          to,
+          after: after,
+          budget: budget,
+          texts: true,
+        ))
+          TailLine(line.offset, line.text, entry: line.entry),
+      ];
       if (lines.isEmpty) return const [];
       tail
         .._key = key
@@ -836,12 +849,38 @@ final class ChatTail {
       } else {
         tail._told = TurnLines.start;
       }
-      tail._onLines(lines.reversed.toList());
+      // However many there are, the loop takes them a few at a time (S840).
+      final turns = LoopTurns();
+      final inOrder = lines.reversed.toList();
+      for (var at = 0; at < inOrder.length; at += _linesAtOnce) {
+        if (turns.due case final turn?) await turn;
+        tail._onLines(
+          inOrder.sublist(at, min(at + _linesAtOnce, inOrder.length)),
+        );
+      }
     } finally {
       await tail.close();
     }
     return told;
   }
+
+  /// How many of a replay's lines the loop takes before it may turn to what
+  /// else waits.
+  static const _linesAtOnce = 64;
+
+  /// What reads its lines back: [aside], or, without one, the loop, by
+  /// [adapter] itself.
+  LinesAside get _back =>
+      aside ??
+      LinesAside(
+        readOnLoop,
+        (_) =>
+            ({unread}) => adapter,
+      );
+
+  /// [entry], one [_back] brought, as [adapter] reads its line.
+  TranscriptEntry _entryOf(TranscriptEntry entry) =>
+      aside?.entryOf(entry, adapter) ?? entry;
 
   /// Your messages queued now, oldest first, those that Up took out and that go
   /// in again among them ([staysShown]).
@@ -1105,6 +1144,9 @@ final class ChatTail {
       }
     } on FileSystemException catch (error) {
       _log('could not read $path: $error');
+    } on ReadsOver {
+      // The server stops: it tells nothing.
+      return;
     }
     if (_closed || _isOver) return;
     _startedAt = start;
@@ -1140,9 +1182,11 @@ final class ChatTail {
   /// the messages above it, those that end comes before
   /// ([TurnFinished.before]).
   ///
-  /// The open turn's lines are parsed whole, for its calls and their ends;
+  /// The open turn's lines are taken whole, for its calls and their ends;
   /// before its last end, only the lines the adapter's cheap tests pick:
-  /// its queue's hints, and what may tell the turn's answer.
+  /// its queue's hints, and what may tell the turn's answer. They're read and
+  /// parsed off the server's loop ([aside]), and what they tell is taken on it
+  /// in parts it never feels ([LoopTurns]), however long the turn (S840).
   ///
   /// Its agent went back to work at [workingSince], as hc's word dates it,
   /// when it came back from an Allow? or a question while no server heard
@@ -1153,8 +1197,7 @@ final class ChatTail {
     int start, {
     DateTime? workingSince,
   }) async {
-    final hints = adapter.queueHints;
-    final raf = await transcriptAt(path).open();
+    final turns = LoopTurns();
     final operations = <({int offset, TranscriptEntry entry})>[];
     final answers = <({int offset, TranscriptEntry entry})>[];
     // A failure's end, as Codex gives a turn its lost connection, is read
@@ -1168,77 +1211,75 @@ final class ChatTail {
     var told = TurnLines.none;
     // The ends read late, until where each stands is reached.
     final late = LateEnds();
-    try {
-      await for (final line in linesBefore(raf, start)) {
-        // What it read by then is of no use: it tells nothing ([_begin]).
-        if (_closed || _isOver) return;
-        final text = line.text;
-        if (text == null) {
-          told = TurnLines.unread.then(told);
-          continue;
-        }
-        final hinted = hints.any(text.contains) || adapter.mayTellAnswer(text);
-        if (!open && !hinted) continue;
-        TranscriptEntry read() => adapter.parse(text);
-        final entry = withWholeAt(
-          placedAt(
-            queuedImages?.outOfOrder(read) ?? read(),
-            _key,
-            line.offset,
-          ),
+    await for (final line in _back.before(path, start)) {
+      if (turns.due case final turn?) await turn;
+      // What it read by then is of no use: it tells nothing ([_begin]).
+      if (_closed || _isOver) return;
+      final read = line.entry;
+      if (read == null) {
+        told = TurnLines.unread.then(told);
+        continue;
+      }
+      final hinted = line.picked;
+      if (!open && !hinted) continue;
+      for (final (:reader, :name) in line.unread) {
+        unread?.call(reader, name);
+      }
+      TranscriptEntry taken() => _entryOf(read);
+      final entry = withWholeAt(
+        placedAt(
+          queuedImages?.outOfOrder(taken) ?? taken(),
           _key,
           line.offset,
-        );
-        told = TurnLines.of(entry).then(told);
-        // Whether it's the first message after one: nothing above is of this
-        // turn.
-        final first = late.take(entry).isNotEmpty;
-        if (lateEndIn(entry) != null) continue;
-        // A line of the open turn: what its adapter's tests pick, and any
-        // other that draws a call or ends one (S279), with its queue's
-        // operations.
-        if (open && turnEndIn(entry) == null) {
-          if (hinted &&
-              (entry is Enqueued ||
-                  entry is Dequeued ||
-                  sentAsOf(entry) != null)) {
-            operations.add((offset: line.offset, entry: entry));
-          }
-          // Every step and thinking besides, for the machine that names
-          // its line, and its record of the commands left running (S336).
-          if (hinted ||
-              _callsIn(entry) ||
-              _moves(entry) ||
-              jobEndedIn(entry) != null ||
-              jobsIn(entry).isNotEmpty) {
-            answers.add((offset: line.offset, entry: entry));
-          }
-          if (first) break;
-          continue;
-        }
-        open = false;
-        if (!hinted) continue;
-        if (turnEndIn(entry) case final end?) {
-          if (end.failure == null) break;
-          cut = true;
-          answers.add((offset: line.offset, entry: entry));
-          continue;
-        }
-        if (!cut &&
+        ),
+        _key,
+        line.offset,
+      );
+      told = TurnLines.of(entry).then(told);
+      // Whether it's the first message after one: nothing above is of this
+      // turn.
+      final first = late.take(entry).isNotEmpty;
+      if (lateEndIn(entry) != null) continue;
+      // A line of the open turn: what its adapter's tests pick, and any
+      // other that draws a call or ends one (S279), with its queue's
+      // operations.
+      if (open && turnEndIn(entry) == null) {
+        if (hinted &&
             (entry is Enqueued ||
                 entry is Dequeued ||
                 sentAsOf(entry) != null)) {
           operations.add((offset: line.offset, entry: entry));
         }
-        if (entry is ItemEntry ||
-            entry is TurnAborted ||
-            turnStartOf(entry) != null) {
+        // Every step and thinking besides, for the machine that names
+        // its line, and its record of the commands left running (S336).
+        if (hinted ||
+            _callsIn(entry) ||
+            _moves(entry) ||
+            jobEndedIn(entry) != null ||
+            jobsIn(entry).isNotEmpty) {
           answers.add((offset: line.offset, entry: entry));
         }
         if (first) break;
+        continue;
       }
-    } finally {
-      await raf.close();
+      open = false;
+      if (!hinted) continue;
+      if (turnEndIn(entry) case final end?) {
+        if (end.failure == null) break;
+        cut = true;
+        answers.add((offset: line.offset, entry: entry));
+        continue;
+      }
+      if (!cut &&
+          (entry is Enqueued || entry is Dequeued || sentAsOf(entry) != null)) {
+        operations.add((offset: line.offset, entry: entry));
+      }
+      if (entry is ItemEntry ||
+          entry is TurnAborted ||
+          turnStartOf(entry) != null) {
+        answers.add((offset: line.offset, entry: entry));
+      }
+      if (first) break;
     }
     _told = TurnLines.start.then(told);
     // The turn under way's newest start, when it's open (S211;
@@ -1255,6 +1296,10 @@ final class ChatTail {
     }
 
     for (final (:offset, entry: read) in answers.reversed) {
+      if (turns.due case final turn?) {
+        await turn;
+        if (_closed || _isOver) return;
+      }
       // As its record of the commands left running marks it (S336).
       final entry = _ledgered(read, offset);
       final at = writtenAt(entry);
@@ -1590,7 +1635,14 @@ final class ChatTail {
       // another since, and a poll naming the command it waits on (S321).
       final entry = _ledgered(
         withWholeAt(
-          placedAt(adapter.parse(text), _key, line.offset),
+          placedAt(
+            switch (line.entry) {
+              final read? => _entryOf(read),
+              null => adapter.parse(text),
+            },
+            _key,
+            line.offset,
+          ),
           _key,
           line.offset,
         ),

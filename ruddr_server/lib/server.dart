@@ -646,13 +646,21 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('reads: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Reads aside', readsAside.close);
-  // What a long history's map is cut from (S945), one part after another on a
-  // core of its own, so that nothing you wait for goes behind it.
+  // What a long history's map is cut from (S945), and the chats' kept maps, each
+  // of some megabytes (S840), one after another on a core of their own: a page
+  // you wait for never stands in line behind them.
   final mapsAside = ReadsAside(
     most: 1,
     log: (message) => stderr.writeln('maps: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Maps aside', mapsAside.close);
+  // What a start reads of every chat, its row's last lines and its tail's open
+  // turn, on two cores at most, apart from the pages for the same reason (S840).
+  final rowsAside = ReadsAside(
+    most: 2,
+    log: (message) => stderr.writeln('rows: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Rows aside', rowsAside.close);
   // Beside the hooks: the checkout's own, or the service's (README).
   // Yours everywhere, and your team templates beside them (S101); each
   // project's own are in its repository's .agents/.
@@ -1458,11 +1466,12 @@ Future<Serverpod> _start(
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
-      readAside: readsAside.run,
+      readAside: mapsAside.run,
       log: diskWrites.once((message) => stderr.writeln('maps: $message')),
     ),
     readAside: readsAside.run,
     readPartsAside: mapsAside.run,
+    readRowsAside: rowsAside.run,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // A stop keeps what they told and isn't kept yet, and lets go of whoever
@@ -1551,7 +1560,8 @@ Future<Serverpod> _start(
           log: diskWrites.once((message) => stderr.writeln('chats: $message')),
         )
         ..routines = routines
-        ..lastWords = lastWords;
+        ..lastWords = lastWords
+        ..writesStay = () => wayBack?.settled;
   // What you look at is read before what nobody asked for (S945).
   firstReadApart = () => chatList.transcriptsShown;
   // Told at once as each changes, in the machine's reading and in the agents
@@ -2176,6 +2186,7 @@ Future<Serverpod> _start(
         warming.close(),
         readsAside.close(),
         mapsAside.close(),
+        rowsAside.close(),
       ]);
     }
   };
@@ -2388,39 +2399,46 @@ Future<Serverpod> _start(
   await projects.start();
   projects.leftFolders.listen(roles.letGo);
   pod.experimental.shutdownTasks.addTask('Projects', projects.close);
-  await asks.start();
-  // Before the units and the decisions, which give their lines: a unit's
-  // item a stop left is whole first (S79), and your questions are read
-  // before the decisions type them (S893).
-  await state.start();
-  // Before the decisions, which give its lines.
-  await units.start();
-  await wakes.start();
-  await tries.start();
-  await saves.start();
-  await routines.start();
-  await metGoals.start();
-  // Before the gateway starts: it hears hc's first snapshot tell the agents
-  // ready to type what they're owed, which isn't told again (S545).
-  await decisions.start();
-  // Once the decisions are read, whose settles start the rows' clocks.
-  await rows.start();
-  // Before the machine and the agents, which read them.
-  await subscriptions.start();
-  // A sign-in a stop left unfinished leaves no file behind (S351): once
-  // the subscriptions are read, before the gateway starts.
-  await signIns.sweep();
-  // Which agents found here are signed out (S580), read in the background.
-  unawaited(signIns.readOwn());
-  // A new chat starts on its agent's subscription with room (S203, S319;
-  // p1 A).
-  agents.startsOn = machine.startsOn;
-  // A chat moves only to an agent that's signed in (S738).
-  agents.loginStatus = accounts.loginStatus;
-  // Ruddr types nothing of its own into a chat on one out of room (S219).
-  agents.rooms = machine;
-  // Before the gateway starts, so its first snapshot's labels count.
-  await machine.start();
+  // What each of the rest keeps is read beside the others', and in order only
+  // where one reads another's (S840). All before the gateway connects: hc's
+  // first snapshot tells the agents ready to type what they're owed, which
+  // isn't told again (S545), and its labels count.
+  await [
+    asks.start(),
+    wakes.start(),
+    tries.start(),
+    saves.start(),
+    routines.start(),
+    metGoals.start(),
+    () async {
+      // Before the units and the decisions, which give their lines: a unit's
+      // item a stop left is whole first (S79), and your questions are read
+      // before the decisions type them (S893).
+      await state.start();
+      // Before the decisions, which give its lines.
+      await units.start();
+      await decisions.start();
+      // Once the decisions are read, whose settles start the rows' clocks.
+      await rows.start();
+    }(),
+    () async {
+      // Before the machine and the agents, which read them.
+      await subscriptions.start();
+      // A sign-in a stop left unfinished leaves no file behind (S351): once
+      // the subscriptions are read.
+      await signIns.sweep();
+      // Which agents found here are signed out (S580), read in the background.
+      unawaited(signIns.readOwn());
+      // A new chat starts on its agent's subscription with room (S203, S319;
+      // p1 A).
+      agents.startsOn = machine.startsOn;
+      // A chat moves only to an agent that's signed in (S738).
+      agents.loginStatus = accounts.loginStatus;
+      // Ruddr types nothing of its own into a chat on one out of room (S219).
+      agents.rooms = machine;
+      await machine.start();
+    }(),
+  ].wait;
   // Where the disk goes, by project (S144): each project's folders, what
   // its agents keep by them, Ruddr's own data and the rest, measured every
   // hour in the background, and when Disk opens on an old reading.
@@ -2512,17 +2530,27 @@ Future<Serverpod> _start(
     connect: agents.connect,
     answered: () => agents.gateway.firstTry,
   );
-  // Once the chats are read, which its words and lines are in, and before
-  // their tails open, which tell what their records take (S749).
-  await lastWords.start(chatList.tailEvents);
-  await troubles.start();
   // A member's name is one chat's in its team (S256): each member that
   // comes in takes it, and a team from before that held one twice is left
   // so, in the background, once hc's first snapshot, however late, tells
   // who ended.
   unawaited(team.settleNames());
-  // Before the rows' tails, whose first lines find their threads.
-  await threads.start();
+  // Once the chats are read, and before their tails open, whose lines they
+  // take: what each keeps, beside the others' (S840).
+  await [
+    () async {
+      // Its words and lines are in the chats, and the tails tell what their
+      // records take (S749).
+      await lastWords.start(chatList.tailEvents);
+      await troubles.start();
+    }(),
+    // The tails' first lines find their threads. As they were kept: what they
+    // recover from the transcripts comes once the list began (S840).
+    threads.start(),
+    // When each agent deletes its chats' history, before any chat asks: the
+    // start is over, and an update done, no sooner than this is read.
+    history.start(),
+  ].wait;
   // Before the rows' tails open, every service that follows what they
   // tell (S343): a tail tells the turn its transcript holds open, and what
   // it reads, as it opens, and keeps none of it for a listener that comes
@@ -2538,8 +2566,13 @@ Future<Serverpod> _start(
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());
   // A tail that opened tells it once, and a device's chat waits for that
-  // word (S991): nothing is awaited from here to the rows.
+  // word (S991): nothing is awaited from here to the rows. The chats that
+  // show are read from here on (S840).
   chatModels.start();
+  // The list begins once the agents are known, and nothing else stands before
+  // it: whatever a start recovers of a chat comes after it (ChatList.begun),
+  // and only what shows that chat waits for it (S840;
+  // ThreadIndex.catchingUp).
   chatList.start();
   // How far what was said in each chat is kept, which a Find waits for; each
   // is brought up to now once the rows say which chat is the latest.
@@ -2559,6 +2592,10 @@ Future<Serverpod> _start(
       ], moves: moves.stream);
     }),
   );
+  // Each chat's record, read for its artifacts in the background (S113),
+  // as its Pages reads and keeps it.
+  chatList.readArtifacts();
+  warming.start();
   // Each agent's settings followed as they're written: each device is told
   // where what it starts on changed (S743), and each running Claude chat
   // takes the window for the model it runs on at its rest, its row saying the
@@ -2571,10 +2608,6 @@ Future<Serverpod> _start(
   );
   await settingsFollow.start();
   pod.experimental.shutdownTasks.addTask('Settings', settingsFollow.stop);
-  // Each chat's record, read for its artifacts in the background (S113),
-  // as its Pages reads and keeps it.
-  chatList.readArtifacts();
-  warming.start();
   // Your drafts, once the threads they're in are read (S748): each call for
   // them waits for this.
   await drafts.start();
@@ -2618,7 +2651,6 @@ Future<Serverpod> _start(
   unawaited(saves.follow());
   unawaited(routines.follow());
   notSeen.follow();
-  await history.start();
   return pod;
 }
 

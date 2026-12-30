@@ -559,7 +559,7 @@ void main() {
 
   test(
     'Given every call and stream the server has, '
-    'when those said to read, and the endpoints said to look in no chat, are looked up, '
+    'when those said to read, those said to wait by themselves, and the endpoints said to look in no chat, are looked up, '
     'then each is one of them.',
     () {
       final server = _Server();
@@ -572,6 +572,7 @@ void main() {
       };
 
       expect(callsThatRead.difference(known), isEmpty);
+      expect(callsThatWaitThemselves.difference(known), isEmpty);
       expect(
         endpointsWithNoChats.difference({
           for (final connector in endpoints.connectors.values) connector.name,

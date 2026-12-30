@@ -827,11 +827,19 @@ final class MapKeeper {
       directory == null ? null : File('$directory/$chatId.json');
 
   /// Chat [chatId]'s kept map, made at [createdAt]; null for none, or one
-  /// that can't be read, which is cut anew.
+  /// that can't be read, which is cut anew. Asked again while it loads, it's
+  /// loaded once, for whoever asks (S840).
   ///
   /// Throws [ReadsOver] as the server stops: its map is kept still, and a stop
   /// never waits for the chat's transcripts to be read whole (S828).
-  Future<KeptMap?> load(int chatId, {DateTime? createdAt}) async {
+  Future<KeptMap?> load(int chatId, {DateTime? createdAt}) =>
+      _loading[chatId] ??= _load(chatId, createdAt).whenComplete(() {
+        _loading.remove(chatId);
+      });
+
+  final _loading = <int, Future<KeptMap?>>{};
+
+  Future<KeptMap?> _load(int chatId, DateTime? createdAt) async {
     final path = _fileOf(chatId)?.path;
     if (path == null) return null;
     await written(chatId);

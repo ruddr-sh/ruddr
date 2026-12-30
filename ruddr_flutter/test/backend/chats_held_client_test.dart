@@ -35,4 +35,22 @@ void main() {
       );
     },
   );
+
+  test(
+    "Given the server's generated client, its calls recorded, and the app opening on chat 12, "
+    "when the app opens the chats' stream, "
+    'then chats.watchModels is called naming chat 12 as the one it shows (S840).',
+    () async {
+      final client = RecordingClient(wire.ChatLinks(artifacts: [], links: []));
+
+      Heard(backendOver(client).watchModels(opens: () => const ChatId(12)));
+      await pumpEventQueue();
+
+      final [call] = client.streamed;
+      expect(
+        (call.endpoint, call.method, call.args['shows']),
+        ('chats', 'watchModels', 12),
+      );
+    },
+  );
 }

@@ -45,7 +45,9 @@ class ChatsEndpoint extends Endpoint {
   /// before names nothing, and gets no mark. With [recentUnits], as an app
   /// since S924 asks, a coordinator's state holds its team's units open or
   /// over in the last day alone, `state.earlierUnits` reading the week's
-  /// others; an app from before names none, and gets them all.
+  /// others; an app from before names none, and gets them all. [shows] is the
+  /// chat the app opens on, read before the others as the server starts (S840);
+  /// an app from before names none.
   Stream<ChatModelEvent> watchModels(
     Session session,
     ChatView? view, {
@@ -53,6 +55,7 @@ class ChatsEndpoint extends Endpoint {
     bool? holdsNone,
     List<HeldChat>? holds,
     bool? recentUnits,
+    int? shows,
   }) => RuddrServices.ownerVoice.checkedStream(
     session,
     () => RuddrServices.chatModels.watch(
@@ -62,6 +65,7 @@ class ChatsEndpoint extends Endpoint {
       holdsNone: holdsNone ?? false,
       holds: holds,
       recentUnits: recentUnits ?? false,
+      shows: shows,
     ),
   );
 

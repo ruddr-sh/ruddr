@@ -7,9 +7,9 @@
 /// One of these writes nothing that you or an agent would miss: at most what
 /// it found, which the next one finds again, as a project's repository, a
 /// review's head, that a device was here or that it showed a call. So
-/// `chats.seen` isn't one, nor any that marks something read. Nor is
-/// `agents.sendFate`: a send that waits is on no record yet, so what became of
-/// it is asked behind it.
+/// `chats.seen` isn't one ([callsThatWaitThemselves]), nor any that marks
+/// something read. Nor is `agents.sendFate`: a send that waits is on no record
+/// yet, so what became of it is asked behind it.
 const callsThatRead = {
   // Who the server is, what it can do, and the times it kept.
   'ruddr.identify', 'ruddr.savings', 'changes.list', 'pairing.watch',
@@ -78,3 +78,9 @@ const endpointsWithNoChats = {
   'feedback',
   'reportedAnswers',
 };
+
+/// The calls that write and wait by themselves, once they did what can't wait
+/// (S840): `chats.seen` says which chat a device shows, whose reads go first as
+/// the server starts, however long the update that put it in takes to be done,
+/// and marks it seen after (ChatList.seen).
+const callsThatWaitThemselves = {'chats.seen'};

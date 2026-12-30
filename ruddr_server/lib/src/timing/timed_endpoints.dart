@@ -137,8 +137,9 @@ void sayRefusals(
 /// Has each call and each stream of [endpoints]' that writes wait for what
 /// [until] gives, asked as it comes, null for nothing, its time counted as
 /// [part]'s. The one place for all of them, whichever listener they came
-/// through. Those of [reads], by name, go on at once; any other is taken for
-/// one that writes. It holds them for two things:
+/// through. Those of [reads], by name, go on at once, and those that wait by
+/// themselves ([callsThatWaitThemselves]); any other is taken for one that
+/// writes. It holds them for two things:
 ///
 /// - the update that put this server in, which can still be taken back, and
 ///   with it all that was written since (S871; WayBack.settled);
@@ -156,7 +157,9 @@ void holdWrites(
   CallPart part = CallPart.update,
 }) {
   bool goesOn(String endpoint, String name) =>
-      but.contains(endpoint) || reads.contains('$endpoint.$name');
+      but.contains(endpoint) ||
+      reads.contains('$endpoint.$name') ||
+      callsThatWaitThemselves.contains('$endpoint.$name');
   _wrapCalls(endpoints, (endpoint, name, method) {
     if (goesOn(endpoint, name)) return method.call;
     return (session, params) async {

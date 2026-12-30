@@ -33,10 +33,16 @@ typedef LaunchChoices = ({
 /// its launch picked until a line written after that launch says
 /// otherwise, as a resumed conversation's earlier lines name what it ran
 /// on before a pick relaunched it.
+///
+/// Only its last [scan] bytes name them (S840), as a launch, and the message
+/// it goes ahead of, wait for this read: a choice named further back is one
+/// not named, which its chat's row has. Claude names its own at each turn,
+/// some 30 KB from its session's end.
 Future<LaunchChoices> launchNamedIn(
   AgentKind kind,
   String path, {
   int from = 0,
+  int scan = 8 * 1024 * 1024,
 }) async {
   const none = (model: null, effort: null, permissionMode: null);
   final file = transcriptAt(path);
@@ -47,6 +53,7 @@ Future<LaunchChoices> launchNamedIn(
     await for (final (:offset, :text) in linesBefore(
       raf,
       await raf.length(),
+      budget: ReadBudget(scan),
     )) {
       if (offset < from) break;
       if (text == null) continue;
@@ -65,8 +72,7 @@ abstract interface class ChoicesReader {
   /// name, once they're known, else null to read on.
   LaunchChoices? take(String line);
 
-  /// The choices the lines read name, once the transcript's start is
-  /// reached.
+  /// The choices the lines read name, once there's none left to read.
   LaunchChoices get named;
 }
 

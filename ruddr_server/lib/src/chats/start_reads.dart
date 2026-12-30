@@ -11,7 +11,8 @@ import 'dart:async';
 ///
 /// - **Newest first, a few at a time:** [atOnce] reads run at once,
 ///   [fewAtOnce] unless given, each next one the chat most recently
-///   active's as [activityOf] says it then.
+///   active's as [activityOf] says it then, those whose agents are at work
+///   ([atWork]) before any at rest (S840).
 /// - **A chat that shows goes first** ([show]): a device's showing a chat
 ///   (`chats.seen`) puts the chat's reads before every read not begun, the
 ///   chat shown latest first, and holds back every other read not begun
@@ -23,6 +24,10 @@ import 'dart:async';
 ///   device's, a device's stream's builds by its own ([alike]). A device
 ///   whose streams all ended shows none, and one whose stream opens while
 ///   another of its own is still open shows none till it tells again.
+/// - **Its members' next** ([coordinatorOf]; S840): the thread of a team's
+///   coordinator shows their lines, so while it shows, their reads go right
+///   after its own. They wait for no other chat's read under way either: up to
+///   [atOnce] of theirs run past it.
 /// - **A read waits to be ready** when asked so ([run]'s `ready`), as a
 ///   model's build waits for its chat's tail to open, and is taken only
 ///   once it is: none of the [atOnce] waits with it. The others go on
@@ -38,12 +43,25 @@ import 'dart:async';
 final class StartReads {
   StartReads({
     required DateTime? Function(int chatId) activityOf,
+    bool Function(int chatId)? atWork,
+    int? Function(int chatId)? coordinatorOf,
     int? atOnce,
     Future<void> Function()? pace,
-  }) : this._(activityOf, atOnce, pace, _Shown(), false, null);
+  }) : this._(
+         activityOf,
+         atWork,
+         coordinatorOf,
+         atOnce,
+         pace,
+         _Shown(),
+         false,
+         null,
+       );
 
   StartReads._(
     this.activityOf,
+    this.atWork,
+    this.coordinatorOf,
     int? atOnce,
     this.pace,
     this._shown,
@@ -61,8 +79,8 @@ final class StartReads {
     if (open > 0 && _shown.devices.remove(_device) != null) _shown.moved();
   }
 
-  /// Another order of reads, as this one's, by what [device] shows alone,
-  /// the paired app whose stream it is (null for none): its own [atOnce]
+  /// Another order of reads, by what [device] shows alone, the paired app
+  /// whose stream it is (null for none), then by [activityOf]: its own [atOnce]
   /// at a time, [fewAtOnce] unless given, and its own [pace], as each
   /// device's stream's builds of the chats' models take theirs
   /// (ChatModels). [close] it once its reads are let go.
@@ -70,7 +88,16 @@ final class StartReads {
     int? device,
     int? atOnce,
     Future<void> Function()? pace,
-  }) => StartReads._(activityOf, atOnce, pace, _shown, true, device);
+  }) => StartReads._(
+    activityOf,
+    null,
+    coordinatorOf,
+    atOnce,
+    pace,
+    _shown,
+    true,
+    device,
+  );
 
   /// How many reads run at once unless given. One loop does their work,
   /// whatever the machine's cores: it decodes each line they read, and
@@ -81,12 +108,21 @@ final class StartReads {
   /// and 6 to 28 ms with 4; with 1, the last chats came later.
   static const fewAtOnce = 4;
 
-  /// How many reads run at once, but a shown chat's, which wait for none.
+  /// How many reads run at once, but a shown chat's, which wait for none, and
+  /// its team's members', which wait for each other's alone.
   final int atOnce;
 
   /// When chat [chatId] was last active, as its row says; null for a chat
   /// it has no row of, taken last.
   final DateTime? Function(int chatId) activityOf;
+
+  /// Whether chat [chatId]'s agent is at work, whose reads go before those of
+  /// the chats at rest; without it, all go by [activityOf].
+  final bool Function(int chatId)? atWork;
+
+  /// The coordinator's chat of a team's member [chatId], whose reads go right
+  /// after its coordinator's while that one shows; null for any other chat.
+  final int? Function(int chatId)? coordinatorOf;
 
   /// Waited for before each read is taken, when given.
   final Future<void> Function()? pace;
@@ -147,17 +183,28 @@ final class StartReads {
 
   /// [device] shows chat [chatId] (ChatList.seen), in place of the one it
   /// showed: its reads not begun go before every other read not begun, and
-  /// before those of a chat shown before it.
-  void show(int chatId, {int? device}) {
-    _shown.devices[device] = (chatId: chatId, place: ++_shown.shows);
+  /// before those of a chat shown before it. Which show it is, for [hide].
+  int show(int chatId, {int? device}) {
+    final place = ++_shown.shows;
+    _shown.devices[device] = (chatId: chatId, place: place);
     _shown.moved();
+    return place;
+  }
+
+  /// [device] opens on chat [chatId], as its stream says (S840): it shows as
+  /// [show] has it, before it's drawn and told seen, unless the device told
+  /// what shows meanwhile.
+  void opensOn(int chatId, {int? device}) {
+    if (!_shown.devices.containsKey(device)) show(chatId, device: device);
   }
 
   /// [device]'s chat [chatId] stopped showing (ChatList.seen): its reads
   /// not begun take their place among the others' again, and its reads
-  /// under way hold back none.
-  void hide(int chatId, {int? device}) {
-    if (_shown.devices[device]?.chatId != chatId) return;
+  /// under way hold back none. With [place], only as that one [show] had it.
+  void hide(int chatId, {int? device, int? place}) {
+    final shown = _shown.devices[device];
+    if (shown == null || shown.chatId != chatId) return;
+    if (place != null && shown.place != place) return;
     _shown.devices.remove(device);
     _shown.moved();
   }
@@ -228,6 +275,16 @@ final class StartReads {
   /// The chats the devices show now, each device's.
   Iterable<int> get shown => _shown.devices.values.map((shown) => shown.chatId);
 
+  /// Whether chat [chatId]'s read waits for none under way: a shown chat's, or
+  /// one of its team's, fewer than [atOnce] of which run.
+  bool _passes(int chatId) =>
+      _shows(chatId) ||
+      _teamPlaceOf(chatId) > 0 &&
+          _runningChats.entries
+                  .where((running) => _teamPlaceOf(running.key) > 0)
+                  .fold(0, (sum, running) => sum + running.value) <
+              atOnce;
+
   /// Whether a shown chat's read, or its own, runs, or a shown chat's read
   /// waits to be ready: the others wait.
   bool get _holding =>
@@ -254,18 +311,18 @@ final class StartReads {
   }
 
   /// Whether another read may be taken, but those that a take still
-  /// choosing takes: any while fewer than [atOnce] run, and a shown chat's
+  /// choosing takes: any while fewer than [atOnce] run, and one that [_passes]
   /// however many do.
   bool get _takesNext {
     final takeable = _takeable.toList();
     if (takeable.length <= _choosing) return false;
     if (_running < atOnce) return true;
-    return takeable.where((read) => _shows(read.chatId)).length > _choosing;
+    return takeable.where((read) => _passes(read.chatId)).length > _choosing;
   }
 
   /// Takes the read that goes first now among those that may be taken,
   /// once [pace] says, and runs it; none, for none, nor past [atOnce] for
-  /// a chat that stopped showing meanwhile.
+  /// one that no longer [_passes].
   Future<void> _take() async {
     try {
       try {
@@ -276,7 +333,7 @@ final class StartReads {
       final takeable = _takeable;
       if (takeable.isEmpty) return;
       final read = takeable.reduce(_first);
-      if (_running > atOnce && !_shows(read.chatId)) return;
+      if (_running > atOnce && !_passes(read.chatId)) return;
       _waiting.remove(read);
       _count(_runningChats, read.chatId, 1);
       try {
@@ -291,11 +348,24 @@ final class StartReads {
     }
   }
 
-  /// Which of [a] and [b] goes first: the chat shown latest, then the most
-  /// recently active, then the one asked first.
+  /// 1 for a chat whose agent is at work ([atWork]), 0 for any other.
+  int _workPlaceOf(int chatId) => (atWork?.call(chatId) ?? false) ? 1 : 0;
+
+  /// Where the coordinator of chat [chatId]'s team stands among the chats
+  /// that show ([placeOf]); 0 for a chat in none.
+  int _teamPlaceOf(int chatId) => switch (coordinatorOf?.call(chatId)) {
+    final coordinator? => placeOf(coordinator),
+    null => 0,
+  };
+
+  /// Which of [a] and [b] goes first: the chat shown latest, then a member of
+  /// the team whose coordinator's shows, then one whose agent is at work, then
+  /// the most recently active, then the one asked first.
   _Read _first(_Read a, _Read b) {
-    final shown = placeOf(a.chatId).compareTo(placeOf(b.chatId));
-    if (shown != 0) return shown > 0 ? a : b;
+    for (final rank in [placeOf, _teamPlaceOf, _workPlaceOf]) {
+      final first = rank(a.chatId).compareTo(rank(b.chatId));
+      if (first != 0) return first > 0 ? a : b;
+    }
     final active = switch ((activityOf(a.chatId), activityOf(b.chatId))) {
       (final at?, final bt?) => at.compareTo(bt),
       (_?, null) => 1,

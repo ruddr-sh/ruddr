@@ -1463,7 +1463,7 @@ final class LinesAside {
   /// What makes the adapter the lines of a transcript of [agent]'s are parsed
   /// by there, the chat's own agent's for null: a function that holds plain
   /// values alone, as it goes there.
-  final TranscriptAdapter Function() Function(AgentKind? agent) _adapterOf;
+  final MakesAdapter Function(AgentKind? agent) _adapterOf;
 
   /// The stretches it was told to read before a page asks for them ([take]).
   final _taken = <({String path, HeldLines lines})>[];
@@ -1471,8 +1471,8 @@ final class LinesAside {
   /// What the last read that [take] didn't make brought.
   ({String path, HeldLines lines})? _last;
 
-  /// The line being read, which [over]'s adapter gives the entry of.
-  _Line? _reading;
+  /// The entry of the line being read, which [over]'s adapter gives.
+  TranscriptEntry? _reading;
 
   /// [inner], reading each line it brings as the entry it came back as.
   TranscriptAdapter over(TranscriptAdapter inner) => _AsideParsed(inner, this);
@@ -1588,6 +1588,111 @@ final class LinesAside {
     lines._takeOlder(older?._from ?? from, to, older?._lines ?? const []);
   }
 
+  /// The lines of the transcript at [path] that end at or before [end], a
+  /// line's end, newest first, as a tail reads its open turn back (S840): read
+  /// and parsed in goes, the first of [_firstGo] bytes and each next one four
+  /// times as long, up to [_longestGo], so a turn of any length comes in a few.
+  /// None at or before [after] comes, where given, nor more than [budget] has
+  /// left, whose bytes it takes as [linesBefore] does; each with its text, with
+  /// [texts].
+  Stream<LineBack> before(
+    String path,
+    int end, {
+    int after = -1,
+    ReadBudget? budget,
+    bool texts = false,
+  }) async* {
+    var (to, size, over) = (end, _firstGo, false);
+    while (to > 0 && !over) {
+      final read = await _read(
+        _linesBack(
+          path,
+          to,
+          size,
+          _adapterOf(null),
+          after: after,
+          left: budget?.left,
+          texts: texts,
+        ),
+      );
+      budget?.take(read.bytes);
+      if (read.lines.isEmpty) return;
+      yield* Stream.fromIterable(read.lines);
+      (to, over) = (read.lines.last.offset, read.over);
+      size = _min(4 * size, _longestGo);
+    }
+  }
+
+  static const _firstGo = 256 * 1024;
+  static const _longestGo = 8 * 1024 * 1024;
+
+  /// Reads the whole lines before [end] of the transcript at [path], newest
+  /// first, until they make [size] bytes; whether there's none left to read, as
+  /// [before] is told, and how many bytes of [left] it took.
+  static Future<({List<LineBack> lines, bool over, int bytes})> Function()
+  _linesBack(
+    String path,
+    int end,
+    int size,
+    MakesAdapter makes, {
+    required int after,
+    required int? left,
+    required bool texts,
+  }) => () async {
+    final lines = <LineBack>[];
+    final budget = left == null ? null : ReadBudget(left);
+    var over = true;
+    var unread = const <UnreadName>[];
+    final adapter = makes(
+      unread: (reader, name) =>
+          unread = [...unread, (reader: reader, name: name)],
+    );
+    final hints = adapter.queueHints;
+    final raf = await transcriptAt(path).open();
+    try {
+      await for (final (:offset, :text) in linesBefore(
+        raf,
+        end,
+        budget: budget,
+      )) {
+        if (offset <= after) break;
+        final entry = text == null ? null : adapter.parse(text);
+        lines.add((
+          offset: offset,
+          picked:
+              text != null &&
+              (hints.any(text.contains) || adapter.mayTellAnswer(text)),
+          entry: entry,
+          text: texts ? text : null,
+          unread: unread,
+        ));
+        unread = const [];
+        if (end - offset >= size) {
+          over = false;
+          break;
+        }
+      }
+    } finally {
+      await raf.close();
+    }
+    return (
+      lines: lines,
+      over: over,
+      bytes: left == null ? 0 : left - budget!.left,
+    );
+  };
+
+  /// [entry], one [before] brought, as [adapter], made [over] what it came by,
+  /// reads its line.
+  TranscriptEntry entryOf(TranscriptEntry entry, TranscriptAdapter adapter) {
+    _reading = entry;
+    try {
+      return adapter.parse('');
+    } finally {
+      _reading = null;
+    }
+  }
+
   /// The start of the line of [file] that holds the byte at [offset].
   Future<int> startOf(TranscriptFile file, int offset) {
     final path = file.path;
@@ -1638,8 +1743,27 @@ typedef _LinesAsk = ({
   int to,
   int ahead,
   int maxWindow,
-  TranscriptAdapter Function() adapter,
+  MakesAdapter adapter,
 });
+
+/// What makes the adapter a transcript's lines are parsed by off the loop, there
+/// ([LinesAside]), telling [unread] the names it doesn't know.
+typedef MakesAdapter = TranscriptAdapter Function({OnUnread? unread});
+
+/// A line [LinesAside.before] brings: where it starts, whether one of its
+/// agent's cheap tests [picked] it, as its queue's hints and what may tell the
+/// turn's answer, its entry, none for one too long to read, its [text] where
+/// asked for, and the names it holds that its adapter doesn't know (S848).
+typedef LineBack = ({
+  int offset,
+  bool picked,
+  TranscriptEntry? entry,
+  String? text,
+  List<UnreadName> unread,
+});
+
+/// A name a [reader] doesn't know, as [OnUnread] hears it.
+typedef UnreadName = ({UnreadIn reader, Object? name});
 
 /// [inner], reading the lines [aside] brings as their entries
 /// ([LinesAside.over]).
@@ -1650,8 +1774,7 @@ final class _AsideParsed implements TranscriptAdapter {
   final LinesAside aside;
 
   @override
-  TranscriptEntry parse(String line) =>
-      aside._reading?.entry ?? inner.parse(line);
+  TranscriptEntry parse(String line) => aside._reading ?? inner.parse(line);
 
   @override
   List<String> get queueHints => inner.queueHints;
@@ -1737,14 +1860,11 @@ final class _AsideSource implements _LineSource {
   Iterable<_Line> took(int first, Iterable<_Line> lines) => lines;
 
   @override
-  TranscriptEntry read(_Line line, TranscriptAdapter adapter) {
-    aside._reading = line;
-    try {
-      return adapter.parse('');
-    } finally {
-      aside._reading = null;
-    }
-  }
+  TranscriptEntry read(_Line line, TranscriptAdapter adapter) =>
+      switch (line.entry) {
+        final entry? => aside.entryOf(entry, adapter),
+        null => adapter.parse(''),
+      };
 
   @override
   void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) =>

@@ -1411,6 +1411,47 @@ void main() {
           });
 
           group(
+            'when the server restarts, and its newest page is asked while its map still loads,',
+            () {
+              late ChatPage shown;
+              late ChatPage page;
+
+              setUpAll(() async {
+                shown = await before.streams.page(agent.chatId);
+                await before.close();
+                final loads = Completer<void>();
+                addTearDown(loads.complete);
+                final after = await worldOf(
+                  before: before,
+                  maps: MapKeeper(
+                    directory: folder.path,
+                    readAside: <R>(read) async {
+                      await untilDone(loads.future, 'its map to load');
+                      return read();
+                    },
+                  ),
+                );
+                await until(
+                  () => after.agents.chat(agent.chatId) != null,
+                  what: 'the chat on the server started again',
+                );
+                page = await untilDone(
+                  after.streams.page(agent.chatId),
+                  'the newest page',
+                );
+              });
+
+              test(
+                'then it comes as it was before the restart, how it leads in from what came before it among it (S840).',
+                () {
+                  expect(page.lead, isNotNull);
+                  expect(page.toJson(), shown.toJson());
+                },
+              );
+            },
+          );
+
+          group(
             'when the server restarts, and stops as the map is asked for,',
             () {
               var pagesRead = 0;

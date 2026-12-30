@@ -32,6 +32,11 @@ abstract interface class ThreadIndex {
   /// no tail told (S869), as while the server was away.
   Future<void> readOn(int chatId);
 
+  /// Done once what chat [chatId]'s transcripts gained while the server was
+  /// away is known of its threads ([readOn]), which every read that draws the
+  /// chat waits for as the server starts (S840); null once it is.
+  Future<void>? catchingUp(int chatId);
+
   /// Chat [chatId]'s transcript [from] is in the file [to] now (S778), its
   /// lines where they were: so are its threads'. Before any line of it is
   /// told there.

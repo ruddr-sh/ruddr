@@ -1002,6 +1002,9 @@ final class _MovesHeard implements ThreadIndex {
   Future<void> readOn(int chatId) async {}
 
   @override
+  Future<void>? catchingUp(int chatId) => null;
+
+  @override
   void transcriptMoved(
     int chatId, {
     required String from,

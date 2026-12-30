@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import '../file_watch.dart';
 import '../said_duration.dart';
 import '../serial.dart';
+import 'entry.dart' show TranscriptEntry;
 import 'packed_transcript.dart';
 import 'pager.dart';
 
@@ -16,12 +17,14 @@ import 'pager.dart';
 typedef WholeLines = ({int to, int writing});
 
 /// One whole line a [FileTail] read, at [offset] in its file. [text] is
-/// null for a line longer than the tail keeps.
+/// null for a line longer than the tail keeps. [entry] is it parsed, for one
+/// read back off the server's loop (S840).
 final class TailLine {
-  const TailLine(this.offset, this.text);
+  const TailLine(this.offset, this.text, {this.entry});
 
   final int offset;
   final String? text;
+  final TranscriptEntry? entry;
 }
 
 /// Follows a transcript as its agent appends to it (SPEC §9.3): waits for

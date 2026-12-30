@@ -1,6 +1,19 @@
 import 'dart:async';
 import 'dart:isolate';
 
+/// Work on the server's one loop that must be done there, made in parts it
+/// never feels (S840): between two of them, [due] lets what waits go first, once
+/// the work held the loop for 4 ms.
+final class LoopTurns {
+  static const _held = Duration(milliseconds: 4);
+  final _since = Stopwatch()..start();
+
+  /// The loop's turn, null while the work may go on.
+  Future<void>? get due => _since.elapsed < _held
+      ? null
+      : Future<void>.delayed(Duration.zero, _since.reset);
+}
+
 /// What makes a read off the server's one loop ([ReadsAside.run]).
 typedef ReadAside = Future<R> Function<R>(FutureOr<R> Function() read);
 

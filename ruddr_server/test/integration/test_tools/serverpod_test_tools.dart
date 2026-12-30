@@ -2995,6 +2995,7 @@ class _ChatsEndpoint {
     bool? holdsNone,
     List<_iodsdy6r.HeldChat>? holds,
     bool? recentUnits,
+    int? shows,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
@@ -3016,6 +3017,7 @@ class _ChatsEndpoint {
                 'holdsNone': holdsNone,
                 'holds': holds,
                 'recentUnits': recentUnits,
+                'shows': shows,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

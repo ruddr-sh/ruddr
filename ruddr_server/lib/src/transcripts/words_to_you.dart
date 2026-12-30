@@ -324,6 +324,7 @@ final class WordsToYouReader {
   var _marked = 0;
 
   /// Where it has read to: the transcript's path, and a line's start.
+  ({String path, int offset})? get isReadTo => _readTo;
   ({String path, int offset})? _readTo;
 
   /// Whether it has words whose turn isn't told.

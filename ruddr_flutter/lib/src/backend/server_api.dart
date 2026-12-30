@@ -39,10 +39,13 @@ abstract interface class ServerApi {
   /// card reads it, then what moved of it (S527; chat-open/p2 A). With
   /// [holds], it takes marks and names the chats the app holds, none as it
   /// first opens, for the server to tell only what isn't as held (S643).
+  /// [shows] is the chat the app opens on, which a server that starts reads
+  /// before the others (S840); one from before it ignores it.
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
     List<wire.HeldChat>? holds,
+    int? shows,
   });
 
   /// `chat.model(chatId, cards:)`: one chat's model whole, an archived
@@ -2689,6 +2692,7 @@ class ClientApi implements ServerApi {
     wire.ChatView? view, {
     bool cards = false,
     List<wire.HeldChat>? holds,
+    int? shows,
   }) => _watched(
     // A review no chat holds too (S567): a chat's model tells one it gave
     // back, as it tells one another chat takes.
@@ -2698,6 +2702,7 @@ class ClientApi implements ServerApi {
       holdsNone: true,
       holds: holds,
       recentUnits: true,
+      shows: shows,
     ),
   );
 
