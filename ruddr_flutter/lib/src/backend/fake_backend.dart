@@ -13513,6 +13513,8 @@ class FakeBackend implements Backend {
               body: comment.body,
               touched: comment.touched,
               moved: comment.moved,
+              outside: comment.outside,
+              shown: comment.shown,
             ),
         ],
       ),
@@ -13567,7 +13569,7 @@ class FakeBackend implements Backend {
       url: sheet == null
           ? null
           : 'https://github.com/${sheet.repository}/pull/${sheet.number}',
-      comments: sheet?.review.comments.length ?? 0,
+      comments: sheet?.going.length ?? 0,
       replies: sheet?.replies.length ?? 0,
     );
   });
@@ -13579,7 +13581,7 @@ class FakeBackend implements Backend {
     final drafts = reviewDraftsOf(_pageViews[page]?.thread ?? const []);
     if (sheet == null) return;
     for (final (at, note) in {
-      for (final comment in sheet.review.comments) ?comment.note,
+      for (final comment in sheet.going) ?comment.note,
       for (final reply in sheet.replies) reply.note,
     }.indexed) {
       if (!drafts.containsKey(note)) continue;

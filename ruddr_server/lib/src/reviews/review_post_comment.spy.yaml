@@ -27,3 +27,13 @@ fields:
   ### older commit it was written on and the one its review lands on,
   ### which stops Post until it's written again.
   moved: bool?
+  ### On Post's sheet, a draft's: whether it can't go, as GitHub's diff
+  ### shows none of its lines where its review lands, or only some of a
+  ### suggestion's, which would change what the code says (A723). GitHub
+  ### would refuse the first with the rest. Post leaves it a draft and sends
+  ### the rest.
+  outside: bool?
+  ### An [outside] suggestion's (A723): the lines GitHub shows of its own,
+  ### its first and its last; null where it shows none.
+  shownFirst: int?
+  shownLast: int?

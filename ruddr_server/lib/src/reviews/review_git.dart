@@ -697,8 +697,9 @@ final class ReviewGit {
   /// its files alone, their statuses, paths and blobs, none of their lines
   /// read (S160). With [fileMost], no more than that many bytes of one
   /// file's lines' text are held as it's read ([PatchBlocks]): a file's
-  /// past them comes [DiffFile.cut], with no hunks (S202). Given [raw],
-  /// the raw records [listed] gave of the same ends, its files aren't
+  /// past them comes [DiffFile.cut], with no hunks (S202). With [heads], each
+  /// hunk comes with none of its lines, only where it stands, however long its
+  /// file is (A723). Given [raw], the raw records [listed] gave of the same ends, its files aren't
   /// listed again (S205). Ended by [stop].
   Future<List<DiffFile>> diff(
     String folder,
@@ -707,6 +708,7 @@ final class ReviewGit {
     List<String>? paths,
     int context = 3,
     bool hunks = true,
+    bool heads = false,
     int? fileMost,
     String? raw,
     Future<void>? stop,
@@ -726,10 +728,10 @@ final class ReviewGit {
     ], stop: stop);
     if (!hunks) return parseDiff(raw, '');
     final patch = ['diff', ...patchArguments(context: context), ...ends];
-    if (fileMost == null) {
+    if (fileMost == null && !heads) {
       return parseDiff(raw, await _out(folder, patch, stop: stop));
     }
-    final blocks = PatchBlocks(most: fileMost);
+    final blocks = heads ? PatchBlocks.heads() : PatchBlocks(most: fileMost!);
     await _streamed(folder, patch, blocks.add, stop: stop);
     return parseDiffBlocks(raw, [
       for (final block in blocks.close())

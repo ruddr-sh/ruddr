@@ -27,6 +27,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/call_words.dart' show pageNoteNamed;
+import 'package:ruddr_client/github_lines.dart' show nearAChange;
 import 'package:ruddr_client/message_words.dart'
     show ChipKind, LineRun, imageTokens, picturesLine;
 import 'package:ruddr_client/waits_for_post.dart';
@@ -157,7 +158,8 @@ import 'list_groups.dart' show Standing;
 import 'pages_elsewhere.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
-import 'review_code.dart' show ReviewPeekLine, kindColourOf, threadFoldHeight;
+import 'review_code.dart'
+    show ReviewPeekLine, kindColourOf, offGitHub, threadFoldHeight;
 import 'rest_card.dart';
 import 'review_conversation.dart' show DraftChip, WaitsCard, conversationWidth;
 import 'review_threads.dart';

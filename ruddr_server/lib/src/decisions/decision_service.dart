@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/asks.dart' show checkAsks, issueAsk, reviewAsk;
+import 'package:ruddr_client/github_lines.dart';
 import 'package:ruddr_client/message_words.dart'
     show startedNameOf, titleTextsOf;
 import 'package:ruddr_client/content_types.dart';

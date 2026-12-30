@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/github_lines.dart'
+    show itsLinesChanged, nearAChange, suggestionCut;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -503,9 +505,11 @@ class PostKeeps extends Notifier<PostKept> {
 /// - with your review begun on GitHub, that it goes first, and how many of
 ///   your drafts on lines here wait for your next Post review (S258);
 /// - each comment, and each reply to one of GitHub's threads, by its first two
-///   lines, under its file's name: one whose lines changed since it was written
-///   first, saying to draft it again, which stops Post, and one whose file a
-///   later commit changes saying so. A click takes the code to it ([onGo]), and
+///   lines, under its file's name: one that can't go first, saying why, as its
+///   lines changed since it was written, which stops Post, or GitHub shows none
+///   of them, so that it stays a draft as the rest goes (A723); and one whose
+///   file a later commit changes saying so. A click takes the code to it
+///   ([onGo]), and
 ///   ↓ and ↑ there to the next. Where the card [covers] the code, as the
 ///   phone's sheet does, the click closes it, to open again as you left it;
 /// - by its button, who it's sent as, or, once the PR's head is past the commit
@@ -643,13 +647,13 @@ class PostReviewSheet extends HookConsumerWidget {
       sends: (sheet) =>
           !sheet.moved &&
           (sheet.review.pendingId != null ||
-              sheet.review.comments.isNotEmpty ||
+              sheet.going.isNotEmpty ||
               sheet.replies.isNotEmpty ||
               words.read(ref).trim().isNotEmpty ||
               chosenIn(sheet) != ReviewVerdict.comment),
       countOf: (sheet) => sheet.count > 0 ? sheet.count : null,
       wordsOf: (sheet) => [
-        for (final comment in sheet.review.comments) comment.body,
+        for (final comment in sheet.going) comment.body,
         for (final reply in sheet.replies) reply.body,
         summary,
       ].join('\n'),
@@ -1307,7 +1311,14 @@ class _PostItem {
       body = comment.body,
       reply = false,
       touched = comment.touched && !comment.moved,
-      moved = comment.moved;
+      why = switch (comment) {
+        ReviewPostComment(moved: true) => itsLinesChanged,
+        ReviewPostComment(outside: true, shown: (:final first, :final last)) =>
+          suggestionCut(first, last),
+        ReviewPostComment(outside: true) =>
+          '$nearAChange: this one stays a draft',
+        _ => null,
+      };
 
   _PostItem.ofReply(ReviewPostReply answer)
     : key = answer.note,
@@ -1317,7 +1328,7 @@ class _PostItem {
       body = answer.body,
       reply = true,
       touched = false,
-      moved = false;
+      why = null;
 
   /// Its thread's note, else its id on GitHub.
   final Object key;
@@ -1330,10 +1341,13 @@ class _PostItem {
   final String body;
   final bool reply;
 
-  /// Whether a later commit changes its file, and whether its lines changed
-  /// since it was written, which stops Post.
+  /// Whether a later commit changes its file.
   final bool touched;
-  final bool moved;
+
+  /// Why it can't go: its lines changed since it was written, which stops
+  /// Post; or GitHub shows none of them, or only some of a suggestion's, so
+  /// that it stays a draft as the rest goes (A723). Null for one that goes.
+  final String? why;
 
   /// Its lines, as `58–60`.
   String get lines => switch ((first, line)) {
@@ -1356,13 +1370,13 @@ List<_PostFile> _postFilesOf(ReviewPostSheet sheet) {
   ]) {
     files.putIfAbsent(item.goes.path, () => []).add(item);
   }
-  int last(bool of) => of ? 0 : 1;
+  int last(_PostItem item) => item.why == null ? 1 : 0;
   for (final items in files.values) {
     mergeSort(
       items,
       compare: (one, other) {
-        final moved = last(one.moved).compareTo(last(other.moved));
-        if (moved != 0) return moved;
+        final stays = last(one).compareTo(last(other));
+        if (stays != 0) return stays;
         return switch ((one.first, other.first)) {
           (final one?, final other?) => one.compareTo(other),
           (null, null) => 0,
@@ -1379,7 +1393,7 @@ List<_PostFile> _postFilesOf(ReviewPostSheet sheet) {
   mergeSort(
     listed,
     compare: (one, other) =>
-        last(one.items.first.moved).compareTo(last(other.items.first.moved)),
+        last(one.items.first).compareTo(last(other.items.first)),
   );
   return listed;
 }
@@ -1585,11 +1599,8 @@ class _PostLine extends HookWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (item.moved)
-                  Text(
-                    'Its lines changed: draft it again',
-                    style: small.copyWith(color: palette.negative),
-                  ),
+                if (item.why case final why?)
+                  Text(why, style: small.copyWith(color: palette.negative)),
                 MessageLine(
                   item.body,
                   lead: item.reply ? 'Reply · ' : '',

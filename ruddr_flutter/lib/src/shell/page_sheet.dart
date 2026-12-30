@@ -1223,6 +1223,7 @@ class _NoteField extends ConsumerWidget {
     required this.reopens,
     this.github,
     this.drafts = false,
+    this.outside = false,
     this.draft,
   });
 
@@ -1244,8 +1245,10 @@ class _NoteField extends ConsumerWidget {
   final int? github;
 
   /// Whether its thread holds a draft for GitHub, where Draft comment
-  /// stands in its foot.
+  /// stands in its foot; faded, where GitHub's diff shows none of its lines,
+  /// [outside] (A723).
   final bool drafts;
+  final bool outside;
 
   /// The draft for GitHub that stands in its thread, by its entry's id;
   /// none before it's asked for, or once it went.
@@ -1414,6 +1417,7 @@ class _NoteField extends ConsumerWidget {
                   if (drafts && !comments)
                     DraftCommentChip(
                       drafted: draft != null,
+                      outside: outside,
                       onAsk: () => tools.send(askDraft, blank: true),
                     ),
                   Button(

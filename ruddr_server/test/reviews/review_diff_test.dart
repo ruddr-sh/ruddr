@@ -121,4 +121,31 @@ void main() {
       expect(blocksOf(block, most: 1000, piece: 1), [block]);
     },
   );
+
+  test(
+    'Given a patch of two files, a line of the second reading as a block\'s start, '
+    'when it is read for its hunks\' heads alone, a byte at a time, '
+    'then each block holds its header and where its hunk stands, and none of its lines (A723).',
+    () {
+      final blocks = PatchBlocks.heads();
+      for (final byte in utf8.encode('$first$second')) {
+        blocks.add([byte]);
+      }
+
+      final read = [for (final block in blocks.close()) utf8.decode(block!)];
+
+      expect(read, [
+        'diff --git a/a.txt b/a.txt\n'
+            'new file mode 100644\n'
+            '--- /dev/null\n'
+            '+++ b/a.txt\n'
+            '@@ -0,0 +1 @@\n',
+        'diff --git a/b.txt b/b.txt\n'
+            'new file mode 100644\n'
+            '--- /dev/null\n'
+            '+++ b/b.txt\n'
+            '@@ -0,0 +1,2 @@\n',
+      ]);
+    },
+  );
 }

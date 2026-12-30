@@ -1184,6 +1184,59 @@ query($ids: [ID!]!) {
         'GitHub at ${row.url}',
       );
     }
+    final commit = side == ReviewSide.head ? written : pull.headSha;
+    // Of its lines, those GitHub's diff shows (A723).
+    final reading = await _asGitHubHasIt(pageId, pull);
+    final now = _pullReviewOf(pageId);
+    _refuseClosed(pageId);
+    final source = reading.sources.firstOrNull;
+    final drafted = (
+      note: note,
+      lines: (
+        id: note,
+        file: named.path,
+        first: named.first,
+        last: named.last,
+        address: written,
+      ),
+      side: side,
+    );
+    final on = source == null
+        ? (first: named.first, last: named.last)
+        : await _landedLines(now, source, drafted, commit);
+    // The base changed the lines it was written on, or a push those its
+    // suggestion replaces.
+    if (on == null ||
+        source != null &&
+            suggestionsIn('${draft.text}') > 0 &&
+            await _landedLines(now, source, drafted, pull.headSha) == null) {
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$itsLinesChanged. Your comment on '
+        '${_linesNamed(named.path, named.last, named.first)} stays a draft '
+        'in your review',
+        says: '$itsLinesChanged. Your comment stays a draft in your review.',
+      );
+    }
+    final shown = source == null
+        ? on
+        : (await _gitHubShows(now, source, commit, {named.path}))(
+            named.path,
+            side,
+            on,
+          );
+    if (shown == null || _suggestsMore('${draft.text}', on, shown)) {
+      final why = shown == null
+          ? nearAChange
+          : suggestionCut(shown.first, shown.last);
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$why. Your comment on '
+        '${_linesNamed(named.path, named.last, named.first)} stays a draft '
+        'in your review',
+        says: '$why. Your comment stays a draft in your review.',
+      );
+    }
     final Set<int> before;
     try {
       before = {
@@ -1205,13 +1258,12 @@ query($ids: [ID!]!) {
     final comment = ReviewPostComment(
       note: note,
       path: named.path,
-      line: named.last,
-      startLine: named.first == named.last ? null : named.first,
+      line: shown.last,
+      startLine: shown.first == shown.last ? null : shown.first,
       side: side,
       body: '${draft.text}',
     );
-    final commit = side == ReviewSide.head ? written : pull.headSha;
-    final lines = _linesNamed(named.path, named.last, named.first);
+    final lines = _linesNamed(named.path, shown.last, shown.first);
     final sent = (
       what: 'your comment on $lines',
       drafts: [(note: note, draft: draft.id!)],
@@ -1222,7 +1274,7 @@ query($ids: [ID!]!) {
       anchor: (
         commit: commit,
         path: comment.path,
-        line: named.last,
+        line: shown.last,
         startLine: comment.startLine,
         side: comment.side,
       ),
@@ -1688,7 +1740,8 @@ query($ids: [ID!]!) {
   /// its sheet has them: its sheet read again, and nothing sent when it
   /// differs from the one read at [stamp], or a draft of it moved; else, in
   /// its sheet's order, its review, then each reply, each draft that went
-  /// leaving a `posted` entry in its thread. A Post of the review while one
+  /// leaving a `posted` entry in its thread. A comment on lines GitHub's diff
+  /// shows none of stays a draft, and the rest goes (A723). A Post while one
   /// is under way answers as that one does, so nothing goes twice.
   ///
   /// Throws [AgentException] as [sheet] does, and: `invalid` for no
@@ -1749,11 +1802,16 @@ query($ids: [ID!]!) {
         );
       }
     }
+    // Those GitHub shows no line of stay drafts, and the rest goes (A723).
+    final going = [
+      for (final comment in review.comments)
+        if (!(comment.outside ?? false)) comment,
+    ];
     final said = await _wordsOf(pageId);
     final words = await said(summary.trim());
     final sendsReview =
         review.pendingId != null ||
-        review.comments.isNotEmpty ||
+        going.isNotEmpty ||
         words.isNotEmpty ||
         verdict != ReviewVerdict.comment;
     if (!sendsReview && sheet.replies.isEmpty) {
@@ -1773,14 +1831,14 @@ query($ids: [ID!]!) {
       final sent = (
         what: 'your review',
         drafts: [
-          for (final comment in review.comments)
+          for (final comment in going)
             if (comment.note case final note?)
               (note: note, draft: drafted[note]!),
           if (summaryNote != null)
             (note: summaryNote, draft: drafted[summaryNote]!),
         ],
         lines: {
-          for (final comment in review.comments)
+          for (final comment in going)
             if ((comment.note, comment.line) case (final note?, final last?))
               drafted[note]!: (first: comment.startLine ?? last, last: last),
         },
@@ -1807,7 +1865,7 @@ query($ids: [ID!]!) {
               'event': event,
               if (words.isNotEmpty) 'body': words,
               'comments': [
-                for (final comment in review.comments) _commentOf(comment),
+                for (final comment in going) _commentOf(comment),
               ],
             }, words: said),
           },
@@ -1830,7 +1888,7 @@ query($ids: [ID!]!) {
         );
       }
       url = answer.url;
-      sentComments = review.comments.length;
+      sentComments = going.length;
       await _posted(pageId, sent, answer);
       if (answer.id case final id?) {
         await _nameCommentsOf(pageId, github, address, review: id);
@@ -2357,7 +2415,7 @@ query($ids: [ID!]!) {
     if (was == now) return null;
     final before = was.split('.');
     final after = now.split('.');
-    if (before.length != 3 || after.length != 3) {
+    if (before.length != 4 || after.length != 4) {
       return 'what Post sends moved since you read it';
     }
     final moved = [
@@ -2365,6 +2423,8 @@ query($ids: [ID!]!) {
       if (before[1] != after[1]) 'the PR\'s branch',
       if (before[2] != after[2]) 'your drafts',
     ];
+    // The lines alone: any of the others moves them too.
+    if (moved.isEmpty) moved.add('the lines your comments go on');
     return '${wordList(moved)} moved since you read '
         '${moved.length == 1 && moved.single == 'the PR\'s branch' ? 'it' : 'them'}';
   }
@@ -2385,7 +2445,7 @@ query($ids: [ID!]!) {
   >
   _sheetRead(int pageId) async {
     await _decisions._read.future;
-    final row = _pullReviewOf(pageId);
+    var row = _pullReviewOf(pageId);
     _refuseClosed(pageId);
     final github =
         _decisions.github ??
@@ -2425,11 +2485,10 @@ query($ids: [ID!]!) {
       for (final comment in listed)
         if (comment case {'id': final int id}) id,
     };
-    // Its commits and its folder as the review reads them now.
-    final read = await _reviews._inReview(
-      pageId,
-      () => _reviews._readOf(pageId),
-    );
+    // Its commits and its folder as GitHub has them now.
+    final read = await _asGitHubHasIt(pageId, pull);
+    row = _pullReviewOf(pageId);
+    _refuseClosed(pageId);
     final page = await _pages._pageById(pageId);
     final thread = await _decisions._write(() => _pages._threadOf(page));
     // Your notes and its agent's own (S333), whose drafts go on lines.
@@ -2511,14 +2570,25 @@ query($ids: [ID!]!) {
           if (draft.side == ReviewSide.head) draft.lines.address,
       ]);
       final source = read.sources.firstOrNull;
+      final shows = source == null || lines.isEmpty
+          ? null
+          : await _gitHubShows(row, source, landing, {
+              for (final draft in lines) draft.lines.file,
+            });
       final comments = <ReviewPostComment>[];
       for (final draft in lines) {
         final written = (first: draft.lines.first, last: draft.lines.last);
         final landed = source == null
             ? written
             : await _landedLines(row, source, draft, landing);
-        // Lines that changed go as written, and stop Post.
-        final on = landed ?? written;
+        // Of them, those GitHub's diff shows (A723).
+        final taken = landed == null || shows == null
+            ? landed
+            : shows(draft.lines.file, draft.side, landed);
+        final whole = !_suggestsMore(texts[draft.note]!, landed, taken);
+        // Lines that changed go as written, and stop Post; one that can't go
+        // is named on the lines it stands on, and doesn't.
+        final on = (whole ? taken : null) ?? landed ?? written;
         comments.add(
           ReviewPostComment(
             note: draft.note,
@@ -2529,6 +2599,9 @@ query($ids: [ID!]!) {
             side: draft.side,
             body: texts[draft.note]!,
             moved: landed == null,
+            outside: landed != null && (taken == null || !whole),
+            shownFirst: whole ? null : taken?.first,
+            shownLast: whole ? null : taken?.last,
           ),
         );
       }
@@ -2563,6 +2636,22 @@ query($ids: [ID!]!) {
       hashOf([pull.headSha, landed.commit, landed.past]),
       hashOf([
         for (final MapEntry(:key, :value) in texts.entries) [key, value],
+      ]),
+      // Where each comment goes, and which can't (A723), as the PR's base
+      // moves them too, its head the same.
+      hashOf([
+        for (final comment in landed.comments)
+          [
+            comment.note,
+            comment.path,
+            comment.startLine,
+            comment.line,
+            comment.side.name,
+            comment.moved,
+            comment.outside,
+            comment.shownFirst,
+            comment.shownLast,
+          ],
       ]),
     ].join('.');
     return (
@@ -2639,6 +2728,89 @@ query($ids: [ID!]!) {
     if (now == null || now.file != draft.lines.file) return null;
     return (first: now.first, last: now.last);
   }
+
+  /// What the diff of review [row] from its base to commit [at], where its
+  /// comments land, shows of [files], as GitHub takes comments by it (A723): of
+  /// a file's lines, by its name on the side they're on, those in one hunk, a
+  /// change and the three lines around it as git cuts them
+  /// ([linesGitHubTakes]); null for none, as in a file git reads as binary.
+  ///
+  /// It's read once for all of [files], and holds where their hunks stand, none
+  /// of their lines, so that a file of any length says.
+  /// Throws [AgentException] `failed` when git can't read the diff, so that no
+  /// line it hasn't seen there goes.
+  Future<_GitHubShows> _gitHubShows(
+    Review row,
+    _Source source,
+    String at,
+    Set<String> files,
+  ) async {
+    final hunks = <(String, ReviewSide), List<HunkLines>>{};
+    try {
+      // Its files first, as git finds a rename among them all.
+      final paths = {
+        for (final file in await _reviews._git.diff(
+          source.folder,
+          row.base,
+          at,
+          hunks: false,
+        ))
+          if (files.contains(file.path) || files.contains(file.from)) ...[
+            ':(top,literal)${file.path}',
+            if (file.from case final from?) ':(top,literal)$from',
+          ],
+      };
+      if (paths.isNotEmpty) {
+        for (final file in await _reviews._git.diff(
+          source.folder,
+          row.base,
+          at,
+          paths: paths.toList(),
+          heads: true,
+        )) {
+          hunks[(file.from ?? file.path, ReviewSide.base)] = [
+            for (final hunk in file.hunks)
+              (start: hunk.oldStart, count: hunk.oldCount),
+          ];
+          hunks[(file.path, ReviewSide.head)] = [
+            for (final hunk in file.hunks)
+              (start: hunk.newStart, count: hunk.newCount),
+          ];
+        }
+      }
+    } on ReviewGitException catch (error) {
+      throw refusal(
+        AgentErrorKind.failed,
+        'the PR\'s diff at ${ReviewService._short(at)} can\'t be read: $error',
+        says: 'This pull request\'s code couldn\'t be read. Try again.',
+      );
+    }
+    return (String file, ReviewSide side, ({int first, int last}) lines) =>
+        linesGitHubTakes(
+          lines.first,
+          lines.last,
+          hunks[(file, side)] ?? const [],
+        );
+  }
+
+  /// Review [pageId] as GitHub has its [pull] now (A723): its head and its base
+  /// read again and brought in first, as its head's own check does, since
+  /// GitHub takes a comment by its diff between the two, whatever this review
+  /// last read of them.
+  Future<_ReadReview> _asGitHubHasIt(int pageId, _Pull pull) =>
+      _reviews._inReview(pageId, () async {
+        if (pull.closed == null) await _reviews._readHead(pageId);
+        return _reviews._readOf(pageId);
+      });
+
+  /// Whether [text], a comment written on [lines], suggests a change of them
+  /// where GitHub takes it on fewer, [taken]: GitHub would put the suggestion
+  /// in place of those alone, the rest standing twice (A723).
+  static bool _suggestsMore(
+    String text,
+    ({int first, int last})? lines,
+    ({int first, int last})? taken,
+  ) => taken != null && taken != lines && suggestionsIn(text) > 0;
 
   /// How many commits [pull]'s head is past [commit], and the files they
   /// change, as GitHub's compare reads them; none when it's the head.
@@ -2761,6 +2933,15 @@ typedef _Sent = ({
   String body,
   Set<int> before,
 });
+
+/// Of the lines of a file, by its name on the side they're on, those GitHub
+/// takes a comment on; null for none ([_PullGitHub._gitHubShows]).
+typedef _GitHubShows =
+    ({int first, int last})? Function(
+      String file,
+      ReviewSide side,
+      ({int first, int last}) lines,
+    );
 
 /// What one of Post's writes wrote on GitHub, known by its id there: a
 /// review, or a review comment, as their ids are counted apart.

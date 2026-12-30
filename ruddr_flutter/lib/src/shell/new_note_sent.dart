@@ -15,12 +15,14 @@ typedef NewNoteOn = ({String path, String address, QuotedWords? words});
 /// Calls [sent] as the new note you're writing on [page], on what [on] says
 /// while its card is open, goes from another of your devices (L692): the page
 /// has it, from no send of this window's, and its box, the one on every
-/// device, is empty. A box you emptied yourself has no such note, and one you
-/// typed in since holds your words. Ends as what it answers is called.
+/// device, is empty. As a comment for GitHub it can go on fewer lines than it's
+/// on here, [asComment] (A723). A box you emptied yourself has no such note, and
+/// one you typed in since holds your words. Ends as what it answers is called.
 VoidCallback hearNewNoteSent(
   WidgetRef ref,
   PageId page, {
   required NewNoteOn? Function() on,
+  NewNoteOn? Function()? asComment,
   required VoidCallback sent,
 }) {
   NewNoteOn? went;
@@ -39,6 +41,7 @@ VoidCallback hearNewNoteSent(
     final has = next.value;
     if (now == null || had == null || has == null) return;
     final known = {for (final entry in had.thread) entry.id};
+    final comment = asComment?.call();
     final comes = has.thread.any(
       (entry) =>
           entry.kind == PageEntryKind.note &&
@@ -48,12 +51,13 @@ VoidCallback hearNewNoteSent(
             // One a server before S491 took says nothing of whose it is.
             null => false,
           } &&
-          (
-                path: entry.path ?? '',
-                address: entry.address ?? '',
-                words: entry.quoted,
-              ) ==
-              now,
+          switch ((
+            path: entry.path ?? '',
+            address: entry.address ?? '',
+            words: entry.quoted,
+          )) {
+            final on => on == now || on == comment,
+          },
     );
     if (!comes) return;
     went = now;

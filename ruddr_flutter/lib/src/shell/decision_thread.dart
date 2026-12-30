@@ -971,9 +971,19 @@ bool awayFromNotes(Chat agent) => agent.archived;
 /// `.card .on`): `On “Mark all read”`, the element's words stronger, and
 /// [rest] after it, when given, as `Coming back · 22:38`.
 class CardOn extends StatelessWidget {
-  const CardOn({super.key, required this.element, this.rest});
+  const CardOn({
+    super.key,
+    required this.element,
+    this.rest,
+    this.quoted = true,
+  });
 
   final String element;
+
+  /// Whether [element] is what it's on as it reads, in quotes, and [rest]
+  /// where that stands; else both are one line's words, as `On lines 42–45,
+  /// the ones GitHub shows` (A723).
+  final bool quoted;
 
   /// The state, and the time, after it: a card's; a decision's thread's
   /// note has them after it on its line ([ThreadNote.over]).
@@ -985,8 +995,9 @@ class CardOn extends StatelessWidget {
     BuildContext context, {
     required String element,
     String? rest,
+    bool quoted = true,
   }) {
-    final its = CardOn(element: element, rest: rest);
+    final its = CardOn(element: element, rest: rest, quoted: quoted);
     final painter = TextPainter(
       text: TextSpan(
         style: DefaultTextStyle.of(context).style.merge(_styleIn(context)),
@@ -1011,13 +1022,14 @@ class CardOn extends StatelessWidget {
     children: [
       const TextSpan(text: 'On '),
       TextSpan(
-        text: '“$element”',
+        text: quoted ? '“$element”' : element,
         style: TextStyle(
           fontWeight: FontWeight.w500,
           color: Palette.of(context).ink2,
         ),
       ),
-      if (rest case final rest?) TextSpan(text: ' · $rest'),
+      if (rest case final rest?)
+        TextSpan(text: quoted ? ' · $rest' : ', $rest'),
     ],
   );
 

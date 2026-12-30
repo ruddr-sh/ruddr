@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, GitHubThreadCard, NoteCard;
+    show BoxSwitch, CardFoot, GitHubThreadCard, NoteCard;
 
 import '../support/app.dart' show mouseIn;
 import '../support/keys.dart';
@@ -13,7 +13,8 @@ import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_note_card_test.dart' show clickInNewNote, writeInNewNote;
+import 'review_note_card_test.dart'
+    show clickInNewNote, inNewNote, writeInNewNote;
 import 'review_notes_test.dart' show newNote;
 import 'review_under_pointer_test.dart' show noteOn;
 
@@ -57,6 +58,19 @@ const _threeLines = (
       '# $_heading\n\nA copy is kept every hour.\nIt is kept a day.\nThen it goes.\n\n$_stays\n',
   now:
       '# $_heading\n\nA copy is kept every hour.\nIt is kept a week.\nThen it goes.\n\n$_stays\n',
+);
+
+/// The same with a paragraph of twelve lines in the file, 3 to 14, its last
+/// changed: GitHub's diff shows it from line 11, three lines before the change.
+final _elevenOver = [
+  for (var line = 1; line <= 11; line++) 'Line $line stays as it was.',
+].join('\n');
+final _twelveRead = '${_elevenOver.replaceAll('\n', ' ')} It is kept a month.';
+final _twelveLines = (
+  path: BackupsPage.path,
+  from: null,
+  was: '# $_heading\n\n$_elevenOver\nIt is kept a week.\n\n$_stays\n',
+  now: '# $_heading\n\n$_elevenOver\nIt is kept a month.\n\n$_stays\n',
 );
 
 /// The same with a code block of three lines, 4 to 6, its last changed.
@@ -336,6 +350,56 @@ void main() {
             '$path $words $now',
         ],
         ['${BackupsPage.path}:3 Say why. true'],
+      );
+    },
+  );
+
+  group(
+    "Given a pull request's review given the window, docs/backups.md with a paragraph on its lines 3 to 14, the last of them changed,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = markdownReview(_twelveLines, onGitHub: const []));
+
+      testWidgets(
+        'when a note is begun on the paragraph, "Why a month?" is written and Add note is clicked, '
+        'then the note goes on all twelve lines (A723).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'backups.md');
+
+          await ctrlClickBlock(tester, _twelveRead);
+          await writeInNewNote(tester, 'Why a month?');
+          await clickInNewNote(tester, CardFoot.addNoteLabel);
+
+          expect(
+            [for (final (_, entry) in backend.pageNotes) entry.path],
+            ['${BackupsPage.path}:3-14'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when a note is begun on the paragraph, Comment is clicked, "Why a month?" is written and Add single comment is clicked, '
+        'then its head says the comment is on lines 11 to 14, the ones GitHub shows, and it goes on those (A723).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'backups.md');
+
+          await ctrlClickBlock(tester, _twelveRead);
+          await clickInNewNote(tester, BoxSwitch.commentLabel);
+          final head = inNewNote(
+            find.text('On lines 11–14, the ones GitHub shows'),
+          ).evaluate().length;
+          await writeInNewNote(tester, 'Why a month?');
+          await clickInNewNote(tester, 'Add single comment');
+
+          final (_, path, _, _, now: _) = backend.reviewLineComments.single;
+          expect(
+            (head: head, path: path),
+            (head: 1, path: '${BackupsPage.path}:11-14'),
+          );
+        },
       );
     },
   );

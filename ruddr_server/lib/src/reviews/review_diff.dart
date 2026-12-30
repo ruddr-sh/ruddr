@@ -199,10 +199,17 @@ List<String> blockLinesOf(String text) =>
 /// block's text are ever held, with its heads and its lines' signs,
 /// however long its lines.
 final class PatchBlocks {
-  PatchBlocks({required this.most});
+  PatchBlocks({required this.most}) : heads = false;
+
+  /// Holds a block's header and its hunks' heads alone, none of their lines, so
+  /// that where each hunk stands is known however long its file is (A723).
+  PatchBlocks.heads() : most = 0, heads = true;
 
   /// The most bytes of one block's text held.
   final int most;
+
+  /// Whether it holds none of the hunks' lines ([PatchBlocks.heads]).
+  final bool heads;
 
   /// What starts a block, at a line's start.
   static final _marker = ascii.encode('diff --git ');
@@ -259,16 +266,16 @@ final class PatchBlocks {
             (byte == _around || byte == _added || byte == _removed);
         if (first && byte == _hunk) _inHunks = true;
         if (byte != 10) continue;
-      } else if (_counts) {
+      } else if (_counts && !heads) {
         _text++;
       }
       if (byte == 10) {
-        _give(chunk, from, at + 1);
+        if (!(heads && _counts)) _give(chunk, from, at + 1);
         from = at + 1;
         _matched = 0;
       }
     }
-    if (_matched < 0) _give(chunk, from, chunk.length);
+    if (_matched < 0 && !(heads && _counts)) _give(chunk, from, chunk.length);
   }
 
   /// The blocks that ended since the last taken (S606), in order, each

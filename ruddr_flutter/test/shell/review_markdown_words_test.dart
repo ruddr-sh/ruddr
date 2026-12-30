@@ -2,7 +2,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
+import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show noteWordsLabel;
@@ -34,6 +37,21 @@ const _changed = (
   from: null,
   was: '# Backups\n\nA copy is kept every night.\n\n$_stays\n',
   now: '# Backups\n\n$_hourly\n\n$_stays\n',
+);
+
+const _lost = 'A lost server takes its copies with it.';
+
+/// The same with more under it, [_lost] on its line 11, past the lines around
+/// the change.
+const _changedAndMore = (
+  path: BackupsPage.path,
+  from: null,
+  was:
+      '# Backups\n\nA copy is kept every night.\n\n$_stays\n\nTen are kept.\n\n'
+      'Each is whole.\n\n$_lost\n',
+  now:
+      '# Backups\n\n$_hourly\n\n$_stays\n\nTen are kept.\n\n'
+      'Each is whole.\n\n$_lost\n',
 );
 
 const _old = 'Stop the server and put the copy in place of the database.';
@@ -286,6 +304,41 @@ void main() {
         ),
         (on: true, sent: '${BackupsPage.path}:3-5 Say where. true'),
       );
+    },
+  );
+
+  testWidgets(
+    "Given a pull request's review on Comment, docs/backups.md shown whole, its line 11 far from what changed, and \"Say where.\" written in a new note on lost server there, "
+    'when another of your devices sends the note, '
+    'then its card closes here (A723).',
+    (tester) async {
+      final backend = markdownReview(_changedAndMore, onGitHub: const []);
+      await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+      await startWithReview(tester, backend);
+      await openReviewOnFile(tester, 'backups.md');
+      await tester.tap(wholeFileButton);
+      await letPageSettle(tester);
+      await dragOnPage(tester, block: _lost, from: 'lost', to: 'server');
+      await tester.tap(inBar(noteWordsLabel));
+      await letPageSettle(tester);
+      await writeInNewNote(tester, 'Say where.');
+      await tester.pump(draftPause);
+      await letPageSettle(tester);
+
+      await backend.noteOnPage(
+        ReviewPage.id,
+        version: 0,
+        path: '${BackupsPage.path}:11',
+        text: '',
+        address: ReviewPage.second,
+        words: 'Say where.',
+        quoted: const QuotedWords(text: 'lost server', start: 2),
+        sendId: 'from-the-phone',
+        box: DraftPlace.page(ReviewPage.id),
+      );
+      await letPageSettle(tester);
+
+      expect(newNote, findsNothing);
     },
   );
 

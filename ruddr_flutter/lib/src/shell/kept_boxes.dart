@@ -140,6 +140,12 @@ final class OwnWordsBox extends KeptBox {
 /// and its words wait for the next note there.
 const noteOn = 'on';
 
+/// What a new note's box on a review keeps the lines its suggestion was put in
+/// on by, beside its words ([BoxBeside]; A723): as a comment GitHub takes on
+/// fewer of the note's lines, it goes on those alone where it was put in on
+/// them.
+const suggestedOn = 'suggests';
+
 /// What the new note you'd begun in [box] is on ([noteOn]), for its card to
 /// open on again (A533); null for none begun, and while its place shows
 /// something else, [taken]: it waits then, its words and what it's on kept

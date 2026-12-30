@@ -1203,10 +1203,15 @@ class DraftCommentChip extends StatelessWidget {
     required this.drafted,
     required this.onAsk,
     this.asks = label,
+    this.outside = false,
   });
 
   final bool drafted;
   final VoidCallback? onAsk;
+
+  /// Whether GitHub takes a comment on none of its lines: it's faded then,
+  /// and its tip says why (A723).
+  final bool outside;
 
   /// What it says before a draft stands: [label], or an issue's box's
   /// [replyLabel] (A429).
@@ -1218,8 +1223,16 @@ class DraftCommentChip extends StatelessWidget {
   static const againLabel = 'Draft again';
 
   @override
-  Widget build(BuildContext context) =>
-      Button(label: drafted ? againLabel : asks, small: true, onPressed: onAsk);
+  Widget build(BuildContext context) {
+    final button = Button(
+      label: drafted ? againLabel : asks,
+      small: true,
+      onPressed: outside ? null : onAsk,
+    );
+    return outside
+        ? Tip(tip: nearAChange, onPhoneTap: true, child: button)
+        : button;
+  }
 }
 
 /// Your reply in your review, in GitHub's thread [note] is in, under the
@@ -1365,6 +1378,7 @@ class BoxSwitch extends ConsumerWidget {
     this.agent,
     this.chosen,
     this.onChosen,
+    this.outside = false,
   });
 
   /// The review whose choice it is, whose agent its Note's tip names; none
@@ -1373,6 +1387,11 @@ class BoxSwitch extends ConsumerWidget {
   final String? agent;
   final ReviewBox? chosen;
   final ValueChanged<ReviewBox>? onChosen;
+
+  /// Whether GitHub takes a comment on none of the box's lines: Note is
+  /// chosen then, the review's choice kept for its next box, and Comment
+  /// faded beside it, its tip saying why (A723).
+  final bool outside;
 
   /// What each says.
   static const noteLabel = 'Note';
@@ -1383,10 +1402,14 @@ class BoxSwitch extends ConsumerWidget {
 
   /// It on [page], as a card's head lays it out ([ChoiceHead]), as wide as
   /// its tabs stand in [context]'s type.
-  static HeadChoice choiceIn(BuildContext context, PageId page) {
+  static HeadChoice choiceIn(
+    BuildContext context,
+    PageId page, {
+    bool outside = false,
+  }) {
     final tabs = _tabs(context, ReviewBox.note, onChosen: (_) {});
     return (
-      tabs: BoxSwitch(page: page),
+      tabs: BoxSwitch(page: page, outside: outside),
       whole: tabs.wholeWidthIn(context),
       least: tabs.leastWidthIn(context),
     );
@@ -1398,6 +1421,7 @@ class BoxSwitch extends ConsumerWidget {
     BuildContext context,
     ReviewBox chosen, {
     String? agent,
+    bool outside = false,
     required ValueChanged<ReviewBox> onChosen,
   }) {
     final palette = Palette.of(context);
@@ -1413,8 +1437,9 @@ class BoxSwitch extends ConsumerWidget {
       dotOf: (box) => kindColourOf(box, palette),
       tipOf: (box) => switch (box) {
         ReviewBox.note => 'A note for ${agent ?? 'its agent'}, here only',
-        ReviewBox.comment => 'Your reply on GitHub',
+        ReviewBox.comment => outside ? nearAChange : 'Your reply on GitHub',
       },
+      takes: (box) => !outside || box == ReviewBox.note,
       onChosen: onChosen,
     );
   }
@@ -1428,7 +1453,10 @@ class BoxSwitch extends ConsumerWidget {
     return OwnClick(
       child: _tabs(
         context,
-        chosen ?? ref.watch(reviewBoxProvider(page!)),
+        outside
+            ? ReviewBox.note
+            : chosen ?? ref.watch(reviewBoxProvider(page!)),
+        outside: outside,
         agent: chat == null ? agent : ref.watch(agentNameProvider(chat)),
         onChosen:
             onChosen ??
@@ -1556,6 +1584,7 @@ class CardFoot extends StatelessWidget {
     required this.tools,
     this.pictures = true,
     this.suggestion,
+    this.onSuggested,
     required this.buttons,
   });
 
@@ -1565,6 +1594,9 @@ class CardFoot extends StatelessWidget {
   /// The block its suggestion puts in, its lines' ([suggestionOf]); none
   /// where its lines take none.
   final ({String block, int caret})? suggestion;
+
+  /// Told once its button put the suggestion in.
+  final VoidCallback? onSuggested;
   final List<Widget> buttons;
 
   /// What its tools say.
@@ -1600,7 +1632,10 @@ class CardFoot extends StatelessWidget {
             IconButtonGhost(
               glyph: Glyphs.suggest,
               label: suggestionLabel,
-              onPressed: () => tools.insert(block, caretAt: caret),
+              onPressed: () {
+                tools.insert(block, caretAt: caret);
+                onSuggested?.call();
+              },
             ),
           Expanded(
             child: Wrap(
