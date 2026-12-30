@@ -1599,6 +1599,12 @@ abstract interface class ServerApi {
     String? noteKey,
   });
 
+  /// `devices.scrolled(stretches, version)` (S965).
+  Future<void> tellScrolled(
+    List<wire.ScrollStretch> stretches, {
+    String? version,
+  });
+
   /// `pairing.claimWithKeys(platform, code, endpointId)` (S269; S477):
   /// this app's token, this once, with [code], or with none as the open
   /// claim, and the server's EndpointId, none from a server that holds
@@ -4662,6 +4668,12 @@ class ClientApi implements ServerApi {
     String fcmToken, {
     String? noteKey,
   }) => client.devices.register(platform, fcmToken, noteKey: noteKey);
+
+  @override
+  Future<void> tellScrolled(
+    List<wire.ScrollStretch> stretches, {
+    String? version,
+  }) => client.devices.scrolled(stretches, version: version);
 
   @override
   Future<wire.PairingToken> claimPairing(

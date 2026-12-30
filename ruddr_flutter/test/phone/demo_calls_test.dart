@@ -338,6 +338,7 @@ const asTheFakeDoes = {
   'signInSubscription',
   'removeSubscription',
   'registerDevice',
+  'tellScrolled',
   'pairing',
   'pairedToken',
   'pairWith',

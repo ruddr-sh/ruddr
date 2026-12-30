@@ -4594,6 +4594,16 @@ class FakeApi implements ServerApi {
     String? noteKey,
   }) async => calls.add(['registerDevice', platform, fcmToken, ?noteKey]);
 
+  /// What it was told of your scrolls, in order, with the version that told
+  /// each.
+  final scrolled = <({List<wire.ScrollStretch> stretches, String? version})>[];
+
+  @override
+  Future<void> tellScrolled(
+    List<wire.ScrollStretch> stretches, {
+    String? version,
+  }) async => scrolled.add((stretches: stretches, version: version));
+
   /// The token each call carries, as the backend last set it (S269).
   String? get pairedToken => _pairedToken;
   String? _pairedToken;

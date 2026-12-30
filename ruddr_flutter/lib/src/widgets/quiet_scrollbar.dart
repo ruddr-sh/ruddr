@@ -139,12 +139,15 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 
 /// Tells what's around a scroll that you take its thumb, [held], or let it
 /// go, its [depth] counted as a scroll's own notifications count theirs: 0
-/// from the scroll itself, more from one inside it.
+/// from the scroll itself, more from one inside it. The scroll it moves is the
+/// one whose own notifications come from [at]; null for none, as before a
+/// page's web view.
 class ThumbHoldNotification extends Notification
     with ViewportNotificationMixin {
-  ThumbHoldNotification({required this.held});
+  ThumbHoldNotification({required this.held, this.at});
 
   final bool held;
+  final BuildContext? at;
 }
 
 /// Around the scroll in [child], the [room] at its foot that something else
@@ -589,9 +592,14 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     _dragThrough = place.through;
     _drag(true);
     _waits ? _waits = false : _tell(true);
-    ThumbHoldNotification(held: true).dispatch(context);
+    _tellHeld(true);
     _changed();
   }
+
+  void _tellHeld(bool held) => ThumbHoldNotification(
+    held: held,
+    at: _position?.context.notificationContext,
+  ).dispatch(context);
 
   /// You drag the thumb to [along] its track, [length] long: the view goes
   /// where it then stands, as far as its scroll can.
@@ -614,7 +622,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
     final at = _shownPlace.at;
     _words.value = widget.label?.call(context, at);
     _drag(false);
-    ThumbHoldNotification(held: false).dispatch(context);
+    _tellHeld(false);
     widget.onLetGo?.call(at);
     if (widget.going?.value ?? false) {
       _waits = true;

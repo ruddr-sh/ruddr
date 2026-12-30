@@ -18,6 +18,7 @@ import 'decisions_state.dart' show PageSpot;
 import 'on_show.dart';
 import 'page_edit.dart';
 import 'page_web.dart';
+import 'scroll_frames.dart' show PageScrolled;
 
 // A page's view in the side panel, an agent's page's or a site's, as one
 // controller owns its life (pages.md, *One controller for each page view*;
@@ -581,6 +582,12 @@ class AgentPageLife extends PageLife<PageSurface> {
               _fail(failed);
             case PageTitled():
               _told();
+            // The app counts it where its view shows (A746), and no pane does.
+            case PageDrew():
+              if (_shownIn case final shown? when shown.mounted) {
+                PageScrolled(shown.context, event).dispatch(shown.context);
+              }
+              return;
             default:
           }
           if (!_events.isClosed) _events.add(event);

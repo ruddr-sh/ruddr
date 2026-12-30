@@ -26,6 +26,7 @@ import '../widgets/least_height.dart';
 import '../widgets/own_layer.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
@@ -1185,7 +1186,10 @@ class ChatBody extends HookConsumerWidget {
           fades: phone,
           child: InTurn(
             part: Part.newest,
-            child: ThreadView(chat: chat),
+            child: ScrolledIn(
+              view: ScrolledView.chat,
+              child: ThreadView(chat: chat),
+            ),
           ),
         ),
       ),

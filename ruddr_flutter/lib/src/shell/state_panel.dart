@@ -22,6 +22,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/reported.dart';
 import '../widgets/key_stops.dart' show KeyList;
+import '../widgets/scrolled_in.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
@@ -234,18 +235,21 @@ class StateOverThread extends HookConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 // Each opening starts afresh, though it was still folding
                 // away.
-                child: StatePanel(
+                child: ScrolledIn(
                   key: ValueKey(openings.value),
-                  chat: chat,
-                  state: shown.state,
-                  coming: shown.coming,
-                  open: shows,
-                  opened: opened.id,
-                  kept: kept,
-                  onOpened: (id, seen) => picked.value = (
-                    opening: openings.value,
-                    id: id,
-                    seen: seen,
+                  view: ScrolledView.state,
+                  child: StatePanel(
+                    chat: chat,
+                    state: shown.state,
+                    coming: shown.coming,
+                    open: shows,
+                    opened: opened.id,
+                    kept: kept,
+                    onOpened: (id, seen) => picked.value = (
+                      opening: openings.value,
+                      id: id,
+                      seen: seen,
+                    ),
                   ),
                 ),
               ),

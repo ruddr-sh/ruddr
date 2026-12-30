@@ -38,6 +38,7 @@ import '../theme/sizes.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/popover.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart' show minTouch;
 import '../widgets/wheel_glide.dart';
@@ -123,12 +124,15 @@ class Home extends HookConsumerWidget {
             final find = projects ? '' : ref.watch(chatsFindProvider);
             return FoundWords(
               find: find,
-              child: _HomeList(
-                projects: projects,
-                project: project,
-                choices: ref.watch(railChoicesProvider),
-                find: find,
-                toFocus: toFocus,
+              child: ScrolledIn(
+                view: ScrolledView.home,
+                child: _HomeList(
+                  projects: projects,
+                  project: project,
+                  choices: ref.watch(railChoicesProvider),
+                  find: find,
+                  toFocus: toFocus,
+                ),
               ),
             );
           },

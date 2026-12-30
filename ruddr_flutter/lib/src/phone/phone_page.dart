@@ -402,6 +402,11 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
 
   void _underSheet() => _cover.tell(_sheet?.rest);
 
+  /// Whether a sheet stands over it now, however much of it that covers: one
+  /// of the app's, or one that stands in it, as a page's threads do ([sinks]).
+  bool get underSheet =>
+      _over is CoversScreen || sinks.any((sheet) => sheet.swipeHolds);
+
   /// Whether another screen has slid in over it, all of it. Read from that
   /// screen itself: `secondaryAnimation` keeps the last one's, which stood
   /// all the way in, while the one over that still slides out, as two quick

@@ -44,6 +44,7 @@ import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/routine.dart';
 import '../model/role.dart';
+import '../model/scroll_stretch.dart';
 import '../model/shortcuts.dart';
 import '../model/star.dart';
 import '../model/state.dart';
@@ -4954,6 +4955,42 @@ wire.DevicePlatform devicePlatformOf(TargetPlatform platform) =>
       TargetPlatform.iOS => wire.DevicePlatform.iOS,
       TargetPlatform.fuchsia => wire.DevicePlatform.unknown,
     };
+
+/// [stretch], a scroll of yours, as the server takes it (S965).
+wire.ScrollStretch scrollStretchFrom(ScrollStretch stretch) =>
+    wire.ScrollStretch(
+      view: switch (stretch.view) {
+        ScrolledView.chat => wire.ScrolledView.chat,
+        ScrolledView.thread => wire.ScrolledView.thread,
+        ScrolledView.decision => wire.ScrolledView.decision,
+        ScrolledView.page => wire.ScrolledView.page,
+        ScrolledView.sheet => wire.ScrolledView.sheet,
+        ScrolledView.reviewCode => wire.ScrolledView.reviewCode,
+        ScrolledView.reviewList => wire.ScrolledView.reviewList,
+        ScrolledView.files => wire.ScrolledView.files,
+        ScrolledView.home => wire.ScrolledView.home,
+        ScrolledView.projectList => wire.ScrolledView.projectList,
+        ScrolledView.state => wire.ScrolledView.state,
+        ScrolledView.other => wire.ScrolledView.other,
+      },
+      sheet: switch (stretch.sheet) {
+        SheetOver.over => wire.SheetOver.over,
+        SheetOver.under => wire.SheetOver.under,
+        null => null,
+      },
+      refreshRate: stretch.refreshRate,
+      frames: stretch.frames,
+      late: stretch.late,
+      longestBuildMs: _millisOf(stretch.longestBuild),
+      longestRasterMs: _millisOf(stretch.longestRaster),
+      longestFrameMs: _millisOf(stretch.longestFrame),
+      took: stretch.took,
+    );
+
+/// [duration] in milliseconds and their parts, which a duration on the wire
+/// loses; null for none.
+double? _millisOf(Duration? duration) =>
+    duration == null ? null : duration.inMicroseconds / 1000;
 
 /// [event], the live terminal's envelope (S142), as the app's own: null for
 /// a kind the app doesn't know, or one missing what its kind tells.

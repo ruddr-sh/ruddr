@@ -39,6 +39,7 @@ import '../widgets/control.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/reported.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_click.dart';
@@ -6649,6 +6650,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ? _phoneFootRoom
                 : 0,
           );
+    final namedList = ScrolledIn(view: ScrolledView.reviewList, child: list);
     _picked =
         showsNow != null ||
         threadAlone != null ||
@@ -6668,7 +6670,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               width: _listWidth,
               least: _listLeast,
               glides: _listBeside.glides,
-              list: beside && _listShown ? list : null,
+              list: beside && _listShown ? namedList : null,
             ),
             // Where it doesn't, the code, its list folded into its button
             // until it shows it in the code's place, the one cross-fading
@@ -6684,7 +6686,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     children: [...previous, ?current],
                   ),
                   child: _listInPlace
-                      ? KeyedSubtree(key: const ValueKey('list'), child: list)
+                      ? KeyedSubtree(
+                          key: const ValueKey('list'),
+                          child: namedList,
+                        )
                       : KeyedSubtree(
                           key: const ValueKey('code'),
                           child: codeAt(room.maxWidth),
@@ -6799,7 +6804,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         threads: waitingThreads,
         version: team?.version,
         agent: agent,
-        list: list,
+        list: namedList,
       );
     }
     return MentionsFor(

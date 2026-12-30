@@ -27,6 +27,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
@@ -317,16 +318,22 @@ class ProjectPageView extends HookConsumerWidget {
       },
       child: ColoredBox(
         color: palette.page,
-        child: KeptSwitcher(
-          keeps: opened == null,
-          rise: opened == null ? -viewRise : viewRise,
-          child: switch (opened) {
-            final opened? => KeyedSubtree(
-              key: ValueKey(('issue', opened.number)),
-              child: IssueView(project: project, opened: opened),
-            ),
-            null => view,
-          },
+        child: ScrolledIn(
+          view: ScrolledView.projectList,
+          child: KeptSwitcher(
+            keeps: opened == null,
+            rise: opened == null ? -viewRise : viewRise,
+            child: switch (opened) {
+              final opened? => KeyedSubtree(
+                key: ValueKey(('issue', opened.number)),
+                child: ScrolledIn(
+                  view: ScrolledView.other,
+                  child: IssueView(project: project, opened: opened),
+                ),
+              ),
+              null => view,
+            },
+          ),
         ),
       ),
     );

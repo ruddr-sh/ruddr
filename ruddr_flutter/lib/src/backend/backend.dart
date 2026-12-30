@@ -45,6 +45,7 @@ import '../model/review.dart';
 import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
+import '../model/scroll_stretch.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -2594,6 +2595,13 @@ abstract interface class Backend {
   /// the app runs on, with the public half of the note key its pushes are
   /// sealed to (SPEC §24); registering it again keeps one.
   Future<void> registerDevice(String token);
+
+  /// Tells the server what the frames of your last scrolls on this device
+  /// took, [stretches], and the [version] it runs, null for a build of your
+  /// own (A746). It keeps them a week, for us to see which view is slow, and
+  /// nothing in the app waits for it. One that lacks the call fails, and is
+  /// told nothing more until the app connects again.
+  Future<void> tellScrolled(List<ScrollStretch> stretches, {String? version});
 
   /// Where this app stands with its server's pairing (S269; platform.md,
   /// *Answering as you*): what you send in your voice is taken only with
