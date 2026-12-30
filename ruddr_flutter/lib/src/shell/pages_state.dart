@@ -16,6 +16,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/review.dart' show reviewDraftsOf;
+import '../model/shortcuts.dart' show MessageChip;
 import 'chat_models.dart' show modelPagesProvider;
 import 'count_label.dart';
 import 'decisions_state.dart';
@@ -24,7 +25,8 @@ import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
-import 'review_threads.dart' show ThreadsPlaced, reviewThreadsProvider;
+import 'review_threads.dart'
+    show ReviewThread, ThreadsPlaced, reviewThreadsProvider;
 import 'send_to.dart';
 
 // What of a page waits, which the server counts a project's pages by too
@@ -577,27 +579,127 @@ final pageEveryQuestionProvider = Provider.autoDispose
       ];
     });
 
-/// How many of your notes wait to be sent on page [id] (S81; decisions.md,
-/// *A page's notes go together or at once*): its notes and writes, and your
-/// notes on its questions, a settled one's too, which waits with them as
-/// the server holds it, and your answers to its questions that wait with
-/// them (S136), each one line its agent gets with Send notes. None while
-/// its notes go at once.
-final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
+/// One of yours that waits to be sent with a page's notes ([toSendOn]).
+@immutable
+sealed class ToSend {
+  const ToSend();
+
+  /// Its words as they'd go, its pictures' tokens in them, and those pictures.
+  String get words;
+  List<String> get images;
+  List<MessageChip> get chips;
+
+  /// What it's known by among the others.
+  String get key;
+}
+
+/// Your note, or your write in a thread, [entry].
+final class NoteToSend extends ToSend {
+  const NoteToSend(this.entry);
+
+  final PageEntry entry;
+
+  /// Its thread, by its note's number.
+  String get thread => entry.note ?? entry.id ?? '';
+
+  @override
+  String get words => entry.words ?? '';
+
+  @override
+  List<String> get images => entry.images;
+
+  @override
+  List<MessageChip> get chips => entry.chips;
+
+  @override
+  String get key => 'note:${entry.id}';
+}
+
+/// Your note on [question], or your answer to it, [entry].
+final class QuestionToSend extends ToSend {
+  const QuestionToSend(this.question, this.entry);
+
+  final Decision question;
+  final DecisionEntry entry;
+
+  @override
+  String get words => entry.text ?? '';
+
+  @override
+  List<String> get images => entry.images;
+
+  @override
+  List<MessageChip> get chips => entry.chips;
+
+  @override
+  String get key => 'question:${question.id.value}:${entry.id}';
+}
+
+/// What of yours waits to be sent on page [id] (S81; decisions.md, *A page's
+/// notes go together or at once*): its notes and writes, and your notes on its
+/// questions, a settled one's too, which waits with them as the server holds
+/// it, and your answers to its questions that wait with them (S136), each one
+/// line its agent gets with Send notes. None while its notes go at once, but
+/// on a review no agent holds, whose Ask an agent gives them all ([toSendOn]).
+/// The one reading of them: what the button counts
+/// ([pageNotesToSendProvider]), lists as you rest on it (A710), and sends
+/// ([PageActions.sendNotes], [PageActions.keepEdits]).
+final pageToSendProvider = Provider.autoDispose.family<List<ToSend>, PageId>((
   ref,
   id,
 ) {
   final page = ref.watch(agentPageProvider(id));
-  if (page == null || page.notes != PageNotes.together) return 0;
-  return notesToSendOn(page, ref.watch(pageViewProvider(id)).value, [
-    for (final question in ref.watch(pageEveryQuestionProvider(id)))
-      (
-        question,
-        ref.watch(decisionViewProvider(question.id)).value?.thread ??
-            const <DecisionEntry>[],
-      ),
+  final together = page?.notes == PageNotes.together;
+  if (page == null || !together && !page.unheldReview) return const [];
+  return toSendOn(page, ref.watch(pageViewProvider(id)).value, [
+    if (together)
+      for (final question in ref.watch(pageEveryQuestionProvider(id)))
+        (
+          question,
+          ref.watch(decisionViewProvider(question.id)).value?.thread ??
+              const <DecisionEntry>[],
+        ),
   ]);
 });
+
+/// How many of yours wait to be sent on page [id] ([pageToSendProvider]).
+final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>(
+  (ref, id) => ref.watch(pageToSendProvider(id).select((all) => all.length)),
+);
+
+/// [all], what waits to be sent on a page ([toSendOn]), in the page's order: by
+/// where each one's element stands in it, [reading], a thread's in the order
+/// you wrote them; or a review's by its [threads], in its code's order
+/// ([threadsInCode]). Those whose place isn't known, or is gone, come after, in
+/// the order they're listed.
+List<ToSend> toSendInOrder(
+  List<ToSend> all, {
+  required PageReading reading,
+  List<ReviewThread>? threads,
+}) {
+  final inReview = {
+    for (final (at, thread) in (threads ?? const <ReviewThread>[]).indexed)
+      ?thread.note?.id: at,
+  };
+  int? placeOf(ToSend each) => switch (each) {
+    NoteToSend(:final thread) =>
+      threads == null ? reading.notes[thread] : inReview[thread],
+    QuestionToSend(:final question) => reading.questions[question.id],
+  };
+  final placed =
+      [
+        for (final (at, each) in all.indexed)
+          (each: each, place: placeOf(each), at: at),
+      ]..sort(
+        (a, b) => switch ((a.place, b.place)) {
+          (final x?, final y?) when x != y => x.compareTo(y),
+          (_?, null) => -1,
+          (null, _?) => 1,
+          _ => a.at.compareTo(b.at),
+        },
+      );
+  return [for (final (:each, place: _, at: _) in placed) each];
+}
 
 /// The page of project [ProjectId]'s issue [int], once it was opened in Ruddr
 /// (S591); null for none.
@@ -630,24 +732,38 @@ final pageNotesToGiveProvider = Provider.autoDispose.family<int, PageId>((
   return ref.watch(pageViewProvider(id)).value?.notGivenOn(page).length ?? 0;
 });
 
-/// How many of your notes wait to be sent on [page], as [view], its latest
-/// version, and [questions], each of its questions with its thread, hold
-/// them ([pageNotesToSendProvider]); none while its notes go at once. A
-/// page's card counts them from its chat's model (A131).
+/// What of yours waits to be sent on [page], as [view], its latest version, and
+/// [questions], each of its questions with its thread, hold it
+/// ([pageToSendProvider]); none while its notes go at once. On a review no
+/// agent holds, what Ask an agent gives with it: every note no agent was
+/// given, its notes going together or at once (S567).
+List<ToSend> toSendOn(
+  AgentPage page,
+  AgentPageView? view,
+  Iterable<(Decision, List<DecisionEntry>)> questions,
+) => switch (page) {
+  AgentPage(unheldReview: true) => [
+    for (final entry in view?.notGivenOn(page) ?? const <PageEntry>[])
+      NoteToSend(entry),
+  ],
+  AgentPage(notes: PageNotes.together) => [
+    for (final entry in view?.waitingOn(page) ?? const <PageEntry>[])
+      NoteToSend(entry),
+    for (final (question, thread) in questions)
+      for (final entry in thread)
+        if (waitsWithNotes(question, page, entry))
+          QuestionToSend(question, entry),
+  ],
+  _ => const [],
+};
+
+/// How many of yours wait to be sent on [page] ([toSendOn]). A page's card
+/// counts them from its chat's model (A131).
 int notesToSendOn(
   AgentPage page,
   AgentPageView? view,
   Iterable<(Decision, List<DecisionEntry>)> questions,
-) {
-  if (page.notes != PageNotes.together) return 0;
-  var waiting = view?.waitingOn(page).length ?? 0;
-  for (final (question, thread) in questions) {
-    waiting += thread
-        .where((entry) => waitsWithNotes(question, page, entry))
-        .length;
-  }
-  return waiting;
-}
+) => toSendOn(page, view, questions).length;
 
 /// What [count], how many notes wait to be sent, says on a page's card and
 /// its row: `2 notes to send`.

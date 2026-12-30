@@ -19,10 +19,15 @@ import 'review_code.dart'
         opensAlone,
         outdatedFileOf,
         pathAt,
+        pathsIn,
         quotesItsLines,
         withThreads;
 import 'review_state.dart'
-    show reviewPlaceProvider, reviewScopedProvider, reviewShownProvider;
+    show
+        filesInCode,
+        reviewPlaceProvider,
+        reviewScopedProvider,
+        reviewShownProvider;
 
 // A review's threads as the review shows them (A197; review.md, *A GitHub
 // thread*): your notes, each by its number, and a PR's threads of GitHub's,
@@ -719,6 +724,84 @@ final class ThreadsPlaced {
   String? get first => [
     for (final group in Standing.values) ...?standing[group],
   ].firstOrNull?.thread.key;
+}
+
+/// The threads of [placed], in [review], as its code holds them from its top
+/// down: each file's in its order ([filesInCode]), those on its lines by the
+/// last of them, which each stands under ([withThreads]), then its pile's;
+/// then those in no file, in their own order.
+List<ReviewThread> threadsInCode(ThreadsPlaced placed, Review? review) {
+  final files = review == null ? const <ReviewFile>[] : filesInCode(review);
+  final paths = pathsIn(files);
+  final onFiles = <String, List<(ReviewThread, CodeLines)>>{};
+  for (final (:thread, :lines, outdated: _, place: _) in placed.onLines) {
+    if (lines == null) continue;
+    if (paths[(lines.file, lines.side)] case final path?) {
+      (onFiles[path] ??= []).add((thread, lines));
+    }
+  }
+  final inFiles = <ReviewThread>[];
+  for (final file in files) {
+    final onLines = [
+      for (final (thread, lines)
+          in onFiles[file.path] ?? const <(ReviewThread, CodeLines)>[])
+        (thread: thread, foot: _footIn(file, lines)),
+    ];
+    // Keeps those under one line in their own order.
+    mergeSort(
+      onLines,
+      compare: (a, b) => switch (a.foot.line.compareTo(b.foot.line)) {
+        0 => a.foot.removed.compareTo(b.foot.removed),
+        final order => order,
+      },
+    );
+    inFiles
+      ..addAll([for (final one in onLines) one.thread])
+      ..addAll([
+        for (final one in placed.piled[file.path] ?? const <ReviewThreadHeld>[])
+          one.thread,
+      ]);
+  }
+  final held = {for (final thread in inFiles) thread.key};
+  return [
+    ...inFiles,
+    for (final thread in placed.all)
+      if (!held.contains(thread.key)) thread,
+  ];
+}
+
+/// Where the last of [lines] stands in [file]'s code: on its line at the
+/// head, or, one a change removed, under the head's line over it, by its number
+/// at the base among those removed there, 0 for one that wasn't. While the
+/// change's lines are unread (S224), one at the base stands as far into the
+/// change as its number is.
+({int line, int removed}) _footIn(ReviewFile file, CodeLines lines) {
+  final last = lines.last;
+  if (lines.side == CodeSide.head) return (line: last, removed: 0);
+  // How far the changes over it moved its line.
+  var moved = 0;
+  for (final change in file.changes) {
+    final oldEnd = change.oldStart + change.oldCount;
+    if (last < change.oldStart) break;
+    if (last < oldEnd) {
+      var over = change.newStart - 1;
+      for (final line in change.lines) {
+        if (line.oldLine == last) {
+          return switch (line.newLine) {
+            final at? => (line: at, removed: 0),
+            null => (line: over, removed: last),
+          };
+        }
+        over = line.newLine ?? over;
+      }
+      return (
+        line: change.newStart - 1 + last - change.oldStart,
+        removed: last,
+      );
+    }
+    moved = change.newEnd - oldEnd;
+  }
+  return (line: last + moved, removed: 0);
 }
 
 /// Review [page]'s threads as its list holds them and its code opens them

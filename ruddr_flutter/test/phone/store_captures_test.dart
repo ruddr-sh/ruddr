@@ -11,10 +11,11 @@ import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/count_pill.dart' show CountBadge;
 
 import '../fidelity/pages_test.dart' show decodeStill;
 import '../support/app.dart';
-import '../support/focus.dart' show chatRowOf;
+import '../support/focus.dart' show countsOn;
 import '../support/captures.dart';
 import '../support/chromium.dart';
 import '../support/motion.dart';
@@ -294,12 +295,9 @@ bool showsAllow(WidgetTester tester) =>
 
 /// One gold count on Home, Release notes': Map tiles' Allow? answered.
 bool showsOneCount(WidgetTester tester) =>
-    find.text('1').evaluate().length == 1 &&
+    countsOn(tester, 'Release notes') == 'gold 1' &&
     find
-            .descendant(
-              of: chatRowOf('Release notes'),
-              matching: find.text('1'),
-            )
+            .byWidgetPredicate((widget) => widget is CountBadge && widget.gold)
             .evaluate()
             .length ==
         1;

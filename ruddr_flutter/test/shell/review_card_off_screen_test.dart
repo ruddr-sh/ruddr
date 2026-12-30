@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PanelKind, sidePanelProvider;
 
 import '../support/calls.dart' show containerOf;
-import '../support/keys.dart' show findTip;
 import '../support/motion.dart' show settle;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
@@ -15,6 +14,7 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/to_send.dart' show reviewSendNotes;
 import 'review_itself_test.dart' show cardAlone, noteOnTheReview;
 import 'review_outdated_test.dart'
     show card, clickRowInThreads, inIt, line44, pile, standsRightUnder;
@@ -81,7 +81,7 @@ void main() {
         await openReviewDocked(tester);
 
         await noteOnTheReview(tester, 'Split it in two?');
-        await tester.tap(inReview(findTip(RegExp('^Send notes'))));
+        await tester.tap(reviewSendNotes);
         await letPageSettle(tester);
         backend.tellReview(pushedTo44());
         await settle(tester);

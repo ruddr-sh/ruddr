@@ -122,6 +122,10 @@ class AgentPage {
   /// Whether it is a review (S115).
   bool get review => kind == PageKind.review;
 
+  /// Whether it is a review no agent holds, whose Send notes is Ask an agent
+  /// (S567).
+  bool get unheldReview => review && chat == null;
+
   /// An issue's page's issue (S591): its number in its project's
   /// repository; null for any other page.
   final int? issue;
@@ -586,6 +590,15 @@ class PageEntry {
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
 
+  /// Whether it's a note or a write of yours that holds nothing for its agent,
+  /// no words, no picture and no draft asked, as the note Resolve begins in a
+  /// thread of GitHub's that holds none of yours (S304): it's never sent, as
+  /// the server has it (its `_givesNothing`). A page's card, sent without its
+  /// notes' words (S527), tells such a one's [words] blank, so one whose words
+  /// aren't told is taken to hold some.
+  bool get givesNothing =>
+      yours && (words?.trim().isEmpty ?? false) && images.isEmpty && !asksDraft;
+
   /// It with [words], [images] and [chips] in place of its own, as an edit
   /// leaves a note or a write (S136; S230), with [editSendId], the edit's
   /// send id, among those it took ([editsTaken]).
@@ -862,17 +875,25 @@ class AgentPageView {
       entries.fold(this, (view, entry) => view.gained(entry));
 
   /// Your notes and writes in its thread that wait to be sent on [page],
-  /// its row, in the order you wrote them (S81).
+  /// its row, in the order you wrote them (S81), but for one that gives its
+  /// agent nothing ([PageEntry.givesNothing]), which never goes.
   List<PageEntry> waitingOn(AgentPage page) => [
     for (final entry in thread)
-      if (entry.yours && page.waits(entryNumberOf(entry.id))) entry,
+      if (entry.yours &&
+          !entry.givesNothing &&
+          page.waits(entryNumberOf(entry.id)))
+        entry,
   ];
 
   /// Your notes and writes on it that no agent was given yet, as [page]'s row
-  /// has it: those a give takes with its ask, waiting or not (S567, S591).
+  /// has it: those a give takes with its ask, waiting or not (S567, S591), but
+  /// for one that gives it nothing, as [waitingOn].
   List<PageEntry> notGivenOn(AgentPage page) => [
     for (final entry in thread)
-      if (entry.yours && entryNumberOf(entry.id) > page.watchedUpTo) entry,
+      if (entry.yours &&
+          !entry.givesNothing &&
+          entryNumberOf(entry.id) > page.watchedUpTo)
+        entry,
   ];
 
   /// The number of the latest reply in [note]'s thread, its agent's own

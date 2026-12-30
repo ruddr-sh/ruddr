@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
-import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -119,24 +118,22 @@ void main() {
         ),
       );
 
-      testWidgets(
-        'when it shows, '
-        'then Send notes is its icon alone, its words read out and in its tip.',
-        (tester) async {
-          await openPageOnPhone(tester, backend);
+      testWidgets('when it shows, '
+          'then Send notes is its icon alone, its words read out (A710).', (
+        tester,
+      ) async {
+        await openPageOnPhone(tester, backend);
 
-          expect(phoneSendCount('Send notes'), findsNothing);
-          expect(
-            find.descendant(
-              of: phoneSendNotes,
-              matching: find.bySemanticsLabel(RegExp('Send notes')),
-              matchRoot: true,
-            ),
-            findsWidgets,
-          );
-          expect(inPhoneBar(findTip('Send notes')), findsOneWidget);
-        },
-      );
+        expect(phoneSendCount('Send notes'), findsNothing);
+        expect(
+          find.descendant(
+            of: phoneSendNotes,
+            matching: find.bySemanticsLabel(RegExp('Send notes')),
+            matchRoot: true,
+          ),
+          findsWidgets,
+        );
+      });
 
       testWidgets('when you tap Send notes, '
           "then the server sends the page's notes, and Send notes goes.", (

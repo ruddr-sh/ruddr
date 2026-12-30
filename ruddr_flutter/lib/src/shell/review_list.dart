@@ -44,7 +44,7 @@ import 'pages_state.dart' show agentPageProvider, noteStandingOf;
 import 'path_tree.dart';
 import 'project_prs.dart' show checksOf;
 import 'review_checks.dart' show CheckMark;
-import 'review_code.dart' show CodeLines, ReviewCheck, pathAt;
+import 'review_code.dart' show CodeLines, ReviewCheck, pathsIn;
 import 'review_history.dart';
 import 'review_conversation.dart' show DraftChip, useNoteBoxAtTop;
 import 'review_state.dart';
@@ -358,9 +358,8 @@ class ReviewList extends HookConsumerWidget {
       [waitingRows, treeRows, generatedRows],
     );
     final named = useMemoized(
-      () => files
-          ? _pathsIn(review.listed)
-          : const <(String, CodeSide), String>{},
+      () =>
+          files ? pathsIn(review.listed) : const <(String, CodeSide), String>{},
       [files, review.listed],
     );
     final threadsOn = files
@@ -2111,21 +2110,9 @@ double reviewListLeastIn(
 /// How tall a row of the review's tree stands, as the first design's (n20).
 const _treeRow = 28.0;
 
-/// The path of each of [files] by what it's called at each end, the first
-/// that is.
-Map<(String, CodeSide), String> _pathsIn(List<ReviewFile> files) {
-  final named = <(String, CodeSide), String>{};
-  for (final file in files) {
-    for (final side in CodeSide.values) {
-      named.putIfAbsent((pathAt(file, side), side), () => file.path);
-    }
-  }
-  return named;
-}
-
 /// How many of your open threads stand on each of [review]'s files' lines,
 /// by its path, from [threads] (A149): a note on its base's lines by what
-/// it was called there, as [named] has its files ([_pathsIn]), one outdated,
+/// it was called there, as [named] has its files ([pathsIn]), one outdated,
 /// or GitHub's on the whole file, by the file it piles at (A196; A197).
 Map<String, int> _threadsOn(
   Review review,

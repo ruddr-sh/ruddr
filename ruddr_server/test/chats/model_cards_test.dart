@@ -9,8 +9,12 @@ import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart'
     show commitIn, pngSized, writeIn;
+import '../github/support/harbor_pulls.dart' show HarborPulls;
+import '../github/support/pull_shapes.dart' show reviewCommentShape;
 import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/mooring_review.dart'
+    show harborWithMooring, mooringUpdated, mooringUrl, noteOnDock;
 import '../state/support/files_read.dart';
 import '../state/support/held_folders.dart';
 import '../support/sessions.dart' show asOwner;
@@ -1364,6 +1368,114 @@ void main() {
               'note n1 Narrower Rules',
             ]);
           });
+        },
+      );
+
+      group(
+        'Given a chat holding the review of harbor\'s PR #11, with your note n1 "Why moor here?" on lib/dock.dart\'s line 1 and tove\'s thread on GitHub there, "Moored twice?", holding no note of yours, '
+        'and the desktop\'s stream holding the chat\'s model, naming cards,',
+        () {
+          late HarborPulls harbor;
+          late Teammate chat;
+          late int pageId;
+          late ModelStream desktop;
+
+          setUpAll(() async {
+            harbor = await harborWithMooring(sessionBuilder, models: true);
+            harbor.github.putList(
+              '${HarborPulls.api}/pulls/11/comments',
+              [
+                reviewCommentShape(
+                  id: 101,
+                  review: 41,
+                  who: 'tove',
+                  at: mooringUpdated,
+                  body: 'Moored twice?',
+                  path: 'lib/dock.dart',
+                  line: 1,
+                  commit: harbor.heads[11]!,
+                  repository: HarborPulls.repository,
+                  number: 11,
+                ),
+              ],
+              modified: mooringUpdated.add(const Duration(minutes: 1)),
+            );
+            chat = await harbor.world.coordinatorInRepository(harbor.checkout);
+            await harbor.world.reviews.openFor(chat.token, mooringUrl);
+            pageId = (await harbor.world.pageRowsOf(chat)).single.id!;
+            final read = await harbor.world.reviewViewing(pageId);
+            await until(
+              () => read.any((event) => event.kind == ReviewEventKind.github),
+              what: 'tove\'s thread read',
+            );
+            await noteOnDock(harbor, pageId, 'Why moor here?');
+            desktop = harbor.models!.watch(
+              view: viewOf('desktop'),
+              app: 1,
+              cards: true,
+            );
+            await desktop.modelOf(chat.chatId);
+          });
+
+          group(
+            'when you resolve tove\'s thread here, and the phone\'s stream opens, naming cards,',
+            () {
+              late List<PageEntry> moved;
+              late ModelStream phone;
+
+              setUpAll(() async {
+                final from = desktop.events.length;
+                List<PageEntry> told() => [
+                  for (final event in since(desktop, from))
+                    ...?event.pageMove?.entries,
+                ];
+                await harbor.world.reviews.resolveHere(pageId, 101);
+                await desktop.until(
+                  (_) => told().any(
+                    (entry) => entry.kind == PageEntryKind.resolve,
+                  ),
+                  what: 'your resolve on the desktop\'s',
+                );
+                moved = told();
+                phone = harbor.models!.watch(
+                  view: viewOf('phone'),
+                  app: 2,
+                  cards: true,
+                );
+                await phone.modelOf(chat.chatId);
+              });
+
+              test(
+                'then the desktop\'s stream tells the note n2 it began there as one with no words, then the resolve.',
+                () {
+                  expect(
+                    [
+                      for (final entry in moved)
+                        (entry.kind, entry.id ?? entry.note, entry.text),
+                    ],
+                    [
+                      (PageEntryKind.note, 'n2', ''),
+                      (PageEntryKind.resolve, 'n2', null),
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then the phone\'s stream holds n1 with its words left out, and n2 as one with no words.',
+                () {
+                  expect(
+                    [
+                      for (final entry in pageIn(phone, pageId)!.thread)
+                        if (entry.kind == PageEntryKind.note)
+                          (entry.id, entry.text),
+                    ],
+                    [('n1', null), ('n2', '')],
+                  );
+                },
+              );
+            },
+          );
         },
       );
     },

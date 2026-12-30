@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart'
     show AgentPage, AgentPageView, PageNotes;
 import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneAppBar;
-import 'package:ruddr_flutter/src/shell/ask_agent.dart' show AskAgentSheet;
+import 'package:ruddr_flutter/src/shell/ask_agent.dart' show AskAgentButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show PageBar, PageHeadButtons, PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
@@ -1027,7 +1027,7 @@ void main() {
 
       final button = find.descendant(
         of: theReview,
-        matching: findTip(AskAgentSheet.title),
+        matching: find.byType(AskAgentButton),
       );
       expect(
         (

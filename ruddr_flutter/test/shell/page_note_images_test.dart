@@ -57,6 +57,16 @@ final n5WithScreen = PageEntry(
   images: const [screenId],
 );
 
+/// n5 as [screen] alone, with no words.
+final n5OfScreen = PageEntry(
+  kind: PageEntryKind.write,
+  at: PagesPage.n4More.at,
+  id: 'n5',
+  note: 'n4',
+  words: '[image 1]',
+  images: const [screenId],
+);
+
 /// Your note's words on P9's question from the page, before its
 /// screenshot's marker.
 const p9Words = 'Like this?';
@@ -113,9 +123,10 @@ const p9RuleClicked = PageNoteClick(
   name: 'From the card',
 );
 
-/// The decisions page going together, n4 and [n5WithScreen] waiting, P9
-/// open on it, the server keeping [screen] with Design pages' images.
-FakeBackend n5WaitingWithScreen() => PagesPage.backend(
+/// The decisions page going together, n4 and [n5], which carries [screen],
+/// waiting, P9 open on it, the server keeping [screen] with Design pages'
+/// images.
+FakeBackend n5WaitingWithScreen({PageEntry? n5}) => PagesPage.backend(
   row: PagesPage.together,
   view: AgentPageView(
     page: PagesPage.id,
@@ -126,7 +137,7 @@ FakeBackend n5WaitingWithScreen() => PagesPage.backend(
       PagesPage.reply,
       PagesPage.addIt,
       PagesPage.n4,
-      n5WithScreen,
+      n5 ?? n5WithScreen,
     ],
   ),
   questions: [PagesPage.p9],

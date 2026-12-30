@@ -1719,9 +1719,7 @@ class PagePhoneBar extends ConsumerWidget {
 /// the accent's gold while [gold], its count in its words' ink (design
 /// page 51's `.sendgold`); 28 points tall, unless given its [height]. A
 /// count of what waits on [you] is in the accent, as a chat's door's is
-/// (design page 14's `.n.you`). Its [keys] are named in its tip on the
-/// desktop, its words shown or not (navigation.md, *Doors, menus and
-/// keys*, rule 5). A toggle whose look stays is [toggled] for screen
+/// (design page 14's `.n.you`). A toggle whose look stays is [toggled] for screen
 /// readers alone. A new icon crosses into the old one, as a small change
 /// of state does (motion.md).
 class _BarButton extends StatefulWidget {
@@ -1739,15 +1737,20 @@ class _BarButton extends StatefulWidget {
     this.toggled,
     this.folds = false,
     this.gold = false,
-    this.keys,
+    this.tipped = true,
+    this.onLongPress,
   });
+
+  /// Whether it has its tip: not where a card says what it does as you rest on
+  /// it ([ToSendRest]).
+  final bool tipped;
+
+  /// What a long press on it does, as it lists what it sends on the phone.
+  final VoidCallback? onLongPress;
 
   /// Whether it stands on the accent, as Send notes does while notes wait
   /// to go (small/p1 A; A205).
   final bool gold;
-
-  /// The key that does what it does, which its tip names.
-  final SingleActivator? keys;
 
   /// Whether its words fold past the room it's given, its icon alone with
   /// its tip, as it stands [Flexible] in a row of tools (page-bar/p1 A).
@@ -1845,6 +1848,7 @@ class _BarButtonState extends State<_BarButton> {
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onPressed,
+          onLongPress: widget.onLongPress,
           child: StateFade(
             on: _hovered && !off,
             builder: (context, t, row) => Container(
@@ -1904,26 +1908,14 @@ class _BarButtonState extends State<_BarButton> {
     // Its tip inside its touch room, which a touch beside it reaches, as
     // its press is (A250).
     return TouchTarget(
-      child: switch (widget.keys) {
-        // Its key named in its tip on the desktop, its words shown or not;
-        // on the phone, which names no key, as any other's. A tip that says
-        // no more than its name isn't heard after it (A629).
-        final keys? => Tip(
-          tip: widget.label,
-          keys: keys,
-          onPhone: !named,
-          excludeFromSemantics:
-              named || FormFactor.of(context) == FormFactor.phone,
-          child: face,
-        ),
-        null when named => face,
-        null => Tip(
-          tip: widget.label,
-          onPhone: true,
-          excludeFromSemantics: true,
-          child: face,
-        ),
-      },
+      child: !widget.tipped || named
+          ? face
+          : Tip(
+              tip: widget.label,
+              onPhone: true,
+              excludeFromSemantics: true,
+              child: face,
+            ),
     );
   }
 }

@@ -1859,11 +1859,10 @@ class ReviewSection {
   final int? round;
 }
 
-/// What [review]'s code shows for [shows], by file in the review's order,
-/// generated code's after the others' (S160): a file's every change; a
-/// commit's, the changes it wrote lines in; a unit's, its files' every
-/// change (S131); Since your review's, those of the commits since; Landed
-/// since main's, those that landed (S131).
+/// What [review]'s code shows for [shows], by file in the code's order
+/// ([filesInCode]): a file's every change; a commit's, the changes it wrote
+/// lines in; a unit's, its files' every change (S131); Since your review's,
+/// those of the commits since; Landed since main's, those that landed (S131).
 List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
   // A unit's file's, the round of its patch the review reads.
   ReviewSection sectionOf(ReviewFile file, List<ReviewChange> changes) =>
@@ -1907,17 +1906,23 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
       return const [];
   }
   return [
-    for (final generated in [false, true])
-      for (final file in review.files)
-        if (file.generated == generated)
-          if ([
-                for (final change in file.changes)
-                  if (takes(file, change)) change,
-              ]
-              case final changes when changes.isNotEmpty)
-            sectionOf(file, changes),
+    for (final file in filesInCode(review))
+      if ([
+            for (final change in file.changes)
+              if (takes(file, change)) change,
+          ]
+          case final changes when changes.isNotEmpty)
+        sectionOf(file, changes),
   ];
 }
+
+/// [review]'s files as its code shows them, in its order, generated code's
+/// after the others' (S160).
+List<ReviewFile> filesInCode(Review review) => [
+  for (final generated in [false, true])
+    for (final file in review.files)
+      if (file.generated == generated) file,
+];
 
 /// The sections of [sections], what the code shows for [shows], whose
 /// changes count, as what's left, where you are and Space's next do

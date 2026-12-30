@@ -915,8 +915,8 @@ class _NotesSwitch extends ConsumerWidget {
 /// Send notes, with how many of your notes on [page] wait to be sent,
 /// [count] (S81): on the accent's gold, as what waits to go (small/p1 A;
 /// A205), its words while it [shows] them, as given the window and on the
-/// phone, else its icon and count, with its tip, which names its key
-/// ([Keys.sendNotes]). It opens in place as the first note waits, what's
+/// phone, else its icon and count. A rest on it lists what it sends, and names
+/// its key ([ToSendRest]). It opens in place as the first note waits, what's
 /// beside it giving way, and folds away once they're sent or the notes go
 /// at once (motion.md, *The rule*); [gap] stands between it and what it
 /// follows, and goes with it.
@@ -961,34 +961,47 @@ class _SendNotes extends ConsumerWidget {
         // has Start in its head instead (A429).
         AgentPage(chat: null, kind: PageKind.review) => Padding(
           padding: EdgeInsetsDirectional.only(start: gap),
-          child: AskAgentButton(
-            page: page.id,
-            project: page.project,
-            number: ref.watch(reviewPullNumberProvider(page.id)),
-            openOn: asked,
-            button: (toggle) => _BarButton(
-              glyph: Glyphs.agent,
-              label: AskAgentSheet.title,
-              shows: shows,
-              count: count == 0 ? null : count,
-              on: false,
-              onPressed: toggle,
+          child: ToSendRest(
+            page: page,
+            label: AskAgentSheet.title,
+            anchor: (rest) => AskAgentButton(
+              page: page.id,
+              project: page.project,
+              number: ref.watch(reviewPullNumberProvider(page.id)),
+              openOn: asked,
+              onOpen: rest.onCovered,
+              button: (toggle) => _BarButton(
+                glyph: Glyphs.agent,
+                label: AskAgentSheet.title,
+                shows: shows,
+                count: count == 0 ? null : count,
+                on: false,
+                tipped: count == 0,
+                onLongPress: rest.onLongPress,
+                onPressed: toggle,
+              ),
             ),
           ),
         ),
         _ when page.notes != PageNotes.together || count == 0 => null,
         _ => Padding(
           padding: EdgeInsetsDirectional.only(start: gap, end: after),
-          child: _BarButton(
-            height: height,
-            glyph: Glyphs.send,
+          child: ToSendRest(
+            page: page,
             label: sendNotesLabel,
-            shows: shows,
-            count: count,
-            on: false,
-            gold: true,
             keys: Keys.sendNotes,
-            onPressed: () => ref.read(pageActionsProvider).sendNotes(page.id),
+            anchor: (rest) => _BarButton(
+              height: height,
+              glyph: Glyphs.send,
+              label: sendNotesLabel,
+              shows: shows,
+              count: count,
+              on: false,
+              gold: true,
+              tipped: false,
+              onLongPress: rest.onLongPress,
+              onPressed: () => ref.read(pageActionsProvider).sendNotes(page.id),
+            ),
           ),
         ),
       },
