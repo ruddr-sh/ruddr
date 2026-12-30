@@ -40,6 +40,15 @@ String antigravityRuns(int index, String command, DateTime at) => _step(
   },
 );
 
+/// Step [index]: the model answers [words], and its turn ends.
+String antigravityReply(int index, String words, DateTime at) => _step(
+  index,
+  'MODEL',
+  'PLANNER_RESPONSE',
+  at,
+  also: {'model': 'gemini-4-hydrogen-low', 'content': words},
+);
+
 /// Step [index]: the model's step cut short, by your Esc or its terminal's
 /// end, [words] written by then, null as it thought.
 String antigravityCutStep(int index, DateTime at, {required String? words}) =>

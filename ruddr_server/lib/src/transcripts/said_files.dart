@@ -10,7 +10,7 @@ import '../generated/protocol.dart';
 import '../one_line.dart';
 import '../said_time.dart';
 import '../whole_file.dart';
-import 'adapter.dart' show isQuietEnd, sentText;
+import 'adapter.dart' show agentWords, sentText;
 import 'transcript_service.dart';
 import 'words_to_you.dart' show isYourLine;
 
@@ -440,8 +440,11 @@ final class SaidFiles {
         '' => null,
         final words => said('You', words, own: true),
       },
-      ChatItemKind.assistantText when text.isEmpty || isQuietEnd(text) => null,
-      ChatItemKind.assistantText || ChatItemKind.progressNote => said(
+      ChatItemKind.assistantText => switch (agentWords(text)) {
+        null || '' => null,
+        final words => said(agent, words),
+      },
+      ChatItemKind.progressNote => said(
         agent,
         text,
       ),

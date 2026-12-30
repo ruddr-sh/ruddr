@@ -1,17 +1,29 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
+import 'package:ruddr_server/src/grok/grok_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
+import '../antigravity/support/antigravity_steps.dart' show antigravityReply;
 import '../chats/support/compaction_world.dart' show claudeReply;
+import '../grok/support/grok_lines.dart' show grokReply;
+
+/// The words of the agent's message that [entry] is, null for no message.
+String? _wordsOf(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item) when item.kind == ChatItemKind.assistantText =>
+    item.text,
+  _ => null,
+};
 
 /// A turn the owner didn't start ends with `·` alone, which Ruddr drops
-/// (quiet.md, The lone `·`; S53): both adapters read an agent's message
-/// whose whole text, trimmed, is `·` as no chat item. Anything else stays
-/// the agent's words.
+/// (quiet.md, The lone `·`; S53): every adapter reads an agent's message
+/// whose whole text, trimmed, is `·` as no chat item, and one with words
+/// beside such a line as the words alone (L751). Anything else stays the
+/// agent's words.
 void main() {
   group('Given single Claude lines,', () {
     const adapter = ClaudeAdapter();
@@ -61,6 +73,100 @@ void main() {
         );
       },
     );
+
+    test(
+      'when Claude\'s reply of a line of `·`, an empty line and words is read, '
+      'then it is the words alone (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('words-1', '·\n\nTests pass.', at, tokens: 40000),
+        );
+
+        expect(_wordsOf(entry), 'Tests pass.');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of words, an empty line and a line of `·` is read, '
+      'then it is the words alone (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('words-1', 'Tests pass.\n\n·\n', at, tokens: 40000),
+        );
+
+        expect(_wordsOf(entry), 'Tests pass.');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of words between two lines of `·` is read, '
+      'then it is the words alone (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply(
+            'words-1',
+            '·\nTests pass.\n\nSo does the build.\n·',
+            at,
+            tokens: 40000,
+          ),
+        );
+
+        expect(_wordsOf(entry), 'Tests pass.\n\nSo does the build.');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of a line of `·` between two paragraphs is read, '
+      'then it is the agent\'s words, as written (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply(
+            'words-1',
+            'Tests pass.\n\n·\n\nSo does the build.',
+            at,
+            tokens: 40000,
+          ),
+        );
+
+        expect(_wordsOf(entry), 'Tests pass.\n\n·\n\nSo does the build.');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of a code block whose first and last lines are `·` is read, '
+      'then it is the agent\'s words, as written (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('words-1', '```text\n·\ntide\n·\n```', at, tokens: 40000),
+        );
+
+        expect(_wordsOf(entry), '```text\n·\ntide\n·\n```');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of a list whose one item is `·` is read, '
+      'then it is the agent\'s words, as written (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('words-1', '- ·', at, tokens: 40000),
+        );
+
+        expect(_wordsOf(entry), '- ·');
+      },
+    );
+
+    test(
+      'when Claude\'s reply of two lines of `·` alone is read, '
+      'then it says that its agent has nothing more for you (L751).',
+      () {
+        final entry = adapter.parse(
+          claudeReply('dot-1', '·\n\n·', at, tokens: 40000),
+        );
+
+        expect(entry.saysNothing, isTrue);
+      },
+    );
   });
 
   group('Given single Codex lines,', () {
@@ -104,5 +210,35 @@ void main() {
         );
       },
     );
+
+    test(
+      'when an agent message of a line of `·` and words is read, '
+      'then it is the words alone (L751).',
+      () {
+        final entry = adapter.parse(agentMessage('·\n\nTests pass.'));
+
+        expect(_wordsOf(entry), 'Tests pass.');
+      },
+    );
+  });
+
+  test('Given a Grok session, '
+      'when its reply of a line of `·` and words is read, '
+      'then it is the words alone (L751).', () {
+    final entry = const GrokAdapter().parse(
+      grokReply('s-1', 3, '·\n\nTests pass.', DateTime.utc(2026, 11, 10, 8)),
+    );
+
+    expect(_wordsOf(entry), 'Tests pass.');
+  });
+
+  test('Given an Antigravity session, '
+      'when its reply of a line of `·` and words is read, '
+      'then it is the words alone (L751).', () {
+    final entry = const AntigravityAdapter().parse(
+      antigravityReply(3, '·\n\nTests pass.', DateTime.utc(2026, 11, 10, 8)),
+    );
+
+    expect(_wordsOf(entry), 'Tests pass.');
   });
 }

@@ -26,7 +26,7 @@ const _last =
 
 /// The last line of a note that goes in by itself (S791): what asks something
 /// comes behind it, a message of its own. An agent's lone `·` ends its turn
-/// with no line in the chat (quiet.md; isQuietEnd).
+/// with no line in the chat (quiet.md; agentWords).
 const _alone =
     'The files as they stand are right where the two differ. Read what was '
     'said now, and answer with nothing but `·`: the next message is the one '

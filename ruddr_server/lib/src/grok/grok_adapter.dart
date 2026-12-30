@@ -121,19 +121,26 @@ final class GrokAdapter implements TranscriptAdapter {
       'goal' => const Skipped(),
       'goalStep' => _goalStep(id, at, json),
       'assistantText' when text.trim().isEmpty => const Skipped(),
-      'assistantText' when isQuietEnd(text) => const Skipped(saysNothing: true),
-      'assistantText' when json['note'] == true => ItemEntry(
-        chatItem(id: id, kind: ChatItemKind.progressNote, at: at, text: text),
-      ),
-      'assistantText' => ItemEntry(
-        chatItem(
-          id: id,
-          kind: ChatItemKind.assistantText,
-          at: at,
-          text: text,
-          messageId: id,
+      'assistantText' => switch (agentWords(text)) {
+        null => const Skipped(saysNothing: true),
+        final words when json['note'] == true => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.progressNote,
+            at: at,
+            text: words,
+          ),
         ),
-      ),
+        final words => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.assistantText,
+            at: at,
+            text: words,
+            messageId: id,
+          ),
+        ),
+      },
       'thinking' when text.trim().isNotEmpty => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.thinking, at: at, text: text),
       ),

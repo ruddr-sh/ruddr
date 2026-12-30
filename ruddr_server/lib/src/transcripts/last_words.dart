@@ -8,7 +8,7 @@ import '../machine/disk_writes.dart';
 import '../one_line.dart';
 import '../server_clock.dart';
 import '../tells_in_order.dart';
-import 'adapter.dart' show isQuietEnd;
+import 'adapter.dart' show agentWords;
 import 'chat_tail.dart';
 
 /// An agent's last words of a turn by its own hook's call (S749; loading.md,
@@ -117,10 +117,11 @@ final class LastWords {
     await _moves.close();
   }
 
-  /// Takes [text], chat [chatId]'s agent's last words of the turn it ends
+  /// Takes [said], chat [chatId]'s agent's last words of the turn it ends
   /// now, as its hook's call brings them. Done once they're let go or held.
-  Future<void> take(int chatId, String text) async {
-    if (text.trim().isEmpty || isQuietEnd(text)) return;
+  Future<void> take(int chatId, String said) async {
+    final text = agentWords(said);
+    if (text == null || text.trim().isEmpty) return;
     final at = _moment();
     if (await _recorded(chatId, text, at)) return;
     if (await disk.look() || _closed) return;
