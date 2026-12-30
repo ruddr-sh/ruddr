@@ -72,11 +72,7 @@ namespace flutter_inappwebview_plugin
 
   TextureBridge::~TextureBridge()
   {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    StopInternal();
-    if (capture_item_) {
-      capture_item_->remove_Closed(on_closed_token_);
-    }
+    Close();
   }
 
   bool TextureBridge::Start()
@@ -128,6 +124,26 @@ namespace flutter_inappwebview_plugin
   {
     const std::lock_guard<std::mutex> lock(mutex_);
     StopInternal();
+  }
+
+  void TextureBridge::Close()
+  {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    StopInternal();
+    if (capture_item_) {
+      capture_item_->remove_Closed(on_closed_token_);
+      capture_item_ = nullptr;
+    }
+    capture_session_ = nullptr;
+    last_frame_ = nullptr;
+    // Only let go of, the pool keeps its thread and its pictures.
+    if (frame_pool_) {
+      auto closable =
+        frame_pool_.try_as<ABI::Windows::Foundation::IClosable>();
+      assert(closable);
+      closable->Close();
+      frame_pool_ = nullptr;
+    }
   }
 
   void TextureBridge::StopInternal()

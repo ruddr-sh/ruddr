@@ -253,7 +253,17 @@ namespace flutter_inappwebview_plugin
       view->forgetSendKey(this);
     }
     event_sink_ = nullptr;
-    texture_registrar_->UnregisterTexture(texture_id_, nullptr);
+    // Ruddr (A736): Flutter's drawing thread may be reading the bridge for
+    // this view's frame, and is done with it only as the callback comes. So
+    // the capture ends here, on the thread it began on, and the bridge and
+    // its texture go with the callback.
+    texture_bridge_->Close();
+    texture_registrar_->UnregisterTexture(texture_id_,
+      [bridge = std::shared_ptr<TextureBridge>(std::move(texture_bridge_)),
+        texture = std::shared_ptr<flutter::TextureVariant>(
+          std::move(flutter_texture_))]()
+      {
+      });
   }
 
   void CustomPlatformView::RegisterEventHandlers()

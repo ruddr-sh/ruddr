@@ -66,6 +66,11 @@ namespace flutter_inappwebview_plugin
     bool Start();
     void Stop();
 
+    // Ruddr (A736): stops for good, and lets go of what it captured, on the
+    // thread that began it. It answers with no picture from then on, and any
+    // thread may free it.
+    void Close();
+
     void SetOnFrameAvailable(FrameAvailableCallback callback)
     {
       frame_available_ = std::move(callback);
