@@ -161,6 +161,9 @@ dev_dependencies:
   # The running test's name, for a capture's record (L302); flutter_test
   # pins its version.
   test_api: any
+  # What chains a test's stacks, turned off as it runs (L695); flutter_test
+  # pins its version.
+  stack_trace: any
   # What the leak tracker finds left undisposed (A244); flutter_test pins
   # its version.
   leak_tracker: any

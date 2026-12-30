@@ -463,10 +463,13 @@ def run(program, arguments):
     flutter, _ = _flutter()
     program = pathlib.Path(program).absolute()
     test = ['--no-color', '--concurrency=1']
+    chains = {}
     while arguments[0].startswith('--'):
         flag = arguments.pop(0)
         if flag == '--chains':
             test.append('--chain-stack-traces')
+            # The app's tests drop them unless it says so (MotionBinding).
+            chains = {'RUDDR_TEST_CHAINS': '1'}
         elif flag == '--report':
             test.append(f'--file-reporter=json:{arguments.pop(0)}')
         else:
@@ -490,6 +493,7 @@ def run(program, arguments):
         ],
         env={
             **os.environ,
+            **chains,
             'FLUTTER_TEST': 'true',
             # The flutter command gives its own to all it starts, and a test
             # finds Flutter's fonts by it.

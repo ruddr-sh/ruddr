@@ -13,7 +13,6 @@ import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetPanel;
 
 import '../phone/page_screen_test.dart'
     show firstRulePressed, n1OnPhone, n4OnPhone;
-import '../phone/project_issues_test.dart' show pressIssueLong;
 import '../phone/review_github_comment_test.dart' show openSheetOn;
 import '../phone/review_note_card_test.dart' show inSheetNote;
 import '../phone/review_phone_test.dart' show phoneThreads;
@@ -144,10 +143,12 @@ Future<List<String>> turnAsYouWrite(WidgetTester tester, PhoneBox box) async {
 
 /// Lets what the keyboard and your words move come to rest, frame by frame
 /// as the screen draws it: a sheet or a bar that gives way, then the box,
-/// which takes the room it left.
+/// which takes the room it left. As a screen does, it draws a frame only
+/// where the app asked for one: at rest, time alone passes.
 Future<void> restByFrames(WidgetTester tester) async {
   for (var passed = Duration.zero; passed < motionLimit * 3; passed += _frame) {
-    await tester.pump(_frame);
+    await tester.binding.delayed(_frame);
+    if (tester.binding.hasScheduledFrame) await tester.pump();
   }
 }
 
