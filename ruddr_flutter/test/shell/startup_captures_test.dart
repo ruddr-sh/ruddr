@@ -72,6 +72,34 @@ void main() {
   });
 
   testWidgets(
+    'Given WSL frozen, answering nothing, and the server lost, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showWslOff(tester, FakeWsl()..silent = true);
+
+      final size = await captureWindow(tester, 'startup-silent.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given WSL frozen, answering nothing, and the server lost, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showWslOff(tester, FakeWsl()..silent = true);
+
+      final size = await captureWindow(tester, 'startup-silent.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
     'Given WSL off, the server lost, and a start that takes its time, in the light theme, '
     'when Start the WSL is clicked and the window captured 900 ms later, '
     'then the capture is the size of a desktop drawing.',

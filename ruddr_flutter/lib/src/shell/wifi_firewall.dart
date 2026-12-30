@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'wsl.dart' show CommandRun, runWithin;
+import 'programs.dart';
 
 // What Windows' firewall does with Ruddr's Windows app on your Wi-Fi (A310;
 // phone.md, *On your own Wi-Fi*): its first listen there asks once, as the

@@ -386,7 +386,10 @@ class WslPc extends FakeWsl implements WslInstaller {
   }
 
   @override
-  Future<bool> lacksPart() async => withWsl && before11 && !_itsPartStarted;
+  Future<bool> lacksPart() async {
+    if (withWsl) listens();
+    return withWsl && before11 && !_itsPartStarted;
+  }
 
   @override
   Future<void> start(String? distro, {required Duration within}) {
@@ -402,6 +405,7 @@ class WslPc extends FakeWsl implements WslInstaller {
     required Duration within,
     Stream<List<int>>? input,
   }) async {
+    if (silent || distroFrozen) return null;
     if (command.last == '--systemd') {
       _calls('turn systemd on in $distro as $user');
       runningNow.add(distro!);
@@ -491,6 +495,9 @@ class WslPc extends FakeWsl implements WslInstaller {
   /// What runs in each, by name, but WSL's own.
   final itRuns = <String, List<String>>{};
 
+  /// Whether its distros answer no command, though WSL's own lists do (A683).
+  var distroFrozen = false;
+
   /// How many times a distro was looked at inside for its systemd, and whether
   /// such a look fails, as it does while the distro asks its questions.
   var looksInside = 0;
@@ -523,6 +530,7 @@ class WslPc extends FakeWsl implements WslInstaller {
 
   @override
   Future<void> terminate(String distro) async {
+    listens();
     _calls('end $distro');
     runningNow.remove(distro);
     itRuns.remove(distro);

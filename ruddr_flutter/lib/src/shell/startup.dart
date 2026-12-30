@@ -23,6 +23,7 @@ import 'notifications_off.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
 import 'pairing_state.dart';
+import 'programs.dart' show answersWithin;
 import 'server_service.dart';
 import 'server_setup.dart';
 import 'theme_choice.dart';
@@ -77,8 +78,8 @@ enum StartStep {
 }
 
 /// Where the way back stands (startup.md): nothing on it, WSL asked
-/// whether it runs, WSL off, a step on its way, WSL's start failed, or hc's
-/// core's refused.
+/// whether it runs, silent, or off, a step on its way, WSL's start failed,
+/// or hc's core's refused.
 sealed class Startup {
   const Startup();
 }
@@ -106,18 +107,27 @@ final class StartupWslOff extends Startup {
   const StartupWslOff();
 }
 
+/// WSL doesn't answer what it's asked, as while it's frozen: the foot says so,
+/// and it's asked again until it does (A683).
+final class StartupWslSilent extends Startup {
+  const StartupWslSilent();
+}
+
 /// WSL isn't here to run, or has nothing to set the server up in: putting it
-/// in stands at [at] (A465), which the first minutes say in the chat's place.
+/// in stands at [at] (A465), which the first minutes say in the chat's place,
+/// while the foot says that WSL doesn't answer, when it's [silent] (A683).
 final class StartupWslSetUp extends Startup {
-  const StartupWslSetUp(this.at);
+  const StartupWslSetUp(this.at, {this.silent = false});
 
   final WslStopped at;
+  final bool silent;
 
   @override
-  bool operator ==(Object other) => other is StartupWslSetUp && other.at == at;
+  bool operator ==(Object other) =>
+      other is StartupWslSetUp && other.at == at && other.silent == silent;
 
   @override
-  int get hashCode => at.hashCode;
+  int get hashCode => Object.hash(at, silent);
 }
 
 /// You switched the server off in a Mac's Login Items, where it stays off:
@@ -570,6 +580,32 @@ class StartupState extends Notifier<Startup> {
     if (!restarts && ref.mounted && course == _course) _idle();
   }
 
+  /// WSL didn't answer what [course] asked of it (A683): the foot says so, what
+  /// stands in the chat's place as it was, and WSL is asked again a moment
+  /// later, from the start, until it answers, or the server does. One that
+  /// [setsUp] didn't say whether it has the server, so that's asked again too.
+  void _wslIsSilent(int course, {bool setsUp = false}) {
+    if (!ref.mounted || course != _course) return;
+    if (setsUp) _setUpAsked = false;
+    _limit?.cancel();
+    _saysSilent();
+    final silent = ++_course;
+    _limit = Timer(_asksWslAgain, () {
+      if (silent == _course) unawaited(_ask(++_course));
+    });
+  }
+
+  /// The foot says that WSL doesn't answer, what stands in the chat's place as
+  /// it was.
+  void _saysSilent() => state = switch (state) {
+    StartupWslSetUp(:final at) => StartupWslSetUp(at, silent: true),
+    _ => const StartupWslSilent(),
+  };
+
+  /// How long after an ask that WSL didn't answer it's asked again: that ask
+  /// took its own time already ([answersWithin]).
+  static const _asksWslAgain = Duration(seconds: 5);
+
   /// Asks systemd whether it has the server, in the distro its server last
   /// named, else WSL's default, where the app carries one to set up (S282):
   /// where it has none, Setting up the server… is on its way; where it has
@@ -580,13 +616,18 @@ class StartupState extends Notifier<Startup> {
   }) async {
     final setup = ref.read(serverSetupProvider)!;
     final distro = _distro;
-    final there = await setup.installed(distro: distro);
+    final bool there;
+    try {
+      there = await setup.installed(distro: distro);
+    } on WslSilent {
+      return _wslIsSilent(course, setsUp: true);
+    }
     if (!ref.mounted || course != _course) return;
     if (there) return otherwise();
     // Where it runs by a systemd that a distro of yours may not have, that
     // comes first (A510).
     if (ref.read(wslSetUpProvider) case final wsl?) {
-      return _follow(course, wsl.needsSystemd(distro));
+      return _follow(course, wsl.needsSystemd(distro), setsUp: true);
     }
     await _setUpIn(distro);
   }
@@ -603,13 +644,19 @@ class StartupState extends Notifier<Startup> {
   /// already, which is waited for.
   Future<void> _setUpBySystemd(int course, {required bool asks}) async {
     final distro = _distro;
-    if (asks &&
-        await ref.read(serverSetupProvider)!.installed(distro: distro)) {
-      if (!ref.mounted || course != _course) return;
+    var there = false;
+    if (asks) {
+      try {
+        there = await ref.read(serverSetupProvider)!.installed(distro: distro);
+      } on WslSilent {
+        return _wslIsSilent(course, setsUp: true);
+      }
+    }
+    if (!ref.mounted || course != _course) return;
+    if (there) {
       _step(StartStep.server);
       return ref.read(serverReachProvider.notifier).tryNow();
     }
-    if (!ref.mounted || course != _course) return;
     await _setUpIn(distro);
   }
 
@@ -699,7 +746,12 @@ class StartupState extends Notifier<Startup> {
   Future<void> _startEnded(int course) async {
     final service = ref.read(serverServiceProvider);
     if (service == null) return _idle();
-    final stands = await service.startEnded(distro: _distro);
+    final ServerStands stands;
+    try {
+      stands = await service.startEnded(distro: _distro);
+    } on WslSilent {
+      return _wslIsSilent(course);
+    }
     if (!ref.mounted || course != _course) return;
     switch (stands) {
       case ServerStands.starts:
@@ -742,14 +794,21 @@ class StartupState extends Notifier<Startup> {
   };
 
   /// Follows putting WSL in, a stand at a time, and goes on once there's one
-  /// to go on in: as part of the first minutes, where Ruddr put it in.
-  Future<void> _follow(int course, Stream<WslStand> stands) async {
+  /// to go on in: as part of the first minutes, where Ruddr put it in. One that
+  /// [setsUp] looks for a systemd to set the server up by.
+  Future<void> _follow(
+    int course,
+    Stream<WslStand> stands, {
+    bool setsUp = false,
+  }) async {
     try {
       await for (final stand in stands) {
         if (!ref.mounted || course != _course) return;
         switch (stand) {
           case WslStopped():
             state = StartupWslSetUp(stand);
+          case WslQuiet():
+            _saysSilent();
           case WslReady(:final here, :final putIn):
             if (putIn) _goesOnInUbuntu();
             return await _askRuns(course, here: here);
@@ -761,6 +820,8 @@ class StartupState extends Notifier<Startup> {
             );
         }
       }
+    } on WslSilent {
+      _wslIsSilent(course, setsUp: setsUp);
     } on Object catch (error, stack) {
       if (!ref.mounted || course != _course) return;
       // Where it was going in, the stop says why it isn't; where nothing was
@@ -783,12 +844,12 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// WSL is off when the distro its server last named, else yours, isn't
-  /// among those running. One that can't be read leaves today's
-  /// words. While the first minutes stand, WSL off, as it stops by itself
-  /// once idle, is started as part of setting the server up, which they
-  /// add by themselves (startup.md, *The first minutes*; A459); once they're
-  /// over, on that run too, a WSL off, as one you shut down yourself, is
-  /// offered Start the WSL.
+  /// among those running. One that can't be read leaves today's words, and
+  /// one that doesn't answer says so ([_wslIsSilent]). While the first minutes
+  /// stand, WSL off, as it stops by itself once idle, is started as part of
+  /// setting the server up, which they add by themselves (startup.md, *The
+  /// first minutes*; A459); once they're over, on that run too, a WSL off, as
+  /// one you shut down yourself, is offered Start the WSL.
   Future<void> _askRuns(int course, {List<String>? here}) async {
     final wsl = ref.read(wslProvider)!;
     var off = false;
@@ -803,6 +864,8 @@ class StartupState extends Notifier<Startup> {
         _yours = distro == distros.firstOrNull ? null : distro;
       }
       off = distro == null ? running.isEmpty : !running.contains(distro);
+    } on WslSilent {
+      return _wslIsSilent(course);
     } catch (_) {
       // Unknown: the server is out of reach, as it says.
     }
@@ -972,6 +1035,21 @@ final class FootWslOff extends FootLine {
 
   @override
   String get words => "WSL isn't running";
+
+  @override
+  bool get detailed => false;
+}
+
+/// WSL doesn't answer (A683), with nothing to click, as it's asked again by
+/// itself until it does.
+final class FootWslSilent extends FootLine {
+  const FootWslSilent();
+
+  @override
+  bool get painted => true;
+
+  @override
+  String get words => const WslSilent().words;
 
   @override
   bool get detailed => false;
@@ -1234,6 +1312,8 @@ class StartLine extends Notifier<FootLine?> {
     final firstAtRuddr = first?.at == FirstStop.ruddr;
     final line = switch (startup) {
       StartupWslOff() => const FootWslOff(),
+      StartupWslSilent() ||
+      StartupWslSetUp(silent: true) => const FootWslSilent(),
       StartupWslFailed(:final why) => FootWslFailed(why),
       StartupSetupFailed(:final why, :final update) => FootSetupFailed(
         why,
@@ -1462,6 +1542,7 @@ class FootLineView extends ConsumerWidget {
         says(FootWords(words: line.words, wraps: wraps)),
         startup.startWsl,
       ),
+      FootWslSilent() => says(FootWords(words: line.words, wraps: wraps)),
       FootOnItsWay() => says(
         FootWords(words: line.words, going: true, wraps: wraps),
       ),

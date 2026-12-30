@@ -1,11 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:xdg_directories/xdg_directories.dart' show getUserDirectory;
 
+import 'programs.dart';
 import 'window_place.dart' show KeptWhole, keptFileHere, writeWhole;
 
 /// The folders the system's dialogs open on (L643): each kind of dialog, by
@@ -25,9 +26,18 @@ class DialogFolders {
   final String? home;
 
   /// The folder a [kind] of dialog opens on now, [first] the one it starts
-  /// on; null with none of them there, for the system's own.
-  Future<String?> openOn(String kind, {required String? first}) async {
-    for (final folder in [(await _kept())[kind], first, home]) {
+  /// on, asked only where it's needed; null with none of them there, for the
+  /// system's own.
+  Future<String?> openOn(
+    String kind, {
+    required FutureOr<String?> Function() first,
+  }) async {
+    for (final asks in <FutureOr<String?> Function()>[
+      () async => (await _kept())[kind],
+      first,
+      () => home,
+    ]) {
+      final folder = await asks();
       if (folder != null && await Directory(folder).exists()) return folder;
     }
     return null;
@@ -93,12 +103,28 @@ String? homeHere() =>
 
 /// Your Pictures folder on this computer, as its system names it: Windows
 /// may keep it in OneDrive or on another drive, and Linux by a name in your
-/// language. Null where the system names none.
-String? picturesHere() {
+/// language, as its `xdg-user-dir` says, which a test names its own of. Null
+/// where the system names none, or doesn't answer (A683).
+Future<String?> picturesHere({String xdgUserDir = 'xdg-user-dir'}) async {
   if (Platform.isWindows) return _windowsPictures();
-  if (Platform.isLinux) return getUserDirectory('PICTURES')?.path;
+  if (Platform.isLinux) return _linuxPictures(xdgUserDir);
   final home = homeHere();
   return home == null ? null : '$home/Pictures';
+}
+
+/// How long Linux may take to name it: it reads one small file, and your press
+/// of the clip waits on it.
+const _namesWithin = Duration(seconds: 5);
+
+/// What [xdgUserDir] says of Pictures; none on a Linux without it.
+Future<String?> _linuxPictures(String xdgUserDir) async {
+  try {
+    final ran = await runWithin(xdgUserDir, ['PICTURES'], within: _namesWithin);
+    final path = ran?.out.split('\n').first ?? '';
+    return path.isEmpty ? null : path;
+  } on ProcessException {
+    return null;
+  }
 }
 
 /// Windows' answer for the folder it knows as Pictures.

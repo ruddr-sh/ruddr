@@ -1,12 +1,14 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'programs.dart';
 import 'sign_in_start.dart';
 import 'window_place.dart';
+
+export 'programs.dart' show CommandRun;
 
 // WSL as the Windows app asks it (startup.md, *The app, on Windows*):
 // whether it's here, read from its own file, which distros it has and which
@@ -17,13 +19,10 @@ import 'window_place.dart';
 // but its install's opens a window from, "Press any key to install…". So
 // nothing here runs `wsl.exe` until WSL is there ([WslExe.installed]).
 
-/// What a command run wrote, and how it ended: in WSL, or as the app sets
-/// its server up on Linux (S282).
-typedef CommandRun = ({int code, String out, String err});
-
 /// WSL on this machine: whether it's here, its distros, which of them run,
 /// a start, a command run in one, and what puts one in. Windows' runs
-/// `wsl.exe` ([WslExe]); a test answers one of its own.
+/// `wsl.exe` ([WslExe]); a test answers one of its own. What only asks it, or
+/// ends a distro, throws [WslSilent] where it doesn't answer (A683).
 abstract interface class Wsl {
   /// Whether WSL is on this machine. It's read, and nothing is asked.
   Future<bool> installed();
@@ -125,6 +124,12 @@ final class WslFailed implements Exception {
   String toString() => words;
 }
 
+/// WSL didn't answer what it was asked in its time, as while it's frozen
+/// (A683): nothing is known of it, nor of what runs in it.
+final class WslSilent extends WslFailed {
+  const WslSilent() : super("WSL isn't answering");
+}
+
 /// WSL on this machine, which `main` sets on Windows; none elsewhere, where
 /// nothing asks it.
 final wslProvider = Provider<Wsl?>((ref) => null);
@@ -189,7 +194,7 @@ final class WslExe implements Wsl {
   @override
   Future<Set<String>> running() async {
     if (!await installed()) return const {};
-    final ran = await _run(['--list', '--running', '--quiet']);
+    final ran = await _ask(['--list', '--running', '--quiet']);
     return ran.code == 0 ? distrosIn(ran.out) : const {};
   }
 
@@ -198,7 +203,7 @@ final class WslExe implements Wsl {
   @override
   Future<List<String>?> distros() async {
     if (!await installed()) return const [];
-    final ran = await _run(['--list', '--all', '--quiet']);
+    final ran = await _ask(['--list', '--all', '--quiet']);
     return ran.code == 0 ? [...distrosIn(ran.out)] : null;
   }
 
@@ -207,7 +212,7 @@ final class WslExe implements Wsl {
   @override
   Future<bool> lacksPart() async {
     if (!await installed()) return false;
-    final ran = await _run(['--list', '--all', '--quiet']);
+    final ran = await _ask(['--list', '--all', '--quiet']);
     return ran.code != 0 &&
         '${ran.out}${ran.err}'.contains(
           'WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED',
@@ -228,17 +233,19 @@ final class WslExe implements Wsl {
   /// by its own process.
   @override
   Future<void> start(String? distro, {required Duration within}) async {
-    final ran = await _run(
-      [
-        if (distro != null) ...['-d', distro],
-        '--exec',
-        '/bin/sh',
-        '-c',
-        'echo $_runs; exec sleep ${holds.inSeconds}',
-      ],
-      within: within,
-      until: _runs,
-    );
+    final ran =
+        await _run(
+          [
+            if (distro != null) ...['-d', distro],
+            '--exec',
+            '/bin/sh',
+            '-c',
+            'echo $_runs; exec sleep ${holds.inSeconds}',
+          ],
+          within: within,
+          until: _runs,
+        ) ??
+        (throw WslFailed.late(within));
     if (ran.code == 0) return;
     throw WslFailed(
       firstLineOf(ran.out) ??
@@ -272,6 +279,7 @@ final class WslExe implements Wsl {
         within: within,
         environment: _utf8,
         input: input,
+        text: wslText,
       );
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? _notStarted);
@@ -291,10 +299,12 @@ final class WslExe implements Wsl {
     final work = folder ?? await Directory.systemTemp.createTemp('ruddr-wsl-');
     final slash = Platform.pathSeparator;
     final archive = '${work.path}${slash}empty.tar';
+    var tries = false;
     try {
       await work.create(recursive: true);
       await File(archive).writeAsBytes(_emptyDistro());
-      await _run(['--unregister', tried]);
+      await _ends(['--unregister', tried]);
+      tries = true;
       return await runWithin(
         executable,
         [
@@ -307,9 +317,10 @@ final class WslExe implements Wsl {
         ],
         within: _tryWithin,
         environment: _utf8,
+        text: wslText,
       );
     } finally {
-      await _run(['--unregister', tried]);
+      if (tries) await _ends(['--unregister', tried]);
       try {
         await work.delete(recursive: true);
       } on FileSystemException {
@@ -357,9 +368,15 @@ final class WslExe implements Wsl {
   }) async {
     final version = await _reg(['query', _entries, '/v', 'DefaultVersion']);
     if (version != null && version.out.contains(RegExp(r'\b0x1\b'))) {
-      await _run(['--set-default-version', '2']);
+      await _ask(['--set-default-version', '2']);
     }
-    return _run(['--install', distro, '--no-launch'], started: started);
+    // No time is up for it: a download takes as long as your line does.
+    final ran = await _run([
+      '--install',
+      distro,
+      '--no-launch',
+    ], started: started);
+    return ran!;
   }
 
   /// WSL keeps the mark itself, `OOBEComplete`, and opens its welcome where
@@ -404,7 +421,7 @@ final class WslExe implements Wsl {
       return await runWithin(
         reg ?? _under('SystemRoot', r'C:\Windows', r'\System32\reg.exe'),
         arguments,
-        within: _readWithin,
+        within: answersWithin,
       );
     } on ProcessException {
       return null;
@@ -414,8 +431,6 @@ final class WslExe implements Wsl {
   /// Where WSL keeps an entry for each distro.
   static const _entries =
       r'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss';
-
-  static const _readWithin = Duration(seconds: 30);
 
   /// By `start`, which gives it a window: one the app runs itself has none.
   /// The app goes on beside it, with none of cmd.exe's words, which would end
@@ -427,7 +442,7 @@ final class WslExe implements Wsl {
       await runWithin(
         cmd ?? _under('SystemRoot', r'C:\Windows', r'\System32\cmd.exe'),
         ['/c', 'start', '', executable, '-d', distro],
-        within: _readWithin,
+        within: answersWithin,
         words: false,
       );
     } on ProcessException catch (failed) {
@@ -438,32 +453,47 @@ final class WslExe implements Wsl {
   }
 
   @override
-  Future<void> terminate(String distro) => _run(['--terminate', distro]);
+  Future<void> terminate(String distro) => _ends(['--terminate', distro]);
+
+  /// How long an end of a distro may take: WSL itself gives one a minute to say
+  /// that it stopped (`WslCoreInstance.cpp`, `RequestStop`).
+  static const _endWithin = Duration(seconds: 90);
+
+  /// Ends a distro with [arguments]; throws [WslSilent] as [_ask] does.
+  Future<void> _ends(List<String> arguments) =>
+      _ask(arguments, within: _endWithin);
+
+  /// What `wsl.exe` answers to [arguments]; one that hasn't [within] is
+  /// stopped, and throws [WslSilent] (A683).
+  Future<CommandRun> _ask(
+    List<String> arguments, {
+    Duration within = answersWithin,
+  }) async =>
+      await _run(arguments, within: within) ?? (throw const WslSilent());
 
   /// Runs `wsl.exe` with [arguments], stopped once it ran [within], when
-  /// given, which throws [WslFailed.late] once it ended; left to run on once
-  /// it wrote [until], when given. One that can't run throws [WslFailed].
-  Future<CommandRun> _run(
+  /// given, which gives null; left to run on once it wrote [until], when
+  /// given. One that can't run throws [WslFailed].
+  Future<CommandRun?> _run(
     List<String> arguments, {
     Duration? within,
     String? until,
     void Function(int process)? started,
   }) async {
     await _here();
-    final CommandRun? ran;
     try {
-      ran = await runWithin(
+      return await runWithin(
         executable,
         arguments,
         within: within,
         until: until,
         environment: _utf8,
         started: started,
+        text: wslText,
       );
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? _notStarted);
     }
-    return ran ?? (throw WslFailed.late(within!));
   }
 
   /// Why, of a `wsl.exe` that can't run and gives no words of its own.
@@ -471,74 +501,6 @@ final class WslExe implements Wsl {
 
   /// What `wsl.exe` is run with: its words in UTF-8.
   static const _utf8 = {'WSL_UTF8': '1'};
-}
-
-/// Runs [executable] with [arguments], and [environment] beside the app's:
-/// what it wrote, read by [text], and how it ended. It reads [input], when
-/// given, to its end. One still running [within], when given, is stopped,
-/// by its own process, and gives null once it ended. One that writes [until],
-/// plain ASCII, when given, is left to run on from there, by itself, and
-/// reads as ended well, having written nothing. With [words] false, one that
-/// ended reads as having written nothing: a program it leaves running, as
-/// `start` does, can hold open what it wrote to for as long as that one runs.
-/// [started] is told its process as it starts. Throws [ProcessException] when
-/// it can't run.
-Future<CommandRun?> runWithin(
-  String executable,
-  List<String> arguments, {
-  Duration? within,
-  String? until,
-  bool words = true,
-  Map<String, String>? environment,
-  Stream<List<int>>? input,
-  String Function(List<int> bytes) text = wslText,
-  void Function(int process)? started,
-}) async {
-  final process = await Process.start(
-    executable,
-    arguments,
-    environment: environment,
-  );
-  started?.call(process.pid);
-  final wrote = Completer<int>();
-  final out = process.stdout.fold(<int>[], (all, bytes) {
-    all.addAll(bytes);
-    if (until != null &&
-        !wrote.isCompleted &&
-        latin1.decode(all).contains(until)) {
-      wrote.complete(0);
-    }
-    return all;
-  });
-  final err = process.stderr.fold(<int>[], (all, bytes) => all..addAll(bytes));
-  if (input != null) unawaited(_give(input, process.stdin));
-  final ends = Future.any([process.exitCode, wrote.future]);
-  final int code;
-  try {
-    code = await (within == null ? ends : ends.timeout(within));
-  } on TimeoutException {
-    process.kill();
-    await process.exitCode;
-    out.ignore();
-    err.ignore();
-    return null;
-  }
-  if (wrote.isCompleted) return (code: 0, out: '', err: '');
-  if (!words) return (code: code, out: '', err: '');
-  return (code: code, out: text(await out), err: text(await err));
-}
-
-/// Gives [input] to a command, [stdin] its own, and ends it there. A command
-/// that ends before it read it all leaves the rest: how it ended says why.
-Future<void> _give(Stream<List<int>> input, IOSink stdin) async {
-  stdin.done.ignore();
-  try {
-    await stdin.addStream(input);
-  } on Object {
-    // It ended, or was stopped, or [input] did: it reads no more.
-  } finally {
-    await stdin.close().then<void>((_) {}, onError: (Object _) {});
-  }
 }
 
 /// What `wsl.exe` wrote, [bytes]: UTF-8, as `WSL_UTF8` asks, or UTF-16, as

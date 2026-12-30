@@ -4,8 +4,8 @@ import 'dart:io';
 
 import 'package:ruddr_client/baked_changes.dart';
 
+import 'programs.dart' show runWithin;
 import 'reopen.dart';
-import 'wsl.dart' show runWithin;
 
 // Ruddr's next versions (platform.md, *How people get it*): the app looks
 // for each by itself, and Reopen turns gold once it can open it. On Linux
@@ -138,6 +138,8 @@ final class LinuxReleases implements Releases {
     'sh',
     ['$folder/install.sh', '--update'],
     within: _within,
+    // Told to stop, it clears what it began first.
+    stops: null,
     environment: {...?environment, 'RUDDR_RELEASES': at},
   );
 }

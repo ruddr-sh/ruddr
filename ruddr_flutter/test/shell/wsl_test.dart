@@ -69,6 +69,27 @@ final _ubuntuUnopened = _entries(state: 1, runOobe: 1);
 final _ubuntuWithItsPerson = _entries(state: 1, runOobe: 1, uid: '0x3e8');
 final _ubuntuOfVersion1 = _entries(state: 1, runOobe: 1, flags: '0x7');
 
+/// Why what the app [asks] of the `wsl.exe` in [folder] fails, in words, once
+/// the time it has, [within], is up as it runs, and whether it still runs then;
+/// no words where it doesn't fail.
+Future<({String? words, bool runs})> _whyOnceUp(
+  Directory folder,
+  Duration within,
+  Future<Object?> Function() asks,
+) async {
+  final pid = File('${folder.path}/pid');
+  String? words;
+  try {
+    await timeUp(within, once: () => said(pid), run: asks);
+  } on WslFailed catch (failed) {
+    words = failed.words;
+  }
+  return (
+    words: words,
+    runs: Directory('/proc/${pid.readAsStringSync().trim()}').existsSync(),
+  );
+}
+
 void main() {
   test(
     'Given `--list --running --quiet` naming Ubuntu and podman-machine-default, one a line, '
@@ -211,6 +232,132 @@ void main() {
       });
     });
   });
+
+  group('Given a WSL that is frozen, whose wsl.exe answers nothing,', () {
+    late Directory folder;
+    late WslExe wsl;
+
+    setUp(() async {
+      folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      wsl = await wslExeIn(
+        folder,
+        'echo \$\$ > "${folder.path}/pid"\nexec sleep 600\n',
+      );
+    });
+
+    test(
+      'when the app asks which distros run, and its 30 s are up, '
+      "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+      () async {
+        final why = await _whyOnceUp(
+          folder,
+          const Duration(seconds: 30),
+          wsl.running,
+        );
+
+        expect(why, (words: "WSL isn't answering", runs: false));
+      },
+    );
+
+    test(
+      'when the app asks which distros are here, and its 30 s are up, '
+      "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+      () async {
+        final why = await _whyOnceUp(
+          folder,
+          const Duration(seconds: 30),
+          wsl.distros,
+        );
+
+        expect(why, (words: "WSL isn't answering", runs: false));
+      },
+    );
+
+    test(
+      'when the app asks whether WSL lacks its part of Windows, and its 30 s are up, '
+      "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+      () async {
+        final why = await _whyOnceUp(
+          folder,
+          const Duration(seconds: 30),
+          wsl.lacksPart,
+        );
+
+        expect(why, (words: "WSL isn't answering", runs: false));
+      },
+    );
+
+    test(
+      'when the app ends Ubuntu, and its 90 s are up, '
+      "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+      () async {
+        final why = await _whyOnceUp(
+          folder,
+          const Duration(seconds: 90),
+          () => wsl.terminate('Ubuntu'),
+        );
+
+        expect(why, (words: "WSL isn't answering", runs: false));
+      },
+    );
+
+    test(
+      "when the app tries WSL's machine, and the 90 s of an end are up, "
+      "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+      () async {
+        final why = await _whyOnceUp(
+          folder,
+          const Duration(seconds: 90),
+          wsl.tryMachine,
+        );
+
+        expect(why, (words: "WSL isn't answering", runs: false));
+      },
+    );
+  });
+
+  group(
+    'Given a WSL that is frozen, on a PC whose new distros are of version 1,',
+    () {
+      late Directory folder;
+      late WslExe wsl;
+
+      setUp(() async {
+        folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
+        addTearDown(() => folder.deleteSync(recursive: true));
+        final frozen = await wslExeIn(
+          folder,
+          'echo \$\$ > "${folder.path}/pid"\nexec sleep 600\n',
+        );
+        final reg = await WindowsPrograms.scratch();
+        await reg.put(
+          'reg.exe',
+          'echo "    DefaultVersion    REG_DWORD    0x1"',
+        );
+        wsl = WslExe(
+          registry: registryWithWsl(),
+          executable: frozen.executable,
+          program: frozen.program,
+          reg: reg.pathOf('reg.exe'),
+        );
+      });
+
+      test(
+        "when the app puts Ubuntu in, and the 30 s WSL has to take version 2 are up, "
+        "then it says WSL isn't answering, and that wsl.exe is stopped (A683).",
+        () async {
+          final why = await _whyOnceUp(
+            folder,
+            const Duration(seconds: 30),
+            () => wsl.install('Ubuntu', started: (_) {}),
+          );
+
+          expect(why, (words: "WSL isn't answering", runs: false));
+        },
+      );
+    },
+  );
 
   group('Given a wsl.exe that runs its command,', () {
     late Directory folder;
