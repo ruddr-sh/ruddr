@@ -62,6 +62,7 @@ import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
 import 'composer.dart' show boxHolds, composerNotSentProvider;
+import 'composer_images.dart' show noImagesOnGitHub;
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_left.dart';
@@ -673,7 +674,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final at = _layout.indexOf(('thread', null));
     if (at == null || !_scroll.hasClients) return null;
     final position = _scroll.position;
-    final under = _layout.metrics.top + _cursor.keptOver;
+    final under = _layout.metrics.top + cursor.keptOver;
     final top = _layout.inView(at, position.pixels);
     final foot = top + _layout.heightAt(at);
     return (
@@ -2321,6 +2322,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               onClose: _closeComposer,
               boxed: boxed,
               hint: comment ? 'Write a comment for GitHub' : null,
+              noImages: comment ? noImagesOnGitHub : null,
               edge: kindColourOf(kind, palette),
               actions: [
                 if (copied != null)

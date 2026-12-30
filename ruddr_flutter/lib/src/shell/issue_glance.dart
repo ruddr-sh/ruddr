@@ -40,6 +40,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show AskSheet, FirstNoteOn, StartIssueSheet;
 import 'composer.dart';
+import 'composer_images.dart' show noImagesOnGitHub;
 import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
@@ -2029,8 +2030,7 @@ class IssueBox extends HookConsumerWidget {
           switcher,
         ],
         preview: previewing ? BoxPreview(box: box) : null,
-        // GitHub takes a comment's words alone (S516).
-        takesImages: false,
+        noImages: noImagesOnGitHub,
         typeIn: typeIn,
         footAtRest: onDone != null,
         footGone: folded.value,

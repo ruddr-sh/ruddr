@@ -25,12 +25,13 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../shell/review_comment_images_test.dart' show stayedOut;
 import '../support/app.dart' show ctrlEnter, deliver, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
-import '../support/images.dart' show GivenImages, searchScreen;
+import '../support/images.dart' show GivenImages, imagesIn, searchScreen;
 import '../support/issue_threads.dart';
 import '../support/issues.dart';
 import '../support/keys.dart' show pressKey;
@@ -43,6 +44,7 @@ import '../support/pull_asks.dart' show HarborAsk;
 import '../support/pull_requests.dart' show buttonIn, inIssue;
 import '../support/selection.dart';
 import '../support/semantics.dart';
+import 'review_comment_images_test.dart' show insertSticker;
 
 // An issue on its own screen on the phone (A473; github.md, *Issues on the
 // phone*; design page 120): its app bar, which takes its title as you scroll
@@ -1383,7 +1385,6 @@ void main() {
       await turnBoxTo(tester, BoxSwitch.commentLabel);
       await tapInBox(tester, PostReplyButton.label);
       await waitOutMotion(tester);
-      // Comment draws no pictures: Note shows whether the box kept its own.
       await turnBoxTo(tester, BoxSwitch.noteLabel);
       await waitOutMotion(tester);
 
@@ -1402,6 +1403,45 @@ void main() {
         ),
         (waiting: 0, words: 'See this', pictures: 'gauge.png'),
       );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 on its own screen on the phone, Release notes on it, and See this with gauge.png in its box, on Note, "
+    'when its box is turned to Comment and the keyboard inserts a sticker, '
+    'then gauge.png still shows in it, and the box says that GitHub takes no images (L735).',
+    (tester) async {
+      await openLocalDatabaseOnPhone(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+        overrides: [
+          GivenImages(
+            files: [
+              YourImage(
+                name: 'gauge.png',
+                bytes: searchScreen(width: 320, height: 160),
+              ),
+            ],
+          ).override,
+        ],
+      );
+      await openBox(tester);
+      await tester.enterText(boxWords, 'See this');
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: boxSheet, matching: find.byType(AttachButton)),
+      );
+      await deliver(tester);
+      await waitOutMotion(tester);
+
+      await turnBoxTo(tester, BoxSwitch.commentLabel);
+      await tester.showKeyboard(boxWords);
+      await insertSticker(tester);
+
+      expect(imagesIn(tester, boxSheet), (
+        waiting: 'gauge.png',
+        said: stayedOut,
+      ));
     },
   );
 

@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
+import '../support/app.dart' show FakeFrame;
 import '../support/buttons.dart' show groundUnder;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
@@ -425,6 +426,80 @@ void main() {
 
         expect(tester.widget<Button>(lastInFoot(n1Card)).label, 'Add note');
       });
+
+      testWidgets(
+        'when "Say it twice." is written in its box and Draft again clicked, '
+        'then its agent is asked for another draft with those words, and the box still offers Draft again (L735).',
+        (tester) async {
+          await startWithReview(tester, backend, frame: FakeFrame());
+          await openReviewOnFile(tester, 'picker.dart');
+          await openWhole(tester, n1Card);
+          await tester.enterText(
+            find.descendant(of: n1Card, matching: find.byType(EditableText)),
+            'Say it twice.',
+          );
+          await letFootOpen(tester);
+
+          await tester.tap(
+            find.descendant(
+              of: n1Card,
+              matching: find.text(DraftCommentChip.againLabel),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              asked: [
+                for (final (_, entry) in backend.pageNotes)
+                  (entry.note, entry.words, entry.asksDraft),
+              ].toString(),
+              again: find
+                  .descendant(
+                    of: n1Card,
+                    matching: find.text(DraftCommentChip.againLabel),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (asked: '[(n1, Say it twice., true)]', again: 1),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, your note on the picker's lines 42 to 43 opened whole, and \"Say why, too.\" written in its box, "
+    "when Design pages' draft of your comment comes, "
+    'then the box keeps your words, and its Draft comment reads Draft again (L735).',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note],
+        github: PullReview.githubOf(threads: const []),
+      );
+      await startWithReview(tester, backend);
+      await openReviewOnFile(tester, 'picker.dart');
+      await openWhole(tester, n1Card);
+      Finder inCard(Finder finder) =>
+          find.descendant(of: n1Card, matching: finder);
+      final box = inCard(find.byType(EditableText));
+      await tester.enterText(box, 'Say why, too.');
+      await letFootOpen(tester);
+
+      backend.draftInPageNote(ReviewPage.id, 'n1', 'It returns early.');
+      await letPageSettle(tester);
+
+      expect(
+        (
+          words: tester.widget<EditableText>(box).controller.text,
+          first: inCard(find.text(DraftCommentChip.label)).evaluate().length,
+          again: inCard(
+            find.text(DraftCommentChip.againLabel),
+          ).evaluate().length,
+        ),
+        (words: 'Say why, too.', first: 0, again: 1),
+      );
     },
   );
 

@@ -1207,8 +1207,8 @@ void _deleteDraft(WidgetRef ref, PageId page, PageNote note, PageEntry draft) =>
 
 /// Draft comment, in a note's card's foot (page 93's `.kb`; review.md,
 /// *Round 6*'s *A note's card*): your words in the box go with it, asking
-/// the agent for your words on GitHub, and it reads Drafted once a draft
-/// stands, [drafted].
+/// the agent for your words on GitHub. Once a draft stands, [drafted], it
+/// reads Draft again, as it asks for another (page 141; L735).
 class DraftCommentChip extends StatelessWidget {
   const DraftCommentChip({
     super.key,
@@ -1227,14 +1227,11 @@ class DraftCommentChip extends StatelessWidget {
   /// What it says, before a draft stands and after.
   static const label = 'Draft comment';
   static const replyLabel = 'Draft reply';
-  static const draftedLabel = 'Drafted';
+  static const againLabel = 'Draft again';
 
   @override
-  Widget build(BuildContext context) => Button(
-    label: drafted ? draftedLabel : asks,
-    small: true,
-    onPressed: onAsk,
-  );
+  Widget build(BuildContext context) =>
+      Button(label: drafted ? againLabel : asks, small: true, onPressed: onAsk);
 }
 
 /// Your reply in your review, in GitHub's thread [note] is in, under the

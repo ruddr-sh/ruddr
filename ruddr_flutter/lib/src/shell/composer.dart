@@ -2030,7 +2030,9 @@ class _RenderBoxRoomsShort extends RenderProxyBox {
 /// those of what you queued with its words, each where its token stood.
 /// They come and go at once, but in a box of one row, as a note's, where
 /// their row opens in over the words and folds away (L114). Where it
-/// doesn't, there is no clip, and an image pasted does nothing.
+/// doesn't, there is no clip, and an image pasted does nothing. Where it does
+/// but takes none now ([noImages]), one pasted, dropped or inserted stays
+/// out, why said under the box, and those that wait in it stay.
 ///
 /// What you sent that comes back says why under the box, in the server's
 /// words, `Not sent · The chat is archived.`, or as its place calls it
@@ -2052,6 +2054,7 @@ class MessageBox extends HookConsumerWidget {
     this.onEnter,
     this.notSentLabel = 'Not sent',
     this.takesImages = true,
+    this.noImages,
     this.takesArea = false,
     this.clip = true,
     this.pick,
@@ -2150,6 +2153,11 @@ class MessageBox extends HookConsumerWidget {
 
   /// Whether its place takes images (A66; S84 for a thread's).
   final bool takesImages;
+
+  /// Why it takes no image now, where its place takes them ([takesImages]),
+  /// as a review's box on Comment, whose words go to GitHub alone (L735);
+  /// null while it takes them.
+  final String? noImages;
 
   /// Whether what's dropped anywhere on its place goes in it too, as on a
   /// chat ([DropArea]): what's dropped on it does wherever it takes images
@@ -2363,6 +2371,18 @@ class MessageBox extends HookConsumerWidget {
       onRefused?.call(why);
     }
 
+    // [count] images that came while it takes none ([noImages]) stay out,
+    // [why] said.
+    void keepOut(String why, {int count = 1}) =>
+        refuse(notAttached(FormatException(why), count: count));
+
+    // What was said of images on one side of its place is no word of the
+    // other.
+    useEffect(() {
+      if (refused.value != null) refused.value = null;
+      return null;
+    }, [noImages]);
+
     // Your edits come here, and only yours: the field's own, and the box's
     // own Cut, Paste, picks and images, which the field doesn't see.
     void edited() {
@@ -2545,6 +2565,8 @@ class MessageBox extends HookConsumerWidget {
       );
       final at = ref.read(clockProvider).now();
       drafts.sent(from);
+      // What it said of an image that stayed out was said before this.
+      if (noImages != null) refused.value = null;
       controller.clear();
       if (putAway) focus.unfocus();
       try {
@@ -2705,7 +2727,12 @@ class MessageBox extends HookConsumerWidget {
         reportError(error, stack, 'while pasting an image');
         return false;
       }
-      if (pasted.images.isEmpty && pasted.refused.isEmpty) return pasteTokens();
+      final many = pasted.images.length + pasted.refused.length;
+      if (many == 0) return pasteTokens();
+      if (noImages case final why?) {
+        if (context.mounted && to == draft) keepOut(why, count: many);
+        return true;
+      }
       came(to, pasted);
       return true;
     }
@@ -2745,6 +2772,10 @@ class MessageBox extends HookConsumerWidget {
         try {
           final picture = await sources.dropped(each);
           if (picture != null) {
+            if (noImages case final why?) {
+              failures.add(FormatException(why));
+              continue;
+            }
             came.add(() => marksOf(to, [picture]));
           } else if (isAddress(each)) {
             came.add(() => [each]);
@@ -2867,7 +2898,9 @@ class MessageBox extends HookConsumerWidget {
 
     // Words copied offer Paste by themselves, with nothing to ask.
     menuNow.value = (context, field) =>
-        takesImages && field.clipboardStatus.value != ClipboardStatus.pasteable
+        takesImages &&
+            noImages == null &&
+            field.clipboardStatus.value != ClipboardStatus.pasteable
         ? _MenuOnceKnown(
             asks: pictureCopied,
             menu: (context, {required picture}) =>
@@ -2890,6 +2923,7 @@ class MessageBox extends HookConsumerWidget {
       final to = draft;
       final bytes = content.data;
       if (bytes == null || imageExtensionOf(bytes) == null) return;
+      if (noImages case final why?) return keepOut(why);
       final name = pastedImageName(ref.read(clockProvider).now(), bytes);
       try {
         final image = await yourImageOf(bytes, name: name, named: false);
@@ -3219,6 +3253,12 @@ class MessageBox extends HookConsumerWidget {
         ? refused.value?.why
         : ref.watch(refusedPicturesProvider(draft));
     final clipButton = AttachButton(onPressed: attach, refused: whyRefused);
+    final keptOut = noImages != null && refused.value?.box == draft
+        ? refused.value?.why
+        : null;
+    final notSent = why == null ? null : notSentWords(why, label: notSentLabel);
+    // None while it takes no image ([noImages]).
+    final clips = takesImages && noImages == null && this.clip;
     final chips = waiting.isEmpty || !this.chips
         ? null
         : ImageChips(images: waiting, onDrop: drop);
@@ -3251,7 +3291,7 @@ class MessageBox extends HookConsumerWidget {
         !footGone &&
         (footAtRest || focus.hasFocus || written());
     final Widget? ownClip;
-    if (takesImages && this.clip) {
+    if (clips) {
       final clip = Padding(
         padding: EdgeInsets.only(right: 4, bottom: look.clipFoot),
         child: clipButton,
@@ -3326,9 +3366,9 @@ class MessageBox extends HookConsumerWidget {
           SizedBox(height: look.gap),
           Row(
             children: [
-              if (takesImages && this.clip) clipButton,
+              if (clips) clipButton,
               if (tools case final tools?) ...[
-                if (takesImages && this.clip) const SizedBox(width: 8),
+                if (clips) const SizedBox(width: 8),
                 tools,
               ],
               const Spacer(),
@@ -3545,17 +3585,19 @@ class MessageBox extends HookConsumerWidget {
                 ),
               ),
             ),
-            // Why what came back to it didn't go opens in under it, and
-            // folds away as you send again or clear it.
+            // Why an image stayed out, where no clip stands to say it
+            // ([noImages]), until you write; or why what came back to it
+            // didn't go opens in under it, and folds away as you send again
+            // or clear it.
             Fold(
-              child: switch (why) {
-                final why? => Padding(
+              child: switch (keptOut ?? notSent) {
+                final said? => Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Semantics(
                     container: true,
                     liveRegion: true,
                     child: Text(
-                      notSentWords(why, label: notSentLabel),
+                      said,
                       style: TextStyle(
                         fontSize: FontSizes.xs,
                         height: 1.35,

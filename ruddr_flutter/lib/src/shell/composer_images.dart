@@ -808,6 +808,11 @@ String notAttached(Object error, {int count = 1}) {
       : "$which couldn't be attached · $why";
 }
 
+/// Why a box whose words go to GitHub takes no image
+/// ([MessageBox.noImages]), as [notAttached] says it: GitHub takes a
+/// comment's words alone (S516).
+const noImagesOnGitHub = 'GitHub takes no images from here';
+
 /// The clip, which picks image files into a box: its own, or the one its
 /// place puts at a foot. Why its last press attached nothing, [refused]
 /// ([notAttached]), floats by it until you press it again or write; and why

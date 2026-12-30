@@ -42,13 +42,15 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
         issueNoteLabel;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show WebPagePane;
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyphs;
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show deliver, findGlyph;
 import '../support/builds.dart' show buildsUnder;
 import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
-import '../support/images.dart' show GivenImages, searchScreen;
+import '../support/images.dart'
+    show GivenImages, imagesIn, pasteWithCtrlV, searchScreen;
 import '../support/issues.dart';
 import '../support/moment.dart';
 import '../support/motion.dart';
@@ -61,6 +63,7 @@ import '../support/repository_door.dart' show harborForked, tellHarbor;
 import '../support/selection.dart';
 import '../support/side_lines.dart' show dragMouse;
 import 'answer_lost_test.dart' show builds;
+import 'review_comment_images_test.dart' show stayedOut;
 
 // Your threads on an issue opened (A429; github.md, *An issue, opened*;
 // design page 106's `#issue`): select words in its post or a comment, or
@@ -69,6 +72,10 @@ import 'answer_lost_test.dart' show builds;
 // in Start's sheet; the box at its foot turns to Note, whose Draft reply
 // asks your agent for your reply on GitHub; and what the box holds is kept
 // on the server for every device.
+
+/// What [finder] finds in the issue opened's box.
+Finder inBox(Finder finder) =>
+    find.descendant(of: inIssue(find.byType(IssueBox)), matching: finder);
 
 void main() {
   group("Given harbor's #6150 opened in the Issues' place, no chat on it,", () {
@@ -101,6 +108,21 @@ void main() {
       expect(
         tester.widget<BoxSwitch>(inIssue(find.byType(BoxSwitch))).chosen,
         ReviewBox.comment,
+      );
+    });
+
+    testWidgets('when it opens, '
+        'then its box, at rest on Comment, offers no clip (L735).', (
+      tester,
+    ) async {
+      await openLocalDatabase(tester, backend);
+
+      expect(
+        (
+          box: inBox(find.byType(EditableText)).evaluate().length,
+          clips: inBox(find.byType(AttachButton)).evaluate().length,
+        ),
+        (box: 1, clips: 0),
       );
     });
 
@@ -1266,7 +1288,6 @@ void main() {
       final said = inIssue(
         find.textContaining(wordsAloneOnGitHub),
       ).evaluate().length;
-      // Comment draws no pictures: Note shows whether the box kept its own.
       await turnBoxTo(tester, BoxSwitch.noteLabel);
 
       expect(
@@ -1280,6 +1301,93 @@ void main() {
           said: said,
         ),
         (waiting: 0, words: 'See this', pictures: 'gauge.png', said: 1),
+      );
+    },
+  );
+
+  group(
+    "Given harbor's #6150 opened in the Issues' place, Release notes on it, and See this with gauge.png in its box, on Note,",
+    () {
+      /// Opens the issue, with a screenshot on the clipboard, writes in its
+      /// box and attaches gauge.png.
+      Future<void> open(WidgetTester tester) async {
+        final screen = searchScreen(width: 320, height: 160);
+        await openLocalDatabase(
+          tester,
+          backendOn(chat: HarborAsk.releaseNotes.id),
+          overrides: [
+            GivenImages(
+              clipboard: screen,
+              files: [YourImage(name: 'gauge.png', bytes: screen)],
+            ).override,
+          ],
+        );
+        await writeInBox(tester, 'See this');
+        await tester.tap(inBox(find.byType(AttachButton)));
+        await deliver(tester);
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when its box is turned to Comment, '
+        'then gauge.png still shows in it, and the box offers no clip (L735).',
+        (tester) async {
+          await open(tester);
+
+          await turnBoxTo(tester, BoxSwitch.commentLabel);
+
+          expect(
+            (
+              images: imagesIn(tester, inIssue(find.byType(IssueBox))),
+              clips: inBox(find.byType(AttachButton)).evaluate().length,
+            ),
+            (images: (waiting: 'gauge.png', said: null), clips: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its box is turned to Comment and a screenshot pasted with Ctrl+V, '
+        'then the screenshot stays out, and the box says that GitHub takes no images (L735).',
+        (tester) async {
+          await open(tester);
+
+          await turnBoxTo(tester, BoxSwitch.commentLabel);
+          await tester.showKeyboard(boxField);
+          await pasteWithCtrlV(tester);
+          await settle(tester);
+
+          expect(imagesIn(tester, inIssue(find.byType(IssueBox))), (
+            waiting: 'gauge.png',
+            said: stayedOut,
+          ));
+        },
+      );
+
+      testWidgets(
+        'when its box is turned to Comment, the × of gauge.png clicked and Enter pressed, '
+        'then your reply waits with its words alone (L735).',
+        (tester) async {
+          await open(tester);
+
+          await turnBoxTo(tester, BoxSwitch.commentLabel);
+          await tester.tap(
+            find.descendant(
+              of: inBox(find.byType(ImageChip)),
+              matching: findGlyph(Glyphs.x),
+            ),
+          );
+          await settle(tester);
+          await tester.showKeyboard(boxField);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await deliver(tester);
+          await settle(tester);
+
+          expect(
+            [for (final reply in repliesWaiting(tester)) reply.trim()],
+            ['See this'],
+          );
+        },
       );
     },
   );
