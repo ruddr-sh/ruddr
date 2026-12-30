@@ -5,6 +5,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import 'programs.dart';
 import 'windows_package.dart';
 
 /// How big a desktop's window first opens, or less on a smaller screen.
@@ -227,21 +228,29 @@ Directory? cacheFolderHere(String name) {
 
 /// Writes [contents] to [file], whole or not at all: beside it, then in its
 /// place. With [yoursAlone], on a Mac or on Linux, you alone can read it,
-/// from before it holds anything (A537).
+/// from before it holds anything (A537), by [chmod], which a test names its
+/// own of.
 ///
 /// Throws [FileSystemException] for what failed.
 Future<void> writeWhole(
   File file,
   String contents, {
   bool yoursAlone = false,
+  String chmod = 'chmod',
 }) async {
   await file.parent.create(recursive: true);
   final next = File('${file.path}.new');
   if (yoursAlone) {
     await next.writeAsString('');
-    final chmod = await Process.run('chmod', ['600', next.path]);
-    if (chmod.exitCode != 0) {
-      throw FileSystemException('chmod 600: ${chmod.stderr}', next.path);
+    final ran = await runWithin(chmod, [
+      '600',
+      next.path,
+    ], within: answersWithin);
+    if (ran == null || ran.code != 0) {
+      throw FileSystemException(
+        'chmod 600: ${ran == null ? 'no answer' : ran.err}',
+        next.path,
+      );
     }
   }
   await next.writeAsString(contents, flush: true);

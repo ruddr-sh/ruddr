@@ -481,7 +481,7 @@ class SystemImageSources implements ImageSources {
 
   /// Your Pictures folder, where the first of them opens; null where the
   /// system names none.
-  final String? Function() pictures;
+  final FutureOr<String?> Function() pictures;
 
   /// The dialog's kind among [folders].
   static const _kind = 'picture';
@@ -596,7 +596,7 @@ class SystemImageSources implements ImageSources {
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Attach an image',
       initialDirectory: desktop
-          ? await folders.openOn(_kind, first: pictures())
+          ? await folders.openOn(_kind, first: pictures)
           : null,
       type: FileType.image,
     );

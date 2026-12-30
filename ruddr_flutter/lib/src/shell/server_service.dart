@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show PlatformException;
@@ -7,6 +6,7 @@ import 'package:ruddr_client/local_server.dart'
     show installedDataFolder, notStartedFileName, whyNotStartedIn;
 
 import 'mac_install.dart' show MacApps;
+import 'programs.dart';
 import 'server_setup.dart' show serverUnit;
 import 'wsl.dart';
 
@@ -36,7 +36,8 @@ enum ServerStands {
 /// This computer's service manager, as the app asks it about its server.
 abstract interface class ServerService {
   /// Starts the server where it has ended, and says how it stands. [distro]
-  /// is WSL's to ask in, else its default.
+  /// is WSL's to ask in, else its default; throws [WslSilent] where WSL doesn't
+  /// answer (A683).
   Future<ServerStands> startEnded({String? distro});
 
   /// Why the server couldn't start, as it said since it was last started
@@ -53,13 +54,6 @@ abstract interface class ServerService {
 /// talks to this machine's server; none elsewhere, and none for a Ruddr
 /// that offers to install itself first.
 final serverServiceProvider = Provider<ServerService?>((ref) => null);
-
-/// What a service manager wrote, any byte that's no UTF-8 aside, as one in
-/// the environment launchd tells of the job.
-String _words(List<int> bytes) => utf8.decode(bytes, allowMalformed: true);
-
-/// How long a service manager may take to say how the server stands.
-const _askWithin = Duration(seconds: 30);
 
 /// What a shell asks of systemd: `starts` once it starts the server's unit,
 /// `runs` for one that runs, that systemd starts again by itself, that is
@@ -108,9 +102,8 @@ final class LinuxServerService implements ServerService {
         await runWithin(
           'sh',
           const ['-c', _startEnded],
-          within: _askWithin,
+          within: answersWithin,
           environment: environment,
-          text: _words,
         ),
       );
     } on ProcessException {
@@ -136,13 +129,14 @@ final class WslServerService implements ServerService {
   @override
   Future<ServerStands> startEnded({String? distro}) async {
     try {
-      return _saidBy(
-        await wsl.exec(distro, const [
-          'sh',
-          '-c',
-          _startEnded,
-        ], within: _askWithin),
-      );
+      final ran = await wsl.exec(distro, const [
+        'sh',
+        '-c',
+        _startEnded,
+      ], within: answersWithin);
+      return ran == null ? throw const WslSilent() : _saidBy(ran);
+    } on WslSilent {
+      rethrow;
     } on WslFailed {
       return ServerStands.unknown;
     }
@@ -237,7 +231,7 @@ final class MacServerService implements ServerService {
   );
 
   static Future<CommandRun?> _run(String program, List<String> arguments) =>
-      runWithin(program, arguments, within: _askWithin, text: _words);
+      runWithin(program, arguments, within: answersWithin);
 
   @override
   Future<void> openSwitch() => apps.openLoginItems();

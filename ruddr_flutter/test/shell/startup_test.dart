@@ -5,10 +5,12 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitFace;
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
+import 'package:ruddr_flutter/src/shell/server_service.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../support/app.dart' show deliver;
 import '../support/first_minutes.dart' show lookingUntil;
@@ -535,6 +537,154 @@ void main() {
 
           expect(footSays(tester), 'Starting the server…');
         },
+      );
+    },
+  );
+
+  group(
+    "Given the window on Windows, its server's machine read, and WSL frozen, answering nothing (A683),",
+    () {
+      late FakeBackend backend;
+      late FakeWsl wsl;
+
+      setUp(() {
+        backend = FakeBackend(machine: MachinePage.drawn);
+        wsl = FakeWsl(defaultName: 'Ubuntu')..silent = true;
+      });
+
+      testWidgets(
+        'when the server is lost, '
+        "then the foot is painted, and says WSL isn't answering, with nothing to press, its figures dimmed.",
+        (tester) async {
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [wslProvider.overrideWithValue(wsl)],
+          );
+
+          await loseServer(tester, backend);
+
+          final palette = Palette.of(tester.element(statusBar));
+          expect(
+            (
+              says: footSays(tester),
+              ground: statusBarGround(tester),
+              presses: find
+                  .descendant(
+                    of: find.byType(FootLineView),
+                    matching: find.byWidgetPredicate(
+                      (widget) => widget is Button || widget is FootButton,
+                    ),
+                  )
+                  .evaluate()
+                  .length,
+              dimmed: figuresDimmed(tester),
+            ),
+            (
+              says: "WSL isn't answering",
+              ground: unreachedPaint(palette, palette.surface).ground,
+              presses: 0,
+              dimmed: true,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server is lost, and a minute passes, '
+        "then the foot says WSL isn't answering still, and WSL is asked still.",
+        (tester) async {
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [wslProvider.overrideWithValue(wsl)],
+          );
+          await loseServer(tester, backend);
+          final before = wsl.asks;
+
+          await tester.pump(const Duration(minutes: 1));
+
+          expect(
+            (says: footSays(tester), asked: wsl.asks > before),
+            (says: "WSL isn't answering", asked: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server is lost, and WSL answers again, with Ubuntu not running, '
+        "then the foot says WSL isn't running beside Start the WSL.",
+        (tester) async {
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [wslProvider.overrideWithValue(wsl)],
+          );
+          await loseServer(tester, backend);
+
+          wsl.silent = false;
+          await tester.pump(const Duration(minutes: 1));
+          await tester.pump();
+
+          expect(footSays(tester), "WSL isn't running · Start the WSL");
+        },
+      );
+
+      testWidgets(
+        "when the server is lost, and answers again, its machine read with hc's core answering, "
+        'then the foot says nothing, as always, and WSL is asked no more.',
+        (tester) async {
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [wslProvider.overrideWithValue(wsl)],
+          );
+          await loseServer(tester, backend);
+
+          await reachServer(tester, backend);
+          await tellMachine(
+            tester,
+            backend,
+            MachinePage.drawn.copyWith(coreAnswers: true),
+          );
+          final asks = wsl.asks;
+          await tester.pump(const Duration(minutes: 1));
+
+          expect(
+            (says: footSays(tester), asked: wsl.asks - asks),
+            (says: null, asked: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the window on Windows, WSL running Ubuntu, and Ubuntu itself frozen, its server lost, '
+    'when Ubuntu answers again, its server ended, '
+    "then its server is started, and the foot goes from WSL isn't answering to Starting the server… (A683).",
+    (tester) async {
+      final backend = FakeBackend(machine: MachinePage.drawn);
+      final wsl = FakeWsl(running: {'Ubuntu'}, defaultName: 'Ubuntu')
+        ..answer = (_) => null;
+      await showDesktop(
+        tester,
+        backend,
+        overrides: [
+          wslProvider.overrideWithValue(wsl),
+          serverServiceProvider.overrideWithValue(WslServerService(wsl)),
+        ],
+      );
+      await loseServer(tester, backend);
+      final frozen = footSays(tester);
+
+      wsl.answer = (_) => (code: 0, out: 'starts\n', err: '');
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(
+        [frozen, footSays(tester)],
+        ["WSL isn't answering", 'Starting the server…'],
       );
     },
   );

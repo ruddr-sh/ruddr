@@ -16,6 +16,7 @@ import '../support/motion.dart'
 import '../support/registry.dart';
 import '../support/scratch_ubuntu.dart';
 import '../support/server_setup.dart';
+import '../support/wsl.dart' show footSays;
 import '../support/wsl_pc.dart';
 import 'first_minutes_test.dart' show goingOpacityOf, ruddrOnWindows, windows;
 
@@ -272,6 +273,139 @@ void main() {
               ['turn systemd on in Ubuntu-22.04 as root'],
             ],
           );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when WSL freezes while it says so, '
+        "then it says so still, and the foot that WSL isn't answering (A683).",
+        (tester) async {
+          await openOn(tester, pc);
+
+          pc
+            ..silent = true
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), footSays(tester)],
+            [turnItOn, "WSL isn't answering"],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets('when WSL freezes while it says so, and answers again, '
+          'then it says so still, and the foot nothing (A683).', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        pc
+          ..silent = true
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        pc
+          ..silent = false
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect([firstSays(tester), footSays(tester)], [turnItOn, null]);
+      }, variant: windows);
+
+      testWidgets(
+        'when Ubuntu-22.04 itself freezes, and Turn it on is clicked, '
+        "then the foot says that WSL isn't answering, and nothing there ends (A683).",
+        (tester) async {
+          await openOn(tester, pc);
+          pc.distroFrozen = true;
+
+          await press(tester, 'Turn it on');
+
+          expect(
+            [firstSays(tester), footSays(tester), pc.asked],
+            [turnItOn, "WSL isn't answering", isEmpty],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Ubuntu-22.04 itself freezes, Turn it on is clicked, it answers again, and Turn it on is clicked once more, '
+        'then it restarts with systemd, and the server goes in there (A683).',
+        (tester) async {
+          final setup = await openOn(tester, pc);
+          pc.distroFrozen = true;
+          await press(tester, 'Turn it on');
+          pc
+            ..distroFrozen = false
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          await press(tester, 'Turn it on');
+
+          expect(
+            [pc.asked, setup.installs, footSays(tester)],
+            [
+              turnsItOn,
+              [null],
+              null,
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Ruddr opens with Ubuntu-22.04 itself frozen, '
+        "then the foot says that WSL isn't answering, and no server is set up (A683).",
+        (tester) async {
+          pc.distroFrozen = true;
+
+          final setup = await openOn(tester, pc);
+
+          expect(
+            [footSays(tester), setup.installs],
+            ["WSL isn't answering", isEmpty],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Ruddr opens with Ubuntu-22.04 itself frozen, and it answers again, '
+        'then it says that it needs systemd there, with Turn it on (A683).',
+        (tester) async {
+          pc.distroFrozen = true;
+          await openOn(tester, pc);
+
+          pc.distroFrozen = false;
+          await tester.pump(const Duration(seconds: 10));
+          await letItMove(tester);
+
+          expect([firstSays(tester), footSays(tester)], [turnItOn, null]);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Turn it on is clicked, and WSL freezes before Ubuntu-22.04 restarts, '
+        "then it says that WSL isn't answering, with Try again (A683).",
+        (tester) async {
+          final writes = pc.writes = Completer<void>();
+          await openOn(tester, pc);
+          await press(tester, 'Turn it on');
+
+          pc.silent = true;
+          writes.complete();
+          await letItMove(tester);
+
+          expect(firstSays(tester), [
+            'Turning on systemd',
+            "systemd couldn't be turned on · WSL isn't answering.",
+            'Try again',
+          ]);
         },
         variant: windows,
       );

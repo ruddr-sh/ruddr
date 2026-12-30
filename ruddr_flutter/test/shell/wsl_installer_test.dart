@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 
 import '../support/registry.dart';
 import '../support/windows_programs.dart';
+import '../support/wsl.dart' show ends, said, timeUp;
 
 // What putting WSL in asks of Windows itself (A465): its permission, and how
 // its installer ended, through PowerShell; whether an installer an earlier
@@ -75,6 +76,47 @@ void main() {
         r"powershell.exe -NoProfile -NonInteractive -Command $how = '--update'",
       );
     });
+
+    test('when it says that it asks you, and you say Yes, '
+        'then it is given, with its process.', () async {
+      await pc.put(
+        'powershell.exe',
+        r"printf 'asks you\r\n'; printf 'given 4120\r\n'; printf 'ended 0\r\n'",
+      );
+
+      final answer = await installer.ask() as InstallGiven;
+
+      expect(answer.process, 4120);
+    });
+
+    test(
+      'when it answers nothing, and its 30 s are up, '
+      "then the ask fails, saying Windows couldn't ask for your permission, and that PowerShell is stopped (A683).",
+      () async {
+        final pid = File(pc.pathOf('pid'));
+        await pc.put(
+          'powershell.exe',
+          'echo \$\$ > "${pid.path}"; exec sleep 600',
+        );
+        String? words;
+
+        try {
+          await timeUp(
+            const Duration(seconds: 30),
+            once: () => said(pid),
+            run: installer.ask,
+          );
+        } on WslFailed catch (error) {
+          words = error.words;
+        }
+        final ended = await ends(pid);
+
+        expect(
+          (words: words, ended: ended),
+          (words: "Windows couldn't ask for your permission.", ended: true),
+        );
+      },
+    );
 
     test('when you say No to Windows, '
         "then it is refused, with Windows' error 1223.", () async {

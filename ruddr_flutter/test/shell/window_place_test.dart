@@ -4,6 +4,9 @@ import 'dart:ui';
 import 'package:ruddr_flutter/src/shell/window_place.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/windows_programs.dart';
+import '../support/wsl.dart' show said, timeUp;
+
 /// A 1920 by 1080 screen, under a taskbar 48 px tall at its top.
 const underTopTaskbar = DesktopScreen(Rect.fromLTRB(0, 48, 1920, 1080));
 
@@ -211,4 +214,41 @@ void main() {
       expect(place, isNull);
     });
   });
+
+  test(
+    'Given a computer whose chmod never answers, '
+    'when a file for you alone is written, and its 30 s are up, '
+    'then the write fails, with nothing kept that others could read (A683).',
+    () async {
+      final programs = await WindowsPrograms.scratch();
+      final pid = File(programs.pathOf('pid'));
+      await programs.put('chmod', 'echo \$\$ > "${pid.path}"; exec sleep 600');
+      final file = File(programs.pathOf('pairing.json'));
+      Object? failed;
+
+      try {
+        await timeUp(
+          const Duration(seconds: 30),
+          once: () => said(pid),
+          run: () => writeWhole(
+            file,
+            'token-1',
+            yoursAlone: true,
+            chmod: programs.pathOf('chmod'),
+          ),
+        );
+      } on FileSystemException catch (error) {
+        failed = error.message;
+      }
+
+      expect(
+        (
+          failed: failed,
+          kept: file.existsSync(),
+          beside: File('${file.path}.new').readAsStringSync(),
+        ),
+        (failed: 'chmod 600: no answer', kept: false, beside: ''),
+      );
+    },
+  );
 }

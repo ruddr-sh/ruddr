@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 
+import 'programs.dart';
 import 'server_setup.dart' show installWordsOf;
 import 'sign_in_start.dart';
 import 'window_place.dart';
@@ -247,6 +248,12 @@ final class WslRunsSystemd extends WslStand {
   final String? another;
 }
 
+/// WSL doesn't answer (A683): the stop that stands stays, and it's looked at
+/// again until WSL does.
+final class WslQuiet extends WslStand {
+  const WslQuiet();
+}
+
 /// What Windows answered as the app asked it to install WSL.
 sealed class InstallAnswer {
   const InstallAnswer();
@@ -302,14 +309,13 @@ final class WindowsInstaller implements WslInstaller {
   final String tasklist;
   final String shutdown;
 
-  /// How long each of the two that only answer may take.
-  static const _within = Duration(seconds: 30);
-
   /// Asks as S636's look did: "runas" on Windows' own `wsl.exe`, hidden, with
-  /// `$how`. It writes `given` and the process as Windows says yes, then
-  /// `ended` and its code, or `refused` and Windows' error.
+  /// `$how`. It writes `asks you` as it's about to, `given` and the process as
+  /// Windows says yes, then `ended` and its code, or `refused` and Windows'
+  /// error.
   static const _ask = r'''
 $ErrorActionPreference = 'Stop'
+[Console]::Out.WriteLine('asks you')
 $start = New-Object System.Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\wsl.exe", $how
 $start.UseShellExecute = $true
 $start.Verb = 'runas'
@@ -331,6 +337,10 @@ $asked.WaitForExit()
   /// The old WSL's `wsl.exe` knows no `--no-distribution`, and says so with
   /// -1, while its update brings in the WSL that does (A508's look at a
   /// Windows Server 2022).
+  ///
+  /// Windows' prompt waits for you for as long as you take, and its installer
+  /// runs as long as it needs; a PowerShell that asks nothing is stopped
+  /// (A683).
   @override
   Future<InstallAnswer> ask({bool updates = false}) async {
     final how = updates ? '--update' : '--install --no-distribution';
@@ -355,7 +365,15 @@ $asked.WaitForExit()
           .map((line) => line.trim().split(' '))
           .where((words) => words.length == 2),
     );
-    if (await said.moveNext()) {
+    final bool any;
+    try {
+      any = await said.moveNext().timeout(answersWithin);
+    } on TimeoutException {
+      process.kill();
+      wrong.ignore();
+      throw const WslFailed(_notAsked);
+    }
+    if (any && (said.current.first != 'asks' || await said.moveNext())) {
       switch (said.current) {
         case ['given', final id] when int.tryParse(id) != null:
           return InstallGiven(int.parse(id), _ended(said));
@@ -390,7 +408,7 @@ $asked.WaitForExit()
         '/NH',
         '/FO',
         'CSV',
-      ], within: _within);
+      ], within: answersWithin);
       return ran != null && ran.out.contains('"$process"');
     } on ProcessException {
       return false;
@@ -400,7 +418,11 @@ $asked.WaitForExit()
   @override
   Future<bool> restart() async {
     try {
-      final ran = await runWithin(shutdown, ['/r', '/t', '0'], within: _within);
+      final ran = await runWithin(shutdown, [
+        '/r',
+        '/t',
+        '0',
+      ], within: answersWithin);
       return ran?.code == 0;
     } on ProcessException {
       return false;
@@ -598,6 +620,11 @@ class WslSetUp {
   ///
   /// On an ARM PC it goes no further than to say so, whatever is there: its
   /// WSL runs ARM's programs, and Ruddr's server would never start in it.
+  ///
+  /// A WSL that doesn't answer ends the stream with [WslSilent], here and as
+  /// WSL is put in: what's kept is as it was, and this goes on from there, asked
+  /// again (A683). Under a stop for a distro's systemd it's told instead, and
+  /// looked at again ([WslQuiet]).
   Stream<WslStand> goOn() async* {
     final turn = ++_turn;
     if (machine == WindowsProcessor.arm64) {
@@ -893,14 +920,19 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
       WslStand stand;
       try {
         stand = await _systemdStand(stop, said, turn);
+      } on WslSilent {
+        if (stop == null) rethrow;
+        // Asked again at the next look, however long ago it was before.
+        _looksLeft = 0;
+        stand = const WslQuiet();
       } on WslFailed {
         // It can't say: the install does, or the next look.
         stand = stop ?? const WslRunsSystemd();
       }
       if (turn != _turn) return;
       yield stand;
-      if (stand is! WslStopped) return;
-      stop = stand;
+      if (stand is WslRunsSystemd) return;
+      if (stand case final WslStopped stands) stop = stands;
       await _pause();
     }
   }
@@ -946,7 +978,10 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         if (_looksLeft-- > 0) return stop!;
       }
       _looksLeft = _looksApart;
-      final (:systemd, :runs) = await _systemdIn(each);
+      final (:systemd, :runs) = await _systemdIn(
+        each,
+        within: stands ? answersWithin : _startWithin,
+      );
       switch (systemd) {
         case _Systemd.on:
           return WslRunsSystemd(
@@ -976,8 +1011,12 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
     var runs = const <String>[];
     try {
       if (await _isThere([distro], {}, turn)) {
-        (:systemd, :runs) = await _systemdIn(distro);
+        (:systemd, :runs) = await _systemdIn(distro, within: _startWithin);
       }
+    } on WslSilent {
+      if (turn != _turn) return;
+      _looksLeft = 0;
+      yield const WslQuiet();
     } on WslFailed {
       // It can't say: the next look does.
     }
@@ -1035,18 +1074,23 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
   /// How [distro] stands with systemd, and what runs in it, by their names,
   /// each once: a terminal's shells last, and none of WSL's own programs, nor
   /// the `sleep` that Ruddr holds WSL with. One that can't say is taken for one
-  /// that runs it: the install then says what's wrong.
+  /// that runs it: the install then says what's wrong. One that hasn't answered
+  /// [within] throws [WslSilent] (A683).
   Future<({_Systemd systemd, List<String> runs})> _systemdIn(
-    String distro,
-  ) async {
+    String distro, {
+    required Duration within,
+  }) async {
     CommandRun? ran;
     try {
       ran = await wsl.exec(
         distro,
         ['sh', '-c', _systemdAsk],
         user: 'root',
-        within: _startWithin,
+        within: within,
       );
+      if (ran == null) throw const WslSilent();
+    } on WslSilent {
+      rethrow;
     } on WslFailed {
       // It can't say.
     }
@@ -1165,6 +1209,9 @@ done
             : WslStopped(WslStop.failed, installWhy(put, ubuntu));
         return;
       }
+    } on WslSilent {
+      // What's kept stands: its Ubuntu may be in.
+      rethrow;
     } on WslFailed catch (failed) {
       await kept?.write(_asked);
       yield WslStopped(WslStop.failed, failed.words);
@@ -1242,6 +1289,8 @@ done
         yield WslStopped(WslStop.failed, _noSystemd(ubuntu));
         return;
       }
+    } on WslSilent {
+      rethrow;
     } on WslFailed catch (failed) {
       yield WslStopped(WslStop.failed, failed.words);
       return;

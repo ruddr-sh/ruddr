@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/programs.dart' show runWithin;
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import 'windows_programs.dart';

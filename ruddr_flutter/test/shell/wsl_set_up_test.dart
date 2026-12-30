@@ -549,6 +549,67 @@ void main() {
     );
 
     testWidgets(
+      "when WSL freezes as Ubuntu's download ends, "
+      "then it says Installing WSL still, and the foot that WSL isn't answering (A683).",
+      (tester) async {
+        await openAndInstall(tester, pc);
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds();
+        await letItMove(tester);
+
+        pc
+          ..silent = true
+          ..ubuntuIsIn();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), footSays(tester)],
+          [installing, "WSL isn't answering"],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when WSL freezes as Ubuntu's download ends, and answers again, "
+      'then Ruddr goes on in that Ubuntu, downloaded once, and sets its server up there (A683).',
+      (tester) async {
+        final setup = await openAndInstall(tester, pc);
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds();
+        await letItMove(tester);
+        pc
+          ..silent = true
+          ..ubuntuIsIn();
+        await letItMove(tester);
+
+        pc.silent = false;
+        await tester.pump(const Duration(seconds: 10));
+        await letItMove(tester);
+
+        expect(
+          [pc.asked, setup.installs.length, footSays(tester)],
+          [
+            [
+              'ask Windows for WSL',
+              'try its machine',
+              'download Ubuntu',
+              'ask whose Ubuntu is',
+              'make the user zoe in Ubuntu',
+              'end Ubuntu',
+              'ask for systemd in Ubuntu',
+            ],
+            1,
+            null,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
       "when you say Yes to Windows, and its installer ends with 1603, "
       "then it says WSL couldn't be installed, and how it ended, with Try again.",
       (tester) async {

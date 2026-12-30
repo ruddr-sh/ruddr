@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'programs.dart';
 import 'windows_package.dart';
 import 'wsl.dart';
 
@@ -14,9 +15,6 @@ import 'wsl.dart';
 
 /// The server's systemd user unit, which install.sh sets up.
 const serverUnit = 'ruddr-server.service';
-
-/// How long the app gives systemd to say whether it has the server's unit.
-const unitAskWithin = Duration(seconds: 30);
 
 /// How long the app gives install.sh to put the server in: past the 2
 /// minutes it waits at most for the new one to answer, the 2 for the one
@@ -59,7 +57,8 @@ abstract interface class ServerSetup {
   /// Whether systemd has the server's unit, `systemctl --user cat`'s: a
   /// server set up, running or not. One that isn't is what a first start
   /// sets up; a stopped or late one is only waited for. [distro] is WSL's
-  /// to ask in, else its default.
+  /// to ask in, else its default; throws [WslSilent] where WSL doesn't answer,
+  /// which is no word that there's none (A683).
   Future<bool> installed({String? distro});
 
   /// Runs the install.sh the app carries with its archive, with no
@@ -139,7 +138,7 @@ final class LinuxServerSetup implements ServerSetup {
         '--user',
         'cat',
         serverUnit,
-      ], within: unitAskWithin);
+      ], within: answersWithin);
       return asked?.code == 0;
     } on ProcessException {
       return false;
@@ -158,8 +157,9 @@ final class LinuxServerSetup implements ServerSetup {
         shell,
         ['$folder/install.sh', if (unasked) _unasked, '$folder/ruddr.tar.gz'],
         within: within,
+        // Told to stop, it takes back what it began first.
+        stops: null,
         environment: {appVariable: app},
-        text: (bytes) => utf8.decode(bytes, allowMalformed: true),
       );
     } on ProcessException catch (failed) {
       throw SetupFailed(failed.message);
@@ -213,8 +213,10 @@ final class WslServerSetup implements ServerSetup {
         '--user',
         'cat',
         serverUnit,
-      ], within: unitAskWithin);
-      return asked?.code == 0;
+      ], within: answersWithin);
+      return asked == null ? throw const WslSilent() : asked.code == 0;
+    } on WslSilent {
+      rethrow;
     } on WslFailed {
       return false;
     }

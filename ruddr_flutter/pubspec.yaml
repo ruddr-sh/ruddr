@@ -128,9 +128,6 @@ dependencies:
   # pure Dart, MIT. Pinned, as each draws what you read.
   mermaid_core: 0.8.0
   mermaid_flutter: 0.8.0
-  # Your Pictures folder on Linux, by the name its desktop gave it, where
-  # Attach an image first opens (L643), BSD-3.
-  xdg_directories: 1.1.0
 
 dependency_overrides:
   # The Windows part as the app forks it (L45; its FORK.md): the page drawn

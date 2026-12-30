@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,8 @@ import 'package:ruddr_flutter/src/shell/dialog_folders.dart';
 
 import '../support/file_dialog.dart';
 import '../support/images.dart' show searchScreen;
+import '../support/windows_programs.dart';
+import '../support/wsl.dart' show said, timeUp;
 
 // The folder Attach an image opens on (L643): your Pictures the first time,
 // then the folder you last took a picture from, on this device, and never
@@ -158,7 +161,7 @@ void main() {
         await folders.took('export', '${tide.path}/log.txt');
 
         await clip(pictures.path, folders: folders).picked();
-        final export = await folders.openOn('export', first: null);
+        final export = await folders.openOn('export', first: () => null);
 
         expect(
           (picture: dialog.openedOn.join(), export: export),
@@ -171,7 +174,10 @@ void main() {
         'then it opens on the folder its kind starts on.', () async {
       final downloads = await folder('Downloads');
 
-      final export = await folders.openOn('export', first: downloads.path);
+      final export = await folders.openOn(
+        'export',
+        first: () => downloads.path,
+      );
 
       expect(export, downloads.path);
     });
@@ -190,4 +196,71 @@ void main() {
 
     expect(dialog.openedOn, [pictures.path]);
   });
+
+  group(
+    "Given a Linux desktop, and its own program that names your folders,",
+    () {
+      late WindowsPrograms programs;
+
+      setUp(() async => programs = await WindowsPrograms.scratch());
+
+      test('when it names Imagens as your Pictures, '
+          'then Attach an image starts on Imagens.', () async {
+        await programs.put('xdg-user-dir', 'echo /home/ana/Imagens');
+
+        final pictures = await picturesHere(
+          xdgUserDir: programs.pathOf('xdg-user-dir'),
+        );
+
+        expect(pictures, '/home/ana/Imagens');
+      });
+
+      test("when it isn't there, "
+          'then your Pictures are nowhere.', () async {
+        final pictures = await picturesHere(
+          xdgUserDir: programs.pathOf('xdg-user-dir'),
+        );
+
+        expect(pictures, isNull);
+      });
+
+      test('when it never answers, and its 5 s are up, '
+          'then your Pictures are nowhere (A683).', () async {
+        final pid = File(programs.pathOf('pid'));
+        await programs.put(
+          'xdg-user-dir',
+          'echo \$\$ > "${pid.path}"; exec sleep 600',
+        );
+
+        final pictures = await timeUp(
+          const Duration(seconds: 5),
+          once: () => said(pid),
+          run: () => picturesHere(xdgUserDir: programs.pathOf('xdg-user-dir')),
+        );
+
+        expect(pictures, isNull);
+      });
+    },
+  );
+
+  test(
+    "Given a Linux desktop that doesn't name your Pictures, and a picture attached from harbor/shots, "
+    'when Attach an image is pressed again, '
+    'then its dialog opens on harbor/shots, with no wait for them (A683).',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final shots = await folder('harbor/shots');
+      final folders = started();
+      await folders.took('picture', '${shots.path}/berth.png');
+      final dialog = FakeFileDialog.inPlace(const []);
+      final never = Completer<String?>();
+
+      await SystemImageSources(
+        folders: folders,
+        pictures: () => never.future,
+      ).picked();
+
+      expect(dialog.openedOn, [shots.path]);
+    },
+  );
 }

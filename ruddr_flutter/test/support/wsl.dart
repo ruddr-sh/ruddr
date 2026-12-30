@@ -23,7 +23,8 @@ import 'registry.dart';
 /// [held] while it's set, stopped as late once its time runs out, as
 /// `wsl.exe` is, unless not [stopsLate], and throws [failure] while that is
 /// set; one that ends puts its distro among those running. Each command run
-/// in it is kept in [execs] and answered by [answer].
+/// in it is kept in [execs] and answered by [answer]. While it's [silent], its
+/// lists and its commands run out of their time, at once here.
 class FakeWsl implements Wsl {
   FakeWsl({
     Set<String> running = const {},
@@ -53,6 +54,14 @@ class FakeWsl implements Wsl {
   Completer<void>? held;
   WslFailed? failure;
 
+  /// Whether it answers nothing, as while it's frozen (A683).
+  var silent = false;
+
+  /// Throws what an ask that ran out of its time does, while it's [silent].
+  void listens() {
+    if (silent) throw const WslSilent();
+  }
+
   /// Each command run in it, in order, with its distro, none for the
   /// default.
   final execs = <({String? distro, List<String> command})>[];
@@ -65,6 +74,7 @@ class FakeWsl implements Wsl {
   @override
   Future<Set<String>> running() async {
     asks++;
+    listens();
     return {...runningNow};
   }
 
@@ -72,10 +82,16 @@ class FakeWsl implements Wsl {
   Future<bool> installed() async => true;
 
   @override
-  Future<List<String>?> distros() async => [...here];
+  Future<List<String>?> distros() async {
+    listens();
+    return [...here];
+  }
 
   @override
-  Future<bool> lacksPart() async => false;
+  Future<bool> lacksPart() async {
+    listens();
+    return false;
+  }
 
   @override
   Future<void> start(String? distro, {required Duration within}) async {
@@ -101,7 +117,7 @@ class FakeWsl implements Wsl {
     Stream<List<int>>? input,
   }) async {
     execs.add((distro: distro, command: command));
-    return answer(command);
+    return silent ? null : answer(command);
   }
 
   @override
@@ -181,6 +197,19 @@ Future<T> timeUp<T>(
 /// Whether a stand-in wrote [file], its last line whole.
 bool said(File file) =>
     file.existsSync() && file.readAsStringSync().endsWith('\n');
+
+/// Whether the process a stand-in wrote to [file] ends, which it's given half
+/// a minute for.
+Future<bool> ends(File file) async {
+  final watched = await Process.run('timeout', [
+    '30',
+    'tail',
+    '--pid=${file.readAsStringSync().trim()}',
+    '-f',
+    '/dev/null',
+  ]);
+  return watched.exitCode == 0;
+}
 
 /// The server as the window meets it when the look as it started found
 /// none: no reading of its machine comes until [readMachine] gives one, as

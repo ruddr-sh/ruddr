@@ -630,6 +630,70 @@ void main() {
   );
 
   group(
+    'Given the Windows app carrying the server b7 in C:\\Ruddr\\server, no server found as the window started, WSL running Ubuntu, and Ubuntu itself frozen (A683),',
+    () {
+      late ServerNotUpYet backend;
+      late FakeWsl wsl;
+      late List<Override> carrying;
+
+      setUp(() {
+        backend = ServerNotUpYet();
+        wsl = FakeWsl(running: {'Ubuntu'}, defaultName: 'Ubuntu')
+          ..answer = (_) => null;
+        carrying = [
+          wslProvider.overrideWithValue(wsl),
+          serverFoundAtStartProvider.overrideWithValue(false),
+          carriedServerProvider.overrideWithValue(
+            const CarriedServer(
+              build: 'b7',
+              buildNumber: 7,
+              folder: r'C:\Ruddr\server',
+            ),
+          ),
+          serverSetupProvider.overrideWithValue(
+            WslServerSetup(r'C:\Ruddr\server', wsl: wsl),
+          ),
+        ];
+      });
+
+      testWidgets(
+        'when the window starts, '
+        "then the foot says WSL isn't answering, and no server is put in Ubuntu.",
+        (tester) async {
+          await showDesktop(tester, backend, overrides: carrying);
+
+          expect(footSays(tester), "WSL isn't answering");
+          // systemd's own question, and nothing of install.sh's shell.
+          expect(
+            {for (final ran in wsl.execs) ran.command.first},
+            {'systemctl'},
+          );
+        },
+      );
+
+      testWidgets(
+        "when the window starts, and Ubuntu answers again, its systemd with no unit of the server's, "
+        'then its server is put in Ubuntu, once.',
+        (tester) async {
+          await showDesktop(tester, backend, overrides: carrying);
+          wsl.execs.clear();
+
+          wsl.answer = (command) => command.first == 'systemctl'
+              ? (code: 1, out: '', err: 'No files found.\n')
+              : (code: 0, out: '', err: '');
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump();
+
+          expect(
+            [for (final ran in wsl.execs) ran.command.first],
+            ['systemctl', 'sh'],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given the Windows app carrying the server b7 in C:\\Ruddr\\server, no server found as the window started, WSL off, Ubuntu its default, and Ubuntu's systemd with no unit of the server's,",
     () {
       late ServerNotUpYet backend;
