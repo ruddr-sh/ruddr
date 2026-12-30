@@ -118,6 +118,10 @@ class FakeDrafts {
   /// is back.
   void tellAgain() => _told.add(_whole);
 
+  /// What each change waits for before the watches tell it, as over a connection that
+  /// hangs; none unless set.
+  Future<void>? changesWait;
+
   /// What each watch waits for before it tells what the boxes hold, as one
   /// still opening; none unless set.
   Future<void>? watchesWait;
@@ -132,7 +136,15 @@ class FakeDrafts {
     void start() {
       if (canceled) return;
       listener.add(_whole);
-      changes = _told.stream.listen(listener.add);
+      changes = _told.stream.listen((told) {
+        final wait = changesWait;
+        if (wait == null) return listener.add(told);
+        unawaited(
+          wait.then((_) {
+            if (!canceled) listener.add(told);
+          }),
+        );
+      });
     }
 
     final wait = watchesWait;

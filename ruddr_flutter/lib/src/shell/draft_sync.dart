@@ -272,6 +272,24 @@ class DraftSync {
     writes.sent(_ref.read(clockProvider).now());
   }
 
+  /// A save wrote what the box known by [key] holds, by a call of its own that empties
+  /// no box, as that of your changes to a page is: the box empties of the draft whose
+  /// words it held, by its number ([_Writes.shown]), and what of it has yet to go never
+  /// does. One written there since, on any device, has another number, and stands
+  /// ([_Writes.went]): one told as you typed too, which the box shows next.
+  void saved(Object? key) {
+    final writes = _composers[key];
+    if (writes == null) return;
+    writes.pause?.cancel();
+    writes
+      ..pause = null
+      ..typed = writes.held = false
+      ..content = null
+      ..went = writes.shown ?? 0;
+    _ref.read(composerDraftsProvider.notifier).take(key, '');
+    _write(key, writes);
+  }
+
   /// What the box known by [key] held, [words], is kept elsewhere now, as a
   /// review keeps its ask, or went by a call that empties no box: it holds
   /// nothing, on any device, unless you wrote in it since.
@@ -803,7 +821,7 @@ class DraftSync {
         stored.version < (writes.known ?? -1)) {
       return false;
     }
-    writes.written = stored.version;
+    writes.written = writes.shown = stored.version;
     if (_counts.of(stored.write) case final ours?) writes.answered(ours);
     writes
       ..content = stored.box
@@ -992,9 +1010,21 @@ class DraftSync {
       ..holdsOn()
       ..typedAt = left.at
       ..over = left.over
+      ..shown = _Writes.newest(writes.shown, left.over)
       ..went = left.went;
     _take(key, left.draft, pictures: left.pictures, at: left.at);
     if (key case final KeptBox box) box.tookKept(_ref, left.side);
+  }
+
+  /// The box where [left] stands takes it, as another file of this device's kept it
+  /// through a restart: as what the last start left typed there ([takesLeft]), but
+  /// where that's as late.
+  void takesBack(KeptBoxDraft left) {
+    final key = keyAt(left.place);
+    if (_composers[key]?.typedAt case final at? when !left.at.isAfter(at)) {
+      return;
+    }
+    _takeLeft(key, left);
   }
 
   /// Each box takes what the last start left in it through [pairing], this
@@ -1403,7 +1433,7 @@ class DraftSync {
             null => _reads(stored.box, held),
             final stands => stands == write,
           };
-          if (landed) call.stored = stored.version;
+          if (landed) call.stored = writes.shown = stored.version;
           if (landed || !writes.sends) {
             writes.written = math.max(writes.written ?? -1, stored.version);
           } else {
@@ -1680,6 +1710,10 @@ class _Writes {
   int? _over;
   set over(int? version) => _over = version;
 
+  /// The draft whose words it last took, or wrote, by its number: never one it was told
+  /// as you typed and [misses], which [over] can be. Null for none.
+  int? shown;
+
   /// The later of two drafts, by their numbers, null for none.
   static int? newest(int? one, int? other) => switch ((one, other)) {
     (final one?, final other?) => math.max(one, other),
@@ -1731,7 +1765,7 @@ class _Writes {
   void takes(ChatDraft draft) {
     content = draft.box;
     side = null;
-    over = draft.version;
+    over = shown = draft.version;
     went = null;
     if (!content!.holds) maybeEmptied = false;
   }

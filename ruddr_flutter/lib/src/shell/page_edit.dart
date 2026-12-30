@@ -171,6 +171,26 @@ class PageEditing extends ChangeNotifier {
   /// none.
   void wrote(int? version) => saved.value = (version: version, shown: ++_saves);
 
+  /// Whether your changes stay on the device you type them on, their file too large to
+  /// go to your others, as the count's tip says (A772).
+  var staysHere = false;
+
+  /// Your changes are [edits] now, to the same version, as you typed them on another
+  /// device: on the phone, the page is yours to type in from then on ([opens]).
+  void comes(MarkdownEdits edits) {
+    _typing!.edits = edits;
+    if (_settles()) notifyListeners();
+  }
+
+  /// None of your changes waits any more, dropped here, or saved or dropped on another
+  /// device: the page is as its version has it, and, where it was yours to type in for
+  /// them alone ([opens]), read again.
+  void drops() {
+    if (_typing case final typing?) typing.edits = typing.edits.dropped();
+    failed = false;
+    if (_opens) mode = PageMode.read;
+  }
+
   /// A save wrote every change: you read what it wrote.
   void clear() {
     _failed = false;

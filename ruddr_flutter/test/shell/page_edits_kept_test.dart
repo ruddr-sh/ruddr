@@ -86,13 +86,13 @@ void main() {
             .replaced(3, 3, ['High at nine.'])
             .savedAs(saved: [(from: 1, to: 1)], refused: [(from: 3, to: 3)]);
 
-        file.keep({'page 7': (edits: edits, text: text)});
+        file.keep({'page 7': KeptEdit.of(edits, text)});
         await file.written;
         final read = (await file.read())['page 7']!;
 
         expect(read.text, text);
-        expect(read.edits.version, 3);
-        expect(read.edits.changes, [
+        expect(read.version, 3);
+        expect(read.changes, [
           const MarkdownEdit(from: 1, to: 1, lines: ['Tides'], saved: true),
           const MarkdownEdit(
             from: 3,
@@ -101,7 +101,7 @@ void main() {
             refused: true,
           ),
         ]);
-        expect(read.edits.lines, [
+        expect(read.on(3, text)!.lines, [
           'Tides',
           '',
           'High at nine.',
@@ -117,7 +117,7 @@ void main() {
         final edits = MarkdownEdits.of(3, 'Tide').replaced(1, 1, ['Tides']);
         final another = File('${file.file.parent.path}/another.json');
 
-        file.keep({'page 7': (edits: edits, text: 'Tide')});
+        file.keep({'page 7': KeptEdit.of(edits, 'Tide')});
         await file.written;
         await writeWhole(another, '{}');
         final (kept, any) = (await file.file.stat(), await another.stat());
@@ -130,9 +130,9 @@ void main() {
         'then the file is gone.', () async {
       const text = 'High at ten.\n';
       file.keep({
-        'page 7': (
-          edits: MarkdownEdits.of(1, text).replaced(1, 1, ['High at nine.']),
-          text: text,
+        'page 7': KeptEdit.of(
+          MarkdownEdits.of(1, text).replaced(1, 1, ['High at nine.']),
+          text,
         ),
       });
       await file.written;
@@ -206,7 +206,7 @@ void main() {
           await tester.binding.handleRequestAppExit();
           final left = PageEditsFile.decode(kept.kept!).values.single;
 
-          expect(left.edits.changes.single.lines, [
+          expect(left.changes.single.lines, [
             yourItem.replaceFirst('$yours.', '$yours!.'),
           ]);
         },

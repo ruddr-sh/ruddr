@@ -156,6 +156,8 @@ const noteLeft = 'left';
 final boxesToldProvider = NotifierProvider<BoxesTold, int>(BoxesTold.new);
 
 class BoxesTold extends Notifier<int> {
+  /// Whether the server told them all it has.
+  bool get isWhole => _whole;
   var _whole = false;
 
   @override

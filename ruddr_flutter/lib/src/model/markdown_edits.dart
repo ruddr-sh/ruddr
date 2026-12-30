@@ -71,14 +71,17 @@ final class MarkdownEdit {
     refused: refused ?? this.refused,
   );
 
-  @override
-  bool operator ==(Object other) =>
-      other is MarkdownEdit &&
+  /// Whether [other] is the same change, saved or not alike, whether or not the last
+  /// save left each out.
+  bool waitsAs(MarkdownEdit other) =>
       other.from == from &&
       other.to == to &&
-      listEquals(other.lines, lines) &&
       other.saved == saved &&
-      other.refused == refused;
+      listEquals(other.lines, lines);
+
+  @override
+  bool operator ==(Object other) =>
+      other is MarkdownEdit && waitsAs(other) && other.refused == refused;
 
   @override
   int get hashCode =>
@@ -124,11 +127,6 @@ final class MarkdownEdits {
     List.unmodifiable(linesOf(text)),
     List.unmodifiable(changes),
   );
-
-  /// The same changes to the same text, as version [version] of it.
-  MarkdownEdits asOf(int version) => version == this.version
-      ? this
-      : MarkdownEdits._(version, original, changes);
 
   final int version;
   final List<String> original;

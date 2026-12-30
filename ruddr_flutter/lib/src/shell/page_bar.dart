@@ -1351,7 +1351,11 @@ class PageEditsBar extends StatelessWidget {
                 child: ValueListenableBuilder(
                   valueListenable: editing.showsChanges,
                   builder: (context, shows, says) => Tip(
-                    tip: shows ? 'Go back to typing' : 'Show your changes',
+                    tip: [
+                      shows ? 'Go back to typing' : 'Show your changes',
+                      if (editing.staysHere)
+                        'kept on this device alone, as the file is over 256 KB',
+                    ].join(' · '),
                     child: HeadLink(
                       label:
                           'Your changes, ${saysOf(editing, edits, refusedOf)}',

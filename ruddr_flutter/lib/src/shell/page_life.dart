@@ -21,7 +21,7 @@ import 'diagram.dart' show DiagramRead;
 import 'on_show.dart';
 import 'page_drawn.dart';
 import 'page_edit.dart';
-import 'page_edits_kept.dart' show PageEditKept;
+import 'page_edits_kept.dart' show KeptEdit, PageEditKept;
 import 'page_find.dart';
 import 'page_reading.dart';
 import 'page_texts.dart';
@@ -276,12 +276,14 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Markdown file of Files', drawn by the server (A269), its notes on the
   /// lines of the block each is on where [onLines], as Files' are (A301).
   /// [stands] says where lines of the version shown stand in another, by
-  /// which the block you read keeps its place as that one comes (A625).
+  /// which the block you read keeps its place as that one comes (A625);
+  /// [versionOf], which of its versions your kept changes are to (A772).
   AgentPageLife.at(
     this._web,
     this._root, {
     this.onLines = false,
     this._stands,
+    this._versionOf,
     this._texts,
     this._kept,
     bool markdown = false,
@@ -299,6 +301,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       ..onTyped = _keeps
       ..addListener(_edited);
     _leaveHeld = HeldHere.join(() => editing.holds || editing.saving);
+    _leaveKept = _kept?.hears(_came);
   }
 
   /// Your edit of the page where you read it, a Markdown page's (A268), in the view
@@ -314,12 +317,59 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Your changes to its page as this device keeps them, which it opens with; null
   /// where it keeps none. And the text of the version they're to.
   final PageEditKept? _kept;
+  late final VoidCallback? _leaveKept;
   var _editedText = '';
 
-  void _keeps(MarkdownEdits? edits) =>
-      _kept?.edit = edits == null || edits.count == 0
-      ? null
-      : (edits: edits, text: _editedText);
+  /// Which of its versions those kept are to, where they don't say it by its number,
+  /// as a file's don't.
+  final int Function(KeptEdit kept)? _versionOf;
+
+  /// The version those kept are to; null with none.
+  int? get _keptTo => switch (_kept?.edit) {
+    final kept? => _versionOf?.call(kept) ?? kept.version,
+    null => null,
+  };
+
+  /// The page has [edits], as you typed; or none, as a save wrote them.
+  void _keeps(MarkdownEdits? edits) {
+    if (_takes) return;
+    edits == null ? _kept?.saved() : _kept?.keeps(edits, _editedText);
+  }
+
+  /// The text you edit is [text], of the version shown.
+  void _edits(String text) {
+    _editedText = text;
+    editing.staysHere = _kept?.staysHere(text) ?? false;
+  }
+
+  /// Whether it's taking your changes as another device left them, which types none
+  /// here.
+  var _takes = false;
+
+  /// Your changes came from another device, or went as they were saved or dropped there:
+  /// the page is as they leave it (docs.md, *Your changes follow you*; A772). Those to
+  /// another version than it shows have it show that one first.
+  void _came() {
+    if (_disposed) return;
+    final typing = editing.typing;
+    _takes = true;
+    try {
+      switch (_kept!.edit) {
+        case null:
+          editing.drops();
+        case final kept when typing != null && typing.edits.version == _keptTo:
+          if (kept.on(typing.edits.version, _editedText) case final edits?) {
+            editing.comes(edits);
+          }
+        default:
+          editing.typing = null;
+      }
+      _types();
+    } finally {
+      _takes = false;
+    }
+    unawaited(_follow());
+  }
 
   void _edited() {
     _types();
@@ -339,16 +389,14 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_disposed || _aside || shown == null || view is! DrawnSurface) return;
     final typing = editing.typing;
     if (typing == null) {
-      final kept = switch (_kept?.edit) {
-        (:final edits, :final text)
-            when edits.version == shown && text == view.text =>
-          edits,
-        _ => null,
-      };
-      if (editing.mode == PageMode.read && kept == null) {
+      final to = _keptTo;
+      final kept = to == shown ? _kept?.edit?.on(shown, view.text) : null;
+      // Those to another version have that one shown first, where it can be.
+      final waits = to != null && to != shown && to != _failed;
+      if (waits || editing.mode == PageMode.read && kept == null) {
         return view.types(on: false);
       }
-      _editedText = view.text;
+      _edits(view.text);
       final begun = PageTyping(
         MarkdownEdits.of(shown, view.text),
         mdx: view.mdx,
@@ -360,7 +408,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       return;
     }
     if (typing.edits.version != shown && !editing.holds) {
-      _editedText = view.text;
+      _edits(view.text);
       typing.edits = MarkdownEdits.of(shown, view.text);
     }
     view.types(
@@ -777,9 +825,24 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Whether the version shown loads again ([_changesHands]).
   var _again = false;
 
+  /// The version it's to show now: the one wanted, or, before it, the one your kept
+  /// changes are to, beside which a newer waits as while you type.
+  PageVersion? get _next {
+    final view = _wanted;
+    if (view == null || !byApp || editing.typing != null) return view;
+    return switch (_keptTo) {
+      // One it couldn't load beside the version shown has a newer go on.
+      final to? when _shown == null || to != _failed => (
+        version: to,
+        file: view.file,
+      ),
+      _ => view,
+    };
+  }
+
   /// Loads what's wanted, and then what came meanwhile.
   Future<void> _follow() async {
-    final view = _wanted;
+    final view = _next;
     final opened = _opened;
     if (_disposed ||
         _loadingIn == opened ||
@@ -800,7 +863,7 @@ class AgentPageLife extends PageLife<PageSurface> {
           _fail(error);
         } else {
           // One whose text moved on as it was read has another on its way.
-          if (_wanted?.version == view.version) {
+          if (view.version == _wanted?.version || view.version == _keptTo) {
             reportError(error, stack, 'while loading a page');
           }
         }
@@ -839,16 +902,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Loads [view] in its first view, where it was handed over or at its
   /// state for what the panel shows, as far down, under the well while it
   /// goes down there.
-  Future<void> _open(PageVersion wanted) async {
-    // Your changes that waited as Ruddr ended are to a version of their own, which
-    // it opens first: a newer one waits beside it, as it does while you type.
-    final view = switch (_kept?.edit) {
-      (:final edits, text: _) when byApp && editing.typing == null => (
-        version: edits.version,
-        file: wanted.file,
-      ),
-      _ => wanted,
-    };
+  Future<void> _open(PageVersion view) async {
     final surface = _surface;
     final address = _handed?.address ?? _opensAt;
     final y = _handed?.y;
@@ -1286,6 +1340,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     unawaited(_root.drop());
     _setLaid(null);
     _leaveHeld();
+    _leaveKept?.call();
     editing
       ..removeListener(_edited)
       ..dispose();
