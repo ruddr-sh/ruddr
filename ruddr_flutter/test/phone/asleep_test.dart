@@ -438,7 +438,7 @@ void main() {
 
           await pullHold(
             tester,
-            inMachinePanel(holdButton('Hold to resume all')),
+            inMachinePanel(holdButton('Resume all')),
             kind: PointerDeviceKind.touch,
           );
           await settle(tester);
@@ -456,7 +456,7 @@ void main() {
 
           await pullHold(
             tester,
-            inMachinePanel(holdButton('Hold to resume all')),
+            inMachinePanel(holdButton('Resume all')),
             kind: PointerDeviceKind.touch,
           );
           backend.names([

@@ -244,7 +244,7 @@ void main() {
 
         await pullHold(
           tester,
-          inMachinePanel(holdButton('Hold to pause all')),
+          inMachinePanel(holdButton('Pause all')),
           kind: PointerDeviceKind.touch,
         );
 
