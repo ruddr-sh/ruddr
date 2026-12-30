@@ -19,6 +19,9 @@ final class ChromiumEnded implements Exception {
 /// A headless Chromium the server starts for a page's pictures (S93), and
 /// to shoot a state of a page's drawing (L305), the engine of the app's
 /// WebView2, driven over DevTools: each page in a tab of its own ([tab]).
+/// Its DevTools go by a pipe of the server's own (S958), never a port, which
+/// every account of the computer could ask, and Chromium asks nobody there
+/// who they are. A server that ends, however it does, ends it with the pipe.
 /// Its profile is a folder of its own under the home folder, since snap
 /// Chromium reads no hidden folder, and it's stopped by its own pid, which
 /// is Chromium's browser process, its other processes ending with it, and
@@ -29,12 +32,9 @@ final class HeadlessChromium {
 
   final Process _process;
   final Directory _profile;
-  WebSocket? _socket;
-  Future<void>? _connecting;
   final _pending = <int, Completer<Map<String, Object?>>>{};
   final _tabs = <String, ChromiumTab>{};
   var _next = 0;
-  final _address = Completer<String>();
   var _over = false;
 
   /// A profile's folder's name: `ruddr-chromium-<pid>-…`, the pid the
@@ -66,69 +66,113 @@ final class HeadlessChromium {
     }
   }
 
-  /// Starts [program], its profile under [home]; its first [tab] waits for
-  /// it to listen. Throws [ProcessException] for a program that can't start.
+  /// Starts [program], by its full path, its profile under [home]; its first
+  /// [tab] waits for it to answer. Throws [ProcessException] for a program
+  /// that isn't there.
   static Future<HeadlessChromium> launch(
     String program, {
     required String home,
   }) async {
     final profile = await Directory(home).createTemp('ruddr-chromium-$pid-');
+    final arguments = [
+      '--headless=new',
+      '--remote-debugging-pipe',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--disable-extensions',
+      '--hide-scrollbars',
+      // A name under `localhost` is where its server listens, 127.0.0.1, and
+      // never ::1, which Chromium asks first, and where another account's
+      // program could be the one that answers (S956).
+      '--host-resolver-rules=MAP *.localhost 127.0.0.1',
+      // A page that scrolls itself smoothly is there at once: under way, its
+      // scroll could go on past the shot's own to the top (S810).
+      '--disable-smooth-scrolling',
+      // Colours as the app paints them, whatever the display's profile.
+      '--force-color-profile=srgb',
+      '--mute-audio',
+      '--user-data-dir=${profile.path}',
+      'about:blank',
+    ];
     final Process process;
     try {
-      process = await Process.start(program, [
-        '--headless=new',
-        '--remote-debugging-port=0',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-gpu',
-        '--disable-dev-shm-usage',
-        '--disable-extensions',
-        '--hide-scrollbars',
-        // A name under `localhost` is where its server listens, 127.0.0.1, and
-        // never ::1, which Chromium asks first, and where another account's
-        // program could be the one that answers (S956).
-        '--host-resolver-rules=MAP *.localhost 127.0.0.1',
-        // A page that scrolls itself smoothly is there at once: under way, its
-        // scroll could go on past the shot's own to the top (S810).
-        '--disable-smooth-scrolling',
-        // Colours as the app paints them, whatever the display's profile.
-        '--force-color-profile=srgb',
-        '--mute-audio',
-        '--user-data-dir=${profile.path}',
-        'about:blank',
+      if (!await File(program).exists()) {
+        throw ProcessException(program, arguments, 'it is not there');
+      }
+      process = await Process.start('/bin/sh', [
+        '-c',
+        _onItsPipe,
+        program,
+        ...arguments,
       ]);
     } on Object {
       await profile.delete(recursive: true);
       rethrow;
     }
-    final chromium = HeadlessChromium._(process, profile);
-    // Its end before it listens fails a tab, never the server.
-    chromium._address.future.ignore();
-    unawaited(process.stdout.drain<void>());
-    // Chromium says where its DevTools listen as it starts.
-    process.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter())
-        .listen(
-          (line) {
-            final match = RegExp(
-              r'DevTools listening on (ws://\S+)',
-            ).firstMatch(line);
-            if (match != null && !chromium._address.isCompleted) {
-              chromium._address.complete(match[1]);
-            }
-          },
-          onError: (_) {},
-          onDone: () {
-            if (!chromium._address.isCompleted) {
-              chromium._address.completeError(
-                const ChromiumEnded('Chromium ended before listening'),
-              );
-            }
-          },
-        );
-    return chromium;
+    return HeadlessChromium._(process, profile).._hears();
   }
+
+  /// Runs a program in the shell's own place, so its pid is the process's,
+  /// with what the server writes to it as its open file 3 and what it reads
+  /// as its 4: where Chromium's `--remote-debugging-pipe` takes what it's
+  /// asked and answers.
+  static const _onItsPipe = r'exec "$0" "$@" 3<&0 4>&1 </dev/null >/dev/null';
+
+  /// Listens to what it says: each message JSON, ended by a zero byte.
+  void _hears() {
+    // One that fails is told by its end.
+    unawaited(_process.stdin.done.catchError((Object _) {}));
+    unawaited(_process.stderr.drain<void>().catchError((Object _) {}));
+    final message = BytesBuilder(copy: false);
+    _process.stdout.listen(
+      (bytes) {
+        var from = 0;
+        for (
+          var end = bytes.indexOf(0);
+          end >= 0;
+          end = bytes.indexOf(0, from)
+        ) {
+          message.add(Uint8List.sublistView(bytes as Uint8List, from, end));
+          _heard(utf8.decode(message.takeBytes()));
+          from = end + 1;
+        }
+        message.add(Uint8List.sublistView(bytes as Uint8List, from));
+      },
+      onError: (Object _) {},
+      onDone: _isOver,
+    );
+  }
+
+  void _heard(String text) {
+    final message = jsonDecode(text) as Map<String, Object?>;
+    final id = message['id'];
+    if (id is int) {
+      _pending.remove(id)?.complete(message);
+    } else if (message['method'] == 'Page.loadEventFired') {
+      _tabs[message['sessionId']]?._loaded();
+    }
+  }
+
+  /// Its pipe closed, as its end closes it: nothing more is answered.
+  void _isOver() {
+    _over = true;
+    const ended = ChromiumEnded('Chromium ended');
+    for (final call in _pending.values) {
+      call.completeError(ended);
+    }
+    _pending.clear();
+    for (final tab in _tabs.values) {
+      tab._failed(ended);
+    }
+    _tabs.clear();
+  }
+
+  /// Asks it [message], which it reads once it's up.
+  void _asks(Map<String, Object?> message) => _process.stdin
+    ..add(utf8.encode(jsonEncode(message)))
+    ..add(const [0]);
 
   /// Done once it ended, stopped or by itself.
   Future<void> get ended =>
@@ -138,7 +182,6 @@ final class HeadlessChromium {
   /// page, storage or theme, however many are open (S810). Throws
   /// [ChromiumEnded] once it ended.
   Future<ChromiumTab> tab() async {
-    await (_connecting ??= _connect());
     final made = await _call('Target.createBrowserContext');
     final context = made['browserContextId'] as String;
     final target = await _call('Target.createTarget', {
@@ -162,16 +205,10 @@ final class HeadlessChromium {
   /// then not, if it doesn't end within 5 s each ([endProcess]), and
   /// removes its profile.
   Future<void> stop() async {
-    final socket = _socket;
     await endProcess(
       _process,
-      ask: socket == null
-          ? null
-          : () async => socket.add(
-              jsonEncode({'id': ++_next, 'method': 'Browser.close'}),
-            ),
+      ask: () async => _asks({'id': ++_next, 'method': 'Browser.close'}),
     );
-    await socket?.close();
     // Its other processes may still write there for a moment as they end,
     // even make it again: removed until it stays gone, for up to 3 s.
     final waited = Stopwatch()..start();
@@ -189,41 +226,6 @@ final class HeadlessChromium {
     }
   }
 
-  /// Connects to its DevTools.
-  Future<void> _connect() async {
-    final address = await _address.future;
-    final WebSocket socket;
-    try {
-      socket = _socket = await WebSocket.connect(address);
-    } on IOException {
-      // It listened, and is gone.
-      throw const ChromiumEnded('Chromium ended');
-    }
-    socket.listen(
-      (data) {
-        final message = jsonDecode(data as String) as Map<String, Object?>;
-        final id = message['id'];
-        if (id is int) {
-          _pending.remove(id)?.complete(message);
-        } else if (message['method'] == 'Page.loadEventFired') {
-          _tabs[message['sessionId']]?._loaded();
-        }
-      },
-      onDone: () {
-        _over = true;
-        const ended = ChromiumEnded('Chromium ended');
-        for (final call in _pending.values) {
-          call.completeError(ended);
-        }
-        _pending.clear();
-        for (final tab in _tabs.values) {
-          tab._failed(ended);
-        }
-        _tabs.clear();
-      },
-    );
-  }
-
   /// Calls [method], in the tab [session] names when given, and returns its
   /// result.
   Future<Map<String, Object?>> _call(
@@ -234,14 +236,12 @@ final class HeadlessChromium {
     if (_over) throw const ChromiumEnded('Chromium ended');
     final id = ++_next;
     final answer = _pending[id] = Completer<Map<String, Object?>>();
-    _socket!.add(
-      jsonEncode({
-        'id': id,
-        'method': method,
-        'params': params,
-        'sessionId': ?session,
-      }),
-    );
+    _asks({
+      'id': id,
+      'method': method,
+      'params': params,
+      'sessionId': ?session,
+    });
     final message = await answer.future;
     if (message['error'] case final Map<String, Object?> error) {
       throw StateError('$method: ${error['message']}');

@@ -88,22 +88,48 @@ final class Shots {
   );
 
   /// The browsers running now, by their pids.
-  List<int> get browsers => [
-    for (final line
-        in '${Process.runSync('ps', [
-              '-eo',
-              'pid=,args=',
-            ]).stdout}'
-            .split('\n'))
-      if (line.contains('--user-data-dir=$folder/') &&
-          !line.contains('--type='))
-        int.parse(line.trim().split(' ').first),
-  ];
+  List<int> get browsers => browsersIn(folder);
 
   /// The profiles of browsers there.
   List<String> get profiles => [
     for (final entry in Directory(folder).listSync())
       if (entry.path.contains('/ruddr-chromium-')) entry.path,
+  ];
+}
+
+/// The browsers running now whose profiles are in [folder], by their pids.
+List<int> browsersIn(String folder) => [
+  for (final line
+      in '${Process.runSync('ps', [
+            '-eo',
+            'pid=,args=',
+          ]).stdout}'
+          .split('\n'))
+    if (line.contains('--user-data-dir=$folder/') && !line.contains('--type='))
+      int.parse(line.trim().split(' ').first),
+];
+
+/// The ports the process [pid] listens on now, as Linux tells of its open
+/// files.
+List<int> portsOf(int pid) {
+  final open = <String>{};
+  for (final file in Directory('/proc/$pid/fd').listSync(followLinks: false)) {
+    try {
+      open.add((file as Link).targetSync());
+    } on FileSystemException {
+      // Closed since it was listed, so it listens on none.
+    }
+  }
+  return [
+    for (final table in ['tcp', 'tcp6'])
+      for (final line in File(
+        '/proc/$pid/net/$table',
+      ).readAsLinesSync().skip(1))
+        // Its address and port, its state, 0A for one that listens, and its
+        // open file's number.
+        if (line.trim().split(RegExp(r'\s+')) case final row
+            when row[3] == '0A' && open.contains('socket:[${row[9]}]'))
+          int.parse(row[1].split(':').last, radix: 16),
   ];
 }
 
