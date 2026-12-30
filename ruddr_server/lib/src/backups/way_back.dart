@@ -8,10 +8,12 @@ import 'package:serverpod_database/serverpod_database.dart'
 import 'package:sqlite3/sqlite3.dart' show OpenMode, SqliteException, sqlite3;
 
 import '../agents/credential_files.dart' show onlyYours;
+import '../changes/baked_changes.dart' show BakedChanges;
 import '../chats/chat_marks.dart' show MarkMaker;
 import '../former_migrations.dart' show formerModule;
 import '../generated/protocol.dart' show Protocol;
 import '../machine/disk_service.dart';
+import '../starts/starts.dart';
 import '../whole_file.dart';
 import 'backups.dart' show copyDatabase;
 
@@ -27,12 +29,15 @@ import 'backups.dart' show copyDatabase;
 /// whose migration fails puts the copy back ([putBack]) and ends, so what's
 /// on the disk is always whole and of one version. Once the server's whole
 /// start has gone through and it answers ([answered]), the update is done,
-/// and the copy is [keptName] until the next one, one at most.
+/// and the copy is [keptName] until the next one is, one at most; or until
+/// that one finds no room for both.
 ///
 /// On Linux and in WSL, install.sh puts the build back, and this copy where
 /// the new server had migrated and then failed: what it replaces waits in
 /// [installName] until the new server says there that it answers, in
-/// [answeredName]. A Mac's app is replaced whole, so its server stays ended,
+/// [answeredName]. From then on what it replaced is the version before, in
+/// [beforeName], which goes once this server has run for an hour without a
+/// stop ([stands]; S862). A Mac's app is replaced whole, so its server stays ended,
 /// saying why in the data folder, where the app reads it ([ends]), until the
 /// app's next version.
 final class WayBack {
@@ -42,6 +47,7 @@ final class WayBack {
     this.freeOn = _freeOn,
     this.takenBackBy = const Duration(seconds: 150),
     this.log = _say,
+    this.run = _runHere,
   }) : database = File(database).absolute.path;
 
   /// The database's file.
@@ -65,6 +71,10 @@ final class WayBack {
 
   static void _say(String message) => stderr.writeln('update: $message');
 
+  /// Runs a program with its arguments.
+  final Future<ProcessResult> Function(String program, List<String> arguments)
+  run;
+
   /// The copy's name after the database's, while the update isn't done.
   static const underWayName = '.way-back';
 
@@ -77,6 +87,19 @@ final class WayBack {
 
   /// The file there by which the new server says that it answers.
   static const answeredName = '.answered';
+
+  /// The file there that says this install's copy was made ([_isCopied]), and
+  /// whether the server migrates the data: where it doesn't, and fails, your
+  /// data stays with what was done in it, and the copy goes.
+  static const _copied = '.data';
+  static const _asItWas = 'as it was\n';
+
+  /// The folder in the data folder where install.sh keeps the version before
+  /// the last update, whole, for `install.sh --back` to put back (S862).
+  static const beforeName = 'build.before';
+
+  /// How long a server runs without a stop before the version before it goes.
+  static const _standsAfter = Duration(hours: 1);
 
   /// How long the server leaves between its asks of itself ([answered]).
   static const _askAgain = Duration(seconds: 1);
@@ -93,8 +116,10 @@ final class WayBack {
   var _comesBack = false;
   final _settled = Completer<void>();
 
-  /// Ends the wait for the update once [takenBackBy] passed.
+  /// Ends the wait for the update once [takenBackBy] passed, when it's
+  /// [_over].
   Timer? _limit;
+  var _over = false;
 
   /// Done once what's written to the data stays, as the update is
   /// ([answered]): until then the copy can come back over it, and a call that
@@ -105,9 +130,15 @@ final class WayBack {
   /// [UpdateUndone] once the server stops first ([close]).
   Future<void>? get settled => _comesBack ? _settled.future : null;
 
+  /// Until this server has stood ([stands]).
+  Timer? _standing;
+
   /// Whether an install.sh put this server in and waits for it to answer, or
   /// was cut short there: what it replaced can come back.
   bool get installing => Directory('$_folder/$installName').existsSync();
+
+  /// Whether that install replaces a version, which can come back.
+  bool get _replaced => Directory('$_folder/$installName/bundle').existsSync();
 
   /// Whether an update isn't done yet: an install.sh's ([installing]), or one
   /// whose data an earlier start, or this one, copied to migrate it.
@@ -150,60 +181,98 @@ final class WayBack {
 
   /// Why the disk has no room for the copy that [keep] would make, in words;
   /// null when it has, when there's none to make, and when the disk doesn't
-  /// say.
-  Future<String?> room() async {
-    if (!await _copies()) return null;
-    final needs = _sizeOf(database) + _sizeOf('$database-wal');
+  /// say. With [installs], as an install asks before it puts this server in.
+  Future<String?> room({bool installs = false}) async {
+    if (!await _copies(
+      replaces: installing
+          ? _replaced
+          : installs && Directory('$_folder/bundle').existsSync(),
+    )) {
+      return null;
+    }
+    final needs = _needs;
     final free = await freeOn(_folder);
-    // The copies there now go first.
+    // The copy there now goes first where it has to ([_makeRoom]).
     final has = free == null ? null : free + _sizeOf(_kept);
     if (has == null || has >= needs) return null;
     return 'there\'s no room for the copy of your data that an update keeps: '
         'it takes ${(needs / 1e6).ceil()} MB, and ${has ~/ 1e6} MB are free';
   }
 
+  /// What the copy that [keep] makes takes, in bytes.
+  int get _needs => _sizeOf(database) + _sizeOf('$database-wal');
+
   /// Whether the server copies the database as it starts: it has one to
   /// migrate, and the copy there, if any, isn't of the data as it was before
-  /// a migration.
-  Future<bool> _copies() async =>
-      File(database).existsSync() &&
-      await migrates() &&
-      (!File(_underWay).existsSync() ||
-          _versionOf(_underWay) == _versionOf(database));
+  /// a migration. One that [replaces] a version, as an install.sh puts it
+  /// in, copies it once whatever it migrates (S862), as going back to that
+  /// version needs your data as it left it: a newer server may write in it
+  /// what an older one can't read, with no migration.
+  Future<bool> _copies({required bool replaces}) async {
+    if (!File(database).existsSync()) return false;
+    if (replaces) return !_isCopied;
+    return await migrates() &&
+        (!File(_underWay).existsSync() ||
+            _versionOf(_underWay) == _versionOf(database));
+  }
+
+  /// Whether this install's copy is made, and stands: [_copied] says so, and
+  /// it's there still, or the server has answered since. One that went back
+  /// over the data ([putBack]) is made again: systemd starts a server whose
+  /// migration failed again, until install.sh sees that it ended.
+  bool get _isCopied =>
+      File('$_folder/$installName/$_copied').existsSync() &&
+      (File(_underWay).existsSync() ||
+          File('$_folder/$installName/$answeredName').existsSync());
 
   /// Keeps the database as it is, before a migration changes it: its copy is
   /// whole and checked under [underWayName] before anything else, or there's
   /// none. Gives why it failed, in words, or null.
   Future<String?> keep() async {
     final why = await _keep();
+    if (why != null || !underWay) return why;
     // One from an earlier start too, whose update isn't done.
-    _comesBack = why == null && File(_underWay).existsSync();
-    if (_comesBack) {
-      _limit = Timer(takenBackBy, () {
-        log(
-          'it isn\'t told as done after ${takenBackBy.inSeconds} s, and the '
-          'version before isn\'t back: what you do from here on is kept, and '
-          'what waited for it goes on',
-        );
-        stays();
-      });
-    }
-    return why;
+    _comesBack = File(_underWay).existsSync() && !_leftAsItWas;
+    _limit = Timer(takenBackBy, () {
+      _over = true;
+      log(
+        'it isn\'t told as done after ${takenBackBy.inSeconds} s, and the '
+        'version before isn\'t back: what you do from here on is kept, and '
+        'what waited for it goes on',
+      );
+      stays();
+    });
+    return null;
+  }
+
+  /// Whether the copy is of data this install's server didn't migrate, which
+  /// stays whatever becomes of it.
+  bool get _leftAsItWas {
+    final copied = File('$_folder/$installName/$_copied');
+    return copied.existsSync() && copied.readAsStringSync() == _asItWas;
   }
 
   Future<String?> _keep() async {
-    if (!await _copies()) return null;
+    if (!await _copies(replaces: _replaced)) return null;
     if (await room() case final why?) return why;
+    final migrated = await migrates();
     final part = File('$_underWay.part');
     String? failed;
     try {
-      final kept = File(_kept);
-      if (await kept.exists()) await kept.delete();
       if (await part.exists()) await part.delete();
+      await _makeRoom();
       await part.create();
       await onlyYours('600', part.path);
       failed = await _copyAside(database, part.path);
-      if (failed == null) await part.rename(_underWay);
+      if (failed == null) {
+        await part.rename(_underWay);
+        if (_replaced) {
+          await writeFileWhole(
+            '$_folder/$installName/$_copied',
+            migrated ? 'migrated\n' : _asItWas,
+          );
+        }
+      }
     } on FileSystemException catch (error) {
       failed =
           'copying the database failed: '
@@ -211,6 +280,19 @@ final class WayBack {
     }
     if (failed != null && part.existsSync()) part.deleteSync();
     return failed;
+  }
+
+  /// Lets the copy from before the last update go where the disk has no room
+  /// for the new one beside it.
+  Future<void> _makeRoom() async {
+    final kept = File(_kept);
+    final free = await freeOn(_folder);
+    if (free == null || free >= _needs || !await kept.exists()) return;
+    await kept.delete();
+    stderr.writeln(
+      'update: there\'s no room for two copies of your data, so the one from '
+      'before the last update went for this one\'s',
+    );
   }
 
   /// [copyDatabase] on an isolate of its own, which takes the two paths
@@ -248,15 +330,18 @@ final class WayBack {
   /// port in its data folder ([_servesIn]), then says so, which ends the
   /// update: to the install.sh that waits for it, or the next start's where
   /// that one was cut short; else the copy becomes the one from before the
-  /// update. One that never answers says nothing, so the server before it
-  /// can still come back. The wait ends with [close].
+  /// update. One that never answers says nothing while the server before it
+  /// can still come back; past [takenBackBy], nobody brings that one back, and
+  /// with this one still here the update is done too (S862), so that no later
+  /// start takes the copy for one to put over newer data. The wait ends with
+  /// [close].
   ///
   /// It's asked only past the last step that the server's start awaits (`run`,
   /// server.dart): one that throws before it takes the update back.
   ///
   /// Throws [FileSystemException] when it couldn't be said.
   Future<void> answered() async {
-    while (!await _servesIn(_folder)) {
+    while (!await _servesIn(_folder) && !_over) {
       if (_closed) return;
       await Future<void>.delayed(_askAgain);
     }
@@ -281,11 +366,34 @@ final class WayBack {
     _settled.complete();
   }
 
-  /// Ends the wait of [answered], as the server stops, and with it that of
-  /// each call that writes ([settled]), so the stop waits for none of them.
+  /// Lets the version before this one go once this server, which answers, has
+  /// run for an hour from now without a stop: one that stops, or is stopped,
+  /// before that leaves it for the next start's hour. install.sh does it
+  /// (`--stood`), which knows whether another install is at work there.
+  void stands() {
+    if (_closed) return;
+    _standing = Timer(_standsAfter, () async {
+      if (!Directory('$_folder/$beforeName').existsSync()) return;
+      String? failed;
+      try {
+        final ran = await run('/bin/sh', ['$_folder/install.sh', '--stood']);
+        if (ran.exitCode != 0) failed = '${ran.stderr}'.trim();
+      } on ProcessException catch (error) {
+        failed = error.message;
+      }
+      if (failed != null) {
+        stderr.writeln('update: letting the version before go failed: $failed');
+      }
+    });
+  }
+
+  /// Ends the waits of [answered] and [stands], as the server stops, and with
+  /// them that of each call that writes ([settled]), so the stop waits for
+  /// none of them.
   void close() {
     _closed = true;
     _limit?.cancel();
+    _standing?.cancel();
     if (!_settled.isCompleted) {
       _settled
         ..future.ignore()
@@ -314,6 +422,11 @@ final class WayBack {
 
   static Future<int?> _freeOn(String folder) async =>
       (await DiskService.diskOf(folder))?.free;
+
+  static Future<ProcessResult> _runHere(
+    String program,
+    List<String> arguments,
+  ) => Starts.here.run(program, arguments);
 }
 
 /// What a call that writes ends with where its server stops before the update
@@ -352,6 +465,36 @@ const answersArgument = '--answers';
 /// <data folder>`, run in the build's folder, whose migrations it reads. It
 /// prints why there's none ([WayBack.room]), or nothing.
 const updateRoomArgument = '--update-room';
+
+/// The argument that runs the server's binary as install.sh's ask, before it
+/// goes back to the version before on your data as it is today (S862):
+/// `bundle/bin/main --back-on-data <that version's folder>`. It prints why
+/// that one can't live on it ([whyNotBackOnData]), or nothing.
+const backOnDataArgument = '--back-on-data';
+
+/// The builds whose servers were started on data this one wrote, and whose
+/// lists came whole there, by their numbers (S862): a line each from the
+/// release's rehearsal, none until one was.
+///
+/// Only that start shows it. The migrations between two builds may all only
+/// add, and each enum read a value it doesn't know, and the older server still
+/// never come whole: 1.1.0-49's takes connections on the data of the builds
+/// after it, and shows no list (S843, the update's rehearsal).
+const startedOnThisData = <int>{};
+
+/// Why the version whose folder is [build] can't go back on your data as this
+/// one has it, in words; null where it can: it's one of [started].
+Future<String?> whyNotBackOnData(
+  String build, {
+  Set<int> started = startedOnThisData,
+}) async {
+  final baked = await BakedChanges(
+    path: '$build/config/changes.json',
+  ).read();
+  return started.contains(baked.buildNumber)
+      ? null
+      : 'its server was never started on data that the one after it wrote';
+}
 
 /// Whether the server that serves on the data folder [folder] answers
 /// ([_servesIn]); one an install put in, only once it said so itself, its

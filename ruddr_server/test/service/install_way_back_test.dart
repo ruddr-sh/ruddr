@@ -71,7 +71,10 @@ void main() {
           () {
             final copy = '${pc.database}.before-update';
 
-            expect(pc.updateFiles(), ['ruddr.db.before-update']);
+            expect(pc.updateFiles(), [
+              'build.before',
+              'ruddr.db.before-update',
+            ]);
             expect(FileStat.statSync(copy).modeString(), 'rw-------');
             expect(pc.rows(_version, path: copy), versionBefore);
             expect(pc.rows(_chats, path: copy), [
@@ -315,6 +318,42 @@ void main() {
     },
   );
 
+  test(
+    'Given Ruddr installed, its data with a chat in /work/atlas, and an update whose migration fails as its server starts, and goes through as systemd starts that again before the install looks, renaming a column that the server then can\'t read, '
+    'when it\'s updated, '
+    'then the Ruddr before it runs whole on your data as it was.',
+    () async {
+      final pc = await LinuxPc.create('starts-twice');
+      await pc.install(await pc.bundle('old'));
+      pc.rows(_addsChatInAtlas);
+      final versionBefore = pc.rows(_version);
+      final update = await pc.bundle(
+        'new',
+        migration: 'ALTER TABLE "harbor" ADD COLUMN "depth" INTEGER;',
+      );
+      final goesThrough = await pc.bundle(
+        'goes-through',
+        migration: 'ALTER TABLE "chat" RENAME COLUMN "cwd" TO "folder";',
+      );
+      const sql = 'migrations/${LinuxPc.nextMigration}/migration.sql';
+      pc.systemd.startsAgain(first: 'cp "$goesThrough/$sql" "${pc.data}/$sql"');
+
+      final updated = await pc.install(update);
+      final answers = await pc.answers();
+
+      expect(
+        [updated.code, pc.versions(), answers],
+        [1, LinuxPc.wholeOf('old'), true],
+        reason: pc.systemd.journal,
+      );
+      expect(pc.rows(_version), versionBefore);
+      expect(pc.rows(_chats), [
+        {'cwd': '/work/atlas'},
+      ]);
+      expect(pc.updateFiles(), isEmpty);
+    },
+  );
+
   group(
     'Given Ruddr installed, a call about a question in its data, and an update that renames the question\'s column in the calls, the last of your data that its server\'s start reads,',
     () {
@@ -381,8 +420,17 @@ void main() {
     () {
       late LinuxPc pc;
       late String update;
-      late int needed;
       late int? running;
+
+      /// What the data and its log take now, in whole megabytes.
+      int megabytes() =>
+          [
+                for (final name in [pc.database, '${pc.database}-wal'])
+                  if (File(name) case final file when file.existsSync())
+                    file.lengthSync(),
+              ].reduce((all, each) => all + each) ~/
+              1000000 +
+          1;
 
       setUpAll(() async {
         pc = await LinuxPc.create('no-room');
@@ -393,14 +441,6 @@ void main() {
           'new',
           migration: 'CREATE TABLE "harbor" ("id" INTEGER PRIMARY KEY);',
         );
-        needed =
-            [
-                  for (final name in [pc.database, '${pc.database}-wal'])
-                    if (File(name) case final file when file.existsSync())
-                      file.lengthSync(),
-                ].reduce((all, each) => all + each) ~/
-                1000000 +
-            1;
         pc.onPath('df', '''
 echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
 echo '/dev/sda1 1000000 999000 1000 100% /'
@@ -409,21 +449,28 @@ echo '/dev/sda1 1000000 999000 1000 100% /'
       });
 
       group('when it\'s updated,', () {
+        late int before;
         late Ran updated;
+        late int after;
 
         setUpAll(() async {
+          before = megabytes();
           updated = await pc.install(update);
+          after = megabytes();
         });
 
         test('then the install fails, saying that there\'s no room.', () {
+          expect(updated.code, 1);
+          // The server before it goes on writing, so its data can grow till the
+          // install counts it.
           expect(
-            (updated.code, updated.err),
-            (
-              1,
-              'install.sh: there\'s no room for the copy of your data that an '
-                  'update keeps: it takes $needed MB, and 1 MB are free; the '
-                  'service is as it was.\n',
-            ),
+            [
+              for (var takes = before; takes <= after; takes++)
+                'install.sh: there\'s no room for the copy of your data that an '
+                    'update keeps: it takes $takes MB, and 1 MB are free; the '
+                    'service is as it was.\n',
+            ],
+            contains(updated.err),
           );
         });
 
@@ -513,6 +560,33 @@ echo "/dev/sda1 1000000 0 \$free 50% /"
       expect(
         [pc.versions(), pc.systemd.pid, pc.updateFiles()],
         [LinuxPc.wholeOf('old'), running, isEmpty],
+      );
+    },
+  );
+
+  test(
+    'Given Ruddr installed, and an update whose server writes in your data with no migration, then fails, '
+    'when it\'s updated, '
+    'then the server before it runs again on your data with what was written, and no copy of it is left.',
+    () async {
+      final pc = await _installed('fails-unmigrated');
+
+      final updated = await pc.install(
+        await pc.bundle(
+          'new',
+          server: const StandInServer(
+            writes: 'your data, and an answer',
+            then: StandInServer.ends,
+          ),
+        ),
+      );
+
+      expect(
+        [updated.code, _standing(pc)],
+        [
+          1,
+          {..._oldRuns, 'data': 'your data, and an answer'},
+        ],
       );
     },
   );
@@ -844,7 +918,7 @@ exec /usr/bin/cp "$@"
                   'The one before it hadn\'t answered after 1 s.\n'
                   'install.sh: The update didn\'t start, and neither did the '
                   'version before it. Your data is as it was. Its log: '
-                  'journalctl --user -u ruddr-server\n',
+                  'journalctl --user-unit=ruddr-server\n',
               LinuxPc.wholeOf('old'),
             ],
           );
@@ -883,7 +957,7 @@ exec /usr/bin/cp "$@"
               1,
               'The new server ended as it started.\n'
                   'install.sh: Ruddr\'s server didn\'t start, so nothing was '
-                  'installed. Its log: journalctl --user -u ruddr-server\n',
+                  'installed. Its log: journalctl --user-unit=ruddr-server\n',
             ),
           );
         });
@@ -934,7 +1008,7 @@ exec /usr/bin/cp "$@"
               File(pc.database).readAsStringSync(),
             ],
             [
-              ['ruddr.db.before-update'],
+              ['build.before', 'ruddr.db.before-update'],
               'your data, second',
               'your data, third',
             ],
@@ -1028,7 +1102,7 @@ exec /usr/bin/cp "$@"
           'versions': LinuxPc.wholeOf('new'),
           'runs': true,
           'data': 'your data, migrated',
-          'left': ['ruddr.db.before-update'],
+          'left': ['build.before', 'ruddr.db.before-update'],
         });
       },
     );
@@ -1161,7 +1235,7 @@ const _aStepFailed = 'ended as it started, as a step of its start failed';
 String _takenBack(String fared) =>
     'The new server $fared.\n'
     'install.sh: The update didn\'t start, so the version before it runs '
-    'again, with your data. Its log: journalctl --user -u ruddr-server\n';
+    'again, with your data. Its log: journalctl --user-unit=ruddr-server\n';
 
 /// A PC with Ruddr installed, from the bundle `old`, whose server is a
 /// stand-in, [server], and whose data is `your data`.

@@ -9,7 +9,8 @@
 # Codex's hooks.json, its own binary takes out first, before it goes (L709;
 # lib/src/codex/codex_leaves.dart): the rest of those files is yours, and stays.
 # The data folder keeps what is yours: the database, ruddr.db, with the
-# chats, and its copy from before the last update (S814), the roles in
+# chats, its copy from before the last update (S814), and what a way back to
+# the version before set aside of it (S862), the roles in
 # roles/ and the record of what they were shipped as, the team's workflow,
 # team.yaml, the units' briefs in units/ (S79), settings.yaml, and the
 # backups (S176) and what a restore set aside.
@@ -37,9 +38,12 @@ systemctl=${SYSTEMCTL:-systemctl}
 
 if [ -e "$unit_dir/$unit" ]; then
   "$systemctl" --user disable --now "$unit"
-  # An update cut short may have left your data half a version on: it goes
-  # back to what it was, or on to what it became, before its copy goes.
-  if [ -d "$service_dir/build.old" ] && [ -e "$service_dir/install.sh" ] &&
+  # An update, or a way back to the version before it, cut short may have
+  # left your data half a version on: it goes back to what it was, or on to
+  # what it became, before its copy goes.
+  if { [ -d "$service_dir/build.old" ] ||
+    [ -e "$service_dir/build.before/.back" ]; } &&
+    [ -e "$service_dir/install.sh" ] &&
     ! sh "$service_dir/install.sh" --before-start; then
     printf '%s\n' "uninstall.sh: ruddr-server is stopped, and nothing is removed, as your data couldn't be put back as it was" >&2
     exit 1
@@ -61,7 +65,19 @@ if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
   for part in bundle config migrations hooks grok grok-sdk; do
     rm -rf "${service_dir:?}/$part"
   done
-  rm -rf "$service_dir"/*.new "$service_dir"/*.old
+  rm -rf "$service_dir"/*.new "$service_dir"/*.old "$service_dir/build.before" \
+    "$service_dir/build.gone.before"
+  # What a way back set aside is a build, and your data where that went back
+  # too: that stays.
+  for aside in "$service_dir"/went-back-*; do
+    [ -d "$aside" ] || continue
+    for part in bundle config migrations hooks grok install.sh restore.sh \
+      uninstall.sh ruddr ruddr-server.service; do
+      rm -rf "${aside:?}/$part"
+    done
+    rmdir "$aside" 2> /dev/null || :
+  done
+  rm -f "$service_dir/went-back" "$service_dir/last-run" "$service_dir/last-end"
   rm -f "$service_dir/uninstall.sh" "$service_dir/.uninstall.sh.part" \
     "$service_dir/restore.sh" "$service_dir/.restore.sh.part" \
     "$service_dir/install.sh" "$service_dir/app.removed"

@@ -14,7 +14,8 @@ import '../../support/server_process.dart'
 /// (mechanics only): its `ExecStartPre` to its end, then its `ExecStart` in
 /// a session of its own, both in its folder and with [environment] and the
 /// unit's own, never the caller's. A start fails where the first does. It
-/// starts no service again by itself: one that ended reads as failed.
+/// starts no service again by itself, unless it's told to ([startsAgain]):
+/// one that ended reads as failed.
 ///
 /// Nothing reaches the owner's systemd (AGENTS.md). What the service wrote
 /// is in [journal], and it ends with the test or the group that made it.
@@ -62,6 +63,13 @@ final class StandInSystemd {
     final pid? when Directory('/proc/$pid').existsSync() => pid,
     _ => null,
   };
+
+  /// Has the service, once it ended by itself, started once more and run to
+  /// its end before anybody hears that it ended, as systemd does on a PC too
+  /// busy to look within its `RestartSec`. The shell runs [first] before that
+  /// second start.
+  void startsAgain({required String first}) =>
+      File('$folder/again').writeAsStringSync('$first\n');
 
   /// Runs `systemctl --user` with [arguments], and gives how it ended.
   Future<int> run(List<String> arguments) async =>
@@ -133,6 +141,12 @@ case $2 in
   kill) end KILL ;;
   cat) [ -e "$unit" ] ;;
   show)
+    if [ -e "$folder/again" ] && [ -e "$folder/started" ] && ! runs; then
+      mv "$folder/again" "$folder/first"
+      /bin/sh "$folder/first"
+      start || :
+      while runs; do sleep 0.05; done
+    fi
     if runs; then state=active
     elif [ -e "$folder/started" ]; then state=failed
     else state=inactive; fi
@@ -214,12 +228,14 @@ final class LinuxPc {
   /// Makes the bundle [name], each of its parts naming it, and returns its
   /// folder. Its server is [server]'s, else this checkout's own, with its
   /// migrations and, after them, one that runs [migration]. Its agents' CLI
-  /// takes over [cliSize] bytes.
+  /// takes over [cliSize] bytes. It's the build numbered [build], where one is
+  /// given.
   Future<String> bundle(
     String name, {
     StandInServer? server,
     String? migration,
     int cliSize = 0,
+    int? build,
   }) async {
     final folder = '$root/bundles/$name';
     await writeFiles(
@@ -227,11 +243,17 @@ final class LinuxPc {
       {
         for (final part in _parts) '$part/version': name,
         'ruddr': '#!/bin/sh\n${'#' * cliSize}\n# $name\n',
+        if (build != null)
+          'config/changes.json':
+              '{"build": "build-$build", "buildNumber": $build, "changes": []}\n',
       },
       runnable: const {'ruddr'},
     );
-    for (final script in ['install.sh', 'uninstall.sh', 'restore.sh']) {
+    for (final script in _scripts) {
       await _copy('tool/$script', '$folder/$script');
+      await File(
+        '$folder/$script',
+      ).writeAsString('# $name\n', mode: FileMode.append);
     }
     await _copy('hooks/start-core.sh', '$folder/hooks/start-core.sh');
     if (server != null) {
@@ -271,6 +293,8 @@ COMMIT;
 
   static const _parts = ['bundle', 'config', 'migrations', 'hooks', 'grok'];
 
+  static const _scripts = ['install.sh', 'uninstall.sh', 'restore.sh'];
+
   static Future<List<String>> _migrationsOf(String folder) async => [
     await for (final entity in Directory('$folder/migrations').list())
       if (entity is Directory) entity.path.split('/').last,
@@ -282,15 +306,15 @@ COMMIT;
   }
 
   /// Starts installing [bundle] with its own install.sh, which waits
-  /// [answerWithin] for its server, as no terminal does.
+  /// [answerWithin] for its server, as no terminal does; [unasked], as the
+  /// app does by itself.
   Future<Process> startInstall(
     String bundle, {
     Duration answerWithin = const Duration(seconds: 100),
+    bool unasked = false,
   }) => _start(
     '$bundle/install.sh',
-    [
-      bundle,
-    ],
+    [if (unasked) '--unasked', bundle],
     environment: {'ANSWER_WITHIN': '${answerWithin.inSeconds}'},
   );
 
@@ -298,7 +322,10 @@ COMMIT;
   Future<Ran> install(
     String bundle, {
     Duration answerWithin = const Duration(seconds: 100),
-  }) async => ranOf(await startInstall(bundle, answerWithin: answerWithin));
+    bool unasked = false,
+  }) async => ranOf(
+    await startInstall(bundle, answerWithin: answerWithin, unasked: unasked),
+  );
 
   /// Runs [script], one that the install left in the data folder.
   Future<Ran> runInstalled(
@@ -323,7 +350,7 @@ COMMIT;
       'LOGINCTL': '$root/bin/loginctl',
       'INSTALL_ROOT': '$root/system',
       if (arguments.isNotEmpty)
-        'RUDDR_DART': '/opt/${arguments.first.split('/').last}/dart',
+        'RUDDR_DART': '/opt/${arguments.last.split('/').last}/dart',
       ...environment,
     },
     includeParentEnvironment: false,
@@ -367,16 +394,44 @@ echo "/dev/sda1 $kilobytes \$used \$free 50% /"
     String bundle, {
     required String moved,
     required String to,
+  }) => killedAfterMove(() => install(bundle), moved: moved, to: to);
+
+  /// Has [run], an install or a way back, killed as
+  /// [installKilledAfterMove] does.
+  Future<void> killedAfterMove(
+    Future<Ran> Function() run, {
+    required String moved,
+    required String to,
   }) async {
     onPath(
       'mv',
       '/usr/bin/mv "\$@" || exit \$?\n'
           'case "\$*" in *"$moved "*"$to") kill -KILL "\$PPID" ;; esac\n',
     );
-    final ran = await install(bundle);
+    final ran = await run();
     onPath('mv');
     if (ran.code != -9) {
       throw StateError('the install ran to its end: ${ran.out}${ran.err}');
+    }
+  }
+
+  /// Has [run], an install or a way back, killed as [killedAfterMove] does,
+  /// at the first move after which the file at [path] isn't what it was, or
+  /// isn't there.
+  Future<void> killedOnceChanged(
+    Future<Ran> Function() run,
+    String path,
+  ) async {
+    await File(path).copy('$root/was');
+    onPath(
+      'mv',
+      '/usr/bin/mv "\$@" || exit \$?\n'
+          'cmp -s "$path" "$root/was" || kill -KILL "\$PPID"\n',
+    );
+    final ran = await run();
+    onPath('mv');
+    if (ran.code != -9) {
+      throw StateError('it ran to its end: ${ran.out}${ran.err}');
     }
   }
 
@@ -389,10 +444,38 @@ echo "/dev/sda1 $kilobytes \$used \$free 50% /"
     if (File('$programs/ruddr') case final cli when cli.existsSync())
       'cli': cli.readAsLinesSync().last.substring(2),
     if (File(systemd.unit) case final unit when unit.existsSync())
-      'unit': RegExp(
-        'RUDDR_DART=/opt/(.*)/dart',
-      ).firstMatch(unit.readAsStringSync())![1]!,
+      'unit': _unitOf(unit),
   };
+
+  /// The bundle each script in [folder] is of, by its name; none for one that
+  /// isn't there.
+  static Map<String, String> scriptsIn(String folder) => {
+    for (final script in _scripts)
+      if (File('$folder/$script') case final file when file.existsSync())
+        script: file.readAsLinesSync().last.substring(2),
+  };
+
+  /// Each thing of [versions] that a way back set aside, in the folder it
+  /// made for it, and that folder's path.
+  ({String folder, Map<String, String> versions}) setAside() {
+    final folder = Directory(data).listSync().singleWhere(
+      (each) => each is Directory && each.path.contains('/went-back-'),
+    );
+    final path = folder.path;
+    return (
+      folder: path,
+      versions: {
+        for (final part in _parts)
+          part: File('$path/$part/version').readAsStringSync(),
+        'cli': File('$path/ruddr').readAsLinesSync().last.substring(2),
+        'unit': _unitOf(File('$path/ruddr-server.service')),
+      },
+    );
+  }
+
+  static String _unitOf(File unit) => RegExp(
+    'RUDDR_DART=/opt/(.*)/dart',
+  ).firstMatch(unit.readAsStringSync())![1]!;
 
   /// Every thing an install puts in, of the bundle [name].
   static Map<String, String> wholeOf(String name) => {
@@ -450,9 +533,21 @@ typedef Ran = ({int code, String out, String err});
 /// [migratesTo], a start on a database that isn't that text yet keeps a copy
 /// of it, as the server does before it migrates, then writes the text there.
 final class StandInServer {
-  const StandInServer({this.migratesTo, this.then = serves});
+  const StandInServer({
+    this.migratesTo,
+    this.writes,
+    this.then = serves,
+    this.notBackOnData = '',
+  });
 
   final String? migratesTo;
+
+  /// What it writes in your data as it starts, with no migration.
+  final String? writes;
+
+  /// Why the version before can't go back on the data as it is; none where it
+  /// can.
+  final String notBackOnData;
   final String then;
 
   /// It answers from here on, and says that it started.
@@ -490,13 +585,26 @@ case $1 in
     kill -0 "$(cat "$2/serves")" 2> /dev/null
     exit
     ;;
+'''
+      "  --back-on-data) printf '%s' '$notBackOnData'; exit 0 ;;\n"
+      r'''
   *) exit 0 ;;
 esac
 rm -f serves hangs
 '''
+      r'''
+copies() { [ -e ruddr.db.way-back ] || cp ruddr.db ruddr.db.way-back; }
+kept() { [ ! -d build.old ] || echo "$1" > build.old/.data; }
+copied() { [ -e build.old/.data ] && { [ -e ruddr.db.way-back ] || [ -e build.old/.answered ]; }; }
+'''
       '${migratesTo == null ? '' : 'if [ "\$(cat ruddr.db)" != \'$migratesTo\' ]; then\n'
-                '  [ -e ruddr.db.way-back ] || cp ruddr.db ruddr.db.way-back\n'
+                '  copies; kept migrated\n'
                 "  printf '%s' '$migratesTo' > ruddr.db\n"
                 'fi\n'}'
+      // One that replaces a version copies your data whatever it migrates.
+      'if [ -d build.old/bundle ] && [ -e ruddr.db ] && ! copied; then\n'
+      "  copies; kept 'as it was'\n"
+      'fi\n'
+      '${writes == null ? '' : "printf '%s' '$writes' > ruddr.db\n"}'
       '$then';
 }

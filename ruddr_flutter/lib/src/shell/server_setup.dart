@@ -67,8 +67,14 @@ abstract interface class ServerSetup {
   /// fails throws [SetupFailed], in install.sh's own words
   /// ([installWordsOf]); one still running [within] is stopped and throws
   /// [SetupFailed], and the server's next start or the next install takes up
-  /// what it left, as install.sh does an install cut short.
-  Future<void> install({String? distro, required Duration within});
+  /// what it left, as install.sh does an install cut short. One run
+  /// [unasked], as the app does by itself, fails too where you went back from
+  /// the version it carries (S862; `install.sh --unasked`).
+  Future<void> install({
+    String? distro,
+    required Duration within,
+    bool unasked = false,
+  });
 }
 
 /// Why install.sh didn't set the server up, in its own words.
@@ -101,6 +107,9 @@ String installWordsOf(String err) {
   return lines.lastOrNull ??
       'The installer stopped before it finished. Try again.';
 }
+
+/// What tells install.sh that the app runs it by itself, not by your press.
+const _unasked = '--unasked';
 
 /// The words of an install still running past its time.
 const _late = 'The installer took too long. Try again.';
@@ -138,12 +147,16 @@ final class LinuxServerSetup implements ServerSetup {
   }
 
   @override
-  Future<void> install({String? distro, required Duration within}) async {
+  Future<void> install({
+    String? distro,
+    required Duration within,
+    bool unasked = false,
+  }) async {
     final CommandRun? ran;
     try {
       ran = await runWithin(
         shell,
-        ['$folder/install.sh', '$folder/ruddr.tar.gz'],
+        ['$folder/install.sh', if (unasked) _unasked, '$folder/ruddr.tar.gz'],
         within: within,
         environment: {appVariable: app},
         text: (bytes) => utf8.decode(bytes, allowMalformed: true),
@@ -178,7 +191,8 @@ final class WslServerSetup implements ServerSetup {
   /// session of their own, whose group takes the signal whole. It waits for
   /// install.sh as a shell waits for a job, since one that runs a program in
   /// its foreground hears a signal only after that program ends.
-  static const _install =
+  /// [unasked], it tells install.sh so.
+  static String _install({required bool unasked}) =>
       // Its one argument is the app's name, which Windows may drop, empty.
       '$appVariable="\${1:-}"; export $appVariable; '
       r'folder=$(mktemp -d) || exit; installing=; '
@@ -186,7 +200,8 @@ final class WslServerSetup implements ServerSetup {
       r'''trap '[ -z "$installing" ] || kill -s HUP -- "-$installing"; exit 1' HUP INT TERM; '''
       r'cat > "$folder/ruddr.tar.gz" && '
       r'tar -xzf "$folder/ruddr.tar.gz" -C "$folder" ruddr/install.sh || exit; '
-      r'setsid sh "$folder/ruddr/install.sh" "$folder/ruddr.tar.gz" < /dev/null & '
+      'setsid sh "\$folder/ruddr/install.sh" ${unasked ? '$_unasked ' : ''}'
+      r'"$folder/ruddr.tar.gz" < /dev/null & '
       r'installing=$!; wait "$installing"';
 
   /// One WSL can't be asked of has none.
@@ -206,12 +221,16 @@ final class WslServerSetup implements ServerSetup {
   }
 
   @override
-  Future<void> install({String? distro, required Duration within}) async {
+  Future<void> install({
+    String? distro,
+    required Duration within,
+    bool unasked = false,
+  }) async {
     final CommandRun? ran;
     try {
       ran = await wsl.exec(
         distro,
-        ['sh', '-c', _install, 'sh', app],
+        ['sh', '-c', _install(unasked: unasked), 'sh', app],
         within: within,
         input: File('$folder${Platform.pathSeparator}ruddr.tar.gz').openRead(),
       );

@@ -221,6 +221,18 @@ void main() {
           '$folder/ruddr.tar.gz\n',
         );
       });
+
+      test('when the app sets the server up by itself, '
+          'then install.sh is told so, and given the archive.', () async {
+        await LinuxServerSetup(
+          folder,
+        ).install(within: const Duration(minutes: 2), unasked: true);
+
+        expect(
+          File('$folder/given').readAsStringSync(),
+          '--unasked\n$folder/ruddr.tar.gz\n',
+        );
+      });
     },
   );
 
@@ -507,6 +519,29 @@ void main() {
           expect(Directory('$root/tmp').listSync(), isEmpty);
         });
       });
+    },
+  );
+
+  test(
+    "Given the Windows app's server/, whose archive's install.sh keeps what it's told, and WSL, "
+    'when the app sets the server up by itself, '
+    'then install.sh is told so, and given the archive.',
+    () async {
+      final root = await scratch();
+      await archive(
+        '$root/server/ruddr.tar.gz',
+        installSh:
+            '#!/bin/sh\nprintf "%s %s" "\$1" "\${2##*/}" > "$root/told"\n',
+      );
+      await Directory('$root/tmp').create();
+      final setup = WslServerSetup(
+        '$root/server',
+        wsl: await wslHere(root, temporary: '$root/tmp'),
+      );
+
+      await setup.install(within: const Duration(minutes: 2), unasked: true);
+
+      expect(File('$root/told').readAsStringSync(), '--unasked ruddr.tar.gz');
     },
   );
 
