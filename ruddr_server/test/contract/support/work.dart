@@ -21,8 +21,7 @@ void workContract(Kit kit) {
   /// Why the check of [step] is skipped; null when it runs.
   String? unless(String step) => switch (workOf(kit.kind)) {
     _ when kit.holds('work/$step.jsonl') => null,
-    final steps when steps.any((each) => each.name == step) =>
-      'its kit holds no recording of it yet: its live run makes one',
+    final steps when steps.any((each) => each.name == step) => unrecordedYet,
     _ => 'its live run has no such step',
   };
 

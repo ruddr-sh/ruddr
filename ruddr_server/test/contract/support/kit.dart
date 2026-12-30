@@ -15,6 +15,10 @@ import 'package:yaml/yaml.dart';
 /// agent's transcript of its Allow? session holds.
 const deniedWith = 'Leave that file alone.';
 
+/// Why a check is skipped whose recording a kit doesn't list yet.
+const unrecordedYet =
+    'its kit holds no recording of it yet: its live run makes one';
+
 /// An agent's kit (S179; other-agents.md, Contract tests): what live runs
 /// and probes recorded of it, and nothing written by hand. Its `kit.yaml`
 /// names the agent, the CLI version of its last live run, how the CLI says
@@ -39,6 +43,15 @@ final class Kit {
   /// copies of them, as kit_test.dart's, `RUDDR_CONTRACT_KITS`.
   static String get kits =>
       Platform.environment['RUDDR_CONTRACT_KITS'] ?? 'test/contract/kits';
+
+  /// Whether [line] of a transcript is a message the sanitizer emptied, as the
+  /// agent's reader skipped it (README.md): it holds none, which no agent
+  /// writes.
+  bool emptied(String line) => switch (jsonDecode(line)) {
+    final Map<String, Object?> json =>
+      json['type'] == 'user' && !json.containsKey('message'),
+    _ => false,
+  };
 
   static final _read = <String, Kit>{};
 

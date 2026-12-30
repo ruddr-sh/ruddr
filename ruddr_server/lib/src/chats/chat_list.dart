@@ -2713,14 +2713,12 @@ final class ChatList {
   /// When the agent on terminal [terminal] last had an answer of its
   /// model's (S823), as its transcript, read to its end now, tells it, a
   /// refusal's too, as one past its limit, or a subagent's, of the session
-  /// whose transcript is [transcript]. It waits for its chat's transcripts
-  /// to be read, as the server starts ([summarized]). Null for a terminal
-  /// on no chat, and for none known.
+  /// whose transcript is [transcript]. Null for a terminal on no chat, and
+  /// for none known, as while its chat isn't read yet ([readsBeforeAnswerOn]).
   Future<DateTime?> lastAnswerOn(String terminal, String? transcript) async {
     final agent = agents.agents[terminal];
     if (agent == null) return null;
     final chatId = agent.chatId;
-    await summarized;
     await readToEnd(chatId);
     final own = [?lastRequestAt(chatId), ?_failedAt[chatId]];
     if (own.isEmpty) return null;
@@ -2731,6 +2729,18 @@ final class ChatList {
       ...own,
       ?subagents,
     ].reduce((newest, at) => at.isAfter(newest) ? at : newest);
+  }
+
+  /// What [lastAnswerOn] of terminal [terminal] needs read first, as the
+  /// server starts: every chat's transcripts ([summarized]), minutes of them
+  /// on a busy computer. Null once its own chat's are, or all that can be.
+  Future<void>? readsBeforeAnswerOn(String terminal) {
+    final agent = agents.agents[terminal];
+    return agent == null ||
+            transcriptsRead(agent.chatId) ||
+            _summarized.isCompleted
+        ? null
+        : summarized;
   }
 
   /// When [chatId]'s agent's newest turn was over, however it ended (A480):

@@ -2,11 +2,14 @@ import 'dart:convert';
 
 import '../agents/agent_programs.dart';
 import '../agents/taught_skills.dart' show TaughtSkills;
+import '../agents/unread_names.dart' show OnUnread, UnreadIn;
 import '../cron.dart' show localOffsetAt;
 import '../generated/protocol.dart';
 import 'entry.dart';
 import 'handover_note.dart' show handoverNoteIn;
 import 'launch_reads.dart' show VersionNamed;
+
+export '../agents/unread_names.dart' show OnUnread, UnreadIn;
 
 /// Reads one agent's transcript lines (SPEC §9.4, §9.5). Each line is at most
 /// one chat item, and the same line always gives the same entry, so pages and
@@ -58,22 +61,40 @@ abstract interface class TranscriptAdapter {
   List<ChatItem> settle(List<ChatItem> items);
 }
 
+/// The entry of a line, or of a part of one, that its reader passes over by its
+/// [name], in its default branch alone (S848): nothing, and [unread] hears of
+/// it where [leftOut], each name the [reader] leaves out on purpose and why,
+/// holds none such.
+Skipped passedOver(
+  OnUnread? unread,
+  UnreadIn reader,
+  Object? name, [
+  Map<String, String> leftOut = const {},
+]) {
+  if (unread != null && !leftOut.containsKey(name)) unread(reader, name);
+  return const Skipped();
+}
+
 /// The adapter for [kind]'s transcripts; one whose items carry each tool's
 /// text whole when [wholeToolText], as a chat's links read every address a
 /// command printed (S103), where the pages show its first [toolTextLimit]
 /// bytes; [home] and [logins], its agent's own, where the server knows them
-/// ([AgentProgram.adapter]; TranscriptService.agentAdapter). Each agent's program
-/// gives its own (S180); a kind the server doesn't know reads nothing.
+/// ([AgentProgram.adapter]; TranscriptService.agentAdapter); [unread] hears the
+/// names its lines hold that it doesn't know (S848), from the one that reads
+/// each line as it comes. Each agent's program gives its own (S180); a kind the
+/// server doesn't know reads nothing.
 TranscriptAdapter adapterFor(
   AgentKind kind, {
   bool wholeToolText = false,
   String? home,
   String? logins,
+  OnUnread? unread,
 }) =>
     programOf(kind)?.adapter(
       wholeToolText: wholeToolText,
       home: home,
       logins: logins,
+      unread: unread,
     ) ??
     const _NoAdapter();
 

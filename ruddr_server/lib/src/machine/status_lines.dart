@@ -6,6 +6,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../agents/launch_recipe.dart';
 import '../agents/no_effort.dart';
+import '../agents/unread_names.dart' show OnUnread, UnreadIn;
 import '../server_clock.dart';
 import 'machine_service.dart';
 import 'usage_reading.dart';
@@ -26,7 +27,10 @@ import 'usage_reading.dart';
 ///   nothing; a change inside the minute goes once it has passed; a change
 ///   back to the windows labelled goes too; a line with none changes
 ///   nothing; and one hc refused goes again at the next line. With no answer
-///   known, they are as old as the line that first drew them.
+///   known, they are as old as the line that first drew them. As the server
+///   starts, those of a chat it hasn't read yet wait for its reads, the
+///   newest line's alone, and never the line: it's answered at once, its
+///   model and effort taken ([readsBefore]).
 /// - **Its model and effort** (S48), `model.id` and `effort.level`, go to
 ///   `ruddr.model` and `ruddr.effort` at once when either changed, as
 ///   Claude draws its line at once on `/model` and `/effort`: a model that
@@ -45,7 +49,9 @@ final class StatusLines {
     required this.labelsOf,
     required this.label,
     this.answeredAt,
+    this.readsBefore,
     this.named,
+    this.unreadOn,
     DateTime Function()? now,
   }) : _now = now ?? serverNow;
 
@@ -64,10 +70,74 @@ final class StatusLines {
   final Future<DateTime?> Function(String terminal, String? transcript)?
   answeredAt;
 
+  /// What must be read before [answeredAt] can tell of terminal `terminal`,
+  /// as the server starts (ChatList.readsBeforeAnswerOn); null once it can.
+  /// Without it, it always can.
+  final Future<void>? Function(String terminal)? readsBefore;
+
   /// Hears the file [path] that the line of terminal `terminal` names as its
   /// `session`'s; none hears without it.
   final Future<void> Function(String terminal, String session, String path)?
   named;
+
+  /// What hears the names the lines of terminal `terminal` hold that no
+  /// reader knows (S848), at each line; none hears without it.
+  final OnUnread? Function(String terminal)? unreadOn;
+
+  /// The fields of a line that are read, or left out, and why
+  /// (code.claude.com/docs/en/statusline, 2.1.358's).
+  static const _fields = {
+    'session_id': 'read',
+    'transcript_path': 'read',
+    'model': 'read',
+    'effort': 'read',
+    'rate_limits': 'read',
+    'agent': "its launch's own agent, which Ruddr never sets",
+    'context_window': 'its context, read from its transcript',
+    'cost': 'its own count of money',
+    'cwd': 'its folder, which its chat knows',
+    'exceeds_200k_tokens': 'its context, read from its transcript',
+    'fast_mode': 'how fast it answers, which nothing shows',
+    'hook_event_name': 'what drew the line',
+    'output_style': 'how it writes, which nothing shows',
+    'pr': 'its pull request, read from GitHub',
+    'prompt_cache': 'its cache, read from its transcript',
+    'prompt_id': 'the message it answers, read from its transcript',
+    'session_name': 'its title, read from its transcript',
+    'thinking': 'whether it thinks, which nothing shows',
+    'version': "its program's version, read from its transcript",
+    'vim': 'how its box takes keys',
+    'workspace': 'its folders, which its chat knows',
+    'worktree': 'its folder, which its chat knows',
+  };
+
+  /// The windows of its `rate_limits` that are read, or left out, and why.
+  static const _windows = {
+    'five_hour': 'read',
+    'seven_day': 'read',
+    'model_scoped': 'read',
+    'overage': 'what you pay past them',
+    'spend_limit': "a gateway's limit of money",
+  };
+
+  /// Tells the names [input], a line of terminal [terminal], holds that are in
+  /// neither list, and what of the model's a line lacks that names one.
+  void _tellUnread(String terminal, Map<String, Object?> input) {
+    final tell = unreadOn?.call(terminal);
+    if (tell == null) return;
+    for (final field in input.keys) {
+      if (!_fields.containsKey(field)) tell(UnreadIn.statusLine, field);
+    }
+    if (input['rate_limits'] case final Map<Object?, Object?> limits) {
+      for (final window in limits.keys) {
+        if (!_windows.containsKey(window)) tell(UnreadIn.usageWindow, window);
+      }
+    }
+    if (input['model'] case final Map<Object?, Object?> model
+        when model['id'] is! String) {
+      tell(UnreadIn.statusLineWithout, 'model.id');
+    }
+  }
 
   final DateTime Function() _now;
 
@@ -87,12 +157,19 @@ final class StatusLines {
   /// labels say.
   ///
   /// A terminal's lines are taken one at a time, in the order they came.
-  Future<void> take(String terminal, String input, {int? started}) {
-    // As it came, whatever is waited for before it's read.
-    final came = _second;
-    final taken = (_taking[terminal] ?? Future<void>.value()).then(
-      (_) => _take(terminal, input, started, came),
-    );
+  Future<void> take(String terminal, String input, {int? started}) =>
+      // As it came, whatever is waited for before it's read.
+      _inTurn(terminal, _Drawn(input, started: started, came: _second));
+
+  /// Takes [drawn] after terminal [terminal]'s lines before it; [again], one
+  /// that waited, unless a newer took its place meanwhile, or its terminal
+  /// went.
+  Future<void> _inTurn(String terminal, _Drawn drawn, {bool again = false}) {
+    final taken = (_taking[terminal] ?? Future<void>.value()).then((_) async {
+      if (again && !identical(_waiting[terminal], drawn)) return;
+      _waiting.remove(terminal);
+      await _take(terminal, drawn);
+    });
     _taking[terminal] = taken;
     return taken.whenComplete(() {
       if (identical(_taking[terminal], taken)) _taking.remove(terminal);
@@ -101,6 +178,16 @@ final class StatusLines {
 
   /// The line each terminal's being taken, the last that came.
   final _taking = <String, Future<void>>{};
+
+  /// Each terminal's newest line whose windows wait for [readsBefore].
+  final _waiting = <String, _Drawn>{};
+
+  /// Takes terminal [terminal]'s line [drawn] again, for its windows, once
+  /// [reads] are done: one it can't take then goes again at the next line.
+  void _takeAfter(Future<void> reads, String terminal, _Drawn drawn) {
+    _waiting[terminal] = drawn;
+    reads.then((_) => _inTurn(terminal, drawn, again: true)).ignore();
+  }
 
   /// The terminals it knows a line of: each one hc has that drew one.
   Set<String> get known => {..._lines.keys};
@@ -112,20 +199,23 @@ final class StatusLines {
   StreamSubscription<HcChange> follow(Stream<HcChange> changes) =>
       changes.listen(
         (change) => switch (change) {
-          HcRemoved(:final terminal) => _lines.remove(terminal.address),
-          HcResync(:final terminals) => _lines.removeWhere(
-            (terminal, _) => !terminals.containsKey(terminal),
+          HcRemoved(:final terminal) => _forget(
+            (address) => address == terminal.address,
+          ),
+          HcResync(:final terminals) => _forget(
+            (address) => !terminals.containsKey(address),
           ),
           HcAdded() || HcChanged() => null,
         },
       );
 
-  Future<void> _take(
-    String terminal,
-    String input,
-    int? started,
-    int came,
-  ) async {
+  void _forget(bool Function(String terminal) gone) {
+    _lines.removeWhere((terminal, _) => gone(terminal));
+    _waiting.removeWhere((terminal, _) => gone(terminal));
+  }
+
+  Future<void> _take(String terminal, _Drawn drawn) async {
+    final _Drawn(:input, :started, :came) = drawn;
     final Object? json;
     try {
       json = jsonDecode(input);
@@ -133,6 +223,7 @@ final class StatusLines {
       return;
     }
     if (json is! Map<String, Object?>) return;
+    _tellUnread(terminal, json);
     if (json case {
       'session_id': final String session,
       'transcript_path': final String path,
@@ -156,7 +247,9 @@ final class StatusLines {
           ..drewFirst = came;
       }
       final taken = line.taken;
-      if (taken == null || _second - taken >= every.inSeconds) {
+      if (readsBefore?.call(terminal) case final reads?) {
+        _takeAfter(reads, terminal, drawn);
+      } else if (taken == null || _second - taken >= every.inSeconds) {
         // At each draw anew: the answer that brought them may be written
         // only after their first.
         final answered = await _answeredAt(terminal, json);
@@ -265,6 +358,16 @@ final class StatusLines {
     };
     return windows.isEmpty ? null : jsonEncode(windows);
   }
+}
+
+/// One line a terminal drew: its [input] as it came, when that terminal
+/// [started], and the second it [came].
+final class _Drawn {
+  const _Drawn(this.input, {required this.started, required this.came});
+
+  final String input;
+  final int? started;
+  final int came;
 }
 
 /// What the server knows of one terminal's status line.

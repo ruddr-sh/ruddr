@@ -375,6 +375,24 @@ int? _pid(String id) => switch (RegExp(r'^a\d{1,10}p(\d+)$').firstMatch(id)) {
   null => null,
 };
 
+/// What the hook's ask [value] holds that its server can't read (S848), as the
+/// name of what it lacks, `tool_name` or `tool_input`; or null: an ask read
+/// whole, one from before S268, and no JSON, as an ask cut short.
+String? missingOfAsk(String value) {
+  try {
+    return switch (jsonDecode(value)) {
+      {'tool': _} => null,
+      final Map<String, Object?> ask when ask['tool_name'] is! String =>
+        'tool_name',
+      final Map<String, Object?> ask when ask['tool_input'] is! Map =>
+        'tool_input',
+      _ => null,
+    };
+  } on FormatException {
+    return null;
+  }
+}
+
 /// The ask [value] tells: the hook's input as it came (S268), the call's
 /// `tool_name` and what it does, the first of its input's `command`,
 /// `file_path` and `url`, on one line, its first [whatLength] characters,

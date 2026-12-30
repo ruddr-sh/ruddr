@@ -61,7 +61,43 @@ final class CodexAdapter implements TranscriptAdapter {
     this.toolLimit = toolTextLimit,
     this.home,
     this.logins,
+    this.unread,
   });
+
+  /// Hears the names its lines hold that it doesn't know (S848).
+  final OnUnread? unread;
+
+  /// The lines it leaves out, whatever their payload's type, and why.
+  static const _linesLeftOut = {
+    'compacted': "the compaction's summary; its item draws the line",
+    'session_meta': "its session's start, whose version [versionOf] reads",
+    'token_usage_record': 'its own count; token_count tells it',
+    'turn_context': 'what its turn runs on, read by codex_reads.dart',
+    'world_state': "the model's context",
+  };
+
+  /// The events it leaves out, and why.
+  static const _eventsLeftOut = {
+    'task_started': "a turn's start, told by its message",
+  };
+
+  /// The parts of a message, yours or its own.
+  static const _parts = {
+    'Text': 'read',
+    'local_image': 'read',
+    'skill': 'a skill you named, which your words name too',
+    'text': 'read',
+  };
+
+  /// How it labels its words: a step's, or its reply's.
+  static const _phases = {'commentary': 'read', 'final_answer': 'its reply'};
+
+  /// The response items it leaves out, and why.
+  static const _responsesLeftOut = {
+    'additional_tools': "the model's context",
+    'configuration_update': "the model's context",
+    'reasoning': 'its thought, drawn by its item',
+  };
 
   /// The most of a command's output its items carry, in UTF-8 bytes; null
   /// for all of it ([adapterFor]).
@@ -135,12 +171,22 @@ final class CodexAdapter implements TranscriptAdapter {
   TranscriptEntry parse(String line) {
     final json = jsonObject(line);
     final payload = json?['payload'];
-    if (json == null || payload is! Map) return const Skipped();
+    if (json == null) return const Skipped();
+    if (payload is! Map) {
+      return switch (json['type']) {
+        'event_msg' || 'response_item' => passedOver(
+          unread,
+          UnreadIn.lineWithout,
+          'payload',
+        ),
+        final type => passedOver(unread, UnreadIn.line, type, _linesLeftOut),
+      };
+    }
     final at = entryTime(json['timestamp']);
     return switch ((json['type'], payload['type'])) {
       ('event_msg', 'item_completed') => switch (payload['item']) {
         final Map<dynamic, dynamic> item => _item(item, at),
-        _ => const Skipped(),
+        _ => passedOver(unread, UnreadIn.lineWithout, 'item'),
       },
       ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'turn_aborted') => TurnAborted(at: at),
@@ -198,7 +244,19 @@ final class CodexAdapter implements TranscriptAdapter {
           ),
           _ => const Skipped(),
         },
-      _ => const Skipped(),
+      ('event_msg', final type) => passedOver(
+        unread,
+        UnreadIn.event,
+        type,
+        _eventsLeftOut,
+      ),
+      ('response_item', final type) => passedOver(
+        unread,
+        UnreadIn.responseItem,
+        type,
+        _responsesLeftOut,
+      ),
+      (final type, _) => passedOver(unread, UnreadIn.line, type, _linesLeftOut),
     };
   }
 
@@ -241,7 +299,22 @@ final class CodexAdapter implements TranscriptAdapter {
 
   TranscriptEntry _item(Map<dynamic, dynamic> item, DateTime at) {
     final id = item['id'];
-    if (id is! String) return const Skipped();
+    if (id is! String) {
+      return passedOver(unread, UnreadIn.lineWithout, 'item.id');
+    }
+    if (item case {
+      'type': 'UserMessage' || 'AgentMessage',
+      'content': final List<Object?> parts,
+    } when unread != null) {
+      for (final part in parts) {
+        if (part case {'type': final type?}) {
+          passedOver(unread, UnreadIn.messagePart, type, _parts);
+        }
+      }
+    }
+    if (item['phase'] case final phase?) {
+      passedOver(unread, UnreadIn.messagePhase, phase, _phases);
+    }
     ChatItem drawn(ChatItemKind kind, {String? text, String? messageId}) =>
         chatItem(id: id, kind: kind, at: at, text: text, messageId: messageId);
     return switch (item['type']) {

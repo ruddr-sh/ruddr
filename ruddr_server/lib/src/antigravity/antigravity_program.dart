@@ -204,7 +204,8 @@ final class AntigravityProgram extends AgentProgram {
     bool wholeToolText = false,
     String? home,
     String? logins,
-  }) => const AntigravityAdapter();
+    OnUnread? unread,
+  }) => AntigravityAdapter(unread: unread);
 
   /// The files its calls wrote, as its steps' calls name them
   /// ([antigravityWork]).

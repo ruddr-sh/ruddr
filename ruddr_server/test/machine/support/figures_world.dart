@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart';
+import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import 'processes.dart';
 import 'subscriptions.dart';
@@ -45,6 +46,7 @@ final class FiguresWorld {
       labelsOf: (terminal) => gateway.terminals[terminal]?.labels,
       label: gateway.label,
       answeredAt: world.chats.list.lastAnswerOn,
+      readsBefore: world.chats.list.readsBeforeAnswerOn,
       now: () => world.now,
     );
     Subscriptions? subscriptions;
@@ -133,7 +135,7 @@ final class FiguresWorld {
   /// The server takes the line [agent]'s Claude draws at [at]: its five
   /// hours [fiveHours]% used, ending at [fiveHoursEnd], none for null, as
   /// Claude leaves out a window that ended, and its week [week]%, ending at
-  /// [weekEnd].
+  /// [weekEnd]. Its model is [model].
   Future<void> draws(
     AgentView agent, {
     required DateTime at,
@@ -141,6 +143,7 @@ final class FiguresWorld {
     required DateTime fiveHoursEnd,
     required int week,
     required DateTime weekEnd,
+    String model = 'claude-haiku-5-5',
   }) {
     now = at;
     return _lines.take(
@@ -148,7 +151,7 @@ final class FiguresWorld {
       jsonEncode({
         'session_id': transcriptOf(agent).split('/').last.split('.').first,
         'transcript_path': transcriptOf(agent),
-        'model': {'id': 'claude-haiku-5-5', 'display_name': 'Haiku 5.5'},
+        'model': {'id': model},
         'rate_limits': {
           if (fiveHours != null)
             'five_hour': {
@@ -163,6 +166,23 @@ final class FiguresWorld {
       }),
     );
   }
+
+  /// [agent]'s labels, as the server has them of hc now.
+  Map<String, String> labelsOf(AgentView agent) =>
+      chats.agents.gateway.terminals[agent.id]!.labels;
+
+  /// Waits until the server has of hc [fiveHours]% used of [agent]'s five
+  /// hours, as Providers reads them.
+  Future<void> untilLabelled(AgentView agent, {required int fiveHours}) =>
+      until(
+        () => switch (labelsOf(agent)['ruddr.limits']) {
+          final String limits =>
+            (jsonDecode(limits) as Map)['five_hour']?['used_percentage'] ==
+                fiveHours,
+          _ => false,
+        },
+        what: '$fiveHours% on ${agent.id}',
+      );
 
   /// Main's window of [kind] as Providers shows it now, every line taken so
   /// far counted.

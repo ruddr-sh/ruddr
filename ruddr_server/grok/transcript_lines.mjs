@@ -55,6 +55,11 @@
 // that ended by itself, it is that loop's stop, `stopsLoop`, its task in
 // `ends`, beside those a resume's reminder names killed.
 //
+// - `unread`: a turn or a step of a kind none of these is of (S848): what it
+//   is (`reader`) and its name in Grok's protocol (`name`), never what it
+//   holds, so the server's log says a new Grok writes one. A command you ran
+//   in its own shell, a `shellConversationTurn`, is left out on purpose.
+//
 // What a call gave stays out, as what a command you ran in its own shell
 // did, and its output: the contract asks for words, notes and calls
 // (other-agents.md, Grok's transcript), and a result can hold whatever the
@@ -62,6 +67,13 @@
 // running go in, as `background` and `ends`.
 
 // The lines of [chat], whose turns, as the SDK reads them, are [turns].
+// The line of [held], a [reader]'s, by [id], whose one name none here reads.
+function unread(id, reader, held) {
+  const name = Object.keys(held ?? {})[0] ?? '';
+  // What isn't a plain name could hold anything: its transcript keeps none.
+  return { type: 'unread', id, reader, name: /^[A-Za-z0-9_.:-]{1,60}$/.test(name) ? name : '' };
+}
+
 export function linesOf(chat, turns) {
   const lines = [];
   if (chat.title) lines.push({ type: 'title', id: 'title', title: chat.title });
@@ -85,6 +97,8 @@ export function linesOf(chat, turns) {
       lines.push(
         ...agentTurn(json.agentConversationTurn, index, last, calls, loops, standing),
       );
+    } else if (json && !json.shellConversationTurn) {
+      lines.push(unread(`turn-${index}`, 'turn', json));
     }
   });
   if (chat.goal) lines.push({ type: 'goal', id: 'goal', ...chat.goal });
@@ -204,6 +218,8 @@ function agentTurn(turn, index, last, calls, loops, standing) {
         ...left,
         ...stops,
       });
+    } else {
+      lines.push(unread(id, 'turn step', step));
     }
   });
   if (!last) lines.push({ type: 'turnEnded', id: `${base}:end`, model: null, tokens: null });

@@ -157,6 +157,34 @@ void contract(Kit kit) {
     skip: kit.liveRunDue(),
   );
 
+  final transcripts = [
+    for (final recording in kit.recordings.keys)
+      if (recording.startsWith('transcripts/') && recording.endsWith('.jsonl'))
+        recording,
+  ];
+
+  test(
+    'Given each transcript its kit holds, '
+    'when its lines are read, '
+    'then every name in them is one its reader reads or leaves out on purpose.',
+    () {
+      final unread = <String>{};
+      final reader = adapterFor(
+        kit.kind,
+        unread: (reader, name) => unread.add('$reader $name'),
+      );
+      for (final recording in transcripts) {
+        kit
+            .lines(recording)
+            .where((line) => !kit.emptied(line))
+            .forEach(reader.parse);
+      }
+
+      expect(unread, isEmpty);
+    },
+    skip: transcripts.isEmpty ? unrecordedYet : null,
+  );
+
   group(
     'Given the agent\'s recorded first turn, which ran a command with its shell tool,',
     () {

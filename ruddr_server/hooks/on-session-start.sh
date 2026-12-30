@@ -30,9 +30,24 @@ case "${RUDDR_AGENT_KIND:-claude}" in claude | codex) ;; *) cat >/dev/null; exit
 j=$(cat; printf .)
 j=${j%.}
 . "${0%/*}/json.sh"
-sid=$(field "$j" session_id) || exit 0
+# Where it can read none, as a new version of its agent's may name it another
+# way, it tells the server which is missing, by its name and no more, under a key
+# of this start's own, which the server takes away (S848). One there with no
+# value isn't missing, as the transcript of Codex's memory agent: a field of the
+# input's own, so what lies in objects within it goes first.
+missing() {
+  printf '%s\n' "$j" | tr '\n' ' ' |
+    sed -E -e 's/^[[:space:]]*\{//' -e 's/\}[[:space:]]*$//' \
+      -e ':a' -e 's/\{[^{}]*\}//g' -e 'ta' |
+    grep -qE "\"$1\"[[:space:]]*:[[:space:]]*null" ||
+    "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" \
+      "ruddr.missing.a$(date +%s)p$$=$1" >/dev/null 2>&1
+  exit 0
+}
+sid=$(field "$j" session_id) || missing session_id
 case $sid in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
-path=$(field "$j" transcript_path) && [ -n "$path" ] || exit 0
+path=$(field "$j" transcript_path) || missing transcript_path
+[ -n "$path" ] || exit 0
 case $path in
   */rollout-*)
     first=$(sed 1q "$path" 2>/dev/null)

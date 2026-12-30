@@ -347,11 +347,13 @@ abstract base class AgentProgram {
   /// when [wholeToolText] (adapterFor). [home] is its agent's own home, Main's,
   /// and [logins] the folder its subscriptions' own are in, where the server
   /// knows them, for what its lines leave in a file of one of them, as Codex's
-  /// do a long goal's words (S786).
+  /// do a long goal's words (S786). [unread] hears each name its lines hold that
+  /// it neither reads nor leaves out on purpose (S848; passedOver).
   TranscriptAdapter adapter({
     bool wholeToolText = false,
     String? home,
     String? logins,
+    OnUnread? unread,
   });
 
   /// What a line of its transcript that leaves what was said in a file of its
@@ -677,6 +679,17 @@ abstract base class AgentProgram {
   /// asked for ([FolderKeeps.trustsInside]; S612); null for an agent with no
   /// such folder.
   TrustQuestion? get trustQuestion => null;
+
+  /// Whether one of its readers knows the dialog [screen], its own as hc reads
+  /// it, shows: its call's ([dialogAnswer], [dialogAskOn]), its folder's trust, its limit's
+  /// or a panel of its own (S848).
+  bool knowsDialogOn(String screen) =>
+      dialogAnswer(allow: true, screen: screen) != null ||
+      dialogAnswer(allow: false, screen: screen) != null ||
+      trustQuestion?.yesOn(screen) != null ||
+      (limitQuestion?.asksOn(screen) ?? false) ||
+      dialogAskOn?.call(screen) != null ||
+      (panelOn?.call(screen) ?? false);
 
   // 6. Its commands.
 

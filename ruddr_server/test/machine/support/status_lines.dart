@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/unread_names.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show AgentKind;
 import 'package:ruddr_server/src/machine/status_lines.dart';
 
 /// The server's [StatusLines] on terminals whose labels it keeps as hc
@@ -9,6 +11,11 @@ import 'package:ruddr_server/src/machine/status_lines.dart';
 /// (mechanics only).
 final class StatusLineWorld {
   StatusLineWorld({this.answeredAt});
+
+  /// What the log says of the names its lines hold that no reader knows
+  /// (S848), Claude at 9.9.1.
+  final unread = <String>[];
+  late final _names = UnreadNames(log: unread.add);
 
   final Future<DateTime?> Function(String terminal, String? transcript)?
   answeredAt;
@@ -26,6 +33,9 @@ final class StatusLineWorld {
     labelsOf: (terminal) => labels[terminal],
     label: _label,
     answeredAt: answeredAt,
+    unreadOn: (terminal) =>
+        (reader, name) =>
+            _names.met(AgentKind.claude, reader, name, version: '9.9.1'),
     now: () => DateTime.fromMillisecondsSinceEpoch(_second * 1000, isUtc: true),
   );
 

@@ -15,11 +15,103 @@ import 'claude_settings.dart' show claudeWindowSet;
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
 final class ClaudeAdapter implements TranscriptAdapter {
-  const ClaudeAdapter({this.toolLimit = toolTextLimit});
+  const ClaudeAdapter({this.toolLimit = toolTextLimit, this.unread});
 
   /// The most of a tool's text its items carry, in UTF-8 bytes; null for
   /// all of it ([adapterFor]).
   final int? toolLimit;
+
+  /// Hears the names its lines hold that it doesn't know (S848).
+  final OnUnread? unread;
+
+  /// The lines it leaves out, and why.
+  static const _linesLeftOut = {
+    'agent-name': 'what the session is called',
+    'api-request': 'its request, told by the lines of what it said',
+    'api-request-blob': 'its request, told by the lines of what it said',
+    'api-request-route': 'its request, told by the lines of what it said',
+    'api-request-shape': 'its request, told by the lines of what it said',
+    'atis-latch': 'its own state',
+    'call-started': 'a call, drawn by its own line',
+    'cost-state': 'its own count, read from each reply instead',
+    'custom-title': 'a name given in its terminal; Ruddr keeps its own',
+    'data-flow-records': 'its own records',
+    'derived-from': 'the session it was forked from',
+    'file-history-snapshot': 'its own copies of files, for its rewind',
+    'last-prompt': 'your last message again',
+    'mode': 'how it runs, read from its launch',
+    'permission-mode': 'how it asks, read by claude_reads.dart',
+    'session-owner': 'the process that has the session',
+    'tools-used': 'its own count of its calls',
+  };
+
+  /// The blocks of a message that went in, all of them read.
+  static const _userBlocks = {
+    'image': 'read',
+    'text': 'read',
+    'tool_result': 'read',
+  };
+
+  /// Tells [reader] of each of [blocks] whose kind isn't among [known], whatever
+  /// is read beside it.
+  void _hearKinds(
+    UnreadIn reader,
+    Iterable<Map<dynamic, dynamic>> blocks,
+    Map<String, String> known,
+  ) {
+    if (unread == null) return;
+    for (final block in blocks) {
+      passedOver(unread, reader, block['type'], known);
+    }
+  }
+
+  /// A line of a message that lost its `uuid` or its `message`, as [message]
+  /// is one or not: a new version's names for them, never told by its type.
+  Skipped _without(Object? message) => passedOver(
+    unread,
+    UnreadIn.lineWithout,
+    message is Map ? 'uuid' : 'message',
+  );
+
+  /// Why a message its API sent stopped, as the API's own list has them: a
+  /// call's makes its words a progress note, any other's leaves them a reply.
+  static const _stops = {
+    'end_turn': 'its end',
+    'max_tokens': 'its end, cut at its length',
+    'model_context_window_exceeded': 'its end, cut at its window',
+    'pause_turn': 'its end, to go on',
+    'refusal': 'its end, refused',
+    'stop_sequence': 'its end',
+    'tool_use': 'read',
+  };
+
+  /// The attachments it leaves out, each loaded into the model's context and
+  /// said by nobody, and why where it's more.
+  static const _attachmentsLeftOut = {
+    'agent_listing_delta': 'context',
+    'auto_mode': 'context',
+    'auto_mode_rules': 'context',
+    'command_permissions': 'context',
+    'credential_org': 'context',
+    'critical_system_reminder': 'context',
+    'date': 'context',
+    'deferred_tools_delta': 'context',
+    'deferred_tools_record': 'context',
+    'environment': 'context',
+    'file': 'a file your message names, which its words show',
+    'hook_permission_decision': "a hook's answer, Ruddr's own Allow?",
+    'hook_success': 'a hook that ran',
+    'instructions': 'context',
+    'mcp_instructions_delta': 'context',
+    'model': 'context',
+    'prompt_snapshot': 'context',
+    'remote_session_change': 'context',
+    'session_context': 'context',
+    'session_cron_carry': 'its wakes, read by claude_reads.dart',
+    'skill_listing': 'context',
+    'thinking_drop': 'context',
+    'total_tokens_reminder': 'context',
+  };
 
   /// Its queue's operations, and the turn's end, where the queue is empty:
   /// every `system/turn_duration` of the 2.1.319 probes follows the dequeue
@@ -90,7 +182,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         _ => const Skipped(),
       },
       'system' => _system(json, at),
-      _ => const Skipped(),
+      final type => passedOver(unread, UnreadIn.line, type, _linesLeftOut),
     };
   }
 
@@ -109,7 +201,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
   TranscriptEntry _user(Map<String, Object?> json, DateTime at) {
     final id = json['uuid'];
     final message = json['message'];
-    if (id is! String || message is! Map) return const Skipped();
+    if (id is! String || message is! Map) return _without(message);
     // A loop's firing's prompt, or its wake's `/loop` again, is never your
     // message: its `scheduled_task_fire` opened its turn (L461; S529, D3).
     if (json['turnOrigin'] == 'scheduled') return const Skipped();
@@ -193,6 +285,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     if (content is! List) return const Skipped();
     final blocks = content.whereType<Map>().toList();
+    _hearKinds(UnreadIn.userBlock, blocks, _userBlocks);
     final result = blocks.where((b) => b['type'] == 'tool_result').firstOrNull;
     if (result != null) return _toolResult(id, json, result, at);
     final text = _texts(blocks);
@@ -364,10 +457,19 @@ final class ClaudeAdapter implements TranscriptAdapter {
   TranscriptEntry _assistant(Map<String, Object?> json, DateTime at) {
     final id = json['uuid'];
     final message = json['message'];
-    if (id is! String || message is! Map) return const Skipped();
+    if (id is! String || message is! Map) return _without(message);
     final content = message['content'];
-    final block = content is List ? content.whereType<Map>().firstOrNull : null;
+    if (content is! List) {
+      return passedOver(unread, UnreadIn.lineWithout, 'message.content');
+    }
+    final blocks = content.whereType<Map>();
+    final block = blocks.firstOrNull;
     if (block == null) return const Skipped();
+    // It writes one a line: another beside it would be drawn nowhere.
+    _hearKinds(UnreadIn.laterBlock, blocks.skip(1), const {});
+    if (message['stop_reason'] case final stop?) {
+      passedOver(unread, UnreadIn.stopReason, stop, _stops);
+    }
     final messageId = stringOf(message['id']);
     ChatItem item(ChatItemKind kind, {String? text}) =>
         chatItem(id: id, kind: kind, at: at, messageId: messageId, text: text);
@@ -432,7 +534,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         at,
         messageId,
       ),
-      _ => const Skipped(),
+      _ => passedOver(unread, UnreadIn.assistantBlock, type),
     };
   }
 
@@ -624,8 +726,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
           midTurn: !pulled,
           deliveryId: deliveryId is String ? deliveryId : null,
         );
-      default:
-        return const Skipped();
+      case final operation:
+        return passedOver(unread, UnreadIn.queueOperation, operation);
     }
   }
 
@@ -637,8 +739,9 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (id is! String) return const Skipped();
       return claudeGoalEntry(status, id: id, at: at);
     }
-    if (attachment is! Map || attachment['type'] != 'queued_command') {
-      return const Skipped();
+    if (attachment is! Map) return const Skipped();
+    if (attachment['type'] case final type when type != 'queued_command') {
+      return passedOver(unread, UnreadIn.attachment, type, _attachmentsLeftOut);
     }
     // Claude going on by itself, as with a goal replaced while it works,
     // "Goal set: …": never your message (S529, D3).
@@ -649,8 +752,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
     if (mode == _taskNotification) {
       return ItemEntry(_notice(id, at, _promptText(attachment['prompt'])));
     }
-    if (mode != null && mode != 'prompt') return const Skipped();
+    if (mode != null && mode != 'prompt') {
+      return passedOver(unread, UnreadIn.queuedMode, mode);
+    }
     final prompt = attachment['prompt'];
+    if (prompt is List) {
+      _hearKinds(UnreadIn.queuedBlock, prompt.whereType<Map>(), _userBlocks);
+    }
     // Another Claude session's message, taken while it worked (S88).
     if (attachment['origin'] case final Map origin
         when _originKind(attachment) == _peer) {
@@ -745,7 +853,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
         return claudeFiredEntry(json, id: id, at: at);
     }
     final content = json['content'];
-    if (id is! String || content is! String) return const Skipped();
+    // One with words draws them, whatever its subtype.
+    if (id is! String || content is! String) {
+      return passedOver(unread, UnreadIn.systemSubtype, json['subtype']);
+    }
     final text = withoutAnsi(content).trim();
     if (text.isEmpty) return const Skipped();
     if (json['subtype'] == 'informational' && text.startsWith(_limitNotice)) {

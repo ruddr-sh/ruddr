@@ -43,20 +43,65 @@ List<ToldSession> toldSessions(Map<String, String> labels) => [
         ),
 ];
 
-/// [value] as a hook's input: a JSON object naming its session, with no
-/// `at`, which the server's own form has.
-Map<String, Object?>? _input(String value) {
+/// [value] as a hook's input: a JSON object naming its session, which the
+/// server's own form doesn't.
+Map<String, Object?>? _input(String value) => switch (_objectIn(value)) {
+  final json? when json.containsKey('session_id') => json,
+  _ => null,
+};
+
+Map<String, Object?>? _objectIn(String value) {
   try {
     final json = jsonDecode(value);
-    return json is Map<String, Object?> &&
-            json.containsKey('session_id') &&
-            !json.containsKey('at')
-        ? json
-        : null;
+    return json is Map<String, Object?> ? json : null;
   } on FormatException {
     return null;
   }
 }
+
+/// The start of the label by which a SessionStart hook says that it read no
+/// session, or no transcript, in its input (S848; `hooks/on-session-start.sh`):
+/// a key of each start's own, its value the field's name and no more.
+const missingPrefix = 'ruddr.missing.';
+
+/// What every SessionStart hook's input names.
+const _named = ['session_id', 'transcript_path'];
+
+/// What the starts told in [labels] lack of [_named] (S848), each by its
+/// label's key: as its hook says ([missingPrefix]), and as its input shows where
+/// the hook found the field inside another. One with no value isn't missing, as
+/// the transcript of Codex's memory agent.
+List<({String key, String field})> startsLacking(Map<String, String> labels) =>
+    [
+      for (final MapEntry(:key, :value) in labels.entries)
+        if (switch (key) {
+              _ when key.startsWith(missingPrefix) =>
+                _named.contains(value) ? value : null,
+              _ when key.startsWith(sessionPrefix) => _lackedBy(value),
+              _ => null,
+            }
+            case final field?)
+          (key: key, field: field),
+    ];
+
+/// The field of [_named] that [value], a session's label, lacks as its hook's
+/// input; null for none, and for the server's own form.
+String? _lackedBy(String value) => switch (_objectIn(value)) {
+  null => null,
+  final json when json.isEmpty || _isOwn(json) => null,
+  final json => _named.where((field) => !json.containsKey(field)).firstOrNull,
+};
+
+/// Whether [json] is a session in the server's own form, `{path, source, at}`
+/// ([sessionStartLabels]), each a value of its kind and nothing besides: an
+/// input whose fields go by those names holds something else in them, or more.
+bool _isOwn(Map<String, Object?> json) => switch (json) {
+  {'path': String _} =>
+    json['source'] is String? &&
+        json['at'] is int? &&
+        json.keys.every(const {'path', 'source', 'at'}.contains),
+  _ => false,
+};
 
 /// The label naming the session a SessionStart hook told last, as hc kept
 /// the last it took (`hooks/on-session-start.sh`): of sessions told while
@@ -140,6 +185,11 @@ final class SessionStarts {
   /// session's transcript nowhere (S778; AgentService.restsUnread).
   void Function(HcTerminal terminal)? unread;
 
+  /// Hears each start told on a terminal with no session or no transcript named
+  /// (S848; AgentService.startLacks), and which: once, as its label goes, so the
+  /// next one there is told of its own.
+  void Function(HcTerminal terminal, String field)? lacks;
+
   /// Where Ruddr keeps the transcript a session's hook named at a path on
   /// a terminal (AgentProgram.keptTranscriptOf; S572's round 1): its
   /// labels name that place; none keeps each where the hook named it.
@@ -182,28 +232,37 @@ final class SessionStarts {
   void _take(HcTerminal terminal) {
     if (_writing.contains(terminal.address)) return;
     final told = toldSessions(terminal.labels);
-    if (told.isEmpty) return;
+    final lacking = startsLacking(terminal.labels);
+    if (told.isEmpty && lacking.isEmpty) return;
     final at = _now().toUtc();
     unawaited(
       _write(
         terminal.address,
-        () async => sessionStartLabels(
-          [
-            for (final session in told)
-              (
-                key: session.key,
-                id: session.id,
-                path: switch (session.path) {
-                  final path? => await _standing(terminal, session, path),
-                  null => null,
-                },
-                source: session.source,
-              ),
-          ],
-          at,
-          started: terminal.labels[startedLabel],
-        ),
+        () async => {
+          for (final (:key, field: _) in lacking) key: '',
+          ...sessionStartLabels(
+            [
+              for (final session in told)
+                (
+                  key: session.key,
+                  id: session.id,
+                  path: switch (session.path) {
+                    final path? => await _standing(terminal, session, path),
+                    null => null,
+                  },
+                  source: session.source,
+                ),
+            ],
+            at,
+            started: terminal.labels[startedLabel],
+          ),
+        },
         waits: 'the sessions told on ${terminal.address} wait',
+        written: () {
+          for (final (key: _, :field) in lacking) {
+            lacks?.call(terminal, field);
+          }
+        },
       ),
     );
   }
@@ -294,27 +353,29 @@ final class SessionStarts {
   );
 
   /// Labels terminal [address] with what [labels] gives, one write of its at
-  /// a time: with one under way, none. One hc refused is [waits], logged, for
-  /// its terminal's next change.
+  /// a time: with one under way, none. Once hc took it, [written] is called; one
+  /// hc refused is [waits], logged, for its terminal's next change.
   Future<void> _write(
     String address,
     FutureOr<Map<String, String>> Function() labels, {
     required String waits,
+    void Function()? written,
   }) async {
     if (!_writing.add(address)) return;
     final HcTerminal? after;
     try {
-      final written = await labels();
-      after = written.isEmpty
+      final to = await labels();
+      after = to.isEmpty
           ? gateway.terminals[address]
-          : await gateway.label(address, written);
+          : await gateway.label(address, to);
     } on Object catch (error) {
       _log('$waits for its next change: $error');
       return;
     } finally {
       _writing.remove(address);
     }
+    written?.call();
     // What the hook told while it was written.
-    if (after != null && toldSessions(after.labels).isNotEmpty) _take(after);
+    if (after != null) _take(after);
   }
 }

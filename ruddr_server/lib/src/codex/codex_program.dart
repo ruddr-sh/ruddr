@@ -200,10 +200,12 @@ final class CodexProgram extends AgentProgram {
     bool wholeToolText = false,
     String? home,
     String? logins,
+    OnUnread? unread,
   }) => CodexAdapter(
     toolLimit: wholeToolText ? null : toolTextLimit,
     home: home,
     logins: logins,
+    unread: unread,
   );
 
   @override

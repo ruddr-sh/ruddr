@@ -180,6 +180,12 @@ final class TranscriptService {
   final HcGateway gateway;
   final WithSession withSession;
 
+  /// Hears each name the transcript of chat `chatId`, its [AgentKind]'s,
+  /// holds that no reader knows (S848; UnreadNames), from the chat's one tail,
+  /// which reads each line as it comes: a page read again tells none twice.
+  void Function(int chatId, AgentKind kind, UnreadIn reader, Object? name)?
+  onUnread;
+
   /// Which file each session's transcript is in (S778), for a chat whose
   /// terminal is gone, or about to start: a live one's labels name it
   /// (SessionStarts). None takes each where its row names it.
@@ -204,6 +210,7 @@ final class TranscriptService {
   TranscriptAdapter agentAdapter(
     AgentKind kind, {
     bool wholeToolText = false,
+    OnUnread? unread,
   }) {
     final (:home, :logins) = foldersOf(kind);
     return adapterFor(
@@ -211,6 +218,7 @@ final class TranscriptService {
       wholeToolText: wholeToolText,
       home: home,
       logins: logins,
+      unread: unread,
     );
   }
 
@@ -5169,7 +5177,17 @@ final class TranscriptService {
     final path = terminal.labels['ruddr.transcript'];
     final resends = _Resends();
     (_resends[chatId] ??= {}).add(resends);
-    final reader = _readerOf(chat, resends: resends);
+    final reader = _readerOf(
+      chat,
+      resends: resends,
+      own: feedsNewest
+          ? agentAdapter(
+              chat.agentKind,
+              unread: (reader, name) =>
+                  onUnread?.call(chatId, chat.agentKind, reader, name),
+            )
+          : null,
+    );
     late final ChatTail tail;
     tail = ChatTail(
       adapter: reader.adapter,
