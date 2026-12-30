@@ -5,16 +5,24 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:markdown/markdown.dart' as md;
 
 import 'github_alerts.dart';
 import 'message_words.dart'
-    show ImageWordsSyntax, LineMarks, NearAddressSyntax, pictureWordsOf;
+    show
+        ImageWordsSyntax,
+        LineMarks,
+        NearAddressSyntax,
+        fileBreaks,
+        pictureWordsOf,
+        wordRunsOf;
 
 export 'github_alerts.dart' show AlertKind;
 
 part 'src/markdown_blocks.dart';
+part 'src/markdown_places.dart';
 
 /// The lines a part of a file stands on, its first and its last, from 1.
 typedef FileLines = ({int first, int last});

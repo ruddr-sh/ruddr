@@ -10,6 +10,7 @@ import '../widgets/glyph.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/unselected.dart';
 import 'page_blocks.dart' show drawnBlockOf;
+import 'page_row.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 
@@ -26,7 +27,7 @@ typedef PageQuoted = ({CodeLines lines, QuotedWords words});
 class PageBlockHeld {
   PageBlockHeld(this.row, this.drawn);
 
-  CodeBlock row;
+  PageRowDrawn row;
   DrawnBlock drawn;
   final held = SelectionHeld();
 
@@ -75,13 +76,14 @@ class PageSelection {
   _read() {
     final blocks = [
       for (final block in _blocks)
-        if (_placeOf(block.row.id) case final place?)
-          (place: place, block: block, held: block._stretches),
+        if (block.row case final CodeBlock row)
+          if (_placeOf(row.id) case final place?)
+            (place: place, row: row, block: block, held: block._stretches),
     ]..sort((a, b) => a.place.compareTo(b.place));
     final read = [
-      for (final (place: _, :block, :held) in blocks)
+      for (final (place: _, :row, :block, :held) in blocks)
         (
-          row: block.row,
+          row: row,
           head: _some(heldWords(block.drawn, held, CodeSide.head)),
           base: _some(heldWords(block.drawn, held, CodeSide.base)),
         ),
@@ -103,10 +105,10 @@ class PageSelection {
       );
     }
     final drawn = [
-      for (final (place: _, :block, :held) in blocks)
+      for (final (place: _, :row, :block, :held) in blocks)
         if (drawnWords(block.drawn, held) case final text?
             when text.trim().isNotEmpty)
-          (row: block.row, words: QuotedWords(text: text, start: 0)),
+          (row: row, words: QuotedWords(text: text, start: 0)),
     ];
     return drawn.isEmpty ? null : (side: drawn.first.row.side, blocks: drawn);
   }

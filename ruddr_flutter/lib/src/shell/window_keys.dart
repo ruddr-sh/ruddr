@@ -109,6 +109,11 @@ abstract final class Keys {
   /// block opened where it stands, as its Save button does (A268; L529).
   static SingleActivator get save => primaryKey(LogicalKeyboardKey.keyS);
 
+  /// Bold and italic, where you type in a Markdown page: what's selected, or
+  /// what you type next (docs.md, *A mark works as you type it*; A757).
+  static SingleActivator get bold => primaryKey(LogicalKeyboardKey.keyB);
+  static SingleActivator get italic => primaryKey(LogicalKeyboardKey.keyI);
+
   /// The review's: marking a change and going to the next, and a name's
   /// definition (review.md; A102).
   static const markAndGo = SingleActivator(LogicalKeyboardKey.space);
@@ -206,7 +211,9 @@ abstract final class Keys {
     KeyLine(KeysPlace.page, 'Back', [back]),
     KeyLine.both(KeysPlace.page, 'Forward', [forward]),
     KeyLine.both(KeysPlace.page, 'Send the notes that wait', [sendNotes]),
-    KeyLine(KeysPlace.page, 'Save what you wrote', [save]),
+    KeyLine.both(KeysPlace.page, 'Save what you wrote', [save]),
+    KeyLine.both(KeysPlace.page, 'Bold', [bold]),
+    KeyLine.both(KeysPlace.page, 'Italic', [italic]),
     KeyLine(KeysPlace.review, 'Next change', [nextChange]),
     KeyLine(KeysPlace.review, 'Previous change', [previousChange]),
     KeyLine(KeysPlace.review, 'Mark and go to the next', [markAndGo]),

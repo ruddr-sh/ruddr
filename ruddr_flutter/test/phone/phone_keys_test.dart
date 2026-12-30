@@ -1046,6 +1046,9 @@ void main() {
         ...['Close', 'Ctrl+W'],
         ...['Forward', 'Alt+→'],
         ...['Send the notes that wait', 'Ctrl+Enter'],
+        ...['Save what you wrote', 'Ctrl+S'],
+        ...['Bold', 'Ctrl+B'],
+        ...['Italic', 'Ctrl+I'],
       ],
     ]);
   });
@@ -1081,6 +1084,9 @@ void main() {
         ...['Close', 'Ctrl+W'],
         ...['Forward', 'Alt+→'],
         ...['Send the notes that wait', 'Ctrl+Enter'],
+        ...['Save what you wrote', 'Ctrl+S'],
+        ...['Bold', 'Ctrl+B'],
+        ...['Italic', 'Ctrl+I'],
       ],
     ]);
   });

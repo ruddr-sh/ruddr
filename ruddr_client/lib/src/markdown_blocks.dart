@@ -20,8 +20,9 @@ List<MarkdownBlock> markdownBlocksOf(String text, {bool mdx = false}) {
   );
   final starts = _Starts(lines);
   final List<md.Node> nodes;
+  final _Document document;
   try {
-    nodes = md.Document(
+    document = _Document(
       encodeHtml: false,
       withDefaultBlockSyntaxes: !mdx,
       blockSyntaxes: [
@@ -44,12 +45,17 @@ List<MarkdownBlock> markdownBlocksOf(String text, {bool mdx = false}) {
       ],
       inlineSyntaxes: [ImageWordsSyntax(), NearAddressSyntax()],
       extensionSet: _inlines,
-    ).parseLineList(lines);
+    );
+    nodes = document.parseLineList(lines);
   } on Error {
     // The parser gives up on a text it can't get through, as a message's does.
     return [MarkdownWritten(file, const [], MarkdownUndrawn.unread)];
   }
-  return _Blocks(starts, _linesOf(nodes, starts)).read(nodes, file);
+  return _Blocks(
+    starts,
+    _linesOf(nodes, starts),
+    _Places(text, document),
+  ).read(nodes, file);
 }
 
 /// A block of a Markdown file ([markdownBlocksOf]).
@@ -72,6 +78,7 @@ final class MarkdownHeading extends MarkdownBlock {
     required this.level,
     required this.anchor,
     required this.node,
+    this.places,
   });
 
   final int level;
@@ -80,12 +87,21 @@ final class MarkdownHeading extends MarkdownBlock {
   /// the same words ends in `-1`.
   final String anchor;
   final md.Element node;
+
+  /// Where its words stand in the file; null where that can't be told.
+  final MarkdownPlaces? places;
 }
 
 /// A paragraph, and an item's words in a tight list; an item with no words has
 /// one with none.
 final class MarkdownParagraph extends MarkdownBlock {
-  const MarkdownParagraph(super.lines, super.within, this.node, {this.picture});
+  const MarkdownParagraph(
+    super.lines,
+    super.within,
+    this.node, {
+    this.picture,
+    this.places,
+  });
 
   /// Its `p`.
   final md.Element node;
@@ -94,6 +110,9 @@ final class MarkdownParagraph extends MarkdownBlock {
   /// words, and for a picture among them, which its run says
   /// ([LineMarks.picture]).
   final MarkdownPicture? picture;
+
+  /// Where its words stand in the file; null where that can't be told.
+  final MarkdownPlaces? places;
 }
 
 /// A picture alone in its paragraph, which stands on that one's lines.
@@ -122,6 +141,7 @@ final class MarkdownRow extends MarkdownBlock {
     required this.table,
     required this.node,
     required this.isHead,
+    this.places = const [],
   });
 
   final MarkdownTable table;
@@ -129,6 +149,10 @@ final class MarkdownRow extends MarkdownBlock {
   /// Its `tr`.
   final md.Element node;
   final bool isHead;
+
+  /// Where each cell's words stand in the file; null for one where that can't
+  /// be told, or that the row leaves out.
+  final List<MarkdownPlaces?> places;
 }
 
 /// A line of a code block; a block with none has one with no [text], on its
@@ -139,10 +163,15 @@ final class MarkdownCodeLine extends MarkdownBlock {
     super.within, {
     required this.code,
     required this.text,
+    this.places,
   });
 
   final MarkdownCode code;
   final String text;
+
+  /// Where [text] stands in the file; null where that can't be told, as with a
+  /// tab drawn as part of its depth, or with no line of its own.
+  final MarkdownPlaces? places;
 }
 
 /// A line across, `---`.
@@ -242,10 +271,11 @@ final class MarkdownItem extends MarkdownHolder {
 
 /// The blocks a parse gave, as a review draws them, by the lines each stands on.
 final class _Blocks {
-  _Blocks(this._starts, this._lines);
+  _Blocks(this._starts, this._lines, this._places);
 
   final _Starts _starts;
   final Map<md.Node, FileLines> _lines;
+  final _Places _places;
 
   final _all = <MarkdownBlock>[];
 
@@ -342,6 +372,11 @@ final class _Blocks {
             level: int.parse(node.tag.substring(1)),
             anchor: _anchorOf(node.textContent),
             node: node,
+            places: _places.ofWords(
+              node.children ?? const [],
+              lines,
+              isHeading: true,
+            ),
           ),
         );
       case 'p':
@@ -382,6 +417,7 @@ final class _Blocks {
         within,
         of != null && own.length == words.length ? of : md.Element('p', own),
         picture: _pictureOf(own),
+        places: _places.ofWords(own, lines),
       ),
     );
   }
@@ -459,7 +495,12 @@ final class _Blocks {
       _held(item, holder, within);
       if (_all.length > before) continue;
       _all.add(
-        MarkdownParagraph(holder.lines, _holders.last, md.Element('p', [])),
+        MarkdownParagraph(
+          holder.lines,
+          _holders.last,
+          md.Element('p', []),
+          places: _places.ofWords(const [], holder.lines),
+        ),
       );
     }
   }
@@ -490,6 +531,7 @@ final class _Blocks {
             table: table,
             node: row as md.Element,
             isHead: isHead,
+            places: _places.ofRow(row, line),
           ),
         );
       }
@@ -525,6 +567,11 @@ final class _Blocks {
           within,
           code: code,
           text: line,
+          places: _places.ofCode(
+            line,
+            first + at,
+            isFenced: _starts.fenced.contains(node),
+          ),
         ),
       );
     }

@@ -10,9 +10,12 @@ const _amongWords = 'lib/src/widgets/among_words.dart';
 /// A comment, to the end of its line.
 final _comment = RegExp(r'//[^\n]*');
 
-/// One of Flutter's own, but one that's room alone, which has no words.
+/// One of Flutter's own, but one that's room alone, which has no words,
+/// wherever it stands in its line.
 final _plain = RegExp(
-  r'(?<!\w)WidgetSpan\((?!\s*child:\s*SizedBox(?:\.shrink\(\)|\((?:width|height): \d+\))\s*,?\s*\))',
+  r'(?<!\w)WidgetSpan\('
+  r'(?!\s*(?:alignment:\s*PlaceholderAlignment\.\w+,\s*)?'
+  r'child:\s*SizedBox(?:\.shrink\(\)|\((?:width|height): \d+\))\s*,?\s*\))',
 );
 
 /// The lines of [source], from the file at [path], that put a piece among

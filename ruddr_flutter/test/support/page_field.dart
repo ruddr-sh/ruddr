@@ -1,0 +1,196 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/page_edits.dart';
+import 'package:ruddr_flutter/src/model/page_text.dart';
+import 'package:ruddr_flutter/src/model/page_typing.dart';
+import 'package:ruddr_flutter/src/shell/page_blocks.dart';
+import 'package:ruddr_flutter/src/shell/page_field.dart';
+import 'package:ruddr_flutter/src/shell/page_row.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
+
+// The Markdown page you type in, on the screen ([PageField]; docs.md, *You type
+// into the page*; A757).
+
+/// How the page's rows are set in its tests.
+final pageLook = PageLook(
+  palette: Palette.light,
+  scaler: TextScaler.noScaling,
+  zoom: 1,
+);
+
+/// [row] as its page draws it.
+PageRowRead drawnRow(TypedRow row) =>
+    PageRowRead(row.part, id: row, cardParts: row.cardParts);
+
+/// Shows [typing]'s page with its caret in it, in a window [width] by [height];
+/// [said] gets what each key says it did. Returns its scroll.
+Future<ScrollController> showPageField(
+  WidgetTester tester,
+  PageTyping typing, {
+  double width = 900,
+  double height = 700,
+  List<PageDid>? said,
+}) async {
+  tester.view
+    ..physicalSize = Size(width, height)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final scroll = WheelGlideController();
+  final focus = FocusNode();
+  addTearDown(scroll.dispose);
+  addTearDown(focus.dispose);
+  addTearDown(typing.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      home: PageField(
+        typing: typing,
+        look: pageLook,
+        scroll: scroll,
+        focus: focus,
+        autofocus: true,
+        onDid: said?.add,
+      ),
+    ),
+  );
+  await tester.pump();
+  return scroll;
+}
+
+/// The words drawn that read [text], a row's or a cell's.
+RenderParagraph wordsDrawn(WidgetTester tester, String text) =>
+    tester.renderObject(
+      find.byWidgetPredicate(
+        (widget) => widget is RichText && widget.text.toPlainText() == text,
+        description: 'the words "$text"',
+      ),
+    );
+
+/// Where the letter [at] of the words that read [text] is drawn.
+Rect letterDrawn(WidgetTester tester, String text, int at) {
+  final words = wordsDrawn(tester, text);
+  final box = words
+      .getBoxesForSelection(TextSelection(baseOffset: at, extentOffset: at + 1))
+      .single;
+  return box.toRect().shift(words.localToGlobal(Offset.zero));
+}
+
+/// The left half of that letter, a click on which puts the caret before it.
+Offset beforeLetter(WidgetTester tester, String text, int at) {
+  final letter = letterDrawn(tester, text, at);
+  return letter.centerLeft + Offset(letter.width / 4, 0);
+}
+
+/// Where the caret is drawn.
+Rect caretDrawn(WidgetTester tester) =>
+    tester.getRect(find.byKey(PageField.caret));
+
+/// Clicks at [place] with the mouse, [times] in a row.
+Future<void> clickOn(
+  WidgetTester tester,
+  Offset place, {
+  int times = 1,
+  int button = kPrimaryButton,
+}) async {
+  for (var time = 0; time < times; time++) {
+    await tester.tapAt(place, kind: PointerDeviceKind.mouse, buttons: button);
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// Presses the mouse at [from] and drags it to [to], and holds it there.
+Future<TestGesture> dragAcross(
+  WidgetTester tester,
+  Offset from,
+  Offset to,
+) async {
+  final mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+  await tester.pump();
+  await mouse.moveTo(Offset.lerp(from, to, .5)!);
+  await tester.pump();
+  await mouse.moveTo(to);
+  await tester.pump();
+  return mouse;
+}
+
+/// Presses [key] with Ctrl held, and [shift].
+Future<void> pressCtrl(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  bool shift = false,
+}) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(key);
+  if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pump();
+}
+
+/// Presses [key] with Shift held.
+Future<void> pressShift(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  await tester.pump();
+}
+
+/// The system's keyboard: it holds the words it was told, puts its letters among
+/// them and says what they are now, as each system's does.
+class SystemKeyboard {
+  SystemKeyboard(this.tester);
+
+  final WidgetTester tester;
+  Map<String, dynamic>? _told;
+  late TextEditingValue _value;
+
+  /// What it has: what it was told last, or what it made of it since.
+  TextEditingValue get value {
+    final told = tester.testTextInput.editingState!;
+    if (!identical(told, _told)) {
+      _told = told;
+      _value = TextEditingValue.fromJSON(told);
+    }
+    return _value;
+  }
+
+  /// Types [letters], one at a time, in the place of what's selected.
+  Future<void> type(String letters) async {
+    for (final letter in letters.split('')) {
+      final was = value;
+      await _say(was.replaced(was.selection, letter));
+    }
+  }
+
+  /// Puts [letter] at the caret as one it's still spelling, in the place of what
+  /// it spelled so far; and, once [done], for good.
+  Future<void> spell(String letter, {bool done = false}) async {
+    final was = value;
+    final at = was.isComposingRangeValid ? was.composing : was.selection;
+    await _say(
+      was
+          .replaced(at, letter)
+          .copyWith(
+            composing: done
+                ? TextRange.empty
+                : TextRange(start: at.start, end: at.start + letter.length),
+          ),
+    );
+  }
+
+  /// Takes what it's still spelling as it stands: neither the words nor the caret
+  /// changes, only that it's spelled.
+  Future<void> takeSpelled() =>
+      _say(value.copyWith(composing: TextRange.empty));
+
+  Future<void> _say(TextEditingValue now) async {
+    _value = now;
+    tester.testTextInput.updateEditingValue(now);
+    await tester.pump();
+  }
+}

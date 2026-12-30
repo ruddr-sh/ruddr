@@ -28,8 +28,10 @@ import 'code_layout.dart' show CodeEnds;
 import 'code_wrap.dart' show codeAdvanceOf, codeSliceOf;
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart' show LineMarksDrawn, ListMark;
+import 'page_letters.dart';
 import 'page_links.dart' show opensOnPage;
 import 'page_pictures.dart';
+import 'page_row.dart';
 import 'page_selection.dart';
 import 'review_code.dart';
 
@@ -38,6 +40,10 @@ import 'review_code.dart';
 // code's own ([CodeBlock]): its words as a message draws its own
 // ([LineMarksDrawn]), at the page's sizes (`markdownPageStyle`). How tall each
 // stands is told from its words, before it's built, as a line's is.
+//
+// Where you read a page, and type in it, the same two draw it ([PageLook],
+// [PageBody]; A757): they ask of a row what any of the three has
+// ([PageRowDrawn]).
 
 /// How a block's words are set (`markdownPageStyle`): their type, the room over
 /// and under them, and the ink they stand in, the page's own for none.
@@ -151,7 +157,7 @@ typedef PageForm = ({bool diff, bool shown, int? same});
 
 /// [row] as it's drawn at rest: with what went among its words while its diff
 /// shows, else as it reads now.
-DrawnBlock drawnBlockOf(CodeBlock row) =>
+DrawnBlock drawnBlockOf(PageRowDrawn row) =>
     (part: row.part, pieces: _piecesOf(row.part, diff: row.folded < 1));
 
 /// The pieces of each of [part]'s texts, as its [diff] or as it reads now.
@@ -254,7 +260,7 @@ class PageLook {
 
   /// How [row] shows at rest, or, while its change folds away or opens back,
   /// how it shows once [diff] or as it reads now.
-  PageForm formOf(CodeBlock row, {required bool diff, bool says = true}) {
+  PageForm formOf(PageRowDrawn row, {required bool diff, bool says = true}) {
     final edits = row.stands == PageStands.edited;
     return (
       diff: diff || !edits,
@@ -264,9 +270,9 @@ class PageLook {
   }
 
   /// Where [row]'s words stand in a pane [across] wide, as it shows in [form].
-  PageStood stoodOf(CodeBlock row, double across, PageForm form) {
+  PageStood stoodOf(PageRowDrawn row, double across, PageForm form) {
     final room = roomIn(across);
-    final stood = _stood[row.part] ??= {};
+    final stood = _stood[row.part.measured] ??= {};
     final at = (room, form, pictures?.drawnFrom(row));
     if (stood[at] case final kept?) return kept;
     if (stood.length >= _kept) stood.clear();
@@ -275,7 +281,7 @@ class PageLook {
 
   /// How far down [row], in a pane [across] wide, what's [tall] in its gutter
   /// stands, level with its first line, in its own pixels.
-  double levelOf(CodeBlock row, double across, double tall) {
+  double levelOf(PageRowDrawn row, double across, double tall) {
     final PageStood(:first, :line) = stoodOf(
       row,
       across,
@@ -286,7 +292,7 @@ class PageLook {
 
   /// How tall [row] stands in a pane [across] wide, in the pane's points: at
   /// rest; or, while its change's mark or its diff moves, as far as they have.
-  double heightOf(CodeBlock row, double across) {
+  double heightOf(PageRowDrawn row, double across) {
     double tall({required bool diff, required bool says}) =>
         stoodOf(row, across, formOf(row, diff: diff, says: says)).tall;
     final folded = row.folded;
@@ -315,7 +321,7 @@ class PageLook {
 
   /// About how tall [row] stands, as far as the length of its words tells; or
   /// as tall as its pictures, once they came.
-  double estimateOf(CodeBlock row, double across) {
+  double estimateOf(PageRowDrawn row, double across) {
     if (pictures?.framesOf(row, diff: row.folded < 1) != null) {
       return heightOf(row, across);
     }
@@ -361,7 +367,7 @@ class PageLook {
     };
   }
 
-  PageStood _measure(CodeBlock row, double room, PageForm form) {
+  PageStood _measure(PageRowDrawn row, double room, PageForm form) {
     final part = row.part;
     final block = part.block.block;
     final set = _Set.of(block);
@@ -530,6 +536,58 @@ class PageLook {
         null => 0,
       };
 
+  /// Where each letter of [row]'s words stands in a pane [across] wide, in the
+  /// page's own pixels, as [PageBody] draws them in [form], whether it's built or
+  /// not; none for what its end says after them. A line across has words with
+  /// nothing in them, where a caret on it stands.
+  PageLetters lettersOf(PageRowDrawn row, double across, PageForm form) {
+    final PageStood(:top, :lefts, :widths) = stoodOf(row, across, form);
+    final block = row.part.block.block;
+    final set = _Set.of(block);
+    if (block is MarkdownBreak) {
+      final inset = _inOf(block);
+      return PageLetters([
+        LettersLaid(
+          _painter(const TextSpan(), set)..layout(),
+          Offset(inset, top),
+          math.max(0, roomIn(across) - inset),
+        ),
+      ]);
+    }
+    if (lefts.isEmpty) return const PageLetters([]);
+    return PageLetters([
+      for (final (at, text) in _textsOf(row, form).indexed)
+        if (at < lefts.length)
+          LettersLaid(
+            _painter(text, set)
+              ..layout(minWidth: widths[at], maxWidth: widths[at]),
+            Offset(lefts[at], top),
+            widths[at],
+          ),
+    ]);
+  }
+
+  /// Where the box of the task that [row] begins stands in it, as [PageBody]
+  /// draws it in [form]; null for one that begins none.
+  Rect? boxOf(PageRowDrawn row, double across, PageForm form) {
+    final PageBlock(:block, :begins) = row.part.block;
+    if (begins == 0) return null;
+    if (block.within.lastOrNull case MarkdownItem(checked: _?)) {
+      final PageStood(:top, :line) = stoodOf(row, across, form);
+      return Rect.fromLTWH(
+        _inOf(block) - _taskAfter - _task,
+        top + (line - _task) / 2,
+        _task,
+        _task,
+      );
+    }
+    return null;
+  }
+
+  /// How large a task's box stands, and how far before its words.
+  static const _task = 13.0;
+  static const _taskAfter = 6.0;
+
   TextPainter _painter(InlineSpan span, _Set set) => TextPainter(
     text: span,
     textDirection: TextDirection.ltr,
@@ -569,13 +627,13 @@ class PageLook {
   /// Whether what [row]'s code block or table it's a piece of holds stands
   /// changed in one way, as one new whole: its ground is the row's then, and
   /// each piece's own among others.
-  bool changesWhole(CodeBlock row) =>
-      _of(row).every((part) => part.stands == row.part.stands);
+  bool changesWhole(PageRowDrawn row) =>
+      row.cardParts.every((part) => part.stands == row.part.stands);
 
   /// How wide the code block [row] is a line of stands, as wide as its longest
   /// line, up to [room], past which its lines wrap.
-  double _codeWidth(CodeBlock row, double room) {
-    final longest = _of(row).fold(
+  double _codeWidth(PageRowDrawn row, double room) {
+    final longest = row.cardParts.fold(
       0,
       (most, part) => math.max(
         most,
@@ -593,15 +651,11 @@ class PageLook {
     return math.min(room, math.max(codeLeast, wide));
   }
 
-  /// The parts of the code block or the table [row] is of.
-  static List<PagePart> _of(CodeBlock row) =>
-      row.page.cards[row.part.card] ?? [row.part];
-
   /// How wide each column of the table [row] is of stands, the room after it
   /// with it: as wide as its widest cell, or, past [room], the wide ones
   /// sharing what the others leave, their cells wrapping.
-  List<double> _columnsOf(CodeBlock row, double room) {
-    final parts = _of(row);
+  List<double> _columnsOf(PageRowDrawn row, double room) {
+    final parts = row.cardParts;
     if (_columns[parts] case (final at, final columns) when at == room) {
       return columns;
     }
@@ -660,7 +714,7 @@ class PageLook {
 
   /// [row]'s texts as it shows in [form], a table's row's one for each cell.
   List<TextSpan> _textsOf(
-    CodeBlock row,
+    PageRowDrawn row,
     PageForm form, {
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
   }) => _spansOf(
@@ -677,7 +731,7 @@ class PageLook {
     _Set set, {
     required bool diff,
     bool faint = false,
-    CodeBlock? row,
+    PageRowDrawn? row,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
   }) {
     final block = part.block;
@@ -776,7 +830,7 @@ class PageLook {
 
   /// A code block's line in the colours of the language its fence names, as a
   /// message draws one, its [pieces] in order.
-  TextSpan _codeOf(CodeBlock row, List<PagePiece> pieces, TextStyle style) {
+  TextSpan _codeOf(PageRowDrawn row, List<PagePiece> pieces, TextStyle style) {
     final part = row.part;
     TextSpan whole(PageBlock? block, {required bool now}) {
       final text = block?.words.first.text ?? '';
@@ -823,13 +877,13 @@ class PageLook {
 
   /// The colours of [row]'s line of its code block as it reads [now], the block
   /// read whole; none for one too long to read in a frame, or of no language.
-  List<CodeToken> _tokensOf(CodeBlock row, {required bool now}) {
+  List<CodeToken> _tokensOf(PageRowDrawn row, {required bool now}) {
     final block = row.part.now?.block;
     if (!now || block is! MarkdownCodeLine) return const [];
     final code = block.code;
     final read = _tokens[code] ??= () {
       final parts = [
-        for (final part in _of(row))
+        for (final part in row.cardParts)
           if (part.now?.block case MarkdownCodeLine(
             code: final its,
           ) when identical(its, code))
@@ -1116,13 +1170,18 @@ class PageBody extends HookWidget {
     this.onLink,
     this.selection,
     this.quotes,
+    this.under,
   });
 
-  final CodeBlock row;
+  final PageRowDrawn row;
   final PageLook look;
   final double across;
   final PageForm form;
   final List<Widget> ends;
+
+  /// What's drawn under its words, over the ground they stand on, as what's
+  /// selected of them where you type.
+  final Widget? under;
 
   /// [ReviewBlockRow.onLink].
   final void Function(CodeSide side, String address)? onLink;
@@ -1323,6 +1382,7 @@ class PageBody extends HookWidget {
             height: stood.line,
             child: Row(children: ends),
           ),
+        if (this.under case final under?) Positioned.fill(child: under),
         for (final (at, text) in texts.indexed)
           if (at < stood.lefts.length)
             Positioned(
@@ -1433,9 +1493,9 @@ class PageBody extends HookWidget {
         child: Align(
           alignment: Alignment.centerRight,
           child: Padding(
-            padding: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.only(right: PageLook._taskAfter),
             child: SizedBox.square(
-              dimension: _box,
+              dimension: PageLook._task,
               child: ChoiceMark(several: true, picked: checked),
             ),
           ),
@@ -1451,9 +1511,6 @@ class PageBody extends HookWidget {
       ),
     );
   }
-
-  /// How large a task's box stands.
-  static const _box = 13.0;
 }
 
 /// A piece of a code block's ground, or a table's, down one of its rows: its
