@@ -43,7 +43,7 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/width_builder.dart';
 import 'agent_card.dart' show agentTip;
-import 'answered_bar.dart' show answeredNameOf;
+import 'answered_bar.dart' show answeredOnOf;
 import 'attention.dart';
 import 'bring_in.dart';
 import 'built_rows.dart';
@@ -983,7 +983,7 @@ class ProjectGroupName extends HookConsumerWidget {
 /// again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
 /// coordinator's p5), or where its agent answered your note, by
-/// [answeredName], until you read it (S356; threads.md, *A reply to your
+/// [answeredOn], until you read it (S356; threads.md, *A reply to your
 /// note says where it is*), the newer of the two, while it is newer than
 /// its latest message (L187), else
 /// the command its agent left running in the background as it rests,
@@ -1004,7 +1004,7 @@ Widget latestOf(
   bool dotted = false,
   DateTime? now,
   required Hours hours,
-  String? answeredName,
+  String? answeredOn,
   String find = '',
 }) =>
     _insteadOfLatest(
@@ -1017,7 +1017,7 @@ Widget latestOf(
       dotted: dotted,
       now: now,
       hours: hours,
-      answeredName: answeredName,
+      answeredOn: answeredOn,
       find: find,
     ) ??
     MessageLine(
@@ -1058,7 +1058,7 @@ Widget? _insteadOfLatest(
   bool dotted = false,
   DateTime? now,
   required Hours hours,
-  String? answeredName,
+  String? answeredOn,
   String find = '',
 }) => switch (chat) {
   // Where it came from, by its agent's name where that names it (A147).
@@ -1113,7 +1113,7 @@ Widget? _insteadOfLatest(
   Chat(answeredThreads: [final answered, ...], :final agentName)
       when _answerIsNewest(answered, chat) =>
     Text(
-      '${answered.kind.label} · ${answeredName ?? answered.title}: '
+      '${answeredOn ?? '${answered.kind.label} · ${answered.title}'}: '
       '$agentName replied',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -2217,10 +2217,10 @@ class ChatRow extends HookConsumerWidget {
                                         now: now,
                                         hours: hours,
                                         find: find,
-                                        answeredName: switch (chat
+                                        answeredOn: switch (chat
                                             .answeredThreads
                                             .firstOrNull) {
-                                          final answered? => answeredNameOf(
+                                          final answered? => answeredOnOf(
                                             ref,
                                             answered,
                                           ),

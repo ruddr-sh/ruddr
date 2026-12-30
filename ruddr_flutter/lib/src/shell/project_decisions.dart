@@ -611,7 +611,8 @@ class _DecisionList extends ConsumerWidget {
           ref,
           listed,
           row: row,
-          settled: (settled) => _byTopic(settled, row, shown, views, look.now),
+          settled: (settled) =>
+              _byTopic(ref, settled, row, shown, views, look.now),
         ),
       ),
     );
@@ -757,7 +758,7 @@ List<Widget> _byPage(
           GroupRow(
             key: ValueKey(('page', page.id, standingOf(question))),
             glyph: Glyphs.web,
-            label: page.nameLabel,
+            label: pageCalled(ref.watch, page),
             info:
                 '${page.file} · ${questions.length} '
                 '${questions.length == 1 ? 'waits' : 'wait'} '
@@ -778,6 +779,7 @@ const _underPage = 24.0;
 /// when, each closed until you open it, then with its three newest rows
 /// and the rest a click away.
 List<Widget> _byTopic(
+  WidgetRef ref,
   List<Decision> settled,
   Widget Function(Decision decision) row,
   DecisionsShown shown,
@@ -792,7 +794,6 @@ List<Widget> _byTopic(
     for (final MapEntry(key: topic, value: rows) in topics.entries) ...[
       _TopicRow(
         key: ValueKey('topic $topic'),
-        topic: topic,
         settled: rows,
         now: now,
         open: shown.opened.contains(topic),
@@ -805,7 +806,9 @@ List<Widget> _byTopic(
         if (!shown.whole.contains(topic) && rows.length > _firstRows)
           _MoreRow(
             key: ValueKey('more $topic'),
-            words: '${rows.length - _firstRows} more in ${topicLabelOf(topic)}',
+            words:
+                '${rows.length - _firstRows} more in '
+                '${topicCalled(ref.watch, rows.first)}',
             onTap: () => views.showWhole(topic),
           ),
       ],
@@ -817,25 +820,23 @@ List<Widget> _byTopic(
 /// they settled as it's drawn, so that a list of hundreds of topics asks the
 /// system for the time zone for those in sight alone, not for each as it opens
 /// (A692).
-class _TopicRow extends StatelessWidget {
+class _TopicRow extends ConsumerWidget {
   const _TopicRow({
     super.key,
-    required this.topic,
     required this.settled,
     required this.now,
     required this.open,
     required this.onTap,
   });
 
-  final String topic;
   final List<Decision> settled;
   final DateTime now;
   final bool open;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => GroupRow(
-    label: topicLabelOf(topic),
+  Widget build(BuildContext context, WidgetRef ref) => GroupRow(
+    label: topicCalled(ref.watch, settled.first),
     info: _groupInfo(settled, now, Hours.of(context)),
     open: open,
     onTap: onTap,
@@ -1163,15 +1164,15 @@ class _DecisionRow extends HookConsumerWidget {
     final hovered = useState(false);
     final selected = look.selected == decision.id;
     final question = decision.question.isEmpty
-        ? decision.name
+        ? decisionCalled(ref.watch, decision)
         : decision.question;
     final at = decision.standsSince;
     final project = decision.project == look.home
         ? null
         : look.projects[decision.project];
     final topic = project == null
-        ? decision.topicLabel
-        : '${decision.topicLabel} · $project';
+        ? topicCalled(ref.watch, decision)
+        : '${topicCalled(ref.watch, decision)} · $project';
     final answer = _answerOf(
       decision,
       agent: ref.watch(agentNameProvider(decision.chat)),

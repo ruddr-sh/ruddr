@@ -22,10 +22,10 @@ Decision decisionOn(String topic, {String code = 'p8', DateTime? openedAt}) =>
 final p8Opened = DateTime(2026, 11, 5, 15, 2);
 
 void main() {
-  test('Given a decision on design-pages, '
-      'when its header names its topic, '
+  test('Given the topic design-pages, '
+      'when a header names it, '
       'then it reads Design pages.', () {
-    expect(decisionOn('design-pages').topicLabel, 'Design pages');
+    expect(topicLabelOf('design-pages'), 'Design pages');
   });
 
   test('Given a decision coded p17, '
@@ -135,10 +135,10 @@ void main() {
     expect(answered.standsSince, p8Opened);
   });
 
-  test('Given a decision on no topic, '
-      'when its header names its topic, '
+  test('Given no topic, '
+      'when a header names it, '
       'then it reads nothing.', () {
-    expect(decisionOn('').topicLabel, '');
+    expect(topicLabelOf(''), '');
   });
 
   test('Given the capture name A.desktop.2560.light.png, '

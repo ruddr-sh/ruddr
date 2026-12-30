@@ -15,6 +15,7 @@ import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
 import '../shell/keys_place.dart' show keysPlaceProvider;
+import '../shell/pages_state.dart' show topicCalled;
 import '../shell/phone_line.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -229,7 +230,9 @@ class _More extends StatelessWidget {
       builder: (context, ref, _) => MenuPanel(
         // Its code and topic over its items, as a chat's name titles its own.
         sheetTitle: SheetTitle(
-          title: Text('${decision.codeLabel} · ${decision.topicLabel}'),
+          title: Text(
+            '${decision.codeLabel} · ${topicCalled(ref.watch, decision)}',
+          ),
         ),
         children: [
           MenuItem(

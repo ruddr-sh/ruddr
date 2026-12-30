@@ -407,10 +407,7 @@ void main() {
         .where((node) => node.flagsCollection.isLiveRegion)
         .map((node) => node.label);
 
-    expect(
-      live,
-      containsOnce(startsWith('topic: ${DecisionsPage.p8.topicLabel}')),
-    );
+    expect(live, containsOnce(startsWith('topic: Shell')));
   });
 
   testWidgets('Given the review of picker.dart with changed lines only, '

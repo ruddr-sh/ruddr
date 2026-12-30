@@ -641,7 +641,7 @@ void main() {
           await startOnIssues(tester, backend, overrides: [links.override]);
           await showChat(tester, HarborAsk.releaseNotes.id);
 
-          await tester.tap(chipNamed(issueCalled));
+          await tester.tap(chipNamed('harbor-dev/harbor$issueCalled'));
           await settle(tester);
 
           expect(

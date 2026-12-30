@@ -6,6 +6,7 @@ import '../model/decision.dart';
 import '../shell/decision_history.dart';
 import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
+import '../shell/pages_state.dart' show topicCalled;
 import '../shell/read_selection.dart';
 import 'page_screen.dart' show ListScreen;
 
@@ -21,8 +22,9 @@ Decision? _decisionOf(WidgetRef ref, DecisionId id) => ref.watch(
 );
 
 /// Its code and topic, as its own screen's app bar says them.
-String? _named(Decision? decision) =>
-    decision == null ? null : '${decision.codeLabel} · ${decision.topicLabel}';
+String? _named(WidgetRef ref, Decision? decision) => decision == null
+    ? null
+    : '${decision.codeLabel} · ${topicCalled(ref.watch, decision)}';
 
 /// Decision [id]'s history on the phone, over its screen ([ListScreen]):
 /// History over its code and topic, muted, its Find in the app bar
@@ -40,7 +42,7 @@ class DecisionHistoryScreen extends ConsumerWidget {
     final decision = _decisionOf(ref, id);
     return ListScreen(
       title: 'History',
-      detail: _named(decision),
+      detail: _named(ref, decision),
       find: HistoryFind(id: id),
       child: MentionsFor(
         chat: decision?.chat,
@@ -73,7 +75,7 @@ class DecisionVersionScreen extends ConsumerWidget {
     final decision = _decisionOf(ref, id);
     return ListScreen(
       title: 'v$version',
-      detail: _named(decision),
+      detail: _named(ref, decision),
       child: MentionsFor(
         chat: decision?.chat,
         note: true,
