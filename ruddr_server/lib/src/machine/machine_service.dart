@@ -882,7 +882,11 @@ $out.Flush()
   late final _files = {
     for (final program in agentPrograms)
       if (homes[program.kind] case final home?)
-        program.kind: ?program.usageFilesIn(home, log: _log),
+        program.kind: ?program.usageFilesIn(
+          home,
+          now: _now,
+          log: _log,
+        ),
   };
 
   /// Each vendor's account's read under way, by vendor.

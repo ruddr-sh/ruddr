@@ -250,6 +250,10 @@ final class CodexProgram extends AgentProgram {
       codexGoalHeld(home, session, logins: logins);
 
   @override
+  Map<String, DateTime> goalsHeldAt(String home, List<String> sessions) =>
+      codexGoalsHeldAt(home, sessions);
+
+  @override
   Set<String> get goalWords => codexGoalWords;
 
   /// Past its budget it only clears: resumed, it stops there again.
@@ -451,8 +455,11 @@ final class CodexProgram extends AgentProgram {
 
   /// Its rollouts under `sessions/` (CodexRollouts).
   @override
-  UsageFiles usageFilesIn(String home, {void Function(String message)? log}) =>
-      CodexRollouts('$home/sessions', log: log);
+  UsageFiles usageFilesIn(
+    String home, {
+    DateTime Function()? now,
+    void Function(String message)? log,
+  }) => CodexRollouts('$home/sessions', now: now, log: log);
 
   // 9. Its version and log in.
 

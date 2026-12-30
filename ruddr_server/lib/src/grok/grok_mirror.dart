@@ -16,7 +16,7 @@ import 'grok_sessions.dart';
 /// store, whose turns Ruddr's reader gives as transcript lines as they
 /// come ([follow]; [GrokReader]); what the store doesn't give, its
 /// session's own files tell, read at each rest hc reports ([read]), the
-/// lines they add ([linesFor]) taken in by the reader where their times
+/// lines they add ([rests]) taken in by the reader where their times
 /// fall among the store's, which [GrokAdapter] reads:
 ///
 /// - its turn's end (`turn`), at hc's `done` or `idle`, once a message
@@ -47,7 +47,7 @@ import 'grok_sessions.dart';
 ///   which Grok writes at a launch or a `/model` and drops once a turn took
 ///   it, where it names one, else the one its turns took, as its reader's
 ///   `runsOn` line names it from its store's `agentHost:turnModel`
-///   (MirrorRest.runsOn, [runsOnIn]);
+///   (MirrorRest.runsOn, [ranOn]);
 /// - its login refused (`stop`, its `cause` `login`), at each rest hc
 ///   reports it blocked on a sign-in, `auth` (S318's probe): logged out, it
 ///   stays on its sign-in screen, "Sign in to Grok", writing nothing, and
@@ -233,19 +233,18 @@ final class GrokMirror implements TranscriptMirror {
     return files;
   }
 
-  /// The times its messages went in, in order: its transcript's `userText`
-  /// lines', yours, and its `notice` lines', Grok's own (S429), each of
-  /// which begins a turn of its store's, as yours do.
+  /// The time of a `userText` line, a message of yours, or of a `notice`
+  /// line, one of Grok's own (S429), each of which begins a turn of its
+  /// store's.
   @override
-  List<DateTime> sentIn(List<String> transcript) => [
-    for (final line in transcript)
-      if (line.contains('"userText"') || line.contains('"notice"'))
-        if (_json(line) case {
-          'type': 'userText' || 'notice',
-          'at': final String at,
-        } when DateTime.tryParse(at) != null)
-          DateTime.parse(at).toUtc(),
-  ];
+  DateTime? sentAt(String line) {
+    if (!line.contains('"userText"') && !line.contains('"notice"')) return null;
+    return switch (_json(line)) {
+      {'type': 'userText' || 'notice', 'at': final String at} =>
+        DateTime.tryParse(at)?.toUtc(),
+      _ => null,
+    };
+  }
 
   /// A turn's end follows as many messages as it says, `sent`: written once
   /// more have come, as Ruddr types the next at the rest it's read at, it
@@ -254,11 +253,11 @@ final class GrokMirror implements TranscriptMirror {
   Map<String, Object?> placed(
     Map<String, Object?> line, {
     required String? held,
-    required Iterable<String> written,
+    required int sent,
   }) {
-    if (line case {'grok': 'turn', 'sent': final int sent}) {
+    if (line case {'grok': 'turn', 'sent': final int ended}) {
       final before = held == null
-          ? sentIn([...written]).length - sent
+          ? sent - ended
           : switch (_json(held)) {
               {'before': final int before} => before,
               _ => 0,
@@ -268,38 +267,34 @@ final class GrokMirror implements TranscriptMirror {
     return line;
   }
 
-  /// Its reader's newest `runsOn` line's model and context: the model its
-  /// turns take, as its store's `agentHost:turnModel` names it, and the
-  /// value of its `context` setting there (S348).
+  /// Its reader's `runsOn` line's model and context: the model its turns
+  /// take, as its store's `agentHost:turnModel` names it, and the value of its
+  /// `context` setting there (S348).
   @override
-  MirrorRunsOn? runsOnIn(List<String> transcript) {
-    for (final line in transcript.reversed) {
-      if (!line.contains('"runsOn"')) continue;
-      if (_json(line)
-          case {
-                'type': 'runsOn',
-                'model': final String model,
-              } &&
-              final Map<String, Object?> json) {
-        return (
-          model: model,
-          context: switch (json['context']) {
-            final String context => context,
-            _ => null,
-          },
-        );
-      }
-    }
-    return null;
+  MirrorRunsOn? ranOn(String line) {
+    if (!line.contains('"runsOn"')) return null;
+    return switch (_json(line)) {
+      {'type': 'runsOn', 'model': final String model} && final json => (
+        model: model,
+        context: switch (json['context']) {
+          final String context => context,
+          _ => null,
+        },
+      ),
+      _ => null,
+    };
   }
 
   @override
-  List<String> linesFor(
-    String session, {
-    required List<String> written,
-    required MirrorRest rest,
-  }) {
-    final wrote = _Wrote.of(written);
+  MirrorRests rests() => _Wrote();
+
+  /// The lines [session]'s rest lines, which told what it [wrote] so far, gain
+  /// from [rest].
+  static List<String> _linesFor(
+    String session,
+    MirrorRest rest,
+    _Wrote wrote,
+  ) {
     final lines = <Map<String, Object?>>[];
     final sent = [
       for (final at in rest.sent)
@@ -480,74 +475,48 @@ final class GrokMirror implements TranscriptMirror {
 typedef _TurnUsage = ({DateTime ended, String? model, int calls, int input});
 
 /// What a session's rest lines hold already: its turns ended, how many of
-/// its messages they ended, and the newest end among them; its compactions; what it runs on, and how
-/// many times it was told; how many times it stopped, and the time of its
-/// last stop.
-final class _Wrote {
-  _Wrote({
-    required this.turns,
-    required this.sent,
-    required this.endedAt,
-    required this.compactions,
-    required this.runsOn,
-    required this.picks,
-    required this.stops,
-    required this.stoppedAt,
-  });
-
-  factory _Wrote.of(List<String> lines) {
-    var turns = 0;
-    var sent = 0;
-    DateTime? endedAt;
-    var picks = 0;
-    var stops = 0;
-    String? stoppedAt;
-    final compactions = <String>{};
-    (String, String?)? runsOn;
-    for (final line in lines) {
-      switch (GrokMirror._json(line)) {
-        case {'grok': 'turn', 'turn': final int turn} && final json:
-          if (turn > turns) turns = turn;
-          if (json['sent'] case final int ended when ended > sent) {
-            sent = ended;
-          }
-          if (json['at'] case final String at) {
-            if (DateTime.tryParse(at)?.toUtc() case final at?
-                when endedAt == null || at.isAfter(endedAt)) {
-              endedAt = at;
-            }
-          }
-        case {'grok': 'compaction', 'id': final String id}:
-          compactions.add(id.substring(id.lastIndexOf(':') + 1));
-        case {'grok': 'runs_on', 'model': final String model} && final json:
-          runsOn = (model, json['effort'] as String?);
-          picks++;
-        case {'grok': 'stop'} && final json:
-          stops++;
-          stoppedAt = json['at'] as String?;
-      }
-    }
-    return _Wrote(
-      turns: turns,
-      sent: sent,
-      endedAt: endedAt,
-      compactions: compactions,
-      runsOn: runsOn,
-      picks: picks,
-      stops: stops,
-      stoppedAt: stoppedAt,
-    );
-  }
-
-  final int turns;
-  final int sent;
+/// its messages they ended, and the newest end among them; its compactions;
+/// what it runs on, and how many times it was told; how many times it
+/// stopped, and the time of its last stop.
+final class _Wrote implements MirrorRests {
+  var turns = 0;
+  var sent = 0;
 
   /// The newest of its turns' ends: the `usage.json` turns that ended by
   /// it are those its lines took.
-  final DateTime? endedAt;
-  final Set<String> compactions;
-  final (String, String?)? runsOn;
-  final int picks;
-  final int stops;
-  final String? stoppedAt;
+  DateTime? endedAt;
+  final compactions = <String>{};
+  (String, String?)? runsOn;
+  var picks = 0;
+  var stops = 0;
+  String? stoppedAt;
+
+  @override
+  void take(String line) {
+    switch (GrokMirror._json(line)) {
+      case {'grok': 'turn', 'turn': final int turn} && final json:
+        if (turn > turns) turns = turn;
+        if (json['sent'] case final int ended when ended > sent) {
+          sent = ended;
+        }
+        if (json['at'] case final String at) {
+          if (DateTime.tryParse(at)?.toUtc() case final at?
+              when endedAt == null || at.isAfter(endedAt!)) {
+            endedAt = at;
+          }
+        }
+      case {'grok': 'compaction', 'id': final String id}:
+        compactions.add(id.substring(id.lastIndexOf(':') + 1));
+      case {'grok': 'runs_on', 'model': final String model} && final json:
+        runsOn = (model, json['effort'] as String?);
+        picks++;
+      case {'grok': 'stop'} && final json:
+        stops++;
+        stoppedAt = json['at'] as String?;
+    }
+  }
+
+  @override
+  List<String> linesFor(String session, MirrorRest rest) =>
+      GrokMirror._linesFor(session, rest, this);
 }

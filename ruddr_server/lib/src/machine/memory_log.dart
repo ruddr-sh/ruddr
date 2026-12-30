@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 /// The Dart heap of the server's isolates, in bytes (S158): what their
@@ -209,55 +210,57 @@ AllocatorTrims? setAllocator({
     'glibc\'s free memory returned every '
     '${AllocatorTrims.installedEvery.inMinutes} minutes',
   );
-  return AllocatorTrims(trim: glibc.mallocTrim);
+  return AllocatorTrims(trim: () => Isolate.run(_trimGlibc));
+}
+
+/// Has this process's glibc give back the pages of every arena's free blocks
+/// (`malloc_trim`), and answers by how much its resident memory fell over it.
+int _trimGlibc() {
+  final before = ProcessInfo.currentRss;
+  _glibcOf(DynamicLibrary.process())?.mallocTrim(0);
+  return math.max(0, before - ProcessInfo.currentRss);
 }
 
 /// Returns the memory glibc holds free to the system every [every] once
 /// [start]ed (S214): glibc gives back only what lies at its arenas' tops,
 /// and the blocks still in use, spread over the arenas of many threads,
 /// hold their tops, so what's freed under them stays resident until
-/// `malloc_trim` gives back its pages. What each returned, as [resident]
-/// fell over it, adds up until [takeReturned].
+/// `malloc_trim` gives back its pages. What each returned adds up until
+/// [takeReturned].
+///
+/// The installed server's go off its loop, each in an isolate of its own
+/// (S868): glibc trims its arenas one after another, holding each as it does,
+/// whichever thread asks.
 final class AllocatorTrims {
-  AllocatorTrims({
-    required this.trim,
-    this.every = installedEvery,
-    int Function()? resident,
-  }) : resident = resident ?? (() => ProcessInfo.currentRss);
+  AllocatorTrims({required this.trim, this.every = installedEvery});
 
   /// How often the installed server's trims run: each takes under a third
   /// of a millisecond per MB held free (S214's probe), about 0.15 s at the
   /// 545 MB the installed server held.
   static const installedEvery = Duration(minutes: 10);
 
-  /// glibc's `malloc_trim`, its pad in bytes.
-  final int Function(int pad) trim;
+  /// Returns what glibc holds free now, and answers how much resident memory
+  /// that gave back, in bytes.
+  final Future<int> Function() trim;
 
   /// How often it trims.
   final Duration every;
-
-  /// The process's resident memory now, in bytes.
-  final int Function() resident;
 
   Timer? _timer;
   var _returned = 0;
 
   /// Trims every [every].
   void start() {
-    _timer ??= Timer.periodic(every, (_) => trimNow());
+    _timer ??= Timer.periodic(every, (_) => trimNow().ignore());
   }
 
   /// Trims no more.
   void close() => _timer?.cancel();
 
-  /// Returns what glibc holds free now, and answers how much resident
-  /// memory that gave back, in bytes.
-  int trimNow() {
-    final before = resident();
-    trim(0);
-    final returned = math.max(0, before - resident());
+  /// Trims now, done once what it returned is counted ([takeReturned]).
+  Future<void> trimNow() async {
+    final returned = await trim();
     _returned += returned;
-    return returned;
   }
 
   /// What its trims returned since this was last asked, in bytes.

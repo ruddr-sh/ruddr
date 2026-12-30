@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart' show LiveLine;
 import 'package:ruddr_server/src/chats/chat_goals.dart';
 import 'package:ruddr_server/src/chats/met_goals.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -27,6 +28,7 @@ void main() {
       final set = DateTime.utc(2026, 12, 26, 14, 30);
       late CodexGoals goals;
       late PauseWorld world;
+      late ReadsAside reads;
       late MetGoals met;
       late ChatGoals chatGoals;
       late AgentView agent;
@@ -47,7 +49,8 @@ void main() {
         await met.start();
         chatGoals = ChatGoals(
           read: world.transcripts.goals,
-          heldAt: world.agents.goalHeldAt,
+          heldAt: (chatIds) =>
+              world.agents.goalsHeldAt(chatIds, aside: reads.run),
           met: met,
           every: const Duration(milliseconds: 50),
         );
@@ -56,6 +59,8 @@ void main() {
 
       setUp(() async {
         await noEarlierChats(builder);
+        reads = ReadsAside(log: printOnFailure);
+        addTearDown(reads.close);
         goals = await CodexGoals.start();
         world = await PauseWorld.start(
           builder,
@@ -108,6 +113,79 @@ void main() {
                 [goal?.state, goal?.tokens, goal?.budget, ...?goal?.actions],
                 [ChatGoalState.overBudget, 12508, 4000, GoalAction.clear],
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two Codex chats whose goals "The build is green" and "The docs are read", with a budget of 4,000 tokens each, stand working, as last read,',
+        () {
+          late AgentView other;
+          late List<int> moved;
+
+          setUp(() async {
+            other = await codexIn(
+              world,
+              session: '$session-docs',
+              state: 'idle',
+            );
+            goals
+              ..put(
+                session,
+                objective: 'The build is green',
+                status: 'active',
+                setAt: set,
+                tokens: 3100,
+                budget: 4000,
+              )
+              ..put(
+                '$session-docs',
+                objective: 'The docs are read',
+                status: 'active',
+                setAt: set,
+                tokens: 200,
+                budget: 4000,
+              );
+            await chatGoals.readNow(agent.chatId);
+            await chatGoals.readNow(other.chatId);
+            moved = [];
+            final moves = chatGoals.moved.listen(moved.add);
+            addTearDown(moves.cancel);
+          });
+
+          group(
+            'when Codex stops the first over its budget, writing no line,',
+            () {
+              setUp(() async {
+                goals.put(
+                  session,
+                  objective: 'The build is green',
+                  status: 'budget_limited',
+                  setAt: set,
+                  changedAt: set.add(const Duration(minutes: 3)),
+                  tokens: 12508,
+                  budget: 4000,
+                );
+                await until(() => moved.isNotEmpty, what: 'a goal\'s move');
+              });
+
+              test(
+                'then the first stands over its budget, and the second works on.',
+                () {
+                  expect(
+                    [
+                      for (final chatId in [agent.chatId, other.chatId])
+                        chatGoals.standOf(chatId)?.goal?.state,
+                    ],
+                    [ChatGoalState.overBudget, ChatGoalState.working],
+                  );
+                },
+              );
+
+              test('then the first alone is told to have moved.', () {
+                expect(moved, [agent.chatId]);
+              });
             },
           );
         },

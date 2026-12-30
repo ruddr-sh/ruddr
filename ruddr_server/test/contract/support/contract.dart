@@ -37,6 +37,7 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../machine/support/subscriptions.dart';
 import '../../team/support/team_support.dart' show Teammate;
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
+import '../../transcripts/support/mirror_lists.dart';
 import 'kit.dart';
 import 'player.dart';
 

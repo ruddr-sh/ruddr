@@ -11,6 +11,7 @@ import '../grok/support/grok_lines.dart' show grokReply, grokUser;
 import '../chats/support/compaction_world.dart'
     show claudeReply, codexTokenCount;
 import 'support/fixtures.dart';
+import 'support/mirror_lists.dart';
 
 /// A chat's requests as its agent's record tells them (S357; SPEC §20,
 /// `ruddr team report`): each request's tokens, input, cache and output

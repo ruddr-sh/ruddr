@@ -471,13 +471,13 @@ void main() {
 
   group(
     'Given Codex\'s rollouts: one of Nov 9, last written at 08:30, whose newest token_count reads its week 20% used, '
-    'and one of Nov 8, still written at 08:50, whose token_count read 25% then 27% at 08:49, '
-    'followed by one with no windows,',
+    'and one of Nov 8, still written at 08:50, whose token_count read 25% then 27% at 08:49, followed by one with no windows, a minute after both,',
     () {
       late MachineWorld world;
 
       setUpAll(() async {
-        world = await MachineWorld.start(now: () => now);
+        var clock = now;
+        world = await MachineWorld.start(now: () => clock);
         final resets = DateTime.utc(2026, 11, 15, 2);
         await world.rollout(
           '2026/11/09',
@@ -513,6 +513,7 @@ void main() {
           ],
           modified: DateTime.utc(2026, 11, 10, 8, 50),
         );
+        clock = now.add(const Duration(minutes: 1));
       });
 
       test(
@@ -520,7 +521,7 @@ void main() {
         'then Codex\'s week is the newest written rollout\'s last reading: 27% used, read at 08:49.',
         () async {
           final events = world.watching();
-          // Its first reading may have come between the two writes.
+          // It may have listed them between the two writes, a minute ago.
           await until(
             () =>
                 events
@@ -665,11 +666,13 @@ void main() {
     'Given Codex\'s rollout of Nov 9 reading its week 20% used at 08:30, '
     'and the app watching the machine,',
     () {
+      late DateTime clock;
       late MachineWorld world;
       late List<MachineEvent> events;
 
       setUpAll(() async {
-        world = await MachineWorld.start(now: () => now);
+        clock = now;
+        world = await MachineWorld.start(now: () => clock);
         await world.rollout(
           '2026/11/09',
           'rollout-2026-11-09T08-00-00-a.jsonl',
@@ -689,7 +692,7 @@ void main() {
       });
 
       group(
-        'when a session of Nov 10 writes a token_count reading 22% at 08:55,',
+        'when a session of Nov 10, no agent\'s of the app\'s, writes a token_count reading 22% at 08:55, and a minute passes (S868),',
         () {
           setUpAll(() async {
             await world.rollout(
@@ -704,6 +707,7 @@ void main() {
               ],
               modified: DateTime.utc(2026, 11, 10, 8, 55),
             );
+            clock = clock.add(const Duration(minutes: 1));
             await until(
               () => events.last.machine!.remaining!.single.usedPercent == 22,
             );
@@ -719,6 +723,140 @@ void main() {
               ],
             );
           });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s rollout of Nov 10 reading its week 20% used at 23:50, your PC\'s time, '
+    'and the app watching a Linux machine of 8 GiB, read at 23:59:50 and then only when the test reads it,',
+    () {
+      late DateTime clock;
+      late MachineWorld world;
+      late List<MachineEvent> events;
+
+      /// Codex's reading at [at] of its week [used].
+      Map<String, Object?> reading(DateTime at, {required double used}) =>
+          tokenCount(
+            at.toUtc(),
+            used: used,
+            resetsAt: DateTime.utc(2026, 11, 15, 2),
+          );
+
+      /// An agent of the app's, started on the session of [day] whose rollout
+      /// is [name].
+      Future<void> startsOn(String day, String name) async {
+        final agent = await world.agent(AgentKind.codex, chatId: 1);
+        final transcript = '${world.codexSessions}/$day/$name';
+        world.terminals.label(agent, {'ruddr.transcript': transcript});
+        await hcHolds(
+          world.gateway,
+          address: agent,
+          shows: (terminal) =>
+              terminal.labels['ruddr.transcript'] == transcript,
+        );
+      }
+
+      setUp(() async {
+        clock = DateTime(2026, 11, 10, 23, 59, 50);
+        world = await MachineWorld.start(
+          now: () => clock,
+          vm: null,
+          meminfo: meminfoOf(total: 8, available: 4),
+          turnsDriven: true,
+        );
+        final before = DateTime(2026, 11, 10, 23, 50);
+        await world.rollout(
+          '2026/11/10',
+          'rollout-2026-11-10T08-00-00-a.jsonl',
+          [reading(before, used: 20)],
+          modified: before,
+        );
+        events = world.watching();
+        world.turn();
+        await until(
+          () => events.lastOrNull?.machine?.remaining?.isNotEmpty ?? false,
+          what: 'Codex\'s week',
+        );
+      });
+
+      test(
+        'when the day turns, a session of Nov 11, no agent\'s of the app\'s, writes a token_count reading 22% at 00:00:05, and the machine is read at 00:00:10, '
+        'then the app is told Codex\'s week at 22% (S868).',
+        () async {
+          final after = DateTime(2026, 11, 11, 0, 0, 5);
+          await world.rollout(
+            '2026/11/11',
+            'rollout-2026-11-11T00-00-01-b.jsonl',
+            [reading(after, used: 22)],
+            modified: after,
+          );
+          clock = DateTime(2026, 11, 11, 0, 0, 10);
+          world.turn();
+          await until(
+            () => events.last.machine?.at == clock.toUtc(),
+            what: 'the reading of 00:00:10',
+          );
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 22);
+        },
+      );
+
+      test(
+        'when an agent of the app\'s starts on a session of Oct 20, its rollout reading 24% at 23:59:52, and the machine is read at 23:59:55, '
+        'then the app is told Codex\'s week at 24% (S868).',
+        () async {
+          const day = '2026/10/20';
+          const name = 'rollout-2026-10-20T10-00-00-resumed.jsonl';
+          final after = DateTime(2026, 11, 10, 23, 59, 52);
+          await world.rollout(
+            day,
+            name,
+            [reading(after, used: 24)],
+            modified: after,
+          );
+          await startsOn(day, name);
+          clock = DateTime(2026, 11, 10, 23, 59, 55);
+          world.turn();
+          await until(
+            () => events.last.machine?.at == clock.toUtc(),
+            what: 'the reading of 23:59:55',
+          );
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 24);
+        },
+      );
+
+      test(
+        'when an agent of the app\'s starts on a session of Oct 20, its rollout reading 24% at 23:59:52, a new session of your own terminal\'s reads 26% at 23:59:53, and the machine is read at 23:59:55, '
+        'then the app is told Codex\'s week at 26%, as the start has its sessions listed again (S868).',
+        () async {
+          const day = '2026/10/20';
+          const name = 'rollout-2026-10-20T10-00-00-resumed.jsonl';
+          final after = DateTime(2026, 11, 10, 23, 59, 52);
+          final last = DateTime(2026, 11, 10, 23, 59, 53);
+          await world.rollout(
+            day,
+            name,
+            [reading(after, used: 24)],
+            modified: after,
+          );
+          await startsOn(day, name);
+          await world.rollout(
+            '2026/11/10',
+            'rollout-2026-11-10T23-59-50-terminal.jsonl',
+            [reading(last, used: 26)],
+            modified: last,
+          );
+          clock = DateTime(2026, 11, 10, 23, 59, 55);
+          world.turn();
+          await until(
+            () => events.last.machine?.at == clock.toUtc(),
+            what: 'the reading of 23:59:55',
+          );
+
+          expect(events.last.machine!.remaining!.single.usedPercent, 26);
         },
       );
     },

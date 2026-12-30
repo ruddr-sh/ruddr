@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/mirror_lists.dart';
 import 'support/grok_lines.dart';
 
 /// A Grok chat written before S429 holds each message Grok wrote itself as

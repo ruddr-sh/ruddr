@@ -612,6 +612,114 @@ void main() {
     );
 
     group(
+      'Given the review of the branch "signs", whose commit "feat: Write the signs" adds tool/out.dart, headed "// GENERATED CODE - DO NOT MODIFY BY HAND", and tool/notes.dart, with no header, read by the app, git\'s commands traced,',
+      () {
+        const header = '// GENERATED CODE - DO NOT MODIFY BY HAND';
+        late DecisionWorld world;
+        late String repository;
+        late List<ReviewEvent> events;
+        late File trace;
+
+        /// The files git looked for a header in, as its trace tells from its
+        /// line [from] on.
+        List<String> searchedFrom(int from) => [
+          for (final line in trace.readAsLinesSync().skip(from))
+            if (line.contains('trace: built-in: git grep '))
+              for (final path in RegExp(
+                r":\(top,literal\)([^' ]+)",
+              ).allMatches(line))
+                path[1]!,
+        ];
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp('signs.');
+          addTearDown(() => scratch.delete(recursive: true));
+          trace = File('${scratch.path}/git.trace');
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            gitEnvironment: {'GIT_TRACE': trace.path},
+          );
+          repository = await gitRepository(name: 'signs');
+          await commitChanges(
+            repository,
+            'chore: Lay the signs out',
+            branch: 'main',
+            at: '2026-11-21T08:00:00Z',
+            files: {'README.md': 'The signs.\n'},
+          );
+          await commitChanges(
+            repository,
+            'feat: Write the signs',
+            branch: 'signs',
+            at: '2026-11-21T09:00:00Z',
+            files: {
+              'tool/out.dart': '$header\nconst out = 1;\n',
+              'tool/notes.dart': 'const notes = 1;\n',
+            },
+          );
+          final first = await world.coordinatorInRepository(repository);
+          final pageId = (await world.reviews.openForChat(first.chatId)).id!;
+          events = await world.reviewViewing(pageId);
+        });
+
+        group(
+          'when another commit adds tool/more.dart, so headed, and tool/app.dart, with none, and changes tool/notes.dart to one so headed,',
+          () {
+            late List<String> searched;
+
+            setUpAll(() async {
+              final from = trace.readAsLinesSync().length;
+              await commitChanges(
+                repository,
+                'feat: Write more signs',
+                branch: 'signs',
+                at: '2026-11-21T09:30:00Z',
+                files: {
+                  'tool/more.dart': '$header\nconst more = 1;\n',
+                  'tool/app.dart': 'const app = 1;\n',
+                  'tool/notes.dart': '$header\nconst notes = 1;\n',
+                },
+              );
+              await until(
+                () => events.any((event) => event.view?.files.length == 4),
+                what: 'its four files',
+              );
+              searched = searchedFrom(from);
+            });
+
+            test(
+              'then all but tool/app.dart are generated, by their headers.',
+              () {
+                expect(
+                  generatedOf(
+                    events.lastWhere((event) => event.view != null).view!,
+                  ),
+                  [
+                    ('tool/app.dart', false),
+                    ('tool/more.dart', true),
+                    ('tool/notes.dart', true),
+                    ('tool/out.dart', true),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then git looked for a header in the three files it wrote alone, once each, never in tool/out.dart again (S868).',
+              () {
+                expect(searched, [
+                  'tool/app.dart',
+                  'tool/more.dart',
+                  'tool/notes.dart',
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given the review of the branch "picker", two commits beyond main: "feat: Draw the picker", which changes line 2 of lib/picker.dart, then "chore: Regenerate the protocol", which changes line 2 of lib/src/generated/protocol.dart alone, read by the app,',
       () {
         late DecisionWorld world;

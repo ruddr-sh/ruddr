@@ -1626,9 +1626,9 @@ Future<Serverpod> _start(
   // its tail reads on.
   final chatGoals = ChatGoals(
     read: transcripts.goals,
-    // One its agent's own store tells, as it changes there; and each met that
-    // only that store says so of (S534).
-    heldAt: agents.goalHeldAt,
+    // One its agent's own store tells, as it changes there, read off this
+    // loop (S868); and each met that only that store says so of (S534).
+    heldAt: (chatIds) => agents.goalsHeldAt(chatIds, aside: readsAside.run),
     met: metGoals,
     log: (message) => stderr.writeln('goals: $message'),
   )..follow(chatList.tailEvents);
@@ -2204,6 +2204,7 @@ Future<Serverpod> _start(
     gateway: gateway,
     folder: '${thisMachine.dataFolder}/transcripts',
     homes: thisMachine.homes,
+    readAside: readsAside.run,
     log: diskWrites.once((message) => stderr.writeln('mirrors: $message')),
   )..start();
   pod.experimental.shutdownTasks.addTask('Mirrors', mirrors.close);
