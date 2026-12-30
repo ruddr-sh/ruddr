@@ -44,7 +44,10 @@ void main() {
                 DateTime.utc(2026, 12, 7, 12, 30),
               );
               await until(() => phone.length > 1);
-              watchedAfter = await world.state.watch(coordinator.chatId).first;
+              watchedAfter = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
             });
 
             test(

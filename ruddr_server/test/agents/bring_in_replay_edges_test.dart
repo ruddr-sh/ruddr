@@ -88,7 +88,10 @@ void main() {
               session: session,
             ),
           );
-          await world.writeEntered.future;
+          await untilDone(
+            world.writeEntered.future,
+            'its revival\'s write begun',
+          );
           terminal = world.terminals.records.keys.single;
           await hcHolds(world.agents.gateway, address: terminal);
         });

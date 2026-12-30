@@ -46,7 +46,7 @@ void main() {
             armed = true;
           };
           resuming = world.agents.resume(paused.chatId);
-          await writing.future;
+          await untilDone(writing.future, 'its revival\'s write begun');
           await hcHolds(
             world.agents.gateway,
             shows: (terminal) => terminal.address == resumed,
@@ -130,7 +130,7 @@ void main() {
             armed = true;
           };
           resuming = world.agents.resume(paused.chatId);
-          await writing.future;
+          await untilDone(writing.future, 'its revival\'s write begun');
           await hcHolds(
             world.agents.gateway,
             shows: (terminal) => terminal.address == resumed,

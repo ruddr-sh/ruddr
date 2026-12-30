@@ -89,7 +89,10 @@ void main() {
               );
               addTearDown(restarted.close);
               final starting = restarted.start();
-              await reading.future;
+              await untilDone(
+                reading.future,
+                'the restarted server\'s read of its chats',
+              );
               final listing = _outcome(
                 restarted.sessions(AgentKind.codex, folder),
               );

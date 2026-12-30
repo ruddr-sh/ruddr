@@ -305,7 +305,7 @@ void main() {
               member: 'server-implementer',
               brief: briefOf('S79', 'Moved'),
             );
-            await compacting.future;
+            await untilDone(compacting.future, '/compact typed');
           });
 
           group(

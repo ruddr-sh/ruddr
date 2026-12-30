@@ -124,8 +124,14 @@ void main() {
             late PageViewEvent page;
 
             setUp(() async {
-              snapshot = await world.reviews.get(pageId).first;
-              page = await world.pages.get(pageId).first;
+              snapshot = await untilDone(
+                world.reviews.get(pageId).first,
+                'the read of the review',
+              );
+              page = await untilDone(
+                world.pages.get(pageId).first,
+                'the read of its page',
+              );
             });
 
             test(
@@ -521,7 +527,10 @@ void main() {
             first = await world.coordinatorInRepository(worktree);
             await world.reviews.openFor(first.token, null);
             pageId = (await world.pageRowsOf(first)).single.id!;
-            await world.reviews.get(pageId).first;
+            await untilDone(
+              world.reviews.get(pageId).first,
+              'the read of the review',
+            );
             await _noted(
               world,
               pageId,

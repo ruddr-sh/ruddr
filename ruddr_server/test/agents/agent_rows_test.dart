@@ -748,7 +748,10 @@ void main() {
               killLets.complete();
               await fresh;
             });
-            await killAsked.future;
+            await untilDone(
+              killAsked.future,
+              'hc asked to end its old terminal',
+            );
           });
 
           group('when you pull Pause all,', () {

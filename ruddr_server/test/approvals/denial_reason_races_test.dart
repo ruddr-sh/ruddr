@@ -48,7 +48,10 @@ void main() {
               });
             };
             allowing = world.approvals.answer(id, allow: true);
-            await arrived.future;
+            await untilDone(
+              arrived.future,
+              'hc asked to write the reply\'s label',
+            );
           });
 
           group(
@@ -133,7 +136,10 @@ void main() {
               allow: false,
               reason: 'Denied by your coordinator: Use the fixture.',
             );
-            await arrived.future;
+            await untilDone(
+              arrived.future,
+              'hc asked to write the reply\'s label',
+            );
           });
 
           group(

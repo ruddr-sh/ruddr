@@ -88,7 +88,10 @@ void main() {
               ),
             );
             addTearDown(watch.cancel);
-            await readingHistory.future;
+            await untilDone(
+              readingHistory.future,
+              'the read of its history\'s date',
+            );
           });
 
           group('when the client cancels before the history read finishes,', () {

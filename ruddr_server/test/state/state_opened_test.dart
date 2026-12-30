@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -54,7 +55,10 @@ void main() {
             world.clock = DateTime(2026, 11, 12, 15);
             await world.state.opened(sync.chatId);
             opens = await world.opens();
-            snapshot = await world.state.watch(sync.chatId).first;
+            snapshot = await untilDone(
+              world.state.watch(sync.chatId).first,
+              'the read of its state',
+            );
           });
 
           test('then one open is logged, at 15:00, with no item read.', () {

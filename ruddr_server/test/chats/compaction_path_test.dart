@@ -816,7 +816,7 @@ void main() {
           if (!release.isCompleted) release.complete();
           await pull;
         });
-        await started.future;
+        await untilDone(started.future, 'its queue\'s pull to start');
       });
 
       test(

@@ -43,7 +43,7 @@ void main() {
               if (!released.isCompleted) released.complete();
               await writing;
             });
-            await entered.future;
+            await untilDone(entered.future, 'the draft\'s write begun');
           });
 
           group('when you rename the chat and the draft finishes saving,', () {
@@ -57,7 +57,10 @@ void main() {
               await writing;
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
               kept = world.agents.chat(agent.chatId)!.copyWith();
-              carried = (await world.streams.watch(agent.chatId).first).draft!;
+              carried = (await untilDone(
+                world.streams.watch(agent.chatId).first,
+                'the chat\'s first event',
+              )).draft!;
             });
 
             test(
@@ -122,7 +125,10 @@ void main() {
                 terminals: before.terminals,
                 now: () => clock,
               );
-              carried = (await after.streams.watch(agent.chatId).first).draft!;
+              carried = (await untilDone(
+                after.streams.watch(agent.chatId).first,
+                'the chat\'s first event after the restart',
+              )).draft!;
               answer = await after.agents.setDraft(agent.chatId, '  Next: λ\n');
               stored = (await Chat.db.findById(builder.build(), agent.chatId))!;
             });

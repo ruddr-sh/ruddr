@@ -49,7 +49,7 @@ void main() {
             }
           });
           addTearDown(view.cancel);
-          await open.future;
+          await untilDone(open.future, 'its view to open');
         });
 
         group('when you answer it A,', () {
@@ -102,7 +102,7 @@ void main() {
             }
           });
           addTearDown(view.cancel);
-          await open.future;
+          await untilDone(open.future, 'its view to open');
         });
 
         group('when you note "Fewer" on #rules,', () {

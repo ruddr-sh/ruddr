@@ -42,7 +42,7 @@ void main() {
           return process;
         });
         batch.open();
-        await asked.future;
+        await untilDone(asked.future, 'git asked to start');
         addTearDown(() async {
           if (started.isCompleted) {
             (await started.future).kill(ProcessSignal.sigkill);

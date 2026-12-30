@@ -82,7 +82,10 @@ void main() {
             );
             row = (await world.pageRowsOf(coordinator)).single;
             version = (await world.pageViewing(row.id!)).first.version!;
-            listed = (await world.pages.watch().first).pages!.single;
+            listed = (await untilDone(
+              world.pages.watch().first,
+              'the pages read',
+            )).pages!.single;
             chat = [
               for (final item in (await world.chats.streams.page(
                 coordinator.chatId,

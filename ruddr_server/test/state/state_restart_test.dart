@@ -66,7 +66,10 @@ void main() {
             setUpAll(() async {
               await world.restart(at: DateTime(2026, 11, 9, 16, 40));
               rows = await world.rowsOf(coordinator);
-              snapshot = await world.state.watch(coordinator.chatId).first;
+              snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
               whole = await world.wholeOf(coordinator, 's24');
             });
 

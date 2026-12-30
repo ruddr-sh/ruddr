@@ -63,9 +63,12 @@ void main() {
             late StateEvent snapshot;
 
             setUpAll(() async {
-              snapshot = await endpoints.state
-                  .watch(asOwner(sessionBuilder), coordinator.chatId)
-                  .first;
+              snapshot = await untilDone(
+                endpoints.state
+                    .watch(asOwner(sessionBuilder), coordinator.chatId)
+                    .first,
+                'the read of its state',
+              );
             });
 
             test(
@@ -252,7 +255,10 @@ void main() {
                 events.first.blocks!.single.lines.first.at,
               );
               await until(() => events.length > 2);
-              watchedAfter = await world.state.watch(coordinator.chatId).first;
+              watchedAfter = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
             });
 
             test(
@@ -331,9 +337,10 @@ void main() {
                   coordinator.chatId,
                   DateTime(2026, 11, 9, 15, 20).toUtc(),
                 );
-                watchedAfter = await world.state
-                    .watch(coordinator.chatId)
-                    .first;
+                watchedAfter = await untilDone(
+                  world.state.watch(coordinator.chatId).first,
+                  'the read of its state',
+                );
               });
 
               test('then the mark stays at v2\'s time.', () {
@@ -385,7 +392,10 @@ void main() {
               title: 'S24 · Pause one agent',
               markdown: throughTheGate,
             );
-            final shown = await world.state.watch(coordinator.chatId).first;
+            final shown = await untilDone(
+              world.state.watch(coordinator.chatId).first,
+              'the read of its state',
+            );
             await world.state.seen(
               coordinator.chatId,
               shown.blocks!.single.lines.single.at,
@@ -397,7 +407,10 @@ void main() {
 
             setUpAll(() async {
               await world.restart();
-              snapshot = await world.state.watch(coordinator.chatId).first;
+              snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
             });
 
             test(

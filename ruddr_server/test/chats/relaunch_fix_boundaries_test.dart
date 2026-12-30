@@ -89,14 +89,17 @@ void main() {
               return action(builder.build());
             },
           );
-          await writing.future;
+          await untilDone(writing.future, 'the adoption\'s write begun');
         });
 
         group('when a device watches the fleet before adoption finishes,', () {
           late List<String> joined;
 
           setUpAll(() async {
-            await world.agents.watchFleet().first;
+            await untilDone(
+              world.agents.watchFleet().first,
+              'the fleet\'s first event',
+            );
             release.complete();
             await until(() => !world.stateOf(chat.id!).relaunching);
             await until(() => world.agents.agents['t71']?.live ?? false);
@@ -157,7 +160,7 @@ void main() {
             },
           );
           await workFor(world, old);
-          await writing.future;
+          await untilDone(writing.future, 'its revival\'s write begun');
           await hcHolds(world.agents.gateway, address: replacement);
         });
 
@@ -168,7 +171,10 @@ void main() {
           late List<String> joined;
 
           setUpAll(() async {
-            final snapshot = await world.agents.watchFleet().first;
+            final snapshot = await untilDone(
+              world.agents.watchFleet().first,
+              'the fleet\'s first event',
+            );
             early = [
               for (final agent in snapshot.agents ?? <AgentView>[])
                 if (agent.chatId == old.chatId && agent.live) agent.id,

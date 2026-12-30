@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
@@ -92,11 +93,12 @@ void main() {
                 );
                 held = world.capturesIn(coordinator, 'shell', 'p1');
                 final row = (await world.rowsOf(coordinator)).single;
-                version =
-                    (await endpoints.decisions
-                            .get(asOwner(sessionBuilder), row.id!, null)
-                            .first)
-                        .version!;
+                version = (await untilDone(
+                  endpoints.decisions
+                      .get(asOwner(sessionBuilder), row.id!, null)
+                      .first,
+                  'the read of shell/p1',
+                )).version!;
                 bytes = (await endpoints.decisions.capture(
                   asOwner(sessionBuilder),
                   row.id!,

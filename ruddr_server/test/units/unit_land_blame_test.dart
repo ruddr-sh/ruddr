@@ -987,7 +987,10 @@ void main() {
                 page!.id!,
                 'notes.txt',
               ))!;
-              view = (await world.decisions.reviews.get(page.id!).first).view!;
+              view = (await untilDone(
+                world.decisions.reviews.get(page.id!).first,
+                'the read of the review',
+              )).view!;
             });
 
             test(

@@ -53,7 +53,10 @@ void main() {
           first = world.agents
               .sendToChat(agent.chatId, 'Look at the parser.')
               .then<Object?>((_) => null, onError: (Object error) => error);
-          await arrived.future;
+          await untilDone(
+            arrived.future,
+            'hc asked to type "Look at the parser."',
+          );
         });
 
         group(

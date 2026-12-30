@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/call_world.dart';
 
@@ -55,7 +56,7 @@ void main() {
                       (_) => null,
                       onError: (Object error) => error,
                     );
-                await held.future;
+                await untilDone(held.future, 'the read of the calls made');
                 await world.ask(agent, 'git status');
                 fails.complete();
                 error = await starting;

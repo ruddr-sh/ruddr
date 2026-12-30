@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
@@ -529,9 +530,10 @@ void main() {
                   reviewer2,
                   'unit S79 to review, round 2',
                 );
-                final snapshot = await world.state
-                    .watch(coordinator.chatId)
-                    .first;
+                final snapshot = await untilDone(
+                  world.state.watch(coordinator.chatId).first,
+                  'the read of its state',
+                );
                 stateSteps = snapshot.units!
                     .singleWhere((unit) => unit.name == 'S79')
                     .steps;

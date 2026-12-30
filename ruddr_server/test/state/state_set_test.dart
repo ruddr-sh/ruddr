@@ -530,7 +530,7 @@ void main() {
                   title: 'S24 · Pause one agent',
                   markdown: throughTheGate,
                 );
-                await writing.future;
+                await untilDone(writing.future, 'its row\'s write begun');
                 versionDuring = File(
                   '${world.folderOf(coordinator, 's24')}/v1.md',
                 ).existsSync();
@@ -732,7 +732,10 @@ void main() {
             late StateEvent snapshot;
 
             setUpAll(() async {
-              snapshot = await world.state.watch(coordinator.chatId).first;
+              snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
             });
 
             test('then the interrupted write reported its failure.', () {

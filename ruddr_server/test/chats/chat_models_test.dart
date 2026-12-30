@@ -8,7 +8,7 @@ import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart' show writeIn;
-import '../hc/support/waits.dart' show until;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
@@ -406,7 +406,10 @@ void main() {
           );
           holding = true;
           stream = world.watch();
-          await reading.future;
+          await untilDone(
+            reading.future,
+            'the read of the chat\'s recorded lines',
+          );
         });
 
         group(
@@ -529,7 +532,7 @@ void main() {
                 'blocked',
                 kind: 'question',
               );
-              await reading.future;
+              await untilDone(reading.future, 'the read of its screen');
               world.chats.terminals.status(chat.agent.id, 'idle');
               await stream.until(
                 (_) => screensAfter().isNotEmpty,
@@ -621,7 +624,7 @@ void main() {
                 'blocked',
                 kind: 'question',
               );
-              await reading.future;
+              await untilDone(reading.future, 'the read of its screen');
               world.chats.terminals.status(
                 chat.agent.id,
                 'blocked',

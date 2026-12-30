@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../support/executables.dart' show writeExecutable;
 import '../support/held_programs.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
@@ -49,7 +50,7 @@ void main() {
               if (line == 'held first' && !first.isCompleted) first.complete();
             });
         unawaited(held.stderr.drain<void>());
-        await first.future;
+        await untilDone(first.future, 'the program\'s first line');
       });
 
       test(

@@ -120,7 +120,7 @@ void main() {
                 onDone: () => ended = true,
               );
           addTearDown(watching.cancel);
-          await reading.future;
+          await untilDone(reading.future, 'the read of its history\'s date');
         });
 
         group('when its agent comes before that read ends,', () {

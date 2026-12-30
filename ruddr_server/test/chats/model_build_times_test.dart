@@ -386,7 +386,10 @@ void main() {
             setUpAll(() async {
               gate = Completer();
               final stream = world.watch();
-              await reached.future;
+              await waits.untilDone(
+                reached.future,
+                'the read of ada\'s recorded lines',
+              );
               final watch = Stopwatch()..start();
               await pumpEventQueue();
               held = watch.elapsed;
@@ -454,7 +457,10 @@ void main() {
             setUpAll(() async {
               gate = Completer();
               final first = world.chats.transcripts.mapRead(ada.chatId);
-              await reached.future;
+              await waits.untilDone(
+                reached.future,
+                'the read of ada\'s recorded lines',
+              );
               final asked = Stopwatch()..start();
               final then = world.chats.transcripts.mapRead(ada.chatId);
               final watch = Stopwatch()..start();

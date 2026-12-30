@@ -67,7 +67,10 @@ void main() {
                 chatId: coordinator.chatId,
                 token: coordinator.token,
               ));
-              listed = (await world.pages.watch().first).pages!.single;
+              listed = (await untilDone(
+                world.pages.watch().first,
+                'the pages read',
+              )).pages!.single;
             });
 
             test('then its agent is typed n2 alone.', () {

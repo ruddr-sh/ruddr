@@ -58,7 +58,7 @@ void main() {
             }
             await subscription.cancel();
           });
-          await screenAsked.future;
+          await untilDone(screenAsked.future, 'hc asked for its screen');
         });
 
         group(

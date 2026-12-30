@@ -76,7 +76,10 @@ void main() {
                   return told;
                 };
                 gate.fire();
-                await readDone.future;
+                await untilDone(
+                  readDone.future,
+                  'the new server\'s read of the transcript',
+                );
                 await pumpEventQueue();
                 await after.agents.gateway.get(resumed.id);
                 held = await heldOnDisk(builder, resumed.chatId);

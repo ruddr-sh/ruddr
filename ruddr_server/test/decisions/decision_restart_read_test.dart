@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/decision_world.dart';
 
@@ -48,7 +49,10 @@ void main() {
             if (!release.isCompleted) release.complete();
             await starting;
           });
-          await reading.future;
+          await untilDone(
+            reading.future,
+            'the restarted server\'s read of its rows',
+          );
         });
 
         group(

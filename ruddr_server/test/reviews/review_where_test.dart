@@ -175,7 +175,10 @@ void main() {
             ),
           ], session: 'work-picker');
           pageId = (await world.reviews.openForChat(chat.chatId)).id!;
-          await world.reviews.get(pageId).first;
+          await untilDone(
+            world.reviews.get(pageId).first,
+            'the read of the review',
+          );
         });
 
         test(

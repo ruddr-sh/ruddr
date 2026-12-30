@@ -183,7 +183,10 @@ void main() {
                 for (final line in logged)
                   if (line.contains(folder)) line,
               ];
-              await imageAsked.future;
+              await untilDone(
+                imageAsked.future,
+                'its browser to ask for the image',
+              );
               imageLetGo.complete();
               picturedOnceLetGo = await until(
                 () =>

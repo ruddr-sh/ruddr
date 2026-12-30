@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -53,8 +54,10 @@ void main() {
             late List<StateBlockView> views;
 
             setUpAll(() async {
-              views =
-                  (await world.state.watch(coordinator.chatId).first).blocks!;
+              views = (await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              )).blocks!;
             });
 
             test('then s24 is a fix in progress.', () {

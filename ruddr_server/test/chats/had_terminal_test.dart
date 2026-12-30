@@ -25,9 +25,10 @@ void main() {
 
         setUpAll(() async {
           agent = await world.launch();
-          row = (await world.list.watchList().first).rows
-              ?.where((row) => row.chatId == agent.chatId)
-              .singleOrNull;
+          row = (await untilDone(
+            world.list.watchList().first,
+            'the list once it launched',
+          )).rows?.where((row) => row.chatId == agent.chatId).singleOrNull;
         });
 
         test(

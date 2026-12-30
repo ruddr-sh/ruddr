@@ -76,7 +76,10 @@ void main() {
                 3,
               );
               await until(() => desktop.length > 1 && phone.length > 1);
-              opened = await world.state.watch(coordinator.chatId).first;
+              opened = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
             });
 
             test(
@@ -345,7 +348,10 @@ void main() {
                   DateTime(2026, 11, 11, 18, 12).toUtc(),
                 );
                 await until(() => desktop.length > 3 && phone.length > 3);
-                opened = await world.state.watch(coordinator.chatId).first;
+                opened = await untilDone(
+                  world.state.watch(coordinator.chatId).first,
+                  'the read of its state',
+                );
               });
 
               test(

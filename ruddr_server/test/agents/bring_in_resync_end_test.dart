@@ -84,7 +84,7 @@ void main() {
         replay = agents.bringIn(
           LaunchRequest(kind: AgentKind.claude, cwd: folder, session: session),
         );
-        await entered.future;
+        await untilDone(entered.future, 'its revival\'s write begun');
         address = terminals.records.keys.single;
         await hcHolds(agents.gateway, address: address);
       });

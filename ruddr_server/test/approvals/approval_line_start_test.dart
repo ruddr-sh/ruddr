@@ -96,7 +96,10 @@ void main() {
                 waiting.drop();
                 await until(() => lines.wentLine(agent.chatId, id) != null);
                 final secondWatch = streams.watch(agent.chatId);
-                final resync = await secondWatch.first;
+                final resync = await untilDone(
+                  secondWatch.first,
+                  'the second app\'s first event',
+                );
                 reopened = [
                   for (final item in resync.approvalLines ?? <ChatItem>[])
                     (item.id, item.approvalEnd),

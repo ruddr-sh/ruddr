@@ -410,9 +410,10 @@ same way, in that package's `.dart_tool/test_server/`. The server and its tests'
 fixtures of a whole server are one program, compiled once: a new fixture is a
 line in `test/fixtures/servers.dart`. The build is reused until
 `lib/`, `bin/`, the entry point, the dependencies or the Dart that compiles
-change, and test files running at once take turns under a lock. Each one reads
-the sources and the Dart once its turn comes, and a build whose sources or Dart
-changed while it compiled is thrown away and built again. Every start and
+change, and test files running at once take turns under a lock, the server's
+spawner under one of its own, as a test's first git run waits for it. Each one
+reads the sources and the Dart once its turn comes, and a build whose sources or
+Dart changed while it compiled is thrown away and built again. Every start and
 restart of a build renews its mark, and a build goes once no test started it for
 an hour. The first start after a change pays for the build, about 45 s; later
 ones start in about a second. Each server binds a port of the system's choosing

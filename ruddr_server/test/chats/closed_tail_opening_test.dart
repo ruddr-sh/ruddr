@@ -98,7 +98,10 @@ void main() {
                   onDone: () => ended = true,
                 );
             addTearDown(watch.cancel);
-            await readingHistory.future;
+            await untilDone(
+              readingHistory.future,
+              'the read of its history\'s date',
+            );
           });
 
           group(
@@ -111,7 +114,7 @@ void main() {
               setUpAll(() async {
                 world.terminals.label(agent.id, {'ruddr.chat': '-456'});
                 await until(() => world.agents.agentOf(agent.chatId) == null);
-                await oldTailsEnded.future;
+                await untilDone(oldTailsEnded.future, 'its old tails to end');
                 world.terminals.label(agent.id, {
                   'ruddr.chat': '${agent.chatId}',
                 });

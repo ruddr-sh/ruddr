@@ -99,7 +99,7 @@ void main() {
                 return error;
               }
             });
-            await written.future;
+            await untilDone(written.future, 'hc to write Allow');
             await until(() => replyTimeout.pending);
             replyTimeout.fire();
             first = await allowing;

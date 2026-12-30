@@ -53,7 +53,10 @@ void main() {
           );
           final chat = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(chat.chatId)).id!;
-          view = (await world.reviews.get(pageId).first).view!;
+          view = (await untilDone(
+            world.reviews.get(pageId).first,
+            'the read of the review',
+          )).view!;
           await git.holdLast(_fileOf(view, 'lib/sled.sled').newBlob!);
         });
 
@@ -140,7 +143,10 @@ void main() {
           );
           chat = await world.coordinatorInRepository(repository);
           final pageId = (await world.reviews.openForChat(chat.chatId)).id!;
-          final view = (await world.reviews.get(pageId).first).view!;
+          final view = (await untilDone(
+            world.reviews.get(pageId).first,
+            'the read of the review',
+          )).view!;
           await git.holdLast(_fileOf(view, 'lib/sled.sled').newBlob!);
           final holding = world.reviews.texts(pageId, [
             _fileOf(view, 'lib/sled.sled').newBlob!,

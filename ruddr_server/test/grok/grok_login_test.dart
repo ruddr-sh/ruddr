@@ -814,7 +814,7 @@ void main() {
               world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14));
               await File(login).writeAsString('{}');
               world.clock.moveTo(DateTime.utc(2026, 12, 17, 6, 14, 30));
-              await asked.future;
+              await untilDone(asked.future, 'the read of Grok\'s whoami');
               final closing = world.resume.close();
               answer.complete(true);
               await closing;

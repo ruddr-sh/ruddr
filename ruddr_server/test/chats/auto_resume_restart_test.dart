@@ -377,7 +377,10 @@ void main() {
                 for (final client in core.subscribers) {
                   client.drop();
                 }
-                await reading.future;
+                await untilDone(
+                  reading.future,
+                  'the read of "restart-lost"\'s choices',
+                );
                 await until(
                   () => world.chats.list.transcriptsRead(live.chatId),
                 );

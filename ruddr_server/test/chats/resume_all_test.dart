@@ -240,7 +240,7 @@ void main() {
               core: before.core,
               terminals: before.terminals,
             );
-            await ending.future;
+            await untilDone(ending.future, 'hc asked to end its terminal');
           });
 
           group('when you pull Resume all, and hc then ends its terminal,', () {

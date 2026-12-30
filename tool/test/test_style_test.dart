@@ -582,6 +582,104 @@ void main() {
   );
 
   test(
+    'Given a test file changed since main whose setUp awaits a completer\'s future with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound at the setUp\'s await, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  group('Given a chat at rest,', () {
+    setUp(() async {
+      opening = world.open();
+      await opened.future;
+    });
+
+    test('when its agent ends, '
+        'then its row shows it ended.', () {});
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:5: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since main whose setUpAll reads a field of a stream\'s first event with no bound, '
+    'when the changes are checked, '
+    'then the check reports the wait with no bound at the setUpAll\'s await, exiting 1.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  group('Given a chat at rest,', () {
+    setUpAll(() async {
+      rows = (await world.list.watch().first).rows!;
+    });
+
+    test('when its agent ends, '
+        'then its row shows it ended.', () {});
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (
+          1,
+          'test/a_test.dart:4: a wait with no bound — bound it with '
+              '.timeout(), or wait through untilDone '
+              '(test/hc/support/waits.dart), which names what it waited on\n',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given a test file changed since main whose setUpAll waits for a stream\'s first event, and its setUp for a completer\'s future, each through untilDone, '
+    'when the changes are checked, '
+    'then the check reports nothing, exiting 0.',
+    () async {
+      write('test/a_test.dart', '''
+void main() {
+  group('Given a chat at rest,', () {
+    setUpAll(() async {
+      final first = await untilDone(world.list.watch().first, 'the list');
+      rows = first.rows!;
+    });
+
+    setUp(() async {
+      opening = world.open();
+      await untilDone(opened.future, 'its thread open');
+    });
+
+    test('when its agent ends, '
+        'then its row shows it ended.', () {});
+  });
+}
+''');
+
+      final result = await style(['check']);
+
+      expect(
+        (result.exitCode, result.stdout),
+        (0, 'test_style: 1 changed test file, no misses.\n'),
+      );
+    },
+  );
+
+  test(
     'Given a test file changed since main that loops over a stream with await for and no bound, '
     'when the changes are checked, '
     'then the check reports the wait with no bound at its await, exiting 1.',

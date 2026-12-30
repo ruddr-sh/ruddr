@@ -531,7 +531,7 @@ void main() {
             words: 'Write probe text to notes.txt',
             turn: 1,
           );
-          await refused.future;
+          await untilDone(refused.future, 'hc to refuse the label');
         });
 
         test(

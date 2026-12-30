@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -116,9 +117,10 @@ void main() {
             late Map<String, StateBlockView> views;
 
             setUpAll(() async {
-              final snapshot = await world.state
-                  .watch(coordinator.chatId)
-                  .first;
+              final snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
               views = {for (final view in snapshot.blocks!) view.block: view};
             });
 
@@ -239,9 +241,10 @@ void main() {
             late Map<String, StateBlockView> views;
 
             setUpAll(() async {
-              final snapshot = await world.state
-                  .watch(coordinator.chatId)
-                  .first;
+              final snapshot = await untilDone(
+                world.state.watch(coordinator.chatId).first,
+                'the read of its state',
+              );
               views = {for (final view in snapshot.blocks!) view.block: view};
             });
 

@@ -402,7 +402,10 @@ void main() {
                   return hcStops.future;
                 };
                 final stopped = before.close();
-                await stopping.future;
+                await untilDone(
+                  stopping.future,
+                  'the server to start stopping',
+                );
                 await releasePull();
                 await send;
                 final typedBefore = before.typedInto(mo.id);
@@ -748,10 +751,13 @@ void main() {
             final write = before.threads
                 .write(thread.id!, 'A refused reply', sendId: 'app-21')
                 .then<Object?>((value) => value, onError: (Object e) => e);
-            await sending.future;
+            await untilDone(
+              sending.future,
+              'hc asked to type "A refused reply"',
+            );
             terminals = before.chats.terminals.records.values.toList();
             final stopped = before.chats.close();
-            await closing.future;
+            await untilDone(closing.future, 'the server to start stopping');
             refuse.complete();
             await write;
             hcStops.complete();

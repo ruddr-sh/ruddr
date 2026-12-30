@@ -281,7 +281,7 @@ void main() {
           });
           holding = true;
           reading = projects.view(projectId);
-          await held.future;
+          await untilDone(held.future, 'its adoption\'s write begun');
         });
 
         group(

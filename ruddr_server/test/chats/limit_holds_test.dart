@@ -1133,7 +1133,10 @@ void main() {
                   resetsAt: mainWeekBack,
                   rateLimitType: 'seven_day',
                 );
-                await keyCame.future;
+                await untilDone(
+                  keyCame.future,
+                  'the wait option\'s key pressed',
+                );
                 // Another chat's report of Second's week, as a teammate's.
                 await world.machine.machine.room.ranOut(
                   world.idOf('Second'),
