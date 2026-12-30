@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:ruddr_server/src/machine/wsl_distro.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
+import '../hc/support/waits.dart' show until;
+import '../support/noted_program.dart';
 import '../support/scratch_files.dart' show newScratch;
 import 'support/machine_world.dart' show powershellStandIn, wslPaths;
 
@@ -93,6 +96,49 @@ void main() {
       final distro = WslDistro.find(environment, windowsRoot: windowsRoot);
 
       expect(distro, 'Ubuntu-24.04');
+    },
+  );
+
+  group(
+    'Given a service\'s environment with no WSL_DISTRO_NAME, and a wslpath that names WSL\'s root "\\\\wsl.localhost\\Ubuntu-24.04\\" only once more than 30 seconds have passed,',
+    () {
+      late File passed;
+      late NotedProgram wslpath;
+
+      setUp(() async {
+        passed = File('${await newScratch('wslpath')}/passed');
+        wslpath = await NotedProgram.make(
+          'wslpath',
+          'until [ -e "${passed.path}" ]; do sleep 0.02; done\n'
+              "printf '%s\\n' '\\\\wsl.localhost\\Ubuntu-24.04\\'",
+        );
+      });
+
+      test(
+        'when the server finds its distro, '
+        'then it is "Ubuntu-24.04" (S996).',
+        () async {
+          // Each limit of 30 seconds or more, whichever it has.
+          final limits = TimerGate(
+            const Duration(seconds: 30),
+            orLonger: true,
+          );
+          final finding = limits.run(
+            () => WslDistro.here({
+              'HOME': '/home/me',
+            }, wslpath: wslpath.path),
+          );
+          await until(
+            () => wslpath.runs.isNotEmpty,
+            what: 'the server to ask wslpath',
+          );
+          if (limits.pending) limits.fire();
+          await passed.create();
+          final distro = await finding;
+
+          expect(distro, 'Ubuntu-24.04');
+        },
+      );
     },
   );
 
