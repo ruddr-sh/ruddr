@@ -13,6 +13,7 @@ import '../model/thread.dart';
 import 'device_pictures.dart';
 import 'reach.dart';
 import 'server_api.dart';
+import 'wire.dart' show RefusedByServer;
 
 /// Your pictures' way to the server and back (A585): each goes up once,
 /// whichever box, message or note asks for it, and comes down only where
@@ -43,7 +44,7 @@ class PictureWays {
 
   /// Why the server never takes each it refused so, by what it holds: none
   /// of these crosses again.
-  final _never = <String, wire.AgentException>{};
+  final _never = <String, RefusedByServer>{};
 
   /// Whether the server takes pictures only in what they go with, as one from
   /// before a box's went up ahead (S748): so it said, on this connection.
@@ -92,8 +93,8 @@ class PictureWays {
     } on ServerLacks {
       if (pairing == _forgotten) _onlyWithin = true;
       return null;
-    } on wire.AgentException catch (error) {
-      if (error.kind == wire.AgentErrorKind.invalid) _never[key] = error;
+    } on RefusedByServer catch (refused) {
+      if (refused.kind == wire.AgentErrorKind.invalid) _never[key] = refused;
       rethrow;
     }
     if (pairing == _forgotten) _there[(key, image.name)] = id;
@@ -231,9 +232,9 @@ class PictureWays {
     while (true) {
       try {
         return await call();
-      } on wire.AgentException catch (error) {
-        final gone = error.kind == wire.AgentErrorKind.notFound
-            ? pictureGoneIn(error.message)
+      } on RefusedByServer catch (refused) {
+        final gone = refused.kind == wire.AgentErrorKind.notFound
+            ? pictureGoneIn(refused.answer.message)
             : null;
         if (gone == null || !putBack.add(gone)) rethrow;
         _there.removeWhere((_, id) => pictureKeyOf(id) == pictureKeyOf(gone));

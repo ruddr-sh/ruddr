@@ -15,7 +15,7 @@ void main() {
     'when the app reads why, '
     'then it has your words.',
     () {
-      final refused = refusedOf(
+      final refused = RefusedByServer(
         wire.AgentException(
           kind: wire.AgentErrorKind.stopped,
           message: "chat 8 didn't pause: it stands Moving",
@@ -34,7 +34,7 @@ void main() {
     () {
       final refused = withClock(
         Clock.fixed(DateTime(2026, 12, 28, 1, 40)),
-        () => refusedOf(
+        () => RefusedByServer(
           wire.AgentException(
             kind: wire.AgentErrorKind.failed,
             message:
@@ -60,7 +60,7 @@ void main() {
     () {
       final refused = withClock(
         Clock.fixed(DateTime(2026, 12, 28, 12)),
-        () => refusedOf(
+        () => RefusedByServer(
           wire.AgentException(
             kind: wire.AgentErrorKind.invalid,
             message: 'Second has no week left until 22:17 on 29 December',
@@ -77,7 +77,7 @@ void main() {
   test('Given a refusal of a server from before S839, with one text for both, '
       'when the app reads why, '
       'then it has that text, as a sentence.', () {
-    final refused = refusedOf(
+    final refused = RefusedByServer(
       wire.AgentException(
         kind: wire.AgentErrorKind.invalid,
         message: "'Atlas' is taken",
@@ -90,7 +90,7 @@ void main() {
   test('Given a server from before S839 that refuses a chat it no longer has, '
       'when the app reads why, '
       'then it has that server\'s text, as a sentence.', () {
-    final refused = refusedOf(
+    final refused = RefusedByServer(
       wire.AgentException(
         kind: wire.AgentErrorKind.notFound,
         message: 'no chat 8',
@@ -131,7 +131,7 @@ void main() {
 
       final refused = withClock(
         Clock.fixed(DateTime(2026, 12, 28, 13, 40)),
-        () => refusedOf(
+        () => RefusedByServer(
           wire.AgentException(
             kind: wire.AgentErrorKind.failed,
             message: "GitHub can't be read now",

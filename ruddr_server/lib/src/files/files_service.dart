@@ -229,8 +229,8 @@ final class FilesService {
   /// repository, its folder alone (S212), as its main one, of no branch.
   /// Its teams' units' reports come after them ([_reportsIn]; S794).
   ///
-  /// Throws [AgentException]: `notFound` for no such project; `invalid`
-  /// when git can't list them.
+  /// Throws [AgentException]: `notFound` for no such project;
+  /// `unavailable` when git can't list them.
   Future<List<FilesWorktree>> worktrees(int projectId) =>
       _answered(projectId, () => _worktreesNow(projectId));
 
@@ -289,7 +289,7 @@ final class FilesService {
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
   /// for a worktree not its repository's, or a path that's no folder of
-  /// it.
+  /// it; `unavailable` when its files can't be listed.
   Future<List<FilesEntry>> tree(
     int projectId,
     String worktree,
@@ -946,8 +946,8 @@ final class FilesService {
   /// ones left out, in their files' order, each cut at [longestMatch]. At
   /// most [mostMatches].
   ///
-  /// Throws [AgentException]: as [tree] does, and `invalid` for no words,
-  /// or when git can't look.
+  /// Throws [AgentException]: as [tree] does, `invalid` for no words, and
+  /// `unavailable` when git can't look.
   Future<FilesMatches> findWords(
     int projectId,
     String worktree,
@@ -992,7 +992,7 @@ final class FilesService {
       );
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         '$top can\'t be searched: $error',
         says: 'The files couldn\'t be searched. Try again.',
       );
@@ -1846,7 +1846,7 @@ final class FilesService {
   /// older one that ends after it answers its own asker and keeps none,
   /// nor one a rename dropped ([moved]).
   ///
-  /// Throws [AgentException] `invalid` when git can't list them.
+  /// Throws [AgentException] `unavailable` when git can't list them.
   Future<List<({String path, String? branch, String? head})>> _listing(
     int projectId,
     Project project,
@@ -1896,7 +1896,7 @@ final class FilesService {
   /// [project]'s repository's worktrees, its main one first, then the
   /// others by their paths.
   ///
-  /// Throws [AgentException] `invalid` when git can't list them.
+  /// Throws [AgentException] `unavailable` when git can't list them.
   Future<List<({String path, String? branch, String? head})>> _listed(
     Project project,
   ) async {
@@ -1909,7 +1909,7 @@ final class FilesService {
       ];
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         '${project.folder}\'s worktrees can\'t be listed: $error',
         says: 'The project\'s worktrees couldn\'t be listed. Try again.',
       );
@@ -2007,13 +2007,13 @@ final class FilesService {
 
   /// The files of worktree [top] git tracks or doesn't ignore.
   ///
-  /// Throws [AgentException] `invalid` when git can't list them.
+  /// Throws [AgentException] `unavailable` when git can't list them.
   Future<List<String>> _filesOf(String top) async {
     try {
       return await _git.filesOf(top);
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         '$top\'s files can\'t be listed: $error',
         says: 'The files couldn\'t be listed. Try again.',
       );
@@ -2025,7 +2025,7 @@ final class FilesService {
   /// every one but those under a dot-folder, a link listed as a file, as
   /// git lists one, and never followed.
   ///
-  /// Throws [AgentException] `invalid` when [top] can't be listed.
+  /// Throws [AgentException] `unavailable` when [top] can't be listed.
   static Future<({List<String> files, List<String> folders})> _folderFilesOf(
     String top,
   ) async {
@@ -2041,7 +2041,7 @@ final class FilesService {
       } on FileSystemException catch (error) {
         if (folder.isEmpty) {
           throw refusal(
-            AgentErrorKind.invalid,
+            AgentErrorKind.unavailable,
             '$top\'s files can\'t be listed: ${error.message}',
             says: 'The files couldn\'t be listed. Try again.',
           );
@@ -2092,7 +2092,7 @@ final class FilesService {
 
   /// Worktree [top]'s kept files, once listed.
   ///
-  /// Throws [AgentException] `invalid` when git can't list them.
+  /// Throws [AgentException] `unavailable` when git can't list them.
   Future<_KeptTree> _keptOf(String top) async {
     final kept = _keepTree(top);
     await kept.ready;

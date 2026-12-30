@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show RefusedByServer;
 
 import '../support/iroh.dart' show until;
 import '../support/local_servers.dart' show freePorts, reachLoopback;
@@ -128,8 +129,8 @@ void main() {
           () {
             expect(
               refused,
-              isA<wire.AgentException>().having(
-                (error) => error.kind,
+              isA<RefusedByServer>().having(
+                (refused) => refused.kind,
                 'kind',
                 wire.AgentErrorKind.unavailable,
               ),

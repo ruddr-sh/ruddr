@@ -81,7 +81,8 @@ typedef MadeCall = ({String path, String? key});
 /// given; each WebSocket's end is told to [ended]; and it answers a stream
 /// [tells] holds, by its endpoint and method, as
 /// `machine.signInSubscription`, with the event it holds, or each of a list
-/// of them, in order. With [readsEvery],
+/// of them, in order. A call or a stream it answers with a
+/// [wire.AgentException], it refuses with that, as Serverpod sends one. With [readsEvery],
 /// its `machine.watch` tells a reading again each so long, as the owner's PC
 /// does every 5 s; and it takes each stream of [mute], and brings nothing on
 /// it. It keeps the pictures that come up in [pictures], when given. Its stop, which
@@ -200,6 +201,10 @@ Future<FakeServer> fakeRuddr(
     };
     if (answer == null) {
       request.response.statusCode = HttpStatus.notFound;
+    } else if (answer is wire.AgentException) {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(wire.Protocol().encodeWithType(answer));
     } else {
       request.response.headers.contentType = ContentType.json;
       request.response.write(jsonEncode(answer));
@@ -416,6 +421,18 @@ Future<void> _answerStreams(
         ),
       );
       if (first == null || mute.contains('$endpoint.$method')) return;
+      if (first is wire.AgentException) {
+        socket.add(
+          wire.MethodStreamSerializableException.buildMessage(
+            endpoint: endpoint,
+            method: method,
+            connectionId: message.connectionId,
+            object: first,
+            serializationManager: wire.Protocol(),
+          ),
+        );
+        return;
+      }
       void tell() {
         for (final event in first is List<Object> ? first : [first]) {
           socket.add(

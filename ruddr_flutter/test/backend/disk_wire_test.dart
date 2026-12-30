@@ -113,7 +113,7 @@ void main() {
   test("Given the server refusing a send as its disk takes no writes, "
       'when the app reads why, '
       'then the refusal is in its words, and offers no Try again.', () {
-    final refused = refusedOf(
+    final refused = RefusedByServer(
       wire.AgentException(
         kind: wire.AgentErrorKind.failed,
         message: "your PC's disk takes no writes",

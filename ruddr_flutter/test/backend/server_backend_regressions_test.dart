@@ -3,6 +3,8 @@ import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/backend/wire.dart'
+    show RefusedByServer, asRefused;
 
 import '../support/fake_api.dart';
 import '../support/wire_fixtures.dart';
@@ -21,19 +23,19 @@ class FailingApi extends FakeApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     bool stopsLoop = false,
-  }) async => throw failure;
+  }) async => throw asRefused(failure);
 
   @override
   Future<wire.AgentView> launch(
     wire.LaunchRequest request, {
     String? sendId,
-  }) async => throw failure;
+  }) async => throw asRefused(failure);
 
   @override
   Future<wire.ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
-  }) async => throw failure;
+  }) async => throw asRefused(failure);
 }
 
 void main() {
@@ -160,8 +162,8 @@ void main() {
   );
 
   test('Given a thread stream for a chat the server does not have, '
-      'when an AgentException terminates its source, '
-      'then the backend forwards the error and ends the stream.', () async {
+      'when its refusal terminates its source, '
+      'then the backend forwards it and ends the stream.', () async {
     final api = FakeApi();
     final backend = ServerBackend(api, wait: (_) => Duration.zero);
     final errors = <Object>[];
@@ -179,7 +181,13 @@ void main() {
     api.chats[2]!.single.addError(failure);
     await pumpEventQueue();
 
-    expect(errors, [same(failure)]);
+    expect(errors, [
+      isA<RefusedByServer>().having(
+        (refused) => refused.answer,
+        'answer',
+        same(failure),
+      ),
+    ]);
     expect(done, isTrue);
     expect(api.chats[2], hasLength(1));
   });

@@ -4769,13 +4769,29 @@ DraftsTold? draftsToldOf(wire.DraftsEvent event) => switch (event) {
   _ => null,
 };
 
-/// [error], the server's refusal of a call, as the window shows it: in its
-/// words for you ([saidOf]), and passing when it can't reach hc now, which
-/// trying again may change (loading.md).
-Refused refusedOf(wire.AgentException error) => Refused(
-  saidOf(error),
-  passes: error.kind == wire.AgentErrorKind.unavailable,
-);
+/// The server's refusal of a call or a stream, as everything in the app gets
+/// it: its client makes each one here ([asRefused]), whatever was asked, so
+/// that a call says why it was refused with nothing of its own (A684). It's in
+/// the server's words for you ([saidOf]), and passes when the server can't
+/// reach hc now, which trying again may change (loading.md). What a [kind]
+/// means to one call alone, as a role's file that changed, that call says over
+/// it.
+final class RefusedByServer extends Refused {
+  RefusedByServer(this.answer)
+    : super(
+        saidOf(answer),
+        passes: answer.kind == wire.AgentErrorKind.unavailable,
+      );
+
+  final wire.AgentException answer;
+
+  wire.AgentErrorKind get kind => answer.kind;
+}
+
+/// [error], what a call or a stream failed with, the server's refusal as the
+/// app takes it ([RefusedByServer]).
+Object asRefused(Object error) =>
+    error is wire.AgentException ? RefusedByServer(error) : error;
 
 /// What [error], the server's refusal, says to you (S839): its words for a
 /// person, the time they tell by your own clock, with its day when that isn't
@@ -4789,12 +4805,12 @@ String saidOf(wire.AgentException error) => switch (error) {
   _ => sentenceOf(error.message),
 };
 
-/// What the thread's last line says of [error], the server's answer that
+/// What the thread's last line says of [refused], the server's answer that
 /// ended a chat's stream: in the window's words where it has them, else in the
-/// server's for you ([saidOf]).
-String refusalOf(wire.AgentException error) => switch (error.kind) {
+/// server's for you.
+String refusalOf(RefusedByServer refused) => switch (refused.kind) {
   wire.AgentErrorKind.notFound => 'This chat is no longer on your PC',
-  _ => saidOf(error),
+  _ => refused.reason,
 };
 
 /// [view] as the app shows it: null for a kind of call the app doesn't

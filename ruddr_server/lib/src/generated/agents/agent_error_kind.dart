@@ -24,7 +24,8 @@ enum AgentErrorKind implements _is.SerializableModel {
   /// The agent's terminal has finished.
   stopped,
 
-  /// The server cannot reach hc now.
+  /// The server cannot reach hc, or read what's asked, as git failing, now:
+  /// trying again may help.
   unavailable,
 
   /// The request itself is wrong, such as a folder that doesn't exist.
