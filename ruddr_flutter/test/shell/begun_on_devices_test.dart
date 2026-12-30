@@ -653,7 +653,7 @@ void main() {
       await deliver(tester);
       await settle(tester);
 
-      expect(drawnInComposer(tester), startsWith('Look at <1> '));
+      expect(drawnInComposer(tester), startsWith('Look at <1>,'));
     },
   );
 

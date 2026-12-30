@@ -69,7 +69,7 @@ void main() {
               DecisionsPage.p8.id,
               DecisionEntryKind.note,
               'q',
-              'Which screen is primary? [image 1] ',
+              'Which screen is primary?[image 1] ',
             ),
           );
           expect(backend.sentImages, [
@@ -122,7 +122,7 @@ void main() {
           final (_, answer) = backend.decided.single;
           expect(
             (answer.kind, answer.options.single, answer.text),
-            (DecisionEntryKind.answer, 'A', 'Expand is enough. [image 1] '),
+            (DecisionEntryKind.answer, 'A', 'Expand is enough.[image 1] '),
           );
           expect(backend.sentImages, [
             (
@@ -202,7 +202,7 @@ void main() {
               words: drawnInField(tester, decisionWords),
               chip: inFoot(imageOf(screen)).evaluate().length,
             ),
-            (words: 'Which screen is primary? <1> ', chip: 1),
+            (words: 'Which screen is primary?<1> ', chip: 1),
           );
         },
       );
@@ -239,7 +239,7 @@ void main() {
           final (chat, block, entry) = backend.questions.single;
           expect(
             (chat, block, entry.text),
-            (QuietPage.round2.id, 's25', 'Why not first? [image 1] '),
+            (QuietPage.round2.id, 's25', 'Why not first?[image 1] '),
           );
           expect(backend.sentImages, [
             (QuietPage.round2.id, YourImage(name: pastedOnS25, bytes: screen)),

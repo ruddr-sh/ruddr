@@ -123,7 +123,7 @@ void main() {
           box: _box(tester),
           why: notSentUnderBox('belt.png is over 20 MB').evaluate().length,
         ),
-        (server: 0, box: 'Look at both. <1> <2>', why: 1),
+        (server: 0, box: 'Look at both. <1><2>', why: 1),
       );
     },
   );

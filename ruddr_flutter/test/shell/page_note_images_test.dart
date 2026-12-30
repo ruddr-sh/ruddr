@@ -346,7 +346,7 @@ void main() {
         final (_, entry) = backend.pageNotes.single;
         expect(
           (entry.kind, entry.path, entry.words, entry.images.length),
-          (PageEntryKind.note, PagesPage.rulePath, 'Too hard? [image 1] ', 1),
+          (PageEntryKind.note, PagesPage.rulePath, 'Too hard?[image 1] ', 1),
         );
       },
     );
@@ -475,16 +475,14 @@ void main() {
                 within: find.byType(NoteEditBox),
               ).evaluate().length,
             ),
-            (words: 'Like this? <1> ', chip: 1),
+            (words: 'Like this? <1>', chip: 1),
           );
         },
       );
 
-      // The space after the screenshot's token at the edit's end goes as
-      // the box holds it (A343's answer on its round 2).
       testWidgets(
         "when your note's Edit is clicked, Yes. written after Like this? and Enter pressed, "
-        "then the server keeps the edit as written, the space after the screenshot's token kept.",
+        "then the server keeps the edit as written, the screenshot's token at its end.",
         (tester) async {
           await showP9(tester);
 
@@ -498,7 +496,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(backend.decisionNotesEdited, [
-            (PagesPage.p9.id, 'n2', 'Like this? Yes. [image 1] '),
+            (PagesPage.p9.id, 'n2', 'Like this? Yes. [image 1]'),
           ]);
         },
       );
@@ -513,7 +511,7 @@ void main() {
             actionOf(inThread(find.textContaining(p9Words)), 'Edit'),
           );
           await letPageSettle(tester);
-          await typeInField(tester, editBox, 'Only then.');
+          await typeInField(tester, editBox, ' Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -575,7 +573,7 @@ void main() {
                 within: find.byType(NoteEditBox),
               ).evaluate().length,
             ),
-            (words: 'And when, as here: <1> ', chip: 1),
+            (words: 'And when, as here: <1>', chip: 1),
           );
         },
       );
@@ -593,7 +591,7 @@ void main() {
           await tester.pump();
           backend.letImageCome();
           await letPageSettle(tester);
-          await typeInField(tester, editBox, 'Only then.');
+          await typeInField(tester, editBox, ' Only then.');
           while (backend.letImageCome()) {}
           await letPageSettle(tester);
 
@@ -612,7 +610,7 @@ void main() {
 
           await tester.tap(n5Edit);
           await letPageSettle(tester);
-          await typeInField(tester, editBox, 'Only then.');
+          await typeInField(tester, editBox, ' Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -636,7 +634,7 @@ void main() {
 
           await tester.tap(n5Edit);
           await letPageSettle(tester);
-          await typeInField(tester, editBox, 'Only then.');
+          await typeInField(tester, editBox, ' Only then.');
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await letPageSettle(tester);
 
@@ -802,7 +800,7 @@ void main() {
           final (_, entry) = backend.pageNotes.single;
           expect(
             (path: entry.path, words: entry.words),
-            (path: '${ReviewPage.picker}:42', words: 'Why here? [image 1] '),
+            (path: '${ReviewPage.picker}:42', words: 'Why here?[image 1] '),
           );
           expect(backend.sentImages, [
             (

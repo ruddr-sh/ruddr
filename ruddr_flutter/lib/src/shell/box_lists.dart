@@ -362,8 +362,9 @@ BoxQuery? boxQueryIn(TextEditingValue value, {bool commands = false}) {
 /// open: a path's worth.
 const _longestPick = 240;
 
-/// The characters a word ends at: a space, a tab and a line's end.
-final _spaces = {0x20, 0x09, 0x0A, 0x0D};
+/// The characters a word ends at: a space, a tab, a line's end and a chip's
+/// edge.
+final _spaces = {0x20, 0x09, 0x0A, 0x0D, chipEdge};
 
 /// Whether a pick's mark may stand after [unit]: a space, a line's start or
 /// a chip's or an image's mark.
@@ -822,11 +823,10 @@ BoxPicker useBoxPicker(
       case PickListed():
         return;
     }
-    final mark = marks.markOf(chip);
-    final spaced = caret < value.text.length && value.text[caret] == ' ';
-    controller.value = TextEditingValue(
-      text: value.text.replaceRange(at.start, caret, spaced ? mark : '$mark '),
-      selection: TextSelection.collapsed(offset: at.start + mark.length + 1),
+    controller.value = putIn(
+      value,
+      TextRange(start: at.start, end: caret),
+      marks.markOf(chip),
     );
     edited?.call();
   }

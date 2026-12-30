@@ -348,7 +348,7 @@ void main() {
           await showCoordinator(tester, backend);
           await typeInComposer(tester, '/comp');
           await press(tester, LogicalKeyboardKey.enter);
-          await typeInComposer(tester, 'Explain${fieldHolds(tester)}');
+          await typeInComposer(tester, 'Explain ${fieldHolds(tester)}');
           await typeOn(tester, 'to me');
 
           await clickSend(tester);

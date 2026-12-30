@@ -5,8 +5,9 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
-import 'package:ruddr_flutter/src/shell/composer_text.dart' show isChipMark;
 import 'package:ruddr_flutter/src/shell/image_marks.dart';
+import 'package:ruddr_flutter/src/shell/mentions.dart'
+    show chipEdge, isChipMark;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/among_words.dart';
@@ -193,7 +194,7 @@ List<int?> numbersOnShots(WidgetTester tester, Finder within) => [
 ];
 
 /// [span]'s words, with each image's marker as its number between angle
-/// brackets.
+/// brackets, and none of its chips' edges, which take no room (A698).
 String _drawn(InlineSpan span) {
   final drawn = StringBuffer();
   void visit(InlineSpan span) {
@@ -209,7 +210,7 @@ String _drawn(InlineSpan span) {
   }
 
   visit(span);
-  return drawn.toString();
+  return drawn.toString().replaceAll(String.fromCharCode(chipEdge), '');
 }
 
 /// The system's clipboard as its plugins hand it over, until the test ends:
@@ -460,8 +461,8 @@ String wordAtCaret(TextEditingValue value) {
 bool holdsChipMark(String text) => text.codeUnits.any(isChipMark);
 
 /// [value]'s words with each image's mark as its number between angle
-/// brackets, in their order, as `<1>`, each other chip's as `<@>`, and the
-/// caret as `|`.
+/// brackets, in their order, as `<1>`, each other chip's as `<@>`, neither
+/// with its edges ([chipEdge]), and the caret as `|`.
 String withCaret(TextEditingValue value) {
   final drawn = StringBuffer();
   var images = 0;
@@ -471,11 +472,24 @@ String withCaret(TextEditingValue value) {
     drawn.write(switch (unit) {
       _ when isImageMark(unit) => '<${++images}>',
       _ when isChipMark(unit) => '<@>',
+      chipEdge => '',
       _ => String.fromCharCode(unit),
     });
   }
   if (caret == value.text.length) drawn.write('|');
   return drawn.toString();
+}
+
+/// Where [text], a field's, stands after the first [drawn] characters it
+/// draws, each chip one of them and its edges none (A698): never inside a
+/// chip.
+int offsetAfter(String text, int drawn) {
+  final units = text.codeUnits;
+  var at = 0;
+  for (var seen = 0; seen < drawn; at++) {
+    if (units[at] != chipEdge) seen++;
+  }
+  return at > 0 && isChipMark(units[at - 1]) ? at + 1 : at;
 }
 
 /// Writes [words] in the field [field] finds, as typing them in it does,
@@ -505,11 +519,26 @@ Future<void> keyboardWritesAfterChip(
   final value = fieldValueOf(tester, field);
   final mark = value.text.codeUnits.indexWhere(isChipMark);
   if (mark < 0) throw StateError('No chip in the field to write after');
-  final space = mark + 1;
+  // Past the chip's own edge.
+  final space = mark + 2;
   tester.testTextInput.updateEditingValue(
     TextEditingValue(
       text: value.text.replaceRange(space, space + 1, text),
       selection: TextSelection.collapsed(offset: space + text.length),
+    ),
+  );
+  await tester.pump();
+}
+
+/// Has the phone's keyboard take the character before the caret in the field
+/// [field] finds, as its backspace does.
+Future<void> keyboardDeletes(WidgetTester tester, Finder field) async {
+  final value = fieldValueOf(tester, field);
+  final caret = value.selection.baseOffset;
+  tester.testTextInput.updateEditingValue(
+    TextEditingValue(
+      text: value.text.replaceRange(caret - 1, caret, ''),
+      selection: TextSelection.collapsed(offset: caret - 1),
     ),
   );
   await tester.pump();

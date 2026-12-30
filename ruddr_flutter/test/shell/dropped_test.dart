@@ -13,7 +13,8 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
 import 'package:ruddr_flutter/src/shell/image_marks.dart' show isImageMark;
-import 'package:ruddr_flutter/src/shell/mentions.dart' show ShortcutChipView;
+import 'package:ruddr_flutter/src/shell/mentions.dart'
+    show ShortcutChipView, withoutChipEdges;
 import 'package:ruddr_flutter/src/shell/system_drops.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
@@ -191,7 +192,7 @@ void main() {
         ]);
 
         final field = tester.widget<EditableText>(composerField).controller;
-        final marks = field.text.replaceAll(' ', '');
+        final marks = withoutChipEdges(field.text).replaceAll(' ', '');
         expect(
           [for (final image in imagesHeld(tester)) image.name],
           ['harbor.png', 'tide.png'],
@@ -261,8 +262,8 @@ void main() {
     );
 
     testWidgets(
-      "when notes.txt is dropped on the thread, its chip is pressed near its end, and you write 'says when' and send it, "
-      'then what you wrote follows the path.',
+      "when notes.txt is dropped on the thread, its chip is pressed near its end, and you write ', says when' and send it, "
+      'then what you wrote follows the path, right after it.',
       (tester) async {
         await open(tester);
 
@@ -270,17 +271,20 @@ void main() {
           '/home/ana/notes.txt',
         ]);
         await pressesChip(tester, at: 0.9);
-        writesOn(tester, 'says when');
+        writesOn(tester, ', says when');
         await tester.pump();
         await pressKey(tester, LogicalKeyboardKey.enter);
         await tester.pump();
 
-        expect(backend.sent.single.$2.trim(), '#/home/ana/notes.txt says when');
+        expect(
+          backend.sent.single.$2.trim(),
+          '#/home/ana/notes.txt, says when',
+        );
       },
     );
 
     testWidgets(
-      "when notes.txt is dropped on the thread, its chip is pressed near its start, twice, and you write 'As' and send it, "
+      "when notes.txt is dropped on the thread, its chip is pressed near its start, twice, and you write 'As ' and send it, "
       'then what you wrote comes before the path.',
       (tester) async {
         await open(tester);
@@ -290,7 +294,7 @@ void main() {
         ]);
         await pressesChip(tester, at: 0.1);
         await pressesChip(tester, at: 0.1);
-        writesOn(tester, 'As');
+        writesOn(tester, 'As ');
         await tester.pump();
         await pressKey(tester, LogicalKeyboardKey.enter);
         await tester.pump();

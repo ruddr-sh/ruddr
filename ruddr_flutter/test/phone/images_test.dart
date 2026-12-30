@@ -31,6 +31,15 @@ Future<void> pushSearch(
   await settle(tester);
 }
 
+/// Selects all the open composer holds.
+void _selectAll(WidgetTester tester) {
+  final field = tester.widget<EditableText>(composerField).controller;
+  field.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: field.text.length,
+  );
+}
+
 void main() {
   testWidgets(
     "Given Search pushed on the phone at 14:32, its composer's field taking the keyboard, "
@@ -144,7 +153,7 @@ void main() {
   );
 
   group(
-    "Given Search pushed on the phone at 14:32 with 'Before After' written in its composer and a GIF the keyboard inserted after 'Before',",
+    "Given Search pushed on the phone at 14:32 with 'Before After' written in its composer and a GIF the keyboard inserted after 'Before ',",
     () {
       /// Pushes Search with its composer as the group's Given has it, on a
       /// clipboard of its own, and selects all it holds.
@@ -158,20 +167,14 @@ void main() {
         await tester.showKeyboard(composerField);
         await writeInComposer(tester, 'Before After');
         tester.widget<EditableText>(composerField).controller.selection =
-            TextSelection.collapsed(offset: 'Before'.length);
+            TextSelection.collapsed(offset: 'Before '.length);
         await insertFromKeyboard(
           tester,
           mimeType: 'image/gif',
           bytes: gifDot,
           uri: 'content://com.google.android.inputmethod.latin/sticker.gif',
         );
-        tester
-            .widget<EditableText>(composerField)
-            .controller
-            .selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: 'Before  After'.length + 1,
-        );
+        _selectAll(tester);
         await tester.pump();
         return clipboard;
       }
@@ -206,13 +209,7 @@ void main() {
           await pushInsertedAndSelect(tester);
 
           await tapOnMenu(tester, 'Copy');
-          tester
-              .widget<EditableText>(composerField)
-              .controller
-              .selection = TextSelection(
-            baseOffset: 0,
-            extentOffset: 'Before  After'.length + 1,
-          );
+          _selectAll(tester);
           await tapOnMenu(tester, 'Paste');
 
           expect(drawnInComposer(tester), 'Before <1> After');

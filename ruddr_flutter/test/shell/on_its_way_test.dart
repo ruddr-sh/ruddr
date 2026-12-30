@@ -1688,7 +1688,7 @@ void main() {
 }
 
 /// The message A66's group sends as Claude gives it back, queued or taken.
-const _back = 'First paragraph.\nSecond [image 1] paragraph.\nThird paragraph.';
+const _back = 'First paragraph.\nSecond[image 1] paragraph.\nThird paragraph.';
 
 /// The id the server keeps the group's screenshot by.
 const _kept = '20261106T143100.000Z-search-dark.png';

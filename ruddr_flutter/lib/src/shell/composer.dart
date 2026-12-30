@@ -217,6 +217,20 @@ class BoxesSent extends Notifier<Map<Object?, int>> {
   void sent(Object? box) => state = {...state, box: (state[box] ?? 0) + 1};
 }
 
+/// How many times a draft came to each box, by its key, with the very words it
+/// has and picks in them: another device picked what this one has as words, so
+/// its field reads them again (A698).
+final boxPicksComeProvider = NotifierProvider<BoxPicksCome, Map<Object?, int>>(
+  BoxPicksCome.new,
+);
+
+class BoxPicksCome extends Notifier<Map<Object?, int>> {
+  @override
+  Map<Object?, int> build() => const {};
+
+  void came(Object? box) => state = {...state, box: (state[box] ?? 0) + 1};
+}
+
 /// What you sent from [box], for its thread's view ([FollowsFoot.sends]).
 BoxSends sendsFrom(WidgetRef ref, Object? box) => (
   box: box,
@@ -2392,13 +2406,13 @@ class MessageBox extends HookConsumerWidget {
                 index,
           };
           if (stray.isNotEmpty) {
-            controller.value = withoutUnits(value, stray);
+            controller.value = withoutChips(value, stray);
             return;
           }
         }
         clears();
-        // What its place keeps comes into the field with its chips spaced
-        // ([chipsApart]): that spacing alone is no write of yours.
+        // What its place keeps comes into the field with its chips' edges
+        // ([chipsApart]): those alone are no write of yours.
         if (chipsApartIn(marked(words.read(ref), comes: false)) ==
             controller.text) {
           return;
@@ -2410,14 +2424,20 @@ class MessageBox extends HookConsumerWidget {
       controller.addListener(wrote);
       return () => controller.removeListener(wrote);
     }, [controller, draft]);
-    // What comes back that the field holds already, but for the spaces its
-    // chips keep ([chipsApart]), as a note's start and end lose theirs as
-    // you leave it, leaves the field as it is.
-    ref.listen(words.kept, (_, text) {
-      if (text == mentions.writtenOut(controller.text)) return;
+    // What comes back that the field holds already, but for its chips'
+    // edges ([chipsApart]), leaves the field as it is.
+    void comesIn(String text) {
       final field = chipsApartIn(marked(text));
       if (field == controller.text) return;
       controller.value = takenIn(controller.value, field, focus: focus);
+    }
+
+    ref.listen(words.kept, (_, text) {
+      if (text != mentions.writtenOut(controller.text)) comesIn(text);
+    });
+    ref.listen(boxPicksComeProvider.select((all) => all[draft]), (_, _) {
+      final text = words.read(ref);
+      if (text == mentions.writtenOut(controller.text)) comesIn(text);
     });
 
     // Stage (design page 22, 1): what the box holds goes onto the chat's
@@ -2534,29 +2554,33 @@ class MessageBox extends HookConsumerWidget {
 
     // The images that come in wait in the box they came to, whichever is
     // open once they are read, their markers where you write, in place of
-    // what you selected, or after the words when the box is gone. Each
-    // marker stands as a word of its own, the caret past the space after
-    // it, as every chip does ([chipsApart]; L173, A343).
+    // what you selected, or after the words when the box is gone, a space
+    // between them and a word there, and one after the last, the caret past
+    // it, as after a pick ([putIn]).
     void put(Object? to, List<String> marks) {
       if (marks.isEmpty) return;
       // Words among them, as a link's, stand apart too ([wordsApart]).
       if (!context.mounted || to != draft) {
         final had = ref.read(composerDraftsProvider)[to] ?? '';
-        final came = chipsApartIn('$had${wordsApart(had, marks)}');
+        final came = chipsSpaced(
+          putIn(
+            TextEditingValue(text: had),
+            TextRange.collapsed(had.length),
+            wordsApart(had, marks),
+          ),
+          mentions,
+        );
         ref
             .read(composerDraftsProvider.notifier)
-            .write(to, mentions.writtenOut(came));
+            .write(to, mentions.writtenOut(came.text));
         return;
       }
       final value = controller.value;
-      final selection = value.selection;
-      final (start, end) = selection.isValid
-          ? (selection.start, selection.end)
-          : (value.text.length, value.text.length);
-      final came = wordsApart(value.text.substring(0, start), marks);
-      controller.value = TextEditingValue(
-        text: value.text.replaceRange(start, end, came),
-        selection: TextSelection.collapsed(offset: start + came.length),
+      final at = whereYouWrite(value);
+      controller.value = putIn(
+        value,
+        at,
+        wordsApart(at.textBefore(value.text), marks),
       );
       edited();
     }
@@ -2623,25 +2647,18 @@ class MessageBox extends HookConsumerWidget {
       final pasted = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       if (pasted == null || !context.mounted || to != draft) return false;
       final value = controller.value;
-      final selection = value.selection.isValid
-          ? value.selection
-          : TextSelection.collapsed(offset: value.text.length);
+      final at = whereYouWrite(value);
       // The words as they will stand around what it pastes: a marker in
       // what it replaces leaves them, its image free to come back.
       final back = marked(
         images.unclip(
           to,
-          selection.textBefore(value.text) + selection.textAfter(value.text),
+          at.textBefore(value.text) + at.textAfter(value.text),
           pasted,
         ),
       );
       if (back == pasted) return false;
-      controller.value = TextEditingValue(
-        text: value.text.replaceRange(selection.start, selection.end, back),
-        selection: TextSelection.collapsed(
-          offset: selection.start + back.length,
-        ),
-      );
+      controller.value = putIn(value, at, back);
       edited();
       return true;
     }
@@ -2790,21 +2807,16 @@ class MessageBox extends HookConsumerWidget {
       ];
       // Search for the words selected (L119): beside Copy on
       // the desktop, after the app's other items on the phone.
-      final selected = mentions.writtenOut(
-        withoutImageMarks(
-          field.textEditingValue.selection.textInside(
-            field.textEditingValue.text,
-          ),
-        ),
+      String wordsIn(TextEditingValue value) => withoutImageMarks(
+        mentions.writtenOut(value.selection.textInside(value.text)),
       );
+      final selected = wordsIn(field.textEditingValue);
       void search() {
         field.hideToolbar();
         searchSelected(
           context,
           ref,
-          mentions.writtenOut(
-            withoutImageMarks(controller.selection.textInside(controller.text)),
-          ),
+          wordsIn(controller.value),
           chat: ref.read(openChatProvider)?.id,
         );
       }
@@ -3174,18 +3186,15 @@ class MessageBox extends HookConsumerWidget {
     // else at its end; with no caret, after the words.
     void insert(String block, {int? caretAt}) {
       final value = controller.value;
-      final selection = value.selection;
-      final (start, end) = selection.isValid
-          ? (selection.start, selection.end)
-          : (value.text.length, value.text.length);
-      final before = value.text.substring(0, start);
-      final after = value.text.substring(end);
+      final at = whereYouWrite(value);
+      final before = at.textBefore(value.text);
+      final after = at.textAfter(value.text);
       final lead = before.isEmpty || before.endsWith('\n') ? '' : '\n';
       final trail = after.isEmpty || after.startsWith('\n') ? '' : '\n';
       controller.value = TextEditingValue(
         text: '$before$lead$block$trail$after',
         selection: TextSelection.collapsed(
-          offset: start + lead.length + (caretAt ?? block.length),
+          offset: at.start + lead.length + (caretAt ?? block.length),
         ),
       );
       edited();

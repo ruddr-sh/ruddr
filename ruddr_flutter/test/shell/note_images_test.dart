@@ -266,7 +266,7 @@ void main() {
 
         expect(
           await textsOn(backend, Projects.kestrel),
-          contains(('$words [image 1]', 1)),
+          contains(('$words[image 1]', 1)),
         );
         expect(await keptFor(backend, NotesState.reviews.id), [picture]);
       },
@@ -386,7 +386,7 @@ void main() {
         (await backend.notes(
           Projects.kestrel.id,
         )).singleWhere((n) => n.id == NotesState.reviews.id).text,
-        'Use the darker picture. [image 1]',
+        'Use the darker picture.[image 1]',
       );
     },
   );
@@ -478,7 +478,7 @@ void main() {
           await keepNote(tester);
 
           final [kept] = await backend.notes(Projects.pebbleSync.id);
-          expect(kept.text, 'The empty state needs a hint. [image 1]');
+          expect(kept.text, 'The empty state needs a hint.[image 1]');
           expect(await keptFor(backend, kept.id), [picture]);
         },
       );

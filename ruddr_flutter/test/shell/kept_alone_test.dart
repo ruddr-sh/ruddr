@@ -192,7 +192,7 @@ void main() {
 
       testWidgets(
         'when goal is picked from /go, Ship the beta written after it, and Send clicked, '
-        'then Codex gets /goal Ship the beta, with goal as the command you picked and the space its chip keeps before it.',
+        'then Codex gets /goal Ship the beta, with goal as the command you picked, and nothing before it.',
         (tester) async {
           await showReviewer(tester, backend);
           await typeInComposer(tester, '/go');
@@ -204,11 +204,11 @@ void main() {
           expect(
             [backend.sent.single.$2, ...backend.chipsSent.single.$2],
             [
-              ' /goal Ship the beta',
+              '/goal Ship the beta',
               const MessageChip(
                 kind: ChipKind.command,
-                start: 1,
-                end: 6,
+                start: 0,
+                end: 5,
                 value: 'goal',
               ),
             ],

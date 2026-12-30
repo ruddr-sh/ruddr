@@ -239,7 +239,7 @@ class NoteEdits {
         if (_ref.mounted) {
           drafts.restore(
             box,
-            marks.markedWith(text, chips),
+            text,
             images: taken.images,
             why: whyNotSent(error),
           );

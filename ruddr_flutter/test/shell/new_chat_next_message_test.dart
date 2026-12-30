@@ -273,7 +273,7 @@ void main() {
 
       expect(
         [
-          for (final (_, words) in ruddr.server.sent) words.split(' [').first,
+          for (final (_, words) in ruddr.server.sent) words.split('[').first,
           for (final (_, image) in ruddr.server.sentImages) image.name,
         ],
         ['Like this:', 'belt.png'],

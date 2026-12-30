@@ -249,6 +249,30 @@ const _firstMark = 0xE001, _lastMark = 0xE0FF;
 /// a mention's or a pick's.
 bool isMentionMark(int unit) => unit >= _firstMark && unit <= _lastMark;
 
+/// Whether [unit], a UTF-16 code unit of a box's words, is a chip's mark:
+/// an image's (A66), or a mention's or a pick's (A85, A175).
+bool isChipMark(int unit) => isImageMark(unit) || isMentionMark(unit);
+
+/// What stands on each side of every chip's mark in a box's field, its edge
+/// (A698): a hair space, which is white space, so that a phone's keyboard,
+/// which reads what stands between the white space around the caret as the
+/// word you type, never takes a mark for one of its letters (L173, A343). The
+/// field draws it with no width, the caret never stands inside it, and none
+/// leaves the field with its words ([withoutChipEdges]).
+const chipEdge = 0x200A;
+
+/// [text], a box's words with their chips' marks, without the marks' edges
+/// ([chipEdge]): what's yours of them alone.
+String withoutChipEdges(String text) {
+  final units = text.codeUnits;
+  if (!units.contains(chipEdge)) return text;
+  bool markAt(int at) => at >= 0 && at < units.length && isChipMark(units[at]);
+  return String.fromCharCodes([
+    for (final (at, unit) in units.indexed)
+      if (unit != chipEdge || !markAt(at - 1) && !markAt(at + 1)) unit,
+  ]);
+}
+
 /// The chips' marks, one for each chip, for as long as the app runs.
 final mentionMarksProvider = Provider<MentionMarks>((ref) => MentionMarks());
 
@@ -290,33 +314,20 @@ class MentionMarks {
   /// app runs, where it stands in the words with no image's mark, as the
   /// box's draft keeps it (S748).
   List<MessageChip> chipsIn(String text) {
-    if (!text.contains(_pickMarks)) return const [];
     int without(int at) => text
         .substring(0, at)
         .codeUnits
         .where((unit) => !isImageMark(unit))
         .length;
-    MessageChip? chipAt(Match match, ShortcutChip pick, {int lead = 0}) =>
-        marked(pick)
-        ? MessageChip(
-            kind: pick.kind,
-            start: without(match.start + lead),
-            end: without(match.end),
-            value: pick.value,
-          )
-        : null;
     return [
-      if (writtenCommand.firstMatch(text) case final match?)
-        ?chipAt(
-          match,
-          ShortcutChip(ChipKind.command, match[2]!),
-          lead: match[1]!.length,
+      for (final (:start, :end, :pick) in _picksWritten(text, marked))
+        MessageChip(
+          kind: pick.kind,
+          start: without(start),
+          end: without(end),
+          value: pick.value,
         ),
-      for (final match in writtenSkills.allMatches(text))
-        ?chipAt(match, ShortcutChip(ChipKind.skill, match[1]!)),
-      for (final match in writtenFiles.allMatches(text))
-        ?chipAt(match, ShortcutChip(ChipKind.file, match[1] ?? match[2]!)),
-    ]..sort((one, other) => one.start.compareTo(other.start));
+    ];
   }
 
   /// [chips], those of words another device wrote or the last start left, are
@@ -328,31 +339,19 @@ class MentionMarks {
     }
   }
 
-  /// [words], as a place keeps them with their [chips] (S230), with each
-  /// chip's mark where it stands in them, for a box to hold: what the chip
-  /// stands for is the chip, whatever its words read like.
-  String markedWith(String words, List<MessageChip> chips) {
-    final out = StringBuffer();
-    var at = 0;
-    for (final chip in [...chips]..sort((a, b) => a.start - b.start)) {
-      if (chip.start < at || chip.end > words.length || chip.end < chip.start) {
-        continue;
-      }
-      out
-        ..write(words.substring(at, chip.start))
-        ..write(markOf(ShortcutChip(chip.kind, chip.value)));
-      at = chip.end;
-    }
-    return (out..write(words.substring(at))).toString();
-  }
-
   /// [text], a box's words with their chips' marks, as they go out of it:
   /// each mark its chip written out ([BoxChip.written]), a pick's but where
-  /// not [picks], which keeps its mark, and a mark of none taken out.
-  String writtenOut(String text, {bool picks = true}) {
-    if (!text.codeUnits.any(isMentionMark)) return text;
+  /// not [picks], which keeps its mark, and a mark of none taken out; and
+  /// none with the edges the field gives it ([withoutChipEdges]).
+  String writtenOut(String text, {bool picks = true}) =>
+      _written(withoutChipEdges(text), picks: picks);
+
+  /// [words], with their chips' marks and no edge of theirs, with each chip
+  /// written out, as [writtenOut] writes a field's.
+  String _written(String words, {bool picks = true}) {
+    if (!words.codeUnits.any(isMentionMark)) return words;
     final out = StringBuffer();
-    for (final unit in text.codeUnits) {
+    for (final unit in words.codeUnits) {
       if (!isMentionMark(unit)) {
         out.writeCharCode(unit);
         continue;
@@ -390,31 +389,136 @@ class MentionMarks {
   }
 
   String _picksMarkedIn(String text, ChatShortcuts? lists) {
-    if (!text.contains(_pickMarks)) return text;
-    bool keeps(ShortcutChip chip) =>
-        marked(chip) || (lists?.lists(chip.kind, chip.value) ?? false);
-    String mark(Match match, ShortcutChip chip, {String before = ''}) =>
-        keeps(chip) ? '$before${markOf(chip)}' : match[0]!;
-    return text
-        .replaceFirstMapped(
-          writtenCommand,
-          (match) => mark(
-            match,
-            ShortcutChip(ChipKind.command, match[2]!),
-            before: match[1]!,
-          ),
-        )
-        .replaceAllMapped(
-          writtenSkills,
-          (match) => mark(match, ShortcutChip(ChipKind.skill, match[1]!)),
-        )
-        .replaceAllMapped(writtenFiles, (match) {
-          final chip = ShortcutChip(ChipKind.file, match[1] ?? match[2]!);
-          return marked(chip) ? markOf(chip) : match[0]!;
-        });
+    final picks = _picksWritten(
+      text,
+      (pick) =>
+          marked(pick) ||
+          pick.kind != ChipKind.file &&
+              (lists?.lists(pick.kind, pick.value) ?? false),
+    );
+    if (picks.isEmpty) return text;
+    final out = StringBuffer();
+    var at = 0;
+    for (final (:start, :end, :pick) in picks) {
+      out
+        ..write(text.substring(at, start))
+        ..write(markOf(pick));
+      at = end;
+    }
+    return (out..write(text.substring(at))).toString();
   }
 
   static final _pickMarks = RegExp(r'[$/#]');
+
+  /// The picks written out in [text] that are [known], in their order: a
+  /// command at the words' start alone, then each skill, then each file among
+  /// what's left. What's written as one that isn't known takes no words with
+  /// it: one may stand inside it, as `#docs/x.md` in `#"see #docs/x.md"`.
+  static List<({int start, int end, ShortcutChip pick})> _picksWritten(
+    String text,
+    bool Function(ShortcutChip pick) known,
+  ) {
+    if (!text.contains(_pickMarks)) return const [];
+    final found = <({int start, int end, ShortcutChip pick})>[];
+    bool takes(int start, int end, ShortcutChip pick) {
+      if (!known(pick) ||
+          found.any((each) => start < each.end && each.start < end)) {
+        return false;
+      }
+      found.add((start: start, end: end, pick: pick));
+      return true;
+    }
+
+    void read(RegExp written, ShortcutChip Function(Match match) pickOf) {
+      Match? next(int at) => written.allMatches(text, at).firstOrNull;
+      for (var match = next(0); match != null;) {
+        final taken = takes(match.start, match.end, pickOf(match));
+        match = next(taken ? match.end : match.start + 1);
+      }
+    }
+
+    if (writtenCommand.firstMatch(text) case final match?) {
+      takes(
+        match.start + match[1]!.length,
+        match.end,
+        ShortcutChip(ChipKind.command, match[2]!),
+      );
+    }
+    read(writtenSkills, (match) => ShortcutChip(ChipKind.skill, match[1]!));
+    read(
+      writtenFiles,
+      (match) => ShortcutChip(ChipKind.file, match[1] ?? match[2]!),
+    );
+    return found..sort((one, other) => one.start.compareTo(other.start));
+  }
+
+  /// Where a space goes in [words], with their chips' marks and no edge of
+  /// theirs, for each mention and each pick to come back as itself (A698).
+  /// One with something other than white space right against it stands so only
+  /// if the words written out, read again as a draft's are, have it where it
+  /// is, as before a comma or in brackets. Else a space goes in on the side
+  /// that keeps it from that: before a letter, before `'s` after a file, before
+  /// a `-` that makes a skill's name another's, or between two of them. One
+  /// that no space helps, as a command after the words' start, stands as it
+  /// is. The picks these words hold are all that's known to them, so that they
+  /// read the same on any device.
+  List<int> spacesFor(String words) {
+    bool joins(int at) =>
+        at >= 0 && at < words.length && words[at].trim().isNotEmpty;
+    final spaces = <int>[];
+    final picks = {
+      for (final unit in words.codeUnits)
+        if (isMentionMark(unit) && _chips[unit] != null) _chips[unit]!,
+    };
+    var spaced = words;
+    for (final (index, unit) in words.codeUnits.indexed) {
+      if (!isMentionMark(unit) || _chips[unit] == null) continue;
+      if (!joins(index - 1) && !joins(index + 1)) continue;
+      final at = index + spaces.length;
+      for (final (before, after) in const [
+        (false, false),
+        (false, true),
+        (true, false),
+        (true, true),
+      ]) {
+        final tried = [
+          spaced.substring(0, at),
+          if (before) ' ',
+          spaced[at],
+          if (after) ' ',
+          spaced.substring(at + 1),
+        ].join();
+        if (!_readsBack(tried, before ? at + 1 : at, picks)) continue;
+        if (before) spaces.add(index);
+        if (after) spaces.add(index + 1);
+        spaced = tried;
+        break;
+      }
+    }
+    return spaces;
+  }
+
+  /// Whether the chip whose mark stands [at] in [words] is read where it is
+  /// once they're written out, with [picks] the known ones.
+  bool _readsBack(String words, int at, Set<BoxChip> picks) {
+    final start = _written(words.substring(0, at)).length;
+    final text = _written(words);
+    return switch (_chips[words.codeUnitAt(at)]) {
+      final ShortcutChip pick => _picksWritten(
+        text,
+        picks.contains,
+      ).any((each) => each.start == start && each.pick == pick),
+      final Mention mention =>
+        writtenMentions
+            .allMatches(text)
+            .any(
+              (each) =>
+                  each.start == start &&
+                  each.end == start + mention.written.length,
+            ),
+      _ => false,
+    };
+  }
 
   /// [text], a box's words as they go, its mentions written out and its
   /// picks' marks left (`writtenOut(picks: false)`), its images' tokens in
@@ -456,13 +560,14 @@ class MentionMarks {
 }
 
 /// A command written out at the words' start, `/compact`: what's before it
-/// the first group, its name the second.
-final writtenCommand = RegExp(r'^(\s*)/([A-Za-z0-9](?:[\w:.-]*\w)?)(?![\w:-])');
+/// the first group, its name the second, which ends in a letter, a digit or
+/// `_`: a `:`, a `-` or a stop past it is none of it.
+final writtenCommand = RegExp(r'^(\s*)/([A-Za-z0-9](?:[\w:.-]*\w)?)');
 
-/// A skill written out, `$test`: its name the group, after no letter,
-/// digit, `_`, `-` or other `$`.
+/// A skill written out, `$test`: its name the group, which ends as a
+/// command's does, after no letter, digit, `_`, `-` or other `$`.
 final writtenSkills = RegExp(
-  r'(?<![A-Za-z0-9_$-])\$([A-Za-z0-9](?:[\w:.-]*\w)?)(?![\w:-])',
+  r'(?<![A-Za-z0-9_$-])\$([A-Za-z0-9](?:[\w:.-]*\w)?)',
 );
 
 /// A file written out, `#docs/x.md` or `#"a b.md"`: its path the first

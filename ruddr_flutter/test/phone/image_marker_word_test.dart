@@ -166,38 +166,27 @@ void main() {
     },
   );
 
-  group(
-    "Given Search pushed on the phone with 'Compare this' written in its composer, "
-    'the caret at its end,',
-    () {
-      testWidgets(
-        'when the keyboard inserts a GIF, '
-        'then its marker stands after a space, a space after it, and the caret past that space, three after the word.',
-        (tester) async {
-          await pushSearch(
-            tester,
-            FakeBackend(chats: ChatState.atRest),
-            at: DateTime(2026, 11, 6, 14, 32),
-          );
-          await tester.showKeyboard(composerField);
-          await writeInComposer(tester, 'Compare this');
-
-          await insertFromKeyboard(
-            tester,
-            mimeType: 'image/gif',
-            bytes: gifDot,
-            uri: 'content://com.google.android.inputmethod.latin/sticker.gif',
-          );
-
-          expect(
-            (
-              drawn: drawnInComposer(tester),
-              caret: fieldValue(tester).selection.baseOffset,
-            ),
-            (drawn: 'Compare this <1> ', caret: 'Compare this'.length + 3),
-          );
-        },
+  testWidgets(
+    "Given Search pushed on the phone with 'Compare this' written in its composer, the caret at its end, "
+    'when the keyboard inserts a GIF, '
+    'then its marker stands after a space, a space after it, and the caret past that space.',
+    (tester) async {
+      await pushSearch(
+        tester,
+        FakeBackend(chats: ChatState.atRest),
+        at: DateTime(2026, 11, 6, 14, 32),
       );
+      await tester.showKeyboard(composerField);
+      await writeInComposer(tester, 'Compare this');
+
+      await insertFromKeyboard(
+        tester,
+        mimeType: 'image/gif',
+        bytes: gifDot,
+        uri: 'content://com.google.android.inputmethod.latin/sticker.gif',
+      );
+
+      expect(withCaret(fieldValue(tester)), 'Compare this <1> |');
     },
   );
 }
