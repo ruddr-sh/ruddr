@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+<!-- at 37a58185 -->
+<!-- released 2026-12-31T12:33:01Z -->
+
+- feat: Opens on your phone with your chats as you last saw them, with a signal or none, and sends what you wrote offline once it's back. <!-- tells 20261227194938-A619.md#1, 20261224194131-A515.md#1, 20261224231415-A517.md -->
+- feat: Works on tablets, on phones that unfold, and with a keyboard. <!-- tells 20261228170451-A655.md, 20261228203442-A660.md#1 -->
+- feat: Brings a project's pull requests and issues to your phone, each with its review, its comments and your reply. <!-- tells 20261224100028-A473.md#1, 20261224012635-A472.md -->
+- feat: Lets you type in a Markdown page right where you read it, and carries what you change to your other devices. <!-- tells 20261229175340-A758.md, 20261229191823-A762.md, 20261229192625-A769.md, 20261229203951-A772.md -->
+- feat: Finds what was said in a chat, or in any of them. <!-- tells 20261225102438-A550.md#1, 20261228052900-A630.md -->
+- feat: Opens a subagent's run beside its chat, as a thread you read. <!-- tells 20261229185923-A766.md#1 -->
+
 ## 1.1.0-50
 <!-- at f501a5a7 -->
 
