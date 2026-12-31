@@ -1,5 +1,588 @@
 # Changelog
 
+## 1.1.0-50
+<!-- at f501a5a7 -->
+
+- fix: What you send goes in once, even when the connection drops as you send it. <!-- 20261224201526-A509.md -->
+- feat: What you answer or note with no connection still goes when you've closed Ruddr meanwhile. <!-- 20261224231415-A517.md -->
+- fix: A chat you hand to another agent keeps its lines in order as it moves. <!-- 20261224231550-A525.md -->
+- fix: A message that waits for its agent says so under it, with Cancel, however many waited before it. <!-- 20261224231550-A525.md -->
+- fix: A chat whose move to another agent fails stays with the one it had <!-- 20261224234027-S738.md -->
+- perf: An open chat stays light while its agent works. <!-- 20261225002710-A524.md -->
+- fix: A chat you bring in no longer calls you for what it said before. <!-- 20261225065859-S737.md -->
+- feat: On the phone, hold a line of code and drag to take several for a note. <!-- on phone --> <!-- 20261225073042-A530.md -->
+- fix: On a slow disk, your agents no longer get the same message twice. <!-- 20261225073505-S750.md -->
+- feat: Back always takes you where you came from, and an answer on to what waits next there. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- fix: Opens a link you tap in a decision over it, in place of under it. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- fix: Goes back from a file of a review to its list, in place of leaving the review. <!-- on phone --> <!-- 20261225074015-A521.md -->
+- feat: A file your agent names in an answer opens in Code, at its line. <!-- 20261225080020-A529.md -->
+- feat: Drop a picture or a file on a chat, and it goes in the message box. <!-- on desktop --> <!-- 20261225081028-A541.md -->
+- fix: A press on the end of a file's chip in a message box puts the cursor after it, also when it stood there already. <!-- 20261225081028-A541.md -->
+- fix: Ruddr's first start no longer stops at Setting up when its server is slow to answer. <!-- 20261225083252-A537.md -->
+- fix: Ruddr put in again on the same PC opens on your chats with one click. <!-- 20261225083252-A537.md -->
+- fix: On Linux, Ruddr starts without a keyring too. <!-- on linux --> <!-- 20261225083252-A537.md -->
+- feat: A page, a review, a site or a routine you open from the chat goes back to the chat, and its back arrow says where it goes. <!-- 20261225085620-A522.md -->
+- fix: Goes back to Files from a commit you opened there, in place of Code's Work. <!-- on desktop --> <!-- 20261225085620-A522.md -->
+- fix: Goes back to the pull requests at once as you press Escape on one's review, never docking it beside them first. <!-- on desktop --> <!-- 20261225085620-A522.md -->
+- feat: A message you send while an agent waits on your Allow? goes in once you've answered. <!-- 20261225090049-S755.md -->
+- fix: A message that went in no longer says Not sent, so Send again doesn't send it twice. <!-- 20261225090049-S755.md -->
+- fix: On Linux, Ruddr opens at once while your keyring asks for its password. <!-- on linux --> <!-- 20261225090748-A542.md -->
+- fix: An agent you paused while it waited on your Allow? asks again when it resumes <!-- 20261225091445-S744.md -->
+- feat: Ruddr says at once when your PC's disk is full or takes no writes, gives you back what you sent, and still shows what your agents say <!-- 20261225091926-A536.md -->
+- fix: What you've begun writing, in a note, a thread or a new chat, stays when you quit Ruddr, its pictures too, and follows you to your other devices. <!-- 20261225095641-A533.md -->
+- fix: Pause all holds a member started fresh meanwhile, and never stays at pausing for a chat you archive. <!-- 20261225100004-S751.md -->
+- fix: After your PC restarts, Pause all's sheet counts every agent it brought back. <!-- 20261225100957-S761.md -->
+- fix: What you're writing keeps the keys as you make the window narrow, in place of the chat's box. <!-- 20261225101803-A543.md -->
+- fix: On Windows, opening Ruddr while it's running brings its window forward, in place of a second one. <!-- on windows --> <!-- 20261225102224-A535.md -->
+- fix: The chats' list keeps its place over a quit and a narrow window, and a row you click never moves. <!-- 20261225102242-L641.md -->
+- feat: Find what was said in a chat: Ctrl+F on your computer, or Find in this chat in its menu <!-- 20261225102438-A550.md -->
+- feat: Ctrl+K finds a chat by its name, from anywhere. <!-- on desktop --> <!-- 20261225102438-A550.md -->
+- fix: A thread's line stands under its message at once on your other device too, and on a message far up <!-- 20261225103639-A544.md -->
+- fix: A file you name in a comment on GitHub is written by its path in the project, never by where it is on your computer. <!-- 20261225103849-L645.md -->
+- fix: A chat you mention in a comment on GitHub is written by its name alone, with no @ that calls someone there. <!-- 20261225103849-L645.md -->
+- fix: Letting go of a chat's scrollbar lands where it said, at once. <!-- 20261225104404-A545.md -->
+- fix: Ruddr takes what you type as soon as its window is back after Win+D. <!-- on windows --> <!-- 20261225104532-A552.md -->
+- fix: Minimize, Maximize and a drag of Ruddr's window leave the cursor where you were writing. <!-- on desktop --> <!-- 20261225104532-A552.md -->
+- fix: You can pick another agent while a chat is still on its way to one. <!-- 20261225110454-S746.md -->
+- feat: Lands two units that both change what a generator writes, such as Serverpod's code, with no round for it: their sources merge, and the generator writes its files again. <!-- 20261225111738-S759.md -->
+- feat: Find a chat by its name, its project or its number, with the magnifier over your chats. <!-- on desktop --> <!-- 20261225112509-L646.md -->
+- feat: Close Ruddr's window and it still calls you: it waits by the clock, with Quit in its menu. <!-- on windows --> <!-- 20261225112513-A546.md -->
+- feat: Close Ruddr's window and it still calls you, on a desktop that shows icons in its bar: its icon waits there, with Quit in its menu. <!-- on linux --> <!-- 20261225112513-A546.md -->
+- feat: Before you post on GitHub, Ruddr says when your words name a folder on your computer. <!-- 20261225112721-L649.md -->
+- fix: Uninstalled from Windows, Ruddr stops running, its agents with it, and keeps your data for the next time. <!-- on windows --> <!-- 20261225142453-A554.md -->
+- fix: Uninstalled from Linux, Ruddr stops running, its agents with it, and keeps your data for the next time. <!-- on linux --> <!-- 20261225142453-A554.md -->
+- fix: Put in again on Linux, or opened after its server was taken out alone, Ruddr sets its server up, in place of waiting for it. <!-- on linux --> <!-- 20261225142453-A554.md -->
+- fix: Put in again on a Mac after a restart, Ruddr still holds the agents it held as it was uninstalled. <!-- on macOS --> <!-- 20261225142453-A554.md -->
+- fix: Cancel under a message on its way is never covered by what you've staged. <!-- 20261225142810-A555.md -->
+- fix: On a slow disk, an agent that starts afresh no longer stands stopped with nothing to do. <!-- 20261225144040-S763.md -->
+- fix: An agent that a restart cut short still goes on by itself after you pause all agents a second time. <!-- 20261225144040-S763.md -->
+- perf: A thread open beside its chat stays light while its agent works. <!-- 20261225144137-A547.md -->
+- fix: Attach an image opens on your pictures, then where you last took one from. <!-- on desktop --> <!-- 20261225145602-L643.md -->
+- fix: An agent that waits for its limit says the minute it resumes at. <!-- 20261225150508-L619.md -->
+- fix: Fixes a chat that didn't draw past a message whose Markdown couldn't be read: the message shows as written. <!-- 20261225154724-S758.md -->
+- feat: Find marks what it found in your chats' rows. <!-- 20261225160245-L651.md -->
+- fix: On Windows, a field in a web page open in Ruddr keeps your cursor as you come back to the window. <!-- on windows --> <!-- 20261225163308-A562.md -->
+- fix: An agent at work keeps its minute to stop, even as Ruddr's server restarts. <!-- 20261225165948-S768.md -->
+- fix: An agent started fresh that stops before its first message starts again, and one that can't come back says why. <!-- 20261225170326-S770.md -->
+- fix: Undo after two fresh starts in a row brings your conversation back. <!-- 20261225170326-S770.md -->
+- fix: A message that waits for its agent is Not sent if the agent ends first, never gone. <!-- 20261225170558-S766.md -->
+- fix: Two quick Backs no longer leave the app from a chat you opened from another. <!-- on phone --> <!-- 20261225170641-A563.md -->
+- fix: A button's tip shows as you point at it, and no longer by itself as something opens under the mouse. <!-- on desktop --> <!-- 20261225171220-L653.md -->
+- fix: Whatever you write on a phone, its box stays whole over the keyboard, on its side too. <!-- on phone --> <!-- 20261225171520-L647.md -->
+- feat: A swipe from the edge goes back on an iPhone, under your finger. <!-- on phone --> <!-- 20261225172138-A560.md -->
+- fix: Pause all counts the agents it will stop, and no other. <!-- 20261225172832-A561.md -->
+- fix: Away from home, your phone reaches your computer again within seconds as Ruddr's relays change. <!-- on phone --> <!-- 20261225172912-A564.md -->
+- fix: A terminal or a message box takes what you type again as soon as a note or a menu over it closes. <!-- 20261225183052-A565.md -->
+- fix: Lets a chat with Codex, Grok or Antigravity rest after a command you send it, whatever the command shows. <!-- 20261225184455-S752.md -->
+- fix: Keeps a command you send, such as `/context`, in the chat as your message once its agent took it. <!-- 20261225184455-S752.md -->
+- fix: Says Not sent for a command Codex or Antigravity doesn't know, which no longer joins your next message. <!-- 20261225184455-S752.md -->
+- fix: Sends Codex a message that ends in a skill or a file, such as `$review`, which stayed unsent in its box. <!-- 20261225184455-S752.md -->
+- fix: An agent comes back too when hc was stopped by hand and started again. <!-- 20261225184643-S772.md -->
+- fix: A decision's line in its chat says which decision it is. <!-- 20261225185303-L654.md -->
+- fix: Away from home, your phone reaches your computer again within seconds of being back online. <!-- on phone --> <!-- 20261225205325-A566.md -->
+- fix: Tries your computer the moment you open Ruddr again, with no countdown to wait out. <!-- on phone --> <!-- 20261225205325-A566.md -->
+- feat: A skill or a file you pick in a decision's box, or any other, reaches the agent as if you'd picked it in its chat. <!-- 20261225205606-A551.md -->
+- feat: A coordinator can keep its members on one of your subscriptions, and each card says so. <!-- 20261225205654-S777.md -->
+- fix: An answer you send as the connection comes back never says it arrived before it did. <!-- 20261225210037-A568.md -->
+- fix: What you're reading in a decision stays in its place as its agent changes it. <!-- 20261225210256-A567.md -->
+- fix: Roles and teams shows a role's file as an agent changes it, and never writes over it unseen. <!-- 20261225211322-A569.md -->
+- fix: New team says when a member's role has no file any more, and starts once it has another. <!-- 20261225211322-A569.md -->
+- fix: A role or a team that can't take a name says why, under its field. <!-- 20261225211322-A569.md -->
+- fix: Escape leaves Roles and teams for the chat or the new chat you had open. <!-- on desktop --> <!-- 20261225211322-A569.md -->
+- fix: On the phone, a sheet you have open stays as your computer goes out of reach. <!-- on phone --> <!-- 20261225212217-A570.md -->
+- fix: What only your computer can do, as Pause all, Reset now or removing a subscription, says when it can't be reached, where it did nothing. <!-- 20261225212217-A570.md -->
+- fix: Pairing a phone takes your computer's address without its port, and says plainly why a code is refused. <!-- on phone --> <!-- 20261225212259-A571.md -->
+- fix: Pulling Pause all again while your agents come back stops every one of them. <!-- 20261225213215-S776.md -->
+- fix: What you send Codex after `/status` or `/goal` reaches it, and is never taken by a panel. <!-- 20261225214300-S775.md -->
+- fix: Holds what you send while a panel such as `/config` stands open in Claude's, Codex's or Antigravity's terminal, until you close it. <!-- 20261225214300-S775.md -->
+- fix: Offers in the `/` list what Codex 0.180 runs in a chat, without what opens a menu in its terminal. <!-- 20261225214300-S775.md -->
+- fix: An agent that goes on past a limit no longer stands as stopped by it. <!-- 20261225215250-S778.md -->
+- fix: A thread's line in a chat takes its new width at once as you resize the window or a panel. <!-- 20261225221437-L655.md -->
+- fix: Notifications on your Android phone say what they're about, even when it can't reach your PC. <!-- on phone --> <!-- 20261225230244-A576.md -->
+- fix: Pause all's question no longer closes by itself while your agents come back. <!-- 20261226015008-A572.md -->
+- feat: A long team shows eight faces in its chat's header, then how many are at work <!-- 20261226015234-A574.md -->
+- fix: An agent at rest stays at rest: what's new for it comes with your next message <!-- 20261226024018-S782.md -->
+- fix: What you send shows whole, however long the note was that you wrote <!-- 20261226031215-A579.md -->
+- fix: On your phone, picking an agent, a skill or a file as you write a note, or tapping Copy, no longer closes the page's sheet. <!-- on phone --> <!-- 20261226041836-A577.md -->
+- fix: Resume all and a restart of your PC start only the agents that had work under way <!-- 20261226043958-S783.md -->
+- fix: A Codex chat left for a week shows its whole history again. <!-- 20261226044659-S780.md -->
+- fix: Turning your phone near a chat's start keeps the line you were reading. <!-- on phone --> <!-- 20261226052139-L657.md -->
+- fix: Adding a Claude subscription says whether it was added, however slow Claude is. <!-- 20261226053201-S779.md -->
+- fix: Says in a chat pinned to a subscription you remove that the chat runs on Main from its next launch. <!-- 20261226053201-S779.md -->
+- fix: The code you're reading in a review stays in its place as a thread above it changes. <!-- 20261226053559-A575.md -->
+- fix: Gives an Antigravity agent paused in its turn up to a minute to finish the message it writes, and has it go on by itself once it resumes. <!-- 20261226055831-S732.md -->
+- fix: Shows the command an Antigravity agent left running, in its chat. <!-- 20261226055831-S732.md -->
+- feat: Shows a Codex chat's goal on its box's head, with where it stands and its Pause, Resume and Clear, and each of its steps in the thread. <!-- 20261226060522-S534.md -->
+- feat: Sets a goal for Codex from the box's ◎, on an account whose Codex keeps goals. <!-- 20261226060522-S534.md -->
+- fix: Answers what Codex asks of its goal as Ruddr resumes it or sets another over it, so your message goes in and the goal stays as it stood. <!-- 20261226060522-S534.md -->
+- fix: Puts a Codex goal back going when Ruddr resumes its chat after a usage limit, or moves it to another account. <!-- 20261226060522-S534.md -->
+- fix: Machine's Disk bar is filled as far as its figure says. <!-- 20261226060819-L656.md -->
+- fix: Anywhere starts at once, even when Ruddr restarts meanwhile. <!-- 20261226064532-S784.md -->
+- fix: Keeps what you picked in a decision in sight as the window narrows and widens, and as you send a note from its question's page. <!-- 20261226072455-A553.md -->
+- fix: Compacts an agent that rested through a pause or a restart when you press Compact now. <!-- 20261226075519-S785.md -->
+- fix: An agent you never used here shows the model and effort it starts on. <!-- 20261226221229-S743.md -->
+- fix: Once Ruddr has looked at a subscription, its row says so <!-- 20261226222042-L660.md -->
+- fix: Takes a long goal you set in Codex as its goal. <!-- 20261226223018-S786.md -->
+- fix: Runs a skill or a goal of several lines, or with long words, as that command on each agent, where Claude, Codex and Antigravity took it as a message. <!-- 20261226223018-S786.md -->
+- perf: Takes about half the room for each backup, and less on disk, by keeping once a file that several pages or versions use. <!-- 20261226223026-S788.md -->
+- fix: A goal your agent works on goes on as you resume it, on Claude and Grok too. <!-- 20261226223219-S787.md -->
+- feat: An agent's work says which of its commits aren't on GitHub yet <!-- 20261226224854-S793.md -->
+- fix: A note on a file goes to the agent that last wrote that file. <!-- 20261226225245-S792.md -->
+- fix: A screen reader reads Home again after you go back from a chat. <!-- 20261226225819-A583.md -->
+- feat: Shows a unit that ends in a report, handed in with `ruddr unit done --report`, as done, its report a click away. <!-- 20261226231524-S794.md -->
+- feat: Prints each step's note whole in a unit with `ruddr unit show --notes`. <!-- 20261226231524-S794.md -->
+- fix: A photo from an iPhone goes as a photo, whatever its size. <!-- 20261226231549-A584.md -->
+- fix: On an iPhone, a long press on a page pins a note to it. <!-- on phone --> <!-- 20261226233628-A582.md -->
+- feat: On the phone, words you select on a page take a note that quotes them. On an iPhone, a double tap selects a word. <!-- on phone --> <!-- 20261226233628-A582.md -->
+- fix: Back from what a notification opened goes to its chat's coordinator, however Ruddr was started. <!-- 20261226234040-A586.md -->
+- fix: Closes a sheet left open as you open a notification, so it no longer stands over Home as you go back. <!-- 20261226234040-A586.md -->
+- perf: A picture you send crosses your phone's connection once. <!-- 20261226235341-A585.md -->
+- fix: A note's words are saved when its picture is refused. <!-- 20261226235341-A585.md -->
+- fix: Runs a command or a skill you send with a picture, which went to Claude as a message. <!-- 20261227000407-S790.md -->
+- fix: A picture with no words can be staged <!-- 20261227000537-L664.md -->
+- fix: Back closes Find on the phone, with words in it too <!-- 20261227001050-L667.md -->
+- fix: The phone's time and battery can be read over every screen <!-- 20261227001333-A590.md -->
+- fix: On the phone, a tap on the thread puts the keyboard away <!-- on phone --> <!-- 20261227001636-A591.md -->
+- feat: On Android, a swipe back shows where it goes before you let go. <!-- on phone --> <!-- 20261227002755-A587.md -->
+- fix: A message that couldn't be sent is still there after the app was closed. <!-- 20261227002828-A592.md -->
+- fix: Runs a command you send first to a chat you moved to another agent, once that agent has the note of what was said before. <!-- 20261227003245-S791.md -->
+- fix: Scan the code says when it can't use the camera, and takes you where you allow it. <!-- on phone --> <!-- 20261227004656-A594.md -->
+- fix: On the phone, the menu over the words you hold stays on the screen. <!-- on phone --> <!-- 20261227004843-A593.md -->
+- feat: Ruddr says when its notifications are off, and opens where you turn them on <!-- 20261227005836-A599.md -->
+- fix: With no answer from your PC, Ruddr says so within seconds, not most of a minute. <!-- 20261227010938-A597.md -->
+- fix: Opened again after a while, Ruddr no longer says that it can't reach your PC while it can. <!-- on phone --> <!-- 20261227010938-A597.md -->
+- fix: A screen reader hears what each of the phone's rows and fields is <!-- 20261227012240-A595.md -->
+- fix: A binary file in a review says so, and one renamed with no line changed says that. <!-- 20261227014504-L662.md -->
+- feat: An agent that draws a page of a screen you have draws it from the screen itself. <!-- 20261227014850-L663.md -->
+- fix: A picture you stage with no connection isn't lost, and a draft you cleared on one device stays cleared <!-- 20261227015124-A589.md -->
+- fix: With no network, the phone says it can't reach your PC, and no longer asks you to scan again. <!-- on phone --> <!-- 20261227015420-L673.md -->
+- fix: A message with a very long word no longer stops the app <!-- 20261227015556-L675.md -->
+- fix: At the largest text, a phone screen's head keeps its words and buttons apart. <!-- on phone --> <!-- 20261227015614-A596.md -->
+- feat: On the phone, a message box begins your sentences with a capital. <!-- on phone --> <!-- 20261227015913-L671.md -->
+- fix: An address on your PC, as http://localhost:3000, is a link in a message <!-- 20261227020251-L672.md -->
+- fix: Find that finds nothing says so, and a note about a new chat names it. <!-- 20261227021429-L670.md -->
+- fix: After you reset a week early, Providers' pace counts from then. <!-- 20261227024913-S799.md -->
+- feat: A picture you open can be brought closer, with a pinch or a double tap. <!-- 20261227031439-A598.md -->
+- fix: On the phone, a written page's words follow your text size. <!-- on phone --> <!-- 20261227031723-L674.md -->
+- fix: Feedback's box offers nobody to name, as it goes to no agent <!-- 20261227041158-L668.md -->
+- fix: A note sent as your disk fills no longer comes back as a draft. <!-- 20261227041749-S802.md -->
+- fix: Bringing back a backup brings your other subscriptions' sign-ins too. <!-- 20261227041749-S802.md -->
+- perf: The phone's first chat comes at once, however much your agents write meanwhile <!-- 20261227042325-S803.md -->
+- fix: A message to an agent that ends says so at once <!-- 20261227042552-S798.md -->
+- fix: A screen reader hears what each of the desktop's rows and fields is. <!-- 20261227042707-A606.md -->
+- perf: On the phone, a review no longer lags as you draw a thread over it. <!-- 20261227043744-A600.md -->
+- fix: A command you sent an agent is in what the next one reads, and takes a thread, as any message <!-- 20261227050546-S805.md -->
+- fix: A message sent as the connection drops no longer comes back into its box after a restart <!-- 20261227051650-A607.md -->
+- fix: A notification goes once you've answered, though Ruddr started again meanwhile, and an Allow? no longer shows twice on Android <!-- 20261227052220-A605.md -->
+- fix: History says Binary for a file with no lines to show <!-- 20261227052403-L679.md -->
+- fix: Anywhere still starts when your phone loses your computer meanwhile, as soon as the two connect again. <!-- 20261227091218-A609.md -->
+- fix: A night GitHub doesn't run is said once, as that, and a red one names the lands that matter <!-- 20261227092201-S807.md -->
+- fix: A picture you drag from a browser no longer leaves a copy on your computer. <!-- on desktop --> <!-- 20261227092742-L681.md -->
+- fix: Send again no longer empties the box of what you're writing <!-- 20261227093331-A612.md -->
+- fix: A message or a draft that is a picture alone says so in the list. <!-- 20261227093909-L682.md -->
+- perf: A review of hundreds of files opens faster <!-- 20261227094119-A601.md -->
+- fix: A long list comes back to the row you left it on, however far down. <!-- 20261227094119-A601.md -->
+- fix: Editing a note on two devices, or while its photo goes up, loses nothing <!-- 20261227094246-A608.md -->
+- fix: What you type on an issue with no connection reaches your other devices once it's back <!-- 20261227094246-A608.md -->
+- feat: A line of finished units can land as one pull request, each a commit of its own <!-- 20261227094512-S806.md -->
+- fix: Handing in a unit no longer leaves a file of its patch in your project's folder <!-- 20261227095109-S812.md -->
+- perf: An agent's shots of a page it draws come in a second, several in one call. <!-- 20261227095437-S810.md -->
+- fix: An agent's shot of a page no longer shows its drawing part way down while the page scrolls itself to its section. <!-- 20261227095437-S810.md -->
+- perf: A review goes to its next file faster <!-- 20261227100023-A604.md -->
+- perf: Your projects, roles, models and chats open at once, however much your agents do meanwhile <!-- 20261227100415-S808.md -->
+- fix: On Android, the cursor's handle no longer stands over a sheet <!-- 20261227100424-L678.md -->
+- fix: A note on lines you drag up over holds the line you began on <!-- 20261227101018-L683.md -->
+- fix: On the phone, a commit in History reads with no dots left at its lines' ends <!-- 20261227101531-L685.md -->
+- fix: What you add to a review's summary while it's being posted stays in the box <!-- 20261227140744-A613.md -->
+- fix: Your terminal has the keys back when you close Find with Escape <!-- on desktop --> <!-- 20261227141036-L687.md -->
+- feat: An update that can't start puts the version before it back, with your data <!-- 20261227142909-S814.md -->
+- fix: Fixes `restore.sh` and the hourly backup failing with "Cannot allocate memory" on Windows' disk when WSL is short of large stretches of memory. <!-- 20261227143128-S817.md -->
+- fix: Ruddr opens at once on the phone, and looks for your PC behind its window. <!-- on phone --> <!-- 20261227144034-A614.md -->
+- fix: A notification that starts Ruddr opens straight on what it is about, with no Home before it. <!-- on phone --> <!-- 20261227144034-A614.md -->
+- fix: After a restart of your PC, the window opens at once, not once WSL has been looked for. <!-- on windows --> <!-- 20261227144034-A614.md -->
+- perf: Away from your Wi-Fi and with no tailnet, Ruddr finds your PC through Anywhere over a second sooner. <!-- on phone --> <!-- 20261227145057-A615.md -->
+- perf: Reads only the chats that changed, instead of every chat, when your phone or another device comes back after your server restarted, as an update restarts it. <!-- 20261227145521-S819.md -->
+- fix: Holds what other agents send an agent that waits for its usage limit until it goes on, instead of losing a refused turn to each message. <!-- 20261227151309-S818.md -->
+- feat: Says on `ruddr agent send` when the message waits, for a usage limit and until when, or for a resume. <!-- 20261227151309-S818.md -->
+- fix: A note on lines of a file stays on those lines, whatever its agent writes meanwhile <!-- 20261227152055-A617.md -->
+- fix: A usage limit that still holds an agent is said once in its chat, whatever comes to the agent meanwhile <!-- 20261227152514-L689.md -->
+- fix: A note with a picture that you post as an issue keeps its picture, and links the issue <!-- 20261227153906-A618.md -->
+- fix: A chat's terminal has the keys again as you come back to Chats from Projects <!-- on desktop --> <!-- 20261227190449-L690.md -->
+- fix: A second comment on an issue joins the one that waits for Post, and nothing takes the place of what you wrote <!-- 20261227192930-A620.md -->
+- perf: What you do is kept at once, however many agents are at work <!-- 20261227193404-S811.md -->
+- perf: Unlock your phone away from home, and Ruddr reaches your PC again in under a second, where it took four or five. <!-- on phone --> <!-- 20261227193730-A616.md -->
+- perf: Ruddr opens with your list sooner on the phone, as it reaches your PC in fewer trips. <!-- on phone --> <!-- 20261227193730-A616.md -->
+- perf: Your chats are up to date sooner when your phone or another device comes back: Ruddr no longer rebuilds the ones that didn't change. <!-- 20261227194431-S820.md -->
+- feat: Ruddr opens on your phone with your chats as you last saw them, with a signal or none, and what changed since moves into place once your PC answers. <!-- on phone --> <!-- 20261227194938-A619.md -->
+- fix: A reply is never marked read before Ruddr has shown it to you, as when your connection comes back or a chat is still on its way. <!-- 20261227194938-A619.md -->
+- fix: Send notes sends a note as you've just edited it <!-- 20261227201505-L691.md -->
+- fix: An option you'd picked on one device goes once you answer on another <!-- 20261227202308-L693.md -->
+- feat: A file you have open in Files shows what an agent writes in it as it writes, and the line you read, your selection and your notes stay where they are <!-- 20261228003034-A625.md -->
+- perf: Keeps your server answering while it starts a program, such as `gh` or `git`, however much memory it holds. <!-- 20261228003319-S825.md -->
+- fix: Providers no longer shows less used than a moment before, as an agent at rest draws its line again <!-- 20261228003440-S823.md -->
+- perf: Cuts the server's first start on a new machine to about a third. <!-- 20261228004230-S827.md -->
+- fix: Stops Ruddr's motion when Windows' Animation effects are off, or a Mac's or an iPhone's Reduce Motion is on, as Ruddr opens or while it's open. <!-- 20261228004405-L694.md -->
+- fix: On your phone, a site you open from a chat never leaves you before a blank page, or with a Back that does nothing <!-- 20261228012638-L696.md -->
+- fix: Says that a chat's folder is gone, instead of leaving your message waiting for it, and makes a folder in your home a project of its own. <!-- 20261228012659-S831.md -->
+- fix: Keeps unread, on every device, what an agent says while your device is telling that you read what came before. <!-- 20261228014653-S830.md -->
+- fix: Starts a reply you began on another device with the message it answers, keeps an item's history open as you read the item elsewhere, and orders what needs you by since when it waits now. <!-- 20261228015022-A626.md -->
+- fix: A terminal stops its program right after you copy from it, takes a real keyboard's keys on the phone, takes none until it's back after a lost connection, and says when it ended. <!-- 20261228050450-A627.md -->
+- fix: A question asked on a page opens with its page from its notification, however long your phone was away <!-- 20261228051435-A628.md -->
+- fix: Keeps New team open and says why when your PC can't start it, runs each member on what its role says now, and tells the coordinator which member couldn't start and why <!-- 20261228052153-L698.md -->
+- feat: Find among your chats looks in your messages too, on the phone as well <!-- 20261228052900-A630.md -->
+- fix: Calls you on your phone when its line drops in your hand, when the push couldn't leave, and after a restart of the server, and says why an agent stopped and what it answered in a side thread, which a tap opens. <!-- 20261228052909-S834.md -->
+- perf: Shows the lines you open in a long file of a review at once, and keeps your server answering meanwhile. <!-- 20261228053011-S835.md -->
+- feat: An agent can keep a text in a file for `ruddr agent start`, `ruddr state set` and `ruddr state item` too, with `--file`, as for every other call. <!-- 20261228054305-L702.md -->
+- fix: A model's and an effort's name is taken in any case by `ruddr agent pick` and `ruddr agent start`, as `opus` for Opus. <!-- 20261228054305-L702.md -->
+- fix: A message an agent sends from a file shows in its chat as whom it went to, as “To coordinator”, no longer as its command. <!-- 20261228054305-L702.md -->
+- perf: Ruddr costs your PC less while it's only open, most of all with many agents at work. <!-- on desktop --> <!-- 20261228054336-A623.md -->
+- feat: A project you are done with can be archived or deleted, and one whose folder you moved goes on from its new place <!-- 20261228054444-A631.md -->
+- fix: New project makes the folder you typed, never one whose name only begins so, and Bring in says why a session was refused <!-- 20261228054903-L697.md -->
+- fix: Enter in a message box picks what you've typed, never what its list showed a moment before, and /model opens the agent's card at once <!-- 20261228060621-L699.md -->
+- fix: When something doesn't go through, Ruddr tells you what happened and what you can do about it, in plain words. <!-- 20261228061928-S839.md -->
+- fix: In the demo's terminal, what you're typing stays under the agent's command as it comes, and Enter sends the whole of it. <!-- on phone --> <!-- 20261228100641-L705.md -->
+- feat: Ruddr says one thing one way: what happened, and what you can do about it, with no codes or program names <!-- 20261228101250-L700.md -->
+- fix: Says when a file's threads on the desktop, or a project's routines and chats in its Overview, are on their way or couldn't be read, with Try again, instead of showing none. <!-- 20261228101306-L704.md -->
+- fix: Draws a page an agent made, Markdown or from the kit, in Ruddr's own letters, so it looks right with no network and Google hears nothing as you open it. <!-- 20261228101505-A633.md -->
+- fix: With a VPN on, a phone still pairs with your Windows PC, and Pair a phone says why instead of showing a code that leads nowhere, as on a PC with no Wi-Fi. <!-- 20261228102924-A634.md -->
+- fix: A review you gave the window and closed opens again where you left it, as one docked beside its chat does. <!-- on desktop --> <!-- 20261228102928-A636.md -->
+- fix: Shows Threads in a chat's head while a first thread you began there waits, on each of your devices, and opens and folds a chat's doors in their place. <!-- 20261228103212-A632.md -->
+- fix: Keeps what you write with no connection until it goes: a second message to a chat that hasn't started, a note's picture back in a chat's box, a reply to an issue, and what you wrote in a note that was deleted or posted meanwhile, which comes back as a new note. <!-- 20261228103515-A635.md -->
+- fix: Keeps a note you've begun on a review's lines on those lines as commits come and Ruddr is closed and opened again, and says it's outdated once they changed. <!-- 20261228110541-A639.md -->
+- fix: Keeps your dotfiles out of a chat's review, page and worktree where your home folder is their repository and the chat is in a project of its own. <!-- 20261228111314-S845.md -->
+- perf: The hourly backup writes only what's new since the last one, not everything again. <!-- 20261228111351-S841.md -->
+- fix: Keeps an issue you post from a note known until GitHub answers, so that closing Ruddr in the middle of it and posting the same words again makes no second one. <!-- 20261228111608-A640.md -->
+- fix: A phone newer than your PC's Ruddr goes on with what that Ruddr has: what you write in a note reaches it, and Issues and Find say what its update brings. <!-- on phone --> <!-- 20261228111920-A642.md -->
+- feat: What still waits for you as you leave your PC goes to your phone, what called on the phone you put down stands there silent as its screen goes off, and what comes in with nobody there stays unread. <!-- 20261228112005-S838.md -->
+- perf: Your server does less for each line your agents write, however long their chats and however many run. <!-- 20261228112202-S789.md -->
+- fix: Paste in a message box's own menu takes a picture you copied, as Ctrl+V does, so a screenshot goes from its Copy into a message on the phone. <!-- 20261228140443-A644.md -->
+- fix: Keeps an ask you give an agent, or an answer you report, known until your computer answers, so that closing Ruddr in the middle of it and sending the same words again counts once. <!-- 20261228140805-A646.md -->
+- perf: While your agents work, Files says who works in each worktree in a third of the time and who wrote a file in half, and a panel of threads opens in half. <!-- 20261228140845-S828.md -->
+- fix: On a slow disk, a message that waits behind another goes in once your agent took that one, also when your agent already rests. <!-- 20261228141412-S856.md -->
+- fix: Where something can't go on, Ruddr says what happened and what you can do next, as when your agents can't run, a pairing code is refused, or a team's role is gone. <!-- 20261228141852-L706.md -->
+- fix: A command you send a paused agent that stays in its box says Not sent, and what you send after it goes in once the box is clear. <!-- 20261228143719-S853.md -->
+- fix: A message your agent hadn't taken as it ended says Not sent, or goes in once it's back, in place of staying on its way. <!-- 20261228143723-S853.md -->
+- fix: Keeps your server up when an agent loses its connection just as Ruddr writes about it, in place of leaving your apps without it for some seconds. <!-- 20261228145527-S860.md -->
+- perf: Your server answers at once while it measures your disk. <!-- 20261228150118-S865.md -->
+- fix: Ruddr runs on the agents you have. <!-- 20261228150640-A652.md -->
+- fix: The day a login runs out and the time a subscription's week comes back read by the clock of the device you're on. <!-- 20261228150715-S846.md -->
+- perf: Your server answers at once while a land waits for GitHub. <!-- 20261228150725-S867.md -->
+- fix: When you remove Ruddr, its hooks leave Codex's settings too, and yours stay as they were. <!-- 20261228151454-L709.md -->
+- fix: A file you come back to on the phone, or as you narrow Ruddr's window to a phone's width, stands at the line you were reading. <!-- 20261228151828-A641.md -->
+- fix: A link to a line that its file no longer has says so, also where Ruddr still showed the file as it was. <!-- 20261228151828-A641.md -->
+- fix: A chat's file given the whole window stays at the line you were reading. <!-- on desktop --> <!-- 20261228151828-A641.md -->
+- fix: An agent you install or sign in to yourself is seen while Ruddr runs. <!-- 20261228152454-S864.md -->
+- fix: A usage limit is said once in its chat even when it names no reset or its reset moves, and the chat, its row and Interrupted say the same time it resumes. <!-- 20261228153000-S855.md -->
+- feat: After an update, the version before stays within reach until the new one has run for an hour, and one command puts it back: install.sh --back. <!-- 20261228154216-S862.md -->
+- fix: On a slow disk, a message of yours that never reached its agent is typed again by itself, and one that stayed in its agent's box says Not sent. <!-- 20261228154245-S853.md -->
+- fix: A model or an effort you pick for a chat goes in even when its command stays in the agent's box at first. <!-- 20261228154633-S853.md -->
+- fix: A message you send just as your last one goes in no longer stays waiting. <!-- 20261228154633-S853.md -->
+- perf: Ruddr rests while its window is minimised or closed, and has what your agents wrote as you open it again. <!-- 20261228154911-A653.md -->
+- fix: With large text on a small phone, or in a small window, everything can be read and pressed <!-- 20261228155648-A649.md -->
+- fix: After a crash or a power cut, your answer to a decision and a routine's run go into their agent once, not twice. <!-- 20261228155959-S853.md -->
+- fix: What Ruddr passes on to an agent, as your answer to a decision, goes in even when it stays in the agent's box at first. <!-- 20261228155959-S853.md -->
+- fix: What you answered elsewhere leaves your phone's notifications as you open Ruddr <!-- on phone --> <!-- 20261228160219-A650.md -->
+- fix: What an agent answers in a thread while Ruddr restarts shows in that thread, counted and unread, no more in the chat. <!-- 20261228160507-S869.md -->
+- fix: With larger text, a staged image's name is no larger than the words around it. <!-- on phone --> <!-- 20261228162020-L711.md -->
+- fix: What came due while your computer slept is seen to as it wakes, and an agent that lost its connection is tried again instead of given up. <!-- 20261228162331-S866.md -->
+- fix: Messages that reach Claude Code together each show as their sender's, and none of them shows as a message of yours. <!-- 20261228162550-L710.md -->
+- feat: In a review on the phone, a pill takes you from one change to the next, through every file: ‹ and › go to the ones left, and its check marks the one in front of you and goes on. <!-- on phone --> <!-- 20261228163050-A656.md -->
+- fix: The notification of a page's questions stays until you've answered the last of them, and a tap on it opens the first that still waits. <!-- 20261228163311-S874.md -->
+- feat: On the phone, the lines of code you hold for a note can be copied from its sheet, in a review, its History and Files. <!-- on phone --> <!-- 20261228163354-A657.md -->
+- fix: A menu near the window's foot opens upward and reads whole, as a project's from its row does. <!-- on desktop --> <!-- 20261228164141-L708.md -->
+- feat: You see an option's picture whole, beside its words where both have room, and a click opens it over the window, where ← and → go to the other options' on your computer. <!-- 20261228164227-A654.md -->
+- fix: An option's picture stays in sight while its agent changes the decision, and only a new one fades in over it. <!-- 20261228164227-A654.md -->
+- feat: Find in a review on your phone, first on its list: a file, a symbol, a thread or words in its code <!-- on phone --> <!-- 20261228164449-A658.md -->
+- feat: A pull request's actions show by its title, and cover none of its columns. <!-- 20261228165140-L712.md -->
+- fix: The demo answers every press: Find, threads, Code, Files and terminals show what its made-up projects hold, and its agents call you as they finish. <!-- 20261228165213-A651.md -->
+- fix: Resting on a name near the window's foot shows its card whole. <!-- on desktop --> <!-- 20261228165428-L714.md -->
+- feat: Another project opens on the page you're on, and the project list closes as you pick one. <!-- 20261228165645-L713.md -->
+- feat: A pull request opens beside its list, as a page does <!-- 20261228165725-A659.md -->
+- perf: A pull request's files show as soon as they're fetched, and one no longer waits for another's. <!-- 20261228165922-S875.md -->
+- perf: On your phone, the faces and clocks a sheet covers stand still behind it until it goes down. <!-- on phone --> <!-- 20261228170133-A647.md -->
+- feat: Ruddr works on Android tablets and folding phones. <!-- 20261228170451-A655.md -->
+- fix: A chat with Grok keeps saying what Grok does as it goes on to your next message, and its row shows that answer as new. <!-- 20261228172815-S873.md -->
+- perf: Old reviews and old patches give your disk back their room, and come back as you open them. <!-- 20261228174511-S863.md -->
+- fix: On a busy PC, a message your agent took no longer says Not sent. <!-- 20261228200907-S877.md -->
+- fix: Another agent's message that waits in Claude's queue as you pause goes in once, not twice. <!-- 20261228202237-S878.md -->
+- fix: Another agent's message that waits in Claude's queue as its chat goes on with another subscription goes in once, not twice. <!-- 20261228202635-S881.md -->
+- feat: You can ignore a pull request: it waits at the foot of its list until your review is asked for again. <!-- 20261228202851-A663.md -->
+- feat: With a keyboard attached to your phone or tablet, the keys for Find, a new chat, Back and Send work there, and Ctrl+/ lists them. <!-- on phone --> <!-- 20261228203442-A660.md -->
+- fix: In a review, the list's headings stay at its top after you go back from a thread. <!-- 20261228203442-A660.md -->
+- fix: An agent waiting for another to finish goes on after Resume all, too <!-- 20261228203503-S884.md -->
+- feat: A pull request shows its conversation at once, and says how far its code is. <!-- 20261228204013-A662.md -->
+- fix: What your team lands is in your project's folder too, so your next commit there never takes it back. <!-- 20261228204225-S883.md -->
+- perf: Your server answers at once as a Grok agent ends a turn of a long chat, and while it gives back memory it no longer needs. <!-- 20261228204813-S868.md -->
+- fix: Ruddr no longer closes its window by itself to take a new version. <!-- on windows --> <!-- 20261228205603-A664.md -->
+- feat: A team can land by pull request with its checks run on your computer. <!-- 20261228210131-S885.md -->
+- fix: After your connection drops or changes, what was on its way goes on as soon as your PC is heard again, where it could wait 20 seconds. <!-- 20261228210641-A638.md -->
+- fix: On Windows and Linux, a new version of Ruddr that can't start no longer leaves you with none: the one you had goes on, and tells you. <!-- on desktop --> <!-- 20261228212132-A665.md -->
+- fix: Going back to the Ruddr you had works whatever the newer one wrote. <!-- 20261228212342-S888.md -->
+- fix: A Grok agent's answer lands where you asked, in the chat or in a thread, however soon the next message comes. <!-- 20261228213031-S880.md -->
+- fix: A long Grok chat says it's done at once, as a short one does. <!-- 20261228213031-S880.md -->
+- fix: A pull request, an issue and what you haven't posted say their age one way, and one opened today says its minutes or hours <!-- 20261228214221-L719.md -->
+- fix: Your own comments from GitHub say You, with their hour today, wherever you read them <!-- 20261228214221-L719.md -->
+- fix: A review with questions for you says Open review in what needs you <!-- 20261228214221-L719.md -->
+- fix: Beside an open review, a pull request that waits for yours says Requested, no longer cut short <!-- 20261228214221-L719.md -->
+- fix: A resolved thread says who resolved it and when, on a page, a file and a review too, and reads right on a later day: "Resolved by you yesterday". <!-- 20261228214340-L718.md -->
+- fix: A thread with no reply yet doesn't say "0 replies" in a chat's Threads. <!-- 20261228214340-L718.md -->
+- fix: In a page's or a review's list of threads, a note that waits for Send notes says "Waits for Send notes", and "Not sent" is only for what the server refused. <!-- 20261228214340-L718.md -->
+- fix: The times in a chat's threads change to Yesterday at midnight. <!-- 20261228214340-L718.md -->
+- feat: Your computer stays awake while an agent works or waits for you, plugged in, and sleeps as usual once none does. <!-- on windows --> <!-- 20261228214911-A667.md -->
+- fix: A question you ask on a chat's state wakes its agent, as your notes do. <!-- 20261228215047-S893.md -->
+- fix: A note you write to a paused agent reads Queued, as it wakes the agent. <!-- 20261228215047-S893.md -->
+- fix: A chat that finishes as your phone reconnects still calls you, unless you're there to read what it says. <!-- on phone --> <!-- 20261228215140-A674.md -->
+- fix: A tap on the notification of a page's questions opens the first that still waits, even when you answered one on your PC meanwhile. <!-- on phone --> <!-- 20261228215140-A674.md -->
+- fix: A chat that finishes under its threads, a decision or a page tells you so, instead of taking you to have read it. <!-- 20261228215140-A674.md -->
+- fix: In a project's PRs, a screen reader names each row "Pull request" with its number and title, as it does in Issues. <!-- 20261228215156-A671.md -->
+- feat: Machine says what keeps your computer awake, and lets you pick: while your agents work, always or never. <!-- 20261228215158-A668.md -->
+- feat: Your phone says that your computer is asleep, and since when. <!-- on phone --> <!-- 20261228215639-A669.md -->
+- fix: What you save in a page reaches its agent as its turn ends, with a command it left running too, such as a server. <!-- 20261228215720-S896.md -->
+- fix: A review and Work show what an agent wrote with its commands as its turn ends, with a command it left running too. <!-- 20261228215720-S896.md -->
+- fix: A routine runs in a Codex chat beside a command its agent left running. <!-- 20261228215720-S896.md -->
+- fix: A chat tells when its context will be compacted while a command its agent left running goes on. <!-- 20261228215720-S896.md -->
+- fix: A member is handed its next unit, and `ruddr wake rest` fires, once the commands it left running have ended. <!-- 20261228215720-S896.md -->
+- fix: Pause all and Resume all read as on the desktop, and a press too short says to hold. <!-- on phone --> <!-- 20261228220039-A673.md -->
+- fix: Find in Unposted finds a reply by its issue's title as you read it, code and all. <!-- 20261228220458-A679.md -->
+- feat: Change or remove the line that goes with your notes when you ask an agent about a pull request <!-- 20261228220534-A675.md -->
+- fix: A decision with no answer to show yet gives that room to its question, so a long one isn't cut beside an empty column. <!-- 20261228220849-L722.md -->
+- fix: A new reviewer always gets your ask, however slowly its agent starts <!-- 20261228221005-S899.md -->
+- fix: What you do as Ruddr's server starts is done once it's ready, as turning a routine off, adding a subscription or answering a check, where it failed or went to another chat. <!-- 20261228221226-S901.md -->
+- fix: A land or a review no longer waits for ever on a repository whose password nobody gives. After 2 minutes it says so, and it asks again once you try again. <!-- 20261228221529-S895.md -->
+- fix: Going to a change, a thread or a line no longer flashes it in gold, in a review or in a file that a chat names. <!-- 20261228222413-L723.md -->
+- feat: The number of the line you're on is drawn in ink, in a review and in Files, on the desktop and the phone. <!-- 20261228222413-L723.md -->
+- feat: Every menu can be used with the keyboard: the arrows, a letter, Enter and Esc <!-- 20261228222805-A680.md -->
+- feat: A Mac or a Linux computer stays awake while an agent works or waits for you. <!-- 20261228222900-S892.md -->
+- feat: Times read as your computer's and your phone's clock has them, 12 or 24 hours <!-- 20261228223348-A676.md -->
+- fix: A decision, a page or a chat still opens, with the rest of what was said in it, when your disk damaged one line. <!-- 20261228223442-S903.md -->
+- feat: A comment, a reply or a summary you delete before posting it to GitHub comes back with Undo, wherever you delete it. <!-- 20261228223526-A670.md -->
+- fix: Undo brings back all of a reply you deleted, with the pictures in its box, even after Ruddr's server starts again. <!-- 20261228223526-A670.md -->
+- fix: A pull request's conversation and checks take the whole width of a phone turned sideways. On a tablet they stand in the middle, and so do an issue and a decision's history. <!-- on phone --> <!-- 20261228224201-L724.md -->
+- fix: Your phone is told that your PC's disk is low or full even when the network was away as it began. <!-- 20261228224435-S894.md -->
+- fix: A decision is Built once its commit is on its project's main branch, whatever that branch is called, not only `main`. <!-- 20261228224436-S894.md -->
+- fix: With WSL frozen, Ruddr says "WSL isn't answering", and continues automatically once it answers <!-- on windows --> <!-- 20261228224736-A683.md -->
+- fix: A review you ask an agent for shows only your own words in its chat, no longer its address and your notes as a message of yours. <!-- 20261228224849-S900.md -->
+- perf: Decisions and Pages stay light beside a chat while your agents work <!-- 20261228224958-A678.md -->
+- fix: A notification, `ruddr savings` and what an agent is told give a chat the name it has in the chat list. <!-- 20261228225302-L721.md -->
+- fix: A line that's cut never ends in half an emoji or half a flag. <!-- 20261228225302-L721.md -->
+- fix: What an agent is told writes each list, time and duration the same way. <!-- 20261228225302-L721.md -->
+- fix: A program of your system that never answers no longer keeps Ruddr from starting, stops a land or freezes the figures of your PC. Ruddr ends it and goes on. <!-- 20261228225606-S902.md -->
+- fix: A pull request whose checks GitHub cancelled says so, as "2 cancelled", where it read as passed. <!-- 20261228225648-S897.md -->
+- fix: A plan that starts as a gift, on the site or by a slow card works as soon as Ruddr shows it, or as you come back to its window. <!-- on desktop --> <!-- 20261228230239-S891.md -->
+- perf: A file you open in Files has its colours sooner, as its language server reads it once, not twice. <!-- 20261228230313-S907.md -->
+- fix: When a package of a pull request can't be prepared, its line in the review says why, and Try again downloads what your PC lacks. <!-- 20261228230944-L725.md -->
+- feat: A check, an after-land script or a nightly that hangs wakes its coordinator once its log has said nothing new for an hour, and the land's row in To land says since when. `ruddr unit land --stop` ends it whole, and its units stay passed, to land again. <!-- 20261228231757-S905.md -->
+- fix: Open file lands on the definition in a review too, and with a keyboard on a tablet, Ctrl+click adds a note in a Markdown file. <!-- 20261228232041-A689.md -->
+- feat: An issue you give an agent stands in its chat as a card, as a review does, and Open issue shows it <!-- 20261228232318-A688.md -->
+- fix: Ruddr's server stops for a moment less often while your agents work, as reading what runs on your PC no longer fills its memory. <!-- 20261228233128-S913.md -->
+- perf: Shows a pull request's files at once as you open it, from what its list already fetched, and brings what was pushed since in place. <!-- 20261228233618-S911.md -->
+- feat: Tab reaches every button, and the arrows go through a list, with a ring on the one you are on <!-- 20261228233640-A681.md -->
+- fix: A screen reader can press every button it names, as Staged and ‹ Threads <!-- 20261228233640-A681.md -->
+- fix: When something is refused or can't be read, Ruddr says why: in reviews, in Roles and teams, in a chat's older messages, and for a message you staged. <!-- 20261228233817-A684.md -->
+- fix: When git can't read a review or a project's files for a moment, you can try again from there. <!-- 20261228233817-A684.md -->
+- perf: Your longest chat opens without a pause <!-- 20261228234057-A687.md -->
+- fix: Rename a team's agent to a name it can't have, and the field keeps what you wrote and says why, and the team doesn't start until you change it. <!-- 20261228234310-L726.md -->
+- fix: Open the name of a session to bring in and leave it as it was, and its chat still follows its title. <!-- 20261228234310-L726.md -->
+- fix: Holds what an agent's team sends it while it waits on your Allow? or answer, and gives it once you answered, after your own messages, instead of refusing it. <!-- 20261228235519-S916.md -->
+- feat: Says on `ruddr agent send` when the message waits for the owner's answer. <!-- 20261228235519-S916.md -->
+- fix: A routine's run whose instructions name an image shows as the routine's, no longer as a message of yours. <!-- 20261229000517-S918.md -->
+- fix: When your PC refuses something you press, as Pause all, Resume all, Unpair or a project's colour, Ruddr says why, on the desktop and on the phone. <!-- 20261229000703-A685.md -->
+- perf: With many chats, a line an agent writes and a chat you open take the app less work. <!-- 20261229003302-A661.md -->
+- fix: With WSL's disk on another drive than C:, Machine's Disk shows that drive's name, size and free space, as your work stands there. <!-- 20261229004137-S920.md -->
+- perf: A coordinator's state opens faster when its week holds many reviews. <!-- 20261229004317-A691.md -->
+- perf: A project's Overview stays light while its agents work. <!-- 20261229004318-A691.md -->
+- perf: A file, or a small review, opens without a stall while its code is coloured. <!-- 20261229004319-A691.md -->
+- fix: A message with an image that waits in Claude's queue as you pause, or as its chat goes on with another subscription, goes in once, with its image. <!-- 20261229004403-S919.md -->
+- fix: A routine's run that waits in Claude's queue at a usage limit goes in once as the chat goes on with another subscription. <!-- 20261229004403-S919.md -->
+- feat: With a keyboard, → goes to a row's own buttons and links, such as a message's Copy, and ← goes back <!-- 20261229004723-A690.md -->
+- fix: A scroll stops at the end of what it began on, such as a note, and moves the page only when it begins there. <!-- 20261229005449-A694.md -->
+- fix: A draft for GitHub is edited where it stands, in place of a second box. <!-- 20261229005531-L727.md -->
+- feat: On a PC with WSL's disk on a drive of its own, Disk shows both drives, and its figure is of the one closest to full. <!-- 20261229005718-A695.md -->
+- feat: Sizes of 1024 GB and more read in TB. <!-- 20261229005718-A695.md -->
+- perf: Ruddr does less work for each line an agent writes in a chat with a long history. <!-- 20261229010757-S922.md -->
+- fix: Backspace after a chip takes the space alone, and the chip only with one more. <!-- 20261229010939-A698.md -->
+- fix: The option your agent goes on with says that it's until you answer. <!-- 20261229011507-L728.md -->
+- fix: The help of `ruddr decision open` says what to write when an agent goes on with another option than the one it recommends. <!-- 20261229011507-L728.md -->
+- fix: With a keyboard, → also goes to what only the pointer showed, such as Copy on a note, or the buttons of a check, a paired phone and a subscription <!-- 20261229011935-A696.md -->
+- fix: A screen reader hears which button the keyboard is on wherever it goes, and the item alone while a menu is open <!-- 20261229011935-A696.md -->
+- fix: In a review, the box for your agent says it's for your agent, and its button is Add note. <!-- 20261229012308-L729.md -->
+- perf: A coordinator's chat comes with less to download, on the phone above all: its team's units older than a day come as you open its state. <!-- 20261229013012-A697.md -->
+- fix: On a team's day, each unit keeps its colour for as long as it shows. <!-- 20261229013012-A697.md -->
+- perf: On your phone a chat slides in as soon as you tap it. <!-- on phone --> <!-- 20261229013402-A692.md -->
+- fix: Pause all says that an agent on an older version updates with its next message, and a team's Pause asks in fewer words. <!-- 20261229014910-L730.md -->
+- fix: To the latest and Your previous message stand at the edge again, clear of what you read, and the scrollbar's thumb stops over them <!-- on phone --> <!-- 20261229015420-A699.md -->
+- fix: Cancel in an issue's box keeps your words for the next time, as a review's does. <!-- 20261229021957-A701.md -->
+- fix: A note you send from an issue at a glance says who has it, with Open for its thread. <!-- on desktop --> <!-- 20261229021957-A701.md -->
+- fix: When a pull request's folder can't be made on your PC, its review says why, with Try again. <!-- 20261229022101-S933.md -->
+- fix: A resolved thread's box says that writing there reopens it, in a chat and in a review. <!-- 20261229022302-L732.md -->
+- fix: A decision's box says whom your note is for. <!-- 20261229022302-L732.md -->
+- fix: Another folder… in a new chat's project menu completes the path as you type, as New project does. <!-- 20261229022302-L732.md -->
+- fix: The clip says Attach an image wherever it stands. <!-- 20261229022302-L732.md -->
+- fix: Ask an agent's box asks what it should do once you empty it. <!-- 20261229022302-L732.md -->
+- fix: Each message box takes back only what you queued in it: ↑ in a thread's empty box, or a tap on its Queued line on the phone, leaves the chat's messages and its other threads' queued <!-- 20261229022919-A703.md -->
+- fix: What you change in a note that waits, or in Post as an issue, is kept when you close it, for the next time you open it. <!-- 20261229023431-A702.md -->
+- fix: In a review, the box says Draft again once a draft stands, where it said Drafted. <!-- 20261229024549-L735.md -->
+- fix: On Comment, a review's or an issue's box takes no image, and says so as you paste or drop one. <!-- 20261229024549-L735.md -->
+- feat: A note you begin stays where you began it, in a row marked Begun: a box you open elsewhere is empty, with Bring here to move your words into it, and lines that take in the first ones take your words too. <!-- 20261229030137-A704.md -->
+- fix: A thread or a question on a page's first state takes the page back to it, whatever tab you've picked since. <!-- 20261229030137-A704.md -->
+- feat: In a review, the comment drafted for GitHub stands first in its note, and your talk with the agent under it. <!-- 20261229030905-L736.md -->
+- fix: A message you send as Ruddr updates always reaches its agent. <!-- 20261229033559-S938.md -->
+- feat: A project's views stand as icons in one row, so your chats start higher. <!-- 20261229033738-L737.md -->
+- feat: In a review, a thread stands whole under its lines and scrolls with the code. <!-- 20261229034005-A708.md -->
+- feat: In a review, the box you write in grows with your words and scrolls with the code. <!-- 20261229034005-A708.md -->
+- feat: Rest on Send notes, and see what it sends. <!-- 20261229034058-A710.md -->
+- fix: Find in Pages keeps up with your typing <!-- 20261229034318-A711.md -->
+- fix: Clicking a chat no longer opens the list of what waits in it. <!-- 20261229034519-L740.md -->
+- feat: Notes, tips and warnings written GitHub's way are drawn, in messages and pages. <!-- 20261229035552-A714.md -->
+- feat: The side panel keeps a width for decisions, and a wider one for pages, reviews, issues and pull requests. <!-- 20261229035736-A712.md -->
+- feat: In a review, a Markdown file reads as its page, with what changed marked in it. Its pictures are drawn, its links open, Find finds what it says, and a note goes on words you select. <!-- 20261229035748-A705.md -->
+- fix: A comment waiting for Post review no longer says Not sent. <!-- 20261229040425-A715.md -->
+- fix: Scrolling a review no longer jumps to the next thread, nor moves your cursor to its box. <!-- 20261229041615-A716.md -->
+- fix: Selecting text past the edge of a box no longer loses where you began. <!-- 20261229042107-A718.md -->
+- fix: A review's thread no longer waits on you once you've edited its draft, and does once an agent writes one. <!-- 20261229042518-A717.md -->
+- fix: What an agent tells you after answering your note now reaches you as a message, not folded among its steps. <!-- 20261229042644-S941.md -->
+- fix: When a job an agent left running for you ends, what it found now shows as new and calls you, not only in its chat. <!-- 20261229042644-S941.md -->
+- fix: An update no longer goes back when your computer is only busy. <!-- 20261229042900-S942.md -->
+- fix: What you're writing in a pull request's Conversation stays in place as answers arrive above it. <!-- 20261229043207-A721.md -->
+- feat: On a wide window, Threads opens beside what you're reading, in a lane of its own. <!-- 20261229043456-A713.md -->
+- fix: On your phone, Copy and the rest of the menu over a held word work beside a button too. <!-- 20261229044919-L733.md -->
+- fix: Your phone no longer says your PC moved when it was only busy. <!-- 20261229045902-A726.md -->
+- feat: A long thread shows each earlier message as a line, and your last question with its answer. <!-- 20261229050036-A722.md -->
+- fix: A comment you post with your review stays in its thread, where you wrote it <!-- 20261229050927-A724.md -->
+- fix: A link on a page opens in a tab beside it, and the page stays where you left it. <!-- 20261229051649-A727.md -->
+- fix: A Glance closes when the panel goes from the page or the site under it to Decisions, or to anything else. <!-- on desktop --> <!-- 20261229051649-A727.md -->
+- fix: Ruddr stays quick while it reads the chats you bring in. <!-- 20261229052436-S945.md -->
+- feat: Post review opens as a card from its button, with your verdict first and each comment a click away in the code. <!-- 20261229052948-A725.md -->
+- fix: A comment for GitHub on lines its diff doesn't show no longer stops your whole review. <!-- 20261229053357-A723.md -->
+- feat: An old session you bring in is there at once, and its agent starts only when you write to it. <!-- 20261229053631-S944.md -->
+- fix: Ruddr holds less memory the longer it stays open. <!-- 20261229055312-A729.md -->
+- fix: A comment on a removed line of a renamed file is posted with your review. <!-- 20261229060055-A730.md -->
+- fix: In a review, the file you stop at gets its colours before those you scrolled past. <!-- 20261229061855-A732.md -->
+- fix: Beside a panel, the items of a chat's state show their names whole where there's room, and the time over the plan is never cut short. <!-- 20261229063247-L743.md -->
+- fix: Finding a thread keeps up with your typing in a chat with many. <!-- 20261229063955-A719.md -->
+- fix: On the phone, the menu over the words you hold stands out from what's under it, in dark too. <!-- 20261229064108-L744.md -->
+- fix: On a page with several drawings, a note keeps the state of the one it's on. <!-- 20261229065652-A734.md -->
+- fix: A chat you open shows sooner, long ones too. <!-- 20261229070413-A692.md -->
+- fix: Your own words no longer carry a face in Threads and in a chat's Find. <!-- 20261229070919-L742.md -->
+- fix: A link between two Markdown files opens the other in Files. <!-- 20261229071803-A731.md -->
+- fix: After Ruddr starts, the chat you look at comes first, and the list waits for no chat. <!-- 20261229073900-S840.md -->
+- fix: Closing a page no longer closes Ruddr at times on Windows. <!-- on windows --> <!-- 20261229074005-A736.md -->
+- fix: A page left open beside your chat no longer keeps the app drawing. <!-- 20261229074245-A735.md -->
+- fix: A step of one unit no longer makes the app stop for a moment with a long team. <!-- 20261229085051-A738.md -->
+- fix: A reply that waits in a thread is still shown when you come back to it. <!-- 20261229085713-A739.md -->
+- fix: No website you open can reach Ruddr through your browser. <!-- 20261229091834-S955.md -->
+- feat: The `ruddr` command says its version, with `ruddr --version`. <!-- 20261229093223-S952.md -->
+- fix: Pages your agents draw are shown to you alone on a computer you share. <!-- 20261229093622-A740.md -->
+- fix: Send feedback quotes the agent's answer in the chat you're in, even when you came back to it from another. <!-- 20261229094540-A741.md -->
+- fix: A turn that finishes behind its chat's state in full screen calls you. <!-- 20261229094540-A741.md -->
+- fix: On a computer you share, nobody else's account can read your chats or reach your agents. <!-- 20261229095329-S956.md -->
+- fix: A Markdown file you open runs nothing it brings with it. <!-- 20261229101002-S959.md -->
+- feat: A pull request from somebody you don't work with is read without running any of its code, until you press Prepare. <!-- 20261229102028-S961.md -->
+- fix: A Linux that lacks something Ruddr needs is told what, and how to add it. <!-- 20261229110157-S953.md -->
+- fix: What your agent says in a turn that its team or Ruddr began no longer shows as said to you <!-- 20261229120823-S966.md -->
+- fix: A project keeps its repository while GitHub is asked about its new name. <!-- 20261229121312-S964.md -->
+- fix: What you write an agent while it can't take it goes in in the order you wrote it, notes and messages alike. <!-- 20261229123901-S967.md -->
+- perf: As you scroll up a chat, its older messages are in before you reach them. <!-- 20261229125002-A747.md -->
+- fix: Closing Ruddr after reading a page no longer ends in a crash. <!-- on phone --> <!-- 20261229125500-A748.md -->
+- perf: An update takes some seconds less when a phone of yours is out of reach. <!-- 20261229131442-S968.md -->
+- fix: In a review, a toast keeps clear of the bar at its foot. <!-- 20261229131746-A744.md -->
+- fix: Shows a thread's card whole in a chat's Threads, scrolled by the list, with its gap under the title. <!-- 20261229132656-L748.md -->
+- fix: Marks an answer in a chat's Threads as read once you've scrolled to it, with To the latest to take you there. <!-- on phone --> <!-- 20261229132656-L748.md -->
+- fix: Opens what you click at the very foot of a list, as in the chats, a chat's Threads and Find. <!-- 20261229132656-L748.md -->
+- fix: Only opens a note's card beside a file when you click its title, which you rename with the next click. <!-- on desktop --> <!-- 20261229132656-L748.md -->
+- fix: In a pull request's Conversation, what others answer on its lines shows in their words. <!-- 20261229133058-A749.md -->
+- fix: An answer on an issue opens the issue. <!-- 20261229141623-A751.md -->
+- feat: An issue opens beside its chat. <!-- 20261229141932-A752.md -->
+- fix: Ctrl+Enter sends your notes on an issue. <!-- 20261229142933-A754.md -->
+- fix: An issue is named by its number in a chat's lines and its notifications. <!-- 20261229143601-A755.md -->
+- feat: A link to a project's issue opens the issue beside the chat. <!-- 20261229143856-A753.md -->
+- feat: A failed check's log opens in its review, where it failed. <!-- 20261229145822-A750.md -->
+- fix: A thread's card is level with its place on the page from the moment its threads open <!-- 20261229155732-A742.md -->
+- fix: Your server goes on when a read fails that several of your devices wait for. <!-- 20261229162206-S971.md -->
+- feat: Pick a code block's language from its corner as you edit a page. <!-- 20261229163812-A759.md -->
+- feat: Ruddr says when your Linux runs short of file watchers, and what gives it more. <!-- 20261229164216-S972.md -->
+- feat: A Markdown page is drawn by the app itself, and shows sooner. <!-- 20261229172753-A756.md -->
+- fix: In a thread from GitHub, each comment new to you stands whole. <!-- 20261229173039-A763.md -->
+- feat: Type in a Markdown page right where you read it. <!-- 20261229175340-A758.md -->
+- feat: A Markdown page draws its badges, its SVG pictures and its Mermaid drawings. <!-- 20261229180042-A764.md -->
+- fix: An agent with a large context still compacts first on Pause all and Resume all when Ruddr's server restarts meanwhile. <!-- 20261229181239-S768.md -->
+- fix: What you send in a thread comes into sight, even where you never scrolled to its end. <!-- 20261229184035-A768.md -->
+- fix: In a narrow panel, a page's Read, Edit and Markdown are never cut: they show as icons, or move into its ⋯ menu where even those don't fit. <!-- on desktop --> <!-- 20261229184237-A767.md -->
+- feat: Says at a chat's foot how many commands its agent left running, or one by its own words and since when, and opens the list of them with a click. <!-- 20261229185009-A765.md -->
+- feat: Gives each subagent of an agent a line at its chat's foot, with its kind, its task, its tokens and its time. <!-- 20261229185009-A765.md -->
+- feat: Says in Chats and in a team's strip how many subagents and commands an agent left running, where it said the newest command alone. <!-- 20261229185009-A765.md -->
+- feat: Opens a subagent's run beside its chat, as a thread you read, from its line at the foot, its row in the list or its call, and says how it ended. <!-- 20261229185923-A766.md -->
+- feat: Opens a command an agent left running on what it printed so far, or says why that is not shown. <!-- 20261229185923-A766.md -->
+- fix: In a chat, a screen reader says that each step you can open is a button, and whether it's open. <!-- 20261229185923-A766.md -->
+- fix: After you delete a project, the next decision that waits on you calls you, as every other does. <!-- 20261229191326-S978.md -->
+- fix: A lone · at the start or the end of an agent's message no longer shows, in its chat or in the list. <!-- 20261229191338-L751.md -->
+- feat: On the phone, a Markdown page is typed in where you read it, from the pen in its head. <!-- 20261229191823-A762.md -->
+- fix: A check's log no longer shows the marks a terminal hides. <!-- 20261229192401-S973.md -->
+- feat: On the phone, a Markdown file in Files is typed in where you read it, as a page is. <!-- 20261229192625-A769.md -->
+- fix: A review's card says which repository and pull request it is, as `rocket-sled#212`, over the pull request's title, and so do what waits on you, its row in Code, its closing line and its own bar. <!-- 20261229193041-L752.md -->
+- fix: Bring in offers no session of a Codex subagent, which its agent started, never you. <!-- 20261229193448-S975.md -->
+- fix: In a chat, what Codex asks of a subagent is a line with its short name, and so is its end. <!-- 20261229193448-S975.md -->
+- fix: A pull request's review opens it on GitHub, from a button in its bar, from its number over its conversation, and on the phone from its menu. <!-- 20261229193521-L753.md -->
+- feat: What you write an agent under a draft for GitHub that you edited brings it the draft as you left it, and says when you edited it. <!-- 20261229195000-S979.md -->
+- feat: An agent reads back a thread of its page, its review or its decision with `ruddr note show`, a draft you edited beside its own from before, and lists a page's threads with `ruddr note ls`. <!-- 20261229195000-S979.md -->
+- fix: An issue's card draws its title as words, as GitHub does. <!-- 20261229202642-L754.md -->
+- feat: Edit a picture's or a drawing's lines from its corner. <!-- 20261229203248-A760.md -->
+- fix: What you post on an issue stays in it when you open it again, and its row says at once that you spoke last. <!-- 20261229203756-S985.md -->
+- fix: A message you cancel just as it goes in no longer leaves those behind it waiting. <!-- 20261229203851-S967.md -->
+- feat: What you change in a page or a Markdown file follows you to your other devices, what you typed last standing. <!-- 20261229203951-A772.md -->
+- fix: Ruddr's server keeps answering when it has many files open at once, where it could stop answering at 1,024. <!-- 20261229204041-S981.md -->
+- fix: An update puts the new version in within seconds, even while Ruddr reads a long chat. <!-- 20261229204057-S983.md -->
+- fix: After Ruddr's server starts, an agent whose limit ended goes on without waiting for your other chats to be read. <!-- 20261229204420-S984.md -->
+- fix: An agent whose subagent is still at work isn't launched again over it, whichever way that subagent was started. <!-- 20261229204546-S977.md -->
+- fix: A screen reader reads a Markdown page, and follows you as you type. <!-- 20261229204939-A761.md -->
+- fix: An issue you open from a chat, a review or a link shows what others wrote since, and keeps up while you have it open. <!-- 20261229205509-S986.md -->
+- feat: Long lines of code and of a suggested change go on under themselves, in a chat, a page's note, a decision and a comment, on the desktop and the phone. <!-- 20261229205759-A773.md -->
+- feat: Wrap stands beside a code block's Copy where a line of it is too long, and puts its lines back whole. <!-- 20261229205759-A773.md -->
+- feat: A wide table shares the room among its columns, in a message, a note and a decision, as it does on a page. <!-- 20261229205759-A773.md -->
+- feat: A suggested change marks the words that changed inside a line. <!-- 20261229205759-A773.md -->
+- fix: A scrollbar never covers the words of what it scrolls sideways. <!-- 20261229205759-A773.md -->
+- fix: After Pause all, the members a coordinator asked for start in the order it asked, though it stays at rest itself. <!-- 20261229210053-S988.md -->
+- fix: After your PC restarts, your chats show at once, without waiting for what each agent ran on to be read. <!-- 20261229210853-S987.md -->
+- fix: A screen reader says when an agent asks for you, and why something was refused. <!-- on desktop --> <!-- 20261229211203-A775.md -->
+- fix: An issue you open says since when it stands while GitHub can't be reached. <!-- 20261229211935-L756.md -->
+- fix: After your server restarts, a chat never stays as it was before: what its agent says next shows in it at once. <!-- 20261229213446-S991.md -->
+- fix: A plan you pick for a subscription while your server starts is kept. <!-- 20261229213446-S991.md -->
+- fix: A model or an effort you picked for a resting agent stays, though your PC restarts before its next answer. <!-- 20261229213625-S989.md -->
+- fix: A first note on words of an issue that Ruddr couldn't confirm asks you to check the issue before you send it again. <!-- 20261229221401-L757.md -->
+- feat: Says how many subagents work, where an agent is at the call that started one, over the lines that say what each does. <!-- 20261229222429-A771.md -->
+- fix: An agent that waits for its subagents no longer shows as quiet after ten minutes. <!-- 20261229222429-A771.md -->
+- fix: An app older than its server no longer keeps it busy when it meets something it can't read. <!-- 20261229225121-A778.md -->
+- fix: A project's Terminals section follows its terminals after your phone changes network too. <!-- on phone --> <!-- 20261229235317-A783.md -->
+- feat: You answer somebody on a pull request from its Conversation, with a comment of its own rather than a review. <!-- 20261230011702-A784.md -->
+- feat: Post review opens on somebody else's pull request with nothing drafted, so you can approve it at once. <!-- 20261230011702-A784.md -->
+- fix: An issue's box closes to its line once your reply is posted. <!-- 20261230011702-A784.md -->
+- fix: A note stays in sight as you paste many lines into it. <!-- 20261230011702-A784.md -->
+- fix: In a project's Work and a chat's Code, a pull request's row leads with its title, so two of the same chat are told apart. <!-- 20261230022135-L758.md -->
+- fix: An answer or an Allow you give while Ruddr can't reach your PC goes to it once it can, or says that it came too late. <!-- 20261230023846-A785.md -->
+- fix: A chat's Code, and the review of its work, hold what changed since the chat began, not what stood in its folder before. <!-- 20261230024403-S1001.md -->
+- fix: Two reviews of one pull request, in two of your projects, each say when its packages are prepared and offer Prepare, and dropping one no longer stops the other's <!-- 20261230025158-S1003.md -->
+- fix: A thread's reply that waits in Claude's queue as you press ↑ in another box still goes in when Ruddr's server restarts in that moment <!-- 20261230032259-S1005.md -->
+- feat: On a pull request's lines, GitHub's thread and your talk with the agent stand as two cards, each with a box of its own, so what others answer there never looks like the agent's words. <!-- 20261230034043-A786.md -->
+- feat: Comment on a note of yours in a pull request's review writes your comment for GitHub on the same lines. <!-- 20261230034043-A786.md -->
+- feat: A click on the head of your talk with the agent in GitHub's thread folds it to one line, until the agent says something new. <!-- 20261230034043-A786.md -->
+- feat: In a pull request's review, its state on GitHub stands after its title, and a click on it makes a draft ready, turns one back into a draft, opens one again, or closes it with a word of yours. <!-- 20261230042251-A787.md -->
+- feat: A pull request's Conversation shows its reviewers and what each last said, and Ask for a review asks more, asks one again or takes back an ask. <!-- 20261230042251-A787.md -->
+- feat: The ✓ on a GitHub thread resolves it on GitHub too, with Undo, from the lines and from the Conversation; where GitHub doesn't let you, it resolves it here alone. <!-- 20261230042251-A787.md -->
+- feat: In a project's list, a draft says so after its title, and a pull request's menu, on a right-click or from its ⋯, holds what you do to it on GitHub. <!-- 20261230042251-A787.md -->
+- perf: Pages opens at once, however much your team has reviewed <!-- 20261230042741-S1007.md -->
+- feat: Each page of a review stands under its key: Conversation in Threads, Tests in Files, History in Commits, and a pull request's checks under a key of their own. <!-- 20261230043018-A788.md -->
+- feat: A review's keys are icons, each with its count. <!-- 20261230043018-A788.md -->
+- refactor: What's left to review and the lines it changes stand on one line, with no bar. <!-- 20261230043018-A788.md -->
+- fix: In a chat's Threads, To the latest never covers Resolve and Open in the panel. <!-- 20261230112802-L760.md -->
+- fix: On Android, the swipe back keeps up with your finger. <!-- on phone --> <!-- 20261230115148-A789.md -->
+- fix: Your computer stays awake for as long as a command of an agent's runs, even while that agent waits for you. <!-- 20261230115902-S1014.md -->
+- fix: Saving a page keeps every line you didn't touch, however you pasted and typed <!-- 20261230121411-A791.md -->
+- perf: Ruddr's server uses far less of your computer while Codex works in a long chat. <!-- 20261230124605-S1018.md -->
+- feat: A second click on a panel's button closes the panel. <!-- on desktop --> <!-- 20261230132901-A793.md -->
+- fix: Beside the chat alone, the side panel keeps its width between a decision and a page. <!-- on desktop --> <!-- 20261230132901-A793.md -->
+- fix: A chat whose agent never wrote a record no longer keeps your computer busy <!-- 20261230143619-S1023.md -->
+- fix: Closing Threads beside a page is one smooth move, and the page's own threads stay where they are <!-- on desktop --> <!-- 20261230144328-A794.md -->
+
 ## 1.1.0-49
 <!-- at 1d56f916 -->
 
