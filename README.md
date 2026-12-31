@@ -67,4 +67,4 @@ Pull requests are limited to our own team, so you help best with an issue in gre
 
 ---
 
-Claude Code, Codex, Antigravity and Grok are their makers' products. Ruddr runs them as you've installed them.
+Claude Code, Codex, Antigravity and Grok are their makers' products. Ruddr runs them as you've installed them, and isn't made or endorsed by their makers.
