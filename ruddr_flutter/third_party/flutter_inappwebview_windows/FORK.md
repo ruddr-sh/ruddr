@@ -5,9 +5,9 @@ LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
 `Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)`,
-`Ruddr (A422)`, `Ruddr (A448)`, `Ruddr (A562)`, `Ruddr (A727)` or
-`Ruddr (A736)` where it is. The example, the Dart tests, the README and the
-changelog are left out, and line endings are LF.
+`Ruddr (A422)`, `Ruddr (A448)`, `Ruddr (A562)`, `Ruddr (A727)`,
+`Ruddr (A736)` or `Ruddr (A812)` where it is. The example, the Dart tests, the
+README and the changelog are left out, and line endings are LF.
 Everything else is 0.6.0's, with the notices of the code it carries from
 others added where 0.6.0 left them out (S444):
 
@@ -282,3 +282,26 @@ Flutter's drawing thread at the lock of a view just freed.
     callback 0.6.0 left out. The capture's frame pool, which 0.6.0 let go of
     without closing it, closes there too: each page ever opened left a thread
     of Windows' and some 10 MB of the card's memory behind.
+
+Then the owner saw a page beside a chat go blank as they left the chat, and
+again as they came back (A812).
+
+21. **A page's picture stays while it's hidden.** Hidden, WebView2 draws nothing
+    in the view's place, and the capture films that as a frame: some 20 to 60 ms
+    after `pause` the texture went clear, while the chat still stood. The texture
+    now stands with the last frame it took from just before the view is hidden
+    (`onShown`), until a frame comes that the page has painted
+    (`standing_picture.h`). The card says which it is, only while the texture
+    stands: it averages the frame down to an eighth each way, where anything
+    painted still shows, and that is looked through. A page that sets no ground
+    is clear wherever it has nothing.
+22. **A kept view keeps its texture.** Each build of a view kept alive made
+    another platform view of it, with another window, capture and texture, in
+    the last one's place, and drew nothing until the capture's first frame, some
+    100 to 160 ms in; a click there went nowhere meanwhile. A kept view now has
+    one platform view for its whole life, by its keeping's id
+    (`CustomPlatformViewController.of`): built again, its first frame draws the
+    texture as it stands, and a click goes to the page at once. It goes as the
+    view is let go (`disposeKeepAlive`). A press and a wheel's turn also say
+    where the pointer is, where a page came under one at rest, which sends no
+    move.

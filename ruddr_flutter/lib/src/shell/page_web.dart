@@ -836,6 +836,13 @@ abstract class WebSurface {
   /// WebKit's snapshot after its screen updates comes.
   Future<void> drawn({Duration within = const Duration(milliseconds: 250)});
 
+  /// Whether its view, woken or built again, stands with what it last drew
+  /// until it paints, so that no picture of it stands in its place meanwhile
+  /// (L195; A812): on WebView2, whose texture stands as the plugin has it, and
+  /// on a Mac and an iPhone, which keep what the view drew themselves, and
+  /// whose window's own picture holds nothing of it.
+  bool get standsAsLeft;
+
   /// Suspends the page while it is hidden: it runs nothing, and gives back
   /// what memory it can (WebView2's TrySuspend).
   void pause();
@@ -1991,19 +1998,48 @@ class _ReadyWait {
   }
 }
 
+/// WebView2's environment as a view waits for it: once it came, what's built in
+/// it is in the first frame of each build (A812), where a [FutureBuilder] draws
+/// one without, however long its future is done.
+class _InEnvironment {
+  _InEnvironment(this._comes) {
+    unawaited(
+      _comes.then(
+        (environment) => _comes = SynchronousFuture(environment),
+        onError: (Object _) => null,
+      ),
+    );
+  }
+
+  Future<PlatformWebViewEnvironment?> _comes;
+
+  /// [view] in it. None at all while it comes, nor once it was refused: a view
+  /// of no environment would take WebView2's own, outside the app's folder and
+  /// its sign-ins (S415).
+  Widget build(Widget Function(PlatformWebViewEnvironment? environment) view) =>
+      FutureBuilder(
+        future: _comes,
+        builder: (_, environment) =>
+            environment.connectionState != ConnectionState.done ||
+                environment.hasError
+            ? const SizedBox.expand()
+            : view(environment.data),
+      );
+}
+
 /// A page on WebView2, its script in the page's world. Its view is kept
 /// alive from one build to the next, as a site's is, through the plugin's
 /// InAppWebViewKeepAlive, so that a pane that takes it after another shows
 /// the page as that one left it, and goes as the surface does (L192).
 class _WebSurface implements PageSurface {
   _WebSurface(
-    this._environment,
+    Future<PlatformWebViewEnvironment?> environment,
     this._proxyKey,
     this._keeps, {
     required this.opensWindows,
-  });
+  }) : _environment = _InEnvironment(environment);
 
-  final Future<PlatformWebViewEnvironment?> _environment;
+  final _InEnvironment _environment;
 
   /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
   final ProxyKey _proxyKey;
@@ -2137,35 +2173,24 @@ class _WebSurface implements PageSurface {
   Stream<void> get gone => _gone.stream;
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<PlatformWebViewEnvironment?>(
-        future: _environment,
-        builder: (context, environment) {
-          // None at all while WebView2's environment comes, nor once it was
-          // refused: a view of no environment would take WebView2's own,
-          // outside the app's folder and its sign-ins (S415).
-          if (environment.connectionState != ConnectionState.done ||
-              environment.hasError) {
-            return const SizedBox.expand();
-          }
-          return _WebView(
-            environment: environment.data,
-            keepAlive: _keepAlive,
-            onCreated: _createdAgain,
-            onLeft: _left,
-            onBuilt: _builtNow,
-            // The page hears no fingers that only rest on it.
-            onPanStart: () => _WebSite._quietly(land),
-            onPan: _pans.add,
-            onGone: _lost,
-            onFailed: _failedNow,
-            onTextScale: _onPhone ? _textScaleChanged : null,
-            proxyKey: _proxyKey,
-            onMove: _moves,
-            onWindow: _windowAsked,
-          );
-        },
-      );
+  Widget build(BuildContext context) => _environment.build(
+    (environment) => _WebView(
+      environment: environment,
+      keepAlive: _keepAlive,
+      onCreated: _createdAgain,
+      onLeft: _left,
+      onBuilt: _builtNow,
+      // The page hears no fingers that only rest on it.
+      onPanStart: () => _WebSite._quietly(land),
+      onPan: _pans.add,
+      onGone: _lost,
+      onFailed: _failedNow,
+      onTextScale: _onPhone ? _textScaleChanged : null,
+      proxyKey: _proxyKey,
+      onMove: _moves,
+      onWindow: _windowAsked,
+    ),
+  );
 
   void _createdAgain(PlatformInAppWebViewController controller) {
     final again = _view != null;
@@ -2190,6 +2215,9 @@ class _WebSurface implements PageSurface {
     _ready?.run(inWindow: _built > 0);
     if (_disposed && _built == 0) _letGo();
   }
+
+  @override
+  bool get standsAsLeft => _standsAsLeft;
 
   /// At once, while its view is still built, as a site's ([_WebSite.pause]).
   @override
@@ -2813,6 +2841,14 @@ Future<void> nextOf(Stream<void> frames, {required Duration within}) {
   return next.future;
 }
 
+/// Whether the platform's views stand as they left ([WebSurface.standsAsLeft]).
+bool get _standsAsLeft => switch (InAppWebViewPlatform.instance) {
+  WindowsInAppWebViewPlatform() ||
+  MacOSInAppWebViewPlatform() ||
+  IOSInAppWebViewPlatform() => true,
+  _ => false,
+};
+
 /// How long a view waits at most for Android or WebKit to tell it shows
 /// what its page draws now: each tells it as the view draws, which a view
 /// out of the window doesn't (L260).
@@ -2870,9 +2906,14 @@ enum _SiteRead { address, title, icon, ground, pan, go }
 /// place. Its view is kept alive between one build and the next, through
 /// the plugin's InAppWebViewKeepAlive, and goes as the surface does (L105).
 class _WebSite implements SiteSurface {
-  _WebSite(this._environment, this._proxyKey, this._routed, [this._window]);
+  _WebSite(
+    Future<PlatformWebViewEnvironment?> environment,
+    this._proxyKey,
+    this._routed, [
+    this._window,
+  ]) : _environment = _InEnvironment(environment);
 
-  final Future<PlatformWebViewEnvironment?> _environment;
+  final _InEnvironment _environment;
 
   /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
   final ProxyKey _proxyKey;
@@ -2965,56 +3006,45 @@ class _WebSite implements SiteSurface {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FutureBuilder<PlatformWebViewEnvironment?>(
-        future: _environment,
-        builder: (context, environment) {
-          // None at all while WebView2's environment comes, nor once it was
-          // refused: a view of no environment would take WebView2's own,
-          // outside the app's folder and its sign-ins (S415).
-          if (environment.connectionState != ConnectionState.done ||
-              environment.hasError) {
-            return const SizedBox.expand();
-          }
-          return _WebView(
-            environment: environment.data,
-            script: false,
-            keepAlive: _keepAlive,
-            window: _window,
-            onCreated: _createdAgain,
-            onBuilt: _builtNow,
-            onPanStart: _panStart,
-            onPan: _pans.add,
-            onAddress: (url) => unawaited(_went(url)),
-            onTitle: (title) => _tell(title: title),
-            onLoaded: () {
-              unawaited(_readTitle());
-              unawaited(_findIcon());
-              unawaited(_readGround());
-            },
-            onGone: () {
-              if (!_gone.isClosed) _gone.add(null);
-            },
-            // A window the page asks for opens in a new tab, in front: the
-            // plugin holds it for the view made with its id, rather than
-            // loading it here (live.md, *Round 2*).
-            onWindow: (url, window, {required pressed}) {
-              // Its tab is at the address its page loads at ([_moves]).
-              _link(SiteLink(addressHere(url), LinkWay.front, window: window));
-              return true;
-            },
-            onMove: _moves,
-            answers: false,
-            onStarted: () {
-              if (!_failures.isClosed) _failures.add(null);
-            },
-            onFailed: (failed) {
-              if (!_failures.isClosed) _failures.add(failed);
-            },
-            proxyKey: _proxyKey,
-          );
-        },
-      );
+  Widget build(BuildContext context) => _environment.build(
+    (environment) => _WebView(
+      environment: environment,
+      script: false,
+      keepAlive: _keepAlive,
+      window: _window,
+      onCreated: _createdAgain,
+      onBuilt: _builtNow,
+      onPanStart: _panStart,
+      onPan: _pans.add,
+      onAddress: (url) => unawaited(_went(url)),
+      onTitle: (title) => _tell(title: title),
+      onLoaded: () {
+        unawaited(_readTitle());
+        unawaited(_findIcon());
+        unawaited(_readGround());
+      },
+      onGone: () {
+        if (!_gone.isClosed) _gone.add(null);
+      },
+      // A window the page asks for opens in a new tab, in front: the
+      // plugin holds it for the view made with its id, rather than
+      // loading it here (live.md, *Round 2*).
+      onWindow: (url, window, {required pressed}) {
+        // Its tab is at the address its page loads at ([_moves]).
+        _link(SiteLink(addressHere(url), LinkWay.front, window: window));
+        return true;
+      },
+      onMove: _moves,
+      answers: false,
+      onStarted: () {
+        if (!_failures.isClosed) _failures.add(null);
+      },
+      onFailed: (failed) {
+        if (!_failures.isClosed) _failures.add(failed);
+      },
+      proxyKey: _proxyKey,
+    ),
+  );
 
   void _createdAgain(PlatformInAppWebViewController controller) {
     final again = _created.isCompleted;
@@ -3263,6 +3293,9 @@ class _WebSite implements SiteSurface {
     if (_reads.reading(_SiteRead.go)) return;
     await (await _controller).reload();
   }
+
+  @override
+  bool get standsAsLeft => _standsAsLeft;
 
   /// At once, while the view it hides is still built: once its build
   /// goes, its controller speaks no more, and the next one's creation

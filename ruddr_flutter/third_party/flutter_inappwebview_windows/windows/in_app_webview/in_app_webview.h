@@ -70,6 +70,8 @@ namespace flutter_inappwebview_plugin
   typedef std::function<void(size_t width, size_t height)>
     SurfaceSizeChangedCallback;
   typedef std::function<void(const HCURSOR)> CursorChangedCallback;
+  // Ruddr (A812).
+  typedef std::function<void(bool shown)> ShownCallback;
   // Ruddr (L355): Ctrl+Enter pressed in the view while the app takes it.
   typedef std::function<void()> SendKeyCallback;
   struct VirtualKeyState {
@@ -178,6 +180,12 @@ namespace flutter_inappwebview_plugin
     {
       surfaceSizeChangedCallback_ = std::move(callback);
     }
+    // Ruddr (A812): told as the view is about to be hidden, `false`, and to be
+    // shown again, `true`: hidden, WebView2 draws nothing at all in its place.
+    void onShown(ShownCallback callback)
+    {
+      shownCallback_ = std::move(callback);
+    }
     void onCursorChanged(CursorChangedCallback callback)
     {
       cursorChangedCallback_ = std::move(callback);
@@ -258,6 +266,8 @@ namespace flutter_inappwebview_plugin
     winrt::com_ptr<ABI::Windows::UI::Composition::IVisual> surface_;
     SurfaceSizeChangedCallback surfaceSizeChangedCallback_;
     CursorChangedCallback cursorChangedCallback_;
+    // Ruddr (A812).
+    ShownCallback shownCallback_;
     // Ruddr (L355).
     SendKeyCallback sendKeyCallback_;
     const void* sendKeyOwner_ = nullptr;

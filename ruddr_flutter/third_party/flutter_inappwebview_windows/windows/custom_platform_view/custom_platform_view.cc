@@ -36,6 +36,8 @@
 #include "../utils/log.h"
 #include "custom_platform_view.h"
 
+#include <cstring>
+
 #include <flutter/event_stream_handler_functions.h>
 #include <flutter/method_result_functions.h>
 
@@ -275,6 +277,12 @@ namespace flutter_inappwebview_plugin
     view->onSurfaceSizeChanged([this](size_t width, size_t height)
       {
         texture_bridge_->NotifySurfaceSizeChanged();
+      });
+
+    // Ruddr (A812): hidden, the view keeps the last picture of its page.
+    view->onShown([this](bool shown)
+      {
+        texture_bridge_->SetShown(shown);
       });
 
     view->onCursorChanged([this](const HCURSOR cursor)

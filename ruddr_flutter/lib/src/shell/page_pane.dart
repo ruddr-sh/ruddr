@@ -353,10 +353,10 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Whether it has its view: not while its panel is kept out of sight,
   /// which lends the view to its keeper for the chat's preview to show
-  /// meanwhile, nor, back, until the preview lets it go (A283). Its view
-  /// is built only while it has it, and it hears and tells its page only
-  /// then; the rest of it stands as it was.
-  final _holds = ValueNotifier(true);
+  /// meanwhile, nor, back, until the preview lets it go (A283). It hears and
+  /// tells its page only while it has it; all of it stands as it was, its view
+  /// too, but for what the preview shows meanwhile ([PageLife]).
+  var _holds = true;
 
   /// Whether its panel is kept out of sight, as [PageAway] tells it.
   ValueListenable<bool>? _awayOf;
@@ -365,19 +365,11 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Whether, back, it waits for the preview to let its view go.
   var _waiting = false;
 
-  /// Tells its view's place to draw what the window drew of the view as it
-  /// left, as it starts to wait for it ([PageLife.still]).
-  final _stills = ValueNotifier(0);
-
-  /// What its view's place draws by: whether it has its view, and each
-  /// wait for it.
-  late final _place = Listenable.merge([_holds, _stills]);
-
   /// Whether its view's life moved while it didn't have it.
   var _movedAway = false;
 
   /// Whether it's there to hear and tell its page: mounted, with its view.
-  bool get _here => mounted && _holds.value;
+  bool get _here => mounted && _holds;
 
   /// The version it showed as it last built, to hear the first it shows
   /// and each it shows after.
@@ -579,7 +571,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       // Away, what comes waits until it's back.
-      if (!_holds.value) return;
+      if (!_holds) return;
       if (next.value case final view?) {
         _loadIfNew(view);
         _forgetDeleted(last?.value, view);
@@ -645,7 +637,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       _awayMoved();
     }
     // The layer follows the app's theme, as it changes.
-    if (_holds.value) _host.colour(Palette.of(context));
+    if (_holds) _host.colour(Palette.of(context));
     _marginIn.duration = Motion.of(context).medium;
     // It stands as it opens, and moves as it changes after.
     if (!_marginInSet) {
@@ -673,7 +665,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Has its view take Ctrl+Enter from the page while [toSend] of your
   /// notes wait on it, and leave it to the page otherwise.
   void _takeSendKey(int toSend) {
-    if (!_holds.value) return;
+    if (!_holds) return;
     unawaited(
       quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
     );
@@ -697,8 +689,8 @@ class _PagePaneState extends ConsumerState<PagePane>
     _spots.forget(widget.page, _spotNow);
     _wait(false);
     // Back but waiting, it's lent still.
-    if (!_holds.value) return;
-    _holds.value = false;
+    if (!_holds) return;
+    _holds = false;
     _views.away(widget.owner, widget.page, _life, _left());
   }
 
@@ -706,19 +698,18 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// where the preview left the page, if it showed it, and what came
   /// meanwhile.
   void _takeBack() {
-    if (!mounted || _away || _holds.value) return;
+    if (!mounted || _away || _holds) return;
     final back = _views.back(widget.owner, widget.page, _life);
     if (back == null) {
       // What the preview left of the view stands in its place until the
       // preview lets it go, the frame that takes the preview away
       // included (L195).
-      _wait(true);
-      _stills.value++;
-      return;
+      return _wait(true);
     }
     _wait(false);
+    _life.stays(byPane: true);
     if (back.left case final _Left left) _catchUp(left);
-    _holds.value = true;
+    _holds = true;
     // Your edit of a Markdown page is this pane's again, as it was before
     // the preview took it and let it go with the view (A268).
     _life.editing.actions = this;
@@ -837,7 +828,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// sight, tells it shows (A65); and each view takes the layer anew.
   void _lifeMoved() {
     if (!mounted) return;
-    if (!_holds.value) {
+    if (!_holds) {
       _movedAway = true;
       return;
     }
@@ -872,9 +863,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_composing) _life.hold(false);
     // Kept while its chat is away, or let go (L192); lent, the preview's,
     // if it shows it (A283).
-    _views.release(_life, left, away: !_holds.value);
-    _holds.dispose();
-    _stills.dispose();
+    _views.release(_life, left, away: !_holds);
     _optionRings?.cancel();
     _focus.dispose();
     _element.dispose();
@@ -2064,54 +2053,46 @@ class _PagePaneState extends ConsumerState<PagePane>
                     color: palette.well,
                     child: Listener(
                       onPointerDown: _pageDown,
-                      // Built only while it has its view; else what the
-                      // window drew of it as it left stands in its place
-                      // (L195; A283).
-                      child: ListenableBuilder(
-                        listenable: _place,
-                        builder: (_, view) =>
-                            _holds.value ? view! : _life.still(),
-                        child: _life.view(
-                          key: ObjectKey(_life),
-                          over: [
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: _PageComes(coming: viewComing),
+                      child: _life.view(
+                        key: ObjectKey(_life),
+                        over: [
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: _PageComes(coming: viewComing),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              ignoring: wait == null,
+                              child: WaitsFor(
+                                placed: true,
+                                wait: wait,
+                                frame: (face) => ColoredBox(
+                                  color: palette.well,
+                                  child: face,
+                                ),
+                                chat: page?.chat,
+                                builder: (_) => const SizedBox(),
                               ),
                             ),
+                          ),
+                          if (viewWait == null && !_life.byApp)
                             Positioned.fill(
-                              child: IgnorePointer(
-                                ignoring: wait == null,
-                                child: WaitsFor(
-                                  placed: true,
-                                  wait: wait,
-                                  frame: (face) => ColoredBox(
-                                    color: palette.well,
-                                    child: face,
+                              child: PagesElsewhere(
+                                open: () => openPageElsewhere(
+                                  ProviderScope.containerOf(
+                                    context,
+                                    listen: false,
                                   ),
-                                  chat: page?.chat,
-                                  builder: (_) => const SizedBox(),
+                                  widget.page,
+                                  asked: true,
                                 ),
+                                page: widget.page,
+                                ground: palette.well,
+                                chat: page?.chat,
                               ),
                             ),
-                            if (viewWait == null && !_life.byApp)
-                              Positioned.fill(
-                                child: PagesElsewhere(
-                                  open: () => openPageElsewhere(
-                                    ProviderScope.containerOf(
-                                      context,
-                                      listen: false,
-                                    ),
-                                    widget.page,
-                                    asked: true,
-                                  ),
-                                  page: widget.page,
-                                  ground: palette.well,
-                                  chat: page?.chat,
-                                ),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   );

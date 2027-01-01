@@ -43,8 +43,10 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <string>
 
 #include "graphics_context.h"
+#include "standing_picture.h"
 
 namespace flutter_inappwebview_plugin
 {
@@ -88,6 +90,10 @@ namespace flutter_inappwebview_plugin
       surface_size_changed_ = std::move(callback);
     }
 
+    // Ruddr (A812): the view it films is about to be hidden, or shown again
+    // ([StandingPicture]).
+    void SetShown(bool shown);
+
     void NotifySurfaceSizeChanged();
     void SetFpsLimit(std::optional<int> max_fps);
 
@@ -97,6 +103,8 @@ namespace flutter_inappwebview_plugin
 
   protected:
     bool is_running_ = false;
+    // Ruddr (A812).
+    StandingPicture standing_;
 
     const GraphicsContext* graphics_context_;
     std::mutex mutex_;
@@ -126,6 +134,8 @@ namespace flutter_inappwebview_plugin
 
     virtual void StopInternal();
     void OnFrameArrived();
+    // Ruddr (A812): whether the page has painted what the last frame holds.
+    bool Painted();
     bool ShouldDropFrame();
 
     // corresponds to DXGI_FORMAT_B8G8R8A8_UNORM

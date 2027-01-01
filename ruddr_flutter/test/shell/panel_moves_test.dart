@@ -33,7 +33,8 @@ import '../support/pages.dart'
         openPageIn,
         openThreads,
         startWithPage,
-        theMargin;
+        theMargin,
+        viewOf;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -460,6 +461,26 @@ void main() {
         ),
         (madeAnew: false, sameView: true),
       );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page docked beside Design pages, and Projects shown, '
+    'when you click Chats, '
+    'then its first frame draws the view it had, which never left the window (A812).',
+    (tester) async {
+      final web = FakePageWeb();
+      await startWithPage(tester, PagesPage.backend(), web, frame: FakeFrame());
+      await openPageIn(tester);
+      await showView(tester, 'Projects');
+      await letPageSettle(tester);
+
+      await tester.tap(viewLink('Chats'));
+      await tester.pump();
+      final drawn = viewOf(web.shown).evaluate().length;
+      await letPageSettle(tester);
+
+      expect((drawn: drawn, built: web.shown.mounts), (drawn: 1, built: 1));
     },
   );
 

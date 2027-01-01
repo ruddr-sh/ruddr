@@ -4,6 +4,7 @@ import 'dart:io' show File, HttpOverrides;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart' show Clock;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -49,6 +50,7 @@ class FakePageSurface implements PageSurface {
     this.stillScale = 1,
     this.loadTakes = Duration.zero,
     this.paintsLate = false,
+    this.standsAsLeft = false,
     bool paintWaits = false,
     this.fails,
     this.titled,
@@ -69,13 +71,17 @@ class FakePageSurface implements PageSurface {
   final LoadFailed? Function(Uri url)? fails;
 
   /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
-  /// kept view a few frames after it shows again (L195).
+  /// kept view a few frames after it shows again (L195), or what it drew last,
+  /// where it [standsAsLeft].
   final bool paintsLate;
+
+  @override
+  final bool standsAsLeft;
 
   /// Whether it draws nothing, woken, until it paints, and its paint: the
   /// first, made with `paintWaits`, waited for by [drawn] until [paint],
   /// as a new view paints a while after it loads.
-  final _blank = ValueNotifier(false);
+  final _blank = _Blank();
   Completer<void>? _painting;
 
   /// Whether its view draws the page: not, woken while it [paintsLate],
@@ -542,7 +548,7 @@ class FakePageSurface implements PageSurface {
     paused = false;
     resumes++;
     if (paintsLate) {
-      _blank.value = true;
+      _blank.value = !standsAsLeft;
       _painting ??= Completer<void>();
     }
   }
@@ -616,6 +622,20 @@ Finder viewOf(FakePageSurface surface) => find.byWidgetPredicate(
   (widget) => widget is _FakeView && identical(widget.surface, surface),
 );
 
+/// Whether a fake view draws nothing, which its build hears once the window has
+/// built, where the app wakes it meanwhile: a WebView's texture is no part of
+/// the window's build either.
+class _Blank extends ValueNotifier<bool> {
+  _Blank() : super(false);
+
+  @override
+  void notifyListeners() =>
+      SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks
+      ? scheduleMicrotask(super.notifyListeners)
+      : super.notifyListeners();
+}
+
 class _FakeView extends StatefulWidget {
   const _FakeView({required this.surface, required this.child});
 
@@ -650,6 +670,7 @@ class FakeSiteSurface implements SiteSurface {
   FakeSiteSurface({
     this.still,
     this.paintsLate = false,
+    this.standsAsLeft = false,
     this.fails,
     this.window,
   });
@@ -670,11 +691,15 @@ class FakeSiteSurface implements SiteSurface {
   Stream<LoadFailed?> get failures => _failures.stream;
 
   /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
-  /// kept view a few frames after it shows again (L195).
+  /// kept view a few frames after it shows again (L195), or what it drew last,
+  /// where it [standsAsLeft].
   final bool paintsLate;
 
+  @override
+  final bool standsAsLeft;
+
   /// Whether it draws nothing, woken, until it paints, and its paint.
-  final _blank = ValueNotifier(false);
+  final _blank = _Blank();
   Completer<void>? _painting;
 
   /// Whether its view draws the page: not, woken while it [paintsLate],
@@ -768,7 +793,7 @@ class FakeSiteSurface implements SiteSurface {
     paused = false;
     resumes++;
     if (paintsLate) {
-      _blank.value = true;
+      _blank.value = !standsAsLeft;
       _painting ??= Completer<void>();
     }
   }
@@ -867,6 +892,10 @@ class FakePageWeb implements PageWeb {
   /// Whether each new surface, woken, draws nothing until it paints, as
   /// WebView2 paints a kept view a few frames after it shows again (L195).
   bool paintsLate = false;
+
+  /// Whether each new surface, a site's too, stands with what it drew last until
+  /// it paints, as the plugin has WebView2's (A812).
+  bool standsAsLeft = false;
 
   /// Whether each new surface waits to paint until it's told
   /// ([FakePageSurface.paint]), as a new version's view paints a while
@@ -1067,6 +1096,7 @@ class FakePageWeb implements PageWeb {
             stillScale: stillScale,
             loadTakes: loadTakes,
             paintsLate: paintsLate,
+            standsAsLeft: standsAsLeft,
             paintWaits: paintWaits,
             fails: _failingAt,
             titled: (url) => titles[_versionOf(url)],
@@ -1092,6 +1122,7 @@ class FakePageWeb implements PageWeb {
     final site = FakeSiteSurface(
       still: siteStill,
       paintsLate: sitePaintsLate,
+      standsAsLeft: standsAsLeft,
       fails: (url) => siteFails?.call(url),
       window: window,
     )..titles.addAll(siteTitles);

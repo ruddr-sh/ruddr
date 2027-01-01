@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -27,13 +28,20 @@ import 'package:ruddr_flutter/src/widgets/zoom.dart';
 /// what the view was made with ([made]), what it asked of WebView2
 /// ([calls]) and what it ran in the page ([scripts]). WebView2 refuses the
 /// first [refusals] environments it's asked for, as it does while another
-/// run holds their folder with other settings (S415).
+/// run holds their folder with other settings (S415), and the first
+/// [viewRefusals] views.
 class WebViewChannels {
-  WebViewChannels({required this.wheelLines, this.page, this.refusals = 0});
+  WebViewChannels({
+    required this.wheelLines,
+    this.page,
+    this.refusals = 0,
+    this.viewRefusals = 0,
+  });
 
-  final int wheelLines;
+  final FutureOr<int> wheelLines;
 
   final int refusals;
+  final int viewRefusals;
 
   /// The page's answer to what the view runs in it: the result as the
   /// plugin passes it back, `{"value": …, "error": …}` in JSON.
@@ -88,6 +96,13 @@ class WebViewChannels {
       if (call.method != 'createInAppWebView') return null;
       final made = call.arguments as Map<Object?, Object?>;
       this.made.add(made);
+      if (this.made.length <= viewRefusals) {
+        // As the plugin tells it.
+        throw PlatformException(
+          code: '0',
+          message: 'Cannot create the InAppWebView instance!',
+        );
+      }
       // A view kept alive between its builds speaks on a channel named for
       // its keeping, as the plugin names it (L105).
       if (made['keepAliveId'] case final String kept) {
@@ -129,6 +144,7 @@ class WebViewChannels {
         onListen: (_, sink) {
           _told = sink;
         },
+        onCancel: (_) => _told = null,
       ),
     );
     messenger.setMockMethodCallHandler(_page, inPage);
@@ -136,6 +152,9 @@ class WebViewChannels {
 
   /// What the view's host tells the app on the view's events.
   MockStreamHandlerEventSink? _told;
+
+  /// Whether the app hears the view's events.
+  bool get hears => _told != null;
 
   /// Has the view's host tell the app [event] on the view's events, as the
   /// plugin tells a frame landing, `{'type': 'frame'}`, or Ctrl+Enter read

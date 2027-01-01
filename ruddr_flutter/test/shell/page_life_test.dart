@@ -14,6 +14,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
 import 'page_pane_test.dart' show ruleClicked, sendNote;
+import 'projects_rail_test.dart' show showView, viewLink;
 
 // A page's view in the side panel has one life (pages.md, *One controller
 // for each page view*; patches/c1, A145): a new version loads beside the
@@ -514,6 +515,40 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given the artifact's web page in Design pages' panel, its view painting a while after it shows again, as WebView2 does, and Projects shown, "
+    'when you click Chats, '
+    'then each frame until its view paints draws what the window drew of the web page as it went (A812).',
+    (tester) async {
+      final web = siteWeb()..sitePaintsLate = true;
+      await startWithPage(
+        tester,
+        artifactBackend(),
+        web,
+        overrides: [OpenedLinks().override],
+      );
+      await tester.tap(artifactLine);
+      await letPageSettle(tester);
+      await showView(tester, 'Projects');
+      await letPageSettle(tester);
+      int drawn() => find.byType(WindowShotView).evaluate().length;
+
+      await tester.tap(viewLink('Chats'));
+      await tester.pump();
+      final frames = [
+        drawn(),
+        ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
+      ];
+      web.shownSite.paint();
+      await letPageSettle(tester);
+
+      expect(
+        (until: frames.toSet().join(', '), after: drawn()),
+        (until: '1', after: 0),
+      );
+    },
+  );
+
   group(
     "Given the decisions page in Cadernos' panel, in a desktop window, under the app's zoom, its view painting a while after it shows again, as WebView2 does, "
     'and Triage open,',
@@ -558,6 +593,92 @@ void main() {
       );
     },
   );
+
+  group("Given the decisions page in Cadernos' panel, 1200 px down, its views loading in 300 ms and standing as they left until they paint, as WebView2's do on Windows, "
+      'and Triage open,', () {
+    late FakePageWeb web;
+    late FakeBackend backend;
+
+    setUp(() {
+      web = FakePageWeb()
+        ..paintsLate = true
+        ..standsAsLeft = true
+        ..loadTakes = const Duration(milliseconds: 300);
+      backend = PagesPage.backend();
+    });
+
+    Future<void> leave(WidgetTester tester) async {
+      await startWithPage(tester, backend, web);
+      await showChat(tester, ChatState.cadernos.id);
+      await openPageIn(tester);
+      web.shown.scrollBy(1200);
+      await showChat(tester, ChatState.triage.id);
+      await letPageSettle(tester);
+    }
+
+    /// The page's views in the window, one over the other, and what the window
+    /// drew of it, if that stands over them, however far its chat has faded in.
+    String drawn(WidgetTester tester) => [
+      for (final (view, _) in viewsDrawn(tester, web)) view,
+      for (final _ in find.byType(WindowShotView).evaluate()) 'a picture',
+    ].join(' under ');
+
+    testWidgets(
+      'when Cadernos opens again, '
+      'then each frame, its first and the one its view paints in included, draws that view alone, nothing over it (A812).',
+      (tester) async {
+        await leave(tester);
+
+        openChat(tester, ChatState.cadernos.id);
+        await tester.pump();
+        final frames = [
+          drawn(tester),
+          ...await eachFrame(
+            tester,
+            const Duration(milliseconds: 100),
+            () => drawn(tester),
+          ),
+        ];
+        web.shown.paint();
+        await tester.pump();
+        frames.add(drawn(tester));
+        await letPageSettle(tester);
+
+        expect(runsOf(frames), ['v1']);
+      },
+    );
+
+    testWidgets(
+      'when v2 is published and Cadernos opens again, '
+      "then it draws v1's view from its first frame until v2's, loaded under it, has taken its place, no frame without the page (A812).",
+      (tester) async {
+        await leave(tester);
+        backend.publishPage(PagesPage.id, PagesPage.v2);
+        await letPageSettle(tester);
+
+        openChat(tester, ChatState.cadernos.id);
+        await tester.pump();
+        final frames = [
+          drawn(tester),
+          ...await eachFrame(
+            tester,
+            const Duration(milliseconds: 700),
+            () => drawn(tester),
+          ),
+        ];
+        await letPageSettle(tester);
+
+        expect(
+          (
+            first: frames.first.split(' under ').last,
+            without: frames.where((frame) => frame.isEmpty).length,
+            last: frames.last,
+          ),
+          (first: 'v1', without: 0, last: 'v2'),
+        );
+      },
+    );
+  });
 
   testWidgets(
     "Given the artifact's web page open from Design pages on the phone, its view painting a while after it shows again, as WebView2 does, and Search open over it, "
