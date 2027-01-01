@@ -29,7 +29,6 @@ import 'pairing_state.dart';
 import 'programs.dart' show answersWithin;
 import 'server_service.dart';
 import 'server_setup.dart';
-import 'theme_choice.dart';
 import 'time.dart';
 import 'wsl.dart';
 import 'wsl_set_up.dart';
@@ -1270,27 +1269,6 @@ final class FootFileWatchers extends FootCommand {
   String get words => fileWatchersWords(watchers);
 }
 
-/// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
-/// while the start has nothing else to say (navigation.md, *Ctrl+Shift+L
-/// turns the theme*): nothing is wrong.
-final class FootTheme extends FootLine {
-  const FootTheme(this.choice);
-
-  final ThemeChoice choice;
-
-  @override
-  bool get painted => false;
-
-  @override
-  bool get dimmed => false;
-
-  @override
-  String get words => choice.words;
-
-  @override
-  bool get detailed => false;
-}
-
 /// The window's start line (startup.md; loading.md, *Out of reach*): one
 /// fact, held once over the window's frames, which each frame draws in one
 /// place, the wide one at its status bar's start, the narrow one in its
@@ -1306,13 +1284,11 @@ final startLineProvider = NotifierProvider<StartLine, FootLine?>(StartLine.new);
 /// at once, as a wait that replaces one already showing keeps it, with no
 /// new 500 ms (loading/p4 A). That something called you with this computer's
 /// notifications off shows where nothing's wrong with what your agents stand
-/// on (A599). The theme Ctrl+Shift+L turned to shows while
-/// it's said ([FootTheme]), only where none of these does: what's out of
-/// reach, and its button, stand whole (loading.md, *Out of reach*). What a
-/// first start's Ruddr stop says in the chat's place, the line doesn't
-/// (design page 104, *The first minutes*): WSL's stays its own, and Pair
-/// this app's its stop's (A537). While another app holds this one's pairing,
-/// the machine is read by neither, so a wait for its reading says that.
+/// on (A599). What a first start's Ruddr stop says in the chat's place, the
+/// line doesn't (design page 104, *The first minutes*): WSL's stays its own,
+/// and Pair this app's its stop's (A537). While another app holds this one's
+/// pairing, the machine is read by neither, so a wait for its reading says
+/// that.
 class StartLine extends Notifier<FootLine?> {
   /// The waits on their way, a step's and the ask's, each shown once it
   /// has held for [onItsWayAfter], until it ends.
@@ -1341,7 +1317,6 @@ class StartLine extends Notifier<FootLine?> {
       )
       ..listen(appPairingProvider, again)
       ..listen<PairingHere?>(pairHereProvider, again)
-      ..listen<ThemeChoice?>(themeSaidProvider, again)
       ..listen<bool>(notificationsOffProvider.select((now) => now.said), again)
       ..listen<String?>(stopsAtSignOutProvider, again)
       ..listen<(bool, bool)>(
@@ -1373,7 +1348,6 @@ class StartLine extends Notifier<FootLine?> {
     void shown() => state = _said();
     final step = _step.holds(startup is StartupOnItsWay, onShown: shown);
     final asked = _asked.holds(startup is StartupChecking, onShown: shown);
-    final theme = ref.read(themeSaidProvider);
     final first = ref.read(firstMinutesProvider);
     final firstAtRuddr = first?.at == FirstStop.ruddr;
     final line = switch (startup) {
@@ -1432,7 +1406,7 @@ class StartLine extends Notifier<FootLine?> {
     if (ref.read(notificationsOffProvider).said) {
       return const FootCalledWhileOff();
     }
-    return theme == null ? null : FootTheme(theme);
+    return null;
   }
 
   /// [trouble]'s line where it [keepsNothing], or where it's nearly full:
@@ -1477,10 +1451,8 @@ class _HeldWait {
 
 /// [line] at the status bar's start (design page 41's `.reach`): painted
 /// words that set it right on a click; WSL's off beside the gold Start the
-/// WSL (n3); a step, Ruddr's face moving beside its words; or the theme
-/// Ctrl+Shift+L turned to, by the kit's sun or moon, the one it draws now.
-/// Each swaps for the next at once: the face's loop is all that moves
-/// (motion.md).
+/// WSL (n3); or a step, Ruddr's face moving beside its words. Each swaps for
+/// the next at once: the face's loop is all that moves (motion.md).
 ///
 /// One that [wraps], as the narrow frame's foot draws it ([StartLineFoot]),
 /// takes as many lines as its words need, and a button stands under them
@@ -1733,13 +1705,6 @@ class FootLineView extends ConsumerWidget {
         onClose: _closes(line)
             ? ref.read(stopsAtSignOutProvider.notifier).close
             : null,
-      ),
-      FootTheme(:final choice) => says(
-        FootWords(
-          words: line.words,
-          glyph: choice.glyph(MediaQuery.platformBrightnessOf(context)),
-          wraps: wraps,
-        ),
       ),
     };
   }
