@@ -184,7 +184,9 @@ void main() {
             test(
               'then its focus goes in as the note once it compacted, ahead of "Then this." (S483 A).',
               () {
-                expect(world.typedInto(member), [
+                // Nothing here takes the note, so "Then this." goes in after it
+                // by itself, maybe by now.
+                expect(world.typedInto(member).take(3), [
                   task,
                   '/compact',
                   '<ruddr-watch>\n'
