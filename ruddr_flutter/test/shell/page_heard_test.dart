@@ -10,7 +10,7 @@ import '../support/read_page.dart';
 import '../support/readme_page.dart';
 import '../support/semantics.dart';
 import 'files_markdown_test.dart'
-    show docNote, filesBackend, threadsDoc, threadsToggle;
+    show docNote, filesBackend, paragraph, threadsDoc, threadsToggle;
 import 'markdown_page_changes_test.dart' show markdownPage;
 
 // What a screen reader hears of a Markdown page as you read it (docs.md, *You type
@@ -47,6 +47,35 @@ final tide = now();
 log(tide);
 ```
 ''';
+
+/// Of Design pages' Markdown page: its paragraph, and how its list's second item
+/// begins.
+const _card = "A decision opens from its chat's card.";
+const _blocks = 'Needs you is what blocks';
+
+/// The switch in the head that [within] looks in, as a screen reader finds it:
+/// each of its three by its node.
+Map<int, String> _switchOf(
+  WidgetTester tester,
+  Finder Function(Finder) within,
+) => {
+  for (final mode in ['Read', 'Edit', 'Markdown'])
+    tester.getSemantics(within(find.text(mode))).id: mode,
+};
+
+/// What a screen reader comes on, in its order, of [switched], a switch's own
+/// nodes, and of all that says one of [words].
+List<String> _comesOn(
+  WidgetTester tester,
+  Map<int, String> switched,
+  List<String> words,
+) => [
+  for (final node in tester.semantics.simulatedAccessibilityTraversal())
+    if (switched[node.id] case final mode?)
+      mode
+    else if (words.any(node.label.contains))
+      node.label,
+];
 
 void main() {
   readsSemantics();
@@ -260,4 +289,92 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given threads.md in kestrel's Files, as it reads, "
+    'when a screen reader presses Markdown in its head, '
+    "then after the same switch it hears its file's lines alone, each once.",
+    (tester) async {
+      await showFilesOn(tester, filesBackend([threadsDoc]), FakePageWeb());
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      final switched = _switchOf(tester, inFilesCode);
+
+      await doByName(tester, 'Markdown');
+      await letPageSettle(tester);
+
+      expect(_comesOn(tester, switched, ["A chat's threads", paragraph]), [
+        'Read',
+        'Edit',
+        'Markdown',
+        "1\n# A chat's threads",
+        '3\n$paragraph',
+      ]);
+    },
+  );
+
+  testWidgets("Given threads.md in kestrel's Files, its Markdown shown, "
+      'when a screen reader presses Read in its head, '
+      'then after the same switch it hears its page alone, each block once.', (
+    tester,
+  ) async {
+    await showFilesOn(tester, filesBackend([threadsDoc]), FakePageWeb());
+    await openFileInFiles(tester, CodeFiles.threadsDoc);
+    await chooseMode(tester, 'Markdown');
+    final switched = _switchOf(tester, inFilesCode);
+
+    await doByName(tester, 'Read');
+    await letPageSettle(tester);
+
+    expect(_comesOn(tester, switched, ["A chat's threads", paragraph]), [
+      'Read',
+      'Edit',
+      'Markdown',
+      "Heading 1\nA chat's threads",
+      paragraph,
+    ]);
+  });
+
+  testWidgets("Given Design pages' Markdown page, as it reads, "
+      'when a screen reader presses Markdown in its head, '
+      'then after the same switch it hears its lines alone, each once.', (
+    tester,
+  ) async {
+    await startWithPage(tester, MarkdownPage.backend(), FakePageWeb());
+    await openPageIn(tester);
+    final switched = _switchOf(tester, inLiveHead);
+
+    await doByName(tester, 'Markdown');
+    await letPageSettle(tester);
+
+    expect(_comesOn(tester, switched, [_card, _blocks]), [
+      'Read',
+      'Edit',
+      'Markdown',
+      '3\n$_card',
+      '6\n- **$_blocks**: waiting decisions sit there.',
+    ]);
+  });
+
+  testWidgets("Given Design pages' Markdown page, its Markdown shown, "
+      'when a screen reader presses Read in its head, '
+      'then after the same switch it hears its page alone, each block once.', (
+    tester,
+  ) async {
+    await startWithPage(tester, MarkdownPage.backend(), FakePageWeb());
+    await openPageIn(tester);
+    await tester.tap(inLiveHead(find.text('Markdown')));
+    await letPageSettle(tester);
+    final switched = _switchOf(tester, inLiveHead);
+
+    await doByName(tester, 'Read');
+    await letPageSettle(tester);
+
+    expect(_comesOn(tester, switched, [_card, _blocks]), [
+      'Read',
+      'Edit',
+      'Markdown',
+      _card,
+      'Item 2 of 2\n$_blocks: waiting decisions sit there.',
+    ]);
+  });
 }
