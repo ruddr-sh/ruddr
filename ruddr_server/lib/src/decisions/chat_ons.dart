@@ -668,8 +668,7 @@ final class _ChatOns {
       wasAsked: _wasAsked(on.key),
     );
     if (isOver) return null;
-    // As it was last told until GitHub gives them, as its list's copy has those of
-    // its own repository alone.
+    // As it was last told until GitHub gives them, as its list's copy may be older.
     await _reviews._closes.again(address);
     final closes =
         known?.closing ??
@@ -678,10 +677,8 @@ final class _ChatOns {
             for (final (:repository, :number) in was.issues.map(_addressOf))
               (repository: repository, number: number),
           ],
-          null => [
-            for (final number in copy?.closing ?? const <int>[])
-              (repository: on.repository, number: number),
-          ],
+          null =>
+            copy == null ? const <_Address>[] : _PullCloses.closingIn(copy),
         };
     return (
       pull: ChatPull(

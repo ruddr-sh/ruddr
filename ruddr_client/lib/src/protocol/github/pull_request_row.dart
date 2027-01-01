@@ -29,6 +29,7 @@ abstract class PullRequestRow
     required this.avatarUrl,
     required this.byYou,
     required this.closes,
+    this.closesElsewhere,
     required this.lane,
     required this.draft,
     required this.dependabot,
@@ -58,6 +59,7 @@ abstract class PullRequestRow
     required String avatarUrl,
     required bool byYou,
     required List<_im3ldyap.PullRequestIssue> closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
     required _ifrmgeds.PullRequestLane lane,
     required bool draft,
     required bool dependabot,
@@ -91,6 +93,11 @@ abstract class PullRequestRow
           .deserialize<List<_im3ldyap.PullRequestIssue>>(
             jsonSerialization['closes'],
           ),
+      closesElsewhere: jsonSerialization['closesElsewhere'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
+              jsonSerialization['closesElsewhere'],
+            ),
       lane: _ifrmgeds.PullRequestLane.fromJson(
         (jsonSerialization['lane'] as String),
       ),
@@ -148,6 +155,12 @@ abstract class PullRequestRow
   /// The issues it closes, as GitHub lists them, those of its own repository
   /// alone, each a badge after its author (github-prs/p2 B).
   List<_im3ldyap.PullRequestIssue> closes;
+
+  /// Those of other repositories that it closes (S1034), each with its own, apart,
+  /// as an app before S1034 would take their numbers for its repository's. Null
+  /// while the server doesn't know whether it closes any, and from a server before
+  /// S1034.
+  List<_im3ldyap.PullRequestIssue>? closesElsewhere;
 
   _ifrmgeds.PullRequestLane lane;
 
@@ -237,6 +250,8 @@ abstract class PullRequestRow
     String? avatarUrl,
     bool? byYou,
     List<_im3ldyap.PullRequestIssue>? closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
+        const _isc.$UndefinedList<_im3ldyap.PullRequestIssue>(),
     _ifrmgeds.PullRequestLane? lane,
     bool? draft,
     bool? dependabot,
@@ -269,6 +284,10 @@ abstract class PullRequestRow
       'avatarUrl': avatarUrl,
       'byYou': byYou,
       'closes': closes.toJson(valueToJson: (v) => v.toJson()),
+      if (closesElsewhere != null)
+        'closesElsewhere': closesElsewhere?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       'lane': lane.toJson(),
       'draft': draft,
       'dependabot': dependabot,
@@ -302,6 +321,10 @@ abstract class PullRequestRow
       'avatarUrl': avatarUrl,
       'byYou': byYou,
       'closes': closes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (closesElsewhere != null)
+        'closesElsewhere': closesElsewhere?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       'lane': lane.toJson(),
       'draft': draft,
       'dependabot': dependabot,
@@ -346,6 +369,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     required String avatarUrl,
     required bool byYou,
     required List<_im3ldyap.PullRequestIssue> closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
     required _ifrmgeds.PullRequestLane lane,
     required bool draft,
     required bool dependabot,
@@ -373,6 +397,7 @@ class _PullRequestRowImpl extends PullRequestRow {
          avatarUrl: avatarUrl,
          byYou: byYou,
          closes: closes,
+         closesElsewhere: closesElsewhere,
          lane: lane,
          draft: draft,
          dependabot: dependabot,
@@ -406,6 +431,8 @@ class _PullRequestRowImpl extends PullRequestRow {
     String? avatarUrl,
     bool? byYou,
     List<_im3ldyap.PullRequestIssue>? closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
+        const _isc.$UndefinedList<_im3ldyap.PullRequestIssue>(),
     _ifrmgeds.PullRequestLane? lane,
     bool? draft,
     bool? dependabot,
@@ -435,6 +462,9 @@ class _PullRequestRowImpl extends PullRequestRow {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       byYou: byYou ?? this.byYou,
       closes: closes ?? this.closes.map((e0) => e0.copyWith()).toList(),
+      closesElsewhere: closesElsewhere is _isc.UndefinedSentinel
+          ? this.closesElsewhere?.map((e0) => e0.copyWith()).toList()
+          : closesElsewhere,
       lane: lane ?? this.lane,
       draft: draft ?? this.draft,
       dependabot: dependabot ?? this.dependabot,

@@ -61,6 +61,8 @@ abstract class PullCopy
     this.readAs,
     required this.rules,
     this.headBranch,
+    this.closingElsewhere,
+    this.closesElsewhere,
   });
 
   factory PullCopy({
@@ -99,6 +101,8 @@ abstract class PullCopy
     String? readAs,
     required int rules,
     String? headBranch,
+    List<String>? closingElsewhere,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
   }) = _PullCopyImpl;
 
   factory PullCopy.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -161,6 +165,16 @@ abstract class PullCopy
       readAs: jsonSerialization['readAs'] as String?,
       rules: jsonSerialization['rules'] as int,
       headBranch: jsonSerialization['headBranch'] as String?,
+      closingElsewhere: jsonSerialization['closingElsewhere'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['closingElsewhere'],
+            ),
+      closesElsewhere: jsonSerialization['closesElsewhere'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
+              jsonSerialization['closesElsewhere'],
+            ),
     );
   }
 
@@ -273,8 +287,18 @@ abstract class PullCopy
   /// as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
   /// `writersOf`); null for one named as the branch it goes into, or as its
   /// repository's default one, which tells no work apart, for one whose fork went,
-  /// and for one last read before S1020. Last, as a migration adds its column.
+  /// and for one last read before S1020.
   String? headBranch;
+
+  /// The issues of other repositories that it closes (S1034), each as
+  /// `owner/name#5`, as GitHub lists them beside [closing]'s; null as a server
+  /// before S1034 kept it, until it's read again or shows elsewhere.
+  List<String>? closingElsewhere;
+
+  /// Those issues' cards, each with its repository, as last known: none of one
+  /// whose card GitHub didn't give yet. Null as [closingElsewhere] is. Last, as a
+  /// migration adds its column.
+  List<_im3ldyap.PullRequestIssue>? closesElsewhere;
 
   @override
   _is.Table<int?> get table => t;
@@ -320,6 +344,9 @@ abstract class PullCopy
     String? readAs,
     int? rules,
     String? headBranch,
+    List<String>? closingElsewhere = const _is.$UndefinedList<String>(),
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
+        const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -361,6 +388,12 @@ abstract class PullCopy
       if (readAs != null) 'readAs': readAs,
       'rules': rules,
       if (headBranch != null) 'headBranch': headBranch,
+      if (closingElsewhere != null)
+        'closingElsewhere': closingElsewhere?.toJson(),
+      if (closesElsewhere != null)
+        'closesElsewhere': closesElsewhere?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
     };
   }
 
@@ -441,6 +474,8 @@ class _PullCopyImpl extends PullCopy {
     String? readAs,
     required int rules,
     String? headBranch,
+    List<String>? closingElsewhere,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
   }) : super._(
          id: id,
          repository: repository,
@@ -477,6 +512,8 @@ class _PullCopyImpl extends PullCopy {
          readAs: readAs,
          rules: rules,
          headBranch: headBranch,
+         closingElsewhere: closingElsewhere,
+         closesElsewhere: closesElsewhere,
        );
 
   /// Returns a shallow copy of this [PullCopy]
@@ -521,6 +558,9 @@ class _PullCopyImpl extends PullCopy {
     Object? readAs = _Undefined,
     int? rules,
     Object? headBranch = _Undefined,
+    List<String>? closingElsewhere = const _is.$UndefinedList<String>(),
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
+        const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
   }) {
     return PullCopy(
       id: id is int? ? id : this.id,
@@ -574,6 +614,12 @@ class _PullCopyImpl extends PullCopy {
       readAs: readAs is String? ? readAs : this.readAs,
       rules: rules ?? this.rules,
       headBranch: headBranch is String? ? headBranch : this.headBranch,
+      closingElsewhere: closingElsewhere is _is.UndefinedSentinel
+          ? this.closingElsewhere?.map((e0) => e0).toList()
+          : closingElsewhere,
+      closesElsewhere: closesElsewhere is _is.UndefinedSentinel
+          ? this.closesElsewhere?.map((e0) => e0.copyWith()).toList()
+          : closesElsewhere,
     );
   }
 }
@@ -761,6 +807,22 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
     table.headBranch,
     value,
   );
+
+  _is.ColumnValue<List<String>, List<String>> closingElsewhere(
+    List<String>? value,
+  ) => _is.ColumnValue(
+    table.closingElsewhere,
+    value,
+  );
+
+  _is.ColumnValue<
+    List<_im3ldyap.PullRequestIssue>,
+    List<_im3ldyap.PullRequestIssue>
+  >
+  closesElsewhere(List<_im3ldyap.PullRequestIssue>? value) => _is.ColumnValue(
+    table.closesElsewhere,
+    value,
+  );
 }
 
 class PullCopyTable extends _is.Table<int?> {
@@ -902,6 +964,14 @@ class PullCopyTable extends _is.Table<int?> {
       'headBranch',
       this,
     );
+    closingElsewhere = _is.ColumnSerializable<List<String>>(
+      'closingElsewhere',
+      this,
+    );
+    closesElsewhere = _is.ColumnSerializable<List<_im3ldyap.PullRequestIssue>>(
+      'closesElsewhere',
+      this,
+    );
   }
 
   late final PullCopyUpdateTable updateTable;
@@ -1008,8 +1078,19 @@ class PullCopyTable extends _is.Table<int?> {
   /// as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
   /// `writersOf`); null for one named as the branch it goes into, or as its
   /// repository's default one, which tells no work apart, for one whose fork went,
-  /// and for one last read before S1020. Last, as a migration adds its column.
+  /// and for one last read before S1020.
   late final _is.ColumnString headBranch;
+
+  /// The issues of other repositories that it closes (S1034), each as
+  /// `owner/name#5`, as GitHub lists them beside [closing]'s; null as a server
+  /// before S1034 kept it, until it's read again or shows elsewhere.
+  late final _is.ColumnSerializable<List<String>> closingElsewhere;
+
+  /// Those issues' cards, each with its repository, as last known: none of one
+  /// whose card GitHub didn't give yet. Null as [closingElsewhere] is. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnSerializable<List<_im3ldyap.PullRequestIssue>>
+  closesElsewhere;
 
   @override
   List<_is.Column> get columns => [
@@ -1048,6 +1129,8 @@ class PullCopyTable extends _is.Table<int?> {
     readAs,
     rules,
     headBranch,
+    closingElsewhere,
+    closesElsewhere,
   ];
 }
 

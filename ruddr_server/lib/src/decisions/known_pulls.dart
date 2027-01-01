@@ -21,7 +21,8 @@ part of 'decision_service.dart';
 ///   review a device looks at too, which no other reader asks with their cards
 ///   ([_KnownPull.isClosingDue]); and what else the chats in front are on
 ///   ([_ChatOns]), their PRs that no review here is of, the issues that none of
-///   them closes, and what their agents' `gh` printed.
+///   them closes, and what their agents' `gh` printed; and the issues that a list's
+///   PRs close in this repository from another (S1034).
 ///
 /// Each open review's own minute says the rest, whatever a device shows: how
 /// its PR stands, its last commit, and when it last moved ([read]).
@@ -52,8 +53,8 @@ final class _KnownPulls {
   /// for their agent, by their pages' ids.
   final _over = <int>{};
 
-  /// What asks every [DecisionService.pullEvery], from the first PR's review
-  /// followed on, and when it last did, or began.
+  /// What asks every [DecisionService.pullEvery], from the first [follows] on, and
+  /// when it last did, or began.
   Timer? _ticks;
   late DateTime _ticked;
 
@@ -290,7 +291,7 @@ final class _KnownPulls {
   /// of it: how it stands, and, where the list was given them, the issues it's
   /// [closing] ([closingOf]), its [checks] and whose [move] it is once it's no
   /// draft. The list reads the cards of its own repository's issues alone: one of
-  /// another is asked with the cards' next question, where it shows.
+  /// another is asked with the cards' next question ([_PullCloses.due]).
   void listed(
     PullCopy pull, {
     required int asked,
@@ -349,12 +350,12 @@ final class _KnownPulls {
   }
 
   /// Puts what's known of [pull], a list's, in it, as someone asked GitHub since
-  /// the server started: its checks, and whose move it is. Returns whether that
-  /// moved it.
+  /// the server started: its checks, whose move it is, and the issues it closes
+  /// ([_PullCloses.putIn]; S1034). Returns whether that moved it.
   bool putIn(PullCopy pull) {
     final known = _pulls['${pull.repository}#${pull.number}'.toLowerCase()];
-    if (known == null) return false;
-    var moved = false;
+    var moved = _reviews._closes.putIn(pull, known?.closing);
+    if (known == null) return moved;
     if (known.checks case final checks?
         when known.checksAsked > _KnownPull.keptBefore &&
             known.head == pull.head &&
@@ -439,7 +440,9 @@ final class _KnownPulls {
 
   // ---- The cards' own question.
 
-  /// A PR's review is followed: its card is kept up from now on.
+  /// A PR's review is followed, a chat is in front, or a PR of a list open on a
+  /// device closes an issue of another repository (S1034): what shows them is kept
+  /// up from now on.
   void follows() {
     if (_reviews._closed || _decisions.github == null || _ticks != null) return;
     _ticked = _decisions._now();
@@ -494,7 +497,8 @@ final class _KnownPulls {
   /// now, those whose review it looks at, and those a chat in front is on (S1027),
   /// by their repository, as `owner/name`, and their number, each with the project
   /// of one of those reviews or chats, null for a chat of none; and a repository with
-  /// none, where something else that a chat is on is of it.
+  /// none, where something else that a chat is on is of it, or an issue that a PR of
+  /// a list open on a device closes from another repository (S1034).
   /// A review no chat holds has neither card nor row (S567).
   Map<String, Map<int, int?>> _inFront() {
     final shown = {...?_decisions.chatsShown?.call()};
@@ -519,7 +523,10 @@ final class _KnownPulls {
           page.projectId;
     }
     _reviews._ons.addTo(found);
-    for (final repository in _reviews._ons.repositories) {
+    for (final repository in {
+      ..._reviews._ons.repositories,
+      ..._reviews._closes.repositories,
+    }) {
       found[repository] ??= {};
     }
     return found;
@@ -535,8 +542,9 @@ final class _KnownPulls {
   /// reader reads, as of [at]: the counts of each one's checks, those read
   /// [since] left out; and whose move each is that moved since that was read.
   /// Each is told once with both. And in the same question (S1027), of what shows
-  /// besides: the issues that each PR closes, whoever reads it; and what the chats
-  /// in front are on by no PR.
+  /// besides: the issues that each PR closes, whoever reads it; what the chats in
+  /// front are on by no PR; and the issues here that a list's PRs close from another
+  /// repository.
   ///
   /// Throws [GitHubException] as GitHub's client does.
   Future<void> _askOf(
