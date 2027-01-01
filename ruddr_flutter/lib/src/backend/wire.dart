@@ -5565,6 +5565,12 @@ IssueFound? issueFoundOf(wire.IssueFound found) {
     wire.IssueFoundIn.label => IssueFoundIn.label,
     wire.IssueFoundIn.post => IssueFoundIn.post,
     wire.IssueFoundIn.comment => IssueFoundIn.comment,
+    // `issues.findAll`'s alone (S1020), which the app doesn't ask yet.
+    wire.IssueFoundIn.answered ||
+    wire.IssueFoundIn.assignee ||
+    wire.IssueFoundIn.pull ||
+    wire.IssueFoundIn.chat ||
+    wire.IssueFoundIn.shown ||
     wire.IssueFoundIn.unknown => null,
   };
   if (where == null) return null;

@@ -40,8 +40,8 @@ final class FindWords {
   /// Whether [text] holds every one of them, in any order.
   bool heldBy(String text) {
     if (isEmpty) return false;
-    final folded = foldWords(text).text;
-    return _patterns.every(folded.contains);
+    final folded = foldedText(text);
+    return patterns.every(folded.contains);
   }
 
   /// Where any of them stand in [text], in its order, those that meet or
@@ -50,7 +50,7 @@ final class FindWords {
     if (isEmpty) return const [];
     final folded = foldWords(text);
     final found = [
-      for (final pattern in _patterns)
+      for (final pattern in patterns)
         for (final match in pattern.allMatches(folded.text))
           (start: folded.at[match.start], end: folded.at[match.end]),
     ]..sort((a, b) => a.start.compareTo(b.start));
@@ -67,10 +67,14 @@ final class FindWords {
     return marks;
   }
 
-  /// What finds each, any run of spaces standing for the ones in quotes.
-  late final _patterns = [
+  /// What finds each of [parts], in their order, in a text folded already
+  /// ([foldedText]), any run of spaces standing for the ones in quotes.
+  late final List<Pattern> patterns = [
     for (final part in parts)
-      RegExp(part.split(' ').map(RegExp.escape).join(r'\s+')),
+      if (part.contains(' '))
+        RegExp(part.split(' ').map(RegExp.escape).join(r'\s+'))
+      else
+        part,
   ];
 }
 
@@ -156,6 +160,24 @@ int _whole(String line, int at) =>
   }
   at.add(text.length);
   return (text: folded.toString(), at: at);
+}
+
+/// [text] as [foldWords] folds it, for one that only asks whether it holds a
+/// word: a text kept folded, as an issue's comments are, is one string, with
+/// nothing on where each character stood.
+String foldedText(String text) {
+  var at = 0;
+  while (at < text.length && text.codeUnitAt(at) < 0x80) {
+    at++;
+  }
+  if (at == text.length) return text.toLowerCase();
+  final folded = StringBuffer(text.substring(0, at).toLowerCase());
+  for (; at < text.length; at++) {
+    if (foldedUnit(text.codeUnitAt(at)) case final small?) {
+      folded.writeCharCode(small);
+    }
+  }
+  return folded.toString();
 }
 
 /// [unit], a character of a text's, as [foldWords] reads it: small, with no

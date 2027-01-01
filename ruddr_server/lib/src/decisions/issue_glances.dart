@@ -118,6 +118,7 @@ final class _IssueGlances {
         .watch(
           projectId,
           before: () async {
+            await _reviews._issueLists.untilChats();
             var reads = await _repositoryOf(projectId, named: repository);
             while (true) {
               key = _keyOf(projectId, reads, number);
@@ -1105,7 +1106,7 @@ final class _IssueGlances {
       login: read.login,
       seenUpTo: yours?.seenUpTo,
       seenAt: yours?.seenAt,
-      chatId: _reviews._issueLists.chatOf(
+      chatId: _reviews._issueLists.onItFrom(
         key.projectId,
         key.repository,
         key.number,

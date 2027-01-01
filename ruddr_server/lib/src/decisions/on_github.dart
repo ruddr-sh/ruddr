@@ -112,12 +112,7 @@ final class _OnGitHub {
       ...all.defaultRefs(baseBranch),
       'refs/remotes/$baseBranch',
     };
-    final named = await _reviews._pages._repositories.remotesByName(folder);
-    final remotes = [
-      for (final MapEntry(key: name, value: [address, ...])
-          in (named ?? const <String, List<String>>{}).entries)
-        if (address.startsWith('github.com/')) name,
-    ];
+    final remotes = [...?(await _remotesOf(folder))?.keys];
     final refs = {
       for (final name in remotes) ...[
         'refs/remotes/$name/$branch',
@@ -133,6 +128,67 @@ final class _OnGitHub {
       remotes: remotes,
     );
   }
+
+  /// The remotes of the repository at [folder] that are GitHub's, each name with
+  /// its repository there, as `owner/name`; null where git can't read them now.
+  Future<Map<String, String>?> _remotesOf(String folder) async {
+    const onGitHub = RepositoryMarks.onGitHub;
+    final named = await _reviews._pages._repositories.remotesByName(folder);
+    if (named == null) return null;
+    return {
+      for (final MapEntry(key: name, value: [address, ...]) in named.entries)
+        if (address.startsWith(onGitHub))
+          name: address.substring(onGitHub.length),
+    };
+  }
+
+  /// [branch] of [repository] on GitHub, as [branchesOf] and a PR's head name one
+  /// ([PullCopy.headBranch]; S1020): `owner/name:branch`, its repository in lower
+  /// case, as GitHub takes it in any.
+  static String branchOn(String repository, String branch) =>
+      '${repository.toLowerCase()}:$branch';
+
+  /// The branches on GitHub that [branch] of the repository at [folder] may be
+  /// (S1020), each as [branchOn] names it: the one of its name that it follows
+  /// there, else the one of its name in each remote that's GitHub's, as one not
+  /// pushed yet, or pushed with no upstream set, tells no more of where it goes.
+  /// None for a repository with no remote there. Nothing is asked of GitHub, and
+  /// git reads what the repository's config says of it once each time that
+  /// changed.
+  Future<List<String>> branchesOf(String folder, String branch) async {
+    final gitDir = (await _reviews._repositoryAt(folder))?.gitDir;
+    if (gitDir == null) return const [];
+    final stat = await FileStat.stat('$gitDir/config');
+    final stamp = '${stat.modified.microsecondsSinceEpoch} ${stat.size}';
+    var said = _said[gitDir];
+    if (said == null || said.stamp != stamp) {
+      final remotes = await _remotesOf(folder);
+      if (remotes == null) return const [];
+      final follows = (await _git.refsOf(folder)).upstreams;
+      said = _said[gitDir] = (stamp: stamp, remotes: remotes, follows: follows);
+    }
+    final (stamp: _, :remotes, :follows) = said;
+    final followed = [
+      for (final name in remotes.keys)
+        if (follows[branch] == 'refs/remotes/$name/$branch') name,
+    ];
+    return [
+      for (final name in followed.isEmpty ? remotes.keys : followed)
+        branchOn(remotes[name]!, branch),
+    ];
+  }
+
+  /// What each repository's config says of its branches on GitHub, by its common
+  /// git folder, as last read, with how the config stood then ([branchesOf]).
+  final _said =
+      <
+        String,
+        ({
+          String stamp,
+          Map<String, String> remotes,
+          Map<String, String> follows,
+        })
+      >{};
 
   /// The folders the repository whose common git folder is [gitDir] keeps the
   /// branches of its [remotes] in, one of which moves as any of them does:

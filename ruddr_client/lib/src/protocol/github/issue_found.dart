@@ -20,12 +20,18 @@ abstract class IssueFound
     required this.number,
     required this.where,
     this.comment,
+    this.login,
+    this.pull,
+    this.chatId,
   });
 
   factory IssueFound({
     required int number,
     required _i2beef1g.IssueFoundIn where,
     int? comment,
+    String? login,
+    int? pull,
+    int? chatId,
   }) = _IssueFoundImpl;
 
   factory IssueFound.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -35,6 +41,9 @@ abstract class IssueFound
         (jsonSerialization['where'] as String),
       ),
       comment: jsonSerialization['comment'] as int?,
+      login: jsonSerialization['login'] as String?,
+      pull: jsonSerialization['pull'] as int?,
+      chatId: jsonSerialization['chatId'] as int?,
     );
   }
 
@@ -42,8 +51,22 @@ abstract class IssueFound
 
   _i2beef1g.IssueFoundIn where;
 
-  /// The comment it matched in, by GitHub's id; null outside a comment.
+  /// The comment it matched in, by GitHub's id; the last of who [answered], by
+  /// their login; null elsewhere.
   int? comment;
+
+  /// Whose it is, as GitHub writes their login (S1020): the comment's author,
+  /// who answered, or who it's assigned to. Null elsewhere, and from a server
+  /// before S1020.
+  String? login;
+
+  /// The open pull request whose number matched (S1020); null elsewhere, and
+  /// from a server before S1020.
+  int? pull;
+
+  /// The chat whose name matched (S1020); beside [shown], the newest on it, whose
+  /// name a narrow row leaves out. Null elsewhere, and from a server before S1020.
+  int? chatId;
 
   /// Returns a shallow copy of this [IssueFound]
   /// with some or all fields replaced by the given arguments.
@@ -52,6 +75,9 @@ abstract class IssueFound
     int? number,
     _i2beef1g.IssueFoundIn? where,
     int? comment,
+    String? login,
+    int? pull,
+    int? chatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -60,6 +86,9 @@ abstract class IssueFound
       'number': number,
       'where': where.toJson(),
       if (comment != null) 'comment': comment,
+      if (login != null) 'login': login,
+      if (pull != null) 'pull': pull,
+      if (chatId != null) 'chatId': chatId,
     };
   }
 
@@ -70,6 +99,9 @@ abstract class IssueFound
       'number': number,
       'where': where.toJson(),
       if (comment != null) 'comment': comment,
+      if (login != null) 'login': login,
+      if (pull != null) 'pull': pull,
+      if (chatId != null) 'chatId': chatId,
     };
   }
 
@@ -86,10 +118,16 @@ class _IssueFoundImpl extends IssueFound {
     required int number,
     required _i2beef1g.IssueFoundIn where,
     int? comment,
+    String? login,
+    int? pull,
+    int? chatId,
   }) : super._(
          number: number,
          where: where,
          comment: comment,
+         login: login,
+         pull: pull,
+         chatId: chatId,
        );
 
   /// Returns a shallow copy of this [IssueFound]
@@ -100,11 +138,17 @@ class _IssueFoundImpl extends IssueFound {
     int? number,
     _i2beef1g.IssueFoundIn? where,
     Object? comment = _Undefined,
+    Object? login = _Undefined,
+    Object? pull = _Undefined,
+    Object? chatId = _Undefined,
   }) {
     return IssueFound(
       number: number ?? this.number,
       where: where ?? this.where,
       comment: comment is int? ? comment : this.comment,
+      login: login is String? ? login : this.login,
+      pull: pull is int? ? pull : this.pull,
+      chatId: chatId is int? ? chatId : this.chatId,
     );
   }
 }

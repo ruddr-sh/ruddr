@@ -139,7 +139,8 @@ abstract class IssueGlance
   DateTime? seenAt;
 
   /// The chat it was started in (S579), whose agent answers your notes on
-  /// it (S591); null for none.
+  /// it (S591); null for none, and for one that's archived or deleted, which is
+  /// on it no more (S1020; [IssueRow.agents]).
   int? chatId;
 
   /// The words in its box as the server keeps them, from any device (S591;

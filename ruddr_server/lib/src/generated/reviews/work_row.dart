@@ -41,6 +41,7 @@ abstract class WorkRow
     required this.group,
     this.waits,
     this.closed,
+    this.heads,
   });
 
   factory WorkRow({
@@ -61,6 +62,7 @@ abstract class WorkRow
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    List<String>? heads,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -101,6 +103,11 @@ abstract class WorkRow
           ? null
           : _ih3kk91s.ReviewClose.fromJson(
               (jsonSerialization['closed'] as String),
+            ),
+      heads: jsonSerialization['heads'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['heads'],
             ),
     );
   }
@@ -164,6 +171,11 @@ abstract class WorkRow
   /// notes on it; null for one open.
   _ih3kk91s.ReviewClose? closed;
 
+  /// The branches on GitHub that [folders]' may be (S1020; on_github.dart,
+  /// `branchesOf`), each as `owner/name:branch`, by which the PR it wrote is known.
+  /// Null for a PR's or a local branch's, and for one read before S1020.
+  List<String>? heads;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -185,6 +197,7 @@ abstract class WorkRow
     _ida7mh3n.ReviewGroup? group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    List<String>? heads = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -207,6 +220,7 @@ abstract class WorkRow
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
+      if (heads != null) 'heads': heads?.toJson(),
     };
   }
 
@@ -261,6 +275,7 @@ class _WorkRowImpl extends WorkRow {
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    List<String>? heads,
   }) : super._(
          key: key,
          kind: kind,
@@ -279,6 +294,7 @@ class _WorkRowImpl extends WorkRow {
          group: group,
          waits: waits,
          closed: closed,
+         heads: heads,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -303,6 +319,7 @@ class _WorkRowImpl extends WorkRow {
     _ida7mh3n.ReviewGroup? group,
     Object? waits = _Undefined,
     Object? closed = _Undefined,
+    List<String>? heads = const _is.$UndefinedList<String>(),
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -322,6 +339,9 @@ class _WorkRowImpl extends WorkRow {
       group: group ?? this.group,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       closed: closed is _ih3kk91s.ReviewClose? ? closed : this.closed,
+      heads: heads is _is.UndefinedSentinel
+          ? this.heads?.map((e0) => e0).toList()
+          : heads,
     );
   }
 }

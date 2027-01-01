@@ -28,7 +28,9 @@ part of 'decision_service.dart';
 /// database ([WorkKept]; S159): a watch sends them at once, stale or none,
 /// even the first after a restart, then reads each again behind them, a
 /// few at a time, and says `read` once done. Leaving a project stops its
-/// folders' follows and keeps its rows. A row's counts come from its
+/// folders' follows and keeps its rows. The branches a row's folders are on
+/// tell which chat wrote a PR of yours ([writersOf]; S1020), as they were last
+/// read, with no read for it. A row's counts come from its
 /// diffs and your marks, never from blame ([ReviewService._workCountOf]),
 /// generated code left out (S160).
 final class _WorkRows {
@@ -292,13 +294,10 @@ final class _WorkRows {
     final chatId = page.holder;
     if (chatId == null) return null;
     if (review.source == ReviewSource.pr) return 'pr:$pageId';
-    final agents = _decisions.agents;
-    final chat = agents?.chat(chatId);
-    if (agents == null ||
-        chat == null ||
+    final chat = _decisions.agents?.chat(chatId);
+    if (chat == null ||
         chat.projectId != page.projectId ||
-        chat.deletedAt != null ||
-        agents.rowOf(chatId)?.archivedAt != null) {
+        !_reviews._stands(chatId)) {
       return null;
     }
     final key = _keyOfChat(chat);
@@ -388,6 +387,9 @@ final class _WorkRows {
     final rows = _rows[projectId];
     if (rows == null) return;
     final (row: read, :held) = await _readRow(projectId, key);
+    final before = _headsIn([
+      for (final own in {key, ..._otherKeys(key)}) ?rows[own],
+    ]);
     // A chat that came to coordinate or left it moves its row's key: the
     // one it had goes, and what it followed under it.
     for (final stale in {key, ..._otherKeys(key)}) {
@@ -397,9 +399,10 @@ final class _WorkRows {
       }
       if (stale != held) _unfollow(projectId, stale);
     }
+    final was = rows[read?.key];
+    if (read != null) rows[read.key] = read;
+    _branchesMoved(projectId, before, _headsIn([?read]));
     if (read == null) return;
-    final was = rows[read.key];
-    rows[read.key] = read;
     if (was == null || jsonEncode(was.toJson()) != jsonEncode(read.toJson())) {
       _tell(projectId, WorkEvent(kind: WorkEventKind.changed, row: read));
     }
@@ -410,6 +413,40 @@ final class _WorkRows {
     if (key.startsWith('chat:')) return ['team:${key.substring(5)}'];
     if (key.startsWith('team:')) return ['chat:${key.substring(5)}'];
     return const [];
+  }
+
+  /// The chats that wrote [pull], one of project [projectId]'s open PRs (S1020;
+  /// github.md, *Issues*, *The list*): for one of yours, as your agents write to
+  /// GitHub as you, each whose row here has a folder on the PR's branch, in the
+  /// repository it comes from ([PullCopy.headBranch]). Somebody else's PR is none
+  /// of theirs.
+  List<int> writersOf(int projectId, PullCopy pull) =>
+      pull.headBranch == null || pull.author != pull.readAs
+      ? const []
+      : [
+          for (final row in _rows[projectId]?.values ?? const <WorkRow>[])
+            if (row.heads?.contains(pull.headBranch) ?? false) row.chatId,
+        ];
+
+  /// The branches on GitHub that the folders of [rows] may be ([writersOf]).
+  static Set<String> _headsIn(Iterable<WorkRow> rows) => {
+    for (final row in rows) ...?row.heads,
+  };
+
+  /// The branches on GitHub that [folders]' may be, each a folder with the branch
+  /// it's on ([_OnGitHub.branchesOf]; S1020), for a chat's row or its team's.
+  Future<List<String>> _headsOf(
+    Iterable<({String folder, String branch})> folders,
+  ) async => [
+    for (final (:folder, :branch) in folders)
+      ...await _reviews._onGitHub.branchesOf(folder, branch),
+  ];
+
+  /// A row of project [projectId] was on the branches [before], and is on
+  /// [now]: the issues whose PR is on one it came to or left are told (S1020).
+  void _branchesMoved(int projectId, Set<String> before, Set<String> now) {
+    final moved = {...before.difference(now), ...now.difference(before)};
+    if (moved.isNotEmpty) _reviews._issueLists.branchesMoved(projectId, moved);
   }
 
   /// Tells [event] to the project's streams, and keeps its rows as they
@@ -490,7 +527,7 @@ final class _WorkRows {
     final now = _keysOf(projectId);
     for (final key in [...rows.keys]) {
       if (now.contains(key)) continue;
-      rows.remove(key);
+      _branchesMoved(projectId, _headsIn([?rows.remove(key)]), const {});
       _tell(projectId, WorkEvent(kind: WorkEventKind.removed, key: key));
       _unfollow(projectId, key);
     }
@@ -502,9 +539,7 @@ final class _WorkRows {
   /// opens, and which an app before it reads as no chat's.
   Set<String> _keysOf(int projectId) => {
     for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
-      if (chat.projectId == projectId &&
-          _decisions.agents?.rowOf(chat.id!)?.archivedAt == null &&
-          chat.deletedAt == null)
+      if (chat.projectId == projectId && _reviews._stands(chat.id!))
         ?_keyOfChat(chat),
     for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
       if (_reviews._pages._rows[pageId] case final page?
@@ -557,10 +592,7 @@ final class _WorkRows {
     }
     final chat = _decisions.agents?.chat(id);
     final own =
-        chat == null ||
-            chat.projectId != projectId ||
-            _decisions.agents?.rowOf(id)?.archivedAt != null ||
-            chat.deletedAt != null
+        chat == null || chat.projectId != projectId || !_reviews._stands(id)
         ? null
         : _keyOfChat(chat);
     final row = own == null ? null : await _chatRow(chat!);
@@ -681,6 +713,10 @@ final class _WorkRows {
           review.askedAt,
           _lastWrite(work, [for (final folder in folders) folder.folder]),
         ]),
+        heads: await _headsOf([
+          for (final folder in folders)
+            (folder: folder.folder, branch: folder.branch),
+        ]),
       );
     }
     // No review yet: its folders as its review would read them.
@@ -749,6 +785,10 @@ final class _WorkRows {
       removed: removed,
       at: _lastWrite(work, [for (final folder in folders) folder.folder]),
       group: ReviewGroup.toReview,
+      heads: await _headsOf([
+        for (final folder in folders)
+          (folder: folder.folder, branch: folder.branch),
+      ]),
     );
   }
 
@@ -845,6 +885,9 @@ final class _WorkRows {
         ],
         count: count,
         at: _latest([review.askedAt, done]),
+        heads: await _headsOf([
+          (folder: review.folder, branch: review.branch),
+        ]),
       );
     }
     // No review yet: what landed, and each unit's latest round, as its
@@ -922,6 +965,9 @@ final class _WorkRows {
       removed: removed,
       at: done,
       group: files == 0 ? ReviewGroup.reviewed : ReviewGroup.toReview,
+      heads: await _headsOf([
+        if (landed != null) (folder: top, branch: landed.branch),
+      ]),
     );
   }
 
@@ -979,6 +1025,7 @@ final class _WorkRows {
     String? title,
     required _WorkCount count,
     required DateTime? at,
+    List<String>? heads,
   }) {
     final closed = _reviews._rows[pageId]?.closed;
     final waits = count.waits?.why;
@@ -1005,6 +1052,7 @@ final class _WorkRows {
       group: group,
       waits: waits,
       closed: closed,
+      heads: heads,
     );
   }
 

@@ -1,0 +1,12 @@
+### What Find found among a project's open issues (S1020; github.md, *Issues*,
+### *The list*), as `issues.findAll` answers it.
+class: IssuesFound
+fields:
+  ### The issues that match in the tab it was asked in, the latest first, as the
+  ### list orders them.
+  found: List<IssueFound>
+  ### The numbers of those that match and aren't in that tab, the latest first:
+  ### what the list's foot counts for each other tab, "2 more in Collaborators".
+  ### Never their count alone, as the list may show those with a pull request
+  ### only.
+  elsewhere: List<int>

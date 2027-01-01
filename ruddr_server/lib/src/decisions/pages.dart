@@ -4143,7 +4143,7 @@ final class PageService {
   Page _kept(Page summed) {
     _rows[summed.id!] = summed;
     if (summed.kind == PageKind.review) {
-      _decisions.reviews._unposted.pageMoved(summed.id!);
+      _decisions.reviews._pageMoved(summed.id!);
     }
     if (!_changes.isClosed) {
       _changes.add(PageEvent(kind: PageEventKind.changed, page: summed));

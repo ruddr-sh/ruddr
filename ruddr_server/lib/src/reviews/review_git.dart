@@ -89,6 +89,10 @@ final class GitRefs {
   /// still there or not; null for one that follows none.
   String? upstreamOf(String branch) => _upstreams[branch];
 
+  /// The ref each of its branches that follows one does, by the branch's name
+  /// ([upstreamOf]).
+  Map<String, String> get upstreams => _upstreams;
+
   /// Its repository's default branch: the one `origin`'s HEAD names, else
   /// `main` or `master` where it has one, else git's
   /// `init.defaultBranch`, else `main`. An `origin` with refs whose HEAD
