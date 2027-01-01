@@ -29,7 +29,7 @@ import '../support/app.dart' show deliver, drawingClock;
 import '../support/code_read.dart' show bringToMiddle, restMouse, topOf;
 import '../support/cut_off.dart' show SendsOnDevice, closeWindow, cutOffStart;
 import '../support/decision_read.dart' show paragraphs, topsOf;
-import '../support/draft_first.dart' show talkHead;
+import '../support/draft_first.dart' show talkFolded, talkHead;
 import '../support/links.dart';
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
@@ -137,7 +137,8 @@ int saysIn(Finder card, String words) => find
     .evaluate()
     .length;
 
-/// Clicks your talk's card's head, by its name, and waits out what that moves.
+/// Clicks your talk's open card's head, by its name, and waits out what that
+/// moves.
 Future<void> _clickTalkHead(WidgetTester tester) async {
   await tester.tap(inTalkCard(find.text(talkHead)));
   await letPageSettle(tester);
@@ -507,7 +508,8 @@ void main() {
           await open(tester);
 
           await _clickTalkHead(tester);
-          await _clickTalkHead(tester);
+          await tester.tap(inTalkCard(find.text(talkFolded)));
+          await letPageSettle(tester);
 
           expect(
             (

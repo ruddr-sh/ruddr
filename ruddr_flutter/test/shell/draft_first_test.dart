@@ -108,7 +108,7 @@ void main() {
               .map((node) => '${node.label} ${node.hint}')
               .join('\n');
           final at = [
-            for (final words in [draftWords, hereOnly, agentWords, boxHint])
+            for (final words in [draftWords, talkHeard, agentWords, boxHint])
               read.indexOf(words),
           ];
 

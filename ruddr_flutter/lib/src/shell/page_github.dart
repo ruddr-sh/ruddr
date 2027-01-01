@@ -1133,10 +1133,12 @@ class _GitHubHead extends ConsumerWidget {
 }
 
 /// Your talk with the agent's card's head, under GitHub's (page 154's `.oh.t`):
-/// the agent's face, You and its name, and Here only; how much was said, and when
-/// the last came, while it's [folded]; Preview of its [box] while that shows; and
-/// what says that a click on the head folds it, or opens it again, itself a
-/// button. Short of room, its tag gives way first, then its name is cut.
+/// "Your talk" and Here only, its agent's face and name on its own words alone
+/// (L770), with Preview of its [box] while that shows; or, [folded], its one
+/// line: the agent's face, You and its name, how much was [said], and when the
+/// last came. One gives way to the other as the card folds under it. At its end
+/// stands what says that a click on the head folds it, or opens it again, itself
+/// a button. Short of room, its tag gives way first, then its name is cut.
 class _TalkHead extends HookConsumerWidget {
   const _TalkHead({
     required this.page,
@@ -1156,6 +1158,9 @@ class _TalkHead extends HookConsumerWidget {
   static const foldLabel = 'Fold';
   static const openLabel = 'Open';
 
+  /// What it's called, open.
+  static const openName = 'Your talk';
+
   static const _gap = 8.0;
 
   @override
@@ -1169,8 +1174,8 @@ class _TalkHead extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => last == null ? null : stampLabelChanges(last, now),
     );
-    final named = Text(
-      talkWith(agent),
+    Widget named(String name) => Text(
+      name,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
@@ -1180,43 +1185,78 @@ class _TalkHead extends HookConsumerWidget {
         color: palette.ink,
       ),
     );
+    // Heard the same in both, as it's one talk.
+    Widget heard(Widget title) => Semantics(
+      label: talkHeard(agent),
+      excludeSemantics: true,
+      child: title,
+    );
     final box = this.box;
-    return CardHead(
-      lead: chat == null ? null : NoteFace(chat: chat),
-      title: WholeOrElse(
-        between: false,
-        whole: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: _gap,
-          children: [named, const HereOnlyTag()],
-        ),
-        instead: named,
-      ),
-      stands: !folded || last == null
-          ? null
-          : Text(
-              '${countLabel(notes.length, 'note')} · '
-              '${stampLabel(last, now, Hours.of(context))}',
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    final head = folded
+        ? CardHead(
+            lead: chat == null ? null : NoteFace(chat: chat),
+            title: heard(named(talkWith(agent))),
+            stands: last == null
+                ? null
+                : Text(
+                    '${countLabel(notes.length, 'note')} · '
+                    '${stampLabel(last, now, Hours.of(context))}',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+          )
+        : CardHead(
+            title: heard(
+              WholeOrElse(
+                between: false,
+                whole: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: _gap,
+                  children: [named(openName), const HereOnlyTag()],
+                ),
+                instead: named(openName),
+              ),
             ),
-      actions: [if (box != null && !folded) PreviewToggle(box: box)],
-      mark: AnimatedRotation(
-        turns: folded ? 0 : .25,
-        duration: Motion.of(context).medium,
-        curve: Motion.curve,
-        child: IconButtonGhost(
-          glyph: Glyphs.chevronRight,
-          label: folded ? openLabel : foldLabel,
-          onPressed: onFold,
+            actions: [if (box != null) PreviewToggle(box: box)],
+          );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: _gap,
+      children: [
+        // Over the fold's own time, taller with the phone's text as it folds.
+        Expanded(
+          child: CardShift(
+            glidesOn: folded,
+            child: KeyedSubtree(key: ValueKey(folded), child: head),
+          ),
         ),
-      ),
+        SizedBox(
+          height: CardHead.heightIn(context),
+          child: Center(
+            child: AnimatedRotation(
+              turns: folded ? 0 : .25,
+              duration: Motion.of(context).medium,
+              curve: Motion.curve,
+              child: IconButtonGhost(
+                glyph: Glyphs.chevronRight,
+                label: folded ? openLabel : foldLabel,
+                onPressed: onFold,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
 /// What your talk with [agent] is called: its name, or its agent's with none
-/// there yet.
+/// there yet; and as a screen reader hears it, open or folded.
 String talkWith(String? agent) => 'You and ${agent ?? 'its agent'}';
+String talkHeard(String? agent) =>
+    'Your talk with ${agent ?? 'its agent'}, here only';
 
 /// A button at a thread's card's head that opens the other card beside it (page
 /// 154's `.hb`), a dot in that one's colour before its words: Ask, which opens

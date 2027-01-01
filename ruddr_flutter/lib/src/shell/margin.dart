@@ -2237,12 +2237,11 @@ class _Over extends StatelessWidget {
 /// [actions], icons that take their own clicks, never its card's
 /// ([OwnClick]), shown only rested on, clicked or tapped (shell.md, *An
 /// item's actions are icons*). [apart], on the desktop, it's read apart
-/// from its card, as the part of it a click folds by. Its [mark] stands at its
-/// end, a part of the head that takes no click of its own, as what says that a
-/// click there folds it. With a [choice], as Note and Comment, or a button that
-/// opens another card [beside] it, that stands after its [actions], before those
-/// [after] it, or on a row of its own ([ChoiceHead]); one whose choice comes and
-/// goes has the rest where it stands with none.
+/// from its card, as the part of it a click folds by. With a [choice], as Note
+/// and Comment, or a button that opens another card [beside] it, that stands
+/// after its [actions], before those [after] it, or on a row of its own
+/// ([ChoiceHead]); one whose choice comes and goes has the rest where it stands
+/// with none.
 class CardHead extends StatelessWidget {
   const CardHead({
     super.key,
@@ -2250,7 +2249,6 @@ class CardHead extends StatelessWidget {
     required this.title,
     this.stands,
     this.actions = const [],
-    this.mark,
     this.apart = true,
   }) : titleWhole = 0,
        choice = null,
@@ -2265,14 +2263,12 @@ class CardHead extends StatelessWidget {
     this.after = const [],
     this.apart = true,
   }) : lead = null,
-       stands = null,
-       mark = null;
+       stands = null;
 
   final Widget? lead;
   final Widget title;
   final Widget? stands;
   final List<Widget> actions;
-  final Widget? mark;
   final bool apart;
 
   /// What its [title] keeps whole beside its [choice], and that choice,
@@ -2336,7 +2332,6 @@ class CardHead extends StatelessWidget {
         ),
         ?stands,
         for (final action in [...actions, ...after]) OwnClick(child: action),
-        ?mark,
       ],
     ),
   );
