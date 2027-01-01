@@ -40,8 +40,9 @@ final class HeldSessions {
     _answers = answers;
   }
 
-  /// Holds, from now on, the answer of the first action that left the
-  /// database as [wrote] says, once it ran: the others go on.
+  /// Holds, from now on, the answer of the action that left the database as
+  /// [wrote] says, once it ran, and with it each one asked before [held] that finds
+  /// it so, as nothing here tells which of them wrote it: the others go on.
   void holdOnceWritten(Future<bool> Function(Session session) wrote) =>
       _wrote = wrote;
 
@@ -60,8 +61,8 @@ final class HeldSessions {
     try {
       if (_wrote case final wrote? when !_held.isCompleted) {
         final answer = await action(builder.build());
-        if (await wrote(builder.build()) && !_held.isCompleted) {
-          _held.complete();
+        if (await wrote(builder.build())) {
+          if (!_held.isCompleted) _held.complete();
           await _released.future;
         }
         return answer;
