@@ -1,6 +1,7 @@
-// Grok's mark below, `_grokMark`, is LobeHub Icons 1.107.0's grok.svg, its
-// path as LobeHub draws it (@lobehub/icons-static-svg;
-// github.com/lobehub/lobe-icons at 979a584). LobeHub's notice:
+// Grok's and Antigravity's marks below, `_grokMark` and `_antigravityMark`, are
+// LobeHub Icons 1.107.0's grok.svg and antigravity.svg, their paths as LobeHub
+// draws them (@lobehub/icons-static-svg; github.com/lobehub/lobe-icons at
+// 979a584). LobeHub's notice:
 //
 // MIT License
 //
@@ -17479,13 +17480,14 @@ const _grokMark =
     '2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815'
     '"/></svg>';
 
-/// Antigravity's own mark, as the server's registry sends it.
+/// Antigravity's own mark, LobeHub Icons' (MIT, © LobeHub), as the server's
+/// registry sends it.
 const _antigravityMark =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
-    'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55'
-    'Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 '
-    '0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 '
-    '0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path '
+    'fill-rule="evenodd" d="'
+    'M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 '
+    '12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 '
+    '5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z'
     '"/></svg>';
 
 /// Claude's own mark, as the server's registry sends it.

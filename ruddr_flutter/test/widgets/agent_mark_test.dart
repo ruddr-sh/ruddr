@@ -35,6 +35,23 @@ void main() {
     expect(drawingOf(mark), drawingOf(Glyphs.codex));
   });
 
+  test(
+    "Given Antigravity's descriptor, its mark the server's SVG, "
+    'when its mark is read, '
+    "then it draws a path of its own, neither a terminal's nor another agent's.",
+    () {
+      final mark = agentMarkOf(FakeAgents.antigravity);
+
+      expect(mark.marks.single, isA<PathMark>());
+      expect([
+        agentMarkOf(FakeAgents.claude),
+        agentMarkOf(FakeAgents.codex),
+        agentMarkOf(FakeAgents.grok),
+        Glyphs.terminal,
+      ], isNot(contains(mark)));
+    },
+  );
+
   test("Given Plover's descriptor, its mark a ring, "
       'when its mark is read, '
       "then it draws the ring's path on its 24-unit grid.", () {
