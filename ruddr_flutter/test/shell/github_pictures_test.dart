@@ -2,10 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/github_door.dart' show GitHubDoor;
 import 'package:ruddr_flutter/src/shell/github_picture.dart';
 import 'package:ruddr_flutter/src/shell/message_images.dart' show WholeImage;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, PreviewToggle;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/widgets/coming_picture.dart';
 import 'package:ruddr_flutter/src/widgets/svg_picture.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -13,9 +15,12 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../support/fixtures.dart' show MadeUp;
 import '../support/github_pictures.dart';
 import '../support/github_tags.dart';
+import '../support/glances.dart';
 import '../support/issue_threads.dart';
+import '../support/keys.dart' show tipSays;
 import '../support/links.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show siteWeb;
 import '../support/pull_requests.dart' show inIssue;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart' show openConversation;
@@ -355,7 +360,14 @@ void main() {
     });
 
     Future<void> opensWithout(WidgetTester tester) async {
-      await openLocalDatabase(tester, backend, overrides: [links.override]);
+      await openLocalDatabase(
+        tester,
+        backend,
+        overrides: [
+          links.override,
+          pageWebProvider.overrideWithValue(siteWeb()),
+        ],
+      );
       await way.fails(tester, passes: true);
     }
 
@@ -402,6 +414,40 @@ void main() {
         (Uri.parse(issueOf('').url), LaunchMode.externalApplication),
       ]);
     });
+
+    testWidgets(
+      'when you click Open on GitHub with Shift, '
+      'then the issue there stands at a glance over the pane the picture is in, and the browser opens nothing (A808).',
+      (tester) async {
+        await opensWithout(tester);
+
+        await shiftClick(tester, buttonOnLine('The chart', 'Open on GitHub'));
+
+        expect(
+          (glanced: glanced(tester), browser: links.opened.length),
+          (glanced: '${issueOf('').url} over the chat area', browser: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when the pointer rests on Open on GitHub, '
+      'then its tip says so, and after it "Shift+click: at a glance" (A808).',
+      (tester) async {
+        await opensWithout(tester);
+
+        await restOn(tester, buttonOnLine('The chart', 'Open on GitHub'));
+
+        expect(
+          tipSays(
+            buttonOnLine('The chart', 'Open on GitHub'),
+            GitHubDoor.label,
+            keys: GitHubDoor.glancesLabel,
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   testWidgets("Given #6150's post with a picture that GitHub no longer has, "

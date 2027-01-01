@@ -458,10 +458,7 @@ class _Line extends ConsumerWidget {
                   children: [
                     if (again case final again?)
                       Button(label: 'Try again', small: true, onPressed: again),
-                    Button(
-                      label: GitHubDoor.label,
-                      glyph: Glyphs.external,
-                      small: true,
+                    GitHubDoor.worded(
                       onPressed: () => openOutside(ref, Uri.parse(door)),
                     ),
                   ],
