@@ -532,6 +532,21 @@ void main() {
     expect(readBlock('<div align="center">'), findsOneWidget);
     expect(readBlock('  <b>Harbor</b>'), findsOneWidget);
   });
+
+  testWidgets(
+    'Given a page with math among its words and on a line of its own, '
+    'when it shows, '
+    'then the math stands as its text.',
+    (tester) async {
+      const among = r'High is $h = a_1 + b_1$ at the wall.';
+      const alone = r'$$h = \sum_{i=1}^{n} a_i \cos(w_i t)$$';
+
+      await readPage(tester, '$among\n\n$alone\n');
+
+      expect(readBlock(among), findsOneWidget);
+      expect(readBlock(alone), findsOneWidget);
+    },
+  );
 }
 
 /// Waits for what the page was [asked], and out what that moves.

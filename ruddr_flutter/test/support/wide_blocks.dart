@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/message_text.dart'
     show SuggestedChange, SuggestedLine;
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
+import 'package:ruddr_flutter/src/widgets/side_roll.dart' show EdgeFades;
 import 'package:ruddr_flutter/src/widgets/wide_block.dart';
 
 import 'app.dart' show mouseIn;
@@ -53,6 +54,20 @@ const partsTable =
     '| search_field_android | 1.1.3 | it builds with the newer build tools, '
     'the results list keeps its place as a filter changes, and a long press on '
     'a result opens its menu where your finger is |';
+
+/// A path of 150 letters, which no table's cell can wrap, and a table with it in
+/// one.
+final longPath = 'search_${'field_' * 24}';
+final pathTable = '| Part | Where |\n|---|---|\n| Windows | $longPath |';
+
+/// What a search goes through, a diagram wider than any panel, as its Mermaid block.
+const wideDiagram =
+    '```mermaid\n'
+    'flowchart LR\n'
+    '  typed[What you type] --> waits[A short wait] --> server[The server] '
+    '--> index[The index of names] --> ranks[The closest first] '
+    '--> list[The list of results] --> opens[The one you open]\n'
+    '```';
 
 /// [code] in a block of its own.
 String fenced(String code) => '```\n$code\n```';
@@ -152,19 +167,26 @@ Finder wordsUnder(Finder within, String words) => find.descendant(
   matching: find.textContaining(words, findRichText: true),
 );
 
+/// The block or the table that holds [inside], with its bar's lane.
+Finder wideAround(Finder inside) =>
+    find.ancestor(of: inside, matching: find.byType(WideBlock)).first;
+
 /// The scroll sideways of the block or the table that holds [inside].
 ScrollPosition acrossOf(WidgetTester tester, Finder inside) => tester
     .state<ScrollableState>(
       find
-          .descendant(
-            of: find
-                .ancestor(of: inside, matching: find.byType(WideBlock))
-                .first,
-            matching: find.byType(Scrollable),
-          )
+          .descendant(of: wideAround(inside), matching: find.byType(Scrollable))
           .first,
     )
     .position;
+
+/// The sides [block] fades at, as what's cut there goes on.
+({bool left, bool right}) fadesOf(WidgetTester tester, Finder block) {
+  final fades = tester.widget<EdgeFades>(
+    find.descendant(of: block, matching: find.byType(EdgeFades)),
+  );
+  return (left: fades.left > 0, right: fades.right > 0);
+}
 
 /// Rests a mouse on the middle of [block], and lets what shows for it come.
 Future<TestGesture> pointAt(WidgetTester tester, Finder block) async {

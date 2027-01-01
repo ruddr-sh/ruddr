@@ -211,6 +211,12 @@ List<String> keysReadIn(WidgetTester tester, Finder list) => [
     _keyRead(element),
 ];
 
+/// The ink of how many the key named [name] over the review's list holds.
+Color? keyCountInk(WidgetTester tester, String name) => tester
+    .widget<Text>(descendant(of: reviewKey(name), matching: find.byType(Text)))
+    .style
+    ?.color;
+
 String _keyRead(Element key) => [
   (key.widget as TabFaced).name,
   for (final part

@@ -10,6 +10,8 @@ import 'package:ruddr_flutter/src/shell/issue_phone.dart'
     show BoxAtRest, PullFoot;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftSummaryButton, YourReviewCard;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 
 import '../support/app.dart' show deliver;
 import '../support/cut_off.dart' show SendsOnDevice, closeWindow, cutOffStart;
@@ -197,6 +199,44 @@ void main() {
             [(ReviewVerdict.approve, '')],
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review on the phone, your own as fxschwartz, nothing drafted, "
+    'when it opens, '
+    "then Post review at its list's foot takes no tap.",
+    (tester) async {
+      await openReviewOnPhone(tester, answering(login: 'fxschwartz'));
+
+      expect(tester.widget<Button>(postAtFoot).onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review on the phone, your own as fxschwartz, a comment drafted on its lines, "
+    "when Post review at its list's foot is tapped, "
+    'then its sheet offers Comment alone.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        answering(
+          login: 'fxschwartz',
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+        ),
+      );
+
+      await tester.tap(postAtFoot);
+      await letPageSettle(tester);
+
+      expect(
+        tester
+            .widget<Tabs<ReviewVerdict>>(
+              inPostSheet(find.byType(Tabs<ReviewVerdict>)),
+            )
+            .values,
+        [ReviewVerdict.comment],
       );
     },
   );
