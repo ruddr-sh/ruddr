@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -71,6 +72,7 @@ import 'page_pane.dart'
         BoxSwitch,
         CardFoot,
         DraftCommentChip,
+        IssueThreads,
         NewNoteCard,
         PreviewToggle,
         boxPreviewsProvider;
@@ -268,11 +270,11 @@ class IssueGlanceScope extends InheritedWidget {
 
 /// The issue of project [project]'s at a glance over [over], while one is open
 /// there ([issueGlanceProvider]; page 98's `.glance` and `.gl-side`): what's
-/// under it dimmed, and the issue in a box over it, its side beside
-/// it, grown from where it was asked and folding back there as ✕, Esc or a
-/// click outside close it, at Motion.medium, as live.md's Glance does
-/// ([GlanceFrame]). What opens from it stands in it, as Start's sheet does: a
-/// click there closes neither.
+/// under it dimmed, and the issue in a box over its middle, its side beside it
+/// ([placeIn]; A805), grown from where it was asked and folding back there as
+/// ✕, Esc or a click outside close it, at Motion.medium, as live.md's Glance
+/// does ([GlanceFrame]). What opens from it stands in it, as Start's sheet does:
+/// a click there closes neither.
 class IssueGlanceOver extends ConsumerStatefulWidget {
   const IssueGlanceOver({
     super.key,
@@ -303,13 +305,29 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
   static String noteWith(String agent) => 'Your note is with $agent';
   static const openNoteLabel = 'Open';
 
-  /// How wide its box is at the most, and how far it stands in from the
-  /// lane's start and top, its foot and its end (page 98's `.glance`).
-  static const width = 604.0;
+  /// How wide its box is at the most, its talk's column then as wide as the
+  /// opened issue's, so that ⤢ moves no word to another line (A805); and how far
+  /// it stands in at the least from the lane's start and top, its foot and its
+  /// end (page 98's `.glance`).
+  static const width = IssueThreads.column + 2 * IssueGlanceView.side;
   static const inset = EdgeInsetsDirectional.fromSTEB(28, 12, 12, 12);
 
   /// The room between its box and its side.
   static const sideGap = 8.0;
+
+  /// Where its box stands in a view [room] wide, by how far in from its start,
+  /// and how wide it is there, its side [side] wide after it (A805): in the
+  /// view's middle, moved only as far as its side needs, and narrower where the
+  /// view can't hold both.
+  static ({double start, double width}) placeIn(
+    double room, {
+    required double side,
+  }) {
+    final after = sideGap + side + inset.end;
+    final wide = math.min(width, math.max(0.0, room - inset.start - after));
+    final latest = math.max(inset.start, room - after - wide);
+    return (start: math.min((room - wide) / 2, latest), width: wide);
+  }
 
   @override
   ConsumerState<IssueGlanceOver> createState() => _IssueGlanceOverState();
@@ -502,18 +520,17 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
       animation: _grown,
       builder: (context, _) => LayoutBuilder(
         builder: (context, room) {
-          final inset = IssueGlanceOver.inset.resolve(
-            Directionality.of(context),
-          );
-          final space = inset.deflateRect(Offset.zero & room.biggest);
+          const inset = IssueGlanceOver.inset;
           final side = _GlanceSide.measureOf(starts: starts);
-          final width = (space.width - IssueGlanceOver.sideGap - side.width)
-              .clamp(0.0, IssueGlanceOver.width);
+          final (:start, :width) = IssueGlanceOver.placeIn(
+            room.maxWidth,
+            side: side.width,
+          );
           final box = Rect.fromLTWH(
-            rtl ? space.right - width : space.left,
-            space.top,
+            rtl ? room.maxWidth - start - width : start,
+            inset.top,
             width,
-            space.height,
+            math.max(0, room.maxHeight - inset.vertical),
           );
           final beside = Rect.fromLTWH(
             rtl
@@ -687,6 +704,9 @@ class IssueGlanceView extends HookConsumerWidget {
   /// Opens the issue on the thread of a note its box sent.
   final ValueChanged<String> onOpenNote;
 
+  /// The room at its talk's sides (page 98's `.glance`).
+  static const side = 18.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -737,7 +757,7 @@ class IssueGlanceView extends HookConsumerWidget {
               project: project,
               issue: issue!,
               now: now,
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+              padding: const EdgeInsets.fromLTRB(side, 14, side, 6),
             ),
           ),
         ),
