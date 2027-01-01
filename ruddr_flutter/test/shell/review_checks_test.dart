@@ -372,27 +372,29 @@ void main() {
     });
   });
 
-  testWidgets(
-    "Given PR #212's review, a check of its neutral and one passed, "
-    'when Checks is clicked, '
-    'then the neutral one has a line of its own, 1 neutral, after 1 passed.',
-    (tester) async {
-      final backend = MadeChecks.backend(
-        MadeChecks.of([
-          MadeChecks.passed.first,
-          const ReviewChecksRow(
-            id: 'run/20',
-            name: 'Nightly',
-            state: ReviewChecksState.neutral,
-          ),
-        ]),
-      );
+  testWidgets("Given PR #212's review, a check of its neutral and one passed, "
+      'when Checks is clicked, '
+      'then each is a row, the neutral one with a – where the other has a ✓.', (
+    tester,
+  ) async {
+    final backend = MadeChecks.backend(
+      MadeChecks.of([
+        MadeChecks.passed.first,
+        const ReviewChecksRow(
+          id: 'run/20',
+          name: 'Nightly',
+          state: ReviewChecksState.neutral,
+        ),
+      ]),
+    );
 
-      await _openOnChecks(tester, backend);
+    await _openOnChecks(tester, backend);
 
-      expect(checksRead(tester), ['1 passed', '1 neutral']);
-    },
-  );
+    expect(checksRead(tester), [
+      '✓ | ${MadeChecks.passed.first.name} | 6 min',
+      '– | Nightly',
+    ]);
+  });
 
   group(
     "Given PR #212's review, one of its 3 checks failed, one cancelled and one passed (S897),",

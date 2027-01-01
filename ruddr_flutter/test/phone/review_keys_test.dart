@@ -108,17 +108,14 @@ void main() {
 
         await openChecks(tester);
 
-        expect(
-          (
-            read: checksRead(tester).join(' / '),
-            finds: inReviewFind(find.text('Find a check')).evaluate().length,
-          ),
-          (
-            read:
-                'Failed | 1 / Integration tests / ✕ | 10 min 54 s / embedded PG, tide_server (tagged), ubuntu-latest / 451 passed / 4 skipped',
-            finds: 1,
-          ),
-        );
+        expect(checksRead(tester), [
+          startsWith('✕ | Integration te'),
+          'Run integration tests against embedded PG',
+          'Deploy a preview | 4 skipped',
+          for (var part = 1; part <= 4; part++) '– | $part of 4',
+          'Unit tests | 451',
+        ]);
+        expect(inReviewFind(find.text('Find a check')), findsOneWidget);
       });
 
       testWidgets('when the key of its checks is pressed long, '

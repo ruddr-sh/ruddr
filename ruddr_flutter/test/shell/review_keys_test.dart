@@ -136,7 +136,12 @@ void main() {
               'open': conversation.evaluate().length,
               'lit': reviewRowsLit(tester).join(', '),
             },
-            {'checks': 'Failed | 1', 'log': 0, 'open': 1, 'lit': ''},
+            {
+              'checks': startsWith('✕ | Integration te'),
+              'log': 0,
+              'open': 1,
+              'lit': '',
+            },
           );
         },
       );
@@ -468,7 +473,8 @@ void main() {
             {
               'key': 'Checks',
               'last': '140 ${CheckLogs.exitWords}',
-              'lit': '${CheckLogs.failed.name}, failed, 10 min 54 s',
+              'lit':
+                  '${CheckLogs.failed.name}, failed at ${CheckLogs.testStep}, 10 min 54 s',
             },
           );
         },
@@ -566,12 +572,11 @@ void main() {
           await openChecks(tester);
 
           const deploys = [
-            '4 skipped',
             'Deploy a preview',
-            '1 of 4',
-            '2 of 4',
-            '3 of 4',
-            '4 of 4',
+            '– | 1 of 4',
+            '– | 2 of 4',
+            '– | 3 of 4',
+            '– | 4 of 4',
           ];
           expect(found, deploys);
           expect(checksRead(tester), deploys);
@@ -625,38 +630,41 @@ void main() {
       }
 
       testWidgets(
-        'when Checks is clicked, that kind is opened whole and the list is scrolled to its foot, '
-        'then what is left, its keys and Find a check stay over them, where they stood.',
+        'when Checks is clicked, that job is opened and the list is scrolled to its foot, '
+        'then what is left and its keys stay where they stood, and Find a check comes up under them, over the list.',
         (tester) async {
           await open(tester);
           await openChecks(tester);
-          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-          await pressOn(tester, inChecks(find.text('7 more')));
+          await pressOn(tester, checkLine(CheckLogs.kind));
           List<Offset> stands() => [
             for (final head in [
               inReviewList(find.byType(ReviewProgress)),
               listKeys,
-              inReviewList(find.byType(FindField)),
             ])
               tester.getTopLeft(head),
           ];
           final stood = stands();
+          final looks = inReviewList(find.byType(FindField));
 
           await takeListToFoot(tester, reviewList);
 
           expect(positionIn(tester, reviewList).pixels, greaterThan(0));
           expect(stands(), stood);
+          expect(looks.hitTestable(), findsOneWidget);
+          expect(
+            tester.getTopLeft(looks).dy - tester.getBottomLeft(listKeys).dy,
+            inInclusiveRange(0, tester.getSize(looks).height),
+          );
         },
       );
 
       testWidgets(
-        'when Checks is clicked, that kind is opened whole, the list is scrolled down, and Files is clicked and Checks again, '
-        'then they stand where you left them, that kind open.',
+        'when Checks is clicked, that job is opened, the list is scrolled down, and Files is clicked and Checks again, '
+        'then they stand where you left them, that job open.',
         (tester) async {
           await open(tester);
           await openChecks(tester);
-          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-          await pressOn(tester, inChecks(find.text('7 more')));
+          await pressOn(tester, checkLine(CheckLogs.kind));
           await scrollReviewList(tester, 60);
           final stood = (
             at: positionIn(tester, reviewList).pixels,

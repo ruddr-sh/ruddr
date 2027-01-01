@@ -1,11 +1,5 @@
-import 'dart:math' as math;
-
-import 'package:flutter/foundation.dart';
-
-import 'review_checks.dart';
-
-// A PR's checks by kind (A750; design page 149, *Many failed*): a matrix's
-// jobs, which GitHub names one by one, as one line.
+// A PR's checks by their names (A750, A814; design pages 149 and 163): which job
+// GitHub ran each for, and which of a matrix's it is.
 
 /// [name], a check's, as its kind and which of them it is: `Integration tests`
 /// and `embedded PG, ubuntu-latest` of `Integration tests (embedded PG,
@@ -30,80 +24,34 @@ import 'review_checks.dart';
   return whole;
 }
 
-/// Checks of one kind that stand one way.
-@immutable
-class CheckKind {
-  const CheckKind(this.name, this.rows, {required this.of});
+final _parts = RegExp(r'\d+|\D+');
 
-  final String name;
-
-  /// Those of it, by their names as numbers count (`station 2` before `station
-  /// 10`).
-  final List<ReviewChecksRow> rows;
-
-  /// How many of the kind there are, whichever way they stand.
-  final int of;
-
-  /// Whether it's the only check of its kind, which is none.
-  bool get alone => of == 1;
-
-  int get count => rows.length;
-}
-
-/// The kinds of [checks] that stand as [state], those with the most first,
-/// each other's equal in the order their first stands; of [rows] alone, where
-/// it's given.
-List<CheckKind> checkKindsOf(
-  ReviewChecks checks,
-  ReviewChecksState state, {
-  List<ReviewChecksRow>? rows,
-}) {
-  final all = <String, int>{};
-  for (final row in checks.rows) {
-    all.update(
-      checkNameOf(row.name).kind,
-      (many) => many + 1,
-      ifAbsent: () => 1,
-    );
-  }
-  final kinds = <String, List<ReviewChecksRow>>{};
-  for (final row in rows ?? checks.standing(state)) {
-    (kinds[checkNameOf(row.name).kind] ??= []).add(row);
-  }
-  final order = {for (final (at, name) in kinds.keys.indexed) name: at};
-  return [
-    for (final MapEntry(:key, :value) in kinds.entries)
-      CheckKind(
-        key,
-        List.unmodifiable(value..sort((a, b) => _byNumbers(a.name, b.name))),
-        // One you ask about may stand here that went on elsewhere.
-        of: math.max(all[key] ?? 0, value.length),
+/// [of] by their names as [named] says them, each number in one by how much it is, so
+/// that `(2)` comes before `(10)`; those of one name as they stood. A name is read
+/// once, however many it's held to.
+List<T> sortedByNumbers<T>(Iterable<T> of, String Function(T each) named) {
+  final read = [
+    for (final (at, each) in of.indexed)
+      (
+        at: at,
+        each: each,
+        parts: [
+          for (final part in _parts.allMatches(named(each)))
+            (words: part[0]!, number: BigInt.tryParse(part[0]!)),
+        ],
       ),
-  ]..sort(
-    (a, b) => switch (b.count.compareTo(a.count)) {
-      0 => order[a.name]!.compareTo(order[b.name]!),
-      final by => by,
-    },
-  );
-}
-
-final _numbers = RegExp(r'\d+');
-
-/// [a] before [b] as their letters stand, each number in them by how much it is.
-int _byNumbers(String a, String b) {
-  var inA = 0, inB = 0;
-  while (true) {
-    final numberA = _numbers.allMatches(a, inA).firstOrNull;
-    final numberB = _numbers.allMatches(b, inB).firstOrNull;
-    if (numberA == null || numberB == null) break;
-    final words = a
-        .substring(inA, numberA.start)
-        .compareTo(b.substring(inB, numberB.start));
-    if (words != 0) break;
-    final by = BigInt.parse(numberA[0]!).compareTo(BigInt.parse(numberB[0]!));
-    if (by != 0) return by;
-    inA = numberA.end;
-    inB = numberB.end;
-  }
-  return a.substring(inA).compareTo(b.substring(inB));
+  ];
+  read.sort((a, b) {
+    for (var at = 0; at < a.parts.length && at < b.parts.length; at++) {
+      final (x, y) = (a.parts[at], b.parts[at]);
+      final order = switch ((x.number, y.number)) {
+        (final x?, final y?) => x.compareTo(y),
+        _ => x.words.compareTo(y.words),
+      };
+      if (order != 0) return order;
+    }
+    final order = a.parts.length.compareTo(b.parts.length);
+    return order != 0 ? order : a.at.compareTo(b.at);
+  });
+  return [for (final (at: _, :each, parts: _) in read) each];
 }

@@ -52,7 +52,7 @@ void main() {
 
     testWidgets(
       'when Checks is tapped, '
-      'then their list stands alone, the one that failed over which of its kind it is.',
+      'then their list stands alone, the one that failed over the step it failed at.',
       (tester) async {
         await openReviewOnPhone(tester, backend);
 
@@ -63,11 +63,9 @@ void main() {
           {
             'log': 0,
             'read': [
-              'Failed | 1',
-              CheckLogs.kind,
-              '✕ | 10 min 54 s',
-              CheckLogs.which,
-              '1 passed',
+              startsWith('✕ | ${CheckLogs.kind} (st'),
+              CheckLogs.testStep,
+              '✓ | Analyze | 1 min',
             ],
           },
         );
@@ -392,26 +390,24 @@ void main() {
     );
   });
 
-  testWidgets("Given PR #212's checks on the phone, twelve of one kind failed, "
-      'when that kind is tapped, '
-      'then the first few of it open under it, by what tells them apart.', (
-    tester,
-  ) async {
-    await openReviewOnPhone(tester, CheckLogs.backend(CheckLogs.many));
-    await openChecks(tester);
+  testWidgets(
+    "Given PR #212's checks on the phone, twelve of one kind failed, "
+    'when Checks is tapped, '
+    'then the first few of it stand under its squares, by what tells them apart, then how many more failed.',
+    (tester) async {
+      await openReviewOnPhone(tester, CheckLogs.backend(CheckLogs.many));
 
-    await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
+      await openChecks(tester);
 
-    final read = checksRead(tester);
-    expect(read.skip(read.indexOf('station 1, ubuntu-latest')).take(6), [
-      'station 1, ubuntu-latest',
-      'station 2, ubuntu-latest',
-      'station 3, ubuntu-latest',
-      'station 4, ubuntu-latest',
-      'station 5, ubuntu-latest',
-      '7 more',
-    ]);
-  });
+      final read = checksRead(tester).where((row) => row != CheckLogs.testStep);
+      expect(read.skipWhile((row) => !row.startsWith(CheckLogs.kind)).take(6), [
+        '${CheckLogs.kind} | 12 failed of 15',
+        for (var station = 1; station <= 4; station++)
+          '✕ | station $station, ubuntu-latest | 2 min',
+        '8 more failed',
+      ]);
+    },
+  );
 
   group(
     "Given PR #212's checks on the phone, twelve of a kind and two of another failed,",
@@ -457,14 +453,13 @@ void main() {
       );
 
       testWidgets(
-        "when a kind is opened whole, the list is scrolled, a path in its last one's log is tapped and you go back twice, "
+        "when a job is opened, the list is scrolled, a path in its last one's log is tapped and you go back twice, "
         'then the list stands open and scrolled as you left it.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openChecks(tester);
-          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-          await pressOn(tester, inChecks(find.text('7 more')));
-          await tester.drag(reviewList, const Offset(0, -240));
+          await pressOn(tester, checkLine(CheckLogs.kind));
+          await tester.drag(reviewList, const Offset(0, -480));
           await letPageSettle(tester);
           final last = inChecks(rowNamed('station 12, ubuntu-latest'));
           final stood = tester.getTopLeft(last).dy;

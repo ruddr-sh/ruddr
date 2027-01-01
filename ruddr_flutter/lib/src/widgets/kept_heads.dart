@@ -26,7 +26,9 @@ class HeadRoom {
 /// (review.md, *The list's head stays too*): [first], then [last], on their
 /// own ground, the first sliver of their scroll. Where they'd take more than
 /// [most] of the view's height, as on a phone turned sideways, [first]
-/// scrolls away and [last] alone stays.
+/// scrolls away and [last] alone stays. What stands [under] that goes beneath it
+/// first, where the rest has the room without it; and [foot] always stays, coming up
+/// to [last] (A814).
 ///
 /// A row the scroll brings into view, for a screen reader or for the
 /// keyboard, comes under the head and the heads kept under it, never beneath
@@ -39,6 +41,8 @@ class PinnedHead
     required this.ground,
     required this.first,
     required this.last,
+    this.under,
+    this.foot,
   });
 
   final HeadRoom room;
@@ -47,6 +51,8 @@ class PinnedHead
   final Color ground;
   final Widget first;
   final Widget last;
+  final Widget? under;
+  final Widget? foot;
 
   /// How much of the view's height it takes at the most, whole.
   static const most = 1 / 3;
@@ -57,14 +63,19 @@ class PinnedHead
   // Each a node of its own, as Flutter's own pinned header is, so that it
   // stays out of what its scroll takes a screen reader through.
   @override
-  Widget childForSlot(HeadPart slot) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    child: switch (slot) {
-      HeadPart.first => first,
-      HeadPart.last => last,
-    },
-  );
+  Widget? childForSlot(HeadPart slot) => switch (switch (slot) {
+    HeadPart.first => first,
+    HeadPart.last => last,
+    HeadPart.under => under,
+    HeadPart.foot => foot,
+  }) {
+    final part? => Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: part,
+    ),
+    null => null,
+  };
 
   @override
   SlottedContainerRenderObjectMixin<HeadPart, RenderBox> createRenderObject(
@@ -78,8 +89,8 @@ class PinnedHead
         ..ground = ground;
 }
 
-/// The parts of a [PinnedHead].
-enum HeadPart { first, last }
+/// The parts of a [PinnedHead], from its top.
+enum HeadPart { first, last, under, foot }
 
 class _RenderPinnedHead extends RenderSliver
     with
@@ -116,10 +127,14 @@ class _RenderPinnedHead extends RenderSliver
     }
   }
 
+  RenderBox? get _under => childForSlot(HeadPart.under);
+  RenderBox? get _foot => childForSlot(HeadPart.foot);
+
   /// How far down it its [last] starts.
   double get _above => _first.size.height;
 
-  /// How much of it has scrolled away: none while it stays whole.
+  /// How much of it scrolls away, and how much has: none while it stays whole.
+  double _goes = 0;
   double _gone = 0;
 
   @override
@@ -128,24 +143,30 @@ class _RenderPinnedHead extends RenderSliver
     for (final child in children) {
       child.layout(box, parentUsesSize: true);
     }
-    final tall = _above + _last.size.height;
-    final whole = tall <= constraints.viewportMainAxisExtent * PinnedHead.most;
+    final under = _under?.size.height ?? 0;
+    final tall = _above + _last.size.height + under + (_foot?.size.height ?? 0);
+    final most = constraints.viewportMainAxisExtent * PinnedHead.most;
+    final whole = tall - under <= most;
+    _goes = (tall <= most ? 0 : under) + (whole ? 0 : _above);
     _room
       .._whole = whole
-      .._stays = whole ? tall : tall - _above;
-    _gone = whole ? 0 : math.min(constraints.scrollOffset, _above);
+      .._stays = tall - _goes;
+    _gone = math.min(constraints.scrollOffset, _goes);
     final shown = math.min(
       tall - _gone,
       math.max(0.0, constraints.remainingPaintExtent - constraints.overlap),
     );
-    (_first.parentData! as SliverPhysicalParentData).paintOffset = Offset(
-      0,
-      -_gone,
-    );
-    (_last.parentData! as SliverPhysicalParentData).paintOffset = Offset(
-      0,
-      _above - _gone,
-    );
+    // [last] comes to the top and stays there, what's under it going on.
+    final last = _above - (whole ? 0 : math.min(_gone, _above));
+    void stands(RenderBox? part, double at) =>
+        (part?.parentData as SliverPhysicalParentData?)?.paintOffset = Offset(
+          0,
+          at,
+        );
+    stands(_first, last - _above);
+    stands(_last, last);
+    stands(_under, _above + _last.size.height - _gone);
+    stands(_foot, _above + _last.size.height + under - _gone);
     geometry = _PinnedGeometry(
       room: _room,
       scrollExtent: tall,
@@ -165,7 +186,11 @@ class _RenderPinnedHead extends RenderSliver
   /// Where [child] stands in the scroll: where it's drawn, for one that
   /// stays, so that a key that takes the focus scrolls nothing.
   @override
-  double childScrollOffset(RenderBox child) => _room._whole || child == _last
+  double childScrollOffset(RenderBox child) =>
+      _goes == 0 ||
+          child == _last ||
+          child == _foot ||
+          child == _first && _room._whole
       ? constraints.scrollOffset + childMainAxisPosition(child)
       : 0;
 
@@ -181,20 +206,27 @@ class _RenderPinnedHead extends RenderSliver
     // One ground for both, with no seam a row beneath shows through, from a point
     // over its top, where the list's own edge cuts it: between two of the
     // screen's pixels, it would fill the one it starts in in part alone.
-    context.canvas.drawRect(
+    void ground(double foot) => context.canvas.drawRect(
       Rect.fromLTRB(
         offset.dx,
         offset.dy - 1,
         offset.dx + constraints.crossAxisExtent,
-        offset.dy + geometry!.paintExtent,
+        offset.dy + foot,
       ),
       Paint()..color = _ground,
     );
+    void paints(RenderBox child) => context.paintChild(
+      child,
+      offset + (child.parentData! as SliverPhysicalParentData).paintOffset,
+    );
+    ground(geometry!.paintExtent);
+    if (_under case final under?) {
+      paints(under);
+      // What scrolls away under the last goes beneath it.
+      ground(childMainAxisPosition(_last) + _last.size.height);
+    }
     for (final child in children) {
-      context.paintChild(
-        child,
-        offset + (child.parentData! as SliverPhysicalParentData).paintOffset,
-      );
+      if (child != _under) paints(child);
     }
   }
 
@@ -211,12 +243,17 @@ class _RenderPinnedHead extends RenderSliver
     required double mainAxisPosition,
     required double crossAxisPosition,
   }) => children.any(
-    (child) => hitTestBoxChild(
-      BoxHitTestResult.wrap(result),
-      child,
-      mainAxisPosition: mainAxisPosition,
-      crossAxisPosition: crossAxisPosition,
-    ),
+    (child) =>
+        // Nothing of what went beneath the last is there to touch.
+        (child != _under ||
+            mainAxisPosition >=
+                childMainAxisPosition(_last) + _last.size.height) &&
+        hitTestBoxChild(
+          BoxHitTestResult.wrap(result),
+          child,
+          mainAxisPosition: mainAxisPosition,
+          crossAxisPosition: crossAxisPosition,
+        ),
   );
 
   @override
