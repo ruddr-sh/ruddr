@@ -1214,6 +1214,8 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// from the next frame on, which that frame's build then keeps, or lets go.
   void _asksPlaces() {
     if (!_here || _host.follows) return;
+    // You open its threads, which stand by what it answers.
+    _life.wake();
     _host.follow(on: true);
     _wanted = _wanted.followed();
     unawaited(_sync());
@@ -1883,7 +1885,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _scheduleSync();
 
     void showVersion() => unawaited(
-      quietly(_life.surface.firstChange(), 'while showing a change'),
+      quietly(_life.wake().firstChange(), 'while showing a change'),
     );
     // Threads counts what waits on you: the page's questions and threads
     // (navigation.md, *One door per kind*; A78).

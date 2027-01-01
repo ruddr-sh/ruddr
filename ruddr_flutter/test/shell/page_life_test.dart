@@ -87,6 +87,9 @@ String viewsOf(WidgetTester tester, FakePageWeb web) => [
     opacity == 1 ? view : '$view fading',
 ].join(' under ');
 
+/// Longer than a chat takes to fade in, after which its page wakes (A815).
+const _pastItsWaking = Duration(milliseconds: 400);
+
 /// [frames] with each run of the same one as one.
 List<String> runsOf(List<String> frames) => [
   for (final (index, frame) in frames.indexed)
@@ -249,7 +252,7 @@ void main() {
         await v2WaitsToPaint(tester);
 
         openChat(tester, ChatState.search.id);
-        await tester.pump();
+        await settle(tester);
         final paused = (v1: v1.paused, v2: v2.paused);
         v2.paint();
         await letPageSettle(tester);
@@ -354,6 +357,8 @@ void main() {
           openChat(tester, ChatState.contagens.id);
           await tester.pump();
           final drawn = find.byType(WindowShotView).evaluate().length;
+          // Woken once the chat has faded in, it paints.
+          await letPageSettle(tester);
           web.shown.paint();
           await letPageSettle(tester);
 
@@ -484,11 +489,7 @@ void main() {
           await tester.pump();
           final frames = [
             drawn(),
-            ...await eachFrame(
-              tester,
-              const Duration(milliseconds: 100),
-              drawn,
-            ),
+            ...await eachFrame(tester, _pastItsWaking, drawn),
           ];
           web.shownSite.paint();
           await letPageSettle(tester);
@@ -504,7 +505,7 @@ void main() {
           await leave(tester);
 
           openChat(tester, PagesPage.chat.id);
-          await tester.pump();
+          await settle(tester);
           web.shownSite.paint();
           await tester.pump();
           await tester.pump();
@@ -537,7 +538,7 @@ void main() {
       await tester.pump();
       final frames = [
         drawn(),
-        ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
+        ...await eachFrame(tester, _pastItsWaking, drawn),
       ];
       web.shownSite.paint();
       await letPageSettle(tester);
@@ -579,11 +580,7 @@ void main() {
           await tester.pump();
           final frames = [
             drawn(),
-            ...await eachFrame(
-              tester,
-              const Duration(milliseconds: 100),
-              drawn,
-            ),
+            ...await eachFrame(tester, _pastItsWaking, drawn),
           ];
           web.shown.paint();
           await letPageSettle(tester);
@@ -633,11 +630,7 @@ void main() {
         await tester.pump();
         final frames = [
           drawn(tester),
-          ...await eachFrame(
-            tester,
-            const Duration(milliseconds: 100),
-            () => drawn(tester),
-          ),
+          ...await eachFrame(tester, _pastItsWaking, () => drawn(tester)),
         ];
         web.shown.paint();
         await tester.pump();
@@ -703,7 +696,7 @@ void main() {
       await tester.pump();
       final frames = [
         drawn(),
-        ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
+        ...await eachFrame(tester, _pastItsWaking, drawn),
       ];
       web.shownSite.paint();
       await letPageSettle(tester);
@@ -740,11 +733,7 @@ void main() {
           await tester.pump();
           final frames = [
             drawn(),
-            ...await eachFrame(
-              tester,
-              const Duration(milliseconds: 100),
-              drawn,
-            ),
+            ...await eachFrame(tester, _pastItsWaking, drawn),
           ];
           web.shown.paint();
           await letPageSettle(tester);

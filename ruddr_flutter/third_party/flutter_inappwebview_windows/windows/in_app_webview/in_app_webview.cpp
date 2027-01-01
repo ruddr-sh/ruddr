@@ -1643,15 +1643,27 @@ namespace flutter_inappwebview_plugin
   // which that window is a child of (L74).
   void InAppWebView::setTakesKeys(bool takes) const
   {
+    if (!takes) {
+      leaveKeys();
+    }
+    HWND window = nullptr;
+    if (succeededOrLog(webViewController->get_ParentWindow(&window)) && window) {
+      EnableWindow(window, takes);
+    }
+  }
+
+  // Ruddr (A815): the keys its page has go to Flutter's view, while the page
+  // itself stays awake until its chat has faded out.
+  void InAppWebView::leaveKeys() const
+  {
     HWND window = nullptr;
     if (!succeededOrLog(webViewController->get_ParentWindow(&window)) || !window) {
       return;
     }
     const HWND holder = GetFocus();
-    if (!takes && holder && (holder == window || IsChild(window, holder))) {
+    if (holder && (holder == window || IsChild(window, holder))) {
       SetFocus(GetParent(window));
     }
-    EnableWindow(window, takes);
   }
 
   void InAppWebView::pause() const

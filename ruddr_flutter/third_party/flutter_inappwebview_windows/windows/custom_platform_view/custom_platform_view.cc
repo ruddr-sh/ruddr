@@ -62,6 +62,7 @@ namespace flutter_inappwebview_plugin
   constexpr auto kMethodSetCanvasSize = "setCanvasSize";
   // Ruddr (L355).
   constexpr auto kMethodSetTakesSendKey = "setTakesSendKey";
+  constexpr auto kMethodLeaveKeys = "leaveKeys";
   // Ruddr (L371).
   constexpr auto kMethodSetScrollDeltaAt = "setScrollDeltaAt";
 
@@ -455,6 +456,13 @@ namespace flutter_inappwebview_plugin
         return result->Success();
       }
       return result->Error(kErrorInvalidArgs);
+    }
+    // Ruddr (A815). leaveKeys: the keys its page has go to Flutter's view.
+    else if (method_name.compare(kMethodLeaveKeys) == 0) {
+      if (view) {
+        view->leaveKeys();
+      }
+      return result->Success();
     }
     else if (method_name.compare(kMethodSetFpsLimit) == 0) {
       if (const auto value = std::get_if<int32_t>(method_call.arguments())) {

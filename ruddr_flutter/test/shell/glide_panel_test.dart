@@ -272,23 +272,27 @@ void main() {
   testWidgets(
     'Given the decisions page docked beside Design pages, its view painting only a while after it wakes, and Projects shown, '
     'when you click Chats, '
-    'then in the first frame what the window drew of the page stands over its view, which draws nothing yet (L195).',
+    'then what the window drew of the page stands over its view from the first frame, and as it wakes, which draws nothing yet (L195; A815).',
     (tester) async {
       final web = FakePageWeb()..paintsLate = true;
       await pageBesideDesignPages(tester, KestrelPages.backend(), web);
       await showView(tester, 'Projects');
+      int pictures() => find.byType(WindowShotView).evaluate().length;
 
       await tester.tap(viewLink('Chats'));
       await tester.pump();
-      final firstFrame = (
-        draws: web.shown.draws,
-        pictures: find.byType(WindowShotView).evaluate().length,
-      );
+      final first = pictures();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final woken = (draws: web.shown.draws, pictures: pictures());
       // Lets the view paint, so that nothing waits on it as the test ends.
       web.shown.paint();
       await letPageSettle(tester);
 
-      expect(firstFrame, (draws: false, pictures: 1));
+      expect(
+        (first: first, woken: woken),
+        (first: 1, woken: (draws: false, pictures: 1)),
+      );
     },
   );
 
@@ -478,7 +482,7 @@ void main() {
   testWidgets(
     "Given the decisions page docked beside Design pages, its view slow to paint, and Projects shown, "
     "when Ctrl rests the pointer on Design pages' row, its preview paints, Ctrl and the pointer leave it, and you click Chats, "
-    'then the first frame draws the picture the preview left, the view not painted yet (L195; A283).',
+    'then the first frame draws the picture the preview left, and so does the one it wakes in, the view not painted yet (L195; A283; A815).',
     (tester) async {
       final web = FakePageWeb()..paintsLate = true;
       await pageBesideDesignPages(tester, KestrelPages.backend(), web);
@@ -494,16 +498,21 @@ void main() {
       await mouse.moveTo(tester.getCenter(viewLink('Projects')));
       await settle(tester);
 
+      int pictures() => find.byType(WindowShotView).evaluate().length;
+
       await tester.tap(viewLink('Chats'));
       await tester.pump();
-      final first = (
-        draws: web.shown.draws,
-        pictures: find.byType(WindowShotView).evaluate().length,
-      );
+      final first = pictures();
+      await tester.pump(motionLimit);
+      await tester.pump();
+      final woken = (draws: web.shown.draws, pictures: pictures());
       web.shown.paint();
       await letPageSettle(tester);
 
-      expect(first, (draws: false, pictures: 1));
+      expect(
+        (first: first, woken: woken),
+        (first: 1, woken: (draws: false, pictures: 1)),
+      );
     },
   );
 

@@ -152,66 +152,75 @@ void main() {
     },
   );
 
-  group("Given the decisions page in Design pages' panel, 1200 px down, "
-      'its view painting a while after it shows again, as WebView2 does, '
-      'and Search open,', () {
-    late FakeBackend backend;
-    late FakePageWeb web;
+  group(
+    "Given the decisions page in Design pages' panel, 1200 px down, its view painting a while after it wakes, as WebView2 does, "
+    'and Search open,',
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
 
-    setUp(() {
-      backend = PagesPage.backend();
-      web = FakePageWeb()..paintsLate = true;
-    });
+      setUp(() {
+        backend = PagesPage.backend();
+        web = FakePageWeb()..paintsLate = true;
+      });
 
-    testWidgets(
-      'when Design pages opens again, and its view paints 100 ms later, '
-      'then each frame draws what the window drew of the page as it went, where the page stands, '
-      'until the view draws it there, 1200 px down.',
-      (tester) async {
-        await startWithPage(tester, backend, web);
-        await openPageIn(tester);
-        web.shown.scrollBy(1200);
-        await letPageSettle(tester);
-        final semantics = tester.ensureSemantics();
-        final place = tester.getRect(find.bySemanticsLabel('The page'));
-        await showChat(tester, ChatState.search.id);
-        await settle(tester);
-        ({String draws, Rect at}) drawn() {
-          final shot = find.byType(WindowShotView);
-          if (shot.evaluate().isNotEmpty) {
-            return (draws: 'what the window drew', at: tester.getRect(shot));
+      testWidgets(
+        'when Design pages opens again, and its view paints once it has woken, '
+        'then each frame draws what the window drew of the page as it went, where the page stands, until the view draws it there, 1200 px down.',
+        (tester) async {
+          await startWithPage(tester, backend, web);
+          await openPageIn(tester);
+          web.shown.scrollBy(1200);
+          await letPageSettle(tester);
+          final semantics = tester.ensureSemantics();
+          final place = tester.getRect(find.bySemanticsLabel('The page'));
+          await showChat(tester, ChatState.search.id);
+          await settle(tester);
+          ({String draws, Rect at}) drawn() {
+            final shot = find.byType(WindowShotView);
+            if (shot.evaluate().isNotEmpty) {
+              return (draws: 'what the window drew', at: tester.getRect(shot));
+            }
+            final view = find.bySemanticsLabel('The page');
+            if (!web.shown.draws || view.evaluate().isEmpty) {
+              return (draws: 'nothing', at: Rect.zero);
+            }
+            return (
+              draws: 'its view, ${web.shown.drawnAt} px down',
+              at: tester.getRect(view),
+            );
           }
-          final view = find.bySemanticsLabel('The page');
-          if (!web.shown.draws || view.evaluate().isEmpty) {
-            return (draws: 'nothing', at: Rect.zero);
-          }
-          return (
-            draws: 'its view, ${web.shown.drawnAt} px down',
-            at: tester.getRect(view),
+
+          openChat(tester, PagesPage.chat.id);
+          await tester.pump();
+          final asleep = web.shown.paused;
+          // It wakes once the chat has faded in (A815), and paints after.
+          final until = [
+            drawn(),
+            ...await eachFrame(tester, motionLimit, drawn),
+          ];
+          final woken = !web.shown.paused;
+          web.shown.paint();
+          final after = await eachFrame(
+            tester,
+            const Duration(milliseconds: 300),
+            drawn,
           );
-        }
+          semantics.dispose();
 
-        openChat(tester, PagesPage.chat.id);
-        await tester.pump();
-        final frames = [
-          drawn(),
-          ...await eachFrame(tester, const Duration(milliseconds: 100), drawn),
-        ];
-        web.shown.paint();
-        frames.addAll(
-          await eachFrame(tester, const Duration(milliseconds: 300), drawn),
-        );
-        semantics.dispose();
-
-        expect(frames, [
-          for (var frame = 0; frame < 8; frame++)
-            (draws: 'what the window drew', at: place),
-          for (var frame = 0; frame < 19; frame++)
-            (draws: 'its view, 1200.0 px down', at: place),
-        ]);
-      },
-    );
-  });
+          expect((asleep: asleep, woken: woken), (asleep: true, woken: true));
+          expect(
+            until,
+            everyElement((draws: 'what the window drew', at: place)),
+          );
+          expect(
+            after,
+            everyElement((draws: 'its view, 1200.0 px down', at: place)),
+          );
+        },
+      );
+    },
+  );
 
   group('Given Marketing at work on "$nowTheClip", in chat 29\'s shape: its newest page of $keptPageSize items, mostly calls, '
       'saying nothing of where its turn began, two pages and a half back at "$launchPost", '

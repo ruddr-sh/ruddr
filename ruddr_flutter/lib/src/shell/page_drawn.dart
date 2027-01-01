@@ -1391,6 +1391,8 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   @override
   void resume() {}
   @override
+  void leaveKeys() {}
+  @override
   Future<void> scheme(Brightness brightness) async {}
   @override
   Future<void> theme(Map<String, String> colors) async {}

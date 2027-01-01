@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/web_address.dart';
 import '../theme/form_factor.dart';
 import 'decisions_state.dart';
+import 'kept_places.dart' show onceChatsAreStill;
 import 'menu_toast.dart';
 import 'page_life.dart';
 import 'page_web.dart';
@@ -561,9 +562,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// The head's keys each page's view hears, by the page.
   Stream<(int, SiteKey)> get keys => _keys.stream;
 
-  /// Page [id]'s surface, as its life has it ([lifeOf]); null for one
-  /// asleep or closed.
-  SiteSurface? surfaceOf(int id) => lifeOf(id)?.surface;
+  /// Page [id]'s surface, for what you ask of it now, as its head's Back or its
+  /// reload's key do: awake from then on, where its chat is still fading in
+  /// ([PageLife.wake]). Null for one asleep or closed.
+  SiteSurface? surfaceOf(int id) => lifeOf(id)?.wake();
 
   /// Page [id]'s view's life, made as it is first shown awake, loading its
   /// address; null for one asleep or closed.
@@ -576,6 +578,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     final window = _windows.remove(id);
     final life = SiteLife(
       window == null ? web.site : () => web.site(window: window),
+      onceStill: (what) => onceChatsAreStill(ref, what),
       onAt: (at) => _went(id, at),
       onKey: (key) => _keys.add((id, key)),
       onLink: (link) => _linked(id, link),
@@ -736,6 +739,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
     final opened = _next++;
     final life = SiteLife(
       ref.read(pageWebProvider).site,
+      onceStill: (what) => onceChatsAreStill(ref, what),
       onAt: (at) => _went(opened, at),
       onKey: (key) => _keys.add((opened, key)),
       onLink: (link) => _linked(opened, link),

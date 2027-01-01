@@ -8,6 +8,7 @@ import '../model/chat.dart';
 import '../model/page.dart';
 import 'decisions_state.dart';
 import 'chat_models.dart';
+import 'kept_places.dart' show onceChatsAreStill;
 import 'page_edits_kept.dart' show pageEditsKeptProvider;
 import 'page_life.dart';
 import 'page_texts.dart';
@@ -109,6 +110,7 @@ class PageViews {
             _ref.read(pageWebProvider),
             texts: AgentPageTexts(_ref.read(backendProvider), page),
             kept: _ref.read(pageEditsKeptProvider).ofPage(page),
+            onceStill: (what) => onceChatsAreStill(_ref, what),
             markdown: _ref.read(agentPageProvider(page))?.markdown ?? false,
           ),
           null,
