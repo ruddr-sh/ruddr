@@ -146,8 +146,9 @@ abstract final class MadeChecks {
       PullReview.backend()..tellReview(reviewOf(checks));
 }
 
-/// Checks' key in the review's list, and what it reads, its mark first, ◌ for the
-/// ring, then how many failed, as `✕ 1`; nothing where the review has none.
+/// Checks' key in the review's list, and what it reads, its mark first, ○ for the
+/// ring of them, then how many are left or failed, as `✕ 1`; nothing where the
+/// review has none.
 Finder get checksKey => reviewKey('Checks');
 String checksKeyRead(WidgetTester tester) => [
   for (final key in reviewKeysRead(tester))

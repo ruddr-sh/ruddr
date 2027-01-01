@@ -23,8 +23,10 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
+import '../widgets/checks_ring.dart';
 import '../widgets/chips.dart';
 import '../widgets/control.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/found_words.dart' show FoundScope;
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
@@ -48,7 +50,7 @@ import 'files_state.dart' show FilesTree;
 import 'page_pane.dart' show ThreadEnd, threadSaysOf;
 import 'pages_state.dart' show agentPageProvider, noteStandingOf;
 import 'path_tree.dart';
-import 'project_prs.dart' show checksOf;
+import 'project_prs.dart' show checksOf, checksUnderWayOf;
 import 'review_begun.dart';
 import 'review_checks.dart';
 import 'review_code.dart' show CodeLines, ReviewCheck, pathsIn;
@@ -2375,9 +2377,10 @@ class _KeysHold {
 /// the one it shows, which a click on another tells [onKey]: an icon each, its
 /// name its tip, with how many it holds. Dim is how many files and commits there
 /// are, gold how many threads wait on you, or, dim, how many are open where none
-/// does. Checks says how a pull request's stand: red with how many failed, a mark
-/// that turns while they run, ✓ once all passed; it comes and goes with them, as
-/// far as [checksCome].
+/// does. Checks says how a pull request's stand: while they run, the ring of them
+/// ([ChecksRing]), which fills as they end, with how many are left, or, red, how
+/// many failed (A809); then red with how many failed, or ✓ where all passed. It
+/// comes and goes with them, as far as [checksCome].
 ///
 /// Across the list's width, each as wide, where every key's icon and count hold
 /// whole at it; else each as wide as they are, none of them ever cut (round 5's
@@ -2420,7 +2423,7 @@ class _ReviewKeys extends StatelessWidget {
           count: holds.open > 0 ? linesLabel(holds.open) : null,
           says: holds.open > 0 ? '${holds.open} open' : null,
         ),
-        ReviewKey.checks => _checksFace(palette),
+        ReviewKey.checks => _checksFace(context),
       },
       comesOf: (key) => key == ReviewKey.checks ? checksCome : 1,
       onChosen: onKey,
@@ -2434,14 +2437,32 @@ class _ReviewKeys extends StatelessWidget {
     says: count == null || count == 0 ? null : countLabel(count, one),
   );
 
-  TabFace _checksFace(Palette palette) {
+  TabFace _checksFace(BuildContext context) {
+    final palette = Palette.of(context);
     final checks = holds.checks;
+    if (checks != null && checks.runningChecks > 0) {
+      final failed = checks.failedChecks;
+      final under = checksUnderWayOf(checks);
+      final across = TabFace.glyphIn(Tabs.heightOn(context));
+      return TabFace.marked(
+        mark: _checksMark(
+          ReviewChecksState.running,
+          ChecksRing(
+            checks: checks,
+            across: across,
+            stroke: across * _ringLine,
+          ),
+        ),
+        count: linesLabel(failed > 0 ? failed : checks.runningChecks),
+        room: '000',
+        ink: failed > 0 ? palette.negative : null,
+        ground: failed > 0 ? palette.negativeSoft : null,
+        says: under,
+        tip: under,
+      );
+    }
     final (stands, count) = switch (checks) {
       null || CheckCounts(checks: 0) => (ReviewChecksState.neutral, 0),
-      CheckCounts(runningChecks: > 0, :final failedChecks) => (
-        ReviewChecksState.running,
-        failedChecks,
-      ),
       CheckCounts(failedChecks: final failed && > 0) => (
         ReviewChecksState.failed,
         failed,
@@ -2453,13 +2474,23 @@ class _ReviewKeys extends StatelessWidget {
       _ => (ReviewChecksState.passed, 0),
     };
     return TabFace.marked(
-      mark: CheckMark(stands),
+      mark: _checksMark(stands, CheckMark(stands)),
       count: count > 0 ? linesLabel(count) : null,
       ink: palette.negative,
       ground: count > 0 ? palette.negativeSoft : null,
       says: checks == null || checks.checks == 0 ? null : checksOf(checks).line,
     );
   }
+
+  /// How thick the ring of the checks is, of how wide it stands (design page 163's
+  /// `.jg.s`).
+  static const _ringLine = 2.2 / 14;
+
+  /// [mark], the checks' as they stand, [stands]: as that changes, one crosses into
+  /// the next.
+  static Widget _checksMark(ReviewChecksState stands, Widget mark) => CrossFade(
+    child: KeyedSubtree(key: ValueKey(stands), child: mark),
+  );
 
   @override
   Widget build(BuildContext context) => Padding(
