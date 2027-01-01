@@ -25,8 +25,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/picker_fixtures.dart';
-import '../shell/new_chat_runs_on_test.dart'
-    show chooseRole, inNewCard, tapInCard;
+import '../shell/new_chat_runs_on_test.dart' show inNewCard, tapInCard;
 import 'compaction_test.dart' show openOnPhone;
 
 // The agent's card on the phone (design page 12, the phone; design page
@@ -348,15 +347,15 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat chosen as its coordinator on the phone, its server's coordinator on Claude running Opus · max, "
+    "Given a new chat on the phone, its server listing Claude's models and none of Codex's, "
     'when Codex is tapped in its agents, '
     'then midway its card stands between its height on Claude and its height on Codex.',
     (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      backend.models = [backend.models.first];
       setPhoneDrawingSize(tester);
-      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await pumpApp(tester, backend: backend);
       await chooseNewChat(tester);
-      await settle(tester);
-      await chooseRole(tester, 'Coordinator');
       await settle(tester);
       final card = find.byType(NewChatCard);
       final onClaude = tester.getSize(card).height;
@@ -369,7 +368,7 @@ void main() {
       await tester.pump(motionLimit);
       final onCodex = tester.getSize(card).height;
 
-      expect(midway, inExclusiveRange(onClaude, onCodex));
+      expect(midway, inExclusiveRange(onCodex, onClaude));
     },
   );
 

@@ -146,18 +146,6 @@ void main() {
         },
       );
 
-      testWidgets('when it opens, '
-          "then its foot says they are the role's, from your first message.", (
-        tester,
-      ) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-
-        expect(
-          inNewCard("The role's: Opus · max. From your first message."),
-          findsOneWidget,
-        );
-      });
-
       testWidgets(
         'when you choose Codex in its card, '
         "then its rows are Codex's models and efforts, terra and high marked.",
@@ -187,29 +175,6 @@ void main() {
         },
       );
 
-      testWidgets(
-        'when you choose Codex in its card, '
-        'then midway its card stands between its height on Claude and its height on Codex.',
-        (tester) async {
-          await openCoordinatorChat(
-            tester,
-            FakeBackend(chats: ChatState.atRest),
-          );
-          final card = find.byType(NewChatCard);
-          final onClaude = tester.getSize(card).height;
-          await openAgents(tester);
-
-          await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
-          await tester.pump();
-          await tester.pump(midMotion);
-          final midway = tester.getSize(card).height;
-          await tester.pump(motionLimit);
-          final onCodex = tester.getSize(card).height;
-
-          expect(midway, inExclusiveRange(onClaude, onCodex));
-        },
-      );
-
       testWidgets('when you choose Codex in its card, '
           "then its card's height stops within motion.md's limit.", (
         tester,
@@ -223,27 +188,6 @@ void main() {
 
         expect(moved, lessThanOrEqualTo(motionLimit));
       });
-
-      testWidgets(
-        'when you choose Codex in its card, '
-        "then its foot says the role sets no Codex model, so it uses Codex's default.",
-        (tester) async {
-          await openCoordinatorChat(
-            tester,
-            FakeBackend(chats: ChatState.atRest),
-          );
-
-          await chooseAgent(tester, 'Codex');
-
-          expect(
-            inNewCard(
-              "This role sets no Codex model, so it uses Codex's default. "
-              'Only each model\'s latest version is listed. From your first message.',
-            ),
-            findsOneWidget,
-          );
-        },
-      );
 
       testWidgets('when you pick Sonnet in its card, '
           'then it marks Sonnet and max.', (tester) async {
@@ -353,47 +297,56 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given a new chat opened from Search as its coordinator, its server's coordinator on Claude running Opus · max, on the desktop, under reduced motion, "
-    'when you choose Codex in its card, '
-    'then the next frame shows the card at its height on Codex.',
-    (tester) async {
-      setReducedMotion(tester);
-      await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-      final card = find.byType(NewChatCard);
-      final onClaude = tester.getSize(card).height;
-      await openAgents(tester);
+  group(
+    "Given a new chat opened from Search, its server listing Claude's models and none of Codex's, on the desktop,",
+    () {
+      late FakeBackend backend;
 
-      await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
-      await tester.pump();
-      final next = tester.getSize(card).height;
-      await tester.pump(motionLimit);
-      final onCodex = tester.getSize(card).height;
+      setUp(() {
+        backend = FakeBackend(chats: ChatState.atRest);
+        backend.models = [backend.models.first];
+      });
 
-      expect([next > onClaude, next], [true, onCodex]);
+      testWidgets(
+        'when you choose Codex in its card, '
+        'then midway its card stands between its height on Claude and its height on Codex.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          final card = find.byType(NewChatCard);
+          final onClaude = tester.getSize(card).height;
+          await openAgents(tester);
+
+          await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getSize(card).height;
+          await tester.pump(motionLimit);
+          final onCodex = tester.getSize(card).height;
+
+          expect(midway, inExclusiveRange(onCodex, onClaude));
+        },
+      );
+
+      testWidgets('when you choose Codex in its card under reduced motion, '
+          'then the next frame shows the card at its height on Codex.', (
+        tester,
+      ) async {
+        setReducedMotion(tester);
+        await openNewChat(tester, backend);
+        final card = find.byType(NewChatCard);
+        final onClaude = tester.getSize(card).height;
+        await openAgents(tester);
+
+        await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
+        await tester.pump();
+        final next = tester.getSize(card).height;
+        await tester.pump(motionLimit);
+        final onCodex = tester.getSize(card).height;
+
+        expect([next < onClaude, next], [true, onCodex]);
+      });
     },
   );
-
-  group('Given a new chat in no role, on the desktop,', () {
-    late FakeBackend backend;
-
-    setUp(
-      () => backend = FakeBackend(
-        chats: ChatState.atRest,
-        roleFiles: const [Role(name: 'reviewer', agent: AgentKind.codex)],
-      ),
-    );
-
-    testWidgets('when it opens, '
-        "then its foot says no role: Claude's own.", (tester) async {
-      await openNewChat(tester, backend);
-
-      expect(
-        inNewCard("No role: uses Claude's default. From your first message."),
-        findsOneWidget,
-      );
-    });
-  });
 
   group(
     "Given a new chat in no role, its server's Claude on Opus · high by itself, on the desktop,",
@@ -726,16 +679,6 @@ void main() {
           ['Sonnet', null],
         );
       });
-
-      testWidgets('when it opens, '
-          "then its foot names Sonnet as the role's.", (tester) async {
-        await openCoordinatorChat(tester, backend);
-
-        expect(
-          inNewCard("The role's: Sonnet. From your first message."),
-          findsOneWidget,
-        );
-      });
     },
   );
 
@@ -772,16 +715,6 @@ void main() {
         await openCoordinatorChat(tester, backend);
 
         expect([for (final row in rowsOf(tester)) row.chosen], [null, 'max']);
-      });
-
-      testWidgets('when it opens, '
-          "then its foot names Claude · max as the role's.", (tester) async {
-        await openCoordinatorChat(tester, backend);
-
-        expect(
-          inNewCard("The role's: Claude · max. From your first message."),
-          findsOneWidget,
-        );
       });
     },
   );

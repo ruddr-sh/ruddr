@@ -139,7 +139,7 @@ void main() {
   testWidgets(
     'Given a new chat on the phone 360 wide, its first message sent, '
     'when its agent starts, '
-    "then its project chip's row folds away, the thread gliding up into its room.",
+    'then the thread under its head stays where it is in every frame (A820).',
     (tester) async {
       final backend = FakeBackend(chats: chatsWith(atWork: {}))
         ..launchesAtRest = true;
@@ -157,8 +157,8 @@ void main() {
       await deliver(tester);
       final tops = await eachFrame(tester, motionLimit, top);
 
-      expect(tops.last, lessThan(before));
-      expect([before, ...tops], contains(inExclusiveRange(tops.last, before)));
+      expect(startedOn(backend).id, isNotNull);
+      expect(tops.toSet(), {before});
     },
   );
 

@@ -1176,9 +1176,8 @@ class ChatBody extends HookConsumerWidget {
   final ValueChanged<Size>? onBoxLaidOut;
 
   /// How far a new chat's card stands under its head, and in from the
-  /// phone's sides, as its project chip's row does (design page 70's
-  /// `.ncard.inl`; A262); on the desktop its left edge is on its avatar's,
-  /// [ChatArea.side] in.
+  /// phone's sides (design page 70's `.ncard.inl`; A262); on the desktop its
+  /// left edge is on its avatar's, [ChatArea.side] in.
   static const cardTop = 16.0;
   static const phoneSide = 16.0;
 
@@ -1694,10 +1693,8 @@ class _MemberName extends StatelessWidget {
 /// A new chat's header after its avatar (the shell page, new): its name,
 /// New chat and muted until you give one, which renames it as a chat's
 /// does ([NewChatName]; L178), its project chip, and how it will be named,
-/// until you name it. In a narrow window how it will be named gives way
-/// first, then the project chip, its project's name ending in …, then its own
-/// name, so that the chip never runs over (A649); a long name takes half the
-/// room at most.
+/// until you name it, which gives way first in a narrow window
+/// ([NameThenProject]).
 class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
@@ -1706,60 +1703,179 @@ class _NewChatHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    // The gaps after its name and after its chip.
-    const gap = 10.0;
-    final chip = HeaderChip.leastWidthIn(
-      context,
-      NewChatProjectChip.labelOf(draft),
-      leading: draft.inNoProject ? NewChatProjectChip.dot : null,
+    const gap = NameThenProject.gap;
+    return NameThenProject(
+      draft: draft,
+      name: NewChatName(
+        draft: draft,
+        style: TextStyle(
+          fontSize: FontSizes.l,
+          fontWeight: FontWeight.w600,
+          color: palette.ink,
+        ),
+        untitled: palette.ink3,
+      ),
+      keeps: gap,
+      after: draft.name == null
+          ? Padding(
+              padding: const EdgeInsets.only(left: gap),
+              child: Text(
+                'named after your first message',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+            )
+          : null,
     );
+  }
+}
+
+/// A new chat's [name] in its head, then its project's chip, on the desktop
+/// and the phone (phone.md, *New chat*; A820). A long name takes half the room
+/// at the most, then the chip gives way, its project's name ending in …, and
+/// then the name, so that the chip never runs over (A649). What stands [after]
+/// the chip takes the rest, short of which the chip [keeps] some free.
+///
+/// Its chat started, [draft] is null, and the chip folds away as it fades
+/// (motion.md), the chat's [name] taking its room. The head may have less room
+/// by then, as ⋮ comes: the name keeps at least what it had, and the chip
+/// folds in the rest.
+class NameThenProject extends StatefulWidget {
+  const NameThenProject({
+    super.key,
+    required this.draft,
+    required this.name,
+    this.large = false,
+    this.keeps = 0,
+    this.after,
+  });
+
+  final NewChat? draft;
+  final Widget name;
+
+  /// Whether its chip is at the phone's size ([NewChatProjectChip.large]).
+  final bool large;
+
+  final double keeps;
+  final Widget? after;
+
+  /// How far its chip stands after its name.
+  static const gap = 10.0;
+
+  @override
+  State<NameThenProject> createState() => _NameThenProjectState();
+}
+
+class _NameThenProjectState extends State<NameThenProject> {
+  final _name = GlobalKey();
+  final _chip = GlobalKey();
+
+  /// How wide its name and its chip stood as its chat started, which they go by
+  /// as the chip folds.
+  var _named = 0.0;
+  var _stood = 0.0;
+
+  @override
+  void didUpdateWidget(NameThenProject oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.draft != null || oldWidget.draft == null) return;
+    _named = _widthOf(_name);
+    _stood = _widthOf(_chip);
+  }
+
+  static double _widthOf(GlobalKey key) =>
+      switch (key.currentContext?.findRenderObject()) {
+        final RenderBox box => box.size.width,
+        _ => 0,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final NameThenProject(:draft, :name, :large, :keeps, :after) = widget;
+    const gap = NameThenProject.gap;
+    final least = draft == null
+        ? 0.0
+        : HeaderChip.leastWidthIn(
+            context,
+            NewChatProjectChip.labelOf(draft),
+            leading: draft.inNoProject ? NewChatProjectChip.dot : null,
+            large: large,
+          );
     return LayoutBuilder(
-      builder: (context, header) => Row(
+      builder: (context, head) => Row(
         children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: math.max(
-                0,
-                math.min(header.maxWidth / 2, header.maxWidth - chip - 2 * gap),
-              ),
-            ),
-            child: NewChatName(
-              draft: draft,
-              style: TextStyle(
-                fontSize: FontSizes.l,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-              untitled: palette.ink3,
-            ),
-          ),
-          const SizedBox(width: gap),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, room) => Row(
-                children: [
-                  // The chip takes what it needs of the room, short of the
-                  // gap after it; how it will be named, the rest.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: math.max(0.0, room.maxWidth - gap),
-                    ),
-                    child: NewChatProjectChip(draft: draft),
-                  ),
-                  if (draft.name == null) ...[
-                    const SizedBox(width: gap),
-                    Expanded(
-                      child: Text(
-                        'named after your first message',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
+          // Beside its chip, the name takes its room first; once that goes,
+          // what it leaves.
+          Flexible(
+            flex: draft == null ? 1 : 0,
+            child: ConstrainedBox(
+              key: _name,
+              constraints: BoxConstraints(
+                maxWidth: draft == null
+                    ? double.infinity
+                    : math.max(
+                        0,
+                        math.min(
+                          head.maxWidth / 2,
+                          head.maxWidth - least - gap - keeps,
                         ),
                       ),
+              ),
+              child: name,
+            ),
+          ),
+          Flexible(
+            flex: draft == null ? 0 : 1,
+            child: LayoutBuilder(
+              builder: (context, room) => Row(
+                mainAxisSize: draft == null
+                    ? MainAxisSize.min
+                    : MainAxisSize.max,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: draft == null
+                          ? math.min(
+                              _stood,
+                              math.max(0, head.maxWidth - _named),
+                            )
+                          : math.max(0, room.maxWidth - keeps),
                     ),
-                  ],
+                    // Folding in less than it needs at its least, it's cut
+                    // there, from its first frame.
+                    child: ClipRect(
+                      clipBehavior: draft == null ? Clip.hardEdge : Clip.none,
+                      child: Fold(
+                        key: _chip,
+                        axis: Axis.horizontal,
+                        corner: true,
+                        fades: true,
+                        cutsOpen: false,
+                        child: draft == null
+                            ? null
+                            : LayoutBuilder(
+                                builder: (context, room) => OverflowBox(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  fit: OverflowBoxFit.deferToChild,
+                                  minWidth: 0,
+                                  maxWidth: math.max(
+                                    least + gap,
+                                    room.maxWidth,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: gap),
+                                    child: NewChatProjectChip(
+                                      draft: draft,
+                                      large: large,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                  if (after != null) Expanded(child: after),
                 ],
               ),
             ),
@@ -1787,8 +1903,8 @@ class NewChatProjectChip extends ConsumerWidget {
 
   final NewChat draft;
 
-  /// Whether it stands at the phone's size, in its row of its own under
-  /// New chat's name there (design page 21, New chat; L128).
+  /// Whether it stands at the phone's size, as in New chat's head there
+  /// (design page 21, New chat; L128; A820).
   final bool large;
 
   /// How wide No project's dot is.

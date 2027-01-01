@@ -143,17 +143,21 @@ class ScreenHeading extends StatelessWidget {
 /// The two lines of a phone's head: its [title], and [under] it what it is
 /// of, if anything. While something's wrong ([HeadTrouble]), its second line
 /// says so in [under]'s place, each fading into the other; with no [under],
-/// it opens there, the title rising to make room.
+/// it opens there, the title rising to make room. So does an [under] that
+/// comes later where it [opensUnder], as a new chat's project does once its
+/// agent starts (A820).
 class ScreenHeadLines extends ConsumerWidget {
   const ScreenHeadLines({
     super.key,
     required this.title,
     this.under,
+    this.opensUnder = false,
     this.useGap = true,
   });
 
   final Widget title;
   final Widget? under;
+  final bool opensUnder;
 
   /// Whether these words may narrow the gap before the next control.
   final bool useGap;
@@ -168,6 +172,7 @@ class ScreenHeadLines extends ConsumerWidget {
   const ScreenHeadLines.unnamed({super.key})
     : title = const Text('', style: _unnamed),
       under = null,
+      opensUnder = false,
       useGap = false;
 
   @override
@@ -176,24 +181,22 @@ class ScreenHeadLines extends ConsumerWidget {
     final gap = HeadTitleGap.of(context);
     Widget inRoom(Widget child) =>
         useGap ? _IntoGap(gap: gap, child: child) : child;
+    final trouble = ShownFade(
+      shown: says,
+      rest: const SizedBox.shrink(),
+      child: const _HeadTroubleLine(),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         inRoom(title),
-        if (under case final under?)
+        if (under case final under? when !opensUnder)
           Stack(
             alignment: AlignmentDirectional.centerStart,
             children: [
               inRoom(ShownFade(shown: !says, child: under)),
-              _IntoGap(
-                gap: gap,
-                child: ShownFade(
-                  shown: says,
-                  rest: const SizedBox.shrink(),
-                  child: const _HeadTroubleLine(),
-                ),
-              ),
+              _IntoGap(gap: gap, child: trouble),
             ],
           )
         else
@@ -201,7 +204,16 @@ class ScreenHeadLines extends ConsumerWidget {
             gap: gap,
             child: Fold(
               fades: true,
-              child: says ? const _HeadTroubleLine() : null,
+              child: switch (under) {
+                final under? => Stack(
+                  alignment: AlignmentDirectional.centerStart,
+                  children: [
+                    ShownFade(shown: !says, child: under),
+                    trouble,
+                  ],
+                ),
+                null => says ? const _HeadTroubleLine() : null,
+              },
             ),
           ),
       ],

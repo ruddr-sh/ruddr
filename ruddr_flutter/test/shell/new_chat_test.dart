@@ -234,12 +234,7 @@ void main() {
         expect(inChatArea('New chat'), findsOneWidget);
         expect(chip('Larch'), findsOneWidget);
         expect(
-          find.descendant(
-            of: newChatCard,
-            matching: find.text(
-              "No role: uses Claude's default. From your first message.",
-            ),
-          ),
+          find.descendant(of: newChatCard, matching: find.text('Add a role')),
           findsOneWidget,
         );
         expect(inChatArea('named after your first message'), findsOneWidget);

@@ -96,18 +96,19 @@ class HeaderChip extends StatefulWidget {
   final bool givesWay;
 
   /// How wide one of [label] stands at its least under [context], in a head's
-  /// size and with no outline: what stands before its label, [leading] wide,
-  /// its chevron, and its choice's first character and its …, as [givesWay]
-  /// has it.
+  /// size, the phone's where it's [large], and with no outline: what stands
+  /// before its label, [leading] wide, its chevron, and its choice's first
+  /// character and its …, as [givesWay] has it.
   static double leastWidthIn(
     BuildContext context,
     String label, {
     double? leading,
+    bool large = false,
   }) =>
-      _padding.horizontal +
+      _paddingOf(large: large).horizontal +
       (leading == null ? 0 : leading + _afterLeading) +
-      _cutWidthOf(context, label, _wordsOf(FontSizes.s)) +
-      _toChevron +
+      _cutWidthOf(context, label, _wordsOf(large ? FontSizes.m : FontSizes.s)) +
+      _toChevronOf(large: large) +
       _chevron;
 
   /// The type its choice is drawn in with no outline, but for its ink.
@@ -116,9 +117,11 @@ class HeaderChip extends StatefulWidget {
 
   /// The room inside one with no outline, its chevron's size, and how far that
   /// is from its choice.
-  static const _padding = EdgeInsets.fromLTRB(10, 0, 6, 0);
+  static EdgeInsets _paddingOf({required bool large}) => large
+      ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
+      : const EdgeInsets.fromLTRB(10, 0, 6, 0);
   static const _chevron = 14.0;
-  static const _toChevron = 3.0;
+  static double _toChevronOf({required bool large}) => large ? 4 : 3;
 
   /// The room between what stands before its label and that.
   static const _afterLeading = 3.0;
@@ -225,9 +228,7 @@ class _HeaderChipState extends State<HeaderChip> {
                       )
                     : Container(
                         height: height,
-                        padding: widget.large
-                            ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
-                            : HeaderChip._padding,
+                        padding: HeaderChip._paddingOf(large: widget.large),
                         decoration: BoxDecoration(
                           color: Color.lerp(
                             widget.ground ?? palette.surface,
@@ -287,7 +288,7 @@ class _HeaderChipState extends State<HeaderChip> {
                         )
                       else ...[
                         SizedBox(
-                          width: widget.large ? 4 : HeaderChip._toChevron,
+                          width: HeaderChip._toChevronOf(large: widget.large),
                         ),
                         Glyph(
                           Glyphs.chevronDown,

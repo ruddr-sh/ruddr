@@ -223,6 +223,11 @@ class NewChat {
   /// Whether you picked its model or its effort.
   bool get picked => pickedModel != null || pickedEffort != null;
 
+  /// Whether its start names a model or an effort: one you picked, or one its
+  /// role's file does.
+  bool get namesRunsOn =>
+      picked || roleFile?.model != null || roleFile?.effort != null;
+
   /// The model it starts on, given [kind]'s models and efforts [lists]:
   /// what you picked, by its name in [lists] as they are now
   /// ([AgentModels.nameOfPicked]; A350), else what its role's file names

@@ -98,7 +98,7 @@ String subscriptionsOf(WidgetTester tester) => [
 /// What the open card's foot says.
 String footOf(WidgetTester tester) => tester
     .widget<RunsOnFoot>(inCard(find.byType(RunsOnFoot)))
-    .text
+    .text!
     .toPlainText();
 
 /// What the agents dropped down from the open card's Agent row list: each
