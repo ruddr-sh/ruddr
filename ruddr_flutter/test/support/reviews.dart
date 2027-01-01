@@ -42,11 +42,11 @@ import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/buttons.dart'
     show Button, IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/checks_ring.dart' show ChecksRing;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced, Tabs;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
-import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'app.dart' show showChat;
 import 'captures.dart';
@@ -198,7 +198,7 @@ Finder reviewKey(String name) => inReviewList(
 );
 
 /// What each key over the review's list reads, from the first: its name, then its
-/// mark, ◌ for one that turns, and how many it holds, as `Checks ✕ 1`.
+/// mark, ○ for the ring of its checks, and how many it holds, as `Checks ✕ 1`.
 List<String> reviewKeysRead(WidgetTester tester) =>
     keysReadIn(tester, reviewList);
 
@@ -224,13 +224,13 @@ String _keyRead(Element key) => [
           .descendant(
             of: itself(key),
             matching: find.byWidgetPredicate(
-              (widget) => widget is Text || widget is TurningRing,
+              (widget) => widget is Text || widget is ChecksRing,
             ),
           )
           .evaluate())
     switch (part.widget) {
       Text(:final data?) => data,
-      _ => '◌',
+      _ => '○',
     },
 ].join(' ');
 

@@ -15,6 +15,7 @@ import '../theme/tokens.dart';
 import 'fold.dart';
 import 'glide_size.dart';
 import 'glyph.dart';
+import 'middle_cut.dart' show lineWidthOf;
 import 'state_fade.dart';
 import 'tip.dart';
 import 'touch_target.dart';
@@ -844,18 +845,10 @@ class Tabs<T> extends StatelessWidget {
     if (iconed) return _icon;
     final face = faceOf?.call(value);
     if (face != null) {
-      return (face.glyph == null
-              ? TabFace.markIn(height)
-              : TabFace.glyphIn(height)) +
-          switch (face.count) {
-            final count? =>
-              TabFace._gapIn(height) +
-                  _setOut(
-                    context,
-                    TextSpan(text: count, style: TabFaced.countStyle(height)),
-                  ),
-            null => 0,
-          };
+      return [
+        for (final count in [face.count, face.room])
+          TabFace._widthIn(context, height, count),
+      ].reduce(math.max);
     }
     final glyph =
         (glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap) +
@@ -1046,7 +1039,7 @@ class Tabs<T> extends StatelessWidget {
     return switch (tipOf?.call(value)) {
       final tip? => Tip(tip: tip, child: tab),
       null when iconed || face != null => Tip(
-        tip: labelOf(value),
+        tip: face?.tip ?? labelOf(value),
         excludeFromSemantics: true,
         onPhone: true,
         child: tab,
@@ -1461,8 +1454,8 @@ class _RenderSidesRow extends RenderBox
 /// as a review's keys (design page 155): its [glyph], or a [mark] in its place,
 /// then how many of something it holds, [count], in an [ink] of its own, dim
 /// without one, over a [ground] of its own while another tab is chosen. Its
-/// label is its tip then, and what a screen reader says of it, with [says]
-/// after it.
+/// label is its tip then, unless it has a [tip] of its own, and what a screen
+/// reader says of it, with [says] after it.
 @immutable
 class TabFace {
   const TabFace({
@@ -1471,30 +1464,51 @@ class TabFace {
     this.ink,
     this.says,
   }) : mark = null,
-       ground = null;
+       room = null,
+       ground = null,
+       tip = null;
 
   const TabFace.marked({
     required Widget this.mark,
     this.count,
+    this.room,
     this.ink,
     this.ground,
     this.says,
+    this.tip,
   }) : glyph = null;
 
   final GlyphData? glyph;
 
-  /// What stands in a glyph's place, [markIn] wide.
+  /// What stands in a glyph's place, in the middle of its room.
   final Widget? mark;
   final String? count;
+
+  /// A count whose room it keeps, as `000`, so that its tab stands as wide while
+  /// its own goes down; null for one that takes its own alone.
+  final String? room;
   final Color? ink;
   final Color? ground;
   final String? says;
+  final String? tip;
 
-  /// How large a glyph is in a tab [height] tall, how wide a mark stands in its
-  /// place, and how far its count stands from it.
+  /// How large a glyph is in a tab [height] tall, and how far its count stands
+  /// from it.
   static double glyphIn(double height) => height > 24 ? 17 : 15;
-  static double markIn(double height) => height > 24 ? 14 : 13;
   static double _gapIn(double height) => height > 24 ? 7 : 6;
+
+  /// How wide it stands in a tab [height] tall with [count] after its icon, or
+  /// with none.
+  static double _widthIn(BuildContext context, double height, String? count) =>
+      glyphIn(height) +
+      (count == null
+          ? 0
+          : _gapIn(height) +
+                lineWidthOf(
+                  context,
+                  count,
+                  style: TabFaced.countStyle(height),
+                ));
 }
 
 /// A tab's [face], in its [ink], on a tab [height] tall whose label is [name]: its
@@ -1525,32 +1539,54 @@ class TabFaced extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        face.mark ??
-            Glyph(face.glyph!, size: TabFace.glyphIn(height), color: ink),
-        Fold(
-          axis: Axis.horizontal,
-          fades: true,
-          child: switch (face.count) {
-            final count? => Padding(
-              padding: EdgeInsets.only(left: TabFace._gapIn(height)),
-              child: Text(
-                count,
-                maxLines: 1,
-                softWrap: false,
-                style: countStyle(height).copyWith(
-                  color: face.ink ?? Palette.of(context).ink3,
-                  fontWeight: face.ink == null ? FontWeight.w400 : null,
-                ),
+    child: TweenAnimationBuilder<double>(
+      // The room it keeps goes as gently as a count comes.
+      tween: Tween(
+        end: face.room == null
+            ? 0
+            : TabFace._widthIn(context, height, face.room),
+      ),
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      builder: (context, least, child) => ConstrainedBox(
+        constraints: BoxConstraints(minWidth: least),
+        child: child,
+      ),
+      child: _whole(context),
+    ),
+  );
+
+  Widget _whole(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      switch (face.mark) {
+        final mark? => SizedBox(
+          width: TabFace.glyphIn(height),
+          child: Center(child: mark),
+        ),
+        null => Glyph(face.glyph!, size: TabFace.glyphIn(height), color: ink),
+      },
+      Fold(
+        axis: Axis.horizontal,
+        fades: true,
+        child: switch (face.count) {
+          final count? => Padding(
+            padding: EdgeInsets.only(left: TabFace._gapIn(height)),
+            child: Text(
+              count,
+              maxLines: 1,
+              softWrap: false,
+              style: countStyle(height).copyWith(
+                color: face.ink ?? Palette.of(context).ink3,
+                fontWeight: face.ink == null ? FontWeight.w400 : null,
               ),
             ),
-            null => null,
-          },
-        ),
-      ],
-    ),
+          ),
+          null => null,
+        },
+      ),
+    ],
   );
 }
 

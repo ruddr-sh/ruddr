@@ -51,7 +51,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then its last key is Checks, a mark that turns with the 1 that failed so far (review-list/p1 A).',
+        'then its last key is Checks, the ring of them with the 1 that failed so far (review-list/p1 A).',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -59,7 +59,7 @@ void main() {
             'Files 2',
             'Threads 1',
             'Commits 2',
-            'Checks ◌ 1',
+            'Checks ○ 1',
           ]);
         },
       );
@@ -267,7 +267,7 @@ void main() {
   testWidgets(
     "Given PR #212's review on the phone, one of its 13 checks running and none failed, "
     'when it opens, '
-    'then its key is a mark that turns, with no count.',
+    'then its key is the ring of them, with the 1 that is left.',
     (tester) async {
       final backend = MadeChecks.backend(
         MadeChecks.of([
@@ -279,7 +279,7 @@ void main() {
 
       await openReviewOnPhone(tester, backend);
 
-      expect(checksKeyRead(tester), '◌');
+      expect(checksKeyRead(tester), '○ 1');
     },
   );
 

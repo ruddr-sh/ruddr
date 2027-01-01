@@ -198,7 +198,7 @@ void main() {
 
       expect(
         (from: ran, to: checksKeyRead(tester), key: reviewKeyChosen(tester)),
-        (from: '◌', to: '✓', key: 'Files'),
+        (from: '○ 1', to: '✓', key: 'Files'),
       );
     },
   );

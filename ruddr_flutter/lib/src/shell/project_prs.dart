@@ -1779,6 +1779,17 @@ class MoveTag extends StatelessWidget {
   );
 }
 
+/// How far a PR's checks are while they run, whole, as its review's Checks key says
+/// it (review.md, *The list*; A809): how many are done of how many, then how many of
+/// them failed or were cancelled, where any did, and how many are to go, as "497 of
+/// 506 checks done, 2 failed, 9 to go". A skipped one is done.
+String checksUnderWayOf(CheckCounts row) => [
+  '${row.checks - row.runningChecks} of ${countLabel(row.checks, 'check')} done',
+  if (row.failedChecks > 0) '${row.failedChecks} failed',
+  if (row.cancelledChecks > 0) '${row.cancelledChecks} cancelled',
+  '${row.runningChecks} to go',
+].join(', ');
+
 /// [row]'s [checksOf], their [words] after their mark, ✕ in the negative's
 /// ink, in [style].
 class _ChecksWords extends StatelessWidget {

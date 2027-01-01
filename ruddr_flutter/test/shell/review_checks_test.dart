@@ -40,7 +40,7 @@ void main() {
 
     testWidgets(
       'when it opens given the window, '
-      'then its last key is Checks, a mark that turns with the 1 that failed so far (review-list/p1 A).',
+      'then its last key is Checks, the ring of them with the 1 that failed so far (review-list/p1 A).',
       (tester) async {
         await startWithReview(tester, backend);
 
@@ -50,7 +50,7 @@ void main() {
           'Files 2',
           'Threads 1',
           'Commits 2',
-          'Checks ◌ 1',
+          'Checks ○ 1',
         ]);
       },
     );
@@ -342,12 +342,14 @@ void main() {
       );
 
       testWidgets('when it opens given the window, '
-          'then its key is a mark that turns, with no count.', (tester) async {
+          'then its key is the ring of them, with the 1 that is left.', (
+        tester,
+      ) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
-        expect(checksKeyRead(tester), '◌');
+        expect(checksKeyRead(tester), '○ 1');
       });
     },
   );
