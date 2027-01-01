@@ -9,7 +9,9 @@ import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
+import 'support/subagent_sessions.dart';
 
 /// The subagents at work under an agent, as its own transcript tells them
 /// (S975; chat.md, *What runs under its agent*): from its start to its end,
@@ -355,23 +357,55 @@ void main() {
       );
 
       test(
-        'when the copy alone is read (line 19), '
-        'then no turn of its own is over: its agent\'s, cut short there, is none.',
+        'when what runs is read with the copy alone there (line 19), and again once ls_count started (line 30), '
+        'then nothing runs at first, and ls_count alone after.',
         () async {
-          expect((await codex(own, 19)).overAt, isNull);
-        },
-      );
+          final path = '${(await scratchFolder()).path}/rollout.jsonl';
+          final lines = fixtureLines('codex/$own');
+          final reader = CodexCommands(path);
 
-      test(
-        'when its turn is over (line 51), '
-        'then it says when.',
-        () async {
-          expect(
-            (await codex(own, 51)).overAt,
-            DateTime.utc(2026, 12, 29, 18, 7, 35, 244),
-          );
+          await writeLines(path, lines.take(19));
+          final first = wordsOf(await reader.left());
+          await appendLines(path, lines.sublist(19, 30));
+          final then = wordsOf(await reader.left());
+
+          expect((first.length, then.single), (0, (subagent, 'ls_count')));
         },
       );
+    },
+  );
+
+  group(
+    'Given the rollout of Codex\'s subagent count_txt that started ls_count, the copy of its agent\'s history before that 200 lines of 4 KB,',
+    () {
+      group('when what runs is read,', () {
+        late int copied;
+        late CountedReads reads;
+        late LeftRunning left;
+
+        setUpAll(() async {
+          final path = '${(await scratchFolder()).path}/rollout.jsonl';
+          final (:lines, :own) = withLongCopy(
+            codexCounts,
+            30,
+            quiet: 200,
+            bytes: 4096,
+          );
+          await writeLines(path, lines.take(own));
+          copied = File(path).lengthSync();
+          await appendLines(path, lines.skip(own));
+          reads = CountedReads();
+          left = await reads.run(() => CodexCommands(path).left());
+        });
+
+        test('then ls_count runs alone.', () {
+          expect(wordsOf(left), [(subagent, 'ls_count')]);
+        });
+
+        test('then most of the copy isn\'t read.', () {
+          expect(reads.bytes, lessThan(copied ~/ 2));
+        });
+      });
     },
   );
 }

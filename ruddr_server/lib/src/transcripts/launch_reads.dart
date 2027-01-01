@@ -251,15 +251,12 @@ typedef PendingWake = ({String? cron, DateTime? due, DateTime since});
 /// chat's record counts ([LeftRun.counted]), and the wakes it set for itself
 /// that haven't come; and all that runs under it, those commands among them
 /// (S975), and the subagents it started last, those that ended too, with what
-/// became of each ([ran]; S976). [overAt] is when the turn its transcript ends in was over, of a
-/// subagent whose own transcript it is, where its agent's may not tell its
-/// end ([TranscriptScan.overAt]).
+/// became of each ([ran]; S976).
 typedef LeftRunning = ({
   List<BackgroundCommand> commands,
   List<PendingWake> wakes,
   List<LeftRun> runs,
   List<RanRun> ran,
-  DateTime? overAt,
 });
 
 /// What runs under an agent's process now (S975;
@@ -380,7 +377,6 @@ abstract base class BackgroundReader {
       wakes: List<PendingWake>.unmodifiable(_scan.wakes),
       runs: runs,
       ran: _scan.ran?.newestSubagents(ranKept) ?? const [],
-      overAt: _scan.overAt,
     );
   });
 
@@ -403,6 +399,26 @@ abstract base class BackgroundReader {
     await _readNow();
     return _scan.ran;
   }
+
+  /// When the newest turn of subagent [id] was over by its own transcript, as
+  /// [noteOver] was told last; null for none.
+  DateTime? overAtOf(String id) => _scan.ran?.latest(id)?.overAt;
+
+  /// Takes that the newest turn of subagent [id], at work by the transcript it
+  /// reads, was over [at] by its own (S1016), after the reads before it, and
+  /// keeps that with its scan: a start reads the subagent's no more for it.
+  Future<void> noteOver(String id, DateTime at) =>
+      _reading = _reading.then((_) {
+        final ran = _scan.ran?.latest(id);
+        if (ran == null) return;
+        ran.overAt = at;
+        _keeper?.moved(this);
+      });
+
+  /// Where the lines of its transcript's own start, before its first read of
+  /// it: past the copy of its agent's history that a subagent's of Codex's
+  /// begins with (S1016). Null while none of its own is there.
+  Future<int?> startsAt() async => 0;
 
   /// Whether it has read its transcript once, so that a read of it now reads
   /// only what came since.
@@ -439,6 +455,15 @@ abstract base class BackgroundReader {
     if (end <= scan.offset) return;
     final whole = scan.offset == 0 ? Stopwatch() : null;
     whole?.start();
+    if (whole != null) {
+      final start = await startsAt();
+      if (start == null) return;
+      if (start > 0) {
+        scan.place
+          ..offset = start
+          ..before = await _bytesBefore(file, start);
+      }
+    }
     if (end - scan.offset > inlineBytes) {
       _scan = (await _readApart(scan, path, end))..tookOver(scan, path);
     } else {
@@ -490,14 +515,7 @@ abstract base class BackgroundReader {
     } else if (await file.length() < row.readTo) {
       why = 'shorter than where its kept scan stopped';
     } else {
-      final raf = await file.open();
-      final Uint8List before;
-      try {
-        await raf.setPosition(max(0, row.readTo - FileTail.checked));
-        before = await raf.read(min(row.readTo, FileTail.checked));
-      } finally {
-        await raf.close();
-      }
+      final before = await _bytesBefore(file, row.readTo);
       if (FileTail.markOf(before) == row.mark) {
         _scan
           ..restore(row)
@@ -508,6 +526,18 @@ abstract base class BackgroundReader {
       why = 'rewritten before where its kept scan stopped';
     }
     keeper.log('reading $path whole: $why');
+  }
+
+  /// The [FileTail.checked] bytes of [file] before [offset], or as many as there
+  /// are ([ScanPlace.before]).
+  static Future<Uint8List> _bytesBefore(File file, int offset) async {
+    final raf = await file.open();
+    try {
+      await raf.setPosition(max(0, offset - FileTail.checked));
+      return await raf.read(min(offset, FileTail.checked));
+    } finally {
+      await raf.close();
+    }
   }
 
   /// [scan] once it has read [path] up to [end], apart: a copy goes there,
@@ -639,12 +669,6 @@ abstract base class TranscriptScan {
   /// All that runs, oldest first: each command left running, and each
   /// subagent at work its lines tell of (S975).
   Iterable<LeftRun> get runs;
-
-  /// When the turn its lines end in was over, by itself, stopped or failed
-  /// (S975), for a subagent's own transcript, as Codex's, whose agent's may
-  /// tell no end of one that failed. Null for an agent whose subagents' ends
-  /// their agent's transcript always tells.
-  DateTime? get overAt => null;
 
   /// All its agent ran beside its turns, from each start on, and how each
   /// ended (S976), as the lines read so far tell; null for an agent whose

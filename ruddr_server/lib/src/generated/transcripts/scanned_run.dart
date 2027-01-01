@@ -34,6 +34,7 @@ abstract class ScannedRun
     this.end,
     this.tokens,
     this.tookMs,
+    this.overAt,
   });
 
   factory ScannedRun({
@@ -51,6 +52,7 @@ abstract class ScannedRun
     _idoy3mpd.RunEnd? end,
     int? tokens,
     int? tookMs,
+    DateTime? overAt,
   }) = _ScannedRunImpl;
 
   factory ScannedRun.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -77,6 +79,9 @@ abstract class ScannedRun
             ),
       tokens: jsonSerialization['tokens'] as int?,
       tookMs: jsonSerialization['tookMs'] as int?,
+      overAt: jsonSerialization['overAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['overAt']),
     );
   }
 
@@ -118,6 +123,11 @@ abstract class ScannedRun
 
   int? tookMs;
 
+  /// When a subagent's own transcript told that its turn was over, where its
+  /// agent's may tell none, as of one of Codex's that failed (S1016;
+  /// RanRun.overAt): it isn't opened for that again. Null for none told.
+  DateTime? overAt;
+
   /// Returns a shallow copy of this [ScannedRun]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -136,6 +146,7 @@ abstract class ScannedRun
     _idoy3mpd.RunEnd? end = const _UndefinedScannedRun$end(),
     int? tokens,
     int? tookMs,
+    DateTime? overAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -155,6 +166,7 @@ abstract class ScannedRun
       if (end != null) 'end': end?.toJson(),
       if (tokens != null) 'tokens': tokens,
       if (tookMs != null) 'tookMs': tookMs,
+      if (overAt != null) 'overAt': overAt?.toJson(),
     };
   }
 
@@ -192,6 +204,7 @@ class _ScannedRunImpl extends ScannedRun {
     _idoy3mpd.RunEnd? end,
     int? tokens,
     int? tookMs,
+    DateTime? overAt,
   }) : super._(
          id: id,
          call: call,
@@ -207,6 +220,7 @@ class _ScannedRunImpl extends ScannedRun {
          end: end,
          tokens: tokens,
          tookMs: tookMs,
+         overAt: overAt,
        );
 
   /// Returns a shallow copy of this [ScannedRun]
@@ -228,6 +242,7 @@ class _ScannedRunImpl extends ScannedRun {
     _idoy3mpd.RunEnd? end = const _UndefinedScannedRun$end(),
     Object? tokens = _Undefined,
     Object? tookMs = _Undefined,
+    DateTime? overAt = const _is.$UndefinedDateTime(),
   }) {
     return ScannedRun(
       id: id is String? ? id : this.id,
@@ -244,6 +259,7 @@ class _ScannedRunImpl extends ScannedRun {
       end: end is _is.UndefinedSentinel ? this.end?.copyWith() : end,
       tokens: tokens is int? ? tokens : this.tokens,
       tookMs: tookMs is int? ? tookMs : this.tookMs,
+      overAt: overAt is _is.UndefinedSentinel ? this.overAt : overAt,
     );
   }
 }

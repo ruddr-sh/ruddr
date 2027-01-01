@@ -3054,9 +3054,10 @@ final class ChatList {
         transcript: transcript,
         runs: SubagentRuns(
           records: program.subagentRecordsOf(transcript),
-          // The one its record's reads ask too (S977).
+          // The one its pages ask too.
           readerOf: (path) =>
               transcripts.readerOfSubagentAt(path, program.kind),
+          overAtNow: (record) => transcripts.overAtNow(record, program.kind),
           since: since,
           changed: () {
             if (_subagents[chatId]?.runs.endedUntold ?? false) {

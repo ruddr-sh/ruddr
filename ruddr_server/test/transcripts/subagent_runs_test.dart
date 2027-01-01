@@ -2,15 +2,18 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/claude/claude_reads.dart' show BackgroundTasks;
 import 'package:ruddr_server/src/claude/claude_subagents.dart';
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_reads.dart' show CodexCommands;
 import 'package:ruddr_server/src/codex/codex_subagents.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:ruddr_server/src/transcripts/subagent_runs.dart';
+import 'package:ruddr_server/src/transcripts/turn_over.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
 import 'support/subagent_sessions.dart';
 
@@ -26,12 +29,14 @@ void main() {
     String path, {
     required SubagentRecords records,
     required BackgroundReader Function(String path) readerOf,
+    Future<DateTime?> Function(SubagentRecord record)? overAtNow,
     DateTime? since,
     Duration looksFor = hangAfter,
   }) async {
     final runs = SubagentRuns(
       records: records,
       readerOf: readerOf,
+      overAtNow: overAtNow,
       since: since ?? DateTime.utc(2026, 12, 29),
       looksFor: looksFor,
       changed: () {},
@@ -57,6 +62,10 @@ void main() {
     path,
     records: CodexSubagents(path),
     readerOf: CodexCommands.new,
+    overAtNow: (record) async => (await turnOverOf(
+      record,
+      CodexAdapter(ofSubagent: true, ownFrom: record.ownFrom),
+    ))?.at,
     since: since,
   );
 
@@ -329,6 +338,48 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    'Given Codex\'s session whose subagent count_txt failed, its own rollout, 200 lines of 4 KB before its last, alone telling that its turn is over,',
+    () {
+      group('when what runs is followed,', () {
+        late int length;
+        late CountedReads reads;
+        late SubagentRuns runs;
+
+        setUpAll(() async {
+          final path = await codexSession(21, lines: {codexCounts: 50});
+          final rollout = codexRecordingOf(codexCounts);
+          final own = '${File(path).parent.path}/${rollout.split('/').last}';
+          await appendLines(own, [
+            ...quietCodexLines(200, from: 50, bytes: 4096),
+            swapped(Kit.named('codex').lines(rollout)[50], {
+              '"ordinal":50': '"ordinal":250',
+            }),
+          ]);
+          length = File(own).lengthSync();
+          reads = CountedReads(only: (path) => path == own);
+          runs = await reads.run(() => codex(path));
+          await until(
+            () => runs.all.isEmpty,
+            what: 'its end to be read',
+          );
+        });
+
+        test('then its rollout is followed no more.', () {
+          expect(runs.followed, 0);
+        });
+
+        test('then what lies between its start and its end isn\'t read.', () {
+          final middle = length ~/ 2;
+          expect([
+            for (final range in reads.ranges)
+              if (range.start <= middle && range.end > middle) range,
+          ], isEmpty);
+        });
+      });
     },
   );
 
