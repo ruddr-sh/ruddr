@@ -7784,7 +7784,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.plussed = false,
     this.over = 0,
     this.block,
-    this.card,
+    this.pieces,
     this.selects = false,
     this.onTap,
     this.onDown,
@@ -7796,9 +7796,9 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.gestures,
   });
 
-  /// The part of a code block's box, or a table's, that its words stand on; none
-  /// for any other's.
-  final CardPiece? card;
+  /// What a page's block stands on, that goes on into the rows about it; null for
+  /// a line, and a block on nothing.
+  final RowPieces? pieces;
 
   /// How a block of a page stands in it, in place of a line's rows: how
   /// [LineBlock.tall], its one text as tall as it; and its first line, which
@@ -7926,7 +7926,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     plussed: plussed,
     over: over,
     block: block,
-    card: card,
+    on: pieces,
     selects: selects,
     onTap: onTap,
     onDown: onDown,
@@ -7947,7 +7947,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..plussed = plussed
         ..over = over
         ..block = block
-        ..card = card
+        ..on = pieces
         ..selects = selects
         ..onTap = onTap
         ..onDown = onDown
@@ -8161,9 +8161,10 @@ class CodeGutter {
 /// ([LinePaint.zoom]), what it draws of the cursor too, and
 /// takes the presses and the pointer on it, for a screen reader's as well.
 ///
-/// Its ground, and the box of a code block or a table under its words, are its
-/// list's to draw while it stands still in one, once for all the rows that stand
-/// on them ([RowsGround]); its own as it moves, and out of a list.
+/// What it shares with the rows about it is its list's to draw while it stands
+/// still in one, once for all of them ([RowsGround]): its ground, the box and the
+/// bars under a page's words, its ring, its bar, its guides and what's selected.
+/// As it moves, and out of a list, it draws them itself.
 class RenderCodeLine extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _LineSlot>,
@@ -8195,7 +8196,7 @@ class RenderCodeLine extends RenderBox
     this._plussed = false,
     this._over = 0,
     this._block,
-    this._card,
+    this._on,
     this.selects = false,
     this.onTap,
     this.onDown,
@@ -8259,10 +8260,11 @@ class RenderCodeLine extends RenderBox
     _groundMoved();
   }
 
-  CardPiece? _card;
-  set card(CardPiece? value) {
-    if (value == _card) return;
-    _card = value;
+  /// [LinePaint.pieces].
+  RowPieces? _on;
+  set on(RowPieces? value) {
+    if (value == _on) return;
+    _on = value;
     _groundMoved();
   }
 
@@ -8311,9 +8313,15 @@ class RenderCodeLine extends RenderBox
 
   /// What it stands on changed, which it draws or its list does.
   void _groundMoved() {
-    markNeedsPaint();
+    super.markNeedsPaint();
     _list?.markNeedsPaint();
   }
+
+  /// What its list draws of the cursor on it goes with its text, as that scrolls
+  /// sideways.
+  @override
+  void markNeedsPaint() =>
+      _marks.isEmpty ? super.markNeedsPaint() : _groundMoved();
 
   /// Its row fades in, and what its list draws for it with it.
   void rowRose() => _list?.markNeedsPaint();
@@ -8336,37 +8344,125 @@ class RenderCodeLine extends RenderBox
     final light = _light.value;
     final whole = wholeOpacityOf(_faded, _fading) * _row!.risen;
     if (_groundAt(light, _accepted.value) case final color?) {
-      ground.lay(
-        at,
-        whole < 1 ? color.withValues(alpha: color.a * whole) : color,
-        corners: corners,
+      ground.lay(at, RowsGround.fadedTo(color, whole), corners: corners);
+    }
+    _layOver(ground, at, zoom: _zoom, whole: whole, light: light);
+  }
+
+  /// Lays what stands on its ground on [ground], itself at [at], [zoom] times its
+  /// own pixels: its ring and its bar, with [whole] of their light; what a page's
+  /// block stands on, and what's selected of it and its guides, with its text's
+  /// [light] too.
+  void _layOver(
+    RowsGround ground,
+    Rect at, {
+    double zoom = 1,
+    double whole = 1,
+    double light = 1,
+  }) {
+    if (_edge?.right case final side? when side.width > 0) {
+      final gutter = _gutter;
+      final right = gutter.boxFrom + gutter.box + gutter.number;
+      final edge = _edge;
+      final isSharp = edge is PixelBorder;
+      final wide = isSharp
+          ? lineOnWholePixels(side.width, edge.ratio)
+          : side.width;
+      ground.layStrip(
+        Rect.fromLTRB(
+          at.left + (right - wide) * zoom,
+          at.top,
+          at.left + right * zoom,
+          at.bottom,
+        ),
+        RowsGround.fadedTo(side.color, whole),
+        sharp: isSharp,
       );
     }
-    if (_card case final card?) {
-      _layCard(card, ground, at, opacity: light * whole);
+    if (_bar case final bar?) {
+      final end = _gutter.textStart - _gutter.barPast;
+      ground.layStrip(
+        Rect.fromLTRB(
+          at.left + (end - _gutter.barWide) * zoom,
+          at.top,
+          at.left + end * zoom,
+          at.bottom,
+        ),
+        RowsGround.fadedTo(bar, whole),
+      );
+    }
+    final opacity = light * whole;
+    if (opacity <= 0) return;
+    if (_on case final on?) {
+      ground.layPieces(
+        on,
+        Rect.fromLTRB(
+          at.left + _gutter.textStart * zoom,
+          at.top,
+          at.right,
+          at.bottom,
+        ),
+        zoom: zoom,
+        opacity: opacity,
+      );
+    }
+    if (_marks.isEmpty) return;
+    for (final (:text, :down) in _down) {
+      // Cut where its text is, as it scrolls sideways.
+      final across = text is RenderCodeAcross ? text.across : 0.0;
+      final from = (text.parentData! as _LineSlot).offset.dx;
+      Rect? placed(Rect mark) {
+        var (left, right) = (mark.left - across, mark.right - across);
+        if (text is RenderCodeAcross) {
+          left = math.max(left, from);
+          right = math.min(right, from + text.size.width);
+        }
+        return right <= left
+            ? null
+            : Rect.fromLTRB(
+                at.left + left * zoom,
+                at.top + mark.top * zoom,
+                at.left + right * zoom,
+                at.top + mark.bottom * zoom,
+              );
+      }
+
+      for (final each in down.selected) {
+        if (placed(each) case final mark?) {
+          ground.laySelected(
+            mark,
+            RowsGround.fadedTo(_marks.selection, opacity),
+          );
+        }
+      }
+      for (final (at: guide, :colour) in down.guides) {
+        if (placed(guide) case final mark?) {
+          ground.layStrip(mark, RowsGround.fadedTo(colour, opacity));
+        }
+      }
     }
   }
 
-  void _layCard(
-    CardPiece card,
-    RowsGround ground,
-    Rect at, {
-    double? zoom,
-    double opacity = 1,
-  }) {
-    final by = zoom ?? _zoom;
-    ground.layCard(
-      card,
-      Rect.fromLTRB(
-        at.left + _gutter.textStart * by,
-        at.top,
-        at.right,
-        at.bottom,
-      ),
-      zoom: by,
-      opacity: opacity,
-    );
-  }
+  /// What of the cursor each of its text's rows shares with the ones about it
+  /// ([CodeMarks.downIn]), in its own pixels, its text not scrolled sideways: read
+  /// once for as long as it's laid out so.
+  List<({RenderBox text, CodeMarksDown down})> get _down => _downKept ??= [
+    for (final (row, text) in _rows.indexed)
+      if (_paragraphIn(text) case final paragraph?)
+        (
+          text: text,
+          down: _marks.downIn(
+            paragraph,
+            row: row,
+            at:
+                (text.parentData! as _LineSlot).offset +
+                paragraph.localToGlobal(Offset.zero, ancestor: text) +
+                Offset(text is RenderCodeAcross ? text.across : 0, 0),
+            rowHeight: _gutter.row,
+          ),
+        ),
+  ];
+  List<({RenderBox text, CodeMarksDown down})>? _downKept;
 
   Animation<double> _accepted;
   set accepted(Animation<double> value) {
@@ -8451,7 +8547,7 @@ class RenderCodeLine extends RenderBox
   set edge(Border? value) {
     if (value == _edge) return;
     _edge = value;
-    markNeedsPaint();
+    _groundMoved();
   }
 
   Animation<double> _light;
@@ -8526,7 +8622,7 @@ class RenderCodeLine extends RenderBox
   set bar(Color? value) {
     if (value == _bar) return;
     _bar = value;
-    markNeedsPaint();
+    _groundMoved();
   }
 
   Color? _cursorEdge;
@@ -8554,7 +8650,8 @@ class RenderCodeLine extends RenderBox
   set marks(CodeMarks value) {
     if (value == _marks) return;
     _marks = value;
-    markNeedsPaint();
+    _downKept = null;
+    _groundMoved();
   }
 
   bool _boxed;
@@ -8708,6 +8805,7 @@ class RenderCodeLine extends RenderBox
 
   @override
   void performLayout() {
+    _downKept = null;
     final gutter = _gutter;
     final row = gutter.row;
     final within = _zoom == 1 ? constraints : constraints / _zoom;
@@ -8904,7 +9002,12 @@ class RenderCodeLine extends RenderBox
           paint,
         );
     }
-    _paintGutter(context, offset);
+    if (!_isLaid) {
+      final ground = RowsGround();
+      _layOver(ground, offset & _own, light: light);
+      ground.paint(context.canvas);
+    }
+    _paintNumber(context, offset);
     // Its sign, fading out as it shows accepted.
     if (accepted <= 0) {
       _signLayer.layer = null;
@@ -8932,19 +9035,7 @@ class RenderCodeLine extends RenderBox
     } else {
       _lightLayer.layer = null;
     }
-    // The lines of a thread of yours, down all their rows (the phone's
-    // `.pcode .cl.rng > .g`).
-    if (_bar case final bar?) {
-      context.canvas.drawRect(
-        Rect.fromLTWH(
-          offset.dx + _gutter.textStart - _gutter.barPast - _gutter.barWide,
-          offset.dy,
-          _gutter.barWide,
-          _own.height,
-        ),
-        Paint()..color = bar,
-      );
-    }
+
     if (_parts.box case final box?) {
       context.paintChild(box, offset + (box.parentData! as _LineSlot).offset);
     }
@@ -8994,27 +9085,17 @@ class RenderCodeLine extends RenderBox
     }
   }
 
-  /// Its ring and its number.
-  void _paintGutter(PaintingContext context, Offset offset) {
-    final canvas = context.canvas;
+  void _paintNumber(PaintingContext context, Offset offset) {
     final gutter = _gutter;
-    final numbers = gutter.boxFrom + gutter.box;
-    if (_edge case final edge?) {
-      edge.paint(
-        canvas,
-        Rect.fromLTWH(
-          offset.dx + numbers,
-          offset.dy,
-          gutter.number,
-          _own.height,
-        ),
-      );
-    }
     _number.paint(
-      canvas,
+      context.canvas,
       offset +
           Offset(
-            numbers + gutter.number - gutter.numberPad - _number.width,
+            gutter.boxFrom +
+                gutter.box +
+                gutter.number -
+                gutter.numberPad -
+                _number.width,
             _levelOf(_number.height),
           ),
     );
@@ -9033,14 +9114,9 @@ class RenderCodeLine extends RenderBox
     );
   }
 
-  /// Its text, which its light fades, with what it draws of the cursor under
-  /// and over each of its rows.
+  /// Its text, which its light fades, with what it alone draws of the cursor under
+  /// and over each of its rows ([_down] is drawn under them).
   void _paintText(PaintingContext context, Offset offset) {
-    if (_card case final card? when !_isLaid) {
-      final ground = RowsGround();
-      _layCard(card, ground, offset & _own, zoom: 1);
-      ground.paint(context.canvas);
-    }
     for (final (row, text) in _rows.indexed) {
       final at = offset + (text.parentData! as _LineSlot).offset;
       final paragraph = _marks.isEmpty ? null : _paragraphIn(text);

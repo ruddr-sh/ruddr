@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart'
-    show Color, ColoredBox, Offset, Rect, RichText, TextDecoration, TextSpan;
+    show Color, Offset, Rect, RichText, TextDecoration, TextSpan;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/word_edits.dart' show diffOf;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -14,8 +14,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/page_blocks.dart'
-    show PageBody, ReviewBlockRow;
+import 'package:ruddr_flutter/src/shell/page_blocks.dart' show ReviewBlockRow;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show CodeBlock, LinePaint, NotePlus, ReviewLineRow;
@@ -612,12 +611,12 @@ Finder notePlusOnBlock(String words) =>
 
 /// The colour of the bar down the side of the quote that block stands in.
 Color barOfBlock(WidgetTester tester, String words) => tester
-    .widget<ColoredBox>(
-      descendant(
-        of: descendant(of: pageBlock(words), matching: find.byType(PageBody)),
-        matching: find.byType(ColoredBox),
-      ),
+    .widget<LinePaint>(
+      descendant(of: pageBlock(words), matching: find.byType(LinePaint)),
     )
+    .pieces!
+    .bars
+    .single
     .color;
 
 /// The words of that block drawn with a line under them, as a link is.

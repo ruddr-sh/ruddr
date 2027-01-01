@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/tokens.dart';
 
 /// What the rows of a list stand on, painted once for all of them, under them
 /// (A802): the ground of those that follow each other on one colour is one
-/// rectangle, and a code block or a table one box, however many rows it has.
+/// rectangle, a code block or a table one box, and a bar, a ring, a guide or
+/// what's selected one shape, however many rows it runs over (A803).
 ///
 /// Each row is a layer of its own, and the engine moves a layer to a whole pixel
 /// of the screen. So where a row ends between two pixels, its own ground and the
@@ -14,8 +17,17 @@ import '../theme/tokens.dart';
 class RowsGround {
   final _grounds = <_Ground>[];
   final _cards = <_Card>[];
+  final _selected = <Color, Path>{};
+  final _strips = <_Strip>[];
 
-  bool get isEmpty => _grounds.isEmpty && _cards.isEmpty;
+  /// The last strip laid at each place across, by the thousandth of a point.
+  final _lastAt = <int, _Strip>{};
+
+  bool get isEmpty =>
+      _grounds.isEmpty &&
+      _cards.isEmpty &&
+      _selected.isEmpty &&
+      _strips.isEmpty;
 
   /// How far apart two rows are that meet, at most: what a sum of their places
   /// rounds to.
@@ -84,11 +96,63 @@ class RowsGround {
             ? at.bottom
             : row.top + piece.ownTo * zoom,
       );
-      card.own.lay(ground, _faded(own, opacity));
+      card.own.lay(ground, fadedTo(own, opacity));
     }
   }
 
-  static Color _faded(Color color, double opacity) =>
+  /// Lays [at], what's selected of a row, in [color], over the grounds and the
+  /// boxes: one shape with what's selected of the rows about it.
+  void laySelected(Rect at, Color color) =>
+      (_selected[color] ??= Path()).addRect(at);
+
+  /// Lays a strip down a row at [at], in [color], over all of those: a bar, a ring
+  /// or a guide, one with the strip over it that it goes on from. With [sharp],
+  /// its edges are a pixel's own.
+  void layStrip(Rect at, Color color, {bool sharp = false}) {
+    final place = (at.left * 1000).round();
+    final over = _lastAt[place];
+    if (over != null &&
+        over.color == color &&
+        over.sharp == sharp &&
+        (over.at.right - at.right).abs() < _rounds &&
+        (over.at.bottom - at.top).abs() < _rounds) {
+      over.at = Rect.fromLTRB(
+        over.at.left,
+        over.at.top,
+        over.at.right,
+        at.bottom,
+      );
+      return;
+    }
+    _strips.add(_lastAt[place] = _Strip(at, color, sharp: sharp));
+  }
+
+  /// Lays [pieces], what a row stands on, where its row stands at [row], from its
+  /// words' edge, [zoom] times its size, with [opacity] of its light.
+  void layPieces(
+    RowPieces pieces,
+    Rect row, {
+    double zoom = 1,
+    double opacity = 1,
+  }) {
+    if (pieces.card case final card?) {
+      layCard(card, row, zoom: zoom, opacity: opacity);
+    }
+    for (final bar in pieces.bars) {
+      layStrip(
+        Rect.fromLTRB(
+          row.left + bar.left * zoom,
+          row.top + bar.top * zoom,
+          row.left + (bar.left + bar.width) * zoom,
+          row.bottom - bar.foot * zoom,
+        ),
+        fadedTo(bar.color, opacity),
+      );
+    }
+  }
+
+  /// [color] with [opacity] of its own.
+  static Color fadedTo(Color color, double opacity) =>
       opacity >= 1 ? color : color.withValues(alpha: color.a * opacity);
 
   void paint(Canvas canvas) {
@@ -98,6 +162,155 @@ class RowsGround {
     for (final card in _cards) {
       card.paint(canvas);
     }
+    for (final MapEntry(key: color, value: shape) in _selected.entries) {
+      canvas.drawPath(shape, Paint()..color = color);
+    }
+    // A bar stands over a ring where they meet, whichever began first.
+    for (final sharp in const [true, false]) {
+      for (final strip in _strips) {
+        if (strip.sharp != sharp) continue;
+        canvas.drawRect(
+          strip.at,
+          Paint()
+            ..color = strip.color
+            ..isAntiAlias = !sharp,
+        );
+      }
+    }
+  }
+}
+
+/// A bar, a ring's side or a guide as it's laid, down the rows it runs over.
+class _Strip {
+  _Strip(this.at, this.color, {required this.sharp});
+
+  Rect at;
+  final Color color;
+  final bool sharp;
+}
+
+/// What a row of a page stands on, that goes on into the ones about it: its part of
+/// the box of a code block or a table, its [card]; and of the bar of each quote
+/// it's in, its [bars].
+@immutable
+class RowPieces {
+  const RowPieces({this.card, this.bars = const []});
+
+  final CardPiece? card;
+  final List<BarPiece> bars;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RowPieces && other.card == card && listEquals(other.bars, bars);
+
+  @override
+  int get hashCode => Object.hash(card, Object.hashAll(bars));
+}
+
+/// A part of a quote's bar, in its row's own pixels: [left] in from its words'
+/// edge, [width] wide, from [top] down its row to [foot] over its end.
+typedef BarPiece = ({
+  double left,
+  double width,
+  double top,
+  double foot,
+  Color color,
+});
+
+/// A list that paints what its rows stand on, once under them all: each
+/// [RowGrounds] in it tells it as what it lays changes.
+abstract interface class LaysGrounds implements RenderObject {
+  void groundMoved();
+}
+
+/// A row of a list that [LaysGrounds]: while it [holdsStill], what stands on it is
+/// its list's to paint; as it moves, its own.
+abstract interface class HoldsGround implements RenderBox {
+  /// What's laid under what it holds.
+  Set<RenderRowGrounds> get grounds;
+  bool get holdsStill;
+}
+
+/// What a row of a page stands on, [pieces], down the whole of it: painted by the
+/// list it's in, once for all its rows ([LaysGrounds]); by itself out of one, and
+/// as its row moves.
+class RowGrounds extends LeafRenderObjectWidget {
+  const RowGrounds(this.pieces, {super.key});
+
+  final RowPieces pieces;
+
+  @override
+  RenderRowGrounds createRenderObject(BuildContext context) =>
+      RenderRowGrounds(pieces);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderRowGrounds renderObject,
+  ) => renderObject.pieces = pieces;
+}
+
+class RenderRowGrounds extends RenderBox {
+  RenderRowGrounds(this._pieces);
+
+  RowPieces _pieces;
+  set pieces(RowPieces value) {
+    if (value == _pieces) return;
+    _pieces = value;
+    moved();
+  }
+
+  HoldsGround? _row;
+  LaysGrounds? _list;
+
+  /// It's its list's to paint now, or no longer, or changed.
+  void moved() {
+    markNeedsPaint();
+    _list?.groundMoved();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    HoldsGround? row;
+    for (RenderObject? up = parent; up != null; up = up.parent) {
+      if (up is HoldsGround) row = up;
+      if (up is! LaysGrounds) continue;
+      if (row == null) return;
+      _row = row..grounds.add(this);
+      _list = up..groundMoved();
+      return;
+    }
+  }
+
+  @override
+  void detach() {
+    _row?.grounds.remove(this);
+    if (_list case final list? when list.attached) list.groundMoved();
+    _row = null;
+    _list = null;
+    super.detach();
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() => size = constraints.biggest;
+
+  /// Lays it on [ground], its row at [row].
+  void lay(RowsGround ground, Offset row) {
+    var at = row;
+    for (RenderObject up = this; up != _row; up = up.parent!) {
+      if (up.parentData case BoxParentData(:final offset)) at += offset;
+    }
+    ground.layPieces(_pieces, at & size);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_row?.holdsStill ?? false) return;
+    (RowsGround()..layPieces(_pieces, offset & size)).paint(context.canvas);
   }
 }
 
@@ -277,7 +490,7 @@ class _Card {
     final whole = cut(drawn, radius);
     canvas.drawRRect(
       whole,
-      Paint()..color = RowsGround._faded(piece.ground, opacity),
+      Paint()..color = RowsGround.fadedTo(piece.ground, opacity),
     );
     if (!own.isEmpty) {
       canvas
@@ -296,7 +509,7 @@ class _Card {
       canvas.drawDRRect(
         whole,
         cut(inside, radius - zoom),
-        Paint()..color = RowsGround._faded(ring, opacity),
+        Paint()..color = RowsGround.fadedTo(ring, opacity),
       );
     }
     if (!isWhole) canvas.restore();
