@@ -278,7 +278,7 @@ class _AimMenu extends HookConsumerWidget {
                 MenuItem(
                   glyph: Glyphs.loop,
                   label: 'Run on a loop',
-                  detail: 'Sends your message again at an interval',
+                  detail: 'Sends your message at an interval',
                   onTap: () => intervals.value = true,
                 ),
             ],
