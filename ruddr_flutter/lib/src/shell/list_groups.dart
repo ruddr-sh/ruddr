@@ -10,6 +10,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/state_fade.dart';
@@ -41,10 +42,15 @@ class ListSection extends StatelessWidget {
     this.count, {
     super.key,
     this.padding = const EdgeInsets.fromLTRB(8, 12, 8, 4),
+    this.after,
     this.note,
   });
 
   final String name;
+
+  /// What stands right after its count, as the faces of what it folds; none
+  /// for none.
+  final Widget? after;
 
   /// How many it holds; null for a heading that says none, as a new page's
   /// field's links (design page 19's `.np .wmh`) and the parts of the list
@@ -94,6 +100,7 @@ class ListSection extends StatelessWidget {
                       color: palette.ink3,
                     ),
                   ),
+                ?after,
               ],
             ),
           ),
@@ -321,7 +328,9 @@ class FoldChevron extends StatelessWidget {
 /// `.ct-h` with its chevron), as a review's Reviewed and a project's
 /// Work's: its name and how many it holds, which a click opens or folds,
 /// its chevron turning, [padding] around its name as [ListSection]'s, and
-/// its [note] at its end, as how it lists them.
+/// its [note] at its end, as how it lists them. Folded, it says what it holds
+/// by what [folded] draws after its count, as the faces of the agents on a
+/// project's issues.
 class FoldingSection extends HookWidget {
   const FoldingSection({
     super.key,
@@ -330,6 +339,7 @@ class FoldingSection extends HookWidget {
     required this.open,
     required this.onTap,
     this.padding = const EdgeInsets.fromLTRB(6, 12, 8, 4),
+    this.folded,
     this.note,
   });
 
@@ -338,11 +348,13 @@ class FoldingSection extends HookWidget {
   final bool open;
   final VoidCallback onTap;
   final EdgeInsets padding;
+  final Widget? folded;
   final String? note;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final folded = this.folded;
     return ListButton(
       hovered: useState(false),
       label: '$name, $count',
@@ -358,7 +370,19 @@ class FoldingSection extends HookWidget {
             child: FoldChevron(open: open, color: palette.ink4),
           ),
           Expanded(
-            child: ListSection(name, count, padding: padding, note: note),
+            child: ListSection(
+              name,
+              count,
+              padding: padding,
+              after: folded == null
+                  ? null
+                  : Fold(
+                      axis: Axis.horizontal,
+                      fades: true,
+                      child: open ? null : folded,
+                    ),
+              note: note,
+            ),
           ),
         ],
       ),

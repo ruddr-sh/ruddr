@@ -923,8 +923,16 @@ abstract interface class ServerApi {
   /// `issues.lookedAt(projectId, tab, upTo)` (S579).
   Future<void> lookedAtIssues(int projectId, wire.IssueTab tab, DateTime upTo);
 
-  /// `issues.find(projectId, tab, words)` (S579).
+  /// `issues.find(projectId, tab, words)` (S579), which a server from before
+  /// S1020 has alone.
   Future<List<wire.IssueFound>> findIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  );
+
+  /// `issues.findAll(projectId, tab, words)` (S1020).
+  Future<wire.IssuesFound> findAllIssues(
     int projectId,
     wire.IssueTab tab,
     String words,
@@ -2033,6 +2041,7 @@ const callsAskedAgain = {
   'files.worktrees',
   'files.writer',
   'issues.find',
+  'issues.findAll',
   'issues.open',
   'issues.postSheet',
   'notes.image',
@@ -4043,6 +4052,13 @@ class ClientApi implements ServerApi {
     wire.IssueTab tab,
     String words,
   ) => client.issues.find(projectId, tab, words);
+
+  @override
+  Future<wire.IssuesFound> findAllIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  ) => client.issues.findAll(projectId, tab, words);
 
   @override
   Future<void> giveIssue(

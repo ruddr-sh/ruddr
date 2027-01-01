@@ -245,26 +245,30 @@ void main() {
 
     setUp(() => backend = HarborIssues.backend());
 
-    testWidgets("when the pointer rests on #6021's row, "
-        "then Start and GitHub's door stand in this order, before Work.", (
-      tester,
-    ) async {
-      await startOnIssues(tester, backend);
-      await showIssueTab(tester, IssueTab.yours);
+    testWidgets(
+      "when the pointer rests on #6021's row, "
+      "then Start and GitHub's door stand in this order, before Pull request (issue-agents/p1 A).",
+      (tester) async {
+        await startOnIssues(tester, backend);
+        await showIssueTab(tester, IssueTab.yours);
 
-      await restOnIssue(tester, 6021);
+        await restOnIssue(tester, 6021);
 
-      final start = tester.getRect(
-        inIssueRow(6021, find.byType(StartIssueButton)),
-      );
-      final door = tester.getRect(doorIn(issueRow(6021)));
-      expect(start.right, lessThan(door.left));
-      expect(door.right, lessThan(column(tester, issuesList, 'Work').left));
-    });
+        final start = tester.getRect(
+          inIssueRow(6021, find.byType(StartIssueButton)),
+        );
+        final door = tester.getRect(doorIn(issueRow(6021)));
+        expect(start.right, lessThan(door.left));
+        expect(
+          door.right,
+          lessThan(column(tester, issuesList, 'Pull request').left),
+        );
+      },
+    );
 
     testWidgets(
       "when the window is narrowed to 790 wide and the pointer rests on #6021's row, "
-      "then its actions stand between its title's start and Work.",
+      "then its actions stand between its title's start and Pull request (issue-agents/p1 A).",
       (tester) async {
         await startOnIssues(tester, backend);
         await showIssueTab(tester, IssueTab.yours);
@@ -283,7 +287,7 @@ void main() {
         );
         expect(
           actions.right,
-          lessThan(column(tester, issuesList, 'Work').left),
+          lessThan(column(tester, issuesList, 'Pull request').left),
         );
       },
     );

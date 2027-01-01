@@ -12,7 +12,8 @@ import 'window_place.dart';
 // How you left the rail's lists on this device (shell.md, *Chats can still
 // group* and *The project list folds*; design page 1, *Filter and group*):
 // the projects its filter hides, whether it groups by project, which lens
-// Chats shows, and whether the projects at its foot are folded, kept
+// Chats shows, and whether the projects at its foot are folded; and whether
+// With your agents is, in every project's Issues (github.md, *Issues*): kept
 // between starts as the Flags' folds are.
 
 /// The lenses of Chats, under its head (shell.md, *What waits rides on its
@@ -24,6 +25,8 @@ enum ChatsLens { all, focus }
 /// you unticked in its filter, [hidden], split by project while [grouped];
 /// through its [lens]; at its foot, the projects folded to the open one
 /// while [folded]. A project the filter never saw shows, as a new one does.
+/// In every project's Issues, With your agents folded to a line while
+/// [agentsFolded].
 @immutable
 class RailChoices {
   const RailChoices({
@@ -31,6 +34,7 @@ class RailChoices {
     this.grouped = false,
     this.folded = true,
     this.lens = ChatsLens.all,
+    this.agentsFolded = false,
   });
 
   final Set<ProjectId> hidden;
@@ -44,6 +48,10 @@ class RailChoices {
   /// they first are.
   final bool folded;
 
+  /// Whether With your agents is folded in a project's Issues, open as it
+  /// first is.
+  final bool agentsFolded;
+
   /// Whether the list shows [chat]: one in no project yet always does.
   bool shows(Chat chat) => switch (chat.projectId) {
     final project? => !hidden.contains(project),
@@ -55,11 +63,13 @@ class RailChoices {
     bool? grouped,
     bool? folded,
     ChatsLens? lens,
+    bool? agentsFolded,
   }) => RailChoices(
     hidden: Set.unmodifiable(hidden ?? this.hidden),
     grouped: grouped ?? this.grouped,
     folded: folded ?? this.folded,
     lens: lens ?? this.lens,
+    agentsFolded: agentsFolded ?? this.agentsFolded,
   );
 
   @override
@@ -68,16 +78,22 @@ class RailChoices {
       other.grouped == grouped &&
       other.folded == folded &&
       other.lens == lens &&
+      other.agentsFolded == agentsFolded &&
       setEquals(other.hidden, hidden);
 
   @override
-  int get hashCode =>
-      Object.hash(grouped, folded, lens, Object.hashAllUnordered(hidden));
+  int get hashCode => Object.hash(
+    grouped,
+    folded,
+    lens,
+    agentsFolded,
+    Object.hashAllUnordered(hidden),
+  );
 
   @override
   String toString() =>
       'RailChoices(hidden: $hidden, grouped: $grouped, folded: $folded, '
-      'lens: ${lens.name})';
+      'lens: ${lens.name}, agentsFolded: $agentsFolded)';
 }
 
 /// The chats the rail's list holds, and the phone's Home's, of [chats]: in
@@ -151,6 +167,7 @@ class RailChoicesFile with KeptWhole<RailChoices> {
           lens: choices['lens'] == ChatsLens.focus.name
               ? ChatsLens.focus
               : ChatsLens.all,
+          agentsFolded: choices['agentsFolded'] == true,
         );
       }
     } on FormatException {
@@ -164,6 +181,7 @@ class RailChoicesFile with KeptWhole<RailChoices> {
     'grouped': choices.grouped,
     'folded': choices.folded,
     'lens': choices.lens.name,
+    'agentsFolded': choices.agentsFolded,
   });
 }
 
@@ -204,6 +222,9 @@ class RailChoicesNotifier extends Notifier<RailChoices> {
   void foldProjects() {
     if (!state.folded) fold();
   }
+
+  /// Folds With your agents in every project's Issues, or opens it.
+  void foldAgents() => _keep(state.copyWith(agentsFolded: !state.agentsFolded));
 
   /// Shows Chats through [lens].
   void look(ChatsLens lens) => _keep(state.copyWith(lens: lens));

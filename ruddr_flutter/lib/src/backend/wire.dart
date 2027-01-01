@@ -5532,11 +5532,25 @@ ProjectIssue? projectIssueOf(wire.IssueRow row) {
       null => null,
     },
     othersAt: row.othersAt,
-    chat: switch (row.chatId) {
-      final chat? => ChatId(chat),
-      null => null,
+    // One of the chats on it, where the server says those: the row names an
+    // archived one still, for an app from before S1020, though it's on none.
+    chat: switch (row) {
+      wire.IssueRow(:final agents?) => switch (agents
+          .where((agent) => agent.how == wire.IssueAgentHow.started)
+          .firstOrNull) {
+        final agent? => ChatId(agent.chatId),
+        null => null,
+      },
+      wire.IssueRow(:final chatId?) => ChatId(chatId),
+      _ => null,
     },
     pulls: List.unmodifiable(row.pulls),
+    agents: switch (row.agents) {
+      final agents? => List.unmodifiable([
+        for (final agent in agents) ChatId(agent.chatId),
+      ]),
+      null => null,
+    },
   );
 }
 
@@ -5565,14 +5579,30 @@ IssueFound? issueFoundOf(wire.IssueFound found) {
     wire.IssueFoundIn.label => IssueFoundIn.label,
     wire.IssueFoundIn.post => IssueFoundIn.post,
     wire.IssueFoundIn.comment => IssueFoundIn.comment,
-    // `issues.findAll`'s alone (S1020), which the app doesn't ask yet.
-    wire.IssueFoundIn.answered ||
-    wire.IssueFoundIn.assignee ||
-    wire.IssueFoundIn.pull ||
-    wire.IssueFoundIn.chat ||
-    wire.IssueFoundIn.shown ||
+    wire.IssueFoundIn.answered => IssueFoundIn.answered,
+    wire.IssueFoundIn.assignee => IssueFoundIn.assignee,
+    wire.IssueFoundIn.pull => IssueFoundIn.pull,
+    wire.IssueFoundIn.chat => IssueFoundIn.chat,
+    wire.IssueFoundIn.shown => IssueFoundIn.shown,
     wire.IssueFoundIn.unknown => null,
   };
   if (where == null) return null;
-  return IssueFound(found.number, where, comment: found.comment);
+  return IssueFound(
+    found.number,
+    where,
+    comment: found.comment,
+    login: found.login,
+    pull: found.pull,
+    chat: switch (found.chatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
+  );
 }
+
+/// [found], what Find matched as the server tells it (S1020), each place the app
+/// doesn't know yet passed by.
+IssuesFound issuesFoundOf(wire.IssuesFound found) => IssuesFound(
+  List.unmodifiable([for (final one in found.found) ?issueFoundOf(one)]),
+  elsewhere: Set.unmodifiable(found.elsewhere),
+);

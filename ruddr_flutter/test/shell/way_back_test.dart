@@ -730,7 +730,7 @@ void main() {
         ),
       );
       await showIssueTab(tester, IssueTab.community);
-      await tapAndSettle(tester, issueRow(5983));
+      await tapAndSettle(tester, issueRowTitle(5983));
       await tester.tap(find.byType(IssueClosedBy));
       await letPageSettle(tester);
 

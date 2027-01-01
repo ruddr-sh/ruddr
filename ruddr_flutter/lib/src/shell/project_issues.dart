@@ -16,18 +16,19 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
-import '../widgets/avatar.dart';
-import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glyph.dart';
 import '../widgets/none_found.dart';
+import '../widgets/popover.dart' show MenuItem;
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu, StartIssueButton, StartIssueSheet;
+import 'chat_avatar.dart' show ChatAvatar;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'issue_glance.dart';
 import 'issue_view.dart' show issueOpenedProvider;
@@ -40,8 +41,10 @@ import 'list_groups.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
+import 'page_pane.dart' show MoreBadges;
 import 'project_prs.dart' show projectPullRequestsProvider;
 import 'project_work.dart' show WorkChip;
+import 'rail_choices.dart' show railChoicesProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
 import 'unposted_state.dart';
@@ -57,11 +60,12 @@ import 'unposted_state.dart';
 Uri issueOnGitHub(String repository, int number) =>
     Uri.https('github.com', '/$repository/issues/$number');
 
-/// The columns of an issue's row (page 106's `.ir`): its author's face, the
-/// issue, the rest, its Work, [work] wide, its Last word, [lastWord] wide,
-/// and its time, [time] wide, [gap] apart.
+/// The columns of an issue's row (page 106's `.ir`; page 157's `.lst.two`): its
+/// author's face, the issue, the rest, its [pull] request and its [agent], each a
+/// column, its Last word, [lastWord] wide, and its time, [time] wide, [gap] apart.
 abstract final class IssueColumns {
-  static const work = 170.0;
+  static const pull = 92.0;
+  static const agent = 142.0;
   static const lastWord = 132.0;
   static const time = GitHubRowTime.width;
   static const gap = GitHubRows.gap;
@@ -69,27 +73,44 @@ abstract final class IssueColumns {
   /// How tall a row stands.
   static const height = 50.0;
 
-  /// How narrow a row stands at its least: its columns, and the issue as
-  /// wide as its Work. Narrower, as the list gives way to a review taking
-  /// the window, it's cut at its end rather than pressed.
-  static const least =
-      GitHubRows.face + work + work + lastWord + time + 4 * gap;
+  /// How wide the agent's column stands without its name, which goes first as
+  /// the list narrows: its face, and how many more there are.
+  static const agentFace = 44.0;
 
-  /// [face], [issue], [work], [lastWord] and [time] in their columns.
+  /// What a row's columns take but its issue's and its agent's, with the room
+  /// between them.
+  static const _others = GitHubRows.face + pull + lastWord + time + 5 * gap;
+
+  /// How narrow a row still names its agent: its issue as wide as its pull
+  /// request and its agent beside it.
+  static const _named = _others + agent + pull + gap + agent;
+
+  /// How narrow a row stands at its least. Narrower, as the list gives way to a
+  /// review taking the window, it's cut at its end rather than pressed.
+  static const least = 588.0;
+
+  /// [face], [issue], [pull], [agent], these two told whether the agent has its
+  /// name, [lastWord] and [time] in their columns.
   static Widget row({
     required Widget face,
-    required Widget issue,
-    required Widget work,
+    required Widget Function({required bool named}) issue,
+    required Widget pull,
+    required Widget Function({required bool named}) agent,
     required Widget lastWord,
     required Widget time,
   }) => WidthBuilder(
     builder: (context, width) {
+      final named = width >= _named;
       final row = Row(
         spacing: gap,
         children: [
           SizedBox(width: GitHubRows.face, child: face),
-          Expanded(child: issue),
-          SizedBox(width: IssueColumns.work, child: work),
+          Expanded(child: issue(named: named)),
+          SizedBox(width: IssueColumns.pull, child: pull),
+          SizedBox(
+            width: named ? IssueColumns.agent : agentFace,
+            child: agent(named: named),
+          ),
           SizedBox(width: IssueColumns.lastWord, child: lastWord),
           SizedBox(width: IssueColumns.time, child: time),
         ],
@@ -171,28 +192,83 @@ class IssuesFinding extends Notifier<String> {
   void look(String words) => state = words;
 }
 
+/// Whether project [ProjectId]'s Issues lists only the issues an open pull
+/// request closes (issue-agents/p1 A), in each of its tabs: off as the view
+/// opens, since it lasts as long as that shows.
+final issuesWithPullProvider = NotifierProvider.autoDispose
+    .family<IssuesWithPull, bool, ProjectId>((_) => IssuesWithPull());
+
+class IssuesWithPull extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void turn() => state = !state;
+}
+
+/// The button that keeps the issues an open pull request closes, and lets the
+/// others back ([issuesWithPullProvider]): beside the column's name (page 157's
+/// `.prf`), and in the phone's [appBar], which has no columns, beside Find's
+/// glass.
+class IssuesWithPullButton extends ConsumerWidget {
+  const IssuesWithPullButton({
+    super.key,
+    required this.project,
+    this.appBar = false,
+  });
+
+  final ProjectId project;
+  final bool appBar;
+
+  static const label = 'Only with a pull request';
+
+  /// How big it is beside the column's name.
+  static const side = 20.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.filter,
+    label: label,
+    small: !appBar,
+    side: appBar ? null : side,
+    color: appBar ? null : Palette.of(context).ink3,
+    pressed: ref.watch(issuesWithPullProvider(project)),
+    onPressed: ref.read(issuesWithPullProvider(project).notifier).turn,
+  );
+}
+
 /// Find, in a project's Issues view's head (github.md, *Find narrows the
-/// tab as you type*): it narrows the tab shown; Escape or × clears it. A
-/// [FindField] this narrow draws no count of what it found. Where the head
-/// can't hold it at its width, as with a review beside the list, and
+/// tab as you type*): it narrows the tab shown; Escape or × clears it. It takes
+/// the room its head leaves it, [width], from [least] to [most], and says what it
+/// looks through where that holds the words. Where the head can't hold it at its
+/// least, as with a review beside the list, and
 /// while Unposted, a fourth tab, takes its room ([asGlass]; design page 122;
 /// A398), it rests as its glass. A click on that opens the field in its
 /// place, with the keys in it, as Ctrl+F does, the rest of the head giving
 /// way, and it folds back once the keys leave it empty. The phone's app bar
 /// has its own ([IssuesBarFind]).
 class IssuesFind extends HookConsumerWidget {
-  const IssuesFind({super.key, required this.project, this.asGlass = false});
+  const IssuesFind({
+    super.key,
+    required this.project,
+    this.width = least,
+    this.asGlass = false,
+  });
 
   final ProjectId project;
+  final double width;
 
   /// Whether it rests as its glass, whatever room the head has.
   final bool asGlass;
 
-  /// How wide it stands in the head (page 106's `.iv .find`).
-  static const width = 142.0;
+  /// How wide it stands in the head at the least (page 106's `.iv .find`), and
+  /// at the most (page 157's).
+  static const least = 142.0;
+  static const most = 300.0;
 
-  /// What it says while empty, and what its glass does.
+  /// What it says while empty, and what its glass does; and in more room, what
+  /// it looks through.
   static const hint = 'Find an issue';
+  static const wideHint = 'Find by title, person, label or words';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -231,7 +307,7 @@ class IssuesFind extends HookConsumerWidget {
       whole: SizedBox(
         width: width,
         child: FindField(
-          hint: hint,
+          hint: FindField.holds(context, wideHint, width) ? wideHint : hint,
           text: find,
           onChanged: ref.read(issuesFindProvider(project).notifier).look,
           maxWidth: width,
@@ -260,6 +336,15 @@ class IssuesBarFind extends ConsumerWidget {
     final find = ref.watch(issuesFindProvider(project));
     final asked = find.trim();
     final unposted = (project, UnpostedKind.reply);
+    // The issues the filter keeps; all of them while it's off.
+    final kept = ref.watch(issuesWithPullProvider(project))
+        ? {
+            for (final row
+                in ref.watch(projectIssuesProvider(project)).value?.rows ??
+                    const <ProjectIssue>[])
+              if (row.pulls.isNotEmpty) row.number,
+          }
+        : null;
     final found = asked.isEmpty
         ? null
         : ref.watch(unpostedShownProvider(unposted))
@@ -267,14 +352,19 @@ class IssuesBarFind extends ConsumerWidget {
               .watch(unpostedProvider(unposted))
               ?.where((row) => unpostedHolds(row, asked))
               .length
-        : ref.watch(
-            issuesFoundProvider((
-              project: project,
-              repository: ref.watch(projectGitHubProvider(project)),
-              tab: ref.watch(issueTabProvider(project)),
-              words: asked,
-            )).select((found) => found.value?.length),
-          );
+        : ref
+              .watch(
+                issuesFoundProvider((
+                  project: project,
+                  repository: ref.watch(projectGitHubProvider(project)),
+                  tab: ref.watch(issueTabProvider(project)),
+                  words: asked,
+                )),
+              )
+              .value
+              ?.found
+              .where((one) => kept?.contains(one.number) ?? true)
+              .length;
     return FindField(
       hint: IssuesFind.hint,
       text: find,
@@ -290,7 +380,7 @@ class IssuesBarFind extends ConsumerWidget {
 /// answers it (S579): one's answer never narrows another's rows (A493).
 final issuesFoundProvider = FutureProvider.autoDispose
     .family<
-      List<IssueFound>,
+      IssuesFound,
       ({ProjectId project, String? repository, IssueTab tab, String words})
     >(
       (ref, of) => ref
@@ -299,15 +389,37 @@ final issuesFoundProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// What a row says after its number where Find matched it outside its own
-/// words (A400's answer 5): in a comment, or in its text; none where its
-/// number, its title or its author holds what you typed.
-String? foundInLabel(IssueFound found) => switch (found.where) {
-  IssueFoundIn.comment => 'in a comment',
-  IssueFoundIn.post => 'in its text',
-  IssueFoundIn.label => 'in a label',
-  IssueFoundIn.number || IssueFoundIn.title || IssueFoundIn.author => null,
-};
+/// What a row says after its number where Find matched it by what it doesn't show
+/// (A400's answer 5; page 157's rule 5): who answered it, or in whose comment it
+/// says so, say; [chatName] names the chat it matched by. None where the row shows
+/// what you typed, as its agent's name while that stands ([named]).
+String? foundInLabel(IssueFound found, {String? chatName, bool named = true}) =>
+    switch ((found.where, found.login)) {
+      (IssueFoundIn.answered, final login?) => '$login answered',
+      (IssueFoundIn.assignee, final login?) => 'assigned to $login',
+      (IssueFoundIn.comment, final login?) => "in a comment of $login's",
+      (IssueFoundIn.comment, null) => 'in a comment',
+      (IssueFoundIn.post, _) => 'in its text',
+      (IssueFoundIn.label, _) => 'in a label',
+      (IssueFoundIn.pull, _) => switch (found.pull) {
+        final pull? => '#$pull closes it',
+        null => null,
+      },
+      (IssueFoundIn.chat, _) || (IssueFoundIn.shown, _) => switch (chatName) {
+        final name? when !named || found.where == IssueFoundIn.chat =>
+          'with $name',
+        _ => null,
+      },
+      (
+        IssueFoundIn.number ||
+            IssueFoundIn.title ||
+            IssueFoundIn.author ||
+            IssueFoundIn.answered ||
+            IssueFoundIn.assignee,
+        _,
+      ) =>
+        null,
+    };
 
 /// Project [project]'s open issues in the tab its switch shows
 /// ([IssueTabSwitch], [IssuesTabList]), or your replies that wait for Post
@@ -336,6 +448,16 @@ class ProjectIssuesList extends HookConsumerWidget {
 
   /// Its line for a Find that matched none in the tab (github.md).
   static const nothingFoundLabel = 'No results';
+
+  /// Its line where the filter leaves none, with no Find asked.
+  static const noneWithPullLabel = 'No issues with a pull request';
+
+  /// The section of the issues your chats are on (issue-agents/p1 A), how many of
+  /// them it lists before the rest, folded under one line, and how many of their
+  /// faces it draws folded.
+  static const agentsLabel = 'With your agents';
+  static const agentsListed = 5;
+  static const agentsFaces = 5;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -377,8 +499,12 @@ class ProjectIssuesList extends HookConsumerWidget {
 
 /// [tab] of project [project]'s open issues: the columns' names over its
 /// rows (page 106's `.col-h`); what changed since you last looked at it
-/// first, under New since you last looked, with its count, the rest under
-/// Earlier, neither head shown with nothing new; the latest on top. Each
+/// first, under New since you last looked, with its count; then those one of your
+/// chats is on, under With your agents (issue-agents/p1 A; page 157), which a click
+/// folds to a line with their faces, in every project on this device, and past
+/// [ProjectIssuesList.agentsListed] ends in how many more, which opens them; and the
+/// rest under Earlier, no head shown with neither; the latest on top in each. The
+/// filter by its Pull request's name keeps those an open one closes. Each
 /// time it opens, once the server has told the issues and its first read
 /// of GitHub ended, it takes its look ([IssuesLooking.open]): its rows
 /// stand where they stand from then on, what came in since waits, a line
@@ -386,7 +512,9 @@ class ProjectIssuesList extends HookConsumerWidget {
 /// draws what was kept, in the order a look would give. It comes back
 /// scrolled where it was left. Find narrows it, each row Find matched
 /// outside its words saying where, the last answer standing while the next
-/// is on its way; Nothing found where it matched none. With GitHub out of
+/// is on its way; Nothing found where it matched none; and at its foot, how many it
+/// matched in the other tabs, a click on which goes there with your words. With
+/// GitHub out of
 /// reach, a line says since when, over the rows from the copy, or over the
 /// face where it holds none ([GitHubOutOfReach]). With no issue, nothing come
 /// in since it opened and no Find asked, Ruddr's face at rest says No open
@@ -410,10 +538,25 @@ class IssuesTabList extends HookConsumerWidget {
         issues.read &&
         issues.everRead &&
         ref.read(projectIssuesProvider(id).notifier).told;
+    // Whether the chats on each are known: the first time a project is read, its
+    // PRs come after its issues, and the chats by them (S1020). The PRs' list,
+    // read with the issues, also has one opened from its row say which closes it
+    // from its first frame ([pullClosingProvider]).
+    final pullsCame = ref.watch(
+      projectPullRequestsProvider(id).select(
+        (pulls) =>
+            pulls.hasError ||
+            (pulls.value?.read ?? false) ||
+            pulls.value?.readAt != null,
+      ),
+    );
+    final agentsKnown =
+        pullsCame || !(issues?.rows.any((row) => row.agents != null) ?? false);
     final looking = ref.read(issuesLookProvider(id).notifier);
     // Its look, taken once each time it opens, on what the server holds
-    // now, once a read of GitHub has ended, its rows coming one by one
-    // until then; and held until the line of what came in takes the next:
+    // now, once a read of GitHub has ended and the chats on each are known, its
+    // rows coming one by one until then, each where a look would put it; and held
+    // until the line of what came in takes the next:
     // it stands as it was as the tab goes, whatever the next one takes. One
     // that lists none has no row to keep still, and takes the next by
     // itself as an issue of your own comes in.
@@ -421,7 +564,7 @@ class IssuesTabList extends HookConsumerWidget {
     final opened = useRef(false);
     final held = look.value;
     final again = issues != null && held != null && held.takesNext(issues);
-    if (told && (!opened.value || again)) {
+    if (told && agentsKnown && (!opened.value || again)) {
       opened.value = true;
       Future.microtask(() {
         if (context.mounted) look.value = looking.open(issues, tab);
@@ -440,7 +583,7 @@ class IssuesTabList extends HookConsumerWidget {
     ));
     final finding = asked.isEmpty ? null : ref.watch(asking);
     // The last answer stands while the next is on its way.
-    final lastFound = useRef<List<IssueFound>?>(null);
+    final lastFound = useRef<IssuesFound?>(null);
     if (asked.isEmpty) lastFound.value = null;
     if (finding?.value case final value?) lastFound.value = value;
     final found = finding == null || finding.hasError
@@ -474,13 +617,50 @@ class IssuesTabList extends HookConsumerWidget {
           );
     final shown = switch ((issues, drawn)) {
       (final issues?, final drawn?) => drawn.rowsOf(issues),
-      _ => (fresh: const <ProjectIssue>[], earlier: const <ProjectIssue>[]),
+      _ => (
+        fresh: const <ProjectIssue>[],
+        withAgents: const <ProjectIssue>[],
+        earlier: const <ProjectIssue>[],
+      ),
     };
-    final byFind = {for (final each in found ?? const []) each.number: each};
+    final withPull = ref.watch(issuesWithPullProvider(id));
+    bool kept(ProjectIssue row) => !withPull || row.pulls.isNotEmpty;
+    final byFind = {
+      for (final each in found?.found ?? const <IssueFound>[])
+        each.number: each,
+    };
     bool narrowed(ProjectIssue row) =>
-        found == null || byFind.containsKey(row.number);
+        kept(row) && (found == null || byFind.containsKey(row.number));
     final fresh = [...shown.fresh.where(narrowed)];
+    final withAgents = [...shown.withAgents.where(narrowed)];
     final earlier = [...shown.earlier.where(narrowed)];
+    // How many Find matched in each other tab that don't stand in this one: one
+    // of yours counts in Yours and in its other.
+    final elsewhere = {
+      for (final other in IssueTab.values)
+        if (other != tab)
+          other: [
+            for (final row in issues?.rows ?? const <ProjectIssue>[])
+              if (row.inTab(other) &&
+                  !row.inTab(tab) &&
+                  kept(row) &&
+                  (found?.elsewhere.contains(row.number) ?? false))
+                row,
+          ].length,
+    };
+    // It opens on what Find matched, whatever you left, and a click folds it for
+    // that Find alone: what you left stands again once Find is empty.
+    final finds = found != null;
+    final foldedInFind = useState(false);
+    useEffect(() {
+      if (!finds) foldedInFind.value = false;
+      return null;
+    }, [finds]);
+    final foldLeft = ref.watch(
+      railChoicesProvider.select((all) => all.agentsFolded),
+    );
+    final agentsOpen = !(finds ? foldedInFind.value : foldLeft);
+    final moreAgents = useState(false);
     final cameIn = again
         ? 0
         : switch ((issues, look.value)) {
@@ -491,30 +671,26 @@ class IssuesTabList extends HookConsumerWidget {
     // it opened. One read again, as when the view opens again, says so
     // still until an issue comes or the reading fails (loading.md: a view
     // opened before shows what it had), as the PRs' lanes do. A Find
-    // asked says what it found instead.
+    // asked says what it found instead, and the filter that it keeps none, under
+    // the columns' names, which hold what turns it off.
     final empty = useRef(false);
     empty.value =
         issues != null &&
         !issues.neverRead &&
         shown.fresh.isEmpty &&
+        shown.withAgents.isEmpty &&
         shown.earlier.isEmpty &&
         cameIn == 0 &&
         (issues.read || empty.value);
-    final wait = empty.value && finding == null
+    final wait = empty.value && finding == null && !withPull
         ? ViewNone(ProjectIssuesList.noneLabel, where: project.gitHub)
         : reading;
-    // The PRs' list, read with the issues, so that one opened from its row
-    // says which closes it from its first frame ([pullClosingProvider]).
-    ref.listen(projectPullRequestsProvider(id), (_, _) {});
     Widget tile(ProjectIssue row) => IssueTile(
       key: ValueKey(('issue', row.number)),
       project: project,
       row: row,
       now: now,
-      found: switch (byFind[row.number]) {
-        final found? => foundInLabel(found),
-        null => null,
-      },
+      found: byFind[row.number],
       // In the list's place, which ‹ brings back as it was (A432), or at
       // a glance over the list with Shift.
       onOpen: (at, {required atGlance}) => atGlance
@@ -536,9 +712,10 @@ class IssuesTabList extends HookConsumerWidget {
       builder: (context) => GitHubList(
         project: project,
         tab: tab,
-        narrowed: found != null,
+        narrowed: found != null || withPull,
         label: "The project's issues",
-        names: phone ? null : const IssueColumnsHead(),
+        names: phone ? null : IssueColumnsHead(project: id),
+        namesOver: IssueColumnsHead.over,
         since: issues?.outOfReachSince,
         rows: [
           if (cameIn > 0)
@@ -551,10 +728,15 @@ class IssuesTabList extends HookConsumerWidget {
                 }
               },
             ),
-          if (fresh.isEmpty && earlier.isEmpty && found != null)
-            const NoneFound(
-              ProjectIssuesList.nothingFoundLabel,
-              key: ValueKey(#nothingFound),
+          if (fresh.isEmpty &&
+              withAgents.isEmpty &&
+              earlier.isEmpty &&
+              (found != null || withPull))
+            NoneFound(
+              found == null
+                  ? ProjectIssuesList.noneWithPullLabel
+                  : ProjectIssuesList.nothingFoundLabel,
+              key: const ValueKey(#nothingFound),
             ),
           if (fresh.isNotEmpty) ...[
             ListSection(
@@ -563,9 +745,55 @@ class IssuesTabList extends HookConsumerWidget {
               key: const ValueKey(#fresh),
             ),
             for (final row in fresh) tile(row),
-            const ListSection('Earlier', null, key: ValueKey(#earlier)),
           ],
+          if (withAgents.isNotEmpty) ...[
+            FoldingSection(
+              key: const ValueKey(#withAgents),
+              name: ProjectIssuesList.agentsLabel,
+              count: withAgents.length,
+              open: agentsOpen,
+              folded: _AgentsFaces(issues: withAgents),
+              onTap: finds
+                  ? () => foldedInFind.value = !foldedInFind.value
+                  : ref.read(railChoicesProvider.notifier).foldAgents,
+            ),
+            if (agentsOpen) ...[
+              for (final row in withAgents.take(ProjectIssuesList.agentsListed))
+                tile(row),
+              if (withAgents.length > ProjectIssuesList.agentsListed) ...[
+                GroupRow(
+                  key: const ValueKey(#moreWithAgents),
+                  label:
+                      '${withAgents.length - ProjectIssuesList.agentsListed} more',
+                  info: '',
+                  open: moreAgents.value,
+                  onTap: () => moreAgents.value = !moreAgents.value,
+                ),
+                if (moreAgents.value)
+                  for (final row in withAgents.skip(
+                    ProjectIssuesList.agentsListed,
+                  ))
+                    tile(row),
+              ],
+            ],
+          ],
+          if ((fresh.isNotEmpty || withAgents.isNotEmpty) &&
+              (earlier.isNotEmpty || found == null && !withPull))
+            ListSection(
+              'Earlier',
+              found != null || withPull ? earlier.length : null,
+              key: const ValueKey(#earlier),
+            ),
           for (final row in earlier) tile(row),
+          for (final MapEntry(key: other, value: count) in elsewhere.entries)
+            if (count > 0)
+              _Elsewhere(
+                key: ValueKey(('elsewhere', other)),
+                tab: other,
+                count: count,
+                onTap: () =>
+                    ref.read(issueTabProvider(id).notifier).show(other),
+              ),
         ],
       ),
     );
@@ -573,19 +801,111 @@ class IssuesTabList extends HookConsumerWidget {
 }
 
 /// The names of an issue row's columns over the rows (page 106's
-/// `.col-h`): Issue, Work and Last word, over their columns, as a PRs'
-/// lane names its own ([ColumnName]).
-class IssueColumnsHead extends StatelessWidget {
-  const IssueColumnsHead({super.key});
+/// `.col-h`; page 157's): Issue, Pull request, with the filter that keeps the
+/// issues of one ([IssuesWithPullButton]), Agent and Last word, over their
+/// columns, as a PRs' lane names its own ([ColumnName]).
+class IssueColumnsHead extends ConsumerWidget {
+  const IssueColumnsHead({super.key, required this.project});
+
+  final ProjectId project;
+
+  /// How far its button stands past a name's line ([GitHubList.namesOver]).
+  static const over = 1.75;
 
   @override
-  Widget build(BuildContext context) => IssueColumns.row(
+  Widget build(BuildContext context, WidgetRef ref) => IssueColumns.row(
     face: const SizedBox.shrink(),
-    issue: const ColumnName('Issue'),
-    work: const ColumnName('Work'),
+    issue: ({required named}) => const ColumnName('Issue'),
+    pull: Row(
+      spacing: 3,
+      children: [
+        Flexible(
+          child: ColumnName(
+            'Pull request',
+            on: ref.watch(issuesWithPullProvider(project)),
+          ),
+        ),
+        IssuesWithPullButton(project: project),
+      ],
+    ),
+    agent: ({required named}) => const ColumnName('Agent'),
     lastWord: const ColumnName('Last word'),
     time: const SizedBox.shrink(),
   );
+}
+
+/// The faces of the chats on [issues], the first issue's first, each chat once,
+/// as With your agents draws them folded (page 157's `.fcs`).
+class _AgentsFaces extends ConsumerWidget {
+  const _AgentsFaces({required this.issues});
+
+  final List<ProjectIssue> issues;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 7),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        for (final chat in chatsNamed(ref, {
+          for (final issue in issues) ...issue.onIt,
+        }).take(ProjectIssuesList.agentsFaces))
+          ChatAvatar(chat: chat, size: 15, dot: false),
+      ],
+    ),
+  );
+}
+
+/// How many issues Find matched in another [tab], at the list's foot (page 157's
+/// `.more`): a click goes there with your words.
+class _Elsewhere extends StatelessWidget {
+  const _Elsewhere({
+    super.key,
+    required this.tab,
+    required this.count,
+    required this.onTap,
+  });
+
+  final IssueTab tab;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return ListRowGround(
+      // Under its rows' titles.
+      padding: EdgeInsets.only(
+        left:
+            GitHubRows.side +
+            (phone ? GitHubRows.phoneFace : GitHubRows.face) +
+            GitHubRows.gap,
+        right: GitHubRows.side,
+      ),
+      minHeight: 38,
+      onTap: onTap,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '$count more',
+              style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink),
+            ),
+            TextSpan(text: ' in ${tab.label}'),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: GitHubRowByline.sizeOn(context),
+          color: palette.ink2,
+        ),
+      ),
+    );
+  }
 }
 
 /// The line over a tab's rows for what came in since it opened: how many,
@@ -618,9 +938,9 @@ class _CameIn extends StatelessWidget {
 
 /// An issue's row (design page 106's `.ir`): its author's face; its title,
 /// its code spans drawn as code, over its number and its author, you for
-/// yours, and where Find matched it ([found]), muted; its Work, the chat it
-/// was started in, by its face and name, which opens it, then a badge for
-/// each PR that closes it, which opens its review here; its Last word, who
+/// yours, and where Find matched it ([found]), muted; the PR that closes it, by
+/// its badge, which opens its review here ([_Pulls]); the chat on it, by its face
+/// and its name, which opens it ([_Agents]); its Last word, who
 /// spoke last by their face and name, or No reply yet; and its time. Its
 /// hover holds Start, none with a chat on it, then GitHub's door, over its
 /// title's end ([EndActions]; L712). A click elsewhere on it is [onOpen],
@@ -628,8 +948,8 @@ class _CameIn extends StatelessWidget {
 ///
 /// On the phone it says the same in lines (design page 120; github.md,
 /// *Issues on the phone*): its title and its time; its number and its
-/// author, and its Last word; and its Work on a line of its own, only where
-/// there is any. A long press opens what its hover holds, in a sheet
+/// author, and its Last word; and its PR, then its chat, on a line of its own,
+/// only where there is any. A long press opens what its hover holds, in a sheet
 /// ([AskRowMenu]).
 class IssueTile extends HookConsumerWidget {
   const IssueTile({
@@ -644,7 +964,7 @@ class IssueTile extends HookConsumerWidget {
   final Project project;
   final ProjectIssue row;
   final DateTime now;
-  final String? found;
+  final IssueFound? found;
   final void Function(Offset at, {required bool atGlance}) onOpen;
 
   /// GitHub's door's words.
@@ -656,14 +976,9 @@ class IssueTile extends HookConsumerWidget {
     final hovered = useState(false);
     final starting = useState(false);
     final tapped = useRef(Offset.zero);
-    final chat = switch (row.chat) {
-      final id? => ref.watch(
-        chatsProvider.select(
-          (chats) => chats.value?.where((each) => each.id == id).firstOrNull,
-        ),
-      ),
-      null => null,
-    };
+    // The chat it was started in, and those on it, the newest first.
+    final chat = chatsNamed(ref, [?row.chat]).firstOrNull;
+    final chats = chatsNamed(ref, row.onIt);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final repository = project.gitHub;
     // By the row's ref, or its menu's, which can outlast it.
@@ -677,7 +992,15 @@ class IssueTile extends HookConsumerWidget {
           );
     final bylineSize = GitHubRowByline.sizeOn(context);
     final by = row.byYou ? 'you' : row.author;
-    final byline = GitHubRowByline(number: row.number, by: by, found: found);
+    final foundChat = chatsNamed(ref, [?found?.chat]).firstOrNull?.name;
+    Widget byline({bool named = true}) => GitHubRowByline(
+      number: row.number,
+      by: by,
+      found: switch (found) {
+        final found? => foundInLabel(found, chatName: foundChat, named: named),
+        null => null,
+      },
+    );
     final time = GitHubRowTime(ageLabel(row.at, now));
     final lastWord = switch (row.lastWord) {
       final word? => Row(
@@ -754,7 +1077,7 @@ class IssueTile extends HookConsumerWidget {
               builder: (context, width) => Row(
                 spacing: GitHubPhoneRow.toEnd,
                 children: [
-                  Expanded(child: byline),
+                  Expanded(child: byline()),
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: width / 2),
                     child: lastWord,
@@ -762,8 +1085,15 @@ class IssueTile extends HookConsumerWidget {
                 ],
               ),
             ),
-            if (chat != null || row.pulls.isNotEmpty)
-              _Work(project: project, row: row, chat: chat),
+            if (chats.isNotEmpty || row.pulls.isNotEmpty)
+              Row(
+                spacing: 8,
+                children: [
+                  if (row.pulls.isNotEmpty)
+                    _Pulls(project: project.id, pulls: row.pulls),
+                  if (chats.isNotEmpty) Flexible(child: _Agents(chats: chats)),
+                ],
+              ),
           ],
         ),
       );
@@ -787,7 +1117,7 @@ class IssueTile extends HookConsumerWidget {
             ),
             // Its actions over its title's end, clear of every column with a
             // name.
-            issue: EndActions(
+            issue: ({required named}) => EndActions(
               shown: hovered.value || starting.value,
               actions: [
                 if (row.chat == null)
@@ -808,10 +1138,14 @@ class IssueTile extends HookConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 3.5,
-                children: [GitHubRowTitle(row.title), byline],
+                children: [
+                  GitHubRowTitle(row.title),
+                  byline(named: named),
+                ],
               ),
             ),
-            work: _Work(project: project, row: row, chat: chat),
+            pull: _Pulls(project: project.id, pulls: row.pulls),
+            agent: ({required named}) => _Agents(chats: chats, named: named),
             lastWord: lastWord,
             time: Align(alignment: Alignment.centerRight, child: time),
           ),
@@ -821,78 +1155,49 @@ class IssueTile extends HookConsumerWidget {
   }
 }
 
-/// An issue row's Work (page 106's `.wk`): the chat it was started in, by
-/// its face and name, a click opening it; then a badge for each PR that
-/// closes it, a click opening its review here.
-class _Work extends ConsumerWidget {
-  const _Work({required this.project, required this.row, required this.chat});
+/// The chats of [ids] the window has, in their order, as [ref] watches each.
+List<Chat> chatsNamed(WidgetRef ref, Iterable<ChatId> ids) => [
+  for (final id in ids)
+    ?ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == id).firstOrNull,
+      ),
+    ),
+];
 
-  final Project project;
-  final ProjectIssue row;
-  final Chat? chat;
+/// The open PRs that close an issue on its row (page 157's `.prb`), [pulls], lowest
+/// first: the newest's badge, a click opening its review here, and how many more
+/// there are, which lists them ([MoreBadges]); nothing for none.
+class _Pulls extends ConsumerWidget {
+  const _Pulls({required this.project, required this.pulls});
+
+  final ProjectId project;
+  final List<int> pulls;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final chat = this.chat;
+    // By the ref of what was clicked: the phone's sheet can outlast the row.
+    void open(WidgetRef ref, int number) =>
+        ref.read(chatActionsProvider).reviewPull(project, number);
+    final [...older, newest] = pulls.isEmpty ? [null] : pulls;
+    if (newest == null) return const SizedBox.shrink();
     return Row(
-      spacing: 8,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
       children: [
-        if (chat != null)
-          Flexible(
-            child: TouchTarget.heard(
-              child: Semantics(
-                button: true,
-                label: 'Open ${chat.name}',
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () =>
-                        ref.read(openChatIdProvider.notifier).open(chat.id),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 7,
-                      children: [
-                        Avatar(
-                          seed: chat.avatarSeed,
-                          colors: AvatarPalettes.of(chat.palette),
-                          size: 16,
-                        ),
-                        Flexible(
-                          child: Text(
-                            chat.name,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.7,
-                              color: palette.ink,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        for (final number in row.pulls)
-          TouchTarget.heard(
+        Flexible(
+          child: TouchTarget.heard(
             child: Semantics(
               button: true,
-              label: 'Open #$number',
+              label: 'Open #$newest',
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
-                  onTap: () => ref
-                      .read(chatActionsProvider)
-                      .reviewPull(project.id, number),
+                  onTap: () => open(ref, newest),
                   child: WorkChip(
-                    label: '#$number',
+                    label: '#$newest',
                     glyph: Glyphs.pullRequest,
-                    glyphInk: palette.positive,
+                    glyphInk: Palette.of(context).positive,
                     outlined: true,
                     inLine: true,
                   ),
@@ -900,6 +1205,112 @@ class _Work extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+        if (older.isNotEmpty)
+          MoreBadges([
+            for (final number in older.nonNulls.toList().reversed)
+              (close) => Consumer(
+                builder: (context, ref, _) => MenuItem(
+                  glyph: Glyphs.pullRequest,
+                  label: [
+                    '#$number',
+                    ?ref
+                        .watch(projectPullRequestsProvider(project))
+                        .value
+                        ?.rows
+                        .where((pull) => pull.number == number)
+                        .firstOrNull
+                        ?.title,
+                  ].join(' '),
+                  onTap: () {
+                    close();
+                    open(ref, number);
+                  },
+                ),
+              ),
+          ], what: 'more pull request'),
+      ],
+    );
+  }
+}
+
+/// The chats on an issue on its row (page 157's `.ch`), [chats], the newest first:
+/// the newest's face and its name, its face alone where it isn't [named], its name
+/// in its tip, a click opening it; and how many more there are, which lists them
+/// ([MoreBadges]); nothing for none.
+class _Agents extends ConsumerWidget {
+  const _Agents({required this.chats, this.named = true});
+
+  final List<Chat> chats;
+  final bool named;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // By the ref of what was clicked, as its PRs'.
+    void open(WidgetRef ref, Chat chat) =>
+        ref.read(openChatIdProvider.notifier).open(chat.id);
+    if (chats.isEmpty) return const SizedBox.shrink();
+    final newest = chats.first;
+    final face = ChatAvatar(chat: newest, size: 16, dot: false);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: named ? 7 : 4,
+      children: [
+        Flexible(
+          child: TouchTarget.heard(
+            child: Semantics(
+              button: true,
+              label: 'Open ${newest.name}',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => open(ref, newest),
+                  child: named
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 7,
+                          children: [
+                            face,
+                            Flexible(
+                              child: Text(
+                                newest.name,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.7,
+                                  color: Palette.of(context).ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Tip(
+                          tip: newest.name,
+                          excludeFromSemantics: true,
+                          child: face,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (chats.length > 1)
+          MoreBadges([
+            for (final chat in chats.skip(1))
+              (close) => Consumer(
+                builder: (context, ref, _) => MenuItem(
+                  lead: (size) =>
+                      ChatAvatar(chat: chat, size: size, dot: false),
+                  label: chat.name,
+                  onTap: () {
+                    close();
+                    open(ref, chat);
+                  },
+                ),
+              ),
+          ], what: 'more agent'),
       ],
     );
   }

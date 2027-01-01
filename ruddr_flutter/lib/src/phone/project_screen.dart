@@ -2,18 +2,21 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
+import '../model/unposted.dart' show UnpostedKind;
 import '../shell/chat_pages.dart';
 import '../shell/collaborators_list.dart' show CollaboratorsButton;
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
-import '../shell/project_issues.dart' show IssuesBarFind, ProjectIssuesList;
+import '../shell/project_issues.dart'
+    show IssuesBarFind, IssuesWithPullButton, ProjectIssuesList;
 import '../shell/project_prs.dart';
 import '../shell/project_rename.dart';
 import '../shell/project_terminals.dart';
 import '../shell/project_view.dart';
 import '../shell/files_view.dart';
 import '../shell/rail_state.dart';
+import '../shell/unposted_state.dart' show unpostedShownProvider;
 import '../shell/repository_door.dart';
 import 'page_screen.dart';
 
@@ -28,7 +31,7 @@ import 'page_screen.dart';
 /// switch, its repository after the project's name, on its PRs a door to
 /// your fork and its source as the desktop's ([ProjectRepository]; A471),
 /// and the Collaborators list in the app bar, the issues' Find before it as
-/// its glass (github.md, *Pull requests on the phone*, *Issues on the
+/// its glass, then their filter ([_IssuesFilter]; github.md, *Pull requests on the phone*, *Issues on the
 /// phone*; A472, A473). ← brings Projects
 /// back. The Overview's is the project's own: its name under Overview
 /// renames it ([ProjectName]), Renaming… after it while it does, Reopen
@@ -86,7 +89,11 @@ class ProjectScreen extends StatelessWidget {
       ],
       ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => [NewNoteButton(project: project)],
-      ProjectPage.issues || ProjectPage.pullRequests => [
+      ProjectPage.issues => [
+        _IssuesFilter(project: project.id),
+        CollaboratorsButton(project: project.id, appBar: true),
+      ],
+      ProjectPage.pullRequests => [
         CollaboratorsButton(project: project.id, appBar: true),
       ],
       ProjectPage.decisions ||
@@ -110,6 +117,20 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.terminals => ProjectTerminals(project: project),
     },
   );
+}
+
+/// The filter of project [project]'s Issues beside Find's glass
+/// ([IssuesWithPullButton]), none under Unposted, which lists your replies.
+class _IssuesFilter extends ConsumerWidget {
+  const _IssuesFilter({required this.project});
+
+  final ProjectId project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(unpostedShownProvider((project, UnpostedKind.reply)))
+      ? const SizedBox.shrink()
+      : IssuesWithPullButton(project: project, appBar: true);
 }
 
 /// The project's name under its Overview's title, which renames it, then

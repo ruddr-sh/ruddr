@@ -4108,19 +4108,25 @@ final class ServerBackend implements Backend {
       _api.lookedAtIssues(project.value, wireIssueTabOf(tab), upTo);
 
   /// Each where the server told, the latest first; one of a place the app
-  /// doesn't know is passed by.
+  /// doesn't know is passed by. A server from before S1020 looks in the one tab,
+  /// and says nothing of the others.
   @override
-  Future<List<IssueFound>> findIssues(
+  Future<IssuesFound> findIssues(
     ProjectId project,
     IssueTab tab,
     String words,
   ) async {
-    final found = await _api.findIssues(
-      project.value,
-      wireIssueTabOf(tab),
-      words,
-    );
-    return List.unmodifiable([for (final one in found) ?issueFoundOf(one)]);
+    final within = wireIssueTabOf(tab);
+    try {
+      return issuesFoundOf(
+        await _api.findAllIssues(project.value, within, words),
+      );
+    } on ServerLacks {
+      final found = await _api.findIssues(project.value, within, words);
+      return IssuesFound(
+        List.unmodifiable([for (final one in found) ?issueFoundOf(one)]),
+      );
+    }
   }
 
   @override

@@ -10,6 +10,7 @@ import '../theme/tokens.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
+import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'github_reach.dart';
 import 'list_groups.dart' show ListRowGround;
@@ -49,6 +50,7 @@ class GitHubList extends ConsumerWidget {
     this.narrowed = false,
     required this.label,
     required this.names,
+    this.namesOver = 0,
     required this.since,
     this.chosen,
     required this.rows,
@@ -66,6 +68,10 @@ class GitHubList extends ConsumerWidget {
   /// What screen readers call it.
   final String label;
   final Widget? names;
+
+  /// How much taller than a name [names] stand, over it and under it each, as
+  /// with a button among them: the names stand where they do with none.
+  final double namesOver;
   final DateTime? since;
 
   /// Whether a row is the one that shows beside it ([GlideList.chosen]).
@@ -107,11 +113,11 @@ class GitHubList extends ConsumerWidget {
           if (names case final names?)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   GitHubRows.side,
-                  10,
+                  10 - namesOver,
                   GitHubRows.side,
-                  6,
+                  6 - namesOver,
                 ),
                 child: names,
               ),
@@ -135,20 +141,31 @@ class GitHubList extends ConsumerWidget {
 }
 
 /// A column's name over a list's rows: small and muted, ending in … as its
-/// column narrows, as whose move does.
+/// column narrows, as whose move does; in the ink while the list is narrowed by
+/// it ([on]).
 class ColumnName extends StatelessWidget {
-  const ColumnName(this.words, {super.key});
+  const ColumnName(this.words, {super.key, this.on = false});
 
   final String words;
+  final bool on;
 
   @override
-  Widget build(BuildContext context) => Text(
-    words,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
-  );
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return StateFade(
+      on: on,
+      builder: (context, t, _) => Text(
+        words,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: FontSizes.xs,
+          color: Color.lerp(palette.ink3, palette.ink, t),
+        ),
+      ),
+    );
+  }
 }
 
 /// What heads the sheet a long press on a row opens, asked for the

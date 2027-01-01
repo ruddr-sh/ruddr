@@ -642,6 +642,12 @@ abstract final class Glyphs {
     CircleMark(6, 11, 1.6, stroke: 1.3),
   ]);
 
+  /// `#i-filter` (design page 157): three lines, each shorter than the one over
+  /// it, what keeps some of a list's rows.
+  static const filter = GlyphData([
+    PathMark('M3 4.5h10M5 8h6M7 11.5h2', stroke: 1.4, cap: StrokeCap.round),
+  ]);
+
   /// `#i-swap` (design page 32): two arrows, one each way, the line a chat
   /// leaves as it goes on with another subscription.
   static const swap = GlyphData([
