@@ -68,7 +68,7 @@ import 'project_acts.dart' show bringingBack;
 import 'project_prs.dart' show projectPullRequestsProvider;
 import 'menu_toast.dart';
 import 'new_chat.dart' show NewChat, chatKeysProvider, newChatDraftsProvider;
-import 'review_state.dart' show reviewPlaceProvider;
+import 'review_state.dart' show reviewPlaceProvider, reviewSentProvider;
 import 'roles_view.dart';
 import 'routines_state.dart';
 import 'sent_once.dart' show pressUntilAnswered;
@@ -939,6 +939,21 @@ class ChatActions {
       return open || told.read;
     });
     return open;
+  }
+
+  /// Where the pull request that [page] reviews is on GitHub, as its review
+  /// says once it's read; null for a branch's, which has none, and for one that
+  /// can't be read, or isn't in time ([_until]).
+  Future<Uri?> pullAddress(PageId page) async {
+    Uri? address;
+    await _until(reviewSentProvider(page), (review) {
+      address = switch (review.url) {
+        final url? => Uri.tryParse(url),
+        null => null,
+      };
+      return true;
+    });
+    return address;
   }
 
   /// A row of what you haven't posted on pull request [number] (A398): opens

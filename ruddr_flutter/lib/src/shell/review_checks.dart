@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -6,7 +5,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/asks.dart' as asks;
 import 'package:ruddr_client/find_words.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../model/check_kinds.dart';
 import '../model/review.dart';
@@ -27,8 +25,9 @@ import '../widgets/turning.dart';
 import 'ask_agent.dart';
 import 'check_log_state.dart' show checkLogsLackProvider;
 import 'check_log_view.dart';
+import 'github_door.dart' show GitHubDoor;
 import 'list_groups.dart' show FoldChevron, ListButton;
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show openOutside;
 import 'on_its_way.dart';
 import 'pages_state.dart' show agentPageProvider;
 import 'review_state.dart' show pullNumberOf;
@@ -969,9 +968,7 @@ class CheckLine extends HookConsumerWidget {
     );
     final number = pullNumberOf(review.url);
     final onGitHub = switch (Uri.tryParse(row.url ?? '')) {
-      final url? when url.hasScheme => (WidgetRef ref) => unawaited(
-        ref.read(launchLinkProvider)(url, mode: LaunchMode.externalApplication),
-      ),
+      final url? when url.hasScheme => (WidgetRef ref) => openOutside(ref, url),
       _ => null,
     };
     void opens(bool open) {
@@ -1129,12 +1126,7 @@ class CheckLine extends HookConsumerWidget {
                     ) ??
                     const _NoButton(),
                 if (onGitHub != null)
-                  IconButtonGhost(
-                    glyph: Glyphs.external,
-                    label: 'Open on GitHub',
-                    shown: shown,
-                    onPressed: () => onGitHub(ref),
-                  )
+                  GitHubDoor(shown: shown, onPressed: () => onGitHub(ref))
                 else
                   const _NoButton(),
               ],

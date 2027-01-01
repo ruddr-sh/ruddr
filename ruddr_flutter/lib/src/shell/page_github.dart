@@ -1421,7 +1421,7 @@ class OnGitHubMark extends ConsumerWidget {
   /// What it says, and where its click goes, for screen readers.
   static const label = 'on GitHub';
   static const goneLabel = 'deleted on GitHub';
-  static const opens = 'Open on GitHub';
+  static const opens = GitHubDoor.label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1442,12 +1442,7 @@ class OnGitHubMark extends ConsumerWidget {
     return OwnClick(
       child: HeadLink(
         label: opens,
-        onPressed: () => unawaited(
-          ref.read(launchLinkProvider)(
-            Uri.parse(url),
-            mode: LaunchMode.externalApplication,
-          ),
-        ),
+        onPressed: () => openOutside(ref, Uri.parse(url)),
         child: mark,
       ),
     );
@@ -1457,14 +1452,10 @@ class OnGitHubMark extends ConsumerWidget {
 /// Open on GitHub, among a comment's actions there: it opens it, at [url].
 MessageAction _opensOnGitHub(WidgetRef ref, String url) => MessageAction(
   glyph: Glyphs.external,
-  label: OnGitHubMark.opens,
+  label: GitHubDoor.label,
+  also: GitHubDoor.glancesIn(ref.context),
   iconAlone: true,
-  onPressed: () => unawaited(
-    ref.read(launchLinkProvider)(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    ),
-  ),
+  onPressed: () => openOutside(ref, Uri.parse(url)),
 );
 
 /// Ask about it, among a comment's actions: your talk with the agent quotes it.

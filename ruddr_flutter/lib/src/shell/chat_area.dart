@@ -46,11 +46,13 @@ import 'chat_draws.dart';
 import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
-import 'decisions_state.dart' show PanelKind;
+import 'decisions_state.dart' show PanelKind, panelOwnerProvider;
 import 'empty_states.dart';
 import 'first_minutes.dart';
+import 'glance_pane.dart' show GlancePane;
 import 'in_turn.dart';
 import 'input_while_shown.dart';
+import 'issue_view.dart' show issueInPlace;
 import 'kept_views.dart';
 import 'last_acted.dart';
 import 'mentions.dart';
@@ -63,6 +65,7 @@ import 'pause.dart';
 import 'project_choice_menu.dart';
 import 'project_rename.dart' show ChatProjectName, RenamingAfter;
 import 'project_view.dart';
+import 'project_work.dart' show codeShowsProvider;
 import 'projects_rail.dart' show ProjectDot;
 import 'rail_state.dart';
 import 'roles_view.dart';
@@ -240,36 +243,60 @@ class ChatArea extends HookConsumerWidget {
     // it comes back.
     return ActsHere(
       within: ActedIn.chat,
-      child: KeptSwitcher(
-        known: view is _ChatOrScreen ? view.known : null,
-        keeps:
-            (view is _ChatOrScreen && view.draft == null) ||
-            (view is ProjectPageView && view.page == ProjectPage.overview),
-        rise: rise.value,
-        atOnce: atOnce,
-        opens: draft == null ? ref.read(turnsProvider)?.open : null,
-        // The chat you pressed is named in the press's own frame.
-        ahead: switch (view) {
-          _ChatOrScreen(:final chat, draft: null) => (arrives) => _HeadAhead(
-            chat: chat,
-            arrives: arrives,
-          ),
-          _ => null,
-        },
-        modelOf: (known) => switch (known is ChatId
-            ? known
-            : keys.entries
-                  .where((each) => each.value == known)
-                  .firstOrNull
-                  ?.key) {
-          final chat? => ref.read(chatModelsProvider)[chat],
-          null => null,
-        },
-        child: view,
+      child: GlancePane(
+        under: header,
+        shows: _glancedOverProvider,
+        child: KeptSwitcher(
+          known: view is _ChatOrScreen ? view.known : null,
+          keeps:
+              (view is _ChatOrScreen && view.draft == null) ||
+              (view is ProjectPageView && view.page == ProjectPage.overview),
+          rise: rise.value,
+          atOnce: atOnce,
+          opens: draft == null ? ref.read(turnsProvider)?.open : null,
+          // The chat you pressed is named in the press's own frame.
+          ahead: switch (view) {
+            _ChatOrScreen(:final chat, draft: null) => (arrives) => _HeadAhead(
+              chat: chat,
+              arrives: arrives,
+            ),
+            _ => null,
+          },
+          modelOf: (known) => switch (known is ChatId
+              ? known
+              : keys.entries
+                    .where((each) => each.value == known)
+                    .firstOrNull
+                    ?.key) {
+            final chat? => ref.read(chatModelsProvider)[chat],
+            null => null,
+          },
+          child: view,
+        ),
       ),
     );
   }
 }
+
+/// What a Glance over the chat area stands over ([GlancePane.shows]): the chat,
+/// or its agent's screen, or the project's view, with the issue in its list's
+/// place, or its Work or its Files, or what takes the place of them all.
+final _glancedOverProvider = Provider<Object?>((ref) {
+  final owner = ref.watch(panelOwnerProvider);
+  return (
+    owner: owner,
+    issue: issueInPlace(ref.watch, owner)?.issue,
+    code: switch (owner) {
+      (final ProjectId project, ProjectPage.code) => ref.watch(
+        codeShowsProvider(project),
+      ),
+      _ => null,
+    },
+    screen: ref.watch(openScreenProvider),
+    bringing: ref.watch(bringInProvider.select((shown) => shown != null)),
+    roles: ref.watch(rolesViewProvider.select((shown) => shown != null)),
+  );
+});
 
 /// [warm]'s view of its chat, known by [known] as the chat area knows it, out
 /// of sight or in its preview (A65): the view the chat area shows once the

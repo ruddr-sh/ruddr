@@ -134,6 +134,7 @@ class IconButtonGhost extends StatelessWidget {
     required this.label,
     this.tip,
     this.keys,
+    this.also,
     this.small = true,
     this.least = false,
     this.side,
@@ -158,6 +159,9 @@ class IconButtonGhost extends StatelessWidget {
 
   /// The keys that do what it does, named in its tip on the desktop.
   final SingleActivator? keys;
+
+  /// What a click on it does with a key held, in its tip there ([Tip.also]).
+  final String? also;
 
   /// Whether it is `.btn.sm.icon` with a small icon (`.ico.s`): 24 px with a
   /// 14 px icon, instead of 28 px with a 16 px one.
@@ -218,6 +222,7 @@ class IconButtonGhost extends StatelessWidget {
       label: label,
       tip: tip ?? label,
       keys: keys,
+      also: also,
       tipOnPhone: true,
       // Turning on or off takes its ground and its ink over the change of
       // state's time, as a hover does (motion.md).

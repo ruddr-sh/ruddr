@@ -32,7 +32,7 @@ import 'menu_toast.dart';
 import 'message_text.dart' show messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
 import 'phone_line.dart' show PanelHereOf, phoneLineProvider;
-import 'project_prs.dart' show pullRequestsToldProvider;
+import 'project_prs.dart' show glancesPull, pullRequestsToldProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart' show PostGoes, PostReviewSheet, postKeptProvider;
 import 'review_state.dart' show reviewPlaceProvider;
@@ -199,13 +199,15 @@ class UnpostedList extends HookConsumerWidget {
 
   /// Opens [row] where you wrote it: its review beside the list, on its
   /// Conversation where your comment there waits alone (A784), or its issue in
-  /// the list's place, as their lists' rows open theirs.
+  /// the list's place, as their lists' rows open theirs, at a glance too.
   void _open(
     WidgetRef ref,
     Unposted row,
     Offset at, {
     required bool atGlance,
   }) => switch (row.kind) {
+    UnpostedKind.review when glancesPull(ref, project.gitHub, row.number) =>
+      null,
     UnpostedKind.review => switch (row.page) {
       final page? => _openReview(ref, row, page),
       null => ref.read(chatActionsProvider).reviewPull(project.id, row.number),
@@ -213,7 +215,7 @@ class UnpostedList extends HookConsumerWidget {
     UnpostedKind.reply when atGlance =>
       ref
           .read(issueGlanceProvider(project.id).notifier)
-          .open(row.number, null, at: at, fromIssues: true),
+          .open(row.number, null, at: at, over: ProjectPage.issues),
     UnpostedKind.reply =>
       ref
           .read(issueOpenedProvider(project.id).notifier)

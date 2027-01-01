@@ -6,6 +6,7 @@ import '../model/files.dart' show FilesLinked;
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import 'files_state.dart' show FilesAt, FilesOf, filesPlaceProvider;
+import 'glance_pane.dart' show GlancePane;
 import 'menu_toast.dart' show menuToastProvider;
 import 'issue_view.dart' show openNumberLinked;
 import 'message_text.dart' show opensLink;
@@ -52,7 +53,13 @@ Future<void> openPageLink(
   required void Function(ReviewLinked to) opens,
 }) async {
   if (opensLink(address)) {
-    return openNumberLinked(context, ref, Uri.parse(address), lands: lands);
+    return openNumberLinked(
+      context,
+      ref,
+      Uri.parse(address),
+      here: GlancePane.asked(context, ref),
+      lands: lands,
+    );
   }
   if (address.startsWith('#')) {
     return opens((

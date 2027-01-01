@@ -47,12 +47,11 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'glance_pane.dart' show GlancePane;
 import 'frame_change.dart' show laneFitsProvider;
 import 'in_turn.dart';
 import 'keys_place.dart';
-import 'live_glance.dart' show LiveGlanceOver;
 import 'last_acted.dart';
-import 'live_pages.dart' show GlanceOver;
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -2951,32 +2950,41 @@ class SidePanelView extends HookConsumerWidget {
             shown: shown,
             owner: owner,
             threads: threads,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Covered(
-                      covered: kind == PanelKind.issue,
-                      child: _PanelHead(shown: shown, owner: owner, lane: lane),
-                    ),
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Each kind keeps its own fade, whichever came
-                          // first, and its own width.
-                          for (final each in held)
-                            if (each != PanelKind.issue) kindOf(each),
-                        ],
+            child: GlancePane(
+              under: WindowBody.panelHead,
+              shows: _glancedOverProvider(lane),
+              holdsTabs: !lane,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Covered(
+                        covered: kind == PanelKind.issue,
+                        child: _PanelHead(
+                          shown: shown,
+                          owner: owner,
+                          lane: lane,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                // Over the head too, as its bar is the panel's (A752).
-                if (shown.hasIssue) kindOf(PanelKind.issue),
-              ],
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Each kind keeps its own fade, whichever came
+                            // first, and its own width.
+                            for (final each in held)
+                              if (each != PanelKind.issue) kindOf(each),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Over the head too, as its bar is the panel's (A752).
+                  if (shown.hasIssue) kindOf(PanelKind.issue),
+                ],
+              ),
             ),
           ),
         ),
@@ -2984,6 +2992,21 @@ class SidePanelView extends HookConsumerWidget {
     );
   }
 }
+
+/// What a Glance over the side panel, or over Threads' [lane], stands over
+/// ([GlancePane.shows]): whose panel it is and what it shows, a chat's Work or
+/// its Files too, and a new site's options, once asked for.
+final _glancedOverProvider = Provider.family<Object?, bool>((ref, lane) {
+  final panel = ref.watch(sidePanelProvider);
+  return (
+    owner: ref.watch(panelOwnerProvider),
+    place: (lane ? panel.laneShown : panel.besideLane)?.placeShown,
+    code: lane ? null : panel.code.shows,
+    newSite:
+        !lane &&
+        ref.watch(liveNewPageProvider.select((asked) => asked != null)),
+  );
+});
 
 /// [child], one kind's, which cross-fades in as its kind comes to show, and
 /// out as the other does, kept as it is meanwhile (motion.md, *Side
@@ -3189,10 +3212,6 @@ class _HeldShows extends HookConsumerWidget {
               options: false,
             ),
           ),
-        // A link Shift+clicked on the page, over it and over the site it opens
-        // as a tab (live.md, *Round 2*; A727).
-        if (agentPage != null)
-          LiveGlanceOver(chat: chat, over: GlanceOver.page),
         if (newing) NewPageOptions(asked: kept.value ?? NewPageAsked(chat)),
       ],
     );

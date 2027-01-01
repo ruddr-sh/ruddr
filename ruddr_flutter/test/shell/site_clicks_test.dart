@@ -64,7 +64,7 @@ Finder glanceButton(String label) =>
 /// Where a site's Glance stands, over the panel's body: the site's own, never
 /// that of a page of Ruddr's beside it, empty while a site asks (A727).
 final siteGlanceOver = find.byWidgetPredicate(
-  (widget) => widget is LiveGlanceOver && widget.over == GlanceOver.site,
+  (widget) => widget is LiveGlanceOver && widget.pane == null,
 );
 
 /// Where drift's page asks for a Glance from: a point in the panel's body,

@@ -4,7 +4,6 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -29,20 +28,20 @@ import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu, StartIssueButton, StartIssueSheet;
 import 'chat_avatar.dart' show ChatAvatar;
-import 'chat_menu.dart' show chatActionsProvider;
 import 'issue_glance.dart';
 import 'issue_view.dart' show issueOpenedProvider;
 import 'find_field.dart';
+import 'github_door.dart' show GitHubDoor;
 import 'github_reach.dart';
 import 'github_row.dart';
 import 'github_tabs.dart';
 import 'issues_state.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show openOutside;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
 import 'page_pane.dart' show MoreBadges;
-import 'project_prs.dart' show projectPullRequestsProvider;
+import 'project_prs.dart' show openPull, projectPullRequestsProvider;
 import 'project_work.dart' show WorkChip;
 import 'rail_choices.dart' show railChoicesProvider;
 import 'rail_state.dart' show ProjectPage;
@@ -469,7 +468,7 @@ class ProjectIssuesList extends HookConsumerWidget {
     useEffect(
       () => () {
         looking.leave();
-        Future.microtask(glance.dropFromIssues);
+        Future.microtask(() => glance.goneFrom(ProjectPage.issues));
       },
       const [],
     );
@@ -491,7 +490,7 @@ class ProjectIssuesList extends HookConsumerWidget {
         tab: tab,
       ),
       find: unposted ? ref.watch(issuesFindProvider(id)) : '',
-      glance: IssueGlanceOver(project: id, fromIssues: true),
+      glance: IssueGlanceOver(project: id, over: ProjectPage.issues),
       switchOver: switchOver,
     );
   }
@@ -696,7 +695,7 @@ class IssuesTabList extends HookConsumerWidget {
       onOpen: (at, {required atGlance}) => atGlance
           ? ref
                 .read(issueGlanceProvider(id).notifier)
-                .open(row.number, null, at: at, fromIssues: true)
+                .open(row.number, null, at: at, over: ProjectPage.issues)
           : ref
                 .read(issueOpenedProvider(id).notifier)
                 .open(row.number, from: ProjectPage.issues),
@@ -967,9 +966,6 @@ class IssueTile extends HookConsumerWidget {
   final IssueFound? found;
   final void Function(Offset at, {required bool atGlance}) onOpen;
 
-  /// GitHub's door's words.
-  static const gitHubLabel = 'Open on GitHub';
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -984,12 +980,8 @@ class IssueTile extends HookConsumerWidget {
     // By the row's ref, or its menu's, which can outlast it.
     final onGitHub = repository == null
         ? null
-        : (WidgetRef ref) => unawaited(
-            ref.read(launchLinkProvider)(
-              issueOnGitHub(repository, row.number),
-              mode: LaunchMode.externalApplication,
-            ),
-          );
+        : (WidgetRef ref) =>
+              openOutside(ref, issueOnGitHub(repository, row.number));
     final bylineSize = GitHubRowByline.sizeOn(context);
     final by = row.byYou ? 'you' : row.author;
     final foundChat = chatsNamed(ref, [?found?.chat]).firstOrNull?.name;
@@ -1128,11 +1120,7 @@ class IssueTile extends HookConsumerWidget {
                     onOpen: (open) => starting.value = open,
                   ),
                 if (onGitHub != null)
-                  IconButtonGhost(
-                    glyph: Glyphs.external,
-                    label: gitHubLabel,
-                    onPressed: () => onGitHub(ref),
-                  ),
+                  GitHubDoor(onPressed: () => onGitHub(ref)),
               ],
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1177,8 +1165,7 @@ class _Pulls extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // By the ref of what was clicked: the phone's sheet can outlast the row.
-    void open(WidgetRef ref, int number) =>
-        ref.read(chatActionsProvider).reviewPull(project, number);
+    void open(WidgetRef ref, int number) => openPull(ref, project, number);
     final [...older, newest] = pulls.isEmpty ? [null] : pulls;
     if (newest == null) return const SizedBox.shrink();
     return Row(

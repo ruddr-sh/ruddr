@@ -53,6 +53,7 @@ class Control extends StatefulWidget {
     this.expanded,
     this.tip,
     this.keys,
+    this.also,
     this.tipOnPhone = false,
     this.words = ControlWords.join,
     this.opaque = false,
@@ -153,6 +154,9 @@ class Control extends StatefulWidget {
   /// [tipOnPhone]. Screen readers hear it unless it is its [label].
   final String? tip;
   final SingleActivator? keys;
+
+  /// What a click on it does with a key held, in its tip ([Tip.also]).
+  final String? also;
   final bool tipOnPhone;
 
   /// What a selection around it makes of the words on its face.
@@ -459,6 +463,7 @@ class _ControlState extends State<Control>
       final tip? => Tip(
         tip: tip,
         keys: widget.keys,
+        also: widget.also,
         onPhone: widget.tipOnPhone,
         excludeFromSemantics: tip == widget.label,
         child: control,

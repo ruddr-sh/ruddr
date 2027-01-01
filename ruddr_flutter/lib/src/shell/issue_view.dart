@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -29,7 +28,6 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show FootSpot;
 import '../widgets/giving_head.dart';
 import '../widgets/glide_list.dart' show GlideRows;
-import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/reported.dart';
@@ -47,18 +45,20 @@ import 'decisions_state.dart'
         PageShows,
         panelOwnerProvider,
         sidePanelProvider;
+import 'github_door.dart' show GitHubDoor;
+import 'glance_pane.dart' show GlanceHere;
 import 'issue_glance.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
-import 'message_text.dart'
-    show gitHubTitleSpans, launchLinkProvider, openWebPage;
+import 'message_text.dart' show gitHubTitleSpans, openOutside, openSite;
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pane_room.dart' show AcrossPane;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
-import 'project_prs.dart' show pullClosingProvider, pullRequestsKeptProvider;
+import 'project_prs.dart'
+    show openPull, pullClosingProvider, pullRequestsKeptProvider;
 import 'rail_state.dart' show ProjectPage, RailState, railProvider;
 import 'sent_once.dart' show askUntilAnswered;
 import 'time.dart';
@@ -279,10 +279,17 @@ bool openIssueLinked(
 /// The answer lands only while the words still stand, what stood beside them
 /// too, for the last number clicked, and while what holds the words says it
 /// [lands], as a review's page does.
+///
+/// Where the click asked for a Glance, [here], whatever words hold the link, it
+/// opens in that (A808): an issue as itself, and any other link, a pull
+/// request's review among them, as the page it leads to, whose tab stands among
+/// [from]'s.
 Future<void> openNumberLinked(
   BuildContext context,
   WidgetRef ref,
   Uri link, {
+  ChatId? from,
+  required GlanceHere? here,
   bool Function()? lands,
 }) async {
   final read = ref.read(_numberReadsProvider).begin(#number);
@@ -299,33 +306,35 @@ Future<void> openNumberLinked(
     _ => null,
   };
   final number = project == null ? null : issueNumberOf(link, project.gitHub!);
-  if (project == null || number == null) return openWebPage(context, ref, link);
-  final here = PlaceHere.of(context, ref);
+  void site() => openSite(context, ref, link, from: from, here: here);
+  if (project == null || number == null) return site();
+  final place = PlaceHere.of(context, ref);
   // An issue's words that name it lead nowhere else.
-  if (_stands(ref, here, project.id, number)) return;
+  if (_stands(ref, place, project.id, number)) return;
   bool stays() => context.mounted && read.lands && (lands?.call() ?? true);
   final backend = ref.read(backendProvider);
   final chats = ref.read(chatActionsProvider);
   final kept = ref.read(pullRequestsKeptProvider)[project.id];
   if (kept?.rows.any((pull) => pull.number == number) ?? false) {
-    return chats.reviewPull(project.id, number, from: here);
+    if (here != null) return site();
+    return chats.reviewPull(project.id, number, from: place);
   }
   try {
     await backend.openIssue(project.id, number);
   } on Refused {
     if (!stays()) return;
+    if (here != null) return site();
     final open = await chats.pullIsOpen(project.id, number);
-    if (!stays() || !context.mounted) return;
-    return open
-        ? chats.reviewPull(project.id, number, from: here)
-        : openWebPage(context, ref, link);
+    if (!stays()) return;
+    return open ? chats.reviewPull(project.id, number, from: place) : site();
   } on Object {
     // Out of reach: its own place says so, and tries again.
   }
   if (!stays()) return;
+  if (here != null) return here.issue(project.id, number);
   ref
       .read(sidePanelProvider.notifier)
-      .openIssue(project.id, number, from: here);
+      .openIssue(project.id, number, from: place);
 }
 
 /// The reads of what a number in GitHub's words is, from its click until it
@@ -620,12 +629,7 @@ class IssueView extends HookConsumerWidget {
             again: () => ref.invalidate(issueReadProvider(key)),
           );
     final rows = stood.rows;
-    void openGitHub() => unawaited(
-      ref.read(launchLinkProvider)(
-        Uri.parse(issue!.url),
-        mode: LaunchMode.externalApplication,
-      ),
-    );
+    void openGitHub() => openOutside(ref, Uri.parse(issue!.url));
 
     // Nothing stays focused, nor its words marked, as a page's.
     void closeThreads() => standThreads(const PageList(), open: false);
@@ -724,16 +728,12 @@ class IssueView extends HookConsumerWidget {
                             child: IssueClosedBy(
                               pull: pull,
                               margin: EdgeInsets.zero,
-                              onOpen: () => ref
-                                  .read(chatActionsProvider)
-                                  .reviewPull(
-                                    project.id,
-                                    pull.number,
-                                    from: (
-                                      PlaceKind.issue,
-                                      (project.id, number),
-                                    ),
-                                  ),
+                              onOpen: () => openPull(
+                                ref,
+                                project.id,
+                                pull.number,
+                                from: (PlaceKind.issue, (project.id, number)),
+                              ),
                             ),
                           ),
                       ],
@@ -1091,17 +1091,10 @@ class IssueBar extends ConsumerWidget {
                         IntrinsicWidth(child: start),
                         const SizedBox(width: 8),
                       ],
-                      IconButtonGhost(
-                        glyph: Glyphs.external,
-                        label: IssueGlanceOver.gitHubLabel,
+                      GitHubDoor(
                         onPressed: url.isEmpty
                             ? null
-                            : () => unawaited(
-                                ref.read(launchLinkProvider)(
-                                  Uri.parse(url),
-                                  mode: LaunchMode.externalApplication,
-                                ),
-                              ),
+                            : () => openOutside(ref, Uri.parse(url)),
                       ),
                       if (tools case final tools?) ...[
                         const SizedBox(width: 4),

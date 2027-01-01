@@ -77,7 +77,8 @@ class KeyWords extends StatelessWidget {
 
 /// A control's tip on the desktop: [tip], and after it the [keys] that do
 /// what it does, fainter, on the ink, as Send's names Ctrl+S (design page
-/// 22's `.tipb .kc`), written by [keyName]; with no keys, its words
+/// 22's `.tipb .kc`), written by [keyName], or, in their place, what a click
+/// on it does [also], as a door's with Shift held; with neither, its words
 /// alone on the same ink, with a control's corner for its height (look.md,
 /// *Corners*; L358). Every tip in the app is one. The phone shows none: it
 /// names no key, and a long press there is a row's menu (navigation.md,
@@ -102,6 +103,7 @@ class Tip extends SingleChildRenderObjectWidget {
     super.key,
     required String this.tip,
     this.keys,
+    this.also,
     this.excludeFromSemantics = false,
     this.above = false,
     this.onPhone = false,
@@ -126,6 +128,7 @@ class Tip extends SingleChildRenderObjectWidget {
     required Widget super.child,
   }) : tip = null,
        keys = null,
+       also = null,
        onPhone = false,
        onPhoneTap = false,
        onTapped = null;
@@ -134,6 +137,10 @@ class Tip extends SingleChildRenderObjectWidget {
   final String? tip;
   final InlineSpan? rich;
   final SingleActivator? keys;
+
+  /// What a click on its control does with a key held, as
+  /// "Shift+click: at a glance", where it has no [keys].
+  final String? also;
 
   /// Whether a long press shows it on the phone too, as an icon button's.
   final bool onPhone;
@@ -162,18 +169,23 @@ class Tip extends SingleChildRenderObjectWidget {
   /// line holds room of its own under it.
   final EdgeInsets padding;
 
-  /// Its words, then on the desktop its [keys], as it shows them, in
+  /// Its words, then on the desktop its [keys], or [also], as it shows them, in
   /// [palette]'s colours; with none, as screen readers read them.
   InlineSpan words({required bool phone, Palette? palette}) {
-    final keys = phone ? null : this.keys;
-    if (keys == null && rich == null) return TextSpan(text: tip);
+    final more = phone
+        ? null
+        : switch (keys) {
+            final keys? => keyName(keys),
+            null => also,
+          };
+    if (more == null && rich == null) return TextSpan(text: tip);
     return TextSpan(
       children: [
         rich ?? TextSpan(text: tip),
-        if (keys != null) ...[
+        if (more != null) ...[
           const WidgetSpan(child: SizedBox(width: 8)),
           TextSpan(
-            text: keyName(keys),
+            text: more,
             style: palette == null
                 ? null
                 : TextStyle(
@@ -464,7 +476,8 @@ class _TipLayerState extends ConsumerState<TipLayer>
 
   Widget _shownTip(_RenderTip target, {required bool phone}) {
     final tip = target.tip;
-    final plain = (phone || tip.keys == null) && tip.rich == null;
+    final plain =
+        (phone || tip.keys == null && tip.also == null) && tip.rich == null;
     return ShownTip(
       target: target,
       above: tip.above,
@@ -537,6 +550,7 @@ class _RenderTip extends RenderProxyBox with SaysMoreOfControl {
     if (value.tip != was.tip ||
         value.rich != was.rich ||
         value.keys != was.keys ||
+        value.also != was.also ||
         value.excludeFromSemantics != was.excludeFromSemantics ||
         value.onPhone != was.onPhone ||
         value.onPhoneTap != was.onPhoneTap) {

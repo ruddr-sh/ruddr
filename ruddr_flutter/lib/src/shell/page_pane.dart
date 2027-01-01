@@ -126,6 +126,7 @@ import '../widgets/zoom.dart';
 import 'box_lists.dart';
 import 'composer_images.dart'
     show AttachButton, composerImagesProvider, keptImagesOf, noImagesOnGitHub;
+import 'github_door.dart' show GitHubDoor;
 import 'github_row.dart' show commentWho;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
@@ -173,7 +174,6 @@ import 'review_threads.dart';
 import 'sent_once.dart';
 import 'message_frame.dart' show MessageAction;
 import '../widgets/github_face.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'pull_actions.dart' show PullChip, PullUnderTitle;
 import 'review_state.dart';
 import 'side_panel.dart';
@@ -981,8 +981,6 @@ class _PagePaneState extends ConsumerState<PagePane>
             widget.owner,
             pageChat: ref.read(agentPageProvider(widget.page))?.chat,
           ),
-          at: _life.pointerUp,
-          glances: !_phone,
         );
       case PageLacks(:final file):
         ref

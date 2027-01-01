@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart'
     show editsBeside, wordsAloneOnGitHub;
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -47,6 +46,7 @@ import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'draft_in_place.dart';
+import 'github_door.dart' show GitHubDoor;
 import 'github_reach.dart' show GitHubOutOfReach;
 import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
@@ -54,8 +54,7 @@ import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show MentionsFor;
-import 'message_text.dart'
-    show SaidOnGitHub, gitHubTitleSpans, launchLinkProvider;
+import 'message_text.dart' show SaidOnGitHub, gitHubTitleSpans, openOutside;
 import 'notes_state.dart' show noteToastProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
@@ -150,17 +149,16 @@ class PullAnswers extends KeptFollow<IssueReplyBox, IssueGlance> {
       .watchIssue(key.project, key.number, repository: key.repository);
 }
 
-/// The issue a project's PRs or Issues view shows at a glance: its number,
-/// the pull request whose badge or card opened it, where that was clicked,
-/// whether the Issues view opened it, and whether it's folding away.
+/// The issue of a project's at a glance: its number, the pull request whose
+/// badge or card opened it, where that was clicked, what it stands over, and
+/// whether it's folding away.
 @immutable
 final class IssueAtGlance {
   const IssueAtGlance({
     required this.issue,
     required this.pull,
     this.at,
-    this.fromIssues = false,
-    this.review,
+    required this.over,
     this.leaves = false,
   });
 
@@ -174,34 +172,24 @@ final class IssueAtGlance {
   /// Where it was asked, in the window; null for where it wasn't told.
   final Offset? at;
 
-  /// Whether a row of the Issues view opened it, which alone shows it, and
-  /// whose going takes it with it; else the PRs' view's.
-  final bool fromIssues;
-
-  /// The review whose bar's badge opened it, which alone shows it, over
-  /// itself (A770); null for a view's.
-  final PageId? review;
+  /// What it stands over, which alone shows it: the view of its project's
+  /// whose row or badge opened it, its PRs or its Issues, whose going takes it
+  /// with it, or the pane it was asked in ([GlancePane]; A808).
+  final Object over;
 
   /// Whether it folds away, ✕, Esc or a click outside having closed it.
   final bool leaves;
 
   /// It as it folds away.
-  IssueAtGlance get leaving => IssueAtGlance(
-    issue: issue,
-    pull: pull,
-    at: at,
-    fromIssues: fromIssues,
-    review: review,
-    leaves: true,
-  );
+  IssueAtGlance get leaving =>
+      IssueAtGlance(issue: issue, pull: pull, at: at, over: over, leaves: true);
 }
 
-/// The issue project [ProjectId]'s PRs view shows at a glance, while it
-/// shows one.
+/// The issue of project [ProjectId]'s at a glance, while one is.
 final issueGlanceProvider = NotifierProvider.autoDispose
     .family<IssueGlanceShown, IssueAtGlance?, ProjectId>(IssueGlanceShown.new);
 
-/// Opens an issue at a glance over its project's lane, and closes it.
+/// Opens an issue at a glance, and closes it.
 class IssueGlanceShown extends Notifier<IssueAtGlance?> {
   IssueGlanceShown(this.project);
 
@@ -218,29 +206,19 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
     final was = _of;
     final now = _of = ref.watch(projectGitHubProvider(project));
     final shown = stateOrNull;
-    return was != now && (shown?.fromIssues ?? false) ? shown!.leaving : shown;
+    return was != now && shown?.over == ProjectPage.issues
+        ? shown!.leaving
+        : shown;
   }
 
   /// Opens [issue], from the badge or card of [pull] where one opened it,
-  /// grown from [at], over the Issues view where it's [fromIssues], over the
-  /// [review] whose badge it was, else over the PRs'.
-  void open(
-    int issue,
-    PullRequest? pull, {
-    Offset? at,
-    bool fromIssues = false,
-    PageId? review,
-  }) => state = IssueAtGlance(
-    issue: issue,
-    pull: pull,
-    at: at,
-    fromIssues: fromIssues,
-    review: review,
-  );
+  /// grown from [at], over [over] ([IssueAtGlance.over]).
+  void open(int issue, PullRequest? pull, {Offset? at, required Object over}) =>
+      state = IssueAtGlance(issue: issue, pull: pull, at: at, over: over);
 
-  /// The Issues view went: a glance it opened goes with it, at once.
-  void dropFromIssues() {
-    if (ref.mounted && (state?.fromIssues ?? false)) state = null;
+  /// What it stood over, [over], went: it goes with it, at once.
+  void goneFrom(Object over) {
+    if (ref.mounted && state?.over == over) state = null;
   }
 
   /// Folds it away, as ✕, Esc and a click outside do.
@@ -281,9 +259,9 @@ class IssueGlanceScope extends InheritedWidget {
       project != oldWidget.project;
 }
 
-/// The issue at a glance over project [project]'s lane, while one is open
-/// there ([issueGlanceProvider]; page 98's `.glance` and `.gl-side`): the
-/// lane under it dimmed, and the issue in a box over it, its side beside
+/// The issue of project [project]'s at a glance over [over], while one is open
+/// there ([issueGlanceProvider]; page 98's `.glance` and `.gl-side`): what's
+/// under it dimmed, and the issue in a box over it, its side beside
 /// it, grown from where it was asked and folding back there as ✕, Esc or a
 /// click outside close it, at Motion.medium, as live.md's Glance does
 /// ([GlanceFrame]). Post's sheet, which its box opens, stands in it: a
@@ -292,21 +270,18 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
   const IssueGlanceOver({
     super.key,
     required this.project,
-    this.fromIssues = false,
-    this.review,
+    required this.over,
     this.onPlace,
   });
 
   final ProjectId project;
 
-  /// Whether it stands over the Issues view, which shows the glances its
-  /// rows open alone; else over the PRs' lanes, which show theirs.
-  final bool fromIssues;
+  /// What it stands over, whose own glances alone it shows
+  /// ([IssueAtGlance.over]).
+  final Object over;
 
-  /// The review it stands over, which shows those its bar's badges open alone,
-  /// and what ⤢ does there: gives the issue the review's place, [onPlace]
-  /// (A770).
-  final PageId? review;
+  /// What ⤢ does: opens issue [number] on the thread of your [note], where one
+  /// is given. Null gives it its list's place, over a view of its project's.
   final void Function(int number, {String? note})? onPlace;
 
   /// What it is, to a screen reader.
@@ -315,7 +290,7 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
   /// Its side's buttons' words, and tips.
   static const closeLabel = 'Close';
   static const placeLabel = 'Open the issue';
-  static const gitHubLabel = 'Open on GitHub';
+  static const gitHubLabel = GitHubDoor.label;
 
   /// Where a note its box sent went, to [agent], and what opens it there.
   static String noteWith(String agent) => 'Your note is with $agent';
@@ -395,9 +370,7 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
         .read(issueOpenedProvider(widget.project).notifier)
         .open(
           shown.issue,
-          from: shown.fromIssues
-              ? ProjectPage.issues
-              : ProjectPage.pullRequests,
+          from: shown.over as ProjectPage,
           pull: shown.pull,
           note: note,
         );
@@ -416,11 +389,8 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   /// Follows the issue open, [next]: it grows in as one opens, folds away
   /// as it leaves, and goes once it has.
   void _follow(IssueAtGlance? asked, {bool building = false}) {
-    // Another view's glance isn't this one's to show.
-    final next =
-        asked?.fromIssues == widget.fromIssues && asked?.review == widget.review
-        ? asked
-        : null;
+    // Another's glance isn't this one's to show.
+    final next = asked?.over == widget.over ? asked : null;
     final was = _shown;
     void put(void Function() change) =>
         building || !mounted ? change() : setState(change);
@@ -667,17 +637,10 @@ class _GlanceSide extends ConsumerWidget {
                 first: first,
               ),
             ),
-          IconButtonGhost(
-            glyph: Glyphs.external,
-            label: IssueGlanceOver.gitHubLabel,
+          GitHubDoor(
             onPressed: url == null || url.isEmpty
                 ? null
-                : () => unawaited(
-                    ref.read(launchLinkProvider)(
-                      Uri.parse(url),
-                      mode: LaunchMode.externalApplication,
-                    ),
-                  ),
+                : () => openOutside(ref, Uri.parse(url)),
           ),
         ],
       ),
@@ -1114,7 +1077,7 @@ class IssueHeadline extends StatelessWidget {
                               baseline: TextBaseline.alphabetic,
                               child: Control(
                                 says: ControlSays.label,
-                                label: IssueGlanceOver.gitHubLabel,
+                                label: GitHubDoor.label,
                                 value: '#$number',
                                 onTap: onGitHub,
                                 child: Text.rich(

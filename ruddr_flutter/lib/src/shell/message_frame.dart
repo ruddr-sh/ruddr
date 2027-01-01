@@ -209,6 +209,7 @@ class MessageFrameState extends State<MessageFrame>
                           CopyButton.action(
                             glyph: action.glyph,
                             label: action.label,
+                            also: action.also,
                             onPressed: action.onPressed,
                             shown: copying,
                             chip: phone && !action.iconAlone,
@@ -264,11 +265,15 @@ class MessageAction {
     required this.glyph,
     required this.label,
     required this.onPressed,
+    this.also,
     this.iconAlone = false,
   });
 
   final GlyphData glyph;
   final String label;
+
+  /// What a click on it does with a key held, in its tip ([Tip.also]).
+  final String? also;
   final VoidCallback onPressed;
   final bool iconAlone;
 }
