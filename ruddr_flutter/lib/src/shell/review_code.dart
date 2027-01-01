@@ -6827,17 +6827,7 @@ class _FoldUnderPointer extends HookWidget {
                 bottom: 0,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: ExcludeSemantics(
-                    child: Text(
-                      scope ?? lines,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.clip,
-                      style: codeLineStyle(
-                        palette,
-                      ).copyWith(color: palette.ink4),
-                    ),
-                  ),
+                  child: ExcludeSemantics(child: _FoldWords(scope ?? lines)),
                 ),
               ),
               Positioned(
@@ -6880,6 +6870,66 @@ class _FoldUnderPointer extends HookWidget {
         ),
       ),
     );
+  }
+}
+
+/// What a fold reads as ([_FoldUnderPointer]): [words] on one line, muted and
+/// uncoloured in the code's type, the [phone]'s in its code's.
+class _FoldWords extends StatelessWidget {
+  const _FoldWords(this.words, {this.phone = false});
+
+  final String words;
+  final bool phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = phone ? ReviewPhoneCode.measureStyle : codeLineStyle(palette);
+    return Text(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.clip,
+      style: style.copyWith(color: palette.ink4),
+    );
+  }
+}
+
+/// Where something the code leaves out stood in it, as [words] say, "11
+/// tests" in a group's own code (review.md, *Reviewing them*; L769): as a
+/// fold reads, where its lines' text stands, with no chevron and nothing to
+/// press.
+class ReviewStoodRow extends StatelessWidget {
+  const ReviewStoodRow(this.words, {super.key, required this.phone});
+
+  final String words;
+
+  /// Whether it stands in the phone's code ([ReviewPhoneCode]).
+  final bool phone;
+
+  /// How tall it stands, as a fold does: the [phone]'s grows with its type, as
+  /// [scaler] draws it.
+  static double heightIn(TextScaler scaler, {required bool phone}) {
+    if (!phone) return codeFoldHeight;
+    const size = ReviewPhoneCode._size;
+    return ReviewPhoneCode.foldHeight * math.max(1, scaler.scale(size) / size);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gutter = phone
+        ? CodeGutter.phone.grownBy(
+            TextSize.times(context, ReviewPhoneCode._size),
+          )
+        : CodeGutter.desktop;
+    final row = Padding(
+      padding: EdgeInsets.only(left: gutter.textStart),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: _FoldWords(words, phone: phone),
+      ),
+    );
+    return phone ? row : CodeRealSize(child: row);
   }
 }
 

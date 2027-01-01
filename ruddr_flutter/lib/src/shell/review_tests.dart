@@ -63,7 +63,29 @@ final reviewScopedTestsProvider = Provider.autoDispose
 /// A test call of review [key].$1's test file at [key].$2, by its key.
 typedef TestCallKey = (PageId page, String path, String call);
 
-/// The lines a click opens under a test call's row (review.md, *Tests as
+/// What a click opens under a test call's row (review.md, *Tests as
+/// sentences*): a line of its code, or the tests it holds, where they stood
+/// in it.
+sealed class TestCodeRow {
+  const TestCodeRow();
+}
+
+/// A [line] of the call's own code.
+final class TestCodeLine extends TestCodeRow {
+  const TestCodeLine(this.line);
+
+  final ReviewLine line;
+}
+
+/// Where [tests] of a group's tests stood in its code, those of the groups it
+/// holds among them (L769).
+final class TestCodeStood extends TestCodeRow {
+  const TestCodeStood(this.tests);
+
+  final int tests;
+}
+
+/// The rows a click opens under a test call's row (review.md, *Tests as
 /// sentences*: "a test its body, a group its own lines, the lines it
 /// removed beside the ones it has"), as the review holds its file's
 /// lines, read as the code reads a file it shows (A388): it tells the
@@ -78,7 +100,7 @@ typedef TestCallKey = (PageId page, String path, String call);
 /// its lines are on their way, and for a call its tests or its file no
 /// longer hold.
 final reviewTestLinesProvider = FutureProvider.autoDispose
-    .family<List<ReviewLine>?, TestCallKey>((ref, key) async {
+    .family<List<TestCodeRow>?, TestCallKey>((ref, key) async {
       final (page, path, call) = key;
       final file = ref.watch(
         reviewScopedProvider(page).select((read) => read.value?.fileAt(path)),
@@ -157,7 +179,7 @@ final reviewTestLinesProvider = FutureProvider.autoDispose
           }
         case (null, _):
       }
-      return testCallLinesOf(testFile, index, held.changes, text: around);
+      return testCallRowsOf(testFile, index, held.changes, text: around);
     });
 
 /// The first and last of the lines of [file]'s call at [index] at the head
@@ -219,23 +241,45 @@ Iterable<int> _ownNumbers(int index, List<(int?, int?)> ranges) sync* {
   }
 }
 
-/// The lines of [file]'s call at [index] as a click opens them, in its
-/// diff's order: those its file's [changes] hold in its range at the head,
-/// and those they removed in its range at the base, each where the diff
-/// has it, and the lines between its changes from [text], the head's lines
-/// by their numbers, each standing around them.
-List<ReviewLine> testCallLinesOf(
+/// The numbers of the lines that calls within the call from [line] to [end]
+/// hold, those it doesn't [own]; none for a call not at that end.
+Set<int> _heldNumbers(int? line, int? end, Set<int> own) => {
+  if (line != null && end != null)
+    for (var number = line; number <= end; number++)
+      if (!own.contains(number)) number,
+};
+
+/// What stands at a place of a call's range in its file's diff: a [line] of
+/// its own; or, with none, one of a call it holds, by its number [at] the
+/// end its tests are counted at, none for one at the other.
+typedef _TestPlace = ({ReviewLine? line, int? at});
+
+/// The code of [file]'s call at [index] as a click opens it, in its diff's
+/// order: the lines its file's [changes] hold in its range at the head, and
+/// those they removed in its range at the base, each where the diff has it,
+/// and the lines between its changes from [text], the head's lines by their
+/// numbers, each standing around them. Where the calls it holds stood is one
+/// row that says how many tests, in place of the empty lines around them
+/// ([_withTestsStood]).
+List<TestCodeRow> testCallRowsOf(
   ReviewTestFile file,
   int index,
   List<ReviewChange> changes, {
   Map<int, String> text = const {},
 }) {
+  final call = file.calls[index];
   final heads = _headNumbersOf(file, index).toSet();
   final bases = _baseNumbersOf(file, index);
+  // A removed group's tests are counted at the base, the one end it has.
+  final gone = call.line == null;
+  final heldAtBase = _heldNumbers(call.oldLine, call.oldEnd, bases);
   // Each line by where it stands in the diff: at the head line it is, or
   // before the head line after it, a removed one; its change's order
   // among those there.
-  final placed = <(int, int, int), ReviewLine>{};
+  final placed = <(int, int, int), _TestPlace>{
+    for (final number in _heldNumbers(call.line, call.end, heads))
+      (number, 1, -1): (line: null, at: number),
+  };
   final held = <int>{};
   final ordered = [...changes]
     ..sort((a, b) => a.newStart.compareTo(b.newStart));
@@ -251,10 +295,15 @@ List<ReviewLine> testCallLinesOf(
       if (line.newLine case final number?) {
         held.add(number);
         if (heads.contains(number)) {
-          placed[(number, 1, at * 10000 + row)] = line;
+          placed[(number, 1, at * 10000 + row)] = (line: line, at: null);
         }
-      } else if (line.oldLine case final number? when bases.contains(number)) {
-        placed[(after[row]!, 0, at * 10000 + row)] = line;
+      } else if (line.oldLine case final number?) {
+        final place = (after[row]!, 0, at * 10000 + row);
+        if (bases.contains(number)) {
+          placed[place] = (line: line, at: null);
+        } else if (heldAtBase.contains(number)) {
+          placed[place] = (line: null, at: gone ? number : null);
+        }
       }
     }
   }
@@ -270,11 +319,14 @@ List<ReviewLine> testCallLinesOf(
         moved += change.newCount - change.oldCount;
       }
     }
-    placed[(number, 1, -1)] = ReviewLine(
-      kind: ReviewLineKind.context,
-      oldLine: number - moved,
-      newLine: number,
-      text: words,
+    placed[(number, 1, -1)] = (
+      line: ReviewLine(
+        kind: ReviewLineKind.context,
+        oldLine: number - moved,
+        newLine: number,
+        text: words,
+      ),
+      at: null,
     );
   }
   final keys = placed.keys.toList()
@@ -285,7 +337,55 @@ List<ReviewLine> testCallLinesOf(
           ? a.$2.compareTo(b.$2)
           : a.$3.compareTo(b.$3),
     );
-  return [for (final key in keys) placed[key]!];
+  return _withTestsStood(
+    [for (final key in keys) placed[key]!],
+    // Where each test starts, at the end they're counted at.
+    tests: {
+      for (final call in file.calls)
+        if (call.isTest) ?(gone ? call.oldLine : call.line),
+    },
+  );
+}
+
+/// [places] as they're shown, those of the calls a group holds aside
+/// (L769): where they stood, one row that says how many of its [tests], each
+/// by the number of its first line, with none of the empty lines beside
+/// them. Where none stands any more, no empty line removed with them stands
+/// alone. An empty line among the group's own code stays.
+List<TestCodeRow> _withTestsStood(
+  List<_TestPlace> places, {
+  required Set<int> tests,
+}) {
+  final rows = <TestCodeRow>[];
+  // The places in a row with nothing of its own to read.
+  final empty = <_TestPlace>[];
+  void close() {
+    final stood = empty.where((place) => place.at != null);
+    if (stood.isNotEmpty) {
+      final count = stood.where((place) => tests.contains(place.at)).length;
+      if (count > 0) rows.add(TestCodeStood(count));
+    } else {
+      final held = empty.any((place) => place.line == null);
+      for (final (:line, at: _) in empty) {
+        if (line == null || held && line.kind == ReviewLineKind.removed) {
+          continue;
+        }
+        rows.add(TestCodeLine(line));
+      }
+    }
+    empty.clear();
+  }
+
+  for (final place in places) {
+    if (place.line case final line? when line.text.trim().isNotEmpty) {
+      close();
+      rows.add(TestCodeLine(line));
+    } else {
+      empty.add(place);
+    }
+  }
+  close();
+  return rows;
 }
 
 /// Which test file the Tests view reads, at its top, and its place among
@@ -732,7 +832,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// each one's lines read, which opens them once they're read.
   final _open = <Object, RowsGrowth>{};
   final _reads =
-      <Object, ProviderSubscription<AsyncValue<List<ReviewLine>?>>>{};
+      <Object, ProviderSubscription<AsyncValue<List<TestCodeRow>?>>>{};
 
   /// On the phone, how far the lines of those of [_open] stand open whose
   /// lines were read once what the row says had started opening, which they
@@ -1269,7 +1369,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// rows a fold or a file's head opens or folds back under it, each as deep
   /// as it stands under them, so that what opens or folds under one moves
   /// whatever opens or folds over it.
-  void _layOut(List<_TestsRow> rows, Map<Object, List<ReviewLine>> lines) {
+  void _layOut(List<_TestsRow> rows, Map<Object, List<TestCodeRow>> lines) {
     final type = _type!;
     List<CodeRow> rowsOf({required bool moving}) {
       final out = <CodeRow>[];
@@ -1282,7 +1382,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       void add(_TestsRow row, int depth) {
         final file = _review.fileAt(row.file.path);
         if (file == null) return;
-        final opened = lines[row.key] ?? const <ReviewLine>[];
+        final opened = lines[row.key] ?? const <TestCodeRow>[];
         final says = type.phone && _open.containsKey(row.key);
         out.add(
           CodeAside(
@@ -1345,17 +1445,23 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     }
   }
 
-  /// The code's rows of [lines], open under [row]: in their box at the
+  /// The code's rows of [opened], open under [row]: in their box at the
   /// row's depth (page 94's `.tcode`), from a little before its words to
   /// near the view's right, its corners round, with the box's room over and
   /// under them, [depth] deep under the row's.
   List<CodeRow> _linesUnder(
     _TestsRow row,
-    List<ReviewLine> lines, {
+    List<TestCodeRow> opened, {
     required int depth,
   }) {
     final file = _review.fileAt(row.file.path)!;
-    final change = ReviewChange(id: 'test ${row.key}', lines: lines);
+    final change = ReviewChange(
+      id: 'test ${row.key}',
+      lines: [
+        for (final each in opened)
+          if (each case TestCodeLine(:final line)) line,
+      ],
+    );
     final nested = row is _CallRow ? row.depth : 0;
     final inset = EdgeInsets.only(
       left: _textAt + nested * _step - ReviewTestsView.boxBefore,
@@ -1363,18 +1469,26 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     );
     return [
       CodeAside(file, ('top', row.key), height: _codeTop, depth: depth),
-      for (final (at, line) in lines.indexed)
-        CodeLine(
-          file,
-          change,
-          line,
-          first: false,
-          inset: inset,
-          corners: BorderRadius.vertical(
-            top: at == 0 ? _boxCorner : Radius.zero,
-            bottom: at == lines.length - 1 ? _boxCorner : Radius.zero,
+      for (final (at, each) in opened.indexed)
+        switch (each) {
+          TestCodeLine(:final line) => CodeLine(
+            file,
+            change,
+            line,
+            first: false,
+            inset: inset,
+            corners: BorderRadius.vertical(
+              top: at == 0 ? _boxCorner : Radius.zero,
+              bottom: at == opened.length - 1 ? _boxCorner : Radius.zero,
+            ),
           ),
-        ),
+          TestCodeStood(:final tests) => CodeAside(
+            file,
+            ('stood', (of: row.key, at: at, tests: tests, inset: inset)),
+            height: _type!.stood,
+            depth: depth,
+          ),
+        },
       CodeAside(file, ('foot', row.key), height: _codeFoot, depth: depth),
     ];
   }
@@ -1414,7 +1528,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final folding = [
       for (final leaving in _leaving.values) ..._shownOf(leaving),
     ];
-    final lines = <Object, List<ReviewLine>>{};
+    final lines = <Object, List<TestCodeRow>>{};
     for (final row in [...shown, ...folding]) {
       if (!_open.containsKey(row.key)) continue;
       if (row case _CallRow(:final file, :final call)) {
@@ -1436,6 +1550,10 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final keyed = HardwareKeyboard.instance;
     Widget asideOf(CodeAside aside) => switch (aside.key) {
       ('top', _) || ('foot', _) => const SizedBox.shrink(),
+      ('stood', final _Stood stood) => Padding(
+        padding: stood.inset,
+        child: ReviewStoodRow(countLabel(stood.tests, 'test'), phone: phone),
+      ),
       ('says', final Object of) => switch (rowOf[of]) {
         final _CallRow row => _saysUnder(row),
         _ => const SizedBox.shrink(),
@@ -1658,6 +1776,10 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   }
 }
 
+/// Where [tests] of a group's tests stood in its code (L769), at [at] among
+/// the rows open under [of], as far in as its lines.
+typedef _Stood = ({Object of, int at, int tests, EdgeInsets inset});
+
 /// The room a row's lines take over and under their box (page 94's
 /// `.tcode`), and its corners: a code block's, as every box in the page
 /// takes its kind's (look.md, *Corners*; p2 A).
@@ -1718,6 +1840,9 @@ class _RowType {
   /// finger's height on the phone.
   double get row => phone ? 44 : 30;
   double get head => phone ? 48 : 34;
+
+  /// How tall the line saying how many tests stood there stands (L769).
+  late final double stood = ReviewStoodRow.heightIn(scaler, phone: phone);
 
   /// A row's words, an unchanged group's, in the code's type, and a file's
   /// name.

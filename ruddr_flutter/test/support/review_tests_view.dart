@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart'
+    show ReviewLine, ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeRowBox;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -43,6 +45,42 @@ Finder testsLine(String text) => descendant(
     },
   ),
 );
+
+/// What stands open in the Tests view's code, down it: each line as its diff
+/// has it, `+`, `-` or a space before its text, and what a row says where a
+/// group's tests stood in it (L769).
+List<String> testsCodeShown(WidgetTester tester) {
+  final rows = [
+    ...descendant(
+      of: testsCode,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ReviewLineRow ||
+            widget is ReviewPhoneLine ||
+            widget is ReviewStoodRow,
+      ),
+    ).evaluate().map(itself),
+  ]..sort((a, b) => tester.getRect(a).top.compareTo(tester.getRect(b).top));
+  String lineOf(ReviewLine line) => switch (line.kind) {
+    ReviewLineKind.added => '+${line.text}',
+    ReviewLineKind.removed => '-${line.text}',
+    ReviewLineKind.context => ' ${line.text}',
+  };
+  return [
+    for (final row in rows)
+      switch (tester.widget(row)) {
+        ReviewLineRow(:final row) ||
+        ReviewPhoneLine(:final row) => lineOf(row.line),
+        _ =>
+          tester
+              .widget<RichText>(
+                descendant(of: row, matching: find.byType(RichText)),
+              )
+              .text
+              .toPlainText(),
+      },
+  ];
+}
 
 /// The rows of the Tests view's line reading [text], in order, as it
 /// wraps, in the code's own pixels ([codeRowsIn]).
