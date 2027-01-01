@@ -28,3 +28,7 @@ fields:
   end: RunEnd?
   tokens: int?
   tookMs: int?
+  ### When a subagent's own transcript told that its turn was over, where its
+  ### agent's may tell none, as of one of Codex's that failed (S1016;
+  ### RanRun.overAt): it isn't opened for that again. Null for none told.
+  overAt: DateTime?

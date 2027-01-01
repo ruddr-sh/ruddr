@@ -210,12 +210,6 @@ final class CommandLedger {
   RunLedger get ran => _ran;
   var _ran = RunLedger();
 
-  /// When the newest turn its lines tell of was over (S975;
-  /// TranscriptScan.overAt). It's a subagent's own rollout's, whose scan is
-  /// never kept.
-  DateTime? get overAt => _overAt;
-  DateTime? _overAt;
-
   /// Takes [entry], the line that starts at offset [at], unless it took
   /// that line already.
   void take(TranscriptEntry entry, {required int at}) {
@@ -294,16 +288,13 @@ final class CommandLedger {
     }
   }
 
-  /// Takes what [entry] tells of its agent's subagents (S975), and of its own
-  /// turn's end.
+  /// Takes what [entry] tells of its agent's subagents (S975).
   void _takeSubagents(TranscriptEntry entry) {
-    switch (entry) {
-      case TurnFinished(:final DateTime? at) || TurnAborted(:final at):
-        _overAt = at ?? _overAt;
-      case ItemEntry(:final item) when item.toolAsCalled == 'followup_task':
-        _tasks.add(item.toolCallId ?? item.id);
-        if (_tasks.length > _keptCalls) _tasks.remove(_tasks.first);
-      default:
+    if (entry case ItemEntry(
+      :final item,
+    ) when item.toolAsCalled == 'followup_task') {
+      _tasks.add(item.toolCallId ?? item.id);
+      if (_tasks.length > _keptCalls) _tasks.remove(_tasks.first);
     }
     final told = entry.subagent;
     if (told == null) return;
@@ -804,7 +795,6 @@ final class CommandLedger {
     _tasks
       ..clear()
       ..addAll(read._tasks);
-    _overAt = read._overAt;
     _ran = read._ran;
   }
 }

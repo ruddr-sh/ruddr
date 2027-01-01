@@ -5210,7 +5210,6 @@ final class AgentService {
             wakes: const <PendingWake>[],
             runs: const <LeftRun>[],
             ran: const <RanRun>[],
-            overAt: null,
           );
     } on Object catch (error) {
       // A read that failed tells nothing: its record waits for the next.

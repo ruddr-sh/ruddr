@@ -52,9 +52,10 @@ abstract interface class SubagentRecords {
 /// [FileTail]'s `existsPoll` for as long as [looksFor], then followed while
 /// the subagent is at work and no longer, by the same reader its agent's is
 /// read by ([readerOf]): until its agent's transcript tells its end, or its own
-/// does. One its agent gives a task after that is at work again, and followed
-/// anew. [changed] tells that [all] may have changed: it's asked at once then,
-/// never read from the disk.
+/// does ([overAtNow]), which is asked first, as one that's over is read no
+/// further (S1016). One its agent gives a task after that is at work again, and
+/// followed anew. [changed] tells that [all] may have changed: it's asked at
+/// once then, never read from the disk.
 ///
 /// Only what the agent's process started since [since] is there, as of its
 /// commands (AgentService.readBackground): an earlier one's ended with it,
@@ -65,6 +66,7 @@ final class SubagentRuns {
     required this.readerOf,
     required this.since,
     required this._changed,
+    this.overAtNow,
     this.looksFor = const Duration(seconds: 10),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -75,6 +77,11 @@ final class SubagentRuns {
 
   /// The reader of a subagent's own transcript.
   final BackgroundReader Function(String path) readerOf;
+
+  /// When the newest turn of the subagent that keeps a record was over, by the
+  /// end of its own transcript now ([TranscriptService.overAtNow]), null for one
+  /// at work; null for an agent whose own tells each end.
+  final Future<DateTime?> Function(SubagentRecord record)? overAtNow;
 
   final DateTime since;
 
@@ -291,19 +298,22 @@ final class SubagentRuns {
     if (_closed || node.ended || node.isOver) return;
     final LeftRunning left;
     try {
+      final over = await overAtNow?.call(node.record!);
+      if (_closed || node.ended) return;
+      if (over != null) node.overAt = over;
+      if (node.isOver) {
+        // Its agent's transcript may never tell that end.
+        _letGoOf(node);
+        _changed();
+        return;
+      }
       left = await reader.left();
     } on Object catch (error) {
       _log.couldNot('read a subagent\'s transcript', error);
       return;
     }
-    if (_closed || node.ended) return;
-    node.overAt = left.overAt;
-    if (node.isOver) {
-      // Its agent's transcript may never tell that end.
-      _letGoOf(node);
-    } else {
-      node.started = _levelOf(left.runs, node.started);
-    }
+    if (_closed || node.ended || node.isOver) return;
+    node.started = _levelOf(left.runs, node.started);
     _changed();
   }
 }

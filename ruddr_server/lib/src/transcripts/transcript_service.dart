@@ -48,6 +48,7 @@ import 'thread_routing.dart';
 import 'transcript_order.dart';
 import 'transcript_place.dart';
 import 'turn_opener.dart';
+import 'turn_over.dart';
 import 'turn_fill.dart';
 import 'typed_images.dart' show LineImages;
 import 'whole_at.dart';
@@ -497,9 +498,13 @@ final class TranscriptService {
   final _subagentReaders = <String, BackgroundReader>{};
   static const _keptSubagentReaders = 32;
 
-  /// The own transcript of each subagent looked for so far, by its id, the
-  /// newest [_ranKeptOf]: found once, it stays there (S977).
-  final _subagentPaths = <String, String>{};
+  /// The own record of each subagent looked for so far, by its id, the newest
+  /// [_ranKeptOf]: found once, it stays there (S977).
+  final _subagentsFound = <String, SubagentRecord>{};
+
+  /// Whether each subagent's newest turn is over, as its own transcript told
+  /// last, by its path, the newest [_ranKeptOf]: it's read on from there (S1016).
+  final _turnsOver = <String, TurnOver>{};
 
   /// Whether `run`, a subagent's of chat `chatId`'s whose end its agent doesn't
   /// tell, is at work now, null while nothing says: the list's, set once it's
@@ -1309,8 +1314,10 @@ final class TranscriptService {
     }
     if (path == null) return null;
     final agent = await _agentAt(chat, path);
-    final left = await _readerAt(chat, path, agent)?.left();
-    return left == null ? null : _endedAsTheyTell(left, path, agent);
+    final reader = _readerAt(chat, path, agent);
+    return reader == null
+        ? null
+        : _endedAsTheyTell(await reader.left(), reader, agent);
   }
 
   /// The commands and the subagents' runs that the turn open at the end of

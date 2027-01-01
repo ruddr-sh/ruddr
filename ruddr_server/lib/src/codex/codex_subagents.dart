@@ -1,12 +1,11 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import '../agents/outside_sessions.dart' show OutsideSessions;
 import '../transcripts/adapter.dart' show jsonObject, stringOf;
 import '../transcripts/entry.dart' show SubagentActivity, SubagentStep;
-import '../transcripts/launch_reads.dart' show LeftRun, readApart;
+import '../transcripts/launch_reads.dart' show LeftRun;
 import '../transcripts/packed_transcript.dart';
+import '../transcripts/pager.dart' show linesFrom;
 import '../transcripts/subagent_runs.dart';
 
 /// What [payload], a rollout's `event_msg`, tells of a subagent: an
@@ -97,64 +96,93 @@ final class CodexSubagents implements SubagentRecords {
   Future<Map<String, SubagentRecord>> startedBy(Set<String> calls) async =>
       const {};
 
+  /// The end of one still being written that may not hold it yet.
   @override
-  Future<int> startOf(SubagentRecord record) async {
-    final path = record.path;
+  Future<int> startOf(SubagentRecord record) async =>
+      await ownStartOf(record.path) ?? await transcriptAt(record.path).length();
+
+  /// Where the lines of its own start in the rollout at [path], a session's or
+  /// a subagent's: 0 for one that begins with no copy of its agent's history,
+  /// null while none is there.
+  static Future<int?> ownStartOf(String path) async {
     if (_starts[path] case final start?) return start;
-    final start = await readApart(() => _ownStartIn(path), of: path);
-    // One still being written may not hold it yet.
-    if (start == null) return transcriptAt(path).length();
-    return _starts[path] = start;
+    final raf = await transcriptAt(path).open();
+    try {
+      final start = await _ownStartIn(raf);
+      if (start != null) _starts[path] = start;
+      return start;
+    } finally {
+      await raf.close();
+    }
   }
 
   /// Where the own lines of each rollout asked start: they stay there.
   static final _starts = <String, int>{};
 
-  /// Where the first line of its own starts in the rollout at [path], as its
-  /// first line names it; null while none is there.
-  static int? _ownStartIn(String path) {
-    final raf = transcriptAt(path).openSync();
-    try {
-      int? from;
-      var at = 0;
-      final pending = BytesBuilder(copy: false);
-      while (true) {
-        final chunk = raf.readSync(1024 * 1024);
-        if (chunk.isEmpty) return null;
-        pending.add(chunk);
-        if (chunk.lastIndexOf(0x0a) < 0) continue;
-        final bytes = pending.takeBytes();
-        var start = 0;
-        for (
-          var end = bytes.indexOf(0x0a);
-          end >= 0;
-          end = bytes.indexOf(0x0a, start)
-        ) {
-          final json = jsonObject(
-            utf8.decode(
-              Uint8List.sublistView(bytes, start, end),
-              allowMalformed: true,
-            ),
-          );
-          if (from == null) {
-            from = switch (json?['payload']) {
-              {'subagent_history_start_ordinal': final int from} => from,
-              _ => null,
-            };
-            // It begins with no copy.
-            if (from == null) return 0;
-          } else if (json?['ordinal'] case final int own when own >= from) {
-            return at + start;
-          }
-          start = end + 1;
-        }
-        at += start;
-        pending.add(Uint8List.sublistView(bytes, start));
-      }
-    } finally {
-      raf.closeSync();
+  /// Where the first line of its own starts in [raf], a rollout, as its first
+  /// line names it; null while none is there. Its lines are numbered in their
+  /// order, so it's found by halves: the copy before it may be gigabytes (S1016).
+  static Future<int?> _ownStartIn(RandomAccessFile raf) async {
+    int? from;
+    await for (final (offset: _, :text) in _linesIn(raf, 0)) {
+      from = switch (text == null ? null : jsonObject(text)?['payload']) {
+        {'subagent_history_start_ordinal': final int from} => from,
+        _ => null,
+      };
+      if (from == null) return 0;
+      break;
     }
+    if (from == null) return null;
+    // It starts past [low], a copied line's start, and before [high], unless
+    // it's at [own], the first of its own found so far.
+    var (low, high) = (0, await raf.length());
+    int? own;
+    while (high - low > _piece) {
+      final middle = low + (high - low) ~/ 2;
+      final found = await _numberedAfter(raf, middle);
+      if (found != null && found.ordinal < from) {
+        low = found.offset;
+      } else {
+        own = found?.offset ?? own;
+        high = middle + 1;
+      }
+    }
+    await for (final (:offset, :text) in _linesIn(raf, low)) {
+      if (offset >= high) break;
+      if (_ordinalOf(text) case final at? when at >= from) return offset;
+    }
+    return own;
   }
+
+  /// The first line of [raf] with its number that starts past [offset]; null for
+  /// none.
+  static Future<({int offset, int ordinal})?> _numberedAfter(
+    RandomAccessFile raf,
+    int offset,
+  ) async {
+    await for (final (offset: at, :text) in _linesIn(raf, offset)) {
+      // The rest of the line it's in, or that one whole.
+      if (at == offset) continue;
+      if (_ordinalOf(text) case final ordinal?) {
+        return (offset: at, ordinal: ordinal);
+      }
+    }
+    return null;
+  }
+
+  static int? _ordinalOf(String? line) =>
+      switch (line == null ? null : jsonObject(line)?['ordinal']) {
+        final int ordinal => ordinal,
+        _ => null,
+      };
+
+  static Stream<({int offset, String? text})> _linesIn(
+    RandomAccessFile raf,
+    int start,
+  ) => linesFrom(raf, start, window: _piece);
+
+  /// How much of one is read at a time.
+  static const _piece = 16 * 1024;
 
   /// The rollout of [thread], packed away or not; null while there's none.
   Future<File?> _rolloutOf(String thread) async {

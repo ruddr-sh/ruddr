@@ -21,6 +21,11 @@ final class RanRun {
   int? tokens;
   Duration? took;
 
+  /// When its newest turn was over by a subagent's own transcript, where its
+  /// agent's may tell no end (S1016; BackgroundReader.noteOver); null for none
+  /// told.
+  DateTime? overAt;
+
   String? get id => run.id;
 }
 
@@ -86,7 +91,8 @@ final class RunLedger {
           )
           ..end = row.end
           ..tokens = row.tokens
-          ..took = tookMs == null ? null : Duration(milliseconds: tookMs),
+          ..took = tookMs == null ? null : Duration(milliseconds: tookMs)
+          ..overAt = row.overAt,
       );
     }
   }
@@ -204,7 +210,16 @@ final class RunLedger {
 
   /// Each start, and each call that only wrote to a subagent, as it's kept.
   List<ScannedRun> get kept => [
-    for (final RanRun(:run, :command, :printsTo, :end, :tokens, :took) in _runs)
+    for (final RanRun(
+          :run,
+          :command,
+          :printsTo,
+          :end,
+          :tokens,
+          :took,
+          :overAt,
+        )
+        in _runs)
       ScannedRun(
         id: run.id,
         call: run.call,
@@ -219,6 +234,7 @@ final class RunLedger {
         end: end,
         tokens: tokens,
         tookMs: took?.inMilliseconds,
+        overAt: overAt,
       ),
     for (final MapEntry(key: call, value: id) in _wrote.entries)
       ScannedRun(

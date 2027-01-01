@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import '../../contract/support/kit.dart';
@@ -59,6 +60,55 @@ String claudeSubagentPath(String path, String id) =>
 String codexRecordingOf(String thread) => Kit.named(
   'codex',
 ).recordings.keys.singleWhere((each) => each.endsWith('-$thread.jsonl'));
+
+/// The rollout of [thread], a subagent's of Codex's kit, to its line [count],
+/// the copy of its agent's history it begins with longer by [quiet] lines of
+/// some [bytes] each, which tell nothing; and how many of its lines come before
+/// the first of its [own].
+({List<String> lines, int own}) withLongCopy(
+  String thread,
+  int count, {
+  required int quiet,
+  required int bytes,
+}) {
+  final lines = [
+    for (final line in Kit.named(
+      'codex',
+    ).lines(codexRecordingOf(thread)).take(count))
+      jsonDecode(line) as Map<String, Object?>,
+  ];
+  const ownFrom = 'subagent_history_start_ordinal';
+  final meta = lines.first['payload']! as Map<String, Object?>;
+  final own = meta[ownFrom]! as int;
+  return (
+    lines: [
+      jsonEncode({
+        ...lines.first,
+        'payload': {...meta, ownFrom: own + quiet},
+      }),
+      ...quietCodexLines(quiet, from: 1, bytes: bytes),
+      for (final line in lines.skip(1))
+        jsonEncode({...line, 'ordinal': (line['ordinal']! as int) + quiet}),
+    ],
+    own: own + quiet,
+  );
+}
+
+/// [count] lines of a rollout, numbered [from] on, of some [bytes] each, which
+/// tell nothing: its agent's encrypted thoughts.
+List<String> quietCodexLines(
+  int count, {
+  required int from,
+  required int bytes,
+}) => [
+  for (var at = from; at < from + count; at++)
+    jsonEncode({
+      'timestamp': '2026-12-29T18:07:14.700Z',
+      'ordinal': at,
+      'type': 'response_item',
+      'payload': {'type': 'reasoning', 'encrypted_content': 'x' * bytes},
+    }),
+];
 
 /// Codex's session [name] of its kit to its line [count], kept by the day it
 /// began here, with the rollout of each of its subagents to its line in [lines],
