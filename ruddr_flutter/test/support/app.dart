@@ -69,6 +69,8 @@ import 'motion.dart';
 /// system's runner says of motion, where it's one that says it
 /// ([SystemMotion]), and [hours] what the system says of its own, as the app
 /// follows them ([SystemHours]); without it they're those it draws first.
+/// [corners] is how round the phone says its screen's own are, which a test's
+/// window never says.
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
@@ -80,6 +82,7 @@ Future<void> pumpApp(
   bool inTurn = false,
   ValueListenable<bool>? motion,
   ValueListenable<bool>? hours,
+  BorderRadius? corners,
   List<Override> overrides = const [],
 }) async {
   final app = ReducedMotion(
@@ -95,7 +98,14 @@ Future<void> pumpApp(
           onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
         ...overrides,
       ],
-      child: const RuddrApp(),
+      child: corners == null
+          ? const RuddrApp()
+          : Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).applyDisplayCornerRadii(corners),
+                child: const RuddrApp(),
+              ),
+            ),
     ),
   );
   await tester.pumpWidget(

@@ -1,5 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show ClipRRectLayer, RRect, Radius;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'captures.dart';
+import 'phone.dart';
 
 // A finger's swipe back on Android, by the system's own messages (A587),
 // mechanics only: each test says from which edge, how far, and how it ends.
@@ -104,3 +110,66 @@ List<bool> hearTakingBack(WidgetTester tester) {
   );
   return told;
 }
+
+/// Sizes the test's window as the phone's drawing, at four pixels per point,
+/// for [cornersDrawn] to tell a corner's roundness to a point or so.
+void setFinePhoneDrawing(WidgetTester tester) {
+  tester.view.physicalSize = phoneDrawing * 4;
+  tester.view.devicePixelRatio = 4;
+  addTearDown(tester.view.reset);
+}
+
+/// How round each corner of [screen] is as the window was painted last, by its
+/// radius in the window's points: its top left, top right, bottom right and
+/// bottom left. 0 is square.
+///
+/// From where the corner would be were it square, a round one's own pixels
+/// start further in along the diagonal the rounder it is. Its own are near the
+/// colour that its edge has halfway between two corners, in the light theme.
+/// In its place, what's behind it is of its own colour, and no pixel tells: it's
+/// as round there as the layers it's drawn in cut it.
+Future<List<double>> cornersDrawn(WidgetTester tester, Finder screen) async {
+  final painted = await windowAsItStands(tester);
+  final at = tester.getRect(screen);
+  final pixel = 1 / tester.view.devicePixelRatio;
+
+  double seen(Offset corner, Offset inward) {
+    final own = painted.at(
+      Offset(at.center.dx, corner.dy + inward.dy * pixel * 2),
+    );
+    var steps = 0;
+    while (pixelsApart(
+          [painted.at(corner + inward * (pixel * (steps + .5)))],
+          [own],
+        ) >
+        _sameGround) {
+      steps++;
+      if (steps * pixel > at.width / 2) {
+        fail('No pixel of the screen on the diagonal from $corner.');
+      }
+    }
+    return steps * pixel / (1 - math.sqrt1_2);
+  }
+
+  double cut(Radius Function(RRect clip) corner) => [
+    0.0,
+    for (final layer in tester.layers.whereType<ClipRRectLayer>())
+      if (layer.clipRRect case final clip?
+          when (clip.width / clip.height - at.width / at.height).abs() < .001)
+        corner(clip).x * at.width / clip.width,
+  ].reduce(math.max);
+
+  return [
+    math.max(seen(at.topLeft, const Offset(1, 1)), cut((c) => c.tlRadius)),
+    math.max(seen(at.topRight, const Offset(-1, 1)), cut((c) => c.trRadius)),
+    math.max(
+      seen(at.bottomRight, const Offset(-1, -1)),
+      cut((c) => c.brRadius),
+    ),
+    math.max(seen(at.bottomLeft, const Offset(1, -1)), cut((c) => c.blRadius)),
+  ];
+}
+
+/// How far apart, in levels from 0 to 255, two of a light screen's own grounds
+/// can be, as its page's and its box's: what's behind it, dimmed, is further.
+const _sameGround = 24;
