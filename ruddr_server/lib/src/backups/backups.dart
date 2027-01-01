@@ -148,7 +148,8 @@ final class Backups {
   /// back, the server's caches of what the transcripts tell, and what's
   /// written as the server or an install runs. `reviews/` holds a review's
   /// copies of git's objects, and its checks' logs until it closes (S970);
-  /// `bundle/`, `hooks/` and `migrations/` are
+  /// `github-pictures/` those of the words said there, read from GitHub again
+  /// (S1037); `bundle/`, `hooks/` and `migrations/` are
   /// the build's; `maps/`, `work/`, `words/` (S836) and `addresses/` (S1027)
   /// are read again from the transcripts; `call-times/` keeps a day of call times, and
   /// `frame-times/` a week of the devices' frames (S965); `port` is

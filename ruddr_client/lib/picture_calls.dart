@@ -14,6 +14,7 @@ import 'call_connections.dart' show CallCut, JudgesItself;
 import 'pictures.dart';
 import 'ruddr_client.dart';
 import 'server_lacks.dart';
+import 'words_on_github.dart';
 
 /// Where a picture is read from: a chat's message, a note on a page, a note
 /// on a project, or your boxes. One with a key ([pictureKeyOf]) is found
@@ -42,6 +43,18 @@ final class PicturePlace {
 /// how large the whole one is, the right way up; null where the server
 /// couldn't tell, as one before S795.
 typedef PictureRead = ({Uint8List bytes, ({int width, int height})? whole});
+
+/// A picture in words on GitHub as the server gave it (S1037): its [bytes], and
+/// how large the whole one is, as [PictureRead]'s are; the whole one's [key], its
+/// [pictureKey]; and whether it [lasts], one put up on GitHub, whose bytes at
+/// that address never change. Another site's may, as a badge does: what a device
+/// keeps of it says something old in a while. [whole] is null for an SVG too.
+typedef GitHubPictureRead = ({
+  Uint8List bytes,
+  ({int width, int height})? whole,
+  String key,
+  bool lasts,
+});
 
 /// Sends pictures to the server, and reads them back. An older server is
 /// told apart by itself, and gets the calls it knows.
@@ -186,16 +199,50 @@ final class PictureCalls {
     } on ServerLacks {
       return (bytes: await _olderRead(id, place), whole: null);
     }
-    final size = answer.headers['x-picture-size']?.split('x');
-    return (
-      bytes: await _bytesOf(answer),
-      whole: switch (size) {
+    return (bytes: await _bytesOf(answer), whole: _wholeOf(answer));
+  }
+
+  /// How large the whole picture is that [answer] brings, or draws smaller.
+  static ({int width, int height})? _wholeOf(http.BaseResponse answer) =>
+      switch (answer.headers['x-picture-size']?.split('x')) {
         [final width, final height] => (
           width: int.parse(width),
           height: int.parse(height),
         ),
         _ => null,
-      },
+      };
+
+  /// Reads the picture at [address] in [words], said on GitHub (S1037): whole, or
+  /// no bigger than what fits inside [width] by [height] of the screen's own
+  /// pixels, either of them alone for a side with no bound. [address] is the
+  /// picture's as those words have it: an `img`'s `src` with its `&amp;` undone, or
+  /// Markdown's own; for the dark theme, the first in the `srcset` of the `source`
+  /// for it. The PC finds it by that in GitHub's own rendering of them, and asks
+  /// GitHub alone, once: what it has comes from there.
+  ///
+  /// Throws [AgentException], what it says fit for a person: `unavailable` with
+  /// no way to GitHub, and `failed` where GitHub refused, its limit's end with it,
+  /// which another try may mend, or didn't send it, as a private repository's own
+  /// file, which your login alone opens; `notFound` for one those words hold no more, or
+  /// whose words are gone, `gone` for one GitHub has no more, and `invalid` for
+  /// one over 20 MB, or that's no picture. [ServerLacks] from an older server.
+  Future<GitHubPictureRead> readGitHub(
+    GitHubWords words,
+    String address, {
+    int? width,
+    int? height,
+  }) async {
+    final answer = await _call('POST', 'github', {
+      ...words.toQuery(),
+      'address': address,
+      'width': ?width?.toString(),
+      'height': ?height?.toString(),
+    });
+    return (
+      bytes: await _bytesOf(answer),
+      whole: _wholeOf(answer),
+      key: answer.headers['x-picture-key']!,
+      lasts: answer.headers['x-picture-lasts'] == 'true',
     );
   }
 

@@ -114,6 +114,10 @@ Future<String> asWritten(String words) async => words;
 ///   text goes to whoever has the address, and a call with a token of GitHub's
 ///   is refused, as the storage refuses one it doesn't know. One deleted with
 ///   [deleteLog] answers 410, as GitHub does, and one never put 404.
+/// - What's put with a `body_html` has it only for a read that asks for the
+///   words as GitHub draws them (S1037), as GitHub gives it; and a picture put
+///   with [putPicture] is at its own address, which opens it to whoever has it,
+///   as a log's does.
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -666,6 +670,50 @@ final class FakeGitHub {
       if (request.path.startsWith('$logFiles${path.substring(1)}?')) request,
   ];
 
+  /// What GitHub answers for each picture put up there, by its path (S1037).
+  final _pictures =
+      <String, ({List<int> bytes, int status, Map<String, String> headers})>{};
+
+  /// Where [_pictures] are.
+  static const pictureFiles = '/pictures/';
+
+  /// Puts the picture [bytes] at the address it returns, [name] in its path,
+  /// said to hold for [holds], in place of what was there; one GitHub has no
+  /// more answers [status], and one kept elsewhere sends on to [sendsTo].
+  Uri putPicture(
+    String name,
+    List<int> bytes, {
+    Duration? holds,
+    int status = HttpStatus.ok,
+    Uri? sendsTo,
+  }) {
+    _pictures['$pictureFiles$name'] = (
+      bytes: bytes,
+      status: sendsTo == null ? status : HttpStatus.found,
+      headers: {
+        if (holds != null)
+          'cache-control': 'max-age=${holds.inSeconds}, s-maxage=1',
+        if (sendsTo != null) 'location': '$sendsTo',
+      },
+    );
+    return api.resolve('$pictureFiles$name');
+  }
+
+  /// Has GitHub send a read of [path], a path of its API, on to [to], as it does
+  /// for a repository that was renamed.
+  void sendOn(String path, Uri to) => _sentOn[path] = to;
+  final _sentOn = <String, Uri>{};
+
+  /// The addresses of pictures whose minutes are over, each its path with its
+  /// query: GitHub has nothing there (S1037).
+  final spent = <String>{};
+
+  /// The requests for pictures, in order.
+  List<GitHubRequest> get picturesAsked => [
+    for (final request in requests)
+      if (request.path.startsWith(pictureFiles)) request,
+  ];
+
   /// Each repository's branches, by `owner/name` and their full names, as
   /// `refs/heads/main`: their commits, the newest first, each with its parents
   /// (S970).
@@ -948,6 +996,19 @@ final class FakeGitHub {
       response.add(utf8.encode(log));
       return close();
     }
+    if (path.startsWith(pictureFiles)) {
+      final picture = spent.contains(path) ? null : _pictures[request.uri.path];
+      if (authorization != null || picture == null) {
+        response.statusCode = authorization == null
+            ? HttpStatus.notFound
+            : HttpStatus.unauthorized;
+        return close();
+      }
+      response.statusCode = picture.status;
+      picture.headers.forEach(response.headers.set);
+      response.add(picture.bytes);
+      return close();
+    }
     if (authorization != 'Bearer $token' && authorization != 'token $token') {
       response.statusCode = HttpStatus.unauthorized;
       response.headers.contentType = ContentType.json;
@@ -969,6 +1030,13 @@ final class FakeGitHub {
           'status': '403',
         }),
       );
+      return close();
+    }
+    if (_sentOn[path] case final to?) {
+      remaining--;
+      _rateLimit(response);
+      response.statusCode = HttpStatus.movedPermanently;
+      response.headers.set('location', '$to');
       return close();
     }
     if (_logs.containsKey(path)) {
@@ -1101,7 +1169,7 @@ final class FakeGitHub {
               _repoIssuesRead(request.uri) ??
               switch ((_resources[path], _lists[request.uri.path])) {
                 (final resource?, _) => (
-                  body: resource.body,
+                  body: _asAsked(resource.body, headers['accept']),
                   modified: resource.modified,
                   link: null,
                   notifications: false,
@@ -1177,6 +1245,18 @@ final class FakeGitHub {
     response.headers.contentType = ContentType.json;
     response.write(answer.body);
     return close();
+  }
+
+  /// [body], a resource's, as a read that asks for [accept] gets it: with the
+  /// words as GitHub draws them for one that asks for those alone.
+  static String _asAsked(String body, String? accept) {
+    if (accept == 'application/vnd.github.full+json') return body;
+    return switch (jsonDecode(body)) {
+      final Map<String, Object?> resource
+          when resource.containsKey('body_html') =>
+        jsonEncode({...resource}..remove('body_html')),
+      _ => body,
+    };
   }
 
   /// Makes [repository]'s next issue of [body], a request's, and answers

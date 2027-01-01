@@ -36,6 +36,7 @@ import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/check_end.dart';
 import '../github/github_client.dart';
+import '../github/github_pictures.dart';
 import '../github/github_thing.dart';
 import '../github/github_words.dart';
 import '../github/notified.dart';
@@ -206,6 +207,7 @@ final class DecisionService implements YoursOwed {
     this.git = 'git',
     this.environment,
     this.github,
+    this.gitHubPictures,
     this.languages = Languages.none,
     LanguageServers? servers,
     this.wslDistro,
@@ -475,6 +477,10 @@ final class DecisionService implements YoursOwed {
   /// GitHub, read as your gh login, for a PR's review (S115); without it,
   /// a review is of a chat's branch alone.
   final GitHubClient? github;
+
+  /// The pictures in the words said there (S1037), which go with the copy's issues
+  /// and PRs; null for none kept.
+  final GitHubPictures? gitHubPictures;
 
   /// How often an open PR review reads its PR for a new head (S115), with
   /// its ETag, so an unchanged read costs none of the rate limit.

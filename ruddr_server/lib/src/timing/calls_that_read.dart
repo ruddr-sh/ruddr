@@ -19,7 +19,11 @@ const callsThatRead = {
   'chats.listByAgent', 'chat.page', 'chat.model', 'chat.history', 'chat.fill',
   'chat.item', 'chat.message', 'chat.map', 'chat.links',
   'chat.artifactPicture', 'chat.image', 'chat.watch', 'chat.find',
-  'pictureBytes.read', 'drafts.image', 'drafts.watch', 'calls.read',
+  'pictureBytes.read',
+  'pictureBytes.github',
+  'drafts.image',
+  'drafts.watch',
+  'calls.read',
   'calls.watch', 'threads.page', 'threads.watch', 'state.show', 'state.block',
   'state.watch', 'terminals.watch', 'terminals.watchProject', 'terminals.view',
   // The agents, and what they can run.

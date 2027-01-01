@@ -82,6 +82,15 @@ final class GitHubStandIn {
     await file.writeAsString(jsonEncode(json));
   }
 
+  /// Puts the picture [bytes] at the address it returns, [name] in its path,
+  /// which opens it to whoever has it, as GitHub's own do (S1037).
+  Uri putPicture(String name, List<int> bytes) {
+    _pictures['/pictures/$name'] = bytes;
+    return address.resolve('/pictures/$name');
+  }
+
+  final _pictures = <String, List<int>>{};
+
   /// The bare repository of [repository], as `acme/harbor`, made at its
   /// first ask: the clone a PR's answer names, by this path.
   Future<String> bareOf(String repository) async {
@@ -109,6 +118,10 @@ final class GitHubStandIn {
           ? '${request.uri.path}?${request.uri.query}'
           : request.uri.path,
     );
+    if (_pictures[request.uri.path] case final picture?) {
+      response.add(picture);
+      return response.close();
+    }
     final file = File(_fileOf(request.uri.path));
     if (request.headers.value('authorization') != 'Bearer $token') {
       response

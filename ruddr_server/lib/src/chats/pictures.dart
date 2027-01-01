@@ -112,7 +112,7 @@ final class Pictures {
     final part = _partOf(key);
     try {
       final at = await _write(part, name, size, from, parts, takes);
-      final whole = at == size && takes() && await _keyOf(part.path) == key;
+      final whole = at == size && takes() && await keyOf(part.path) == key;
       if (takes()) {
         if (whole) {
           return PictureUp(
@@ -195,7 +195,7 @@ final class Pictures {
   }
 
   /// The key of the file at [path], read aside.
-  static Future<String> _keyOf(String path) =>
+  static Future<String> keyOf(String path) =>
       Isolate.run(() => pictureKey(File(path).readAsBytesSync()));
 
   static AgentException _notItself(String name) => AgentException(
@@ -226,6 +226,21 @@ final class Pictures {
       );
     }
   }
+
+  /// The picture at [path], which another keeps, as those of words on GitHub
+  /// (S1037; GitHubPictures): as it is, or no bigger than what fits inside
+  /// [width] by [height], in pixels, in the same turn as [read]'s.
+  ///
+  /// Throws [PathNotFoundException] for one that's gone.
+  Future<PictureDrawing> within(String path, {int? width, int? height}) =>
+      _drawing.withResource(
+        () => PictureDrawing.of(
+          path,
+          width: width,
+          height: height,
+          inside: true,
+        ),
+      );
 
   /// Removes what came of the pictures whose rest hasn't for a day
   /// ([unfinishedFor]). Returns how many went.

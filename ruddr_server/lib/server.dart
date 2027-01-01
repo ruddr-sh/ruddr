@@ -87,6 +87,7 @@ import 'src/former_migrations.dart';
 import 'src/generated/endpoints.dart';
 import 'src/generated/protocol.dart';
 import 'src/github/github_client.dart';
+import 'src/github/github_pictures.dart';
 import 'src/grok/grok_sdk.dart';
 import 'src/grok/grok_sdk_here.dart';
 import 'src/projects/agent_keeps.dart';
@@ -714,6 +715,16 @@ Future<Serverpod> _start(
     gh: thisMachine[Tool.gh],
     log: (message) => stderr.writeln('github: $message'),
   );
+  // The pictures in the words said there, each once a device shows it (S1037).
+  final gitHubPictures = RuddrServices.gitHubPictures = GitHubPictures(
+    directory: '${pod.serverDirectory.path}/github-pictures',
+    github: github,
+    log: (message) => stderr.writeln('github: $message'),
+  )..start();
+  pod.experimental.shutdownTasks.addTask(
+    'Pictures of GitHub',
+    () async => gitHubPictures.close(),
+  );
   final projects = RuddrServices.projects = ProjectService(
     withSession: sessionsOf('projects'),
     images: images,
@@ -1082,6 +1093,7 @@ Future<Serverpod> _start(
     environment: thisMachine.toolEnvironment,
     // A PR's review reads it as your gh login (S115; §26).
     github: github,
+    gitHubPictures: gitHubPictures,
     // A review's code, by its languages' servers, Dart's first (S116):
     // those this machine has, and the settings file's (S149).
     languages: thisMachine.languages,
