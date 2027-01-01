@@ -73,8 +73,8 @@ class PhoneReaderScreen {
   final String? landmark;
 }
 
-/// What the subagent and the command opened in it were started for, which their
-/// screen is titled.
+/// What the subagent was started for, which its screen is titled, and what the
+/// command unfolded in the sheet was.
 const _map = 'Map the review pane as built';
 const _machines =
     'Tell me once the build machines take a run again, asking once an hour';
@@ -119,7 +119,7 @@ final phoneReaderScreens = <PhoneReaderScreen>[
     await startThreadedPhone(tester, Threaded.backend());
     await chooseChatFind(tester);
   }),
-  // What runs beside its agent's turn: a subagent's run, and a command.
+  // A subagent's run, which runs beside its agent's turn.
   PhoneReaderScreen(RunScreen, (tester) async {
     await startPhoneOnHeld(
       tester,
@@ -133,7 +133,8 @@ final phoneReaderScreens = <PhoneReaderScreen>[
     );
     await clickLine(tester, _map);
   }, landmark: _map),
-  PhoneReaderScreen(RunScreen, (tester) async {
+  // The sheet of what an agent left running, a command unfolded in it.
+  PhoneReaderScreen(ChatScreen, (tester) async {
     await startPhoneOnHeld(
       tester,
       OpenedRuns.withCommand(OpenedRuns.machines()),
@@ -144,7 +145,7 @@ final phoneReaderScreens = <PhoneReaderScreen>[
     await tester.ensureVisible(row);
     await tester.pump();
     await clickRun(tester, row);
-  }, landmark: _machines),
+  }, landmark: 'What it printed'),
   PhoneReaderScreen(ThreadsScreen, (tester) async {
     await startThreadedPhone(tester, Threaded.backend());
     await _followDoor(tester, PanelKind.threads);

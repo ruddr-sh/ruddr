@@ -86,6 +86,7 @@ void main() {
       expect(left, (
         commands: 2,
         subagents: 1,
+        command: null,
         words: null,
         code: null,
         since: null,
@@ -122,6 +123,7 @@ void main() {
       expect(left, (
         commands: 1,
         subagents: 0,
+        command: 'command',
         words: 'dart test',
         code: null,
         since: DateTime(2026, 11, 6, 14, 19),

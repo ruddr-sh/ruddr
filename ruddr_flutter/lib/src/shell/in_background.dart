@@ -13,18 +13,24 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
 import '../widgets/control.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/still_list.dart';
 import '../widgets/tip.dart';
 import '../widgets/under_sheet.dart';
+import '../widgets/wheel_glide.dart' show GlideScrollView;
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'chat_draws.dart';
+import 'command_run.dart';
 import 'context_donut.dart' show usedTokensLabel;
 import 'decisions_state.dart';
 import 'live_line.dart' show Elapsed, LiveWords;
 import 'message_text.dart' show MessageLine;
+import 'on_its_way.dart' show ViewReading, useOnItsWay;
 import 'team.dart' show sinceWhen;
 import 'time.dart';
 import 'trail.dart';
@@ -558,9 +564,12 @@ class RunLine extends ConsumerWidget {
   };
 }
 
-/// Opens the list of what runs under [chat]'s agent, or closes it.
-VoidCallback _opens(WidgetRef ref, ChatId chat) =>
-    () => ref.read(sidePanelProvider.notifier).door(chat, PanelKind.background);
+/// Opens the list of what runs under [chat]'s agent, on the [command] of that id,
+/// unfolded, where its line names one alone (A810), or closes it.
+VoidCallback _opens(WidgetRef ref, ChatId chat, {String? command}) =>
+    () => ref
+        .read(sidePanelProvider.notifier)
+        .backgroundDoor(chat, command: command);
 
 /// Whether that list shows.
 bool _listShows(WidgetRef ref, ChatId chat) => ref.watch(
@@ -777,7 +786,7 @@ class LeftLine extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hours = Hours.of(context);
-    final (:commands, subagents: _, :words, :code, :since) = left;
+    final (:commands, subagents: _, :command, :words, :code, :since) = left;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => since == null ? null : stampLabelChanges(since, now),
@@ -786,7 +795,7 @@ class LeftLine extends HookConsumerWidget {
       glyph: commands == 0 ? Glyphs.team : Glyphs.terminal,
       tip: words,
       on: _listShows(ref, chat),
-      onTap: opens ? _opens(ref, chat) : null,
+      onTap: opens ? _opens(ref, chat, command: command) : null,
       child: switch (words) {
         // A subagent's task is words.
         final words? => LiveWords.called(
@@ -801,25 +810,105 @@ class LeftLine extends HookConsumerWidget {
   }
 }
 
+/// What the list a click opens holds: a chat's subagents and its commands, the
+/// oldest first; those of the commands that [ended] unfolded, which stay; those that
+/// stand [unfolded], by their ids, the last at the end; and the one of them the list
+/// comes for now ([BackgroundHeld.brings]), told once.
+typedef _Listed = ({
+  List<Subagent> subagents,
+  List<BackgroundCommand> commands,
+  Set<String> ended,
+  List<String> unfolded,
+  String? brings,
+});
+
 /// What [chat]'s agent runs beside its turn, for the list a click opens, as
 /// [owner]'s panel or the phone's sheet over it holds it: null until the window
-/// has the chat. The panel lets the list go with the last of it
-/// ([SidePanels.dropBackground]), which then leaves as it stood.
-BackgroundRuns? _useListed(WidgetRef ref, ChatId chat, Object? owner) {
+/// has the chat. One command alone comes unfolded, as the foot that opened the
+/// list names it (A810), and one that ends unfolded stays until you leave the list.
+/// The panel lets the list go with the last of it ([SidePanels.dropBackground]),
+/// which then leaves as it stood.
+_Listed? _useListed(WidgetRef ref, ChatId chat, Object? owner) {
   final context = useContext();
   final told = ref.watch(drawnOf(chat, (chat) => (runs: chat.background)));
-  final none = told != null && (told.runs?.isEmpty ?? true);
+  final held = ref.watch(
+    sidePanelsProvider.select((panels) => panels[owner]?.background),
+  );
+  final last = useRef<_Listed?>(null);
+  final ended = useRef(<String>{});
+  final _Listed? listed;
+  if (told == null) {
+    listed = null;
+  } else {
+    final running = told.runs?.commands.toList() ?? const [];
+    final unfolded = held?.of != chat
+        // It leaves, as it stood.
+        ? last.value?.unfolded ?? const <String>[]
+        : held!.unfolded ?? [if (running.length == 1) running.single.id];
+    // One ends as it says so itself, or as the chat's list lets it go, whichever
+    // comes first.
+    for (final id in unfolded) {
+      final run = commandRunProvider((chat: chat, id: id));
+      if (ref.watch(run.select((read) => read.value?.end != null)) ||
+          !running.any((each) => each.id == id)) {
+        ended.value.add(id);
+      }
+    }
+    listed = last.value = (
+      subagents: told.runs?.subagents.toList() ?? const [],
+      commands: _commandsNow(
+        running,
+        last: last.value?.commands ?? const [],
+        ended: ended.value,
+      ),
+      ended: {...ended.value},
+      unfolded: unfolded,
+      brings: held?.of != chat
+          ? null
+          : held!.brings ??
+                (held.unfolded == null ? unfolded.firstOrNull : null),
+    );
+  }
+  final none =
+      listed != null && listed.subagents.isEmpty && listed.commands.isEmpty;
+  final settles =
+      listed != null &&
+      held?.of == chat &&
+      (held?.unfolded == null || held?.brings != null);
   useEffect(() {
-    if (!none) return null;
+    if (!none && !settles) return null;
     // After the frame that read it, as a panel can't change while the window
     // builds.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      ref.read(sidePanelsProvider.notifier).dropBackground(owner, chat);
+      final panels = ref.read(sidePanelsProvider.notifier);
+      none
+          ? panels.dropBackground(owner, chat)
+          : panels.settleCommands(owner, chat, last.value!.unfolded);
     });
     return null;
-  }, [none]);
-  return useAsItStood(told?.runs, leaving: none);
+  }, [none, settles]);
+  return useAsItStood(listed, leaving: none);
+}
+
+/// The commands [running] now, with those of the [last] listed that [ended] and run
+/// no more, each after the one it stood after.
+List<BackgroundCommand> _commandsNow(
+  List<BackgroundCommand> running, {
+  required List<BackgroundCommand> last,
+  required Set<String> ended,
+}) {
+  final commands = [...running];
+  var after = 0;
+  for (final command in last) {
+    final at = commands.indexWhere((each) => each.id == command.id);
+    if (at >= 0) {
+      after = at + 1;
+    } else if (ended.contains(command.id)) {
+      commands.insert(after++, command);
+    }
+  }
+  return commands;
 }
 
 /// What In the background shows in the side panel: the list of what chat
@@ -835,9 +924,11 @@ class BackgroundShows extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       switch (_useListed(ref, chat, owner)) {
-        final runs? => SingleChildScrollView(
+        final listed? => _List(
+          chat: chat,
+          owner: owner,
+          listed: listed,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: _List(chat: chat, runs: runs),
         ),
         null => const SizedBox.shrink(),
       };
@@ -861,7 +952,8 @@ class BackgroundSheet extends HookConsumerWidget {
         if (!shows) onClose();
       },
     );
-    final runs = _useListed(ref, chat, ref.watch(panelOwnerProvider));
+    final owner = ref.watch(panelOwnerProvider);
+    final listed = _useListed(ref, chat, owner);
     return SheetPanel(
       width: double.infinity,
       padding: EdgeInsets.zero,
@@ -870,11 +962,9 @@ class BackgroundSheet extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SheetTitle(title: Text(PanelKind.background.label)),
-          if (runs != null)
+          if (listed != null)
             Flexible(
-              child: SingleChildScrollView(
-                child: _List(chat: chat, runs: runs),
-              ),
+              child: _List(chat: chat, owner: owner, listed: listed),
             ),
         ],
       ),
@@ -882,22 +972,57 @@ class BackgroundSheet extends HookConsumerWidget {
   }
 }
 
-/// [chat]'s [runs] (design page 150's `.hld`): its subagents first, the oldest
-/// first, then its commands, the newest first, each group under its name, in a
-/// card in the side panel and on the sheet's own ground on the phone. There,
-/// commands alone need no name.
-class _List extends StatelessWidget {
-  const _List({required this.chat, required this.runs});
+/// What [chat]'s agent runs, [listed] (design page 150's `.hld`), as it scrolls:
+/// its subagents first, the oldest first, then its commands, the newest first, each
+/// group under its name, in a card in the side panel and on the sheet's own ground
+/// on the phone. There, commands alone need no name.
+///
+/// A click unfolds a command under its row, which stays where it is, and another
+/// folds it (A810); what of it doesn't fit comes into sight as it unfolds, its row
+/// never leaving it ([StillList]).
+class _List extends HookConsumerWidget {
+  const _List({
+    required this.chat,
+    required this.owner,
+    required this.listed,
+    this.padding = EdgeInsets.zero,
+  });
 
   final ChatId chat;
-  final BackgroundRuns runs;
+
+  /// What the panel that holds it belongs to ([panelOwnerProvider]).
+  final Object? owner;
+  final _Listed listed;
+  final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final sheet = Popover.inSheet(context);
-    final subagents = runs.subagents.toList();
-    final commands = runs.commands.toList().reversed.toList();
-    return GlideColumn(
+    final (:subagents, commands: _, :ended, :unfolded, :brings) = listed;
+    final commands = listed.commands.reversed.toList();
+    // The one you're in: the one you unfolded last, until you fold it, and first the
+    // one the list came for, from the frame after that shows it, as its view has a
+    // height to bring it into by then. None once that's folded, whichever others
+    // stand unfolded: a fold keeps its row where it is, and brings none of them.
+    final inIt = useState<String?>(null);
+    useEffect(() {
+      if (brings == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) inIt.value = brings;
+      });
+      return null;
+    }, [brings]);
+    final open = unfolded.contains(inIt.value) ? inIt.value : null;
+    void turn(String id) {
+      if (!unfolded.contains(id)) {
+        inIt.value = id;
+      } else if (inIt.value == id) {
+        inIt.value = null;
+      }
+      ref.read(sidePanelsProvider.notifier).turnCommand(owner, chat, id);
+    }
+
+    final rows = GlideColumn(
       gap: 12,
       children: [
         if (subagents.isNotEmpty)
@@ -906,11 +1031,14 @@ class _List extends StatelessWidget {
             name: 'Subagents',
             children: [
               for (final (index, subagent) in subagents.indexed)
-                _SubagentRow(
+                StillItem(
                   key: ValueKey(subagent.id),
-                  chat: chat,
-                  subagent: subagent,
-                  first: index == 0,
+                  id: subagent.id,
+                  child: _SubagentRow(
+                    chat: chat,
+                    subagent: subagent,
+                    first: index == 0,
+                  ),
                 ),
             ],
           ),
@@ -920,15 +1048,44 @@ class _List extends StatelessWidget {
             name: sheet && subagents.isEmpty ? null : 'Commands',
             children: [
               for (final (index, command) in commands.indexed)
-                _CommandRow(
+                StillItem(
                   key: ValueKey(command.id),
-                  chat: chat,
-                  command: command,
-                  first: index == 0,
+                  id: command.id,
+                  child: _CommandRow(
+                    chat: chat,
+                    command: command,
+                    first: index == 0,
+                    ended: ended.contains(command.id),
+                    unfolded: unfolded.contains(command.id),
+                    onTap: () => turn(command.id),
+                  ),
                 ),
             ],
           ),
       ],
+    );
+    return GlideScrollView(
+      padding: padding,
+      child: StillList(
+        open: open,
+        whole: unfolded.toSet(),
+        // It comes into sight as what it shows does.
+        reads:
+            open != null &&
+            ref.watch(
+              commandRunProvider((
+                chat: chat,
+                id: open,
+              )).select((read) => !read.hasValue && !read.hasError),
+            ),
+        cards: {
+          for (final subagent in subagents) subagent.id,
+          for (final command in commands) command.id,
+        },
+        of: ValueKey(chat),
+        padding: padding,
+        child: rows,
+      ),
     );
   }
 }
@@ -988,26 +1145,32 @@ class _Group extends StatelessWidget {
 
 /// A row of the list on two lines (design page 150's `.hr`): its [glyph], its
 /// [name], its [time] at that line's end, and [under] it what else it says. A
-/// click or a tap anywhere on it opens it ([opens]; A766), its ground rising
-/// under the pointer, the keyboard and a press.
-class _Row extends ConsumerWidget {
+/// click or a tap anywhere on it, or Enter, does [onTap] (A766), its ground rising
+/// under the pointer, the keyboard and a press; [unfolded] says whether what it
+/// holds shows, null for one that opens elsewhere.
+class _Row extends StatelessWidget {
   const _Row({
-    required this.opens,
+    required this.onTap,
+    this.unfolded,
     required this.first,
     required this.glyph,
     required this.name,
+    this.nameSize,
     this.tip,
     this.time,
     required this.under,
   });
 
-  /// What it opens: whose it is, its id, and whether it's a command.
-  final ({ChatId chat, String id, bool command}) opens;
+  final VoidCallback onTap;
+  final bool? unfolded;
 
   /// Whether it's its group's first, with no line over it.
   final bool first;
   final GlyphData glyph;
   final Widget name;
+
+  /// The size of its name's type, which its code's is smaller than.
+  final double? nameSize;
 
   /// What it says whole, as it's cut short where it has too little room.
   final String? tip;
@@ -1027,24 +1190,55 @@ class _Row extends ConsumerWidget {
     color: Palette.of(context).ink,
   );
 
+  /// The room between its two lines.
+  static const _between = 2.0;
+
+  /// How far in its name stands from its glyph's edge.
+  static double inset(BuildContext context) => Popover.inSheet(context)
+      ? SheetSizes.glyph + SheetSizes.glyphGap
+      : 14 + 11;
+
+  /// The room at its sides.
+  static double sides(BuildContext context) =>
+      Popover.inSheet(context) ? 0 : 13;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final time = this.time;
+    final glyphSize = sheet ? SheetSizes.glyph : 14.0;
+    final tall =
+        TextSize.line(context, nameSize ?? nameStyle(context).fontSize!) +
+        _between +
+        TextSize.line(context, underStyle(context).fontSize!);
     final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Glyph(
-          glyph,
-          size: sheet ? SheetSizes.glyph : 14,
-          color: sheet ? palette.ink2 : palette.ink3,
+        // By its first two lines, however many its name unfolds to, and no
+        // taller than they are.
+        SizedBox(
+          width: glyphSize,
+          height: 0,
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: tall,
+            maxHeight: tall,
+            child: Center(
+              child: Glyph(
+                glyph,
+                size: glyphSize,
+                color: sheet ? palette.ink2 : palette.ink3,
+              ),
+            ),
+          ),
         ),
         SizedBox(width: sheet ? SheetSizes.glyphGap : 11),
         Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 2,
+            spacing: _between,
             children: [
               Row(
                 children: [
@@ -1058,20 +1252,13 @@ class _Row extends ConsumerWidget {
         ),
       ],
     );
-    final (:chat, :id, :command) = opens;
     // Heard as one, by all it says.
     return MergeSemantics(
       child: Control(
         says: ControlSays.words,
+        expanded: unfolded,
         opaque: true,
-        onTap: () => ref
-            .read(sidePanelProvider.notifier)
-            .openRun(
-              chat,
-              id,
-              command: command,
-              from: PlaceHere.of(context, ref),
-            ),
+        onTap: onTap,
         builder: (context, look, face) => Container(
           padding: sheet
               ? const EdgeInsets.symmetric(vertical: 8)
@@ -1117,7 +1304,6 @@ class _Since extends StatelessWidget {
 /// its time.
 class _SubagentRow extends HookConsumerWidget {
   const _SubagentRow({
-    super.key,
     required this.chat,
     required this.subagent,
     required this.first,
@@ -1136,7 +1322,9 @@ class _SubagentRow extends HookConsumerWidget {
       drawnOf(chat, (chat) => (folder: chat.folder)),
     )?.folder;
     return _Row(
-      opens: (chat: chat, id: subagent.id, command: false),
+      onTap: () => ref
+          .read(sidePanelProvider.notifier)
+          .openRun(chat, subagent.id, from: PlaceHere.of(context, ref)),
       first: first,
       glyph: Glyphs.team,
       tip: words,
@@ -1174,45 +1362,100 @@ class _SubagentRow extends HookConsumerWidget {
 const unnamedCommandLabel = 'A command with no name';
 
 /// [command]'s row in the list: its agent's own words for it, or itself, over
-/// since when it runs.
-class _CommandRow extends StatelessWidget {
+/// since when it runs, or how it [ended]. [unfolded], its words stand whole, and
+/// under them itself and what it printed ([CommandRunShows]; A810), once that's
+/// read.
+class _CommandRow extends HookConsumerWidget {
   const _CommandRow({
-    super.key,
     required this.chat,
     required this.command,
     required this.first,
+    required this.ended,
+    required this.unfolded,
+    required this.onTap,
   });
 
   final ChatId chat;
   final BackgroundCommand command;
   final bool first;
+  final bool ended;
+  final bool unfolded;
+  final VoidCallback onTap;
 
   /// How large its code is of its words' size, as a run's line has them.
   static const _codeSize = 11.5 / FontSizes.s;
 
   @override
-  Widget build(BuildContext context) {
-    final BackgroundCommand(:words, :code, :since) = command;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final BackgroundCommand(:words, :since) = command;
+    final code = command.code ?? false;
     final style = _Row.nameStyle(context);
-    return _Row(
-      opens: (chat: chat, id: command.id, command: true),
-      first: first,
-      glyph: Glyphs.terminal,
-      tip: words,
-      name: MessageLine(
-        words ?? unnamedCommandLabel,
-        written: code ?? false,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: code ?? false
-            ? style.copyWith(
-                fontFamily: Fonts.code,
-                fontSize: style.fontSize! * _codeSize,
-              )
-            : style,
-      ),
-      under: _Since(since),
+    final run = (chat: chat, id: command.id);
+    final read = unfolded || ended
+        ? ref.watch(
+            commandRunProvider(run).select(
+              (read) => (
+                stands: read.hasValue || read.hasError,
+                end: read.value?.end,
+              ),
+            ),
+          )
+        : null;
+    final long = useOnItsWay(
+      unfolded && !read!.stands ? const ViewReading('') : null,
+    );
+    // Itself stands whole under its row, as code.
+    final whole = unfolded && !code;
+    // Its name glides on as its tip, which says it whole while it's cut, goes.
+    final name = useMemoized(GlobalKey.new);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Row(
+          onTap: onTap,
+          unfolded: unfolded,
+          first: first,
+          glyph: Glyphs.terminal,
+          tip: whole ? null : words,
+          nameSize: code ? style.fontSize! * _codeSize : null,
+          name: GlideSize(
+            key: name,
+            alignment: Alignment.topLeft,
+            duration: Motion.of(context).medium,
+            child: MessageLine(
+              words ?? unnamedCommandLabel,
+              written: code,
+              maxLines: whole ? null : 1,
+              softWrap: whole,
+              overflow: whole ? null : TextOverflow.ellipsis,
+              style: code
+                  ? style.copyWith(
+                      fontFamily: Fonts.code,
+                      fontSize: style.fontSize! * _codeSize,
+                    )
+                  : style,
+            ),
+          ),
+          under: switch (read?.end) {
+            final end? => CommandEnded(end, style: _Row.underStyle(context)),
+            null => _Since(since),
+          },
+        ),
+        Fold(
+          child: unfolded && (read!.stands || long != null)
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    _Row.sides(context) + _Row.inset(context),
+                    2,
+                    _Row.sides(context),
+                    13,
+                  ),
+                  child: CommandRunShows(run: run),
+                )
+              : null,
+        ),
+      ],
     );
   }
 }

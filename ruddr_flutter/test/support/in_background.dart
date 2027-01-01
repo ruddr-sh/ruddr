@@ -15,12 +15,20 @@ import 'routines.dart' show startOnRoutines, startPhoneOnRoutines, textsIn;
 // its lines at its thread's foot, and the list a click on one opens.
 
 /// Starts the app on [backend] in a desktop window the page's size, zoomed as a
-/// window's is, at the time the page is drawn, on [chat].
+/// window's is, at the time the page is drawn, on [chat], or as a window that opens
+/// anew with [args].
 Future<void> startOnHeld(
   WidgetTester tester,
   FakeBackend backend, {
   required ChatId chat,
-}) => startOnRoutines(tester, backend, chat: chat, at: HeldPage.drawnAt);
+  List<String> args = const [],
+}) => startOnRoutines(
+  tester,
+  backend,
+  chat: chat,
+  at: HeldPage.drawnAt,
+  args: args,
+);
 
 /// Starts the app on the phone on [backend], at the page's phone's size, at the
 /// time the page is drawn, on [chat].
