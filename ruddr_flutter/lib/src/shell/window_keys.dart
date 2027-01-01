@@ -21,7 +21,7 @@ import 'rail_find.dart' show findChatHere, findInRail;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
-import 'issue_view.dart' show IssueOpened, issueOpenedProvider;
+import 'issue_view.dart' show issueInPlace;
 import 'keys_sheet.dart' show KeysDoor, keysAsksProvider;
 import 'last_acted.dart' show ActedIn, actedInProvider;
 import 'live_pages.dart';
@@ -508,19 +508,11 @@ void sendNotesHere(WidgetRef ref) {
 }
 
 /// The issue that stands in its list's place in the project's view the window
-/// shows ([issueOpenedProvider]); null for none.
+/// shows ([issueInPlace]); null for none.
 (ProjectId, int)? _issueInPlace(WidgetRef ref) =>
-    switch (ref.read(panelOwnerProvider)) {
-      (final ProjectId project, final ProjectPage view) => switch (ref.read(
-        issueOpenedProvider(project),
-      )) {
-        IssueOpened(:final number, :final from) when from == view => (
-          project,
-          number,
-        ),
-        _ => null,
-      },
-      _ => null,
+    switch (issueInPlace(ref.read, ref.read(panelOwnerProvider))) {
+      (:final project, :final issue) => (project, issue.number),
+      null => null,
     };
 
 /// Sends the notes that wait on [page], as its Send notes does: Ctrl+Enter's

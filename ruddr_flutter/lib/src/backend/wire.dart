@@ -5370,6 +5370,20 @@ ChatTerminal chatTerminalOf(wire.ChatTerminal terminal) => ChatTerminal(
   unseen: terminal.unseen ?? false,
 );
 
+/// The issues a PR [closes], as the server reads them for its row and for its
+/// review (S980).
+List<PullRequestIssue> pullClosesOf(List<wire.PullRequestIssue> closes) => [
+  for (final issue in closes)
+    PullRequestIssue(
+      number: issue.number,
+      title: issue.title,
+      open: issue.open,
+      comments: issue.comments,
+      labels: List.unmodifiable(issue.labels),
+      openedAt: issue.openedAt,
+    ),
+];
+
 /// [row], an open PR of a project's PRs view as the server reads it from
 /// GitHub (S556), as its row draws it: null for a lane the app doesn't
 /// know yet.
@@ -5386,17 +5400,7 @@ PullRequest? pullRequestOf(wire.PullRequestRow row) {
     author: row.author,
     avatarUrl: row.avatarUrl,
     byYou: row.byYou,
-    closes: [
-      for (final issue in row.closes)
-        PullRequestIssue(
-          number: issue.number,
-          title: issue.title,
-          open: issue.open,
-          comments: issue.comments,
-          labels: List.unmodifiable(issue.labels),
-          openedAt: issue.openedAt,
-        ),
-    ],
+    closes: pullClosesOf(row.closes),
     lane: lane,
     draft: row.draft,
     dependabot: row.dependabot,

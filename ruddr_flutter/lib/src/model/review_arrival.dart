@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'pull_request.dart' show PullRequestIssue;
 import 'pull_standing.dart';
 import 'review_checks.dart';
 import 'review_github.dart';
@@ -108,12 +109,14 @@ class ReviewArrival {
     this.github,
     this.checks,
     this.pullStanding,
+    this.closes,
   });
 
   final ReviewComing? coming;
   final ReviewGitHub? github;
   final ReviewChecks? checks;
   final PullStanding? pullStanding;
+  final List<PullRequestIssue>? closes;
 
   @override
   bool operator ==(Object other) =>
@@ -121,8 +124,15 @@ class ReviewArrival {
       other.coming == coming &&
       other.github == github &&
       other.checks == checks &&
-      other.pullStanding == pullStanding;
+      other.pullStanding == pullStanding &&
+      listEquals(other.closes, closes);
 
   @override
-  int get hashCode => Object.hash(coming, github, checks, pullStanding);
+  int get hashCode => Object.hash(
+    coming,
+    github,
+    checks,
+    pullStanding,
+    closes == null ? null : Object.hashAll(closes!),
+  );
 }

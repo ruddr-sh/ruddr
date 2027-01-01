@@ -45,6 +45,7 @@ import 'code_peek.dart' show CodePopups;
 import 'code_reads.dart';
 import 'code_wrap.dart' show codeWrapKey, codeWrapsProvider;
 import 'list_groups.dart';
+import 'message_text.dart' show GitHubPlainText, SaidOnGitHub;
 import 'out_of_reach.dart' show serverReachProvider;
 import 'page_edit.dart' show PageMode;
 import 'page_links.dart' show openPageLink;
@@ -1277,6 +1278,7 @@ class _Replaced extends StatelessWidget {
 class _PageCommit extends StatelessWidget {
   const _PageCommit({
     required this.commit,
+    required this.repository,
     required this.standing,
     required this.changes,
     required this.lacked,
@@ -1291,6 +1293,10 @@ class _PageCommit extends StatelessWidget {
   });
 
   final ReviewCommit commit;
+
+  /// The repository its subject's numbers are of ([SaidOnGitHub]); none for a
+  /// review of no pull request.
+  final String? repository;
   final ({HistoryMarkKind mark, int? left}) standing;
 
   /// How many of its changes the review counts; null while its lens isn't
@@ -1340,16 +1346,17 @@ class _PageCommit extends StatelessWidget {
               if (kind.type case final type? when !commit.uncommitted)
                 _KindTag(type),
               Flexible(
-                child: Text(
-                  words,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: FontSizes.m,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
+                child: SaidOnGitHub(
+                  repository: commit.uncommitted ? null : repository,
+                  child: GitHubPlainText(
+                    words,
+                    line: true,
+                    style: TextStyle(
+                      fontSize: FontSizes.m,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
                   ),
                 ),
               ),

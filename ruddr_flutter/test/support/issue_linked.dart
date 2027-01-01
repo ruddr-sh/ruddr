@@ -1,4 +1,6 @@
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart'
+    show IssueComment, IssueGlance;
 
 import 'fixtures.dart';
 
@@ -12,4 +14,18 @@ final kestrelOnGitHub = Project(
 );
 final kestrelsIssue = Uri.parse(
   'https://github.com/tide-dev/kestrel/issues/12',
+);
+
+/// kestrel's issue #12, as its server reads it.
+final kestrelsTwelve = IssueGlance(
+  number: 12,
+  title: 'A copy made at night is kept a week',
+  url: '$kestrelsIssue',
+  post: IssueComment(
+    id: 12,
+    login: 'quayside',
+    at: DateTime(2026, 11, 7, 9),
+    body: 'A week is too short.',
+  ),
+  login: 'quayside',
 );

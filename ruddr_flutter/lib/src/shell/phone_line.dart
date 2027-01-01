@@ -659,8 +659,8 @@ class PhoneLine extends Notifier<PhoneSteps> {
     if ((over.owner, over.issue) case (
       (final ProjectId project, ProjectPage _),
       != null,
-    ) when step.issue == null) {
-      ref.read(issueOpenedProvider(project).notifier).back();
+    ) when step.issue == null || !_inProject(step.owner, project)) {
+      ref.read(issueOpenedProvider(project).notifier).gone();
     }
     if (over.owner != step.owner) {
       panel.giveBack(over.owner, const SidePanel());
@@ -690,6 +690,12 @@ class PhoneLine extends Notifier<PhoneSteps> {
       if (places != null && places.state.file != file) places.openFile(file);
     }
   }
+
+  /// Whether [owner] is a view of project [project].
+  static bool _inProject(Object? owner, ProjectId project) => switch (owner) {
+    (final ProjectId id, ProjectPage _) => id == project,
+    _ => false,
+  };
 
   /// What moves the Files [step] shows.
   FilesPlaces? _file(PhoneStep step) => switch (step.place) {
@@ -759,7 +765,17 @@ extension PanelHereOf on WidgetRef {
 
   /// The PR whose review the side panel this stands in shows, or is reading,
   /// for its row in the list beside it to be marked (A659).
-  int? pullBeside() => panelHere((panel) => panel.pullShown);
+  /// One of another project's than [project], the list's, marks none.
+  int? pullBeside(ProjectId project) {
+    final owner = ownerHere();
+    return panelHere(
+      (panel) => switch (panel.pullShown) {
+        final number? when panel.showsPull(project, number, owner: owner) =>
+          number,
+        _ => null,
+      },
+    );
+  }
 
   /// What the side panel this stands in belongs to ([panelOwnerProvider]),
   /// as [panelHere] reads it.

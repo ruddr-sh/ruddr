@@ -104,6 +104,14 @@ class PostReviewButton extends ConsumerWidget {
   final bool wide;
   final VoidCallback? onPress;
 
+  /// How wide it stands in a bar, with a count of two figures, so that nothing
+  /// beside it goes as it counts.
+  static double widthIn(BuildContext context) => Button.widthOf(
+    context,
+    '${PostReviewSheet.title} 99',
+    small: true,
+  ).ceilToDouble();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(reviewClosedProvider(page)) != null) {

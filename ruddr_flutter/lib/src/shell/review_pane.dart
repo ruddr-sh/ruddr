@@ -25,7 +25,8 @@ import '../model/page.dart';
 import '../model/page_change.dart' show PageChange;
 import '../model/review.dart';
 import '../model/quoted_words.dart';
-import '../model/pull_request.dart' show PullRequest;
+import '../model/project.dart' show ProjectId;
+import '../model/pull_request.dart' show PullRequest, PullRequestIssue;
 import '../model/pull_standing.dart' show PullOfProject, PullOfReview;
 import '../model/review_tests.dart' show ReviewTests;
 import '../model/shortcuts.dart';
@@ -117,7 +118,9 @@ import 'review_history.dart';
 import 'review_left.dart';
 import 'review_list.dart';
 import 'side_panel.dart' show SideLine, sideWidthsProvider;
-import 'project_prs.dart' show pullRequestsKeptProvider;
+import 'issue_glance.dart' show IssueGlanceOver, issueGlanceProvider;
+import 'project_prs.dart'
+    show IssueOpens, closesBadgesOf, pullRequestsKeptProvider;
 import 'pull_actions.dart';
 import 'side_widths.dart';
 import 'window_frame.dart' show windowFrameProvider;
@@ -131,6 +134,7 @@ import 'out_of_reach.dart' show serverReachProvider;
 import 'warm_chat.dart' show WarmScope;
 import 'window_keys.dart' show Keys;
 import 'time.dart' show clockProvider, dayLabel;
+import 'trail.dart' show PlaceKind;
 import 'on_its_way.dart';
 import 'check_log_state.dart' show checkFindProvider, checkLogProvider;
 
@@ -4013,6 +4017,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _onceShown = (again: go, read: _reads.begin(#onceShown), file: true);
   }
 
+  /// Opens project [project]'s issue [number] in the review's place, on the
+  /// thread of your [note] where one is given; ‹ goes back to the review as it
+  /// stood (A770).
+  void _openIssue(ProjectId project, int number, {String? note}) => ref
+      .read(sidePanelProvider.notifier)
+      .openIssue(
+        project,
+        number,
+        shows: note == null ? const PageList() : PageNoteShows(note),
+        from: (PlaceKind.page, widget.page),
+      );
+
+  /// What a click on the badge of [issue], which it closes, does: opens it in
+  /// the review's place, or at a glance over it.
+  IssueOpens _opensClosed(ProjectId project, PullRequestIssue issue) =>
+      (at, {required glance}) => glance
+      ? ref
+            .read(issueGlanceProvider(project).notifier)
+            .open(issue.number, null, at: at, review: widget.page)
+      : _openIssue(project, issue.number);
+
   /// Opens what a link on [row]'s page leads to ([openPageLink]).
   void _openLink(CodeBlock row, CodeSide side, String address) {
     final review = ref.read(reviewScopedProvider(widget.page)).value;
@@ -6368,6 +6393,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final error? => againAfter(error, readAgain),
       null => null,
     };
+    // The issues it closes, after its title (A770), before its files are in
+    // too.
+    final closes = closesBadgesOf(
+      context,
+      (review ?? stands)?.closes,
+      now: ref.read(clockProvider).now(),
+      onOpen: page == null
+          ? null
+          : (issue) => _opensClosed(page.project, issue),
+    );
     // The bar as the room has the list, which it's built in. A commit held
     // while a card is open (review/p5 D; A213), in any of its folders, the
     // head says it waits, docked before its lenses: the bar hears it
@@ -6438,6 +6473,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           post: review != null && (review.ofPull || review.closed != null)
               ? ReviewPostPlace(page: widget.page)
               : null,
+          postWidth: PostReviewButton.widthIn(context),
+          badges: closes,
           lensLeast: [
             if (closedDocked case final how?) lineWidthOf(context, how.name),
             if (landed.isNotEmpty) _BarLens.leastOf(context, landed.length),
@@ -7163,6 +7200,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         version: team?.version,
         agent: agent,
         list: namedList,
+        closes: closes,
       );
     }
     return MentionsFor(
@@ -7209,6 +7247,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   left: 0,
                   child: ReviewStepsSaid(page: widget.page),
                 ),
+                // An issue it closes at a glance, over all of it (A770).
+                if (page?.project case final project?)
+                  Positioned.fill(
+                    child: IssueGlanceOver(
+                      project: project,
+                      review: widget.page,
+                      onPlace: (number, {note}) =>
+                          _openIssue(project, number, note: note),
+                    ),
+                  ),
                 // Go to, over the window (A155's answer 1).
                 if (review != null)
                   Positioned(
@@ -7269,6 +7317,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required String? version,
     required String? agent,
     required Widget list,
+    required List<BarBadge> closes,
   }) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
@@ -7327,6 +7376,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 },
           onTitle: null,
           title: review == null ? null : reviewTitleRunsOf(review),
+          badges: closes,
           // How it closed, merged or closed (S291), unless its PR's state says
           // it, or which of its commits aren't on GitHub (S793), whole after
           // its project.
@@ -8924,6 +8974,14 @@ class PullOpening extends HookConsumerWidget {
                       null => null,
                     },
                     onGitHub: _opensPull(ref, stands),
+                    // Its row's, which open once its page is known.
+                    postWidth: PostReviewButton.widthIn(context),
+                    badges: closesBadgesOf(
+                      context,
+                      pull.closes,
+                      now: ref.read(clockProvider).now(),
+                      onOpen: null,
+                    ),
                     comes: true,
                   ),
                 ),

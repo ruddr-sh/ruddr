@@ -662,6 +662,7 @@ List<String> _panelArgs(
       flag('review', review.value),
       // The PR whose row it opened from, which its list marks (A659).
       if (panel.code.pull case final pull?) flag('review-pull', pull),
+      if (panel.code.pullOf case final of?) flag('review-pull-of', of.value),
       ...switch (panel.code.reviewShows) {
         PageNoteShows(:final note) => [flag('review-note', note)],
         _ => const <String>[],
@@ -1160,6 +1161,10 @@ SidePanel? _panelOf(
       shows: named.containsKey('code-files') ? CodeShows.files : CodeShows.work,
       review: review == null ? null : PageId(review),
       pull: review == null ? null : number('review-pull'),
+      pullOf: switch (number('review-pull-of')) {
+        final of? when review != null => ProjectId(of),
+        _ => null,
+      },
       reviewShows: review != null && reviewNote != null && reviewNote.isNotEmpty
           ? PageNoteShows(reviewNote)
           : const PageList(),

@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../backend/server_api.dart' show isUnreached;
 import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show AgentPage;
@@ -24,6 +26,7 @@ import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart' show FootSpot;
 import '../widgets/giving_head.dart';
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/glyph.dart';
@@ -47,14 +50,15 @@ import 'decisions_state.dart'
 import 'issue_glance.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
-import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'message_text.dart'
+    show gitHubTitleSpans, launchLinkProvider, openWebPage;
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pane_room.dart' show AcrossPane;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
-import 'project_prs.dart' show pullClosingProvider;
+import 'project_prs.dart' show pullClosingProvider, pullRequestsKeptProvider;
 import 'rail_state.dart' show ProjectPage, RailState, railProvider;
 import 'sent_once.dart' show askUntilAnswered;
 import 'time.dart';
@@ -72,26 +76,68 @@ import 'window_bar.dart';
 /// anywhere else, none, the one that closes it the PRs' list's
 /// ([pullClosingProvider]; A473). Opened from a chat, as its answer on the
 /// issue does, ‹ goes back to that chat instead, the rail as it was: its
-/// [card] (A688, A751).
+/// [card] (A688, A751). Opened from the words of an issue that stood there, ‹
+/// goes back to that one, [under], or, where that's another project's, to it in
+/// its own view, by [words] (A770). Each is one opening of it, whose talk stands
+/// where you left it as you come back to it ([stood]).
 @immutable
 final class IssueOpened {
-  const IssueOpened({
+  IssueOpened({
     required this.number,
     required this.from,
     this.pull,
     this.card,
+    this.words,
     this.note,
-  });
+    this.under,
+    IssueStood? stood,
+  }) : stood = stood ?? IssueStood();
 
   final int number;
   final ProjectPage from;
   final PullRequest? pull;
   final ({ChatId chat, RailState rail})? card;
 
+  /// The issue of another project whose words it was opened from, which stands
+  /// in its own view, the rail as it was; null for none.
+  final ({ProjectId project, int number, RailState rail})? words;
+
   /// The note of yours it opens on, its thread open in the margin (A701,
   /// A751); none for its top or your place.
   final String? note;
+
+  /// The issue that stood in its place as it was opened from an issue's words:
+  /// that one, where it's of the same project; none for null.
+  final IssueOpened? under;
+
+  /// Where its talk stood as you last left it; the one it has where it stands
+  /// already, as it opens again on a note.
+  final IssueStood stood;
 }
+
+/// Where an opened issue's talk stands ([IssueOpened.stood]): at its foot, or
+/// where you had scrolled to, by how tall its rows stood; and whether it has
+/// [opened], so that it opens there from then on.
+class IssueStood {
+  final spot = FootSpot();
+  final rows = GlideRows();
+  var opened = false;
+}
+
+/// The issue that stands in its list's place in the project's view that [owner]'s
+/// panel is beside ([issueOpenedProvider]), as [reads] reads it; null for none.
+({ProjectId project, IssueOpened issue})? issueInPlace(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  Object? owner,
+) => switch (owner) {
+  (final ProjectId project, final ProjectPage view) => switch (reads(
+    issueOpenedProvider(project),
+  )) {
+    final issue? when issue.from == view => (project: project, issue: issue),
+    _ => null,
+  },
+  _ => null,
+};
 
 /// The issue project [ProjectId]'s view shows in its list's place, while
 /// one is open there: kept while the app runs, as the view it stands in.
@@ -120,20 +166,28 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
 
   /// Opens issue [number] in the place of view [from]'s list, from the badge
   /// of [pull], which closes it, where one opened it, or from its [card] in
-  /// a chat; on the thread of your [note] where one is given.
+  /// a chat; on the thread of your [note] where one is given; from the words
+  /// of the one [under] it, where that stands there, or of another project's,
+  /// [words].
   void open(
     int number, {
     required ProjectPage from,
     PullRequest? pull,
     ({ChatId chat, RailState rail})? card,
+    ({ProjectId project, int number, RailState rail})? words,
     String? note,
+    IssueOpened? under,
+    IssueStood? stood,
   }) => ref.opening(
     () => state = IssueOpened(
       number: number,
       from: from,
       pull: pull,
       card: card,
+      words: words,
       note: note,
+      under: under,
+      stood: stood,
     ),
   );
 
@@ -141,8 +195,13 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
   /// ([PhoneLine.back]).
   void backTo(IssueOpened issue) => state = issue;
 
-  /// ‹: back to the view it was opened from, as it was.
-  void back() => state = null;
+  /// ‹: back to the view it was opened from, as it was, or to the issue under
+  /// it.
+  void back() => state = state?.under;
+
+  /// The place it stands in goes, as the phone's Back goes past it: none
+  /// stands there.
+  void gone() => state = null;
 }
 
 /// The number of the issue of [repository], as `owner/name`, that [link]
@@ -165,8 +224,9 @@ int? issueNumberOf(Uri link, String repository) {
 /// (A753), and ‹ goes back to where the link was, a decision's words and a
 /// page's threads among them. On the phone it's the issue's screen, the one its
 /// project's Issues show, which Back goes past to where the link was (A521).
-/// Any other link is a live page's: one in an issue's own words too, and one in
-/// a review's files, which page_links.dart opens.
+/// Any other link is a live page's, as one in a review's files, which
+/// page_links.dart opens. One in words said on GitHub opens as
+/// [openNumberLinked] says.
 bool openIssueLinked(
   BuildContext context,
   WidgetRef ref,
@@ -206,6 +266,91 @@ bool openIssueLinked(
     return true;
   }
   return false;
+}
+
+/// Opens [link], clicked in words said on GitHub, in a pull request's review or
+/// an issue's own (A770; github.md): an issue of a repository one of your
+/// projects reads as that issue, in the place of what holds the words, ‹ going
+/// back to it ([SidePanelNotifier.openIssue]), an open pull request of one as
+/// its review, as from its row, and any other link as a live page's.
+///
+/// GitHub numbers the two as one, so a number no open pull request of the
+/// project's has is asked of the server, which refuses one that's no issue.
+/// The answer lands only while the words still stand, what stood beside them
+/// too, for the last number clicked, and while what holds the words says it
+/// [lands], as a review's page does.
+Future<void> openNumberLinked(
+  BuildContext context,
+  WidgetRef ref,
+  Uri link, {
+  bool Function()? lands,
+}) async {
+  final read = ref.read(_numberReadsProvider).begin(#number);
+  final project = switch (link.pathSegments) {
+    [final owner, final name, 'issues', _] =>
+      ref
+          .read(projectsProvider)
+          .value
+          ?.where(
+            (each) =>
+                each.gitHub?.toLowerCase() == '$owner/$name'.toLowerCase(),
+          )
+          .firstOrNull,
+    _ => null,
+  };
+  final number = project == null ? null : issueNumberOf(link, project.gitHub!);
+  if (project == null || number == null) return openWebPage(context, ref, link);
+  final here = PlaceHere.of(context, ref);
+  // An issue's words that name it lead nowhere else.
+  if (_stands(ref, here, project.id, number)) return;
+  bool stays() => context.mounted && read.lands && (lands?.call() ?? true);
+  final backend = ref.read(backendProvider);
+  final chats = ref.read(chatActionsProvider);
+  final kept = ref.read(pullRequestsKeptProvider)[project.id];
+  if (kept?.rows.any((pull) => pull.number == number) ?? false) {
+    return chats.reviewPull(project.id, number, from: here);
+  }
+  try {
+    await backend.openIssue(project.id, number);
+  } on Refused {
+    if (!stays()) return;
+    final open = await chats.pullIsOpen(project.id, number);
+    if (!stays() || !context.mounted) return;
+    return open
+        ? chats.reviewPull(project.id, number, from: here)
+        : openWebPage(context, ref, link);
+  } on Object {
+    // Out of reach: its own place says so, and tries again.
+  }
+  if (!stays()) return;
+  ref
+      .read(sidePanelProvider.notifier)
+      .openIssue(project.id, number, from: here);
+}
+
+/// The reads of what a number in GitHub's words is, from its click until it
+/// opens ([openNumberLinked]): the newest alone lands, while what the window
+/// shows is what it showed as it was clicked.
+final _numberReadsProvider = Provider((ref) {
+  return KeyedReads<Object>((_) {
+    final owner = ref.read(panelOwnerProvider);
+    return (
+      owner,
+      ref.read(sidePanelProvider).placeShown,
+      issueInPlace(ref.read, owner)?.issue.number,
+    );
+  });
+});
+
+/// Whether project [project]'s issue [number] is what stands [here], in the side
+/// panel, on the phone, or in its list's place.
+bool _stands(WidgetRef ref, Place here, ProjectId project, int number) {
+  final owner = ref.read(panelOwnerProvider);
+  final placed = issueInPlace(ref.read, owner);
+  return here == (PlaceKind.issue, (project, number)) ||
+      here == areaOf(owner) &&
+          placed?.project == project &&
+          placed?.issue.number == number;
 }
 
 /// What an issue's bar holds of the side panel, beside the chat (A752): the
@@ -286,8 +431,10 @@ class IssueView extends HookConsumerWidget {
       if (from case (:final chat, :final rail)) {
         ref.read(openChatIdProvider.notifier).open(chat);
         ref.read(railProvider.notifier).backTo(rail);
+      } else if (opened.words case final words?) {
+        ref.read(railProvider.notifier).backTo(words.rail);
       }
-    }, [onBack, project.id, from]);
+    }, [onBack, project.id, from, opened.words]);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final pull = opened.pull ?? ref.watch(pullClosingProvider(key));
     // Its page, made as it's first opened (S591), held by the chat the
@@ -387,6 +534,7 @@ class IssueView extends HookConsumerWidget {
 
     // The panel's own goes back from it there ([SidePanelNotifier.up]).
     final inPanel = panel != null;
+    final besideChat = inPanel && ref.watch(panelOwnerProvider) is ChatId;
     // Opened again on a note while it stands, under its chat on the phone, it
     // goes to that one; Back to it leaves it as you left it. The side panel
     // says so itself of one it holds.
@@ -426,14 +574,19 @@ class IssueView extends HookConsumerWidget {
 
     // Where it opens, from your place as its read first came: at its top
     // the first time, then at the first words new to you, or at its foot
-    // with none, where they will come.
+    // with none, where they will come. Back from what its words opened, it
+    // opens where you left it (A770).
+    final stood = opened.stood;
+    final cameBack = useMemoized(() => stood.opened ? opened : null, [stood]);
     final opens = useRef<({IssueComment? at, bool foot})?>(null);
     if (issue != null) {
       opens.value ??= switch ((issue.seenUpTo, issue.firstNew)) {
+        _ when cameBack != null => (at: null, foot: stood.spot.atFoot),
         (null, _) => (at: null, foot: false),
         (_, final first?) => (at: first, foot: false),
         (_, null) => (at: null, foot: true),
       };
+      stood.opened = true;
     }
     // The latest of what it says you've seen here, by its place in it.
     final seen = useRef<int>(-1);
@@ -460,7 +613,7 @@ class IssueView extends HookConsumerWidget {
             failed: "Couldn't read #$number",
             again: () => ref.invalidate(issueReadProvider(key)),
           );
-    final rows = useMemoized(GlideRows.new);
+    final rows = stood.rows;
     void openGitHub() => unawaited(
       ref.read(launchLinkProvider)(
         Uri.parse(issue!.url),
@@ -496,7 +649,11 @@ class IssueView extends HookConsumerWidget {
           shows: threadShows,
           onShows: showThreads,
           opensOn: switch (opensAs) {
-            IssueOpened(:final note?) && final by => (note: note, by: by),
+            // Back at it, its talk stands where you left it, not at the note.
+            IssueOpened(:final note?) && final by when by != cameBack => (
+              note: note,
+              by: by,
+            ),
             _ => null,
           },
           noting: noting.value,
@@ -520,6 +677,7 @@ class IssueView extends HookConsumerWidget {
                       issue: issue!,
                       now: now,
                       rows: rows,
+                      spot: stood.spot,
                       under: under,
                       // On the phone, as wide as its screen, or a tablet's
                       // column in its middle (A655, L724).
@@ -653,15 +811,25 @@ class IssueView extends HookConsumerWidget {
           issue: issue,
           backTo:
               panel?.backTo ??
-              (from == null
-                  ? (PlaceKind.view, (project, opened.from))
-                  : (PlaceKind.chat, from.chat)),
+              switch ((from, opened.words, opened.under)) {
+                (final from?, _, _) => (PlaceKind.chat, from.chat),
+                (_, final words?, _) => (
+                  PlaceKind.issue,
+                  (words.project, words.number),
+                ),
+                (_, _, final under?) => (
+                  PlaceKind.issue,
+                  (project.id, under.number),
+                ),
+                _ => (PlaceKind.view, (project, opened.from)),
+              },
           titled: titleGone.value,
           onBack: back,
           start: switch (issue) {
             null => null,
-            // Its chat is beside it.
-            IssueGlance(chat: _?) when inPanel => null,
+            // Its chat is beside it, but in a project's view's panel, where a
+            // review opened it (A770).
+            IssueGlance(chat: _?) when besideChat => null,
             IssueGlance(:final chat?) => switch (ref.watch(
               drawnOf(chat, (_) => true),
             )) {

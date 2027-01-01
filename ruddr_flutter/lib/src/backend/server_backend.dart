@@ -3349,6 +3349,9 @@ final class ServerBackend implements Backend {
             )
             when shown == null:
           return arrivals.comes(pullStanding: pullStandingOf(standing));
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.closes, :final closes?)
+            when shown == null:
+          return arrivals.comes(closes: pullClosesOf(closes));
         case wire.ReviewEvent(
           kind: wire.ReviewEventKind.snapshot || wire.ReviewEventKind.head,
           :final view?,
@@ -3369,7 +3372,11 @@ final class ServerBackend implements Backend {
               })
               .withPullStanding(
                 pullStandingOf(event.standing) ?? shown?.pullStanding,
-              );
+              )
+              .withCloses(switch (event.closes) {
+                final closes? => pullClosesOf(closes),
+                null => shown?.closes ?? arrivals.last.closes,
+              });
         // A new head, told by what moved of the view and of its state since
         // those told before it (S665).
         case wire.ReviewEvent(
@@ -3384,7 +3391,8 @@ final class ServerBackend implements Backend {
               .keepingCodeOf(shown, told: before)
               .withGitHub(shown.github)
               .withChecks(shown.checks)
-              .withPullStanding(shown.pullStanding);
+              .withPullStanding(shown.pullStanding)
+              .withCloses(shown.closes);
           // The commits of lines that stay were on their way at the ends
           // before: read again at these.
           for (final path in review!.written.coming) {
@@ -3430,6 +3438,12 @@ final class ServerBackend implements Backend {
             )
             when shown != null:
           final given = shown.withPullStanding(pullStandingOf(standing));
+          if (identical(given, shown)) return;
+          review = given;
+        // The issues a PR closes, as they move (S980).
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.closes, :final closes?)
+            when shown != null:
+          final given = shown.withCloses(pullClosesOf(closes));
           if (identical(given, shown)) return;
           review = given;
         default:
@@ -7194,6 +7208,7 @@ final class _ReviewArrivals {
         github: last.github,
         checks: last.checks,
         pullStanding: last.pullStanding,
+        closes: last.closes,
       ),
     );
   }
@@ -7203,12 +7218,14 @@ final class _ReviewArrivals {
     ReviewGitHub? github,
     ReviewChecks? checks,
     PullStanding? pullStanding,
+    List<PullRequestIssue>? closes,
   }) => _tells(
     ReviewArrival(
       coming: coming ?? last.coming,
       github: github ?? last.github,
       checks: checks ?? last.checks,
       pullStanding: pullStanding ?? last.pullStanding,
+      closes: closes ?? last.closes,
     ),
   );
 

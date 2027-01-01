@@ -309,7 +309,8 @@ md.Element _pickElement(ShortcutChip chip) =>
     md.Element.text(pickTag, chip.value)..attributes['kind'] = chip.kind.name;
 
 /// The attribute that keeps the words of a chat written by its number
-/// ([_ChatByNumber]), as they were written.
+/// ([_ChatByNumber]), or of a number of GitHub's ([_GitHubNumber]), as they
+/// were written.
 const _written = 'written';
 
 /// The code unit of the @ a mention starts with.
@@ -324,13 +325,23 @@ const _at = 0x40;
 /// command and file you picked back as its [pickTag] element, as [picks],
 /// the agent's marks and what its box listed for it, name them.
 ///
-/// A quote that is one of GitHub's alerts says which ([alertOf]; A714).
+/// A quote that is one of GitHub's alerts says which ([alertOf]; A714). Words
+/// said on GitHub in [repository], as `owner/name`, have each number they
+/// name, `#12` or `owner/name#12`, as a link to it, as GitHub draws them
+/// ([_GitHubNumber]; A770).
 List<md.Node> parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
   int images = 0,
   AgentPicks? picks,
-}) => _parse(text, targets: targets, images: images, picks: picks);
+  String? repository,
+}) => _parse(
+  text,
+  targets: targets,
+  images: images,
+  picks: picks,
+  repository: repository,
+);
 
 /// [text] parsed as [parseMessage] has it; read as a line's words
 /// ([line]), each mention written out reads its name alone
@@ -349,6 +360,7 @@ List<md.Node> _parse(
   bool line = false,
   bool chips = false,
   AgentPicks? picks,
+  String? repository,
 }) {
   final List<md.Node> nodes;
   try {
@@ -367,14 +379,93 @@ List<md.Node> _parse(
         if (picks != null) ..._WrittenPicks.of(text, picks),
         if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
         if (images > 0) _ImageToken(images),
+        if (repository != null) _GitHubNumber(repository),
       ],
     ).parseLines(const LineSplitter().convert(text));
   } on Error {
     return [md.Element.text('p', text)];
   }
-  return targets.chats.isEmpty && chats.isEmpty
+  return targets.chats.isEmpty && chats.isEmpty && repository == null
       ? nodes
-      : _chatsInLinksAsWritten(nodes);
+      : _asWrittenInLinks(nodes);
+}
+
+/// Where [text], plain words said on GitHub in [repository], as a commit's
+/// message, names an issue's or a pull request's number, and the link each is
+/// ([_GitHubNumber]); none in what stands between backticks, which is code
+/// there too.
+List<({int start, int end, Uri link})> gitHubNumbersIn(
+  String text,
+  String repository,
+) {
+  final code = [
+    for (final match in _codeBetween.allMatches(text)) (match.start, match.end),
+  ];
+  return [
+    for (final match in _GitHubNumber.written.allMatches(text))
+      if (!code.any((each) => match.start >= each.$1 && match.end <= each.$2))
+        (
+          start: match.start,
+          end: match.end,
+          link: numberOnGitHub(match[1] ?? repository, int.parse(match[2]!)),
+        ),
+  ];
+}
+
+/// Code in plain words: what stands between a run of backticks and the next one
+/// as long, over several lines too.
+final _codeBetween = RegExp(r'(?<!`)(`+)(?!`)[^]*?(?<!`)\1(?!`)');
+
+/// The page on GitHub of [repository]'s issue or pull request [number]: an
+/// issue's, which GitHub takes to the pull request's where it's one.
+Uri numberOnGitHub(String repository, int number) =>
+    Uri.https('github.com', '/$repository/issues/$number');
+
+/// An issue's or a pull request's number as GitHub's words name one (A770),
+/// `#12` of the [repository] they're said in, or another's, `owner/name#12`:
+/// a link to it, its words as written. It comes after no letter or digit of any
+/// script, `_`, `/`, `#`, `&`, `-` or `.`, and before no letter, digit or `_`, so
+/// that `v#12`, `café#12`, an address's `/#12` or `#12th` names none. One in code stays as
+/// written, and one in a link's own words is the link's
+/// ([_asWrittenInLinks]).
+class _GitHubNumber extends md.InlineSyntax {
+  _GitHubNumber(this.repository) : super(_number);
+
+  final String repository;
+
+  static const _number =
+      r'(?:([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+))?#([1-9][0-9]{0,8})';
+  static const _word = r'\p{L}\p{M}\p{N}_';
+
+  /// It in any words, with what stands before and after it.
+  static final written = RegExp(
+    '(?<![$_word/#&.-])$_number(?![$_word])',
+    unicode: true,
+  );
+
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
+    final match = written.matchAsPrefix(
+      parser.source,
+      startMatchPos ?? parser.pos,
+    );
+    if (match == null) return false;
+    parser.writeText();
+    if (onMatch(parser, match)) parser.consume(match.end - match.start);
+    return true;
+  }
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    final whole = match[0]!;
+    parser.addNode(
+      md.Element.text('a', whole)
+        ..attributes['href'] =
+            '${numberOnGitHub(match[1] ?? repository, int.parse(match[2]!))}'
+        ..attributes[_written] = whole,
+    );
+    return true;
+  }
 }
 
 /// A web address written bare whose name has no dot, as
@@ -790,9 +881,10 @@ class _ChatByNumber extends md.InlineSyntax {
 }
 
 /// [nodes], with each chat written by its number inside a link's words
-/// back as written ([_ChatByNumber]): a link's words are the link's, and a
-/// chip in them would take a click away from it.
-List<md.Node> _chatsInLinksAsWritten(List<md.Node> nodes) {
+/// back as written ([_ChatByNumber]), and each number of GitHub's
+/// ([_GitHubNumber]): a link's words are the link's, and a chip or a link in
+/// them would take a click away from it.
+List<md.Node> _asWrittenInLinks(List<md.Node> nodes) {
   void unmark(md.Element element, {required bool inLink}) {
     final children = element.children;
     if (children == null) return;
@@ -962,7 +1054,7 @@ List<LineRun> _readCell(
 }) {
   final runs = <LineRun>[];
   _runsOf(
-    _chatsInLinksAsWritten(
+    _asWrittenInLinks(
       md.Document(
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
