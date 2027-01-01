@@ -33,6 +33,30 @@ typedef _Kept = ({
   Map<String, Object?> kept,
 });
 
+/// What [file], one of support/'s, holds.
+List<_Kept> _keptIn(String file) => [
+  for (final each
+      in (jsonDecode(
+                File('test/transcripts/support/$file').readAsStringSync(),
+              )
+              as Map<String, Object?>)['kept']!
+          as List<Object?>)
+    if (each case {
+      'what': final String what,
+      'agent': final String agent,
+      'transcript': final String name,
+      'lines': final int lines,
+      'kept': final Map<String, Object?> kept,
+    })
+      (
+        what: what,
+        agent: AgentKind.values.byName(agent),
+        name: name,
+        lines: lines,
+        kept: kept,
+      ),
+];
+
 /// [kept], as a version whose rule nobody knows would have kept it.
 Map<String, Object?> _byNoRule(Map<String, Object?> kept) => switch (kept) {
   {'transcripts': final Map<String, Object?> transcripts} => {
@@ -61,30 +85,12 @@ typedef _Read = ({
 /// and reads its transcript on from where it stopped. A chat's map is held to
 /// the same in chat_map_test.dart.
 void main() {
-  final all = [
-    for (final each
-        in (jsonDecode(
-                  File(
-                    'test/transcripts/support/kept_before.json',
-                  ).readAsStringSync(),
-                )
-                as Map<String, Object?>)['kept']!
-            as List<Object?>)
-      if (each case {
-        'what': final String what,
-        'agent': final String agent,
-        'transcript': final String name,
-        'lines': final int lines,
-        'kept': final Map<String, Object?> kept,
-      })
-        (
-          what: what,
-          agent: AgentKind.values.byName(agent),
-          name: name,
-          lines: lines,
-          kept: kept,
-        ),
-  ];
+  final all = _keptIn('kept_before.json');
+
+  /// Scans kept before a version kept what ran (S976), as that version left
+  /// them. A scan is kept again only once its transcript grows, so most of a
+  /// PC's stay these for good.
+  final beforeRuns = _keptIn('kept_before_runs.json');
 
   /// Lines that tell no reader anything, more of them than a reader takes from a
   /// transcript's end to find where its last line ends (FileTail.linesOf): with
@@ -260,6 +266,23 @@ void main() {
   );
 
   test(
+    "Given scans of each agent's transcripts kept before a version kept what ran, and lines written in each since, "
+    'when this version reads them, '
+    "then it reads each agent's on from where its scan stopped (S990).",
+    () async {
+      expect(
+        await agentsRead(
+          'scan',
+          keepings: beforeRuns,
+          isSo: (read) => !isReadOn(read),
+        ),
+        '',
+        reason: _wholeReads,
+      );
+    },
+  );
+
+  test(
     "Given what was kept of each agent's transcripts by a rule this version doesn't know, and lines written in each since, "
     'when this version reads all of it, '
     'then it reads every byte of each again (S990).',
@@ -294,25 +317,121 @@ void main() {
     },
   );
 
-  /// The scan of a session of [agent]'s, kept at its line [at].
-  _Kept scanAt(AgentKind agent, int at) => all.singleWhere(
-    (each) => each.what == 'scan' && each.agent == agent && each.lines == at,
-  );
+  /// The scan of a session of [agent]'s in [keepings], kept at its line [at].
+  _Kept scanAt(List<_Kept> keepings, AgentKind agent, int at) =>
+      keepings.singleWhere(
+        (each) =>
+            each.what == 'scan' && each.agent == agent && each.lines == at,
+      );
+
+  /// Reads the session [scan] is of to its line [to], [scan] kept of it.
+  Future<BackgroundReader> readFrom(_Kept scan, {required int to}) async {
+    final (:path, :kept) = await laid(scan, lines: to);
+    return BackgroundReader.of(scan.agent, path)!
+      ..keepIn(_Keeps(KeptScan.fromJson(kept)), 1);
+  }
 
   /// Reads [agent]'s session to its line [to], its scan kept by the last version
   /// out at its line [from].
+  Future<BackgroundReader> readLastOutTo(
+    AgentKind agent, {
+    required int from,
+    required int to,
+  }) => readFrom(scanAt(all, agent, from), to: to);
+
+  /// Reads [agent]'s session to its line [to], its scan kept at its line [from]
+  /// before a version kept what ran.
   Future<BackgroundReader> readTo(
     AgentKind agent, {
     required int from,
     required int to,
-  }) async {
-    final (:path, :kept) = await laid(scanAt(agent, from), lines: to);
-    return BackgroundReader.of(agent, path)!
-      ..keepIn(_Keeps(KeptScan.fromJson(kept)), 1);
-  }
+  }) => readFrom(scanAt(beforeRuns, agent, from), to: to);
 
   group(
     'Given Claude\'s session with "Count the notes" and "Tick three times" left running and "Read one note" waited for (claude/subagents.jsonl, lines 1 to 53), its scan kept there by the last version out,',
+    () {
+      test(
+        'when this version reads what runs, '
+        'then the two left running still count (S990).',
+        () async {
+          final reader = await readLastOutTo(
+            AgentKind.claude,
+            from: 53,
+            to: 53,
+          );
+
+          final left = await reader.left();
+
+          expect(
+            [for (final command in left.commands) command.command],
+            ['Count the notes', 'Tick three times'],
+          );
+        },
+      );
+
+      test(
+        'when the lines that end all three are written (to line 83), and it reads what they ran, '
+        'then "Count the notes" is told done, with the time it took (S990).',
+        () async {
+          final reader = await readLastOutTo(
+            AgentKind.claude,
+            from: 53,
+            to: 83,
+          );
+
+          final RanRun? ran = (await reader.ran())!.latest('aa6c4256a683a5907');
+
+          expect(
+            (ran?.end?.how, ran?.took),
+            (RunEnding.done, const Duration(milliseconds: 22742)),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Codex's session with count_txt at work and a command left running (codex/subagents.jsonl, lines 1 to 32), its scan kept there by the last version out,",
+    () {
+      /// count_txt, by its thread.
+      const countTxt = '01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3';
+
+      test(
+        'when this version reads what runs, '
+        'then the command and count_txt do (S990).',
+        () async {
+          final reader = await readLastOutTo(AgentKind.codex, from: 32, to: 32);
+
+          expect(
+            {for (final run in (await reader.left()).runs) run.id},
+            {'45693', countTxt},
+          );
+        },
+      );
+
+      test(
+        "when count_txt's end is written (line 33), and this version reads what they ran, "
+        'then count_txt is told done, with the time it took (S990).',
+        () async {
+          final reader = await readLastOutTo(AgentKind.codex, from: 32, to: 33);
+
+          final RanRun? ran = (await reader.ran())!.latest(countTxt);
+
+          expect(
+            (ran?.run.words, ran?.end?.how, ran?.took),
+            (
+              'count_txt',
+              RunEnding.done,
+              const Duration(milliseconds: 20443),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Claude\'s session with "Count the notes" and "Tick three times" left running and "Read one note" waited for (claude/subagents.jsonl, lines 1 to 53), its scan kept there before a version kept what ran,',
     () {
       test(
         'when this version reads what runs, '
@@ -355,7 +474,7 @@ void main() {
   );
 
   group(
-    'Given Claude\'s session whose agent just called for "Stop me" to run beside it (claude/subagents.jsonl, lines 1 to 102), its scan kept there by the last version out,',
+    'Given Claude\'s session whose agent just called for "Stop me" to run beside it (claude/subagents.jsonl, lines 1 to 102), its scan kept there before a version kept what ran,',
     () {
       /// "Stop me", by the id its call's result names.
       const stopMe = 'a6478093ba821ae13';
@@ -392,12 +511,12 @@ void main() {
     },
   );
 
-  /// Claude's session of subagents to its line 102, its scan kept there by the
-  /// last version out, with the record of what ran that this version had kept at
-  /// line [ranAt]: as someone who went back to that version, and came forward
-  /// again, has it.
+  /// Claude's session of subagents to its line 102, its scan kept there by a
+  /// version that keeps no record of what ran, with the one that this version had
+  /// kept at line [ranAt]: as someone who went back to that version, and came
+  /// forward again, has it.
   Future<BackgroundReader> cameBack({required int ranAt}) async {
-    final kept = scanAt(AgentKind.claude, 102);
+    final kept = scanAt(beforeRuns, AgentKind.claude, 102);
     final (:path, kept: row) = await laid(kept, lines: ranAt);
     final here = BackgroundReader.of(AgentKind.claude, path)!
       ..keepIn(_Keeps(null), 1);
@@ -413,7 +532,7 @@ void main() {
   }
 
   group(
-    'Given Claude\'s session (claude/subagents.jsonl), what ran in it kept by this version, and its scan kept further on, at line 102, by the last version out, gone back to since,',
+    'Given Claude\'s session (claude/subagents.jsonl), what ran in it kept by this version, and its scan kept further on, at line 102, by a version gone back to since, which keeps no record of what ran,',
     () {
       test(
         'when this version had kept "Count the notes" as at work, its end written since (line 71), and reads what ran, '
@@ -453,7 +572,7 @@ void main() {
   );
 
   group(
-    "Given Codex's session with count_txt at work and a command left running (codex/subagents.jsonl, lines 1 to 32), its scan kept there by the last version out, which told no subagents,",
+    "Given Codex's session with count_txt at work and a command left running (codex/subagents.jsonl, lines 1 to 32), its scan kept there before a version kept what ran, which told no subagents,",
     () {
       /// count_txt, by its thread.
       const countTxt = '01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3';
@@ -499,7 +618,7 @@ void main() {
   );
 
   test(
-    'Given Antigravity\'s session with "sleep 25; echo done" left running, its scan kept there by the last version out, which told no ends, '
+    'Given Antigravity\'s session with "sleep 25; echo done" left running, its scan kept there before a version kept what ran, which told no ends, '
     'when its end is written, and this version reads what they ran, '
     'then it is told done (S990).',
     () async {

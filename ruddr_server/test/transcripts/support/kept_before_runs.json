@@ -1,0 +1,202 @@
+{
+  "version": "3585863493",
+  "kept": [
+    {
+      "what": "scan",
+      "agent": "claude",
+      "transcript": "subagents.jsonl",
+      "lines": 53,
+      "kept": {
+        "__className__": "KeptScan",
+        "chatId": 1,
+        "path": "@folder/subagents.jsonl",
+        "reading": "claude 2",
+        "readTo": 9957,
+        "mark": 1422872016,
+        "commands": [
+          {
+            "__className__": "ScannedCommand",
+            "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
+            "command": "Read one note",
+            "code": false,
+            "since": "2026-12-29T18:06:35.652Z"
+          },
+          {
+            "__className__": "ScannedCommand",
+            "task": "aa6c4256a683a5907",
+            "command": "Count the notes",
+            "code": false,
+            "since": "2026-12-29T18:06:32.957Z"
+          },
+          {
+            "__className__": "ScannedCommand",
+            "task": "bt7ayjr6x",
+            "command": "Tick three times",
+            "code": false,
+            "since": "2026-12-29T18:06:34.280Z"
+          }
+        ],
+        "stopping": [],
+        "wakes": [],
+        "skills": [],
+        "told": [],
+        "place": 0,
+        "at": "2026-12-29T00:00:00.000Z"
+      }
+    },
+    {
+      "what": "scan",
+      "agent": "claude",
+      "transcript": "subagents.jsonl",
+      "lines": 102,
+      "kept": {
+        "__className__": "KeptScan",
+        "chatId": 1,
+        "path": "@folder/subagents.jsonl",
+        "reading": "claude 2",
+        "readTo": 22548,
+        "mark": 3498057187,
+        "commands": [
+          {
+            "__className__": "ScannedCommand",
+            "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
+            "command": "Read one note",
+            "code": false,
+            "since": "2026-12-29T18:06:35.652Z"
+          },
+          {
+            "__className__": "ScannedCommand",
+            "call": "toolu_01QUWNPSp8s2ScgjNPzHxNY9",
+            "command": "Stop me",
+            "code": false,
+            "since": "2026-12-29T18:07:17.863Z"
+          },
+          {
+            "__className__": "ScannedCommand",
+            "task": "a6b6ba63772297b88",
+            "command": "Wait a long while",
+            "code": false,
+            "since": "2026-12-29T18:07:16.368Z"
+          }
+        ],
+        "stopping": [],
+        "wakes": [],
+        "skills": [],
+        "told": [],
+        "place": 0,
+        "at": "2026-12-29T00:00:00.000Z"
+      }
+    },
+    {
+      "what": "scan",
+      "agent": "codex",
+      "transcript": "subagents.jsonl",
+      "lines": 32,
+      "kept": {
+        "__className__": "KeptScan",
+        "chatId": 1,
+        "path": "@folder/subagents.jsonl",
+        "reading": "codex 1",
+        "readTo": 5162,
+        "mark": 486162579,
+        "commands": [
+          {
+            "__className__": "ScannedCommand",
+            "call": "call_b61170a5590b42e5b4dbb51a6c0b6ad5",
+            "command": "{\"timeout_ms\":30000}",
+            "code": false,
+            "since": "2026-12-29T18:07:19.352Z",
+            "callAt": 4887,
+            "passed": false,
+            "late": false
+          },
+          {
+            "__className__": "ScannedCommand",
+            "call": "call_474751765b374f03920e810fed552517",
+            "task": "45693",
+            "command": "for i in 1 2 3; do echo tick $i; sleep 6; done",
+            "code": true,
+            "since": "2026-12-29T18:07:16.661Z",
+            "callAt": 3716,
+            "passed": true,
+            "late": false
+          }
+        ],
+        "pending": {
+          "call_b61170a5590b42e5b4dbb51a6c0b6ad5": {
+            "__className__": "ScannedScript",
+            "command": 0,
+            "polls": false
+          }
+        },
+        "open": {
+          "45693": 1
+        },
+        "calls": {
+          "call_474751765b374f03920e810fed552517": {
+            "__className__": "ScannedCall",
+            "commands": [
+              1
+            ],
+            "ranOn": false
+          }
+        },
+        "polls": {},
+        "cells": {},
+        "ended": {},
+        "scriptEnds": {},
+        "at": "2026-12-29T00:00:00.000Z"
+      }
+    },
+    {
+      "what": "scan",
+      "agent": "grok",
+      "transcript": "background.jsonl",
+      "lines": 36,
+      "kept": {
+        "__className__": "KeptScan",
+        "chatId": 1,
+        "path": "@folder/background.jsonl",
+        "reading": "grok 2",
+        "readTo": 9744,
+        "mark": 2993999809,
+        "commands": [
+          {
+            "__className__": "ScannedCommand",
+            "call": "6b208c50-a12a-4eaf-adaa-65ac02da7657:2",
+            "task": "448783",
+            "command": "sleep 40; echo delta",
+            "code": true,
+            "since": "2026-12-14T05:13:04.304Z"
+          }
+        ],
+        "wakes": [],
+        "at": "2026-12-29T00:00:00.000Z"
+      }
+    },
+    {
+      "what": "scan",
+      "agent": "antigravity",
+      "transcript": "left_running.jsonl",
+      "lines": 1,
+      "kept": {
+        "__className__": "KeptScan",
+        "chatId": 1,
+        "path": "@folder/left_running.jsonl",
+        "reading": "antigravity 1",
+        "readTo": 580,
+        "mark": 2160120133,
+        "commands": [
+          {
+            "__className__": "ScannedCommand",
+            "task": "c1/task-1",
+            "command": "sleep 25; echo done",
+            "code": true,
+            "since": "2026-12-26T05:38:00.000Z"
+          }
+        ],
+        "at": "2026-12-29T00:00:00.000Z"
+      }
+    }
+  ]
+}
