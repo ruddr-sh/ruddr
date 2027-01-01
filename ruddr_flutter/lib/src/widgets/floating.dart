@@ -34,6 +34,7 @@ class Floating extends StatelessWidget {
     this.margin = 8,
     this.rises = false,
     this.part,
+    this.heard,
   });
 
   final OverlayPortalController controller;
@@ -68,8 +69,25 @@ class Floating extends StatelessWidget {
   /// the whole anchor where it gives none.
   final Rect? Function(RenderBox anchor)? part;
 
+  /// Whether what floats now is something a screen reader comes to, as a
+  /// menu, the list a box opens or why a name was refused. It comes to it from
+  /// the node its anchor is in, by a mark Flutter leaves on it; and a node
+  /// keeps one mark alone. In a node that holds another portal's too, as the
+  /// one a chat's composer is in on the desktop, it would never come to it: so
+  /// while this is so, the anchor has a node of its own (A745). None for what
+  /// its anchor says itself, as a tip, which never parts it from the words
+  /// around it.
+  final bool? heard;
+
   @override
-  Widget build(BuildContext context) => OverlayPortal.overlayChildLayoutBuilder(
+  Widget build(BuildContext context) => switch (heard) {
+    final heard? => Semantics(container: heard, child: _portal(context)),
+    null => _portal(context),
+  };
+
+  Widget _portal(
+    BuildContext context,
+  ) => OverlayPortal.overlayChildLayoutBuilder(
     controller: controller,
     overlayChildBuilder: (floated, info) {
       // The anchor's box, the portal's, which lays its child out where it

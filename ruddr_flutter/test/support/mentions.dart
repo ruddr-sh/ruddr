@@ -37,6 +37,19 @@ List<String> namesListed(WidgetTester tester) => [
     row.properties.label!,
 ];
 
+/// The names of the agents on the list's rows that a screen reader comes to as
+/// it goes through the window, in the order it reads them.
+List<String> namesHeard(WidgetTester tester) {
+  final rows = {
+    for (var at = 0; at < mentionRows.evaluate().length; at++)
+      tester.getSemantics(mentionRows.at(at)).id,
+  };
+  return [
+    for (final node in tester.semantics.simulatedAccessibilityTraversal())
+      if (rows.contains(node.id)) node.label,
+  ];
+}
+
 /// Every line the list draws, top to bottom: its parts' headings, and each
 /// row's name, what it is and how it stands.
 List<String> linesListed(WidgetTester tester) => [
