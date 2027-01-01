@@ -79,6 +79,9 @@
 #      GUARD_DUMPS (default 0) - 1 leaves each program of the run that crashes the dump of its memory it would have with
 #        no guard. With 0 a dump holds some KB, none of its memory (L749: on 29 December a browser that crashed ten
 #        times in three minutes wrote 37 GB on Windows' drive, which was left with 0.3 GB). A Mac's stay as they are.
+#      GUARD_LOOK_SECONDS (default 25) - how long a look at a disk or at systemd may take before it's asked to end (L762),
+#        and killed five seconds on, with all it started. One that ran over, as on a disk that hangs, says nothing: a
+#        sample then judges nothing, and a run that waits looks again. A Mac has no timeout(1), so its looks no limit.
 # A run counts among those going while its process group is there (S765), whatever its guard manages to write: on 25
 #   December 2026 a busy disk held three runs' guards past their leases of 60 s, so the ledger said none was going, and
 #   new ones started beside them. From when it has its room until its command starts, its guard's own process counts for
@@ -233,6 +236,7 @@ cpu_wait=${GUARD_CPU_WAIT:-1}
 due_seconds=${GUARD_DUE_SECONDS:-1200}
 echo_output=${GUARD_ECHO:-0}
 dumps=${GUARD_DUMPS:-0}
+look_seconds=${GUARD_LOOK_SECONDS:-25}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 given_root=${GUARD_TMP_ROOT:-}
 scratch_root=${top:-$PWD}/.ruddr/scratch
@@ -261,6 +265,47 @@ usual_files=memory
 cpu_cap=$cpus
 # The samples the memory stays short for before the next run's turn to stop comes (S801).
 turn_samples=3
+
+# Runs the words given, a function's or a program's, in a child, what they print going to $said, waits for it, and
+# returns as it ended (L762). bash loses, now and then, a TERM that comes as it reads what a command prints, by `$(…)` or
+# `<(…)`: 11 of 1,944, and none of 1,945 that came as it waited for a child. The guard then went on as if nobody had
+# asked it to stop, for its run's whole length. So from where its traps stand until its cleanup, which ignores both, the
+# guard's own shell reads nothing by either: what needs one goes in here, and it reads $said.
+apart() {
+  local got
+  # In a process group of its own, so that all it started ends with it.
+  set -m
+  "$@" > "$said" &
+  child=$!
+  set +m
+  # A signal that doesn't end the guard, as the INT it passes on to its run, ends the wait alone: it waits again while
+  # the child is there. One that ended as the signal came has said nothing ([end_child]).
+  while wait "$child" 2>/dev/null; got=$?; kill -0 "$child" 2>/dev/null; do :; done
+  end_child
+  return "$got"
+}
+
+# Ends the guard's child in hand, if any, with all it started and left. It never waits for it: where a signal comes as
+# the child ends, bash forgets that it did, and would wait for its next child to end, the run itself.
+end_child() {
+  [[ -n $child ]] || return 0
+  disown "$child" 2>/dev/null
+  kill -KILL -- "-$child" 2>/dev/null
+  child=""
+}
+
+# Runs the words given, those that reach a disk or systemd, which may never answer, in place of the guard's child it's
+# called in, under timeout(1): a TERM once $look_seconds passed, then a KILL, to the child's whole process group. It
+# holds programs alone, so a function goes in a bash of its own, with this guard's functions and variables as they are,
+# never the script's file, which another version may have replaced since the run started.
+limited() {
+  if [[ $os == Darwin ]]; then
+    "$@"
+    return
+  fi
+  exec timeout -k 5 "$look_seconds" "$BASH" -c '. /dev/fd/9; exec 9<&-; set -uo pipefail; "$@"' guard "$@" \
+    9< <(declare -f; declare -p $(compgen -v -X '![a-z]*'))
+}
 
 to_mb() {
   case $1 in
@@ -301,6 +346,10 @@ if ! [[ $echo_output =~ ^[01]$ ]]; then
 fi
 if ! [[ $dumps =~ ^[01]$ ]]; then
   echo "GUARD: GUARD_DUMPS must be 1, to leave the run's crashes their dumps of memory, or 0, for none, got '${dumps}'" >&2
+  exit 2
+fi
+if ! [[ $look_seconds =~ ^[1-9][0-9]*$ ]]; then
+  echo "GUARD: GUARD_LOOK_SECONDS must be a whole number from 1, got '${look_seconds}'" >&2
   exit 2
 fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
@@ -352,6 +401,9 @@ label=$weight:${log##*/}
 label=${label//[[:space:]]/_}
 scope="guarded-test-${id}.scope"
 disk_file=$state/disk/$id
+# What the guard's child in hand prints, and its pid, none while there's none ([apart]).
+said=$state/said.$id
+child=""
 # This run's process group (S765; runs_going): its guard's own process until its command starts.
 group=$$
 # The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
@@ -494,7 +546,10 @@ if [[ $os == Darwin ]]; then
   # Stops the run's process group: TERM, then KILL once five seconds passed.
   stop_run() {
     [[ -z "${pid:-}" ]] && return 0
+    # Its group, and what launches the run too, which has none of its own yet as it starts, and then never starts the
+    # run (L762).
     kill -TERM -- "-$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
     local waited_s=0
     while kill -0 "$pid" 2>/dev/null && (( waited_s < 5 )); do
       sleep 1
@@ -583,6 +638,9 @@ else
   # Prints the size of each test cache file in folder $1 that no run wrote for $2 minutes, deleting it.
   stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -printf '%s\n' -delete 2>/dev/null; }
 
+  # Whether systemd-run does what the words given ask, saying nothing of why it doesn't.
+  systemd_runs() { systemd-run "$@" 2>/dev/null; }
+
   # Puts the run in a systemd user scope capping its memory and CPUs, or refuses an uncontained run. The scope takes its
   # run's words as written where systemd takes the switch for it (S583): from 258 on, systemd expands `$` in a scope's
   # words unless told not to, and one before 254 refuses the switch and expands nothing there. `--version` asks whether
@@ -590,8 +648,8 @@ else
   contain() {
     cap=()
     local as_written=''
-    systemd-run --expand-environment=no --version >/dev/null 2>&1 && as_written=--expand-environment=no
-    if systemd-run --user --scope --quiet ${as_written:+"$as_written"} true 2>/dev/null; then
+    apart limited systemd_runs --expand-environment=no --version && as_written=--expand-environment=no
+    if apart limited systemd_runs --user --scope --quiet ${as_written:+"$as_written"} true; then
       cap=(systemd-run --user --scope --quiet ${as_written:+"$as_written"} --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${weight}")
       echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
     else
@@ -645,7 +703,7 @@ else
   }
 
   # Starts reading the idle CPUs a cap below the run's own rises by.
-  cap_start() { ticks=$(cpu_ticks); }
+  cap_start() { apart cpu_ticks; read -r ticks < "$said"; }
 
   # A cap below the run's own rises by the CPUs idle since the last renewal.
   cap_follow() {
@@ -668,7 +726,10 @@ else
     while :; do
       load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
       [[ $load_state != not-found ]] && break
-      kill -0 "$pid" 2>/dev/null || return 0
+      # With no scope yet, what launches the run hasn't started it, and ends before it does, with a process group of its
+      # own or none (L762). With nothing there to signal, the run has ended. Its group is never signalled here: what it
+      # left running outside its scope may go on (L750).
+      kill -TERM "$pid" 2>/dev/null || return 0
       sleep 0.1
     done
 
@@ -861,32 +922,32 @@ defines_of() {
 }
 
 # Gives the run a settings folder of its own, $run_tmp/settings, that has Flutter build in memory, in $run_tmp/build, and
-# finds the kernel the tree's last run with its defines used, by $kernels_used (S760). Flutter takes a build folder
-# relative to the project's alone, and adds it to itself for the kernel, <build>/test_cache/<build>/<name>: a step up
-# for each folder of both paths leads to the root from either. test_cache is there before Flutter starts, as the
-# compiler loads the kernel by that path made short, but compares its sources only where it finds it by the path as it
-# is: without the folder, it would run the kernel's old code whatever changed since.
+# finds the kernel the tree's last run with its defines used, by $kernels_used (S760). It prints, a line each, the folder
+# Flutter reads its settings in otherwise, the run's own and its build folder, the number of its defines, and that
+# kernel's name, empty for none. Flutter takes a build folder relative to the project's alone, and adds it to itself for
+# the kernel, <build>/test_cache/<build>/<name>: a step up for each folder of both paths leads to the root from either.
+# test_cache is there before Flutter starts, as the compiler loads the kernel by that path made short, but compares its
+# sources only where it finds it by the path as it is: without the folder, it would run the kernel's old code whatever
+# changed since.
 kernel_to_memory() {
-  local own=${XDG_CONFIG_HOME:-$HOME/.config} folder up
-  flutter_settings=${XDG_CONFIG_HOME:-$HOME/.config/flutter}
+  local own=${XDG_CONFIG_HOME:-$HOME/.config} flutter=${XDG_CONFIG_HOME:-$HOME/.config/flutter} folder up defines kernel
   folder=$(cd "$run_tmp" && pwd -P) && mkdir -p -- "$folder/settings" "$folder/build/test_cache" || return
   [[ -d $own ]] && find "$own" -mindepth 1 -maxdepth 1 ! -name settings ! -name tool_state \
     -exec ln -s -t "$folder/settings" -- {} +
-  [[ -f $flutter_settings/tool_state ]] && cp -- "$flutter_settings/tool_state" "$folder/settings/"
+  [[ -f $flutter/tool_state ]] && cp -- "$flutter/tool_state" "$folder/settings/"
   up=$(printf '%s' "$(pwd -P)$folder/build" | tr -dc / | sed 's|/|../|g')
   # Flutter's own settings, a JSON object, with the build folder last, so it holds whatever they say.
-  { cat -- "$flutter_settings/settings" 2>/dev/null || echo '{}'; } | awk -v line="\"build-dir\": \"$up${folder#/}/build\"" '
+  { cat -- "$flutter/settings" 2>/dev/null || echo '{}'; } | awk -v line="\"build-dir\": \"$up${folder#/}/build\"" '
     { all = all $0 "\n" }
     END {
       sub(/[[:space:]]*[}][[:space:]]*$/, "", all)
       if (all !~ /^[[:space:]]*[{]/) all = "{"
       print all (all ~ /^[[:space:]]*[{]$/ ? "" : ",") "\n  " line "\n}"
     }' > "$folder/settings/settings"
-  run_settings=$folder/settings
-  run_build=$folder/build
-  run_defines=$(defines_of "$@")
-  run_kernel=$(awk -v defines="$run_defines" '$1 == defines {print $2}' "$kernels_used" 2>/dev/null)
-  [[ -n $run_kernel && -f $kernels/$run_kernel ]] || run_kernel=""
+  defines=$(defines_of "$@")
+  kernel=$(awk -v defines="$defines" '$1 == defines {print $2}' "$kernels_used" 2>/dev/null)
+  [[ -n $kernel && -f $kernels/$kernel ]] || kernel=""
+  printf '%s\n' "$flutter" "$folder/settings" "$folder/build" "$defines" "$kernel"
 }
 
 # Puts the kernel the run made in the tree, where the tree has none of its name or one it is more than a tenth bigger
@@ -1141,7 +1202,8 @@ why_behind() {
 # are going in all (S801).
 ledger() {
   (
-    lock_8
+    # A `reserve` comes with it taken ([reserve]).
+    [[ $1 == reserve ]] || lock_8
     : >> "$ledger_file"
     : >> "$waiting_file"
     # Keeps the waiting runs' places, with this run's own when it waits.
@@ -1262,6 +1324,14 @@ ledger() {
   ) 8>"$state/ledger.lock"
 }
 
+# The ledger's `reserve`, for the guard's child, which it takes the place of ([apart], [limited]): it looks at the disks and
+# the other runs' scopes. Its limit counts from the lock on, as the line for the lock is no look of its own (L762).
+reserve() {
+  exec 8>"$state/ledger.lock"
+  lock_8
+  limited ledger reserve "$1"
+}
+
 # Records what this run has taken of the disk so far.
 took_disk() {
   echo "$expect_disk_mb $1" > "$disk_file.tmp" && mv -- "$disk_file.tmp" "$disk_file"
@@ -1310,8 +1380,9 @@ group_since=$(started_at "$group")
 arrived=$(date +%s)
 due_at=$(( arrived + due_seconds ))
 due_clock=$(clock_at "$due_at")
-# A guard that ends while it waits gives up its place at once.
-trap 'ledger release' EXIT
+# A guard that ends while it waits gives up its place at once, once its look at the machine, which may hold the ledger's
+# lock, has ended with it.
+trap 'end_child; rm -f -- "$said"; ledger release' EXIT
 while :; do
   nap=3
   # The time comes from bash itself where it tells it, from 5.0 on: a Mac's 3.2 asks date.
@@ -1321,19 +1392,27 @@ while :; do
     nap=$(( heavier + due ))
     (( nap < 3 )) && nap=3
     (( nap > 10 )) && nap=10
-    (( place < now + nap + 10 )) && ledger place
+    (( place < now + nap + 10 )) && apart ledger place
     (( SECONDS >= next_note )) && note=$(why_behind)
   else
     size_run
     idle=0
     (( cpu_wait )) && idle=$(idle_now)
-    note=$(ledger reserve "$idle") && break
+    apart reserve "$idle"
+    got=$?
+    IFS= read -r note < "$said"
+    (( got )) || break
+    # 1 says why it waits: anything else is a look that didn't come through.
+    (( got > 1 )) && note="its look at the machine didn't come through, in ${look_seconds} s at most"
   fi
   if (( SECONDS >= next_note )); then
     echo "GUARD: waiting for room: ${note}" | tee -a "$log" >&2
     next_note=$((SECONDS + 60))
   fi
-  sleep "$nap"
+  # Waited on, so an INT to the guard alone, as a land's stop sends it first, ends it: with no trap of its own yet, bash
+  # drops one that comes as it runs a program (L762). A TERM always ends it here.
+  sleep "$nap" &
+  wait "$!"
 done
 cpu_cap=$note
 read_drives
@@ -1375,6 +1454,9 @@ cleanup() {
   local status=$?
   trap - EXIT
   trap '' INT TERM
+  set +m
+  end_child
+  rm -f -- "$said"
 
   if stop_run; then
     end_browsers "${run_tmp%/*}" "${run_tmp##*/}"
@@ -1403,7 +1485,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tcpu_cap\tdisk_mb\tdisk_room_mb\n' > "$mem_log"
 contain
-builds_start=$(builds_mb)
+# What it prints counts though it fails, as du does where one of the folders isn't there. Nothing while the look said
+# nothing: they count from the first that does, so none of them is the run's.
+builds_start=""
+apart limited builds_mb
+read -r builds_start < "$said"
 builds_now=$builds_start
 # The run's output goes to its log, or with GUARD_ECHO, into a pipe whose reader writes it to the log and to the guard's
 # own output as it comes (S537).
@@ -1415,10 +1501,6 @@ if (( echo_output )); then
   tee -a -- "$log" < "$run_out" &
   echo_pid=$!
 fi
-# Record the launcher before an interruption can enter cleanup.
-interrupted=0
-trap 'interrupted=130' INT
-trap 'interrupted=143' TERM
 # dart test starts as tool/ci's scripts start theirs (S754): tool/ci/server.sh says what of Dart's the switch is for.
 if [[ ${1:-} == dart && ${2:-} == test ]]; then
   shift 2
@@ -1426,31 +1508,45 @@ if [[ ${1:-} == dart && ${2:-} == test ]]; then
 fi
 # The run copies the kernel itself, in its cgroup and with its lease renewed: a busy disk can take a minute over it.
 if (( ! tmp_on_disk )) && tests_flutter "$@"; then
-  kernel_to_memory "$@"
+  apart limited kernel_to_memory "$@" && {
+    IFS= read -r flutter_settings
+    IFS= read -r run_settings
+    IFS= read -r run_build
+    read -r run_defines
+    IFS= read -r run_kernel
+  } < "$said"
   [[ -n $run_kernel ]] \
     && set -- /bin/sh -c 'cp -p -- "$1" "$2"; shift 2; exec "$@"' guard-kernel "$kernels/$run_kernel" "$run_build/" "$@"
 fi
 # What starts from here on carries this shell's coredump_filter (core(5)), and with an empty one a crash dumps none of
 # the program's memory (L749). Where there's none to write, as on a Mac, the run starts as it is.
 (( dumps )) || { echo 0 > /proc/self/coredump_filter; } 2>/dev/null
-# Git run in a test's temp folder finds no repository around it, as it would
-# under /tmp: the temp root may sit inside this one.
-launch "$@"
-pid=$!
-# The run counts by its own process group from here on, whatever becomes of its guard.
-group=$pid
-group_since=$(started_at "$group") || group_since=-
 # Passes the INT on to the run, cut short, once (S537): a run its land stopped is no whole run to size the next on.
 cut_short() {
   (( cut )) && exit 130
   cut=1
+  # A run with no process group of its own yet hasn't started, and never does ([stop_run]); one whose group has gone
+  # ended.
+  kill -INT -- "-$pid" 2>/dev/null || exit 130
   echo "GUARD: an INT, passed on to the run, which is cut short" | tee -a "$log" >&2
-  kill -INT -- "-$pid" 2>/dev/null
 }
+# Till here a stop ends the guard where it stands, so nothing starts after one (L762). It's held back while the run
+# starts alone, so the cleanup knows the run.
+interrupted=0
+trap 'interrupted=130' INT
+trap 'interrupted=143' TERM
+(( interrupted != 0 )) && exit "$interrupted"
+# Git run in a test's temp folder finds no repository around it, as it would
+# under /tmp: the temp root may sit inside this one.
+launch "$@"
+pid=$!
 trap cut_short INT
 trap 'exit 143' TERM
 (( interrupted != 0 )) && exit "$interrupted"
-ledger renew
+# The run counts by its own process group from here on, whatever becomes of its guard.
+apart started_at "$pid" && read -r group_since < "$said" || group_since=-
+group=$pid
+apart ledger renew
 
 # Kills the run for the reason given; `room` after it says the reason is this machine's room (GUARD_ROOM).
 kill_run() {
@@ -1472,7 +1568,8 @@ short_for=""
 my_turn() {
   local sooner runs
   if (( short_samples == 0 )); then
-    read -r sooner runs < <(ledger turn)
+    apart ledger turn
+    read -r sooner runs < "$said"
     short_turn=$(( sooner * turn_samples ))
     short_for=""
     (( runs > 1 )) && short_for=", and of the ${runs} runs going, this one started last at the lowest weight"
@@ -1482,65 +1579,91 @@ my_turn() {
   (( short_samples > short_turn ))
 }
 
-cgroup=""
-cap_start
-next_renewal=$((SECONDS + 15))
-while kill -0 "$pid" 2>/dev/null; do
+# Takes a sample of the machine and the run, and prints it: when and its figures on a line, and then, on a line each,
+# empty where there's none, the run's cgroup, why it's past its cap, and why a drive stops it.
+look() {
+  local avail oom_now tmp_mb load disk_mb drives room quiet=0
   avail=$(available_mb)
   sample_run
   oom_now=$(oom_kills_now)
-  (( oom_now > oom_kills )) && oom_kills=$oom_now
   tmp_mb=$(du -sm "$run_tmp" 2>/dev/null | cut -f1)
   load=$(load_now)
   disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
   drives=$(drives_now)
   room=$(disk_room_mb "$drives")
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%T)" "$avail" "${rss:-0}" "${count:-0}" "${tmp_mb:-0}" "$load" "$run_mb" "$cpu_cap" "$disk_mb" "$room" >> "$mem_log"
-  (( ${rss:-0} > peak_rss )) && peak_rss=${rss:-0}
-  (( avail < low_avail )) && low_avail=$avail
-  (( ${tmp_mb:-0} > peak_tmp )) && peak_tmp=${tmp_mb:-0}
-  (( run_mb > peak_run )) && peak_run=$run_mb
-  (( disk_mb > peak_disk )) && peak_disk=$disk_mb
-  (( room < low_room )) && low_room=$room
   awk -v a="$load" -v b="$peak_load" 'BEGIN {exit !(a > b)}' && peak_load=$load
-  if over=$(over_cap); then
-    kill_run "$over"
-    break
-  fi
-  if (( avail >= min_mb )); then
-    short_samples=0
-  elif my_turn; then
-    killed_short=1
-    kill_run "MemAvailable ${avail} MB < ${min_mb} MB${short_for}" room
-    break
-  fi
-  if (( room < min_disk_mb )); then
-    kill_run "disk room ${room} MB < ${min_disk_mb} MB" room
-    break
-  fi
-  over=$(drive_over "$drives")
-  if [[ -n $over ]]; then
-    kill_run "$over" room
-    break
-  fi
   if (( quiet_limit > 0 )); then
-    # Each read on its own, never inside the arithmetic: bash 5.2 loses a TERM that comes as it reads a command there,
-    # and the loop with it, and then waits for the run to end by itself (S510).
-    wrote=$(mtime_of "$log" 2>/dev/null || date +%s)
-    now=$(date +%s)
-    quiet=$(( now - wrote ))
-    if (( quiet >= quiet_limit )); then
+    quiet=$(mtime_of "$log" 2>/dev/null || date +%s)
+    quiet=$(( $(date +%s) - quiet ))
+  fi
+  echo "$(date +%T) ${avail:-0} ${rss:-0} ${count:-0} ${tmp_mb:-0} ${load:-0} ${run_mb:-0} $disk_mb ${room:-0} ${oom_now:-0} $peak_load $quiet"
+  echo "$cgroup"
+  echo "$(over_cap)"
+  echo "$(drive_over "$drives")"
+}
+
+# Follows what the run takes of the disk and the CPUs that free up, once a renewal of its lease, and prints what its
+# builds hold, its CPU cap, and the CPUs' ticks the next one counts from.
+follow() {
+  builds_now=$(builds_mb)
+  took_disk "$disk_mb"
+  cap_follow
+  echo "$builds_now $cpu_cap ${ticks:-}"
+}
+
+cgroup=""
+disk_mb=0
+cap_start
+next_renewal=$((SECONDS + 15))
+# Once the run is cut short, the guard only waits for its end, as it writes its report: nothing more starts here (L762).
+while (( ! cut )) && kill -0 "$pid" 2>/dev/null; do
+  # A look that didn't come through says nothing of the run: the next one does.
+  if apart limited look && (( ! cut )); then
+    {
+      read -r at avail rss count tmp_mb load run_mb disk_mb room oom_now peak_load quiet
+      IFS= read -r cgroup
+      IFS= read -r over_run
+      IFS= read -r over_drive
+    } < "$said"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$at" "$avail" "$rss" "$count" "$tmp_mb" "$load" "$run_mb" "$cpu_cap" "$disk_mb" "$room" >> "$mem_log"
+    (( oom_now > oom_kills )) && oom_kills=$oom_now
+    (( rss > peak_rss )) && peak_rss=$rss
+    (( avail < low_avail )) && low_avail=$avail
+    (( tmp_mb > peak_tmp )) && peak_tmp=$tmp_mb
+    (( run_mb > peak_run )) && peak_run=$run_mb
+    (( disk_mb > peak_disk )) && peak_disk=$disk_mb
+    (( room < low_room )) && low_room=$room
+    if [[ -n $over_run ]]; then
+      kill_run "$over_run"
+      break
+    fi
+    if (( avail >= min_mb )); then
+      short_samples=0
+    elif my_turn; then
+      killed_short=1
+      kill_run "MemAvailable ${avail} MB < ${min_mb} MB${short_for}" room
+      break
+    fi
+    if (( room < min_disk_mb )); then
+      kill_run "disk room ${room} MB < ${min_disk_mb} MB" room
+      break
+    fi
+    if [[ -n $over_drive ]]; then
+      kill_run "$over_drive" room
+      break
+    fi
+    if (( quiet_limit > 0 && quiet >= quiet_limit )); then
       kill_run "the log got nothing for ${quiet} s, as a test spinning past its timeout does"
       break
     fi
   fi
-  if (( SECONDS >= next_renewal )); then
-    ledger renew
-    builds_now=$(builds_mb)
-    took_disk "$disk_mb"
-    cap_follow
+  if (( ! cut && SECONDS >= next_renewal )); then
+    apart ledger renew
+    (( ! cut )) && apart limited follow && read -r builds_now cpu_cap ticks < "$said"
+    [[ -n $builds_start ]] || builds_start=$builds_now
     next_renewal=$((SECONDS + 15))
   fi
+  (( cut )) && break
   # Waited on, so an INT or a TERM is taken as it comes, never a sample later (S537).
   sleep "$sample" &
   napping=$!
@@ -1558,10 +1681,13 @@ elif (( killed )); then
   echo "GUARD: the guard killed the run, so it fails with its command's own exit (${status}): ${killed_for}" | tee -a "$log" >&2
 fi
 # The scope's own record says whether the kernel killed anything in the run, whatever its command returned.
-oom_now=$(oom_kills_now)
+apart oom_kills_now
+read -r oom_now < "$said"
 (( oom_now > oom_kills )) && oom_kills=$oom_now
-oom_ended && (( oom_kills == 0 )) && oom_kills=1
-builds_now=$(builds_mb)
+apart oom_ended && (( oom_kills == 0 )) && oom_kills=1
+# A run cut short teaches the next ones nothing, so what it took of the disk isn't looked at again.
+(( cut )) || { apart limited builds_mb; read -r builds_now < "$said"; }
+[[ -n $builds_start ]] || builds_start=$builds_now
 disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
 (( disk_mb > peak_disk )) && peak_disk=$disk_mb
 if (( oom_kills > 0 )); then

@@ -387,6 +387,36 @@ void main() {
     },
   );
 
+  test(
+    'Given a tree with a build folder and no .dart_tool, '
+    'when its guarded run writes 30 MB in that build folder, '
+    'then the guard counts them as the disk the run took (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final tree = await scratchFolder('tree');
+      await Directory('$tree/build').create();
+
+      final run = await GuardRun.start(
+        folder,
+        {
+          ..._sampled,
+          'GUARD_PROFILE': 'small',
+          'MAX_MEMORY': '512M',
+          'GUARD_WAIT': '0',
+          'MIN_DISK_MB': '0',
+        },
+        ['sh', '-c', 'head -c 30M /dev/zero > build/made'],
+        at: tree,
+      );
+      await run.ended.timeout(hangAfter);
+
+      expect(
+        int.parse(run.summary['peak_disk_mb']!),
+        inInclusiveRange(30, 31),
+      );
+    },
+  );
+
   group(
     'Given a small run capped at 512M named "land app tests" that ended with its temporary files in memory, holding 50 MB and writing nothing to the disk,',
     () {

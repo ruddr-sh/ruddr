@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart' show writeExecutable;
-import 'support/guard_runs.dart' show lookedOnceReady, onceReadyPath;
+import 'support/guard_runs.dart' show GuardRun, lookedOnceReady, onceReadyPath;
 
 /// The guard's word on a run it stops itself (S438; guarded-test.sh,
 /// `GUARD_STOPPED`): one line, why it stopped it, in the file that names,
@@ -14,7 +14,10 @@ import 'support/guard_runs.dart' show lookedOnceReady, onceReadyPath;
 /// a TERM to the guard, as a land's check's stop sends its process group,
 /// ends its run with it wherever it lands (S510). Its run takes an INT as
 /// it would with no guard, so a script it runs, as tool/ci/app.sh, can end
-/// its batches on a stop's (S538).
+/// its batches on a stop's (S538). The guard takes the first word to stop
+/// whatever it's at (L762): bash lost one now and then that came as it read
+/// what a program printed, so the tests here hold it at such a program, one
+/// that never answers, as on a disk that hangs.
 void main() {
   group(
     'Given the guard, the free memory it keeps above all this machine has, and GUARD_STOPPED naming a file, '
@@ -409,6 +412,376 @@ void main() {
       expect(File('$folder/took').readAsStringSync(), 'INT\n');
     },
   );
+
+  test(
+    'Given a guard whose look at what its run\'s files take never comes back, '
+    'when the guard alone is sent a TERM, '
+    'then it ends with 143, its run with it, its cleanup done (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'du', asked: '-sm $folder/tmp/*'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      final exit = await untilDone(guarded.stop(), 'the guard\'s end');
+
+      expect(
+        [exit, _runs(_runOf(folder)), _leftIn(folder)],
+        [143, isFalse, isEmpty],
+      );
+    },
+  );
+
+  group(
+    'Given a guard that gives a look five seconds, '
+    'and whose look at what its run\'s files take never comes back, ignoring a TERM, '
+    'when the guard alone is sent an INT, as a land\'s stop sends it first,',
+    () {
+      late String folder;
+      late int exit;
+
+      setUpAll(() async {
+        folder = await scratchFolder('guard');
+        final guarded = await GuardRun.start(
+          folder,
+          {..._atOnce, 'GUARD_LOOK_SECONDS': '5'},
+          _tillEnded(folder),
+          path: _neverAnswers(
+            folder,
+            'du',
+            asked: '-sm $folder/tmp/*',
+            ignoring: 'TERM',
+          ),
+        );
+        _letsGoAfter(folder);
+        await _held(folder);
+
+        guarded.interrupt();
+        exit = await untilDone(guarded.ended, 'the guard\'s end');
+      });
+
+      test('then its run takes the INT (L762).', () {
+        expect(File('$folder/took').readAsStringSync(), 'INT\n');
+      });
+
+      test('then it ends with 130, its cleanup done (L762).', () {
+        expect([exit, _leftIn(folder)], [130, isEmpty]);
+      });
+
+      test('then the program it looked by has ended with it (L762).', () {
+        expect(_runs(_heldAt(folder)), isFalse);
+      });
+    },
+  );
+
+  test(
+    'Given a guard that gives a look five seconds, '
+    'and whose look at what its run\'s files take never comes back, '
+    'when its run ends well by itself, '
+    'then the guard passes, with exit 0 (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        {..._atOnce, 'GUARD_LOOK_SECONDS': '5'},
+        ['sh', '-c', 'until [ -e $folder/held ]; do sleep 0.1; done'],
+        path: _neverAnswers(folder, 'du', asked: '-sm $folder/tmp/*'),
+      );
+      _letsGoAfter(folder);
+
+      final exit = await untilDone(guarded.ended, 'the guard\'s end');
+
+      expect(exit, 0);
+    },
+  );
+
+  test(
+    'Given a guard whose look at what the tree\'s builds hold, before it starts its run, never comes back, '
+    'when the guard alone is sent a TERM, '
+    'then it ends with 143, its cleanup done, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'du', asked: '*/.dart_tool'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      final exit = await untilDone(guarded.stop(), 'the guard\'s end');
+
+      expect(
+        [exit, _leftIn(folder), File('$folder/run').existsSync()],
+        [143, isEmpty, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard whose trial of a scope, before it starts its run, never comes back, '
+    'when the guard alone is sent an INT, as a land\'s stop sends it first, '
+    'then it ends with 130, its cleanup done, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'systemd-run', asked: '*--scope*true'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      guarded.interrupt();
+      final exit = await untilDone(guarded.ended, 'the guard\'s end');
+
+      expect(
+        [exit, _leftIn(folder), File('$folder/run').existsSync()],
+        [130, isEmpty, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard that readies Flutter\'s settings for a `flutter test`, by a program that never answers, '
+    'when the guard alone is sent a TERM, '
+    'then it ends with 143, its cleanup done, that `flutter test` never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      writeExecutable('$folder/flutter', '#!/bin/sh\n: > $folder/run\n');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        ['$folder/flutter', 'test'],
+        path: _neverAnswers(folder, 'tr', asked: '-dc /'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      final exit = await untilDone(guarded.stop(), 'the guard\'s end');
+
+      expect(
+        [exit, _leftIn(folder), File('$folder/run').existsSync()],
+        [143, isEmpty, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard whose run is about to start, what launches it held before it has a process group of its own, '
+    'when the guard alone is sent an INT, as a land\'s stop sends it first, '
+    'then it ends with 130, its cleanup done, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'env', asked: '--default-signal*'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      guarded.interrupt();
+      final exit = await untilDone(guarded.ended, 'the guard\'s end');
+
+      expect(
+        [
+          exit,
+          _leftIn(folder),
+          _runs(_heldAt(folder)),
+          File('$folder/run').existsSync(),
+        ],
+        [130, isEmpty, isFalse, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard whose run is about to start, what launches it held in a process group of its own, before the run has a scope, '
+    'when the guard alone is sent a TERM, '
+    'then it ends with 143, its cleanup done, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        _atOnce,
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'systemd-run', asked: '*--unit=*'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      final exit = await untilDone(guarded.stop(), 'the guard\'s end');
+
+      expect(
+        [
+          exit,
+          _leftIn(folder),
+          _runs(_heldAt(folder)),
+          File('$folder/run').existsSync(),
+        ],
+        [143, isEmpty, isFalse, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard whose look at a drive\'s room, as it waits for its own, never comes back, '
+    'when the guard alone is sent an INT, as a land\'s stop sends it first, '
+    'then it ends by it, its place given up, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      await File('$folder/drive').writeAsString('1 $folder\n');
+      final guarded = await GuardRun.start(
+        folder,
+        {..._atOnce, 'GUARD_WAIT': '1', 'GUARD_DRIVE': '$folder/drive'},
+        _tillEnded(folder),
+        path: _neverAnswers(folder, 'df', asked: '-PB1 -- $folder'),
+      );
+      _letsGoAfter(folder);
+      await _held(folder);
+
+      guarded.interrupt();
+      final exit = await untilDone(guarded.ended, 'the guard\'s end');
+
+      expect(
+        [exit, _leftIn(folder), File('$folder/run').existsSync()],
+        [-ProcessSignal.sigint.signalNumber, isEmpty, isFalse],
+      );
+    },
+  );
+
+  test(
+    'Given a guard that waits for more free memory than this machine has, between two looks at it, '
+    'when the guard alone is sent an INT, as a land\'s stop sends it first, '
+    'then it ends by it, its place given up, its run never started (L762).',
+    () async {
+      final folder = await scratchFolder('guard');
+      final guarded = await GuardRun.start(
+        folder,
+        {..._atOnce, 'GUARD_WAIT': '1', 'MIN_AVAILABLE_MB': '99999999'},
+        _tillEnded(folder),
+        path: _nappingPath(folder),
+      );
+      await until(
+        () => File('$folder/napping').existsSync(),
+        what: 'the guard waiting to look again',
+      );
+
+      guarded.interrupt();
+      final exit = await untilDone(guarded.ended, 'the guard\'s end');
+
+      expect(
+        [exit, _leftIn(folder), File('$folder/run').existsSync()],
+        [-ProcessSignal.sigint.signalNumber, isEmpty, isFalse],
+      );
+    },
+  );
+}
+
+/// What a guard here takes, unless its scenario says otherwise: a start at
+/// once, no floor of memory or disk, and a sample each second.
+const _atOnce = {
+  'GUARD_PROFILE': 'small',
+  'MAX_MEMORY': '256M',
+  'MAX_CPUS': '1',
+  'GUARD_WAIT': '0',
+  'GUARD_CPU_WAIT': '0',
+  'SAMPLE_SECONDS': '1',
+  'MIN_DISK_MB': '0',
+  'MIN_AVAILABLE_MB': '0',
+};
+
+/// A run of bash that writes its pid to [folder]'s `run` and goes on till
+/// it's ended, noting an INT it ends on in `took`.
+List<String> _tillEnded(String folder) => [
+  '/bin/bash',
+  '-c',
+  'trap "echo INT > $folder/took; exit 0" INT; echo \$\$ > $folder/run; '
+      'while :; do sleep 0.2; done',
+];
+
+/// A PATH with a [tool] first, in [folder]'s `tools`, that never answers
+/// when asked with words that match [asked], as a shell matches them: it
+/// writes its pid to [folder]'s `held` and goes on, whatever signal it's
+/// [ignoring], till [_letsGoAfter]. It leaves the rest to this machine's own
+/// (mechanics only).
+String _neverAnswers(
+  String folder,
+  String tool, {
+  required String asked,
+  String ignoring = '',
+}) {
+  final path = Platform.environment['PATH']!;
+  // Quoted but for its stars, as `$folder` may hold what a shell reads.
+  final pattern = asked.split('*').map((part) => "'$part'").join('*');
+  writeExecutable(
+    '$folder/tools/$tool',
+    '#!/bin/bash\n'
+        "PATH='$path'\n"
+        'case "\$*" in\n'
+        '  $pattern)\n'
+        '${ignoring.isEmpty ? '' : "    trap '' $ignoring\n"}'
+        '    echo \$\$ > $folder/held\n'
+        '    while [ -d $folder ] && [ ! -e $folder/let-go ]; do\n'
+        '      sleep 0.02\n'
+        '    done\n'
+        '    ;;\n'
+        'esac\n'
+        'exec $tool "\$@"\n',
+  );
+  return '$folder/tools:$path';
+}
+
+/// Waits till a guard is held at the program of [_neverAnswers] in
+/// [folder].
+Future<void> _held(String folder) => until(
+  () => File('$folder/held').existsSync() && _heldAt(folder) > 0,
+  what: 'the guard held at a program',
+);
+
+/// The pid of that program, 0 before it wrote it.
+int _heldAt(String folder) =>
+    int.tryParse(File('$folder/held').readAsStringSync().trim()) ?? 0;
+
+/// Lets the program of [_neverAnswers] in [folder] go once the test ended,
+/// so a guard that still waits for it can end too (mechanics only).
+void _letsGoAfter(String folder) =>
+    addTearDown(() => File('$folder/let-go').create());
+
+/// What a guard in [folder] left of its run there once it ended: its place
+/// in the line, its lease, its records, its temporary folder and its own
+/// words.
+List<String> _leftIn(String folder) {
+  final state = Directory('$folder/state').listSync();
+  return [
+    for (final file in state.whereType<File>())
+      if (file.path.endsWith('/ledger') || file.path.endsWith('/waiting'))
+        ...file.readAsLinesSync()
+      else if (file.path.contains('/said.'))
+        file.path,
+    for (final kept in ['state/going', 'state/disk', 'tmp'])
+      for (final entry in Directory('$folder/$kept').listSync()) entry.path,
+  ];
+}
+
+/// A PATH with a `sleep` first, in [folder]'s `tools`, that makes the file
+/// `napping` in [folder] as it starts (mechanics only).
+String _nappingPath(String folder) {
+  final path = Platform.environment['PATH']!;
+  writeExecutable(
+    '$folder/tools/sleep',
+    '#!/bin/sh\n: > $folder/napping\nPATH=\'$path\'\nexec sleep "\$@"\n',
+  );
+  return '$folder/tools:$path';
 }
 
 /// Runs `sleep 60` under the guard at once, in [folder], its state and
