@@ -3882,11 +3882,17 @@ class CodeRowHold {
     ScrollController scroll,
     this._held,
     Future<void> until,
-  ) : _scrolling = scroll.hasClients
-          ? scroll.position.isScrollingNotifier
-          : null {
+  ) {
     _layout.held = _held;
-    _scrolling?.addListener(_scrolled);
+    if (scroll.hasClients) {
+      _hears(scroll);
+    } else {
+      // Held as its view is made, which has a scroll to hear once it's laid
+      // out, this frame.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (held && scroll.hasClients) _hears(scroll);
+      });
+    }
     unawaited(
       until.whenComplete(() {
         if (!held) return;
@@ -3900,10 +3906,13 @@ class CodeRowHold {
 
   final CodeLayout _layout;
   final CodeHeld _held;
-  final ValueListenable<bool>? _scrolling;
+  ValueListenable<bool>? _scrolling;
 
   /// Whether it holds its row still.
   bool get held => identical(_layout.held, _held);
+
+  void _hears(ScrollController scroll) =>
+      _scrolling = scroll.position.isScrollingNotifier..addListener(_scrolled);
 
   void _scrolled() {
     if (_scrolling?.value ?? false) release();

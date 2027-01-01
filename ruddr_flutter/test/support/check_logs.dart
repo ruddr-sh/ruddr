@@ -9,7 +9,13 @@ import 'package:ruddr_flutter/src/shell/check_log_view.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
-    show ReviewCode, ReviewPeek, ReviewPeekLine, ReviewPhoneCode;
+    show
+        ReviewCode,
+        ReviewLineRow,
+        ReviewPeek,
+        ReviewPeekLine,
+        ReviewPhoneCode,
+        ReviewPhoneLine;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'descendant.dart';
@@ -357,6 +363,30 @@ Finder get logCode => inLog(
 
 /// Each line of the log in sight, its number and its words, from the top.
 List<String> logShown(WidgetTester tester) => codeShownIn(tester, logCode);
+
+/// The first line of the log whole in sight under the head of the step that
+/// failed, by its number, and where its top stands.
+({int line, double at}) firstLineRead(WidgetTester tester) {
+  final under = tester.getRect(stepRow(CheckLogs.testStep)).bottom;
+  final rows = descendant(
+    of: logCode,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is ReviewLineRow || widget is ReviewPhoneLine,
+    ),
+  );
+  return [
+    for (final row in rows.evaluate())
+      (
+        line: switch (row.widget) {
+          ReviewLineRow(:final row) ||
+          ReviewPhoneLine(:final row) => row.line.newLine!,
+          _ => 0,
+        },
+        at: tester.getTopLeft(find.byElementPredicate((it) => it == row)).dy,
+      ),
+    // But for less than a pixel, as the log itself has it.
+  ].firstWhere((row) => row.at > under - 1);
+}
 
 /// The row of the log, or of the checks' list, that [words] name.
 Finder rowNamed(String words) => find.ancestor(
