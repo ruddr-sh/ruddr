@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/shell/carried_server.dart';
+import 'package:ruddr_flutter/src/shell/here_keys.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 
@@ -31,7 +32,8 @@ import '../support/wsl.dart' show ServerNotUpYet;
 // carries, in a scratch home whose settings.yaml names free ports:
 // `flutter test --tags service --run-skipped`. The app's own backend, started
 // beside it with no token kept, pairs itself with that server once it
-// answers, as a first start does, and asks it what it runs.
+// answers, by the key the server wrote in the scratch home's data folder
+// (S956), as a first start does, and asks it what it runs.
 //
 // The install, and the server it starts, run as you in a mount namespace of
 // their own where Windows' drive, /mnt/c, is an empty folder, so the
@@ -116,6 +118,7 @@ void main() {
             keep: MemoryTokens(),
             platform: TargetPlatform.linux,
             phone: false,
+            hereKeys: hereKeysHere({'XDG_DATA_HOME': '$root/data'}),
           );
           final setUp = Completer<Startup>();
           container.listen<Startup>(startupProvider, (_, state) {
@@ -142,7 +145,14 @@ void main() {
             what: 'the server to say where the app stands',
           );
           stands = app.pairing.value;
-          changes = await app.serverChanges();
+          // None of its calls goes out till it's paired (S446).
+          changes = await app.serverChanges().timeout(
+            const Duration(minutes: 1),
+            onTimeout: () => throw StateError(
+              'the server gave none of its changes in a minute: '
+              'the app stands ${app.pairing.value.name}',
+            ),
+          );
           installed = await setup.installed();
           head = '${(await Process.run('git', ['rev-parse', 'HEAD'])).stdout}'
               .trim();
@@ -299,14 +309,16 @@ exec env -i HOME='$root/home' PATH=/usr/local/bin:/usr/bin:/bin \\
 /// and runs the unit's command as systemd does, in its folder, in the
 /// background, its pid in state/server.pid; `stop` stops it. `show`, asked
 /// while the install waits for the server, is no call to log, and says
-/// nothing of it. The rest change nothing.
+/// nothing of it; nor is `show-environment`, by which the install asks
+/// whether your systemd answers before it changes anything: it does. The
+/// rest change nothing.
 String _systemctl(String root) =>
     '''#!/bin/sh
 unit='$root/config/systemd/user/ruddr-server.service'
 state='$root/state'
 '''
     r'''mkdir -p "$state"
-if [ "$2" = show ]; then exit 0; fi
+case "$2" in show | show-environment) exit 0 ;; esac
 printf '%s\n' "$*" >> "$state/systemctl.log"
 stop() {
   [ -f "$state/server.pid" ] || return 0
