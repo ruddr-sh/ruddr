@@ -3,12 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 /// A dashed line across the middle of its box, as a browser draws a dashed
-/// border [width] thick (`border-top: 1.5px dashed`, the compaction
-/// marker's; `1px dashed`, Pair a phone's Public line): as thick as the
-/// whole pixels of the screen it covers, one at least, with dashes at both
-/// ends and the gaps between them evened out.
+/// border [width] thick (`border-top: 1px dashed`, Pair a phone's Public
+/// line): as thick as the whole pixels of the screen it covers, one at least,
+/// with dashes at both ends and the gaps between them evened out.
 class DashedLine extends CustomPainter {
-  DashedLine({required this.color, required this.ratio, this.width = 1.5});
+  DashedLine({required this.color, required this.ratio, required this.width});
 
   final Color color;
 
@@ -31,10 +30,10 @@ class DashedLine extends CustomPainter {
         ? 0.0
         : math.max(0.0, (size.width - dashes * _dash) / (dashes - 1));
     // Not smoothed, so the rasterizer fills whole pixels of the screen in the
-    // line's full colour wherever the marker sits, as a browser snaps a
-    // border. The marker's place moves with the scroll and the heights above
-    // it, so snapping within the marker can't reach it: a smoothed line
-    // between two rows of pixels draws across both, paler.
+    // line's full colour wherever it sits, as a browser snaps a border. Its
+    // place moves with a scroll and the heights above it, so snapping within
+    // it can't reach that: a smoothed line between two rows of pixels draws
+    // across both, paler.
     final paint = Paint()
       ..color = color
       ..isAntiAlias = false;

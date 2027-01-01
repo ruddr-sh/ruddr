@@ -30,9 +30,9 @@ import '../widgets/tip.dart';
 
 // A chat's context and its compaction (SPEC §22; the shell page's
 // compaction state): the donut beside Send, its popover, and the words of
-// the marker a compaction leaves.
+// the line a compaction leaves.
 
-/// [tokens] as the donut and the compaction marker say them: in thousands,
+/// [tokens] as the donut and a compaction's line say them: in thousands,
 /// rounded down, so that the figure passes 150k only as the context does;
 /// under a thousand, as they are.
 String tokensLabel(int tokens) =>
@@ -69,7 +69,7 @@ class ContextFigure extends StatelessWidget {
   };
 }
 
-/// Why a compaction with [cause] ran, as its marker says it (compaction.md,
+/// Why a compaction with [cause] ran, as its line says it (compaction.md,
 /// Each compactor), a unit's naming its [unit].
 String compactionLabel(CompactionCause? cause, {String? unit}) =>
     switch (_causeWords(cause, unit: unit)) {
@@ -111,7 +111,7 @@ String? compactionFocus(Compaction compaction) {
   return '“$cut”';
 }
 
-/// The context [compaction] freed, as its marker gives it after why it ran:
+/// The context [compaction] freed, as its line gives it after why it ran:
 /// before and after, from before alone when Codex gives no after, and
 /// nothing when the transcript tells neither.
 String? compactionFigures(Compaction compaction) =>
@@ -122,7 +122,7 @@ String? compactionFigures(Compaction compaction) =>
       _ => null,
     };
 
-/// What [compaction]'s marker says, in one shape whatever its day and cause:
+/// What [compaction]'s line says, in one shape whatever its day and cause:
 /// when it ran, as a message's time says it, why, its coordinator's focus
 /// in quotes, and the context it freed when that is known (chat.md, *Build
 /// notes*, Compaction), such as `16:20 · Compacted after 50 min idle ·

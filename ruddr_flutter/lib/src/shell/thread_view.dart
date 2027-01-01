@@ -53,6 +53,7 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/zoom.dart' show inShortWindow;
+import 'across_marker.dart';
 import 'attention.dart';
 import 'chat_draws.dart';
 import 'chat_find_state.dart' show viewedFind;
@@ -64,7 +65,6 @@ import 'chat_map_state.dart';
 import 'chat_threads.dart';
 import 'chat_view_size.dart' show largestChatViewProvider;
 import 'decisions_state.dart' show sidePanelProvider;
-import 'compaction_marker.dart';
 import 'composer.dart';
 import 'decision_card.dart';
 import 'disk_trouble.dart';
@@ -2702,10 +2702,6 @@ class _EntryState extends ConsumerState<_Entry>
               chat: chat,
               now: now,
             ),
-            CompactionLine(:final item) => CompactionMarker(
-              compaction: item,
-              now: now,
-            ),
             // A subagent's says where it is, or how it ended (A766).
             NowLine() when _run != null => RunNowLine(
               chat: chat,
@@ -2884,7 +2880,6 @@ class _EntryState extends ConsumerState<_Entry>
             // new session doesn't have (design page 17, Started fresh).
             PauseLine(:final item) when item.fresh => AcrossMarker(
               words: freshLabel(item, now, hours),
-              solid: true,
             ),
             // When it paused or resumed (the shell page, pauseone), and what
             // stopped it, a restart, after it.

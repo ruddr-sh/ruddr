@@ -7,6 +7,8 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 
+import '../shell/compaction_in_run_test.dart' show clickLine, standing;
+import '../shell/thread_view_test.dart' show bash;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -259,6 +261,55 @@ void main() {
           );
           expect(find.byType(ContextMeter), findsNothing);
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Search at rest on the phone after a run of four calls, compacted as the window filled between the second and the third, '
+    "when its run's line is tapped, "
+    'then the compaction stands among its last four steps, at its time (A797).',
+    (tester) async {
+      await openOnPhone(
+        tester,
+        FakeBackend(
+          chats: ChatState.atRest,
+          threads: {
+            ChatState.search.id: [
+              bash('ls', 'cmdr agent ls'),
+              bash('start', 'cmdr agent start prototyper'),
+              Compaction(
+                id: 'compact',
+                at: DateTime(2026, 11, 6, 14, 13),
+                cause: CompactionCause.fullWindow,
+                before: 567000,
+                after: 117000,
+              ),
+              bash('send', 'cmdr agent send prototyper'),
+              bash('status', 'cmdr agent status prototyper'),
+            ],
+          },
+        ),
+        now: ChatState.drawnAt,
+        row: 'Search · Larch',
+      );
+
+      await clickLine(tester, 'cmdr agent status prototyper');
+
+      expect(
+        standing(tester, [
+          'cmdr agent ls',
+          'cmdr agent start prototyper',
+          '14:13 · Compacted as the window filled · 567k → 117k',
+          'cmdr agent send prototyper',
+          'cmdr agent status prototyper',
+        ]),
+        [
+          'cmdr agent start prototyper',
+          '14:13 · Compacted as the window filled · 567k → 117k',
+          'cmdr agent send prototyper',
+          'cmdr agent status prototyper',
+        ],
       );
     },
   );

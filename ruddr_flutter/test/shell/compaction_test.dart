@@ -398,7 +398,7 @@ void main() {
 
       testWidgets(
         'when it is open, '
-        'then its compaction marker says when and why it ran, with the context it freed: 15:20 · Compacted after 50 min idle · 212k → 31k.',
+        'then its line says when and why it compacted, with the context it freed: 15:20 · Compacted after 50 min idle · 212k → 31k.',
         (tester) async {
           await openAt(
             tester,

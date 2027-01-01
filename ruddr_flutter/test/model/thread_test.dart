@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fixtures.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
-/// agent's, a run of information lines, a compaction, pause or pick's line,
+/// agent's, a run of information lines, a pause or pick's line,
 /// a move to another agent's line, a disk's outage, a routine's, an Allow? or a stop, a
 /// decision's card, a page's, an issue's, or where the line of what the agent
 /// does now stands.
@@ -18,7 +18,6 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
   Run(:final lines) => 'run: ${idsOf(lines)}',
-  CompactionLine(:final item) => 'compaction: ${item.id}',
   PauseLine(:final item) => 'pause: ${item.id}',
   RunsOnLine(:final item) => 'runs on: ${item.id}',
   NewVersionLine(:final item) => 'new version: ${item.id}',
@@ -401,7 +400,7 @@ void main() {
 
   test('Given a compaction between calls, '
       'when the thread is drawn, '
-      'then it is a line of its own between two runs.', () {
+      'then it is a step of the one run they are (A797).', () {
     final at = DateTime(2026, 11, 6, 14, 10);
 
     final items = [
@@ -412,11 +411,150 @@ void main() {
 
     final entries = entriesOf(items);
 
-    expect(entries.map(shapeOf), [
-      'run: ls',
-      'compaction: compact',
-      'run: send',
+    expect(entries.map(shapeOf), ['run: ls compact send']);
+  });
+
+  test('Given two compactions among an agent\'s calls, '
+      'when the thread is drawn, '
+      'then the calls and both compactions are one run (A797).', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+
+    final items = [
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Compaction(id: 'first', at: at, cause: CompactionCause.fullWindow),
+      ToolCall(id: 'send', at: at, name: 'Bash', summary: 'cmdr agent send'),
+      Compaction(id: 'second', at: at, cause: CompactionCause.fullWindow),
+      ToolCall(
+        id: 'status',
+        at: at,
+        name: 'Bash',
+        summary: 'cmdr agent status',
+      ),
+    ];
+
+    final entries = entriesOf(items);
+
+    expect(entries.map(shapeOf), ['run: ls first send second status']);
+  });
+
+  test(
+    'Given a compaction at rest between the agent\'s reply and your message, '
+    'when the thread is drawn, '
+    'then it is a run of its own between the two bubbles (A797).',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 10);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.idle),
+        YourMessage(id: 'next', at: at, text: 'And A25?'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'agent: reply',
+        'run: compact',
+        'yours: next',
+      ]);
+    },
+  );
+
+  test(
+    'Given a chat that moved to another agent as the first one compacted, '
+    'and its compaction, over after the move, and a call, '
+    'when the thread is drawn, '
+    'then the move stands alone, and the compaction is a step of the run after it (A797).',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 10);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+        AgentSwitch(
+          id: 'move',
+          at: at,
+          from: AgentKind.claude,
+          to: AgentKind.codex,
+        ),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.you),
+        ToolCall(id: 'send', at: at, name: 'shell', summary: 'cmdr agent send'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'run: ls',
+        'agent switch: move',
+        'run: compact send',
+      ]);
+    },
+  );
+
+  test(
+    'Given a compaction at rest that resumes the agent, and after it Ruddr\'s resume and a call, '
+    'when the thread is drawn, '
+    'then the three are one run (A797).',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 10);
+
+      final items = [
+        AgentMessage(id: 'reply', at: at, text: 'Will do.'),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.resume),
+        Notice(
+          id: 'resume',
+          at: at,
+          text: 'Continue where you stopped.',
+          resume: true,
+        ),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['agent: reply', 'run: compact resume ls']);
+    },
+  );
+
+  test(
+    'Given a call cut short, and after it a compaction that resumes the agent, Ruddr\'s resume and a call, '
+    'when the thread is drawn, '
+    'then the resume starts a run of its own after the cut one (A165).',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 10);
+
+      final items = [
+        ToolCall(id: 'cut', at: at, name: 'Bash', summary: 'cmdr agent start'),
+        Compaction(id: 'compact', at: at, cause: CompactionCause.resume),
+        Notice(
+          id: 'resume',
+          at: at,
+          text: 'Continue where you stopped.',
+          resume: true,
+        ),
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['run: cut compact', 'run: resume ls']);
+    },
+  );
+
+  test('Given a run of a rest of six lines, two compactions and two calls, '
+      'when its steps are counted, '
+      'then they are ten (A797).', () {
+    final at = DateTime(2026, 11, 6, 14, 10);
+    final run = Run([
+      RunRest(id: 'rest:first', at: at, count: 6, firstId: 'first'),
+      Compaction(id: 'compact', at: at, cause: CompactionCause.fullWindow),
+      ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'cmdr agent ls'),
+      Compaction(id: 'again', at: at, cause: CompactionCause.fullWindow),
+      ToolCall(id: 'send', at: at, name: 'Bash', summary: 'cmdr agent send'),
     ]);
+
+    final steps = run.count;
+
+    expect(steps, 10);
   });
 
   test(
@@ -1132,7 +1270,7 @@ void main() {
   test(
     'Given the agent\'s reply, and after it an idle compaction, a member\'s mail and the agent\'s words, '
     'when the thread is drawn, '
-    'then the words are a line of the mail\'s run.',
+    'then the compaction, the mail and the words are one run (A797).',
     () {
       final at = DateTime(2026, 11, 6, 14, 40);
 
@@ -1150,11 +1288,7 @@ void main() {
 
       final entries = entriesOf(items);
 
-      expect(entries.map(shapeOf), [
-        'agent: reply',
-        'compaction: compact',
-        'run: mail words',
-      ]);
+      expect(entries.map(shapeOf), ['agent: reply', 'run: compact mail words']);
     },
   );
 
@@ -1182,9 +1316,7 @@ void main() {
 
       expect(entries.map(shapeOf), [
         'yours: ask',
-        'run: ls',
-        'compaction: compact',
-        'run: mail',
+        'run: ls compact mail',
         'agent: words',
       ]);
     },
