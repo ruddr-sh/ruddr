@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadsOver;
 import 'package:ruddr_server/src/transcripts/session_files.dart';
 import 'package:ruddr_server/src/transcripts/session_starts.dart';
 import 'package:test/test.dart';
@@ -12,6 +13,7 @@ import 'package:test/test.dart';
 import '../agents/support/fake_terminals.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
+import '../support/cut_reads.dart';
 import 'support/fixtures.dart' show scratchFolder;
 
 /// Which file a session's labels name (S778; SPEC §9.1): the one its
@@ -131,6 +133,90 @@ void main() {
     await File(path).create(recursive: true);
     return path;
   }
+
+  group(
+    'Given a session its agent keeps in another folder than the one it named,',
+    () {
+      late String home;
+      late List<String> log;
+
+      setUp(() async {
+        home = (await scratchFolder()).path;
+        log = [];
+      });
+
+      /// What a look for [session] of [kind], named at [told], gives as the
+      /// server stops: the error it ends with, or the file it found.
+      Future<Object?> lookedForAtStop(AgentKind kind, String told) =>
+          withReadsCut(
+            () =>
+                SessionFiles(
+                      outside: OutsideSessions(homes: {kind: home}),
+                      log: log.add,
+                    )
+                    .of(kind, session, told)
+                    .then<Object?>(
+                      (found) => found,
+                      onError: (Object error) => error,
+                    ),
+          );
+
+      test(
+        'when a Codex one is looked for as the server stops, '
+        'then the look ends as no more is read, and tells nothing of it.',
+        () async {
+          await fileAt(
+            '$home/sessions/2026/12/25/rollout-2026-12-25T19-39-00-$session.jsonl',
+          );
+          final ended = await lookedForAtStop(
+            AgentKind.codex,
+            '$home/gone/rollout-2026-12-25T19-39-00-$session.jsonl',
+          );
+
+          expect([ended, log], [isA<ReadsOver>(), isEmpty]);
+        },
+      );
+
+      test(
+        'when a Claude one is looked for as the server stops, '
+        'then the look ends as no more is read, and tells nothing of it.',
+        () async {
+          await fileAt('$home/projects/-scratchpad/$session.jsonl');
+          final ended = await lookedForAtStop(
+            AgentKind.claude,
+            '$home/projects/-work/$session.jsonl',
+          );
+
+          expect([ended, log], [isA<ReadsOver>(), isEmpty]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a session named in a file that\'s gone, and Codex\'s folder of sessions with none in it, '
+    'when it\'s looked for as the server stops, '
+    'then the look ends as no more is read, and tells nothing of it.',
+    () async {
+      final home = (await scratchFolder()).path;
+      await Directory('$home/sessions').create();
+      final log = <String>[];
+      final ended = await withReadsCut<Object?>(
+        () =>
+            SessionFiles(
+                  outside: OutsideSessions(homes: {AgentKind.codex: home}),
+                  log: log.add,
+                )
+                .of(AgentKind.codex, session, '$home/gone/$session.jsonl')
+                .then<Object?>(
+                  (found) => found,
+                  onError: (Object error) => error,
+                ),
+      );
+
+      expect([ended, log], [isA<ReadsOver>(), isEmpty]);
+    },
+  );
 
   group(
     'Given a Claude session Claude keeps under a scratchpad\'s folder, and a terminal that runs in "work",',

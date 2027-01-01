@@ -395,6 +395,33 @@ class StartedServer {
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
 
+  /// The files it has open now, by their paths, as the system tells them: none
+  /// once it's gone.
+  List<String> get opened {
+    String? pathOf(Link file) {
+      try {
+        return file.targetSync();
+      } on FileSystemException {
+        // Closed meanwhile.
+        return null;
+      }
+    }
+
+    try {
+      return [
+        for (final file in Directory(
+          '/proc/${_process.pid}/fd',
+        ).listSync(followLinks: false))
+          if (file is Link) ?pathOf(file),
+      ];
+    } on FileSystemException {
+      return const [];
+    }
+  }
+
+  /// Whether it has a file open now whose path ends with [path].
+  bool hasOpen(String path) => opened.any((file) => file.endsWith(path));
+
   /// Waits until what it printed holds [line].
   Future<void> untilSaid(String line) => until(
     () => output.contains(line),

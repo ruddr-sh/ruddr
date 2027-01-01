@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../agents/outside_sessions.dart';
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show untilStop;
 import '../transcripts/adapter.dart' show jsonObject;
 
 /// Where Claude keeps its sessions (SPEC §8.5; S180), read from its home,
@@ -63,7 +64,9 @@ final class ClaudeSessions extends SessionStore {
     final projects = Directory('$home/projects');
     try {
       if (!await projects.exists()) return transcripts;
-      await for (final directory in projects.list(followLinks: false)) {
+      await for (final directory in untilStop(
+        projects.list(followLinks: false),
+      )) {
         if (directory is! Directory) continue;
         await for (final entry in directory.list(followLinks: false)) {
           final name = entry.uri.pathSegments.last;
@@ -88,7 +91,7 @@ final class ClaudeSessions extends SessionStore {
   Stream<File> _filesOf(String session) async* {
     final projects = Directory('$home/projects');
     if (!await projects.exists()) return;
-    await for (final entry in projects.list(followLinks: false)) {
+    await for (final entry in untilStop(projects.list(followLinks: false))) {
       final file = File('${entry.path}/$session.jsonl');
       if (entry is Directory && await file.exists()) yield file;
     }

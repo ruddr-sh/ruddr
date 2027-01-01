@@ -55,6 +55,13 @@ void untilReadsOver(Future<void> work) => unawaited(
   work.catchError((Object _) {}, test: (error) => error is ReadsOver),
 );
 
+/// [found], what a look through an agent's folders finds there, one after
+/// another, until the server stops (S1004): then it ends at its next, with
+/// [ReadsOver], as a read does. What it hadn't found by then isn't gone.
+Stream<T> untilStop<T>(Stream<T> found) => found.map(
+  (each) => ReadsOver.stands ? throw ReadsOver() : each,
+);
+
 /// A log of the server's, as it says what couldn't be done.
 extension CouldNot on void Function(String message) {
   /// Says that it couldn't [what], as [error] tells: but nothing of a read that

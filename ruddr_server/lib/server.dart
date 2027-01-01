@@ -559,11 +559,25 @@ Future<Serverpod> _start(
   pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
   // Where the agents keep their sessions, and which file each is in now
   // (S778), whatever its agent named at its start.
+  // The start of each session outside Ruddr is read on a core of its own, one
+  // after another, apart from the chats' reads and the pages you wait for, and
+  // where each ran is kept for the next start (S1004).
+  final sessionsAside = ReadsAside(
+    most: 1,
+    log: (message) => stderr.writeln('sessions: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask(
+    'Sessions aside',
+    sessionsAside.close,
+  );
   final outside = OutsideSessions.ofHomes(
     thisMachine.homes,
     system: system,
     paths: thisMachine.paths,
     titles: titles,
+    readAside: sessionsAside.run,
+    keptAt: '${thisMachine.dataFolder}/sessions-outside.jsonl',
+    log: diskWrites.once((message) => stderr.writeln('sessions: $message')),
   );
   final sessionFiles = SessionFiles(
     outside: outside,
@@ -2272,6 +2286,7 @@ Future<Serverpod> _start(
         readsAside.close(),
         mapsAside.close(),
         rowsAside.close(),
+        sessionsAside.close(),
       ]);
     }
   };
@@ -2282,6 +2297,7 @@ Future<Serverpod> _start(
     agents.launchesAnswered,
     chatList.keepNow(),
     scans.keepNow(),
+    ?outside?.keepNow(),
   ]);
   // A Mac app newer than the server it carries asks it, once as it starts,
   // to restart from the app's binary (S309): a planned stop, then an end

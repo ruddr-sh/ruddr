@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../agents/outside_sessions.dart';
+import '../reads_aside.dart' show untilStop;
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/packed_transcript.dart';
 
@@ -107,14 +108,14 @@ final class CodexSessions extends SessionStore {
 
   /// Codex's rollouts under [home], its home:
   /// `sessions/<y>/<m>/<d>/rollout-….jsonl`, its links left alone, each
-  /// once, packed away or not ([transcriptAt]).
+  /// once, packed away or not ([transcriptAt]). A look through them ends as
+  /// the server stops ([untilStop]).
   static Stream<File> rolloutsIn(String home) async* {
     final directory = Directory('$home/sessions');
     if (!await directory.exists()) return;
     final seen = <String>{};
-    await for (final entry in directory.list(
-      recursive: true,
-      followLinks: false,
+    await for (final entry in untilStop(
+      directory.list(recursive: true, followLinks: false),
     )) {
       if (entry is! File ||
           !entry.uri.pathSegments.last.startsWith('rollout-')) {

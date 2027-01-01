@@ -7,6 +7,7 @@ import '../agents/launch_recipe.dart' show tomlString;
 import '../generated/protocol.dart';
 import '../projects/agent_keeps.dart';
 import '../projects/folder_moves.dart';
+import '../reads_aside.dart' show readUntilStop;
 import '../refusals.dart';
 import '../transcripts/packed_transcript.dart';
 import 'codex_sessions.dart';
@@ -276,23 +277,40 @@ final class CodexKeeps extends FolderKeeps {
   /// whose first line isn't there yet is read again by the next walk.
   final _rolloutFolders = <String, String>{};
 
-  /// Its rollouts now, each with the folder it ran in.
+  /// Its rollouts now, each with the folder it ran in: those not read yet are
+  /// read together, apart from the server's loop ([_foldersApart]).
   @override
   Future<SessionsOnDisk> onDisk() async {
     final home = this.home;
     if (home == null) return _CodexOnDisk(null);
-    final rollouts = <({File file, String? folder})>[];
-    await for (final file in CodexSessions.rolloutsIn(home)) {
-      final path = file.path;
-      var folder = _rolloutFolders[path];
-      if (folder == null) {
-        folder = await CodexSessions.rolloutFolder(file);
-        if (folder != null) _rolloutFolders[path] = folder;
-      }
-      rollouts.add((file: file, folder: folder == null ? null : _bare(folder)));
-    }
-    return _CodexOnDisk(rollouts);
+    final files = await CodexSessions.rolloutsIn(home).toList();
+    final unread = [
+      for (final file in files)
+        if (!_rolloutFolders.containsKey(file.path)) file.path,
+    ];
+    if (unread.isNotEmpty) _rolloutFolders.addAll(await _foldersApart(unread));
+    return _CodexOnDisk([
+      for (final file in files)
+        (
+          file: file,
+          folder: switch (_rolloutFolders[file.path]) {
+            final folder? => _bare(folder),
+            null => null,
+          },
+        ),
+    ]);
   }
+
+  /// The folder each of the rollouts at [paths] ran in, by its path, those that
+  /// name none yet left out: in an isolate of its own, as Codex packs those it
+  /// hasn't written in a week, and each is unpacked to be read (S1004).
+  static Future<Map<String, String>> _foldersApart(List<String> paths) =>
+      readUntilStop(
+        () async => {
+          for (final path in paths)
+            path: ?await CodexSessions.rolloutFolder(transcriptAt(path)),
+        },
+      );
 
   /// [folder] without a trailing separator, `/` itself aside.
   static String _bare(String folder) =>

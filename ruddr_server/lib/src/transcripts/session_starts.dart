@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:hc_client/hc_client.dart';
 
 import '../agents/agent_programs.dart' show programLabelled;
+import '../reads_aside.dart' show ReadsOver, untilReadsOver;
 import '../server_clock.dart';
 import 'packed_transcript.dart';
 import 'session_files.dart';
@@ -214,7 +215,7 @@ final class SessionStarts {
       case HcResync(:final terminals):
         for (final terminal in terminals.values) {
           _take(terminal);
-          _look(terminal, worked: terminal.turn > 0);
+          untilReadsOver(_look(terminal, worked: terminal.turn > 0));
         }
       case HcAdded(:final terminal):
         _take(terminal);
@@ -222,7 +223,7 @@ final class SessionStarts {
         _take(terminal);
         if (before.status?.state != terminal.status?.state) {
           final worked = terminal.turn > 0 || before.status?.state == 'working';
-          _look(terminal, worked: worked);
+          untilReadsOver(_look(terminal, worked: worked));
         }
       case HcRemoved():
         break;
@@ -369,7 +370,8 @@ final class SessionStarts {
           ? gateway.terminals[address]
           : await gateway.label(address, to);
     } on Object catch (error) {
-      _log('$waits for its next change: $error');
+      // A stop cut the look for its file: its terminal tells it still.
+      if (error is! ReadsOver) _log('$waits for its next change: $error');
       return;
     } finally {
       _writing.remove(address);

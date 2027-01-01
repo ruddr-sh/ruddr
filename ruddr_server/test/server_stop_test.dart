@@ -20,6 +20,7 @@ import 'support/scratch_files.dart';
 import 'support/server_process.dart' show compiledServer;
 import 'team/support/team_support.dart';
 import 'transcripts/support/fixtures.dart' show appendLines;
+import 'transcripts/support/packed.dart' show packsAway;
 
 /// How long a server that's asked to end may take, whatever it does (S983):
 /// while it does, you have no Ruddr.
@@ -271,6 +272,66 @@ void main() {
         (0, false),
         reason: server.output,
       );
+    },
+  );
+
+  test(
+    'Given a server with 40 sessions Codex ran on 20 December and packed away in its home, and one of the 21st, and a disk that takes 2 seconds for each read of one, '
+    'when it\'s asked to end while it reads where they ran, '
+    'then it opens none of the others, and is gone within 10 seconds, its stop done.',
+    () async {
+      final first = await _withAChat(harbor, record, disk: disk, core: core);
+      addTearDown(first.stop);
+      // Its usage is read from the newest, as it starts.
+      for (final (day, count) in [(20, 40), (21, 1)]) {
+        for (var n = 0; n < count; n++) {
+          final session = '100400$day-0000-4a1a-8a1a-0000000000${10 + n}';
+          final rollout =
+              '${first.home}/.codex/sessions/2026/12/$day/'
+              'rollout-2026-12-${day}T09-00-00-$session.jsonl';
+          await File(rollout).create(recursive: true);
+          await appendLines(rollout, [
+            jsonEncode({
+              'type': 'session_meta',
+              'payload': {'id': session, 'cwd': harbor},
+            }),
+          ]);
+          await packsAway(rollout);
+        }
+      }
+      disk.readsSlowly('.jsonl.zst', each: const Duration(seconds: 2));
+      final server = await first.restarted();
+      addTearDown(server.stop);
+      Set<String> reading() => {
+        for (final path in server.opened)
+          if (path.contains('/2026/12/20/')) path,
+      };
+      await until(
+        () => reading().isNotEmpty,
+        what: 'it to read where they ran',
+      );
+
+      var gone = false;
+      final ending = server.endsWithin(_gone).whenComplete(() => gone = true);
+      await server.untilSaid('its reads under way end here');
+      final underWay = reading();
+      final others = <String>{};
+      await until(
+        () {
+          others.addAll(reading().difference(underWay));
+          return gone;
+        },
+        what: 'it to be gone, or to have had its time',
+        within: _gone * 2,
+      );
+      final ended = await ending;
+
+      expect(
+        (ended, server.output.contains('SERVERPOD shutdown completed')),
+        (0, true),
+        reason: server.output,
+      );
+      expect(others, isEmpty);
     },
   );
 

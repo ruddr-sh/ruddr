@@ -548,41 +548,59 @@ void main() {
     },
   );
 
-  test(
-    'Given Codex\'s one rollout, whose token_count read its week 27% used at 08:49, packed away, '
-    'when the app watches the machine, '
-    'then Codex\'s week is 27% used, read at 08:49.',
-    () async {
-      final world = await MachineWorld.start(now: () => now);
+  group(
+    'Given Codex\'s one rollout, whose token_count read its week 27% used at 08:49, packed away,',
+    () {
       final readAt = DateTime.utc(2026, 11, 10, 8, 49);
-      await world.rollout(
-        '2026/11/02',
-        'rollout-2026-11-02T08-00-00-packed.jsonl',
-        [
-          tokenCount(
-            readAt,
-            used: 27,
-            resetsAt: DateTime.utc(2026, 11, 15, 2),
-          ),
-        ],
-        modified: readAt,
-      );
-      await packsAway(
-        '${world.codexSessions}/2026/11/02/'
-        'rollout-2026-11-02T08-00-00-packed.jsonl',
-      );
+      late MachineWorld world;
+      late CountedReads reads;
 
-      final events = world.watching();
-      List<UsageWindow>? told() => events.lastOrNull?.machine?.remaining;
-      await until(
-        () => told()?.isNotEmpty ?? false,
-        what: 'Codex\'s windows',
-      );
+      setUp(() async {
+        reads = CountedReads(only: (path) => path.endsWith('.zst'));
+        world = await reads.run(() => MachineWorld.start(now: () => now));
+        await world.rollout(
+          '2026/11/02',
+          'rollout-2026-11-02T08-00-00-packed.jsonl',
+          [
+            tokenCount(
+              readAt,
+              used: 27,
+              resetsAt: DateTime.utc(2026, 11, 15, 2),
+            ),
+          ],
+          modified: readAt,
+        );
+        await packsAway(
+          '${world.codexSessions}/2026/11/02/'
+          'rollout-2026-11-02T08-00-00-packed.jsonl',
+        );
+      });
 
-      expect(
-        [for (final window in told()!) (window.usedPercent, window.readAt)],
-        [(27.0, readAt)],
-      );
+      group('when the app watches the machine,', () {
+        late List<UsageWindow> told;
+
+        setUp(() async {
+          final events = reads.run(world.watching);
+          List<UsageWindow>? remaining() =>
+              events.lastOrNull?.machine?.remaining;
+          await until(
+            () => remaining()?.isNotEmpty ?? false,
+            what: 'Codex\'s windows',
+          );
+          told = remaining()!;
+        });
+
+        test('then Codex\'s week is 27% used, read at 08:49.', () {
+          expect(
+            [for (final window in told) (window.usedPercent, window.readAt)],
+            [(27.0, readAt)],
+          );
+        });
+
+        test('then the server\'s loop reads none of it.', () {
+          expect(reads.ranges, isEmpty);
+        });
+      });
     },
   );
 
