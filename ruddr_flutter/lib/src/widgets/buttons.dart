@@ -341,6 +341,7 @@ class Button extends StatelessWidget {
     this.count,
     this.fill = 0,
     this.cuts = false,
+    this.floats = false,
     this.onPress,
     this.firstClickOnly = false,
     this.onPressed,
@@ -356,6 +357,12 @@ class Button extends StatelessWidget {
   /// narrower than they are, as many options' do under a decision's box. A
   /// [wide] or a [large] one's always do.
   final bool cuts;
+
+  /// Whether it floats over what scrolls under it, as Post review over a
+  /// phone's list: it stands on the page's ground, so that it looks as it does
+  /// on the page, faded too, and nothing under it shows through (review.md,
+  /// *Post review*).
+  final bool floats;
 
   /// An icon after its words, as the › of what opens a step deeper, as a
   /// unit's item in its sheet (page 47's `.iall`; A225). Its words end in
@@ -596,7 +603,9 @@ class Button extends StatelessWidget {
         final row = shrinks
             ? FittedBox(fit: BoxFit.scaleDown, child: said)
             : said;
-        return Opacity(
+        // Every look's corners its height's (look.md, *Corners*).
+        final corners = BorderRadius.circular(Radii.control(height));
+        final drawn = Opacity(
           opacity: enabled ? 1 : .45,
           child: ConstrainedBox(
             constraints: BoxConstraints.tightFor(
@@ -610,8 +619,7 @@ class Button extends StatelessWidget {
                 border: look == ButtonLook.edged
                     ? PixelBorder.allOf(context, color: palette.line2)
                     : null,
-                // Every look's corners its height's (look.md, *Corners*).
-                borderRadius: BorderRadius.circular(Radii.control(height)),
+                borderRadius: corners,
               ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
@@ -624,6 +632,15 @@ class Button extends StatelessWidget {
             ),
           ),
         );
+        return floats
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: palette.page,
+                  borderRadius: corners,
+                ),
+                child: drawn,
+              )
+            : drawn;
       },
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -86,7 +86,8 @@ bool _anothers(Review review) =>
 /// at once (A784; design page 153). It opens the review's
 /// one Post card ([ReviewPostSheetHost]) from itself, and closes it, a sheet on
 /// the phone; as [wide] as its place at a phone's list's foot (round 2's
-/// `pfoot`), or the code's, where [onPress] goes back to the sheet; [small] at
+/// `pfoot`), or the code's, where [onPress] goes back to the sheet, floating
+/// over either ([Button.floats]); [small] at
 /// your review's foot in Conversation (round 4's `.cnv-rf`), where it stands
 /// faded while the review's files are on their way (design page 138). None for a
 /// review of no PR, nor for one closed (S291; review/p7 A).
@@ -142,6 +143,7 @@ class PostReviewButton extends ConsumerWidget {
       look: ButtonLook.ink,
       small: small,
       wide: wide,
+      floats: wide,
       count: toPost.count > 0 ? toPost.count : null,
       onPressed: toPost.waits || _anothers(review)
           ? onPress ?? () => _PostAsks.of(context)?.ask(context)
@@ -305,6 +307,7 @@ class ReopenReviewButton extends HookConsumerWidget {
     return Button(
       label: label,
       wide: wide,
+      floats: wide,
       onPressed: going.value
           ? null
           : () async {
