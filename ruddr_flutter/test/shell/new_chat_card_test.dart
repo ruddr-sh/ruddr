@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show RunsOnCard;
-import 'package:ruddr_flutter/src/shell/chat_area.dart'
-    show ChatArea, NewChatProjectChip;
+import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/fold.dart';
@@ -34,7 +33,7 @@ import 'new_chat_test.dart' show SlowStarts, pumpUntilFound;
 // model/effort/role dialog should be always visible below, inside the chat
 // area, with no need for a second click"; design page 70, section 1;
 // A262): under its head, its left edge on its avatar's on the desktop, 16
-// from the phone's sides as its project chip's row is, with no title, its
+// from the phone's sides, with no title, its
 // rows RunsOnCard.apart apart; until your first message starts its agent,
 // and then it folds away as the thread takes its place.
 
@@ -287,7 +286,7 @@ void main() {
   group('Given Home on the phone,', () {
     testWidgets(
       'when New chat is chosen, '
-      "then its card stands in its chat area, 16 from the screen's sides as its project chip is.",
+      "then its card stands in its chat area, as far from each of the screen's sides.",
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
@@ -296,14 +295,13 @@ void main() {
         await settle(tester);
 
         final card = cardRect(tester);
-        final chip = tester.getRect(find.byType(NewChatProjectChip));
         final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
         expect(
           (
-            left: (card.left - chip.left).abs() < 0.01,
-            right: (screen.width - card.right - chip.left).abs() < 0.01,
+            inside: card.left > 0,
+            alike: (screen.width - card.right - card.left).abs() < 0.01,
           ),
-          (left: true, right: true),
+          (inside: true, alike: true),
         );
       },
     );
@@ -432,11 +430,11 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone, the keyboard up over half the screen, '
+    'Given a new chat on a phone 412 × 700, the keyboard up over half the screen, '
     'when its card is dragged up, '
     "then the hint that your first message starts its agent comes into sight from under the box.",
     (tester) async {
-      setPhoneDrawingSize(tester);
+      setWindowSize(tester, const Size(412, 700));
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await chooseNewChat(tester);
       await settle(tester);

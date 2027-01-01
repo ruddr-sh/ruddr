@@ -36,7 +36,8 @@ import 'phone_page.dart' show PhoneRoute;
 /// ←, the chat's avatar, and its name over its project, muted; then its
 /// thread and the composer as the desktop has them, at the phone's sizes,
 /// standing on the keyboard when one is up. A new chat's app bar has New
-/// chat, muted, over its chips, whose menus rise as sheets.
+/// chat, muted, then its project's chip, whose menu rises as a sheet
+/// ([NameThenProject]; A820).
 ///
 /// The app bar ends in the chat's ⋮, which holds Pause…, asking first, or
 /// Resume once its agent paused, with the rest of its menu (page 21,
@@ -95,6 +96,9 @@ class ChatScreen extends HookConsumerWidget {
         Navigator.of(context).popUntil((route) => route is! PopupRoute);
       });
     });
+    // Whether it began as a new chat, whose project goes from its chip to the
+    // line under its name as its agent starts.
+    final began = useRef(draft != null).value;
     // A new chat's app bar is its draft's, until the window lists its chat.
     final listed = useDrawn(ref, headOf(chat));
     final head = draft == null ? listed : null;
@@ -179,6 +183,40 @@ class ChatScreen extends HookConsumerWidget {
     }
 
     void back() => PhoneRoute.of(context).back();
+    // The chat's name renames it; a member's name in its team stays, alone:
+    // its first prompt or its transcript's title names nothing (L232).
+    final heading = ScreenHeading(
+      child: draft != null
+          // A new chat's, which a tap names (L178).
+          ? NewChatName(
+              draft: draft,
+              style: title.copyWith(color: palette.ink),
+              untitled: palette.ink3,
+            )
+          : head == null
+          ? const SizedBox.shrink()
+          : head.coordinator == null
+          ? ChatNameWithIssues(
+              chat: chat,
+              head: head,
+              style: title.copyWith(color: palette.ink),
+              // Muted until its agent titles it.
+              untitled: palette.ink3,
+            )
+          // While its project renames, Renaming… after it, as
+          // after a chat's project.
+          : RenamingAfter(
+              project: head.projectId,
+              style: under,
+              child: Text(
+                head.name,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: title.copyWith(color: palette.ink),
+              ),
+            ),
+    );
     final appBar = PhoneAppBar(
       isHead: false,
       onBack: back,
@@ -207,44 +245,12 @@ class ChatScreen extends HookConsumerWidget {
           Expanded(
             child: onTheLine(
               ScreenHeadLines(
-                // The chat's name renames it; a member's name in its
-                // team stays, alone: its first prompt or its
-                // transcript's title names nothing (L232).
-                title: ScreenHeading(
-                  child: draft != null
-                      // A new chat's, which a tap names (L178).
-                      ? NewChatName(
-                          draft: draft,
-                          style: title.copyWith(color: palette.ink),
-                          untitled: palette.ink3,
-                        )
-                      : head == null
-                      ? const SizedBox.shrink()
-                      : head.coordinator == null
-                      ? ChatNameWithIssues(
-                          chat: chat,
-                          head: head,
-                          style: title.copyWith(color: palette.ink),
-                          // Muted until its agent titles it.
-                          untitled: palette.ink3,
-                        )
-                      // While its project renames, Renaming… after it, as
-                      // after a chat's project.
-                      : RenamingAfter(
-                          project: head.projectId,
-                          style: under,
-                          child: Text(
-                            head.name,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: title.copyWith(color: palette.ink),
-                          ),
-                        ),
-                ),
-                // A new chat's project chip takes a row of its own
-                // under it (design page 21, New chat); a chat in no
-                // project names none (design page 64, pin 6).
+                title: began
+                    ? NameThenProject(draft: draft, name: heading, large: true)
+                    : heading,
+                opensUnder: began,
+                // A new chat's stands on its chip, after its name; a chat in
+                // no project names none (design page 64, pin 6).
                 // While its project renames, the name it takes, then
                 // Renaming….
                 under:
@@ -310,29 +316,6 @@ class ChatScreen extends HookConsumerWidget {
                             ),
                           ),
                   ),
-                // A new chat's project chip, the app's own at the phone's size, in
-                // a row of its own 10 px under its name, over the thread's top
-                // border (design page 21, New chat; L128), which folds away as its
-                // chat starts (motion.md), its project under its name then.
-                Fold(
-                  child: draft == null
-                      ? null
-                      : Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            ChatBody.phoneSide,
-                            10,
-                            ChatBody.phoneSide,
-                            12,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: NewChatProjectChip(
-                              draft: draft,
-                              large: true,
-                            ),
-                          ),
-                        ),
-                ),
               ],
             ),
           ),

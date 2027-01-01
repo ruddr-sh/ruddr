@@ -482,7 +482,7 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      'then its project chip stands alone under its app bar, as its role and agent moved into its card.',
+      'then its project chip is the one chip in its app bar, as its role and agent moved into its card (A820).',
       (tester) async {
         await startNewChat(tester);
 
@@ -496,9 +496,10 @@ void main() {
           ],
           ['pebble_sync'],
         );
+        final chip = tester.getRect(find.byType(HeaderChip));
         expect(
-          tester.getRect(find.byType(HeaderChip)).top,
-          greaterThan(bar.bottom),
+          (top: chip.top >= bar.top, foot: chip.bottom <= bar.bottom),
+          (top: true, foot: true),
         );
       },
     );

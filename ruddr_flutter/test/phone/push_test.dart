@@ -220,7 +220,7 @@ void main() {
 
   testWidgets('Given Home, '
       'when you tap +, '
-      'then a new chat is pushed, New chat over its project chip.', (
+      'then a new chat is pushed, New chat before its project chip (A820).', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
@@ -237,7 +237,7 @@ void main() {
     final chip = tester.getRect(
       onChat(find.widgetWithText(HeaderChip, 'pebble_sync')),
     );
-    expect(chip.top, greaterThanOrEqualTo(title.bottom));
+    expect(chip.left, greaterThanOrEqualTo(title.right));
   });
 
   group('Given a new chat pushed over Home,', () {

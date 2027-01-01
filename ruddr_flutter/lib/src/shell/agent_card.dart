@@ -165,17 +165,6 @@ AgentModels? _listsOf(WidgetRef ref, AgentKind agent) => ref.watch(
   ),
 );
 
-/// What a new chat runs on as its avatar's tip and its card's foot write it:
-/// [model] · [effort], or either alone where the other isn't known, [agent]
-/// by its name standing for a model none names.
-String _labelOf(AgentDescriptor agent, String? model, String? effort) =>
-    switch ((model, effort)) {
-      (final model?, final effort?) => RunsOn(model, effort).label,
-      (final model?, null) => model,
-      (null, final effort?) => '${agent.name} · $effort',
-      (null, null) => agent.name,
-    };
-
 /// Each ask to open a chat's agent's card, by its chat (A175; shortcuts.md,
 /// *The box's four lists*): /model and /effort typed whole in its box open
 /// the card, which does what they do. Each ask opens it once. A new chat's
@@ -262,8 +251,8 @@ String? subscriptionFoot({
 /// pick goes in saves it as your default for its every new session,
 /// in Ruddr or not, that it becomes yours (other-agents/p9 C: "The picker
 /// says so"; other-agents.md, *A chat's model becomes your default*;
-/// L446): a [launch], a paused chat's resume or a new chat's start, or a
-/// switch in its session, a running chat's. `From its next turn, and
+/// L446): a [launch], a paused chat's resume, or a switch in its session, a
+/// running chat's. `From its next turn, and
 /// becomes your Claude default.`
 String pickFoot(
   AgentDescriptor agent, {
@@ -275,6 +264,15 @@ String pickFoot(
   );
   return saves ? '$from, and becomes your ${agent.name} default.' : '$from.';
 }
+
+/// What a new chat's card says under its rows of a model or an effort its
+/// start names, where [agent]'s launch saves it as your default for its every
+/// new session, in Ruddr or not (other-agents/p9 C; A820): the one thing the
+/// rows can't say. Null for an agent that keeps yours as it is.
+String? launchFoot(AgentDescriptor agent) =>
+    agent.can.contains(AgentCan.launchSavesDefault)
+    ? 'Becomes your ${agent.name} default.'
+    : null;
 
 /// [chat]'s agent's avatar in its header, the door to its card (picker.md,
 /// *It lives with the agent*; design page 28): resting on it names what it
@@ -761,7 +759,8 @@ class CardTitle {
 ///   comes ([SubscriptionRow]).
 ///
 /// A click on any value picks it, and the card stays open for the others.
-/// [foot] says when a pick counts, under a line.
+/// [foot] says when a pick counts, under a line, which goes with it where
+/// it has nothing to say and holds nothing.
 ///
 /// One [standing] in a new chat's area stands there on its line alone, and
 /// on the phone spans that area at its sheet's sizes ([SheetSized]); else
@@ -784,7 +783,7 @@ class RunsOnCard extends ConsumerWidget {
     required this.onModel,
     required this.onEffort,
     this.subscription,
-    required this.foot,
+    this.foot,
     this.action,
     this.outlined = true,
   });
@@ -842,7 +841,10 @@ class RunsOnCard extends ConsumerWidget {
   final ValueChanged<String> onEffort;
 
   final Widget? subscription;
-  final InlineSpan foot;
+
+  /// What its foot says, under a line; none for nothing, as a new chat's,
+  /// whose rows say it all (picker.md, *A new chat*; A820).
+  final InlineSpan? foot;
 
   /// What its foot holds at its end, as an ask's sheet's Start (A392); none
   /// for none.
@@ -1136,9 +1138,15 @@ class RunsOnCard extends ConsumerWidget {
                 : rows(context, double.infinity),
           ),
         ),
-        GlideSize(
-          alignment: Alignment.topLeft,
-          child: RunsOnFoot(foot, action: action),
+        // With nothing to say or hold it goes, and opens in as it has.
+        Fold(
+          fades: true,
+          child: foot == null && action == null
+              ? null
+              : GlideSize(
+                  alignment: Alignment.topLeft,
+                  child: RunsOnFoot(foot, action: action),
+                ),
         ),
       ],
     );
@@ -1886,14 +1894,14 @@ class SubscriptionRow extends StatelessWidget {
 }
 
 /// An agent card's foot (`.pk-f`): when a pick counts, under a line,
-/// [text]'s bold in ink.
+/// [text]'s bold in ink; none where it only holds its [action].
 class RunsOnFoot extends StatelessWidget {
   const RunsOnFoot(this.text, {super.key, this.action});
 
-  final InlineSpan text;
+  final InlineSpan? text;
 
   /// What stands at its end, beside its words (A392), in half its room at the
-  /// most; none for none.
+  /// most, or alone there with none; none for none.
   final Widget? action;
 
   @override
@@ -1901,6 +1909,8 @@ class RunsOnFoot extends StatelessWidget {
     final palette = Palette.of(context);
     final sheet = Popover.sheetSized(context);
     return Container(
+      // Its line runs across the card, however short its words.
+      width: double.infinity,
       margin: const EdgeInsets.only(top: 2),
       padding: Popover.inSheet(context)
           ? EdgeInsets.fromLTRB(
@@ -1914,23 +1924,39 @@ class RunsOnFoot extends StatelessWidget {
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
       child: switch ((
-        Text.rich(
-          text,
-          style: TextStyle(
-            fontSize: sheet ? FontSizes.m : FontSizes.xs,
-            height: 1.4,
-            color: palette.ink3,
+        switch (text) {
+          final text? => Text.rich(
+            text,
+            style: TextStyle(
+              fontSize: sheet ? FontSizes.m : FontSizes.xs,
+              height: 1.4,
+              color: palette.ink3,
+            ),
           ),
-        ),
+          null => const SizedBox.shrink(),
+        },
         action,
       )) {
         (final words, final action?) => LayoutBuilder(
           builder: (context, room) => Row(
-            spacing: 8,
+            spacing: text == null ? 0 : 8,
             children: [
-              Expanded(child: words),
+              Expanded(
+                // They fade in as they come, and out as they go.
+                child: CrossFade(
+                  alignment: AlignmentDirectional.centerStart.resolve(
+                    Directionality.of(context),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(text == null),
+                    child: words,
+                  ),
+                ),
+              ),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
+                constraints: BoxConstraints(
+                  maxWidth: text == null ? room.maxWidth : room.maxWidth / 2,
+                ),
                 child: action,
               ),
             ],
@@ -1963,10 +1989,10 @@ String? notHereLine(
 /// and the effort its file names, then its agent's dropdown, which choosing
 /// another agent redraws the rows with its models and efforts, its models
 /// and its efforts, a model or an effort picked after the role overriding
-/// it for this chat, the role kept (A345); its foot says whose they are,
-/// the role's or the agent's own, and that they count from your first
-/// message. On the phone it stands there at its sheet's sizes
-/// ([SheetSized]).
+/// it for this chat, the role kept (A345). Nothing stands under its rows,
+/// which say it all, but what they can't: that what its start names becomes
+/// your agent's default ([launchFoot]; A820). On the phone it stands there at
+/// its sheet's sizes ([SheetSized]).
 /// In a project, its Role offers your team templates under the roles once
 /// both are read, then Empty, even with none, and one picked opens New
 /// team's sheet on it, in the chat's project, growing from it on the
@@ -1982,7 +2008,6 @@ class NewChatCard extends ConsumerStatefulWidget {
     this.picksOf,
     this.teams = true,
     this.action,
-    this.whenCounts = true,
     this.outlined = true,
   });
 
@@ -1998,10 +2023,6 @@ class NewChatCard extends ConsumerStatefulWidget {
 
   /// What its foot holds at its end ([RunsOnCard.action]).
   final Widget? action;
-
-  /// Whether its foot says from when its picks count, as a new chat's
-  /// does: from your first message.
-  final bool whenCounts;
 
   /// Whether it stands outlined on its own ground ([MenuPanel.outlined]).
   final bool outlined;
@@ -2084,12 +2105,10 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
         }
       },
       onEffort: notifier.pickEffort,
-      foot: _whose(
-        draft,
-        ref.watch(agentProvider(kind)),
-        Palette.of(context),
-        whenCounts: widget.whenCounts,
-      ),
+      foot: switch (launchFoot(ref.watch(agentProvider(kind)))) {
+        final words? when draft.namesRunsOn => TextSpan(text: words),
+        _ => null,
+      },
       action: widget.action,
       outlined: widget.outlined,
     );
@@ -2104,52 +2123,6 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     return FormFactor.of(context) == FormFactor.phone
         ? SheetSized(child: stack)
         : stack;
-  }
-
-  /// Whose model and effort the rows start on, the role's or the agent's
-  /// own, [agent], and from when they count; and, for an agent whose
-  /// launch on a model or an effort saves it as your default, that the
-  /// one its launch names becomes yours ([pickFoot]; L446).
-  static InlineSpan _whose(
-    NewChat draft,
-    AgentDescriptor agent,
-    Palette palette, {
-    bool whenCounts = true,
-  }) {
-    // Without [whenCounts], whose they are alone, as an ask's sheet's foot
-    // says it beside its Start (design page 98 v8).
-    final first = whenCounts ? ' From your first message.' : '';
-    final name = agent.name;
-    final named = whenCounts
-        ? ' ${pickFoot(agent, from: 'From your first message', launch: true)}'
-        : '';
-    if (draft.roleFile case final role?
-        when role.model != null || role.effort != null) {
-      return TextSpan(
-        children: [
-          const TextSpan(text: "The role's: "),
-          TextSpan(
-            text: _labelOf(agent, role.model, role.effort),
-            style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
-          ),
-          TextSpan(text: '.$named'),
-        ],
-      );
-    }
-    if (draft.role != null) {
-      return TextSpan(
-        text: draft.picked
-            ? 'This role sets no $name model.$named'
-            : 'This role sets no $name model, so it uses '
-                  "$name's default. Only each model's latest version is "
-                  'listed.$first',
-      );
-    }
-    return TextSpan(
-      text: draft.picked
-          ? named.trimLeft()
-          : "No role: uses $name's default.$first",
-    );
   }
 }
 

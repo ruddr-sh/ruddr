@@ -31,7 +31,7 @@ import 'agent_card_test.dart'
 import 'new_chat_draft_test.dart' show reopenDraft, showChatIn;
 import 'new_chat_roles_test.dart' show HeldRoles;
 import 'new_chat_runs_on_test.dart'
-    show chooseRole, inNewCard, openCoordinatorChat, openNewChat, tapInCard;
+    show chooseRole, openCoordinatorChat, openNewChat, tapInCard;
 
 // The agent's card finds any of its models (A191; picker.md, *Model*;
 // design page 28's pins 4 to 6): ⋯ at the end of its tabs turns them into a
@@ -844,52 +844,6 @@ void main() {
                 'From its resume, and becomes your Grok default. '
                 'Other chats keep theirs.',
               ),
-            ),
-            findsOneWidget,
-          );
-        },
-      );
-    },
-  );
-
-  group(
-    'Given a new chat from Search in no role, Grok listing Auto and GPT-6 Luna beyond its tabs, on the desktop,',
-    () {
-      late FakeBackend backend;
-
-      setUp(
-        () =>
-            backend = FakeBackend(chats: ChatState.atRest, described: withGrok)
-              ..models = const [grokBeyondItsTabs],
-      );
-
-      testWidgets(
-        'when Grok is chosen on its card, '
-        "then its foot says no role, and Grok's default, from your first message, and nothing of your default, as its launch names no model.",
-        (tester) async {
-          await openNewChat(tester, backend);
-
-          await chooseAgent(tester, 'Grok');
-
-          expect(
-            inNewCard("No role: uses Grok's default. From your first message."),
-            findsOneWidget,
-          );
-        },
-      );
-
-      testWidgets(
-        'when Grok is chosen and Grok 4.6 picked on its card, '
-        'then its foot says the pick counts from your first message and becomes your Grok default (other-agents/p9 C).',
-        (tester) async {
-          await openNewChat(tester, backend);
-
-          await chooseAgent(tester, 'Grok');
-          await tapInCard(tester, 'Grok 4.6');
-
-          expect(
-            inNewCard(
-              'From your first message, and becomes your Grok default.',
             ),
             findsOneWidget,
           );

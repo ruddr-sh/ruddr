@@ -2,13 +2,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/role.dart' show Role;
 import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhoneShell;
-import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
+import '../shell/agent_card_test.dart' show openRoles;
 import '../support/app.dart';
 import '../support/changes_fixtures.dart';
+import '../support/fixtures.dart' show ChatState;
 import '../support/machine.dart';
 import '../support/motion.dart';
 import '../support/pause_all_fixtures.dart';
@@ -78,36 +79,25 @@ Future<void> showAllChanges(WidgetTester tester) async {
 
 void main() {
   group(
-    "Given thirty projects in a new chat's project menu on the phone, at rest under its chips and scrolled to its middle,",
+    "Given thirty roles in a new chat's Role menu on the phone, at rest under its card's Role row and scrolled to its middle,",
     () {
-      final row = find.text('Folder 14');
+      final row = find.text('Hand-24');
 
       Future<void> show(WidgetTester tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(
           tester,
           backend: FakeBackend(
-            chats: [
-              for (var index = 0; index < 30; index++)
-                Chat(
-                  id: ChatId(100 + index),
-                  name: 'Task $index',
-                  project: 'Folder $index',
-                  projectId: ProjectId(100 + index),
-                  folder: '/scratch/Folder $index',
-                  latestAt: DateTime(
-                    2026,
-                    11,
-                    7,
-                  ).subtract(Duration(minutes: index)),
-                ),
+            chats: ChatState.atRest,
+            roleFiles: [
+              for (var index = 10; index < 40; index++)
+                Role(name: 'hand-$index', agent: AgentKind.claude),
             ],
           ),
-          seeds: () => 'as56',
         );
         await chooseNewChat(tester);
         await settle(tester);
-        await tester.tap(find.widgetWithText(HeaderChip, 'Folder 0'));
+        await openRoles(tester);
         await settle(tester);
         await scrollTo(tester, floatingMenus, .5);
       }

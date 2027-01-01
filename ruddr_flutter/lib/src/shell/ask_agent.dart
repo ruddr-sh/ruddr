@@ -892,7 +892,6 @@ class AskSheet extends HookConsumerWidget {
                                         draftOf: draftOf,
                                         picksOf: draftOf.notifier,
                                         teams: false,
-                                        whenCounts: false,
                                         outlined: false,
                                         action: _StartChat(
                                           label: 'Start $called',

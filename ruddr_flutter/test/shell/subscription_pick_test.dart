@@ -73,7 +73,7 @@ bool pinOn(WidgetTester tester) => tester.widget<IconButtonGhost>(pinButton).on;
 
 /// What the open card's foot says.
 String footOf(WidgetTester tester) =>
-    tester.widget<RunsOnFoot>(find.byType(RunsOnFoot)).text.toPlainText();
+    tester.widget<RunsOnFoot>(find.byType(RunsOnFoot)).text!.toPlainText();
 
 /// Clicks [finder] in the open card, and lets the server's answer and its
 /// row come.
