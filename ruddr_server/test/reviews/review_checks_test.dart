@@ -486,6 +486,269 @@ void main() {
       },
     );
 
+    group(
+      'Given PR #41, whose last commit has "build" passed, '
+      'and "App tests" under way, '
+      'and "Lint" queued for a machine, '
+      'and "Deploy" waiting for the rule of where it deploys, '
+      'and "Notes" waiting for another run to end, '
+      'and "Report" just asked for, '
+      'and the commit status "ci/docs" pending, '
+      'when a device looks at its review, and its lane is watched,',
+      () {
+        late List<ReviewEvent> events;
+        late ReviewChecks older;
+        late PullRequestRow row;
+
+        setUpAll(() async {
+          final harbor = await harborWith(
+            runs: [
+              checkRunShape(
+                'build',
+                id: 1,
+                conclusion: 'success',
+                completed: DateTime.utc(2026, 12, 10, 9),
+              ),
+              checkRunShape('App tests', id: 2, status: 'in_progress'),
+              checkRunShape('Lint', id: 3, status: 'queued'),
+              checkRunShape('Deploy', id: 4, status: 'waiting'),
+              checkRunShape('Notes', id: 5, status: 'pending'),
+              checkRunShape('Report', id: 6, status: 'requested'),
+            ],
+            statuses: [
+              {
+                'context': 'ci/docs',
+                'state': 'pending',
+                'target_url': null,
+                'created_at': gitHubTime(DateTime.utc(2026, 12, 10, 9, 2)),
+                'updated_at': gitHubTime(DateTime.utc(2026, 12, 10, 9, 2)),
+              },
+            ],
+          );
+          events = await harbor.lookAt(41);
+          older = checksHeld([
+            for (final event in events)
+              readWithout({'waits', 'waitingChecks'}, event),
+          ])!;
+          row = rowsHeld(await harbor.watch())[41]!;
+        });
+
+        test('then those that haven\'t begun wait, and no other.', () {
+          expect(
+            {
+              for (final check in checksHeld(events)!.rows)
+                check.name: check.waits,
+            },
+            {
+              'build': null,
+              'App tests': false,
+              'Lint': true,
+              'Deploy': true,
+              'Notes': true,
+              'Report': true,
+              'ci/docs': null,
+            },
+          );
+        });
+
+        test(
+          'then an app from before S1038 reads each that waits as running, and counts it so.',
+          () {
+            expect(
+              [
+                (older.checks, older.runningChecks, older.waitingChecks),
+                for (final check in older.rows)
+                  (check.name, check.state, check.waits),
+              ],
+              [
+                (7, 6, null),
+                ('build', ReviewChecksState.passed, null),
+                ('App tests', ReviewChecksState.running, null),
+                ('Lint', ReviewChecksState.running, null),
+                ('Deploy', ReviewChecksState.running, null),
+                ('Notes', ReviewChecksState.running, null),
+                ('Report', ReviewChecksState.running, null),
+                ('ci/docs', ReviewChecksState.running, null),
+              ],
+            );
+          },
+        );
+
+        test('then the review says how many wait of those to go.', () {
+          final ReviewChecks(:runningChecks, :waitingChecks) = checksHeld(
+            events,
+          )!;
+
+          expect((runningChecks, waitingChecks), (6, 4));
+        });
+
+        test('then its lane\'s row counts those that wait as to go.', () {
+          expect((row.checks, row.runningChecks), (7, 6));
+        });
+      },
+    );
+
+    group(
+      'Given PR #41, whose last commit has "Lint" queued for a machine, '
+      'and a device that looks at its review,',
+      () {
+        final begun = DateTime.utc(2026, 12, 10, 9, 5);
+        late HarborPulls harbor;
+        late List<ReviewEvent> events;
+
+        setUp(() async {
+          harbor = await harborWith(
+            runs: [checkRunShape('Lint', id: 5, status: 'queued')],
+          );
+          events = await harbor.lookAt(41);
+        });
+
+        test(
+          'when a machine takes "Lint", '
+          'then the device is told that it runs, since when, and that none waits.',
+          () async {
+            harbor.putRuns(41, [
+              checkRunShape(
+                'Lint',
+                id: 5,
+                status: 'in_progress',
+                started: begun,
+              ),
+            ], updated: later);
+            await until(
+              () => events.any((event) => event.checksMove != null),
+              what: '"Lint" taken',
+            );
+
+            final move = events
+                .singleWhere((event) => event.checksMove != null)
+                .checksMove!;
+            final row = move.moved.single;
+            expect(
+              (
+                row.state,
+                row.waits,
+                row.startedAt,
+                move.runningChecks,
+                move.waitingChecks,
+              ),
+              (ReviewChecksState.running, false, begun, 1, 0),
+            );
+          },
+        );
+
+        test(
+          'when a machine takes "Lint", and it passes, '
+          'then it neither runs nor waits.',
+          () async {
+            harbor.putRuns(41, [
+              checkRunShape(
+                'Lint',
+                id: 5,
+                status: 'in_progress',
+                started: begun,
+              ),
+            ], updated: later);
+            await until(
+              () => checkIn(events, 'Lint').startedAt != null,
+              what: '"Lint" taken',
+            );
+            harbor.putRuns(41, [
+              checkRunShape(
+                'Lint',
+                id: 5,
+                conclusion: 'success',
+                started: begun,
+                completed: DateTime.utc(2026, 12, 10, 9, 6),
+              ),
+            ], updated: later.add(const Duration(minutes: 1)));
+            await until(
+              () => checkIn(events, 'Lint').endedAt != null,
+              what: '"Lint" passed',
+            );
+
+            final held = checksHeld(events)!;
+            expect(
+              (
+                held.rows.single.state,
+                held.rows.single.waits,
+                held.runningChecks,
+                held.waitingChecks,
+              ),
+              (ReviewChecksState.passed, null, 0, 0),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR #41, whose last commit has "App tests" failed, '
+      'and a device that looks at its review, '
+      'when "App tests" is asked again on GitHub,',
+      () {
+        late ReviewChecks held;
+        late ReviewChecksMove older;
+
+        setUpAll(() async {
+          final harbor = await harborWith(
+            runs: [
+              checkRunShape(
+                'App tests',
+                id: 2,
+                conclusion: 'failure',
+                completed: DateTime.utc(2026, 12, 10, 9, 6),
+              ),
+            ],
+          );
+          final events = await harbor.lookAt(41);
+
+          harbor.putRuns(41, [
+            checkRunShape('App tests', id: 9, status: 'queued'),
+          ], updated: later);
+          await until(
+            () => events.any((event) => event.checksMove != null),
+            what: '"App tests" asked again',
+          );
+
+          held = checksHeld(events)!;
+          older = readWithout({
+            'waits',
+            'waitingChecks',
+          }, events.lastWhere((event) => event.checksMove != null)).checksMove!;
+        });
+
+        test('then it counts once, waiting, with none failed.', () {
+          expect(
+            (
+              held.rows.single.waits,
+              held.checks,
+              held.waitingChecks,
+              held.failedChecks,
+            ),
+            (true, 1, 1, 0),
+          );
+        });
+
+        test(
+          'then an app from before S1038 is told that it runs, in place of the one before.',
+          () {
+            expect(
+              (
+                older.moved.single.state,
+                older.moved.single.waits,
+                older.gone.single,
+                older.runningChecks,
+                older.waitingChecks,
+                older.failedChecks,
+              ),
+              (ReviewChecksState.running, null, 'run/2', 1, null, 0),
+            );
+          },
+        );
+      },
+    );
+
     test(
       'Given PR #41, whose last commit has no checks, '
       'when a device looks at its review, '

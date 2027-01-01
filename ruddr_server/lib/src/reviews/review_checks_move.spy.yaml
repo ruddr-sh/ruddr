@@ -6,6 +6,7 @@ fields:
   head: String
   checks: int
   runningChecks: int
+  waitingChecks: int?
   failedChecks: int
   cancelledChecks: int?
   failingCheck: String?

@@ -23,6 +23,7 @@ abstract class ReviewChecks
     required this.head,
     required this.checks,
     required this.runningChecks,
+    this.waitingChecks,
     required this.failedChecks,
     this.cancelledChecks,
     this.failingCheck,
@@ -33,6 +34,7 @@ abstract class ReviewChecks
     required String head,
     required int checks,
     required int runningChecks,
+    int? waitingChecks,
     required int failedChecks,
     int? cancelledChecks,
     String? failingCheck,
@@ -44,6 +46,7 @@ abstract class ReviewChecks
       head: jsonSerialization['head'] as String,
       checks: jsonSerialization['checks'] as int,
       runningChecks: jsonSerialization['runningChecks'] as int,
+      waitingChecks: jsonSerialization['waitingChecks'] as int?,
       failedChecks: jsonSerialization['failedChecks'] as int,
       cancelledChecks: jsonSerialization['cancelledChecks'] as int?,
       failingCheck: jsonSerialization['failingCheck'] as String?,
@@ -65,6 +68,10 @@ abstract class ReviewChecks
 
   int runningChecks;
 
+  /// How many of those that still run wait their turn ([ReviewChecksRow.waits];
+  /// S1038): none for none, null from a server before it.
+  int? waitingChecks;
+
   int failedChecks;
 
   int? cancelledChecks;
@@ -81,6 +88,7 @@ abstract class ReviewChecks
     String? head,
     int? checks,
     int? runningChecks,
+    int? waitingChecks,
     int? failedChecks,
     int? cancelledChecks,
     String? failingCheck,
@@ -93,6 +101,7 @@ abstract class ReviewChecks
       'head': head,
       'checks': checks,
       'runningChecks': runningChecks,
+      if (waitingChecks != null) 'waitingChecks': waitingChecks,
       'failedChecks': failedChecks,
       if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
@@ -107,6 +116,7 @@ abstract class ReviewChecks
       'head': head,
       'checks': checks,
       'runningChecks': runningChecks,
+      if (waitingChecks != null) 'waitingChecks': waitingChecks,
       'failedChecks': failedChecks,
       if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
@@ -127,6 +137,7 @@ class _ReviewChecksImpl extends ReviewChecks {
     required String head,
     required int checks,
     required int runningChecks,
+    int? waitingChecks,
     required int failedChecks,
     int? cancelledChecks,
     String? failingCheck,
@@ -135,6 +146,7 @@ class _ReviewChecksImpl extends ReviewChecks {
          head: head,
          checks: checks,
          runningChecks: runningChecks,
+         waitingChecks: waitingChecks,
          failedChecks: failedChecks,
          cancelledChecks: cancelledChecks,
          failingCheck: failingCheck,
@@ -149,6 +161,7 @@ class _ReviewChecksImpl extends ReviewChecks {
     String? head,
     int? checks,
     int? runningChecks,
+    Object? waitingChecks = _Undefined,
     int? failedChecks,
     Object? cancelledChecks = _Undefined,
     Object? failingCheck = _Undefined,
@@ -158,6 +171,7 @@ class _ReviewChecksImpl extends ReviewChecks {
       head: head ?? this.head,
       checks: checks ?? this.checks,
       runningChecks: runningChecks ?? this.runningChecks,
+      waitingChecks: waitingChecks is int? ? waitingChecks : this.waitingChecks,
       failedChecks: failedChecks ?? this.failedChecks,
       cancelledChecks: cancelledChecks is int?
           ? cancelledChecks

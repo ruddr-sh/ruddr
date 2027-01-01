@@ -199,6 +199,7 @@ final class _PullChecks {
       head: head,
       checks: counts.checks,
       runningChecks: counts.checks - counts.done,
+      waitingChecks: rows.where((row) => row.waits ?? false).length,
       failedChecks: counts.failed,
       cancelledChecks: counts.cancelled,
       failingCheck: counts.failing,

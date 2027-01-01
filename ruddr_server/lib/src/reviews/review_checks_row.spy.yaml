@@ -9,6 +9,11 @@ fields:
   ### As GitHub names it, a matrix's job with its own part.
   name: String
   state: ReviewChecksState
+  ### Whether one that's `running` waits its turn, as for a machine, and hasn't
+  ### begun (S1038): an app from before it reads one as running. Null for a
+  ### commit status, of which GitHub doesn't say, for one that ended, and from a
+  ### server before S1038.
+  waits: bool?
   ### When it began, in UTC. Null while it waits its turn, and for a commit
   ### status that ended, as GitHub keeps no start of one.
   startedAt: DateTime?

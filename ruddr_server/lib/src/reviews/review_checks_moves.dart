@@ -23,6 +23,7 @@ ReviewChecksMove? checksMoveOf(ReviewChecks before, ReviewChecks after) {
     head: after.head,
     checks: after.checks,
     runningChecks: after.runningChecks,
+    waitingChecks: after.waitingChecks,
     failedChecks: after.failedChecks,
     cancelledChecks: after.cancelledChecks,
     failingCheck: after.failingCheck,
