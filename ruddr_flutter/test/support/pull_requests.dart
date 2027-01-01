@@ -796,8 +796,8 @@ List<String> laneRead(WidgetTester tester) => [
 /// CI's two and its age, or, on the phone, its title, its second line, its
 /// age, its checks, its tag, its load and your review, pending; its face's
 /// initials left out, and a draft's mark after its title (pull-actions/p1 A).
-/// In its second line, a badge reads as its issue's number in brackets, as
-/// "[#3410]", and a pinned row's pin as " [pin]".
+/// In its second line, a badge reads as what names its issue in brackets, as
+/// "[#3410]" or "[tide#7]", and a pinned row's pin as " [pin]".
 List<String> rowRead(WidgetTester tester, int number) {
   final byline = find.descendant(
     of: prRow(number),
@@ -834,14 +834,14 @@ List<String> rowRead(WidgetTester tester, int number) {
   ];
 }
 
-/// What the byline [line] reads, in order: its words, a badge as its
-/// issue's number in brackets, as "[#3410]", and a pin as " [pin]".
+/// What the byline [line] reads, in order: its words, a badge as what names its
+/// issue in brackets, as "[#3410]" or "[tide#7]", and a pin as " [pin]".
 String _bylineRead(Element line) {
   final words = StringBuffer();
   void read(Element element) {
     switch (element.widget) {
       case IssueBadge(:final issue):
-        words.write('[#${issue.number}]');
+        words.write('[${issue.named}]');
       case PinnedMark():
         words.write(' [pin]');
       case final Text text:

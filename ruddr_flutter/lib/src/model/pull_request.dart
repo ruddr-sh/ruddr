@@ -5,6 +5,7 @@ import 'github_copy.dart';
 import 'review_checks.dart' show CheckCounts;
 import 'chat.dart' show ChatDraft;
 import 'pull_standing.dart';
+import 'work.dart' show issueNamed;
 
 // A project's open pull requests, as its PRs view lists them in their lanes
 // (github.md, *PR lanes and a project's PRs*; the GitHub page's
@@ -29,10 +30,13 @@ enum PullRequestLane {
 
 /// An issue a pull request closes (Closes #N in its body), as its badge's
 /// card shows it (github-prs/p2 B): its number, its title, whether it's
-/// still open, its comments, its labels and when it was opened.
+/// still open, its comments, its labels and when it was opened; and its
+/// [repository], as `owner/name`, where that's another than its pull
+/// request's, null for its own (S1027; A807).
 @immutable
 class PullRequestIssue {
   const PullRequestIssue({
+    this.repository,
     required this.number,
     required this.title,
     this.open = true,
@@ -41,6 +45,7 @@ class PullRequestIssue {
     required this.openedAt,
   });
 
+  final String? repository;
   final int number;
   final String title;
   final bool open;
@@ -48,9 +53,13 @@ class PullRequestIssue {
   final List<String> labels;
   final DateTime openedAt;
 
+  /// What names it: `#4007`, or `harbor_docs#5` where it's another repository's.
+  String get named => issueNamed(number, repository: repository);
+
   @override
   bool operator ==(Object other) =>
       other is PullRequestIssue &&
+      other.repository == repository &&
       other.number == number &&
       other.title == title &&
       other.open == open &&
@@ -60,6 +69,7 @@ class PullRequestIssue {
 
   @override
   int get hashCode => Object.hash(
+    repository,
     number,
     title,
     open,

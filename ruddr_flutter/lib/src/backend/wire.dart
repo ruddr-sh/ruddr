@@ -5498,10 +5498,15 @@ ChatTerminal chatTerminalOf(wire.ChatTerminal terminal) => ChatTerminal(
 );
 
 /// The issues a PR [closes], as the server reads them for its row and for its
-/// review (S980).
-List<PullRequestIssue> pullClosesOf(List<wire.PullRequestIssue> closes) => [
-  for (final issue in closes)
+/// review (S980): its own repository's, then those [elsewhere], each with its
+/// repository, none from a server before S1027.
+List<PullRequestIssue> pullClosesOf(
+  List<wire.PullRequestIssue> closes, {
+  List<wire.PullRequestIssue>? elsewhere,
+}) => [
+  for (final issue in closes.followedBy(elsewhere ?? const []))
     PullRequestIssue(
+      repository: issue.repository,
       number: issue.number,
       title: issue.title,
       open: issue.open,
@@ -5527,7 +5532,7 @@ PullRequest? pullRequestOf(wire.PullRequestRow row) {
     author: row.author,
     avatarUrl: row.avatarUrl,
     byYou: row.byYou,
-    closes: pullClosesOf(row.closes),
+    closes: pullClosesOf(row.closes, elsewhere: row.closesElsewhere),
     lane: lane,
     draft: row.draft,
     dependabot: row.dependabot,

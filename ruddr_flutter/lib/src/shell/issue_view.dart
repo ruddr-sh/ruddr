@@ -58,7 +58,7 @@ import 'pane_room.dart' show AcrossPane;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
 import 'project_prs.dart'
-    show openPull, pullClosingProvider, pullRequestsKeptProvider;
+    show PullClosing, openPull, pullClosingProvider, pullRequestsKeptProvider;
 import 'rail_state.dart' show ProjectPage, RailState, railProvider;
 import 'sent_once.dart' show askUntilAnswered;
 import 'time.dart';
@@ -445,7 +445,10 @@ class IssueView extends HookConsumerWidget {
       }
     }, [onBack, project.id, from, opened.words]);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final pull = opened.pull ?? ref.watch(pullClosingProvider(key));
+    final PullClosing? closing = switch (opened.pull) {
+      final pull? => (project: project.id, repository: null, pull: pull),
+      null => ref.watch(pullClosingProvider(key)),
+    };
     // Its page, made as it's first opened (S591), held by the chat the
     // issue names, as that moves; none until it opens, which one the
     // connection took is asked again for once the server is back (A620), or
@@ -722,16 +725,16 @@ class IssueView extends HookConsumerWidget {
                                 : null,
                           ),
                         ),
-                        if (pull case final pull?)
+                        if (closing case final closing?)
                           KeyedSubtree(
                             key: const ValueKey('closed by'),
                             child: IssueClosedBy(
-                              pull: pull,
+                              closing: closing,
                               margin: EdgeInsets.zero,
                               onOpen: () => openPull(
                                 ref,
-                                project.id,
-                                pull.number,
+                                closing.project,
+                                closing.pull.number,
                                 from: (PlaceKind.issue, (project.id, number)),
                               ),
                             ),

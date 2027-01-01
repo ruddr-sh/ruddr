@@ -42,6 +42,7 @@ import 'message_text.dart' show gitHubTitleSpans, openOutside;
 import 'open_chat.dart' show openChatIdProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
+import 'chat_on.dart' show openIssueOf;
 import 'on_its_way.dart';
 import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
 import 'page_pane.dart' show BarBadge;
@@ -88,20 +89,63 @@ final projectPullRequestsProvider = Provider.autoDispose
       };
     });
 
+/// A pull request that closes an issue, and whose it is: its [project], and its
+/// [repository], as `owner/name`, where that's another than the issue's.
+typedef PullClosing = ({
+  ProjectId project,
+  String? repository,
+  PullRequest pull,
+});
+
 /// The pull request that closes an issue of a project, by its number: the
 /// first of its PRs' list that does ([projectPullRequestsProvider]), which
 /// stands under the issue's head wherever you opened it from (github.md,
 /// *An issue, opened*); null for one that none there closes, and until the
-/// list is read.
+/// list is read. One that closes another repository's issue of that number
+/// ([PullRequestIssue.repository]) doesn't close it.
+///
+/// Else the first that closes it from another project's list (A807), of those
+/// the window has read ([pullRequestsKeptProvider]): it has no other read for
+/// this, since the server reads GitHub for each list that's followed.
 final pullClosingProvider = Provider.autoDispose
-    .family<PullRequest?, (ProjectId, int)>((ref, issue) {
+    .family<PullClosing?, (ProjectId, int)>((ref, issue) {
       final (project, number) = issue;
-      return ref
-          .watch(projectPullRequestsProvider(project))
-          .value
-          ?.rows
-          .where((pull) => pull.closes.any((each) => each.number == number))
+      PullRequest? closing(
+        PullRequests? pulls, {
+        required String? repository,
+      }) => pulls?.rows
+          .where(
+            (pull) => pull.closes.any(
+              (each) =>
+                  each.number == number &&
+                  each.repository?.toLowerCase() == repository,
+            ),
+          )
           .firstOrNull;
+      final own = closing(
+        ref.watch(projectPullRequestsProvider(project)).value,
+        repository: null,
+      );
+      if (own != null) return (project: project, repository: null, pull: own);
+      final reads = ref.watch(projectGitHubProvider(project))?.toLowerCase();
+      if (reads == null) return null;
+      for (final MapEntry(key: other, value: kept)
+          in ref.read(pullRequestsKeptProvider).entries) {
+        if (other == project || closing(kept, repository: reads) == null) {
+          continue;
+        }
+        final pull = closing(
+          ref.watch(projectPullRequestsProvider(other)).value,
+          repository: reads,
+        );
+        if (pull == null) continue;
+        return (
+          project: other,
+          repository: ref.watch(projectGitHubProvider(other)),
+          pull: pull,
+        );
+      }
+      return null;
     });
 
 /// Project [ProjectId]'s open pull requests as the server tells them, of
@@ -1320,6 +1364,9 @@ class PinnedMark extends StatelessWidget {
 ///
 /// In the bar of the pull request's review, [onOpen] opens it, in the
 /// review's place, or at a glance over it with Shift held (A770).
+///
+/// One of another repository says so before its number, and opens as a link to
+/// it does, at a glance with Shift held ([openIssueOf]; A807).
 class IssueBadge extends ConsumerStatefulWidget {
   const IssueBadge({
     super.key,
@@ -1343,9 +1390,7 @@ class IssueBadge extends ConsumerStatefulWidget {
 
   /// How wide it stands in [context]'s type.
   static double widthOf(BuildContext context, PullRequestIssue issue) =>
-      WorkChip.inLineWidthOf(context, _labelOf(issue));
-
-  static String _labelOf(PullRequestIssue issue) => '#${issue.number}';
+      WorkChip.inLineWidthOf(context, issue.named);
 
   @override
   ConsumerState<IssueBadge> createState() => _IssueBadgeState();
@@ -1367,7 +1412,7 @@ List<BarBadge> closesBadgesOf(
       badge: IssueBadge(issue: issue, now: now, onOpen: onOpen?.call(issue)),
       row: (close) => MenuItem(
         glyph: Glyphs.issue,
-        label: '${IssueBadge._labelOf(issue)} ${issue.title}',
+        label: '${issue.named} ${issue.title}',
         onTap: onOpen == null
             ? null
             : () {
@@ -1375,6 +1420,10 @@ List<BarBadge> closesBadgesOf(
                 onOpen(issue)(Offset.zero, glance: false);
               },
       ),
+      opens: switch (onOpen?.call(issue)) {
+        final opens? => () => opens(Offset.zero, glance: false),
+        null => null,
+      },
     ),
 ];
 
@@ -1403,6 +1452,12 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
     }
     final project = IssueGlanceScope.of(context);
     if (project == null) return null;
+    if (widget.issue.repository case final repository?) {
+      return (_) {
+        _closeCard?.call();
+        openIssueOf(context, ref, repository, widget.issue.number);
+      };
+    }
     return (at) {
       _closeCard?.call();
       ref
@@ -1421,7 +1476,7 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
     final palette = Palette.of(context);
     final issue = widget.issue;
     final chip = WorkChip(
-      label: IssueBadge._labelOf(issue),
+      label: issue.named,
       glyph: Glyphs.issue,
       glyphInk: issue.open ? palette.positive : palette.ink3,
       outlined: true,
@@ -1431,6 +1486,12 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
       final project = IssueGlanceScope.of(context);
       final onTap = switch ((widget.onOpen, project)) {
         (final onOpen?, _) => () => onOpen(Offset.zero, glance: false),
+        (null, _?) when issue.repository != null => () => openIssueOf(
+          context,
+          ref,
+          issue.repository!,
+          issue.number,
+        ),
         (null, final project?) =>
           () => ref
               .read(issueOpenedProvider(project).notifier)
@@ -1479,7 +1540,7 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
             issue: issue,
             now: widget.now,
             opens: opens != null,
-            inPlace: widget.onOpen != null,
+            inPlace: widget.onOpen != null || issue.repository != null,
           ),
         );
       },
@@ -1564,7 +1625,7 @@ class IssueCard extends StatelessWidget {
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: '#${issue.number}',
+                      text: issue.named,
                       style: TextStyle(
                         fontFamily: Fonts.mono,
                         fontSize: 12,

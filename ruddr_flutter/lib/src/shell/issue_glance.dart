@@ -22,6 +22,7 @@ import '../model/review.dart' show ReviewBox;
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import '../model/thread.dart' show YourImage;
 import '../model/unposted.dart' show UnpostedKind;
+import '../model/work.dart' show issueNamed;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -76,7 +77,7 @@ import 'page_pane.dart'
         NewNoteCard,
         PreviewToggle,
         boxPreviewsProvider;
-import 'project_prs.dart' show pullClosingProvider;
+import 'project_prs.dart' show PullClosing, pullClosingProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart'
     show GoesAs, PostFoot, PostInset, PostSheet, keptFaceOf, postedAsLabel;
@@ -712,7 +713,10 @@ class IssueGlanceView extends HookConsumerWidget {
     final palette = Palette.of(context);
     final read = ref.watch(issueReadProvider((project, number)));
     final issue = read.value;
-    final pull = this.pull ?? ref.watch(pullClosingProvider((project, number)));
+    final PullClosing? closing = switch (pull) {
+      final pull? => (project: project, repository: null, pull: pull),
+      null => ref.watch(pullClosingProvider((project, number))),
+    };
     final now = useTime(
       ref.watch(clockProvider),
       (now) => stampLabelsChange([
@@ -748,7 +752,7 @@ class IssueGlanceView extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IssueHeadline(number: number, issue: issue, now: now),
-        if (pull != null) IssueClosedBy(pull: pull),
+        if (closing != null) IssueClosedBy(closing: closing),
         Container(height: 1, color: palette.line),
         Expanded(
           child: WaitsFor(
@@ -1158,18 +1162,19 @@ class IssueHeadline extends StatelessWidget {
 }
 
 /// The pull request that closes the issue, under its head (page 98's
-/// `.gl-by`; page 106's `.io-by`): its glyph, Closed by, its number, then its title and its
-/// author, which give way first. A click on it opens its review, [onOpen],
-/// in the issue opened (A473).
+/// `.gl-by`; page 106's `.io-by`): its glyph, Closed by, its number, after its
+/// repository where that's another than the issue's, as `harbor#5602` (A807), then
+/// its title and its author, which give way first. A click on it opens its review,
+/// [onOpen], in the issue opened (A473).
 class IssueClosedBy extends StatelessWidget {
   const IssueClosedBy({
     super.key,
-    required this.pull,
+    required this.closing,
     this.margin = const EdgeInsets.fromLTRB(18, 0, 18, 12),
     this.onOpen,
   });
 
-  final PullRequest pull;
+  final PullClosing closing;
   final EdgeInsets margin;
   final VoidCallback? onOpen;
 
@@ -1189,6 +1194,7 @@ class IssueClosedBy extends StatelessWidget {
 
   /// The card, [hover] of the way to its ground under the pointer.
   Widget _card(Palette palette, {double hover = 0}) {
+    final PullClosing(:repository, :pull) = closing;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: ControlDecoration(
@@ -1203,7 +1209,7 @@ class IssueClosedBy extends StatelessWidget {
               children: [
                 const TextSpan(text: 'Closed by '),
                 TextSpan(
-                  text: '#${pull.number}',
+                  text: issueNamed(pull.number, repository: repository),
                   style: TextStyle(
                     fontFamily: Fonts.mono,
                     fontSize: 12,
