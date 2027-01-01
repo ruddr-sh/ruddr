@@ -835,7 +835,7 @@ void main() {
   testWidgets(
     "Given harbor's open issues, "
     'when its Issues opens, '
-    "then the columns' names stand over its rows: Issue, Work and Last word (page 106's .col-h; A400's early read, 5).",
+    "then the columns' names stand over its rows: Issue, Pull request, Agent and Last word (issue-agents/p1 A).",
     (tester) async {
       await startOnIssues(tester, HarborIssues.backend());
 
@@ -849,7 +849,7 @@ void main() {
           ))
             ?text.data,
         ],
-        ['Issue', 'Work', 'Last word'],
+        ['Issue', 'Pull request', 'Agent', 'Last word'],
       );
     },
   );
@@ -1433,7 +1433,7 @@ void main() {
         await startOnIssues(tester, backend);
         await showIssueTab(tester, IssueTab.community);
 
-        await tester.tap(issueRow(5983));
+        await clickIssueRow(tester, 5983);
         await settle(tester);
 
         expect(
@@ -1471,7 +1471,7 @@ void main() {
       ) async {
         await startOnIssues(tester, backend);
         await showIssueTab(tester, IssueTab.community);
-        await tester.tap(issueRow(5983));
+        await clickIssueRow(tester, 5983);
         await settle(tester);
 
         await tester.tap(

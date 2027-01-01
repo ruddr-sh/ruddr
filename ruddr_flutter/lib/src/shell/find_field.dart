@@ -17,6 +17,7 @@ import '../widgets/field_drag.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
@@ -256,6 +257,20 @@ class FindField extends HookWidget {
   static const _clearFrom = 62.0;
   static const _glassClearsFrom = 84.0;
   static const _glassFrom = 62.0;
+
+  /// Whether one [width] wide holds the whole of [hint] in [context]'s type,
+  /// after its glass.
+  static bool holds(BuildContext context, String hint, double width) =>
+      lineWidthOf(
+        context,
+        hint,
+        style: const TextStyle(fontSize: FontSizes.s),
+      ) <=
+      width - 2 * _side - _glassRoom;
+
+  /// The room at its sides, and what its glass takes before the words.
+  static const _side = 10.0;
+  static const _glassRoom = 22.0;
 
   /// The tip, and what screen readers say, of its ×.
   static const clearLabel = 'Clear';
@@ -519,7 +534,7 @@ class FindField extends HookWidget {
                 context,
                 hint,
                 const TextStyle(fontSize: FontSizes.s),
-                width - 20 - (width >= _glassFrom ? 22 : 0),
+                width - 2 * _side - (width >= _glassFrom ? _glassRoom : 0),
               ),
             ),
           ),

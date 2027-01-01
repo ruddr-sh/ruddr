@@ -3,7 +3,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/model/chat.dart' show Chat, ChatId;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
+import 'package:ruddr_flutter/src/shell/github_row.dart' show GitHubRowTitle;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 
@@ -261,23 +262,25 @@ abstract final class HarborIssues {
         pull,
   ];
 
-  /// The made-up projects' chats, Release notes among harbor's, harbor's
-  /// open PRs, #5602 closing [poolTimeout], its review no chat holds, and
-  /// its open [issues],
-  /// every one unless given, your [looks] at its tabs, a day ago unless
-  /// given; [harbor] on GitHub alone unless given, as with your fork beside
-  /// its source, whose own issues are [others], by repository (S673); the
-  /// chats' [threads] empty unless given.
+  /// The made-up projects' chats, Release notes among harbor's and [chats]
+  /// besides, harbor's open PRs, #5602 closing [poolTimeout], its review no chat
+  /// holds, and its open [issues], every one unless given, their [glances],
+  /// #6150's unless given, and your [looks] at its tabs, a day ago unless given;
+  /// [harbor] on GitHub alone unless given, as with your fork beside its source,
+  /// whose own issues are [others], by repository (S673); the chats' [threads]
+  /// empty unless given.
   static FakeBackend backend({
     List<ProjectIssue>? issues,
     IssueLooks? looks,
     Project? harbor,
     Map<String, List<ProjectIssue>> others = const {},
+    List<Chat> chats = const [],
+    List<IssueGlance>? glances,
     Map<ChatId, List<ThreadItem>> threads = const {},
     Map<ChatId, List<ChatThread>> chatThreads = const {},
     Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
   }) => FakeBackend(
-    chats: [...MadeUp.chats, HarborAsk.releaseNotes],
+    chats: [...MadeUp.chats, HarborAsk.releaseNotes, ...chats],
     threads: threads,
     chatThreads: chatThreads,
     threadItems: threadItems,
@@ -299,7 +302,10 @@ abstract final class HarborIssues {
     },
     projectIssues: {MadeUp.harbor.id: issues ?? all},
     issueLooks: {MadeUp.harbor.id: looks ?? HarborIssues.looks},
-    issues: {(MadeUp.harbor.id, localDatabase.number): localDatabaseGlance},
+    issues: {
+      for (final glance in glances ?? [localDatabaseGlance])
+        (MadeUp.harbor.id, glance.number): glance,
+    },
   );
 }
 
@@ -354,10 +360,19 @@ Finder issueRow(int number) => find.byWidgetPredicate(
   (widget) => widget is IssueTile && widget.row.number == number,
 );
 
+/// Issue [number]'s title in its row, where a click opens the issue: the row's
+/// middle can be its pull request's badge, which opens that one's review.
+Finder issueRowTitle(int number) =>
+    inIssueRow(number, find.byType(GitHubRowTitle));
+
+/// Clicks issue [number]'s row by its title.
+Future<void> clickIssueRow(WidgetTester tester, int number) =>
+    tester.tap(issueRowTitle(number));
+
 /// Clicks issue [number]'s row with Shift held, as a glance opens it.
 Future<void> shiftClickIssueRow(WidgetTester tester, int number) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-  await tester.tap(issueRow(number));
+  await clickIssueRow(tester, number);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
 }
 
@@ -374,21 +389,27 @@ List<int> listedIssues(WidgetTester tester) {
 }
 
 /// What the list reads, top to bottom: its heads and lines by their words,
-/// the line of what came in since it opened and the line of a Find with
-/// none among them, each row by its number, as `#5983`.
+/// the line of what came in since it opened, of a Find or a filter with none, and
+/// of how many more there are, there or in another tab, among them, each row by its
+/// number, as `#5983`.
 List<String> issuesListed(WidgetTester tester) {
   bool listed(String words) =>
       words == 'NEW SINCE YOU LAST LOOKED' ||
+      words == ProjectIssuesList.agentsLabel.toUpperCase() ||
       words == 'EARLIER' ||
       words.endsWith(' new since you opened it') ||
+      RegExp(r'^\d+ more').hasMatch(words) ||
+      words == ProjectIssuesList.noneWithPullLabel ||
       words == ProjectIssuesList.nothingFoundLabel;
   final heads = [
     for (final element
         in find
             .descendant(of: issuesList, matching: find.byType(Text))
             .evaluate())
-      if ((element.widget as Text).data case final words? when listed(words))
-        (tester.getTopLeft(find.byWidget(element.widget)).dy, words),
+      if (element.widget case final Text text)
+        if (text.data ?? text.textSpan?.toPlainText() case final words?
+            when listed(words))
+          (tester.getTopLeft(find.byWidget(text)).dy, words),
   ];
   final rows = [
     for (final row in tester.widgetList<IssueTile>(find.byType(IssueTile)))

@@ -42,7 +42,7 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:ruddr_client/asks.dart' show issueAsk;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
-import 'package:ruddr_client/find_words.dart' show FindWords;
+import 'package:ruddr_client/find_words.dart' show FindWords, foldWords;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
 import 'package:ruddr_client/log_words.dart' show logWordsOf;
 import 'package:ruddr_client/message_words.dart'
@@ -11705,8 +11705,13 @@ class FakeBackend implements Backend {
   /// Why the server refuses each Find, in its words, while it's set.
   String? issueFindRefusal;
 
+  /// Who each issue is assigned to, by its number, which Find looks through.
+  final issueAssignees = <int, List<String>>{};
+
+  /// As the server's `issues.findAll` (S1020) where its rows say the chats on
+  /// each, else as the `issues.find` of one before it.
   @override
-  Future<List<IssueFound>> findIssues(
+  Future<IssuesFound> findIssues(
     ProjectId project,
     IssueTab tab,
     String words,
@@ -11714,14 +11719,134 @@ class FakeBackend implements Backend {
     issueFinds.add((project, tab, words));
     await issueFindHeld?.future;
     if (issueFindRefusal case final reason?) throw Refused(reason);
+    final rows = [...?_projectIssues[project]]
+      ..sort((a, b) => b.at.compareTo(a.at));
+    if (rows.any((row) => row.agents != null)) {
+      final asked = FindWords.of(words);
+      if (asked.isEmpty) return IssuesFound.none;
+      final found = {
+        for (final row in rows) row: _issueHolds(project, row, asked.parts),
+      };
+      return IssuesFound(
+        [
+          for (final row in rows)
+            if (row.inTab(tab)) ?found[row],
+        ],
+        elsewhere: {
+          for (final row in rows)
+            if (!row.inTab(tab) && found[row] != null) row.number,
+        },
+      );
+    }
     final asked = words.trim().toLowerCase();
-    if (asked.isEmpty) return const [];
+    if (asked.isEmpty) return IssuesFound.none;
     bool holds(String text) => text.toLowerCase().contains(asked);
-    final rows = [
-      for (final row in _projectIssues[project] ?? const <ProjectIssue>[])
-        if (row.inTab(tab)) row,
-    ]..sort((a, b) => b.at.compareTo(a.at));
-    return [for (final row in rows) ?_issueFoundIn(project, row, asked, holds)];
+    return IssuesFound([
+      for (final row in rows)
+        if (row.inTab(tab)) ?_issueFoundIn(project, row, asked, holds),
+    ]);
+  }
+
+  /// Where [row] holds each of [parts], as the server's `issues.findAll` tells
+  /// it: the post or the comment that holds every one of those that the row
+  /// doesn't show, or else the place of the first of them; with none of those, its
+  /// newest chat where only that one's name holds one; null where it holds one of
+  /// them nowhere.
+  IssueFound? _issueHolds(
+    ProjectId project,
+    ProjectIssue row,
+    List<String> parts,
+  ) {
+    String? named(ChatId id) =>
+        _chats.where((chat) => chat.id == id).firstOrNull?.name;
+    final glance = _issues[(project, row.number)];
+    final comments = glance?.comments ?? const <IssueComment>[];
+    final unseen = <String>[];
+    final newest = row.onIt.firstOrNull;
+    var byName = false;
+    IssueFound? first;
+    for (final part in parts) {
+      final number = int.tryParse(
+        part.startsWith('#') ? part.substring(1) : part,
+      );
+      bool holds(String? text) =>
+          text != null && foldWords(text).text.contains(part);
+      final shows =
+          number == row.number ||
+          number != null && number == row.pulls.lastOrNull ||
+          [
+            ...titleTextsOf(row.title),
+            row.author,
+            row.lastWord?.login,
+          ].any(holds);
+      if (shows) continue;
+      if (newest != null && holds(named(newest))) {
+        byName = true;
+        continue;
+      }
+      IssueFound at(
+        IssueFoundIn where, {
+        int? comment,
+        String? login,
+        int? pull,
+        ChatId? chat,
+      }) => IssueFound(
+        row.number,
+        where,
+        comment: comment,
+        login: login,
+        pull: pull,
+        chat: chat,
+      );
+      final answered = comments.map((each) => each.login).where(holds);
+      final assigned = (issueAssignees[row.number] ?? const []).where(holds);
+      final chats = row.onIt.where((chat) => holds(named(chat)));
+      final said = comments.where((each) => holds(each.body));
+      final found = row.labels.any(holds)
+          ? at(IssueFoundIn.label)
+          : answered.isNotEmpty
+          ? at(IssueFoundIn.answered, login: answered.first)
+          : assigned.isNotEmpty
+          ? at(IssueFoundIn.assignee, login: assigned.first)
+          : row.pulls.contains(number)
+          ? at(IssueFoundIn.pull, pull: number)
+          : chats.isNotEmpty
+          ? at(IssueFoundIn.chat, chat: chats.first)
+          : holds(glance?.post.body)
+          ? at(IssueFoundIn.post)
+          : said.isNotEmpty
+          ? at(
+              IssueFoundIn.comment,
+              comment: said.first.id,
+              login: said.first.login,
+            )
+          : null;
+      if (found == null) return null;
+      unseen.add(part);
+      first ??= found;
+    }
+    bool holdsAll(String? text) =>
+        text != null && unseen.every(foldWords(text).text.contains);
+    if (unseen.length > 1) {
+      if (holdsAll(glance?.post.body)) {
+        return IssueFound(row.number, IssueFoundIn.post);
+      }
+      if (comments.where((each) => holdsAll(each.body)).firstOrNull
+          case final said?) {
+        return IssueFound(
+          row.number,
+          IssueFoundIn.comment,
+          comment: said.id,
+          login: said.login,
+        );
+      }
+    }
+    return first ??
+        IssueFound(
+          row.number,
+          IssueFoundIn.shown,
+          chat: byName ? newest : null,
+        );
   }
 
   /// Where [row] holds [asked], as the server's Find tells it: its number,

@@ -239,7 +239,7 @@ void main() {
         (tester) async {
           await startOnIssues(tester, backend);
           await showIssueTab(tester, IssueTab.community);
-          await tester.tap(issueRow(HarborIssues.poolTimeout.number));
+          await clickIssueRow(tester, HarborIssues.poolTimeout.number);
           await settle(tester);
           await tester.tap(
             inIssue(find.text('Closed by #5602', findRichText: true)),
@@ -282,7 +282,7 @@ void main() {
       Future<void> askForReview(WidgetTester tester) async {
         await startOnIssues(tester, backend);
         await showIssueTab(tester, IssueTab.community);
-        await tester.tap(issueRow(HarborIssues.poolTimeout.number));
+        await clickIssueRow(tester, HarborIssues.poolTimeout.number);
         await settle(tester);
         await tester.tap(
           inIssue(find.text('Closed by #5602', findRichText: true)),

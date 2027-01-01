@@ -26,6 +26,9 @@ const harbor = 3;
 /// Search's id on the server, as `searchRow` lists it.
 const search = 2;
 
+/// Another chat of harbor's.
+const retryFix = 9;
+
 /// Open issue [number], [title], in [group], as the server sends it, by
 /// mira on 1 December, with no word since: the rest a row's that none of
 /// these cases reads.
@@ -153,6 +156,77 @@ void main() {
             readAt: DateTime.utc(2026, 12, 3, 7),
           ),
         );
+      },
+    );
+
+    test(
+      'when its snapshot comes with #6021 started in Search, which you archived, and Retry fix on it by its pull request, '
+      'then the app has Retry fix alone on it, and no chat it was started in (S1020).',
+      () async {
+        api.openIssuesStreams[harbor]!.last.add(
+          wire.IssuesEvent(
+            kind: wire.IssuesEventKind.snapshot,
+            rows: [
+              issueRow(
+                6021,
+                title: 'Ferries drift at low tide',
+                group: wire.IssueGroup.community,
+              ).copyWith(
+                chatId: search,
+                pulls: [14],
+                agents: [
+                  wire.IssueAgent(
+                    chatId: retryFix,
+                    how: wire.IssueAgentHow.wrote,
+                    pull: 14,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        final row = (await issues.next).rows.single;
+
+        expect(row.agents, const [ChatId(retryFix)]);
+        expect(row.chat, null);
+      },
+    );
+
+    test(
+      'when its snapshot comes with #6021 started in Search, Retry fix on it too, '
+      'then the app has both on it, the newest first, and Search as the one it was started in (S1020).',
+      () async {
+        api.openIssuesStreams[harbor]!.last.add(
+          wire.IssuesEvent(
+            kind: wire.IssuesEventKind.snapshot,
+            rows: [
+              issueRow(
+                6021,
+                title: 'Ferries drift at low tide',
+                group: wire.IssueGroup.community,
+              ).copyWith(
+                chatId: search,
+                agents: [
+                  wire.IssueAgent(
+                    chatId: retryFix,
+                    how: wire.IssueAgentHow.reviews,
+                    pull: 14,
+                  ),
+                  wire.IssueAgent(
+                    chatId: search,
+                    how: wire.IssueAgentHow.started,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+
+        final row = (await issues.next).rows.single;
+
+        expect(row.agents, const [ChatId(retryFix), ChatId(search)]);
+        expect(row.chat, const ChatId(search));
       },
     );
 
@@ -458,13 +532,81 @@ void main() {
   });
 
   group(
-    "Given Find's answer in harbor's Yours: #6021 by its title, #6044 by its comment 7002, "
+    "Given Find's answer in harbor's Yours: #6021 by what its row shows, Retry fix's name in it, #6044 by nielsen-k, who answered it, #6047 by PR #14, #6048 by Search, which works on it, and #6050 by a place the app doesn't know, "
+    'and #5516 in another tab,',
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi()
+          ..issuesFoundAll[(harbor, wire.IssueTab.yours)] = wire.IssuesFound(
+            found: [
+              wire.IssueFound(
+                number: 6021,
+                where: wire.IssueFoundIn.shown,
+                chatId: retryFix,
+              ),
+              wire.IssueFound(
+                number: 6044,
+                where: wire.IssueFoundIn.answered,
+                comment: 7002,
+                login: 'nielsen-k',
+              ),
+              wire.IssueFound(
+                number: 6047,
+                where: wire.IssueFoundIn.pull,
+                pull: 14,
+              ),
+              wire.IssueFound(
+                number: 6048,
+                where: wire.IssueFoundIn.chat,
+                chatId: search,
+              ),
+              wire.IssueFound(number: 6050, where: wire.IssueFoundIn.unknown),
+            ],
+            elsewhere: [5516],
+          );
+      });
+
+      test(
+        'when you Find ferries in Yours, '
+        'then the app has each where the server told, #6050 passed by, and #5516 elsewhere (S1020).',
+        () async {
+          final found = await backendOver(
+            api,
+          ).findIssues(const ProjectId(harbor), IssueTab.yours, 'ferries');
+
+          expect(
+            found,
+            const IssuesFound(
+              [
+                IssueFound(6021, IssueFoundIn.shown, chat: ChatId(retryFix)),
+                IssueFound(
+                  6044,
+                  IssueFoundIn.answered,
+                  comment: 7002,
+                  login: 'nielsen-k',
+                ),
+                IssueFound(6047, IssueFoundIn.pull, pull: 14),
+                IssueFound(6048, IssueFoundIn.chat, chat: ChatId(search)),
+              ],
+              elsewhere: {5516},
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a server from before S1020, and its Find's answer in harbor's Yours: #6021 by its title, #6044 by its comment 7002, "
     "and #6050 by a place the app doesn't know,",
     () {
       late FakeApi api;
 
       setUp(() {
         api = FakeApi()
+          ..lacks.add('issues.findAll')
           ..issuesFound[(harbor, wire.IssueTab.yours)] = [
             wire.IssueFound(number: 6021, where: wire.IssueFoundIn.title),
             wire.IssueFound(
@@ -477,7 +619,7 @@ void main() {
       });
 
       group('when you Find ferries in Yours,', () {
-        late List<IssueFound> found;
+        late IssuesFound found;
 
         setUp(() async {
           found = await backendOver(
@@ -496,10 +638,13 @@ void main() {
 
         test('then the app has #6021 by its title and #6044 by its comment, '
             'and passes #6050 by.', () {
-          expect(found, const [
-            IssueFound(6021, IssueFoundIn.title),
-            IssueFound(6044, IssueFoundIn.comment, comment: 7002),
-          ]);
+          expect(
+            found,
+            const IssuesFound([
+              IssueFound(6021, IssueFoundIn.title),
+              IssueFound(6044, IssueFoundIn.comment, comment: 7002),
+            ]),
+          );
         });
       });
     },

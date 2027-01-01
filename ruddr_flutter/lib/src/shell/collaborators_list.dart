@@ -82,6 +82,10 @@ class CollaboratorsButton extends StatelessWidget {
   /// Its words, and its tip.
   static const label = 'Collaborators list';
 
+  /// How wide it stands in a head, whole.
+  static double widthIn(BuildContext context) =>
+      Button.widthOf(context, label, small: true, glyph: Glyphs.people);
+
   @override
   Widget build(BuildContext context) => Popover(
     sheetWidth: CollaboratorsSheet.width,

@@ -136,6 +136,7 @@ class IconButtonGhost extends StatelessWidget {
     this.keys,
     this.small = true,
     this.least = false,
+    this.side,
     this.color,
     this.on = false,
     this.pressed,
@@ -165,6 +166,11 @@ class IconButtonGhost extends StatelessWidget {
   /// Whether it is a tab's ✕ (design page 19's `.tab .x`), discreet: 16 px
   /// with a 10 px icon in the fourth ink, whatever [small] says (L322).
   final bool least;
+
+  /// How wide and tall it is where its line holds no other, as beside a
+  /// column's name, its icon [_iconShare] of it; null for its own.
+  final double? side;
+  static const _iconShare = .6;
 
   /// How wide and tall it is, [least], else [small] or not.
   static double sideOf({required bool small, bool least = false}) =>
@@ -204,7 +210,7 @@ class IconButtonGhost extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final enabled = onPressed != null;
-    final side = sideOf(small: small, least: least);
+    final side = this.side ?? sideOf(small: small, least: least);
     return Control(
       onTap: onPressed,
       firstClickOnly: firstClickOnly,
@@ -237,7 +243,7 @@ class IconButtonGhost extends StatelessWidget {
               ),
               // A control, by its side (look.md, *Buttons*).
               borderRadius: BorderRadius.circular(
-                Radii.control(sideOf(small: small)),
+                Radii.control(this.side ?? sideOf(small: small)),
               ),
             ),
             child: Center(
@@ -246,7 +252,9 @@ class IconButtonGhost extends StatelessWidget {
                 child: look.crossed<GlyphData>(
                   (glyph) => Glyph(
                     glyph,
-                    size: least
+                    size: this.side != null
+                        ? side * _iconShare
+                        : least
                         ? 10
                         : small
                         ? 14

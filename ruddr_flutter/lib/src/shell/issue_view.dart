@@ -484,10 +484,16 @@ class IssueView extends HookConsumerWidget {
       }
       return null;
     }, [opening]);
-    // Its row as the server tells it since, for how its notes go.
-    final page = opening == null
+    // Its row as the server tells it since, for how its notes go, held by none
+    // while the issue names none: a chat you archived is on it no more (S1020),
+    // though its pages list the issue's until Start gives it to another.
+    final row = opening == null
         ? null
         : ref.watch(agentPageProvider(opening.id)) ?? opening;
+    final page = switch (issue) {
+      IssueGlance(chat: null) => row?.heldBy(null),
+      _ => row,
+    };
     // Its threads: the margin open, which of them it shows, the note it
     // opens on first, and Note, which notes the next paragraph you click.
     // One the side panel holds has them stand as that keeps them.

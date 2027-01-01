@@ -343,13 +343,16 @@ class BarBadges extends StatelessWidget {
       Row(mainAxisSize: MainAxisSize.min, spacing: gap, children: badges);
 }
 
-/// How many more badges there are than the phone's head has room for, "+2", after
-/// those that stand (A770): a tap lists [rest], those that don't, in the phone's
-/// sheet, each the row it is in the desktop bar's ⋯.
+/// How many more there are than have room, "+2", after those that stand, as the
+/// issues a review closes in the phone's head (A770), and an issue's pull requests
+/// and agents on its row (A795): a click lists [rest], those that don't, in a menu,
+/// in the phone's sheet, each a row, given what closes it. [what] each is names it
+/// to a screen reader, as `more issue`.
 class MoreBadges extends StatelessWidget {
-  const MoreBadges(this.rest, {super.key});
+  const MoreBadges(this.rest, {super.key, required this.what});
 
-  final List<BarBadge> rest;
+  final List<Widget Function(VoidCallback close)> rest;
+  final String what;
 
   /// How wide it stands with [count] more.
   static double widthOf(BuildContext context, int count) =>
@@ -379,7 +382,7 @@ class MoreBadges extends StatelessWidget {
     toEnd: true,
     anchor: (context, toggle) => Control(
       least: _touch,
-      label: countLabel(rest.length, 'more issue'),
+      label: countLabel(rest.length, what),
       words: ControlWords.apart,
       onTap: toggle,
       child: WorkChip(
@@ -389,7 +392,7 @@ class MoreBadges extends StatelessWidget {
       ),
     ),
     panel: (context, close) =>
-        MenuPanel(children: [for (final badge in rest) badge.row(close)]),
+        MenuPanel(children: [for (final row in rest) row(close)]),
   );
 
   /// How much touch it takes, as a badge beside it does.
@@ -2297,7 +2300,10 @@ class PagePhoneBar extends ConsumerWidget {
             Flexible(child: words),
             BarBadges([
               for (final badge in badges.take(stand)) badge.badge,
-              if (stand < badges.length) MoreBadges([...badges.skip(stand)]),
+              if (stand < badges.length)
+                MoreBadges([
+                  for (final badge in badges.skip(stand)) badge.row,
+                ], what: 'more issue'),
             ]),
           ],
         ),

@@ -3084,9 +3084,26 @@ class FakeApi implements ServerApi {
     calls.add(['lookedAtIssues', projectId, tab, upTo]);
   }
 
-  /// What Find answers in each tab of each project's Issues view, by its
-  /// project's id and its tab, whatever the words (S579); none where unset.
+  /// What Find answers in each tab of each project's Issues view from a server
+  /// before S1020, by its project's id and its tab, whatever the words (S579);
+  /// none where unset.
   final issuesFound = <(int, wire.IssueTab), List<wire.IssueFound>>{};
+
+  /// What Find answers across each project's Issues view (S1020), by its
+  /// project's id and the tab it's asked in, whatever the words; none where unset.
+  final issuesFoundAll = <(int, wire.IssueTab), wire.IssuesFound>{};
+
+  @override
+  Future<wire.IssuesFound> findAllIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  ) async {
+    calls.add(['findAllIssues', projectId, tab, words]);
+    _has('issues.findAll');
+    return issuesFoundAll[(projectId, tab)] ??
+        wire.IssuesFound(found: [], elsewhere: []);
+  }
 
   @override
   Future<List<wire.IssueFound>> findIssues(

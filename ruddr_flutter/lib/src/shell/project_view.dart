@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -128,6 +129,36 @@ class ProjectPageView extends HookConsumerWidget {
   /// How tall its header is, as a chat's is.
   static const header = 49.0;
 
+  /// The room between what stands at the end of Issues' head.
+  static const _issuesEnd = 6.0;
+
+  /// How wide Issues' Find stands in a head [room] wide, its [tabs] so wide
+  /// whole: what the rest of it, each whole, leaves, from Find's least to its
+  /// most, so that it gives way before anything beside it does.
+  double _issuesFindIn(
+    BuildContext context, {
+    required double room,
+    required double tabs,
+  }) {
+    final rest =
+        _HeadingBeside.headingWidthIn(
+          context,
+          ProjectPage.issues.label,
+          detail: ProjectRepository.wordsOf(project, named: false),
+          detailMore: ProjectRepository.moreThanWords(project),
+        ) +
+        GivingHead.gap +
+        tabs +
+        CollaboratorsButton.widthIn(context) +
+        _issuesEnd;
+    // Down to a whole pixel, for the parts' own rounding.
+    return clampDouble(
+      (room - GivingHead.gap - rest).floorToDouble(),
+      IssuesFind.least,
+      IssuesFind.most,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -184,48 +215,60 @@ class ProjectPageView extends HookConsumerWidget {
                       // rests as its glass (page 122; A398).
                       ProjectPage.issues => _BesideUnposted(
                         of: (project.id, UnpostedKind.reply),
-                        builder: (context, ref, unposted) => _HeadingBeside(
-                          title: ProjectPage.issues.label,
-                          // Its repository alone, as page 106's head, the
-                          // PRs' door to your fork and its source (A493).
-                          detail: ProjectRepository.wordsOf(
-                            project,
-                            named: false,
-                          ),
-                          detailMore: ProjectRepository.moreThanWords(project),
-                          detailed: (style) => ProjectRepository(
-                            project: project,
-                            style: style,
-                            named: false,
-                          ),
-                          beside: switchBeside.value
-                              ? GitHubTabSwitch(
-                                  tabs: issueTabs,
-                                  project: project.id,
-                                  unposted: unposted,
-                                )
-                              : const SizedBox.shrink(),
-                          widths: issueTabs.widthsIn(
+                        builder: (context, ref, unposted) {
+                          final widths = issueTabs.widthsIn(
                             context,
                             ref,
                             project.id,
                             unposted: unposted,
-                          ),
-                          onBesideFits: (fits) => switchBeside.value = fits,
-                          // Each whole where the head holds them, else each
-                          // at its least, its glyph ([IssuesFind]).
-                          end: FoldingRow(
-                            folds: RowFolds(),
-                            spacing: 6,
-                            children: [
-                              CollaboratorsButton(project: project.id),
-                              IssuesFind(
-                                project: project.id,
-                                asGlass: unposted.stands,
+                          );
+                          return WidthBuilder(
+                            builder: (context, room) => _HeadingBeside(
+                              title: ProjectPage.issues.label,
+                              // Its repository alone, as page 106's head, the
+                              // PRs' door to your fork and its source (A493).
+                              detail: ProjectRepository.wordsOf(
+                                project,
+                                named: false,
                               ),
-                            ],
-                          ),
-                        ),
+                              detailMore: ProjectRepository.moreThanWords(
+                                project,
+                              ),
+                              detailed: (style) => ProjectRepository(
+                                project: project,
+                                style: style,
+                                named: false,
+                              ),
+                              beside: switchBeside.value
+                                  ? GitHubTabSwitch(
+                                      tabs: issueTabs,
+                                      project: project.id,
+                                      unposted: unposted,
+                                    )
+                                  : const SizedBox.shrink(),
+                              widths: widths,
+                              onBesideFits: (fits) => switchBeside.value = fits,
+                              // Each whole where the head holds them, else each
+                              // at its least, its glyph ([IssuesFind]).
+                              end: FoldingRow(
+                                folds: RowFolds(),
+                                spacing: _issuesEnd,
+                                children: [
+                                  CollaboratorsButton(project: project.id),
+                                  IssuesFind(
+                                    project: project.id,
+                                    width: _issuesFindIn(
+                                      context,
+                                      room: room,
+                                      tabs: widths.whole,
+                                    ),
+                                    asGlass: unposted.stands,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
                       // Its lanes' switch beside its heading, as Code's
                       // (look.md, *Tabs*; A222), and the Collaborators list
@@ -538,16 +581,29 @@ class _HeadingBeside extends StatelessWidget {
   /// least.
   final ({double whole, double least}) widths;
 
+  /// How wide a heading of [title] and [detail] stands whole in [context]'s type.
+  static double headingWidthIn(
+    BuildContext context,
+    String title, {
+    required String detail,
+    required double detailMore,
+  }) =>
+      _Heading.nameWidthIn(context, title) +
+      _Heading.detailGap +
+      _Heading.detailWidthIn(context, detail) +
+      detailMore;
+
   @override
   Widget build(BuildContext context) {
     final name = _Heading.nameWidthIn(context, title);
     return GivingHead(
       name: (whole: name, least: _Heading.nameWidthIn(context, '…')),
-      heading:
-          name +
-          _Heading.detailGap +
-          _Heading.detailWidthIn(context, detail) +
-          detailMore,
+      heading: headingWidthIn(
+        context,
+        title,
+        detail: detail,
+        detailMore: detailMore,
+      ),
       beside: widths,
       onBesideFits: onBesideFits,
       children: [

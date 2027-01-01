@@ -1500,14 +1500,13 @@ abstract interface class Backend {
   /// rows: its look moves there, never back, for every device.
   Future<void> lookedAtIssues(ProjectId project, IssueTab tab, DateTime upTo);
 
-  /// Find in [tab] of project [project]'s Issues view: the issues whose
-  /// number, title, author, labels, post or comments hold [words], whatever
-  /// their case, each with where, the latest first.
-  Future<List<IssueFound>> findIssues(
-    ProjectId project,
-    IssueTab tab,
-    String words,
-  );
+  /// Find in [tab] of project [project]'s Issues view: the issues that hold
+  /// each of [words], whatever their case, in their number, title, author,
+  /// labels, post or comments, in who answered them or has them assigned, or in
+  /// the PRs that close them and the chats on them, each with where, the latest
+  /// first; and which hold them out of [tab] (S1020). A server before that
+  /// looks for the words as one, in the first six alone, and in [tab] alone.
+  Future<IssuesFound> findIssues(ProjectId project, IssueTab tab, String words);
 
   /// Start, given to chat [chat]: one message as yours, [ask] as the box
   /// has it, its [chips] in the agent's own form (S757), then the issue's

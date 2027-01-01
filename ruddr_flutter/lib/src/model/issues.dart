@@ -55,8 +55,9 @@ class IssueWord {
 
 /// An open issue of a project's repository, as its row in the Issues view
 /// draws it: its title, with its code spans, its number and its author,
-/// you for yours, the chat it was started in and the PRs that close it,
-/// who spoke last, and when somebody other than you last wrote in it.
+/// you for yours, the chat it was started in, the chats at work on it and the
+/// PRs that close it, who spoke last, and when somebody other than you last
+/// wrote in it.
 @immutable
 class ProjectIssue {
   const ProjectIssue({
@@ -72,6 +73,7 @@ class ProjectIssue {
     this.lastWord,
     this.othersAt,
     this.chat,
+    this.agents,
     this.pulls = const [],
   });
 
@@ -110,8 +112,20 @@ class ProjectIssue {
   /// The chat it was started in; null for none.
   final ChatId? chat;
 
+  /// The chats on it, the newest first (S1020; issue-agents/p1 A): the one it
+  /// was started in, and each that wrote or reviews an open PR that closes it;
+  /// null from a server that knows of the first alone.
+  final List<ChatId>? agents;
+
   /// The open PRs that close it, lowest first.
   final List<int> pulls;
+
+  /// The chats on it as its row draws them, the newest first: [agents], or the
+  /// one it was started in where the server knows no other.
+  List<ChatId> get onIt => agents ?? [?chat];
+
+  /// Whether one of your chats is on it, as the server says of each.
+  bool get withAgents => agents?.isNotEmpty ?? false;
 
   /// Its place among the list, the latest first, and its row's time: the
   /// latest word by somebody other than you, else its opening, so that your
@@ -138,6 +152,7 @@ class ProjectIssue {
     IssueWord? lastWord,
     DateTime? othersAt,
     Object? chat = _same,
+    List<ChatId>? agents,
     List<int>? pulls,
   }) => ProjectIssue(
     number: number,
@@ -152,6 +167,7 @@ class ProjectIssue {
     lastWord: lastWord ?? this.lastWord,
     othersAt: othersAt ?? this.othersAt,
     chat: identical(chat, _same) ? this.chat : chat as ChatId?,
+    agents: agents ?? this.agents,
     pulls: pulls ?? this.pulls,
   );
 
@@ -172,6 +188,7 @@ class ProjectIssue {
       other.lastWord == lastWord &&
       other.othersAt == othersAt &&
       other.chat == chat &&
+      listEquals(other.agents, agents) &&
       listEquals(other.pulls, pulls);
 
   @override
@@ -188,6 +205,7 @@ class ProjectIssue {
     lastWord,
     othersAt,
     chat,
+    agents == null ? null : Object.hashAll(agents!),
     Object.hashAll(pulls),
   );
 }
@@ -288,13 +306,37 @@ class ProjectIssues with GitHubCopy {
   );
 }
 
-/// Where Find matched an issue.
-enum IssueFoundIn { number, title, author, label, post, comment }
+/// Where Find matched an issue: the first word of yours that its row doesn't
+/// show, or [shown] where it shows them all (S1020). A server that looks for
+/// your words as one says [number], [title] and [author] for those it shows.
+enum IssueFoundIn {
+  shown,
+  number,
+  title,
+  author,
+  label,
+
+  /// In who answered it, who it's assigned to, a PR that closes it or a chat
+  /// on it, which its row doesn't name.
+  answered,
+  assignee,
+  pull,
+  chat,
+  post,
+  comment,
+}
 
 /// An issue Find matched in a tab, and where.
 @immutable
 class IssueFound {
-  const IssueFound(this.number, this.where, {this.comment});
+  const IssueFound(
+    this.number,
+    this.where, {
+    this.comment,
+    this.login,
+    this.pull,
+    this.chat,
+  });
 
   final int number;
   final IssueFoundIn where;
@@ -302,13 +344,49 @@ class IssueFound {
   /// The comment it matched in, by GitHub's id; null outside a comment.
   final int? comment;
 
+  /// Who answered it, or it's assigned to, or wrote the comment it matched in;
+  /// null for none, and from a server that doesn't say.
+  final String? login;
+
+  /// The PR, and the chat, it matched by; null for none. With [IssueFoundIn.shown],
+  /// the chat whose name alone holds one of your words, which its row shows where
+  /// it has room for that name.
+  final int? pull;
+  final ChatId? chat;
+
   @override
   bool operator ==(Object other) =>
       other is IssueFound &&
       other.number == number &&
       other.where == where &&
-      other.comment == comment;
+      other.comment == comment &&
+      other.login == login &&
+      other.pull == pull &&
+      other.chat == chat;
 
   @override
-  int get hashCode => Object.hash(number, where, comment);
+  int get hashCode => Object.hash(number, where, comment, login, pull, chat);
+}
+
+/// What Find matched in a tab, the latest first, and [elsewhere], the numbers
+/// of the issues it matched that aren't in that tab: none from a server that
+/// looks through the tab alone.
+@immutable
+class IssuesFound {
+  const IssuesFound(this.found, {this.elsewhere = const {}});
+
+  static const none = IssuesFound([]);
+
+  final List<IssueFound> found;
+  final Set<int> elsewhere;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssuesFound &&
+      listEquals(other.found, found) &&
+      setEquals(other.elsewhere, elsewhere);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(found), Object.hashAllUnordered(elsewhere));
 }

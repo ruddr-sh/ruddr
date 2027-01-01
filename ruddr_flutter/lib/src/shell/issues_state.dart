@@ -70,22 +70,34 @@ List<ProjectIssue> issuesIn(List<ProjectIssue> all, IssueTab tab) =>
       return byAt != 0 ? byAt : b.number.compareTo(a.number);
     });
 
+/// A tab's rows under its sections: New since you last looked, With your agents
+/// and Earlier.
+typedef IssueRows = ({
+  List<ProjectIssue> fresh,
+  List<ProjectIssue> withAgents,
+  List<ProjectIssue> earlier,
+});
+
 /// A tab of a project's Issues view as you opened it: its rows, by their
 /// numbers, in the order it showed them, those under New since you last
-/// looked first ([fresh]), the rest under Earlier; the look it opened on;
+/// looked first ([fresh]), then those under With your agents, which one of your
+/// chats was on ([withAgents]; issue-agents/p1 A), the rest under Earlier; the
+/// look it opened on;
 /// [upTo], the latest [ProjectIssue.othersAt] among them, where its look
 /// moves as you leave it, or at a first look where every word is yours,
 /// the latest you opened, so that the first reply is new to you; every
 /// issue the project held then, in any tab, by its number ([held]); and
 /// [since], the latest [ProjectIssue.othersAt] among those, what came in is
 /// newer than. Its rows stay where they stand while it's open: what came in
-/// since waits for the next look ([cameIn]).
+/// since waits for the next look ([cameIn]), and one an agent comes on shows it
+/// where it stands, until the next look puts it with the others.
 @immutable
 class IssuesLook {
   const IssuesLook({
     required this.tab,
     required this.order,
     this.fresh = const {},
+    this.withAgents = const {},
     this.look,
     this.upTo,
     this.held = const {},
@@ -100,16 +112,26 @@ class IssuesLook {
       for (final row in rows)
         if (row.newSince(look)) row,
     ];
-    final earlier = [
+    final seen = [
       for (final row in rows)
         if (!row.newSince(look)) row,
+    ];
+    final withAgents = [
+      for (final row in seen)
+        if (row.withAgents) row,
     ];
     return IssuesLook(
       tab: tab,
       order: List.unmodifiable([
-        for (final row in [...fresh, ...earlier]) row.number,
+        for (final row in [
+          ...fresh,
+          ...withAgents,
+          ...seen.where((row) => !row.withAgents),
+        ])
+          row.number,
       ]),
       fresh: Set.unmodifiable({for (final row in fresh) row.number}),
+      withAgents: Set.unmodifiable({for (final row in withAgents) row.number}),
       look: look,
       upTo: _latestOf(rows) ?? (look == null ? rows.firstOrNull?.at : null),
       held: Set.unmodifiable({for (final row in issues.rows) row.number}),
@@ -131,6 +153,7 @@ class IssuesLook {
   final IssueTab tab;
   final List<int> order;
   final Set<int> fresh;
+  final Set<int> withAgents;
   final DateTime? look;
   final DateTime? upTo;
   final Set<int> held;
@@ -139,22 +162,21 @@ class IssuesLook {
   /// Its rows as [issues] tell them now, in its order: what changed in each
   /// shows where it stands, one that closed leaves, and one that came in
   /// since waits ([cameIn]).
-  ({List<ProjectIssue> fresh, List<ProjectIssue> earlier}) rowsOf(
-    ProjectIssues issues,
-  ) {
+  IssueRows rowsOf(ProjectIssues issues) {
     final byNumber = {
       for (final row in issues.rows)
         if (row.inTab(tab)) row.number: row,
     };
+    List<ProjectIssue> those(bool Function(int number) held) => [
+      for (final number in order)
+        if (held(number)) ?byNumber[number],
+    ];
     return (
-      fresh: [
-        for (final number in order)
-          if (fresh.contains(number)) ?byNumber[number],
-      ],
-      earlier: [
-        for (final number in order)
-          if (!fresh.contains(number)) ?byNumber[number],
-      ],
+      fresh: those(fresh.contains),
+      withAgents: those(withAgents.contains),
+      earlier: those(
+        (number) => !fresh.contains(number) && !withAgents.contains(number),
+      ),
     );
   }
 
@@ -194,6 +216,7 @@ class IssuesLook {
       other.tab == tab &&
       listEquals(other.order, order) &&
       setEquals(other.fresh, fresh) &&
+      setEquals(other.withAgents, withAgents) &&
       other.look == look &&
       other.upTo == upTo &&
       setEquals(other.held, held) &&
@@ -204,6 +227,7 @@ class IssuesLook {
     tab,
     Object.hashAll(order),
     Object.hashAll(fresh),
+    Object.hashAllUnordered(withAgents),
     look,
     upTo,
     Object.hashAllUnordered(held),
