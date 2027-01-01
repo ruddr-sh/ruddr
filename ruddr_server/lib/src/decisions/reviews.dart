@@ -434,6 +434,12 @@ final class ReviewService {
   /// What you do to a PR on GitHub, from its review or its row (S1006).
   late final _acts = _PullActs(this);
 
+  /// What's known of each PR, whoever read it (S1022).
+  late final _known = _KnownPulls(this);
+
+  /// What the reviews' cards say beside their code (S1022).
+  late final _cardSays = _ReviewCards(this);
+
   /// A PR's review held by no chat, and its gives (S567).
   late final _gives = _ReviewGives(this);
 
@@ -904,6 +910,10 @@ final class ReviewService {
           final page = _pages._rows[pageId];
           if (_closed || page == null) return;
           final waits = await _pageWaitsOf(page);
+          // Its card says where its row in Work stands, of one that has a row.
+          if (_waitsCounted[pageId] != null) {
+            _cardSays.waitsRead(pageId, waits: waits != null);
+          }
           if (waits?.why == page.waits && waits?.since == page.waitsSince) {
             return;
           }
@@ -991,6 +1001,7 @@ final class ReviewService {
     ]) {
       held.remove(pageId);
     }
+    _cardSays.forget(pageId);
     _noteCommits.remove(pageId)?.ignore();
     _pushes.remove(pageId)?.values.forEach((read) => read.ignore());
     _issuePages._places.remove(pageId);
@@ -1070,6 +1081,7 @@ final class ReviewService {
         _follow(pageId);
       }
     }
+    _cardSays.follow();
   }
 
   /// Ends what the reviews follow, then their work under way: a read has
@@ -1098,6 +1110,7 @@ final class ReviewService {
     await _checks.close();
     await _opened.close();
     await _closes.close();
+    await _known.close();
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
@@ -1434,6 +1447,7 @@ final class ReviewService {
     _PullAddress address,
   ) async {
     final pull = await _pullOf(address);
+    _known.read(pull);
     final review = Review(
       pageId: 0,
       source: ReviewSource.pr,
@@ -2640,7 +2654,7 @@ final class ReviewService {
             controller.add(
               snapshot.copyWith(
                 github: open ? _github.readOf(pageId) : null,
-                checks: open ? _checks.readOf(pageId) : null,
+                checks: open ? _checks.openedOf(pageId) : null,
                 closes: open ? _closes.readOf(pageId) : null,
                 standing: _acts.known(pageId),
               ),
@@ -2954,19 +2968,23 @@ final class ReviewService {
   /// What review [pageId]'s card draws of it (S154), as the review keeps it
   /// from its last read ([Review.card]; chat-open/p1 A), so it waits for no
   /// git, nor for a push being read: that push's card is told once it's in
-  /// ([PageService.moved]). One read for the first time waits for that read
-  /// alone, the review's own, which keeps it for whoever asks next. Neither
-  /// its open time nor its language servers move, unlike [get]'s. Null for
-  /// no such review, and one git can't read.
+  /// ([PageService.moved]). With it goes how its PR stands, and where its row
+  /// in Work does, as they're known now ([_ReviewCards]). One read for the first
+  /// time waits for that read alone, the review's own, which keeps it for
+  /// whoever asks next. Neither its open time nor its language servers move,
+  /// unlike [get]'s. Null for no such review, and one git can't read.
   Future<ChatReview?> cardOf(int pageId) async {
     await _decisions._read.future;
     if (_rows[pageId] case final row?) {
-      if (row.card case final card?) return card;
+      if (row.card case final card?) return _cardSays.asItStands(row, card);
     } else {
       return null;
     }
     try {
-      return _cardIn((await _inReview(pageId, () => _readOf(pageId))).view);
+      final read = await _inReview(pageId, () => _readOf(pageId));
+      final row = _rows[pageId];
+      if (row == null) return null;
+      return _cardSays.asItStands(row, row.card ?? _cardIn(read.view));
     } on AgentException catch (error) {
       _decisions._log(
         'review $pageId can\'t be read for its card: ${error.message}',
@@ -2975,8 +2993,8 @@ final class ReviewService {
     }
   }
 
-  /// What a card draws of [view]: its source, title, branches and head, and
-  /// how many folders, files, units and commits it holds.
+  /// What a card draws of [view]: its source, title, branches and head, how
+  /// many folders, files, units and commits it holds, and how much it changes.
   static ChatReview _cardIn(ReviewView view) => ChatReview(
     source: view.source,
     title: view.title,
@@ -2987,7 +3005,27 @@ final class ReviewService {
     files: view.files.length,
     units: view.units?.length ?? 0,
     commits: view.commits.length,
+    size: _sizeOf(view.files),
   );
+
+  /// How much [files] change, as Code's Work and a review's card count it
+  /// (S159, S1022): generated code's left out (S160), and each file by its
+  /// changes' counts, as a review's list holds none of their lines (S224), a
+  /// folded one's as numstat counts them (S202).
+  static ReviewSize _sizeOf(Iterable<ReviewFile> files) {
+    var count = 0;
+    var added = 0;
+    var removed = 0;
+    for (final file in files) {
+      if (file.generated) continue;
+      count++;
+      for (final change in file.changes) {
+        added += change.added;
+        removed += change.removed;
+      }
+    }
+    return ReviewSize(files: count, added: added, removed: removed);
+  }
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined, at the review's [side]: as its language's server says,
@@ -4199,6 +4237,7 @@ final class ReviewService {
     if (_follows.containsKey(pageId)) return _moved(pageId);
     final follow = _follows[pageId] = _HeadFollow()..pull = pull;
     if (row.source == ReviewSource.pr) {
+      _known.follows();
       follow.timer = Timer.periodic(
         _decisions.pullEvery,
         (_) => _moved(pageId),
@@ -4210,7 +4249,8 @@ final class ReviewService {
   /// Reads review [pageId], followed, when its card is of no read of its
   /// sources as they are now ([Review.cardEnds]): a new one's, one's from
   /// before its review kept it (chat-open/p1 A), or one whose push's read
-  /// failed, or was cut by the server's stop. Each of its head's checks
+  /// failed, or was cut by the server's stop; and a PR's, from before it said
+  /// how much that changes (S1022). Each of its head's checks
   /// asks it ([_moved]), so a read that failed is read again at the next,
   /// git back.
   Future<void> _cardNow(int pageId) async {
@@ -4218,7 +4258,11 @@ final class ReviewService {
     if (_closed || row == null || !_follows.containsKey(pageId)) return;
     // One whose code its head's check couldn't bring in has none to read.
     if (_awaitsCode(row)) return;
-    if (row.cardEnds == _endsOf(_shownOf(pageId))) return;
+    final isSized =
+        row.source != ReviewSource.pr ||
+        row.closed != null ||
+        row.card?.size != null;
+    if (isSized && row.cardEnds == _endsOf(_shownOf(pageId))) return;
     await _readAgain(pageId);
   }
 
@@ -4610,8 +4654,9 @@ final class ReviewService {
     }
     if (_isFollowed(pageId)) _readBeside(pageId);
     // Closed at the head it last read (S291).
+    String? waiting;
     if (closed != null) {
-      await _closeOn(
+      waiting = await _closeOn(
         pageId,
         closed.how,
         url: row.url,
@@ -4627,6 +4672,9 @@ final class ReviewService {
             null,
       );
     }
+    // What its card and its row say of the PR, once with what its code moved,
+    // and a close's with the close (S1022).
+    _known.stood(pageId, now.pull.address, stays: waiting != null);
   }
 
   /// Reads review [pageId]'s chat's work's folders again ([_foldersOf]) and
@@ -8921,11 +8969,20 @@ final class ReviewService {
   /// gives and the ends it was read at ([Review.card]; chat-open/p1 A), so
   /// that no chat's read of the card reads git. Returns whether the card
   /// moved.
+  ///
+  /// A closed review's read is of its threads alone (S291), so it says nothing
+  /// of its code: its card keeps the commits, the files and the lines it had
+  /// as it closed (review-card/p1 A; S1022), of no ends, so that it's read anew
+  /// once it's open again ([_cardNow]).
   Future<bool> _keptRead(int pageId, _ReadReview read) async {
     _read[pageId] = read;
     final row = _rows[pageId];
     if (row == null) return false;
-    final card = _cardIn(read.view);
+    final card = _cardSays.kept(row, switch (row) {
+      Review(closed: _?, card: final kept?) => kept,
+      Review(closed: _?) => _cardIn(read.view).copyWith(size: null),
+      _ => _cardIn(read.view),
+    });
     final ends = _endsOf(read.sources);
     final moved = jsonEncode(row.card) != jsonEncode(card);
     if (moved || row.cardEnds != ends) {
@@ -8961,9 +9018,8 @@ final class ReviewService {
     bool renamed = false,
     List<_Add> adds = const [],
   }) async {
-    void tellCard() => _decisions._inOrder.tell(() {
-      if (!_cards.isClosed) _cards.add(pageId);
-    });
+    void tellCard() =>
+        _decisions._inOrder.tell(() => _cardSays.toldNow(pageId));
     // Its card alone waits for no write.
     if (!renamed && adds.isEmpty) {
       if (cardMoved) tellCard();
@@ -10236,6 +10292,12 @@ final class ReviewService {
   ///
   /// Throws [AgentException] `unavailable` when git can't read it.
   Future<_WorkCount> _workCountOf(int pageId) => _inReview(pageId, () async {
+    final count = await _countNow(pageId);
+    if (!_isClosed(pageId)) _cardSays.leftIs(pageId, left: count.left);
+    return count;
+  });
+
+  Future<_WorkCount> _countNow(int pageId) async {
     final waits = await _waitsOf(_pages._rows[pageId]!);
     var files = 0;
     var added = 0;
@@ -10250,28 +10312,26 @@ final class ReviewService {
     }
 
     // A closed review keeps its threads, not its code (S291, review/p7
-    // A): no files, nothing left to mark, only why it waits on you.
+    // A): nothing left to mark, only why it waits on you, and the files and
+    // lines it had as it closed (review-card/p1 A), none for one that closed
+    // before they were kept.
     if (_isClosed(pageId)) {
-      return (files: 0, added: 0, removed: 0, left: false, waits: waits);
+      final size = _rows[pageId]!.card?.size;
+      return (
+        files: size?.files ?? 0,
+        added: size?.added ?? 0,
+        removed: size?.removed ?? 0,
+        left: false,
+        waits: waits,
+      );
     }
     if (_read[pageId] case final read?) {
-      final state = await _stateOf(pageId);
-      // By its changes' counts, as its list holds none of their lines
-      // (S224).
-      for (final file in read.view.files) {
-        if (file.generated) continue;
-        countLines((
-          added: file.changes.fold(0, (all, change) => all + change.added),
-          removed: file.changes.fold(0, (all, change) => all + change.removed),
-        ));
-      }
+      final size = _sizeOf(read.view.files);
       return (
-        files: files,
-        added: added,
-        removed: removed,
-        left:
-            state.since.isNotEmpty ||
-            state.files.any((file) => file.group == ReviewGroup.toReview),
+        files: size.files,
+        added: size.added,
+        removed: size.removed,
+        left: _isLeft(await _stateOf(pageId)),
         waits: waits,
       );
     }
@@ -10354,7 +10414,13 @@ final class ReviewService {
       left: left,
       waits: waits,
     );
-  });
+  }
+
+  /// Whether anything of a review that stands as [state] is left to review: a
+  /// change you haven't marked, or a commit since your review.
+  static bool _isLeft(ReviewState state) =>
+      state.since.isNotEmpty ||
+      state.files.any((file) => file.group == ReviewGroup.toReview);
 
   /// Each line [file], a diff's with hunks, adds or removes as commit
   /// [sha]'s, as [_blameOf] gives them, with no blame: a commit's own diff
@@ -10542,7 +10608,7 @@ final class ReviewService {
         if (_baseExported(pageId, source)) source.commitKey(source.base),
     ];
     final first = read.sources.firstOrNull;
-    return ReviewState(
+    final state = ReviewState(
       pageId: pageId,
       resolvedBases: resolvedBases,
       head: first?.at ?? _rows[pageId]!.head,
@@ -10609,6 +10675,8 @@ final class ReviewService {
       ],
       lines: placed,
     );
+    if (!_isClosed(pageId)) _cardSays.leftIs(pageId, left: _isLeft(state));
+    return state;
   }
 
   /// Review [pageId]'s notes on lines, its findings, and those of its
@@ -11520,6 +11588,9 @@ final class ReviewService {
           ),
           _ => null,
         },
+        draft: pull['draft'] == true,
+        people: _PullLanes._peopleAsked(pull),
+        teams: _PullLanes._teamsAsked(pull),
         closed: _acts.closeOf(
           address,
           switch (pull) {
@@ -11652,6 +11723,7 @@ final class ReviewService {
       return null;
     }
     _github.took(row.pageId, pull);
+    _known.read(pull, row: row);
     final (:who, :avatarUrl, at: _, body: _, url: _) = pull.description;
     // One whose login couldn't be read now is whose it was.
     final byYou = pull.byYou ?? (who == row.author ? row.byYou : null);
@@ -12258,7 +12330,9 @@ typedef _PullAddress = ({
 
 /// A PR as gh reads it, and whether it changed since gh's last read of it;
 /// how many commits it holds and files it changes, which its card draws
-/// before its code is in (S712), null where GitHub counts none; what its
+/// before its code is in (S712), null where GitHub counts none; whether it's a
+/// draft, and the [people] and the [teams] whose review is asked for, which say
+/// whose move it is with its timeline (S1022); what its
 /// author is to its repository, by GitHub's word, and whether that's you,
 /// null while your login can't be read (S961); its description as its
 /// Conversation starts with it (S258); and when it was [asked]
@@ -12273,6 +12347,9 @@ typedef _Pull = ({
   String cloneUrl,
   String? title,
   ({int commits, int files})? holds,
+  bool draft,
+  List<String> people,
+  List<String> teams,
   _PullClose? closed,
   int asked,
   String? updatedAt,

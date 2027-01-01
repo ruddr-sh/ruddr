@@ -6,8 +6,9 @@ typedef _HeadChecks = ({List<ReviewChecksRow> rows, Map<String, int> jobs});
 
 /// The checks of the PRs' heads (S698; github.md, *PR lanes and a
 /// project's PRs*), each with its name and its end, as a review draws them
-/// ([readHead]). A PR's row in its lane takes its counts from its review's
-/// read while a device looks at it, so the two count alike, and else by a
+/// ([readHead]). Its counts are what's known of its PR from then on
+/// ([_KnownPulls]; S1022), so its review, its row in its lane, its card and its
+/// row in Work count alike. While no device looks at it, they're counted by a
 /// question about many heads (S720; [_PullLanes._readChecks]).
 ///
 /// **A review's** are read while a device looks at it ([read]): as it
@@ -58,6 +59,18 @@ final class _PullChecks {
   /// Review [pageId]'s checks, as last read; null before a read.
   ReviewChecks? readOf(int pageId) => _held[pageId];
 
+  /// Review [pageId]'s checks as a device that opens it is sent them: none
+  /// where they were counted otherwise since, by its card's reader or a list's
+  /// (S1022), as it reads each of them again then, and tells them whole.
+  ReviewChecks? openedOf(int pageId) {
+    final held = _held[pageId];
+    final pull = _reviews._github._pulls[pageId];
+    if (held == null || pull == null) return held;
+    if (_reviews._known.areStill(pull.address, held)) return held;
+    _held.remove(pageId);
+    return null;
+  }
+
   /// Whether check [id] of review [pageId] is a job of Actions, as its row was
   /// last read; false before a read.
   bool isJob(int pageId, String id) => _jobs[pageId]?.containsKey(id) ?? false;
@@ -73,6 +86,7 @@ final class _PullChecks {
     GitHubCalls? calls,
   }) => _heads.run('${repository.toLowerCase()} $head', () async {
     final github = _decisions.github!;
+    final asked = _reviews._acts.asks();
     final runs = await github.readPages(
       '/repos/$repository/commits/$head/check-runs?per_page=100',
       listOf: 'check_runs',
@@ -89,6 +103,13 @@ final class _PullChecks {
       }),
       jobs: jobsOf(runs.items),
     );
+    // Before its reviews say each of them, so that no card counts otherwise.
+    _reviews._known.headRead(
+      repository,
+      head,
+      checksOf(read.rows),
+      asked: asked,
+    );
     for (final MapEntry(key: pageId, value: pull) in [
       ..._reviews._github._pulls.entries,
     ]) {
@@ -102,8 +123,7 @@ final class _PullChecks {
   });
 
   /// Reads review [pageId]'s PR's checks again, after the read under way,
-  /// once for all asked meanwhile, its PR's row taking their counts
-  /// ([_PullLanes.checksRead]), then the steps its failed jobs failed at
+  /// once for all asked meanwhile, then the steps its failed jobs failed at
   /// ([_readSteps]), and those a device opened ([_OpenedChecks.readWatched]).
   /// One GitHub fails to give now is said in the log, and the next read reads
   /// it again. Never throws.
@@ -118,8 +138,7 @@ final class _PullChecks {
         }
         final repository = '${pull.address.owner}/${pull.address.repository}';
         try {
-          final rows = await readHead(repository, pull.headSha);
-          _reviews._lanes.checksRead(repository, pull.headSha, checksOf(rows));
+          await readHead(repository, pull.headSha);
           await _readSteps(pageId, repository);
           // A log may take long: the next read of the rows doesn't wait.
           unawaited(_reviews._opened.readWatched(pageId));

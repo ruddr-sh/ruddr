@@ -221,6 +221,7 @@ final class _PullGitHub {
     final posted = _postedMeanwhile[pageId] = <ReviewTalk>[];
     final ReviewGitHub now;
     try {
+      final asked = _reviews._acts.asks();
       final timeline = await github.readPages(
         '$repository/issues/$number/timeline?per_page=100',
       );
@@ -228,6 +229,14 @@ final class _PullGitHub {
       await _nameComments(pageId, comments.items);
       final (:pending, yours: _) = await _pendingOf(github, address);
       final login = await github.login();
+      // Whose move it is, on its card and its row in Work (S1022).
+      await _reviews._known.timelineRead(
+        pageId,
+        pull,
+        timeline,
+        asked: asked,
+        login: login,
+      );
       final due = _resolvedDue[pageId];
       if (due != null || _threadsAt[pageId] != pull.updatedAt) {
         try {

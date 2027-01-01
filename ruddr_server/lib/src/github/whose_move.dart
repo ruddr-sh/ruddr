@@ -97,6 +97,14 @@ final class PullYou {
 /// it's Review requested again ([requestedAgain]), which leads your move.
 typedef PullMove = ({String words, bool onYou, bool requestedAgain});
 
+/// The words of a PR that's approved: someone else's, by you, alone; your own,
+/// then ` · ` and who approved it.
+const _approved = 'Approved';
+
+/// Whether [words], a PR's tag's ([PullMove]), say that it's approved.
+bool saysApproved(String words) =>
+    words == _approved || words.startsWith('$_approved · ');
+
 /// Whether [login] is a bot's, which never counts as a reviewer or a
 /// commenter: a `[bot]` app's, Copilot's, or its reviewer's.
 bool isPullBot(String login) =>
@@ -248,9 +256,12 @@ PullMove moveOf({
     ),
     _ => _anothers(author, events, you, requested, teams, head),
   };
-  if (!draft && you.login != null) return move;
-  return (words: move.words, onYou: false, requestedAgain: false);
+  return draft || you.login == null ? onNobody(move) : move;
 }
+
+/// [move], of a PR that's nobody's turn, as a draft is, whatever its words.
+PullMove onNobody(PullMove move) =>
+    (words: move.words, onYou: false, requestedAgain: false);
 
 PullMove _yours(String words, {bool again = false}) =>
     (words: words, onYou: true, requestedAgain: again);
@@ -390,7 +401,7 @@ PullMove _anothers(
           review.state == 'approved' || review.state == 'changes_requested',
       orElse: () => latest,
     );
-    if (verdict.state == 'approved') return _theirs('Approved');
+    if (verdict.state == 'approved') return _theirs(_approved);
     // 7. You reviewed, and nothing came since.
     return _theirs('Waiting on $author');
   }
@@ -456,7 +467,7 @@ PullMove _yourOwn(
         return _yours('Changes requested');
       }
     } else {
-      return _theirs('Approved · ${latest.who}');
+      return _theirs('$_approved · ${latest.who}');
     }
   }
   return switch (_firstRequested(requested, teams)) {

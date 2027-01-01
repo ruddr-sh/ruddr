@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_group.dart' as _ida7mh3n;
+import '../reviews/review_pull.dart' as _i9hlgdri;
 import '../reviews/work_folder.dart' as _il8ungrm;
 import '../reviews/work_row_kind.dart' as _ir59cfv2;
 import '../reviews/work_waits.dart' as _i1bp5t7n;
@@ -42,6 +43,7 @@ abstract class WorkRow
     this.waits,
     this.closed,
     this.heads,
+    this.pull,
   });
 
   factory WorkRow({
@@ -63,6 +65,7 @@ abstract class WorkRow
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     List<String>? heads,
+    _i9hlgdri.ReviewPull? pull,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -109,6 +112,11 @@ abstract class WorkRow
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['heads'],
             ),
+      pull: jsonSerialization['pull'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i9hlgdri.ReviewPull>(
+              jsonSerialization['pull'],
+            ),
     );
   }
 
@@ -148,7 +156,8 @@ abstract class WorkRow
   /// A PR's title.
   String? title;
 
-  /// How many files it changes, and their lines added and removed.
+  /// How many files it changes, and their lines added and removed: of a review
+  /// that closed, those it had as it did (S1022).
   int files;
 
   int added;
@@ -176,6 +185,10 @@ abstract class WorkRow
   /// Null for a PR's or a local branch's, and for one read before S1020.
   List<String>? heads;
 
+  /// How its review's pull request stands (S1022), as its card in the chat says
+  /// it; null for a row of none.
+  _i9hlgdri.ReviewPull? pull;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -198,6 +211,7 @@ abstract class WorkRow
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     List<String>? heads = const _is.$UndefinedList<String>(),
+    _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -221,6 +235,7 @@ abstract class WorkRow
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
       if (heads != null) 'heads': heads?.toJson(),
+      if (pull != null) 'pull': pull?.toJson(),
     };
   }
 
@@ -245,6 +260,7 @@ abstract class WorkRow
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
+      if (pull != null) 'pull': pull?.toJsonForProtocol(),
     };
   }
 
@@ -255,6 +271,11 @@ abstract class WorkRow
 }
 
 class _Undefined {}
+
+class _UndefinedWorkRow$pull extends _is.UndefinedSentinel
+    implements _i9hlgdri.ReviewPull {
+  const _UndefinedWorkRow$pull();
+}
 
 class _WorkRowImpl extends WorkRow {
   _WorkRowImpl({
@@ -276,6 +297,7 @@ class _WorkRowImpl extends WorkRow {
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     List<String>? heads,
+    _i9hlgdri.ReviewPull? pull,
   }) : super._(
          key: key,
          kind: kind,
@@ -295,6 +317,7 @@ class _WorkRowImpl extends WorkRow {
          waits: waits,
          closed: closed,
          heads: heads,
+         pull: pull,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -320,6 +343,7 @@ class _WorkRowImpl extends WorkRow {
     Object? waits = _Undefined,
     Object? closed = _Undefined,
     List<String>? heads = const _is.$UndefinedList<String>(),
+    _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -342,6 +366,7 @@ class _WorkRowImpl extends WorkRow {
       heads: heads is _is.UndefinedSentinel
           ? this.heads?.map((e0) => e0).toList()
           : heads,
+      pull: pull is _is.UndefinedSentinel ? this.pull?.copyWith() : pull,
     );
   }
 }

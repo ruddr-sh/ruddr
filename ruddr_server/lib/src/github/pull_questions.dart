@@ -53,6 +53,29 @@ const reviewParts = '''
 const reviewAskParts = '''
 ... on ReviewRequestedEvent { createdAt $_reviewer }''';
 
+/// The last events of a PR's timeline, of the kinds its tag reads
+/// ([timelineOf]).
+const _timeline =
+    '''
+timelineItems(last: 100, itemTypes: [PULL_REQUEST_REVIEW, ISSUE_COMMENT,
+      PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT,
+      REVIEW_REQUESTED_EVENT, REOPENED_EVENT]) {
+    pageInfo { hasPreviousPage }
+    nodes {
+      __typename
+      $reviewParts
+      ... on IssueComment { author { __typename login } createdAt }
+      ... on PullRequestCommit {
+        commit { oid committedDate author { name email } }
+      }
+      ... on HeadRefForcePushedEvent {
+        actor { __typename login } createdAt afterCommit { oid }
+      }
+      $reviewAskParts
+      ... on ReopenedEvent { createdAt }
+    }
+  }''';
+
 /// The open PRs of a repository, the latest opened first, a page after
 /// `$after`: when each last moved, and its head.
 const standingPullsQuery =
@@ -85,24 +108,7 @@ fragment parts on PullRequest {
   pending: reviews(states: PENDING, first: 1) {
     nodes { author { __typename login } }
   }
-  timelineItems(last: 100, itemTypes: [PULL_REQUEST_REVIEW, ISSUE_COMMENT,
-      PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT,
-      REVIEW_REQUESTED_EVENT, REOPENED_EVENT]) {
-    pageInfo { hasPreviousPage }
-    nodes {
-      __typename
-      $reviewParts
-      ... on IssueComment { author { __typename login } createdAt }
-      ... on PullRequestCommit {
-        commit { oid committedDate author { name email } }
-      }
-      ... on HeadRefForcePushedEvent {
-        actor { __typename login } createdAt afterCommit { oid }
-      }
-      $reviewAskParts
-      ... on ReopenedEvent { createdAt }
-    }
-  }
+  $_timeline
   files(first: 100) {
     totalCount
     nodes { path additions deletions changeType }
@@ -124,6 +130,34 @@ ${_each(numbers, 'p', 'pullRequest', 'standing')}
 }
 fragment standing on PullRequest { state updatedAt headRefOid ...checks }
 $_checks''';
+
+/// What the cards of the reviews of PRs [numbers] say of each (S1022), under
+/// `p<number>`: its last commit, when it last moved, whether it's a draft and
+/// the counts of its checks ([countedChecksOf]); and of those [timed], among
+/// them, what says whose move it is too ([timelineOf], [listedPullOf]).
+String pullCardsQuery(Iterable<int> numbers, {required Set<int> timed}) {
+  final still = numbers.where((number) => !timed.contains(number));
+  return '''
+query PullCards(\$owner: String!, \$name: String!) {
+  repository(owner: \$owner, name: \$name) {
+${[
+    _each(still, 'p', 'pullRequest', 'card'),
+    _each(timed, 'p', 'pullRequest', 'timed'),
+  ].where((each) => each.isNotEmpty).join('\n')}
+  }
+}
+fragment card on PullRequest {
+  state updatedAt headRefOid isDraft ...checks
+}
+${timed.isEmpty ? '' : '''
+fragment timed on PullRequest {
+  ...card
+  number author { __typename login avatarUrl }
+  reviewRequests(first: 100) { nodes { $_reviewer } }
+  $_timeline
+}
+'''}$_checks''';
+}
 
 /// The checks that failed of the commits [heads], and apart those cancelled
 /// (S897), as a run that ends at its first failure may cancel hundreds; each

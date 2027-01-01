@@ -10,7 +10,8 @@ import 'support/work_events.dart';
 
 /// A closed review keeps its threads, not its code (S291, review/p7 A):
 /// Work's row under Reviewed, and its threads, each outdated, as an
-/// outdated thread shows its lines. Nothing of it reads git, so its
+/// outdated thread shows its lines. Its card and its row still say how much it
+/// held as it closed (review-card/p1 A). Nothing of it reads git, so its
 /// checkout may be gone and the server started again; its code's readers
 /// refuse it, and its open again reads it live.
 void main() {
@@ -74,7 +75,7 @@ void main() {
 
           test(
             'when the app follows its project\'s work, '
-            'then its row stands under Reviewed, closed, with no files nor lines, n1\'s answer unread waiting on you.',
+            'then its row stands under Reviewed, closed, with the file and the five lines it closed with (review-card/p1 A), n1\'s answer unread waiting on you.',
             () async {
               final work = await followingWork(
                 world.reviews.work(world.projectOf(first)),
@@ -93,8 +94,8 @@ void main() {
                 [
                   ReviewGroup.reviewed,
                   ReviewClose.closed,
-                  0,
-                  0,
+                  1,
+                  5,
                   0,
                   WorkWaits.answer,
                 ],
@@ -172,13 +173,20 @@ void main() {
 
           test(
             'when its chat\'s card is read first, '
-            'then it names picker\'s head, with no files nor commits.',
+            'then it names picker\'s head, with the file, its five lines and the commit it closed with (review-card/p1 A).',
             () async {
               final card = await world.reviews.cardOf(pageId);
 
               expect(
-                (card?.head, card?.files, card?.commits),
-                (draw, 0, 0),
+                [
+                  card?.head,
+                  card?.files,
+                  card?.commits,
+                  card?.size?.files,
+                  card?.size?.added,
+                  card?.size?.removed,
+                ],
+                [draw, 1, 1, 1, 5, 0],
               );
             },
           );
@@ -461,7 +469,7 @@ void main() {
 
           test(
             'when the app follows its project\'s work, '
-            'then its chat\'s row stands under Reviewed, closed, with no files nor lines.',
+            'then its chat\'s row stands under Reviewed, closed, with the file and the five lines it closed with (review-card/p1 A).',
             () async {
               final work = await followingWork(
                 world.reviews.work(world.projectOf(first)),
@@ -470,7 +478,7 @@ void main() {
 
               expect(
                 (row?.group, row?.closed, row?.files, row?.added, row?.removed),
-                (ReviewGroup.reviewed, ReviewClose.closed, 0, 0, 0),
+                (ReviewGroup.reviewed, ReviewClose.closed, 1, 5, 0),
               );
             },
           );

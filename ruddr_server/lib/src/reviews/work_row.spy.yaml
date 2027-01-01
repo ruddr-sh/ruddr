@@ -29,7 +29,8 @@ fields:
   landedToday: int?
   ### A PR's title.
   title: String?
-  ### How many files it changes, and their lines added and removed.
+  ### How many files it changes, and their lines added and removed: of a review
+  ### that closed, those it had as it did (S1022).
   files: int
   added: int
   removed: int
@@ -49,3 +50,6 @@ fields:
   ### `branchesOf`), each as `owner/name:branch`, by which the PR it wrote is known.
   ### Null for a PR's or a local branch's, and for one read before S1020.
   heads: List<String>?, scope=serverOnly
+  ### How its review's pull request stands (S1022), as its card in the chat says
+  ### it; null for a row of none.
+  pull: ReviewPull?

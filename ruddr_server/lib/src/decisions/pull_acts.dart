@@ -141,7 +141,12 @@ final class _PullActs {
     _PullAddress address,
     PullStands stands, {
     required int asked,
-  }) => _keep(pageId, laterOf(address, stands, asked: asked).standing);
+  }) {
+    _reviews._known
+      ..stands(address, stands, asked: asked)
+      ..tell(address);
+    _keep(pageId, laterOf(address, stands, asked: asked).standing);
+  }
 
   void _keep(int pageId, PullRequestStanding now) {
     final before = _standing[pageId];
@@ -641,12 +646,15 @@ final class _PullActs {
     PullStands now, {
     bool acted = false,
   }) {
-    _done[pull.key] = (came: asks(), stands: now);
+    final came = asks();
+    _done[pull.key] = (came: came, stands: now);
     if (acted) {
       _words.remove(pull.key);
       _unanswered.resent(pull.key, (_) => true);
     }
+    _reviews._known.stands(pull.address, now, asked: came);
     _reviews._lanes.stands(pull.address, now, acted: acted);
+    _reviews._known.tell(pull.address);
     for (final row in [..._reviews._rows.values]) {
       if (row.source != ReviewSource.pr ||
           !ReviewService._samePull(row.url, pull.address)) {
@@ -656,6 +664,8 @@ final class _PullActs {
       // Its close, which its follow takes ([ReviewService._readHead]).
       if (acted) _reviews._moved(row.pageId);
     }
+    // Whose move that makes it, where nothing else reads it.
+    if (acted) _reviews._known.cameInFront();
     return now.standing;
   }
 

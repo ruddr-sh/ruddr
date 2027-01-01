@@ -43,6 +43,13 @@ final class TimerGate {
   );
 
   void fire() => _timers.firstWhere((timer) => timer.isActive).fire();
+
+  /// Fires each one held that's active, as their time comes at once.
+  void fireEach() {
+    for (final timer in [..._timers]) {
+      timer.fire();
+    }
+  }
 }
 
 final class _HeldTimer implements Timer {

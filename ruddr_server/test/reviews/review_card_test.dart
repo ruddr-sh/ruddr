@@ -192,9 +192,9 @@ void main() {
             });
 
             test(
-              'then its card, as git held it, was the one it closed with, at "feat: Draw the picker" with no files.',
+              'then its card, as git held it, was the one it closed with, at "feat: Draw the picker" with its one file (review-card/p1 A).',
               () {
-                expect((held?.head, held?.files), (draw, 0));
+                expect((held?.head, held?.files), (draw, 1));
               },
             );
 

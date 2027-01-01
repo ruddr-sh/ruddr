@@ -134,6 +134,10 @@ final class StartReads {
   /// Waited for before each read is taken, when given.
   final Future<void> Function()? pace;
 
+  /// Told once a device shows a chat ([show]), as the server's start sets it on
+  /// its chats' own order; none without it.
+  void Function()? showed;
+
   final _waiting = <_Read>[];
   var _running = 0;
 
@@ -200,6 +204,7 @@ final class StartReads {
     final place = ++_shown.shows;
     _shown.devices[device] = (chatId: chatId, place: place);
     _shown.moved();
+    showed?.call();
     return place;
   }
 

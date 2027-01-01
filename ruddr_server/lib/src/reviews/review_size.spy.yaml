@@ -1,0 +1,9 @@
+### How much a review changes, as Code's Work counts it (S1022; review.md, *A
+### PR's card in the chat says how it stands*): generated code left out, so its
+### card and its row in Work say one number.
+class: ReviewSize
+fields:
+  files: int
+  ### Their lines added and removed.
+  added: int
+  removed: int
