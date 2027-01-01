@@ -395,6 +395,14 @@ void main() {
         },
       );
 
+      /// Until the record of chat [chatId]'s agent has its process ended: its row
+      /// tells that nothing runs before that's stored, when no page can say yet
+      /// how what ran there ended.
+      Future<void> untilEnded(ChatWorld world, int chatId) => until(
+        () => world.agents.recordOf(chatId)?.liveTerminal == null,
+        what: 'its record to have its process ended',
+      );
+
       /// Writes what Claude says of "Check the parser", the subagent call a1 of
       /// the session at [path] started, and that it's over where it [isFinished].
       Future<void> writeParserFile(
@@ -468,11 +476,7 @@ void main() {
             () async {
               await writeParserFile(path, isFinished: true);
               world.terminals.exit(agent.id);
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.background?.isEmpty ?? true,
-                what: 'its row to tell that nothing runs',
-              );
+              await untilEnded(world, agent.chatId);
 
               final end = await endOnPage();
 
@@ -485,13 +489,31 @@ void main() {
             'then the call says that a restart cut it.',
             () async {
               world.terminals.exit(agent.id);
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.background?.isEmpty ?? true,
-                what: 'its row to tell that nothing runs',
-              );
+              await untilEnded(world, agent.chatId);
 
               expect((await endOnPage())?.how, RunEnding.restart);
+            },
+          );
+
+          test(
+            'when its agent\'s process ends as you look at where its subagents are, '
+            'then you\'re told that a restart cut that one.',
+            () async {
+              final heard = Heard(viewsOf(world).watchSubagents(agent.chatId));
+              await heard.untilTold(
+                (now) =>
+                    now.subagents.length == 1 &&
+                    now.subagents.single.end == null,
+                'it at work',
+              );
+
+              world.terminals.exit(agent.id);
+              final now = await heard.untilTold(
+                (now) => now.subagents.single.end != null,
+                'its end',
+              );
+
+              expect(now.subagents.single.end?.how, RunEnding.restart);
             },
           );
         },
@@ -716,11 +738,7 @@ void main() {
             'then the call that started count_txt says that a restart cut it.',
             () async {
               world.terminals.exit(agent.id);
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.background?.isEmpty ?? true,
-                what: 'its row to tell that nothing runs',
-              );
+              await untilEnded(world, agent.chatId);
 
               final page = await world.transcripts.page(agent.chatId);
 
