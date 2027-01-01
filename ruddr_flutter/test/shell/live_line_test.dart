@@ -8,13 +8,14 @@ import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
-import '../support/builds.dart' show buildsOf;
+import '../support/builds.dart' show workUnder;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -200,12 +201,16 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
         await tester.pump(const Duration(seconds: 1));
 
-        final built = await buildsOf<LiveLine>(
+        final work = await workUnder(
+          find.byType(LiveLine),
+          apart: find.byWidgetPredicate(
+            (widget) => widget is Elapsed || widget is Avatar && widget.working,
+          ),
           () => tester.pump(const Duration(seconds: 1)),
         );
 
         expect(
-          (built: built, counted: onLine('8 s').evaluate().length),
+          (built: work.built, counted: onLine('8 s').evaluate().length),
           (built: 0, counted: 1),
         );
       },
