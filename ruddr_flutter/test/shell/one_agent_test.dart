@@ -680,7 +680,7 @@ void main() {
       );
 
       testWidgets('when Ask an agent is clicked on its review, '
-          'then New reviewer says that it starts on Claude.', (tester) async {
+          'then New chat says that it starts on Claude.', (tester) async {
         await startOnHarbor(tester, backend, at: pagesTime);
         await openPullFromRow(tester, 5602);
 
@@ -690,13 +690,14 @@ void main() {
       });
 
       testWidgets(
-        'when Ask an agent, New reviewer and Start reviewer are clicked, '
+        'when Ask an agent and New chat are clicked, Reviewer is picked and Start reviewer is clicked, '
         'then the reviewer starts on Claude.',
         (tester) async {
           await startOnHarbor(tester, backend, at: pagesTime);
           await openPullFromRow(tester, 5602);
           await askFromReview(tester);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
 
           await clickInSheet(tester, 'Start reviewer');
 

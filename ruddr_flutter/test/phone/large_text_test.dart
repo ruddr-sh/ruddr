@@ -738,13 +738,13 @@ Future<void> showAnswered(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// Asks a new reviewer of a pull request, eight lines of it written, over the
+/// Asks a new chat of a pull request, eight lines of it written, over the
 /// keyboard.
 Future<void> showAskOverKeyboard(WidgetTester tester) async {
   await startOnHarborPhone(tester, HarborAsk.backend());
   await pressRowLong(tester, 5602);
   await tapInRowMenu(tester, 'Ask an agent');
-  await clickInSheet(tester, 'New reviewer');
+  await clickInSheet(tester, 'New chat');
   await tester.enterText(
     inAskSheet(find.byType(EditableText)),
     'One.\nTwo.\nThree.\nFour.\nFive.\nSix.\nSeven.\nEight.',
@@ -1359,7 +1359,7 @@ void main() {
       expect(told, isEmpty);
     });
 
-    testWidgets('when you ask a new reviewer in eight lines over the keyboard, '
+    testWidgets('when you ask a new chat in eight lines over the keyboard, '
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showAskOverKeyboard);
 
@@ -1942,7 +1942,7 @@ void main() {
       expect(told, isEmpty);
     });
 
-    testWidgets('when you ask a new reviewer in eight lines over the keyboard, '
+    testWidgets('when you ask a new chat in eight lines over the keyboard, '
         'then all of it can be read and used.', (tester) async {
       final told = await unreadableByWidth(tester, showAskOverKeyboard);
 

@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show RoleValue;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
@@ -18,6 +19,7 @@ import 'motion.dart';
 import 'pull_requests.dart';
 import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
+import 'templates.dart' show pickInRole;
 
 // A PR's review opened from its row, yours alone until Ask an agent gives
 // it to one of the project's chats or a new reviewer (github-prs/p3 A;
@@ -220,4 +222,30 @@ Future<void> askFromReview(WidgetTester tester) async {
 Future<void> clickInSheet(WidgetTester tester, String words) async {
   await tester.tap(inAskSheet(find.text(words)));
   await settle(tester);
+}
+
+/// Picks the role that reads [label], or No role, in the card of an ask's
+/// sheet's New chat, which stands open: Ask an agent's or Start's.
+Future<void> pickRoleInAsk(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AskSheet),
+      matching: find.byType(RoleValue),
+    ),
+  );
+  await settle(tester);
+  await pickInRole(tester, label);
+}
+
+/// What [chat], which [backend] started, runs as and on, as its row has them.
+({String? role, AgentKind? agent, String? runsOn}) startedOn(
+  FakeBackend backend,
+  ChatId chat,
+) {
+  final started = backend.chats.firstWhere((each) => each.id == chat);
+  return (
+    role: started.role,
+    agent: started.kind,
+    runsOn: started.runsOn?.label,
+  );
 }

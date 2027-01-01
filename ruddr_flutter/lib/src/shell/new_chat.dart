@@ -579,8 +579,7 @@ AgentModels? listsNow(Ref ref, AgentKind agent) => ref
 
 /// What a new chat's card picks on its draft (A392): its role, its agent,
 /// its model and its effort, until it starts. The new chat's own
-/// ([NewChatNotifier]), and New reviewer's in Ask an agent's sheet
-/// ([ReviewerDraft]), take them alike.
+/// ([NewChatNotifier]), and an ask's sheet's ([AskDraft]), take them alike.
 mixin NewChatPicks on Notifier<NewChat?> {
   /// Starts it in the role [name] instead, or in none when it's null, until
   /// you send. A role brings the agent its file names to Runs on; No role

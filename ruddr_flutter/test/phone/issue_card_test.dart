@@ -45,12 +45,12 @@ void main() {
       }
 
       testWidgets(
-        'when a new coordinator is started on it with the words its box came with, and its chat opened, '
+        'when a new chat is started on it with the words its box came with, and its chat opened, '
         'then the chat shows the card alone, none of its words yours (A688).',
         (tester) async {
           await openStartOn6021(tester);
-          await clickInStart(tester, 'New coordinator');
-          await clickInStart(tester, 'Start coordinator');
+          await clickInStart(tester, 'New chat');
+          await clickInStart(tester, 'Start chat');
 
           await showChat(tester, startedIn(backend));
 

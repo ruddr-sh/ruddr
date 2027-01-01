@@ -9,7 +9,7 @@ import '../support/system.dart';
 
 // A project's Issues view captured (A400; design page 106, The list): its
 // states as you open it on Community, Yours, a row's hover, its Start's
-// sheet and a coordinator started, at the page's 1280 × 800, light and
+// sheet and a chat started, at the page's 1280 × 800, light and
 // dark, for the coordinator to draw its As built from.
 
 void main() {
@@ -120,14 +120,14 @@ void main() {
   });
 
   testWidgets("Given harbor's open issues, Yours open, and the light theme, "
-      "when a new coordinator is started on #6021 by its Start and the window is captured, "
+      "when a new chat is started on #6021 by its Start and the window is captured, "
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
     await startOnIssues(tester, HarborIssues.backend());
     await showIssueTab(tester, IssueTab.yours);
     await openStart(tester, 6021);
-    await clickInStart(tester, 'New coordinator');
-    await clickInStart(tester, 'Start coordinator');
+    await clickInStart(tester, 'New chat');
+    await clickInStart(tester, 'Start chat');
 
     final size = await captureWindow(tester, 'project-issues-sent');
 
@@ -135,14 +135,14 @@ void main() {
   });
 
   testWidgets("Given harbor's open issues, Yours open, and the dark theme, "
-      "when a new coordinator is started on #6021 by its Start and the window is captured, "
+      "when a new chat is started on #6021 by its Start and the window is captured, "
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.dark);
     await startOnIssues(tester, HarborIssues.backend());
     await showIssueTab(tester, IssueTab.yours);
     await openStart(tester, 6021);
-    await clickInStart(tester, 'New coordinator');
-    await clickInStart(tester, 'Start coordinator');
+    await clickInStart(tester, 'New chat');
+    await clickInStart(tester, 'Start chat');
 
     final size = await captureWindow(tester, 'project-issues-sent.dark');
 

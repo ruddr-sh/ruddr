@@ -10,9 +10,9 @@ import '../support/system.dart';
 // A PR's review from its row, and Ask an agent's sheet, captured (A392;
 // design page 98 v8), at the page's 1280 × 800, light and dark, for the
 // coordinator to draw their As built from: the sheet from the row's
-// hover, New reviewer's card open in it, the review beside the lane
+// hover, New chat's card open in it, the review beside the lane
 // with Ask an agent in its head, its sheet with a note of yours going, and
-// the lane after Start reviewer, with its toast; the sheet over the
+// the lane after Start chat, with its toast; the sheet over the
 // button of the lane's lowest row, its card open (A429); and the line after
 // your notes changed, and emptied (A675).
 
@@ -53,13 +53,13 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review yet to open, and the light theme, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and the window is captured, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked and the window is captured, "
     'then the capture is the size of a desktop drawing (A392).',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startOnHarbor(tester, HarborAsk.backend());
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'project-prs-ask-reviewer');
 
@@ -69,13 +69,13 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review yet to open, and the dark theme, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and the window is captured, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked and the window is captured, "
     'then the capture is the size of a desktop drawing (A392).',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startOnHarbor(tester, HarborAsk.backend());
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'project-prs-ask-reviewer.dark');
 
@@ -115,14 +115,14 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review yet to open, and the light theme, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked, Start reviewer is clicked and the window is captured, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Start chat is clicked and the window is captured, "
     'then the capture is the size of a desktop drawing (A392).',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startOnHarbor(tester, HarborAsk.backend());
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'New chat');
+      await clickInSheet(tester, 'Start chat');
 
       final size = await captureWindow(tester, 'project-prs-started');
 
@@ -132,14 +132,14 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review yet to open, and the dark theme, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked, Start reviewer is clicked and the window is captured, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Start chat is clicked and the window is captured, "
     'then the capture is the size of a desktop drawing (A392).',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startOnHarbor(tester, HarborAsk.backend());
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'New chat');
+      await clickInSheet(tester, 'Start chat');
 
       final size = await captureWindow(tester, 'project-prs-started.dark');
 
@@ -269,13 +269,13 @@ void main() {
 
   testWidgets(
     "Given PR #6128's row at the foot of its lane, and the light theme, "
-    'when Ask an agent on it is clicked, New reviewer is clicked and the window is captured, '
+    'when Ask an agent on it is clicked, New chat is clicked and the window is captured, '
     'then the capture is the size of a desktop drawing (A429).',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 6128));
       await askFromRow(tester, 6128);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'project-prs-ask-low');
 
@@ -285,13 +285,13 @@ void main() {
 
   testWidgets(
     "Given PR #6128's row at the foot of its lane, and the dark theme, "
-    'when Ask an agent on it is clicked, New reviewer is clicked and the window is captured, '
+    'when Ask an agent on it is clicked, New chat is clicked and the window is captured, '
     'then the capture is the size of a desktop drawing (A429).',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 6128));
       await askFromRow(tester, 6128);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'project-prs-ask-low.dark');
 

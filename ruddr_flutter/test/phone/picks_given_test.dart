@@ -236,7 +236,7 @@ void main() {
   );
 
   group(
-    "Given Ask an agent's sheet open on harbor's PR #5602 on the phone, lib/greeting.dart in harbor, and a new reviewer on Codex, which lists skill-creator,",
+    "Given Ask an agent's sheet open on harbor's PR #5602 on the phone, lib/greeting.dart in harbor, and a reviewer to start on Codex, which lists skill-creator,",
     () {
       late FakeBackend backend;
 
@@ -274,13 +274,14 @@ void main() {
       );
 
       testWidgets(
-        "when New reviewer's card is opened, skill-creator picked in the box, and Start reviewer tapped, "
+        "when New chat's card is opened, Reviewer picked in it, skill-creator picked in the box, and Start reviewer tapped, "
         'then the reviewer starts with the pick, and its thread draws it as its chip.',
         (tester) async {
           await startOnHarborPhone(tester, backend);
           await pressRowLong(tester, 5602);
           await tapInRowMenu(tester, 'Ask an agent');
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
 
           await typeIn(tester, askField, '');
           await tapPickIn(
@@ -313,7 +314,7 @@ void main() {
   );
 
   group(
-    "Given harbor's issue #6150 on the phone, no chat on it, lib/greeting.dart in harbor, and Docs pass and a new coordinator on Claude Code, which lists simplify,",
+    "Given harbor's issue #6150 on the phone, no chat on it, lib/greeting.dart in harbor, and Docs pass and a new chat on Claude Code, which lists simplify,",
     () {
       late FakeBackend backend;
 
@@ -351,17 +352,17 @@ void main() {
       );
 
       testWidgets(
-        "when New coordinator's card is opened in Start, simplify picked in the box, and Start coordinator tapped, "
-        'then the coordinator starts with the pick, and its thread draws it as its chip.',
+        "when New chat's card is opened in Start, simplify picked in the box, and Start chat tapped, "
+        'then the new chat starts with the pick, and its thread draws it as its chip.',
         (tester) async {
           await openLocalDatabaseOnPhone(tester, backend);
           await tester.tap(inFoot(StartIssueSheet.head));
           await waitOutMotion(tester);
-          await clickInStart(tester, 'New coordinator');
+          await clickInStart(tester, 'New chat');
 
           await typeIn(tester, startField, '');
           await tapPickIn(tester, startField, r'Plan with $simp', 'simplify');
-          await clickInStart(tester, 'Start coordinator');
+          await clickInStart(tester, 'Start chat');
           final started = backend.issueCoordinatorsStarted.single.$3;
           backend.shortcuts = {started: ShortcutsPage.claudeLists};
           await showChat(tester, started);

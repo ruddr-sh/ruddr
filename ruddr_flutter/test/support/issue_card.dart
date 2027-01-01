@@ -96,6 +96,6 @@ Finder get openIssueButton =>
 Finder _inThread(Finder finder) =>
     find.descendant(of: find.byType(ThreadView), matching: finder);
 
-/// The chat the last New coordinator of [backend] started.
+/// The chat the last New chat of [backend] started.
 ChatId startedIn(FakeBackend backend) =>
     backend.issueCoordinatorsStarted.last.$3;

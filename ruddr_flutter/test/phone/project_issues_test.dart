@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
@@ -39,7 +40,7 @@ import '../support/phone.dart';
 import '../support/phone_issues.dart';
 import '../support/project_terminals.dart'
     show projectViewNamed, viewsRead, waitOutMotion;
-import '../support/pull_asks.dart' show HarborAsk;
+import '../support/pull_asks.dart' show HarborAsk, pickRoleInAsk, startedOn;
 import '../support/pull_requests.dart'
     show
         HarborPulls,
@@ -118,6 +119,20 @@ final linking = IssueGlance(
   comments: const [],
   login: HarborIssues.localDatabaseGlance.login,
 );
+
+/// What a new chat's row and its button read in Start's sheet, of what they
+/// can by the role picked.
+List<String> _named() => [
+  for (final name in [
+    'New chat',
+    'New coordinator',
+    'New reviewer',
+    'Start chat',
+    'Start coordinator',
+    'Start reviewer',
+  ])
+    if (inStartSheet(find.text(name)).evaluate().isNotEmpty) name,
+];
 
 void main() {
   readsSemantics();
@@ -396,7 +411,7 @@ void main() {
 
     testWidgets(
       "when you press #6158's row long and tap Start, "
-      "then its sheet holds the ask, New coordinator and harbor's chats, the keyboard down.",
+      "then its sheet holds the ask, New chat and harbor's chats, the keyboard down.",
       (tester) async {
         await startOnIssuesPhone(tester, backend);
         await showIssueTab(tester, IssueTab.community);
@@ -412,11 +427,7 @@ void main() {
                 .text
                 .contains('#6158'),
             'rows': [
-              for (final name in [
-                'New coordinator',
-                'Docs pass',
-                'Release notes',
-              ])
+              for (final name in ['New chat', 'Docs pass', 'Release notes'])
                 inStartSheet(find.text(name)).evaluate().length,
             ],
             'keyboard': tester.testTextInput.isVisible,
@@ -426,6 +437,128 @@ void main() {
             'rows': [1, 1, 1],
             'keyboard': false,
           },
+        );
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, and pick Coordinator in its card, "
+      'then its row reads New coordinator and its button Start coordinator (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        expect(_named(), ['New coordinator', 'Start coordinator']);
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, and pick Coordinator in its card and Reviewer after it, "
+      'then its row reads New reviewer and its button Start reviewer (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        expect(_named(), ['New reviewer', 'Start reviewer']);
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, and pick Coordinator in its card and No role after it, "
+      'then its row reads New chat and its button Start chat (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        await pickRoleInAsk(tester, 'No role');
+
+        expect(_named(), ['New chat', 'Start chat']);
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, pick Coordinator in its card, whose file names Claude on Opus · max, and tap Start coordinator, "
+      'then a coordinator starts on it, on Claude, Opus · max (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        await clickInStart(tester, 'Start coordinator');
+
+        final (_, issue, chat) = backend.issueCoordinatorsStarted.single;
+        expect(
+          (issue, startedOn(backend, chat)),
+          (
+            6158,
+            (
+              role: 'coordinator',
+              agent: AgentKind.claude,
+              runsOn: 'Opus · max',
+            ),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, pick Coordinator in its card, whose file names Claude on Opus · max, and No role after it, and tap Start chat, "
+      'then a chat with no role starts on it, still on Claude, on its own Opus · high (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Coordinator');
+        await pickRoleInAsk(tester, 'No role');
+
+        await clickInStart(tester, 'Start chat');
+
+        final (_, issue, chat) = backend.issueCoordinatorsStarted.single;
+        expect(
+          (issue, startedOn(backend, chat)),
+          (6158, (role: null, agent: AgentKind.claude, runsOn: 'Opus · high')),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you press #6158's row long, tap Start and New chat, and tap Start chat, "
+      'then a chat with no role starts on it (A806).',
+      (tester) async {
+        await startOnIssuesPhone(tester, backend);
+        await showIssueTab(tester, IssueTab.community);
+        await pressIssueLong(tester, 6158);
+        await tapInRowMenu(tester, StartIssueSheet.head);
+        await clickInStart(tester, 'New chat');
+
+        await clickInStart(tester, 'Start chat');
+
+        expect(
+          (
+            issue: backend.issueCoordinatorsStarted.single.$2,
+            role: backend.launched.single.$5,
+          ),
+          (issue: 6158, role: null),
         );
       },
     );

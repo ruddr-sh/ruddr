@@ -19,4 +19,18 @@ void main() {
       ]);
     },
   );
+
+  test(
+    "Given issue #6021, "
+    "when what Start's box can come with is read, "
+    'then it has the words it comes with, and after them those of an app from before A806.',
+    () {
+      final asks = issueAsks(6021);
+
+      expect(asks, [
+        'Work on #6021: read it and its comments, then show me your plan before implementing.',
+        'Work on #6021: read it and its comments, then show me your plan before you change anything.',
+      ]);
+    },
+  );
 }

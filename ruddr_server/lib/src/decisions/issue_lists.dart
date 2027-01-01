@@ -624,13 +624,7 @@ final class _IssueLists {
       );
     }
     final folder = await _decisions.projects?.folderOf(projectId);
-    if (folder == null) {
-      throw refusal(
-        AgentErrorKind.invalid,
-        'project $projectId has no folder to start a coordinator in',
-        says: 'This project has no folder, so no coordinator can start in it.',
-      );
-    }
+    if (folder == null) throw DecisionService._noFolder(projectId);
     await _letGo(projectId, key);
     final pages = _reviews._issuePages;
     final page = note == null ? null : await pages._opened(projectId, number);
@@ -2058,7 +2052,7 @@ final class _IssueLists {
     final (:line, :rest) = _ReviewGives.withNotes(notes, kept);
     return askSent(
       ask,
-      boxes: {issueAsk(row.number)},
+      boxes: {...issueAsks(row.number)},
       line: line,
       rest: [
         '#${row.number} · ${row.title}\n'

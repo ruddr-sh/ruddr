@@ -2283,7 +2283,7 @@ class MenuPanel extends StatelessWidget {
 
   /// Whether it stands on its own ground, outlined; else bare, its items on
   /// what holds it, which scrolls them and has the phone's sheet's grab and
-  /// foot, as New reviewer's card in Ask an agent's sheet, whose box above
+  /// foot, as New chat's card in Ask an agent's sheet, whose box above
   /// and line below frame it (page 98's n35; A392, A472).
   final bool outlined;
 

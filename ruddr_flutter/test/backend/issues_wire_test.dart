@@ -468,7 +468,7 @@ void main() {
     );
 
     test(
-      'when you Start #6021 on New coordinator, Claude in coordinator on opus at high, '
+      'when you Start #6021 on New chat, Claude in coordinator on opus at high, '
       "then the server is asked to launch it for #6021 in harbor, your ask its task, with no folder of the app's.",
       () async {
         await backend.startIssueCoordinator(

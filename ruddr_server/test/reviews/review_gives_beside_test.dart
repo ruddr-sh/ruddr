@@ -210,6 +210,37 @@ void main() {
       },
     );
 
+    test(
+      'Given harbor\'s PR #11 "Moor the ferry", its review opened from its row, and harbor being deleted, '
+      'when you start an agent on it, '
+      'then it\'s refused: harbor has no folder an agent can start in (A806).',
+      () async {
+        final harbor = await harborWithMooring(sessionBuilder);
+        final page = await harbor.world.reviews.openPull(harbor.projectId, 11);
+        await harbor.world.projects.leaves(harbor.projectId);
+
+        final refused = await failureOf(
+          () => harbor.world.reviews.startReviewer(
+            page.id!,
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: '',
+              task: 'Look at the moorings',
+            ),
+          ),
+        );
+
+        expect(
+          refused,
+          agentError(
+            AgentErrorKind.invalid,
+            'project ${harbor.projectId} has no folder to start an agent in',
+            says: 'This project has no folder, so no agent can start in it.',
+          ),
+        );
+      },
+    );
+
     group(
       'Given harbor\'s PR #11 "Moor the ferry", its review opened from its row, your note "Why moor here?" on lib/dock.dart line 1, '
       'and the reviewer role on Codex,',

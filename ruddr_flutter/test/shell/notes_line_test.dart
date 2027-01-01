@@ -114,15 +114,15 @@ void main() {
       );
 
       testWidgets(
-        'when Ask an agent on its row is clicked, Fix what each note says. is written over its line, New reviewer clicked and Start reviewer clicked, '
-        'then the reviewer starts with your line after your note.',
+        'when Ask an agent on its row is clicked, Fix what each note says. is written over its line, New chat clicked and Start chat clicked, '
+        'then the new chat starts with your line after your note.',
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
           await writeIn(tester, _line, 'Fix what each note says.');
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
 
-          await clickInSheet(tester, 'Start reviewer');
+          await clickInSheet(tester, 'Start chat');
 
           expect(
             backend.launched.single.$3,
@@ -248,7 +248,7 @@ void main() {
         'then its line folds away, the box closing up with it.',
         (tester) async {
           double boxTall() =>
-              tester.getTopLeft(inAskSheet(find.text('New reviewer'))).dy -
+              tester.getTopLeft(inAskSheet(find.text('New chat'))).dy -
               tester.getTopLeft(askFieldIn(askSheet)).dy;
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
@@ -393,7 +393,7 @@ void main() {
 
       testWidgets(
         'when Ask an agent on its row is clicked, and Tab and then Enter pressed in its line, '
-        "then New reviewer's card opens, the next that Tab comes on (A675).",
+        "then New chat's card opens, the next that Tab comes on (A675).",
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
@@ -410,12 +410,12 @@ void main() {
       );
 
       testWidgets(
-        'when Ask an agent on its row is clicked, New reviewer is clicked and Enter pressed in its line, '
-        'then the reviewer starts, as from the ask.',
+        'when Ask an agent on its row is clicked, New chat is clicked and Enter pressed in its line, '
+        'then the new chat starts, as from the ask.',
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
           await tester.tap(_line);
           await settle(tester);
 
@@ -703,16 +703,16 @@ void main() {
       );
 
       testWidgets(
-        'when the line in its Start is emptied, New coordinator clicked and Start coordinator clicked, '
-        'then the coordinator starts with nothing after your note.',
+        'when the line in its Start is emptied, New chat clicked and Start chat clicked, '
+        'then the new chat starts with nothing after your note.',
         (tester) async {
           final backend = await _noted();
           await openLocalDatabase(tester, backend);
           await clickStartInHead(tester);
           await writeIn(tester, _startLine, '');
-          await clickInStart(tester, 'New coordinator');
+          await clickInStart(tester, 'New chat');
 
-          await clickInStart(tester, 'Start coordinator');
+          await clickInStart(tester, 'Start chat');
 
           expect(
             backend.launched.single.$3,

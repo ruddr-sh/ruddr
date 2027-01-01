@@ -844,8 +844,8 @@ class RunsOnCard extends ConsumerWidget {
   final Widget? subscription;
   final InlineSpan foot;
 
-  /// What its foot holds at its end, as New reviewer's Start reviewer
-  /// (A392); none for none.
+  /// What its foot holds at its end, as an ask's sheet's Start (A392); none
+  /// for none.
   final Widget? action;
 
   /// Whether it stands outlined on its own ground ([MenuPanel.outlined]).
@@ -1892,7 +1892,8 @@ class RunsOnFoot extends StatelessWidget {
 
   final InlineSpan text;
 
-  /// What stands at its end, beside its words (A392); none for none.
+  /// What stands at its end, beside its words (A392), in half its room at the
+  /// most; none for none.
   final Widget? action;
 
   @override
@@ -1923,12 +1924,17 @@ class RunsOnFoot extends StatelessWidget {
         ),
         action,
       )) {
-        (final words, final action?) => Row(
-          spacing: 8,
-          children: [
-            Expanded(child: words),
-            action,
-          ],
+        (final words, final action?) => LayoutBuilder(
+          builder: (context, room) => Row(
+            spacing: 8,
+            children: [
+              Expanded(child: words),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
+                child: action,
+              ),
+            ],
+          ),
         ),
         (final words, null) => words,
       },
@@ -1981,13 +1987,13 @@ class NewChatCard extends ConsumerStatefulWidget {
   });
 
   /// The draft it picks on, and what takes its picks: the new chat's
-  /// ([newChatProvider]) unless given, as New reviewer's in Ask an agent's
+  /// ([newChatProvider]) unless given, as New chat's in Ask an agent's
   /// sheet (A392).
   final ProviderListenable<NewChat?>? draftOf;
   final ProviderListenable<NewChatPicks>? picksOf;
 
   /// Whether its Role offers your team templates under the roles, as a new
-  /// chat's does; New reviewer's starts a chat alone.
+  /// chat's does; an ask's sheet's starts a chat alone.
   final bool teams;
 
   /// What its foot holds at its end ([RunsOnCard.action]).
@@ -2110,8 +2116,8 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     Palette palette, {
     bool whenCounts = true,
   }) {
-    // Without [whenCounts], whose they are alone, as New reviewer's foot
-    // says it beside Start reviewer (design page 98 v8).
+    // Without [whenCounts], whose they are alone, as an ask's sheet's foot
+    // says it beside its Start (design page 98 v8).
     final first = whenCounts ? ' From your first message.' : '';
     final name = agent.name;
     final named = whenCounts

@@ -372,6 +372,26 @@ void main() {
     );
 
     testWidgets(
+      'when a note is sent from its box, and New chat and Start chat clicked in its Start, '
+      'then a chat with no role starts with the note (A429; A806).',
+      (tester) async {
+        await openLocalDatabase(tester, backend);
+        await sendNoteInBox(tester, 'Say it needs a test of its own.');
+        await clickInStart(tester, 'New chat');
+
+        await clickInStart(tester, 'Start chat');
+
+        expect(
+          (
+            note: backend.issueStartNotes.single.$3.words,
+            role: backend.launched.single.$5,
+          ),
+          (note: 'Say it needs a test of its own.', role: null),
+        );
+      },
+    );
+
+    testWidgets(
       'when a note is sent from its box, Release notes picked in its Start, Undo clicked and Start clicked in its head, '
       "then Start's sheet holds the issue's own ask.",
       (tester) async {

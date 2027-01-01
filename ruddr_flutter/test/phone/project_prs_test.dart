@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show notesGoLine;
+import 'package:ruddr_flutter/src/model/role.dart' show Role;
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/phone/page_screen.dart'
     show ReviewOnItsWayScreen;
@@ -27,6 +28,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/project_terminals.dart'
     show projectViewNamed, viewsRead, waitOutMotion;
+import '../support/keys.dart' show tipSays;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_reviews.dart' show conversation;
@@ -67,6 +69,20 @@ Finder inFoot(String label) => find.descendant(
     (widget) => widget is Button && widget.label == label,
   ),
 );
+
+/// What a new chat's row and its button read in Ask an agent's sheet, of what
+/// they can by the role picked.
+List<String> _named() => [
+  for (final name in [
+    'New chat',
+    'New reviewer',
+    'New coordinator',
+    'Start chat',
+    'Start reviewer',
+    'Start coordinator',
+  ])
+    if (inAskSheet(find.text(name)).evaluate().isNotEmpty) name,
+];
 
 void main() {
   readsSemantics();
@@ -460,7 +476,7 @@ void main() {
     });
 
     testWidgets("when you press #5602's row long and tap Ask an agent, "
-        "then the sheet holds the ask, New reviewer and harbor's chats.", (
+        "then the sheet holds the ask, New chat and harbor's chats.", (
       tester,
     ) async {
       await startOnHarborPhone(tester, backend);
@@ -475,7 +491,7 @@ void main() {
               .controller
               .text,
           'rows': [
-            for (final name in ['New reviewer', 'Docs pass', 'Release notes'])
+            for (final name in ['New chat', 'Docs pass', 'Release notes'])
               inAskSheet(find.text(name)).evaluate().length,
           ],
         },
@@ -547,7 +563,7 @@ void main() {
       );
     });
 
-    testWidgets("when you ask from #5602's row and tap New reviewer, "
+    testWidgets("when you ask from #5602's row and tap New chat, "
         "then its picker opens in the sheet, harbor's chats stepping aside.", (
       tester,
     ) async {
@@ -555,53 +571,51 @@ void main() {
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
 
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       expect(
         {
-          for (final words in ['Reviewer', 'Start reviewer', 'Docs pass'])
+          for (final words in ['Add a role', 'Start chat', 'Docs pass'])
             words: inAskSheet(find.text(words)).evaluate().length,
         },
-        {'Reviewer': 1, 'Start reviewer': 1, 'Docs pass': 0},
+        {'Add a role': 1, 'Start chat': 1, 'Docs pass': 0},
       );
     });
 
     testWidgets("when you ask from #5602's row, "
-        "then one line parts New reviewer from harbor's chats.", (
-      tester,
-    ) async {
+        "then one line parts New chat from harbor's chats.", (tester) async {
       await startOnHarborPhone(tester, backend);
       await pressRowLong(tester, 5602);
 
       await tapInRowMenu(tester, 'Ask an agent');
 
-      expect(sheetLinesUnder(tester, 'New reviewer'), 1);
+      expect(sheetLinesUnder(tester, 'New chat'), 1);
     });
 
-    testWidgets("when you ask from #5602's row and tap New reviewer, "
-        'then no line stands under Start reviewer (github-prs/p5 n35).', (
+    testWidgets("when you ask from #5602's row and tap New chat, "
+        'then no line stands under Start chat (github-prs/p5 n35).', (
       tester,
     ) async {
       await startOnHarborPhone(tester, backend);
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
 
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
-      expect(sheetLinesUnder(tester, 'Start reviewer'), 0);
+      expect(sheetLinesUnder(tester, 'Start chat'), 0);
     });
 
-    testWidgets("when you ask from #5602's row and tap New reviewer, "
-        "then Start reviewer stands whole in sight, over the sheet's foot.", (
+    testWidgets("when you ask from #5602's row and tap New chat, "
+        "then Start chat stands whole in sight, over the sheet's foot.", (
       tester,
     ) async {
       await startOnHarborPhone(tester, backend);
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
 
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
-      final start = inAskSheet(find.text('Start reviewer'));
+      final start = inAskSheet(find.text('Start chat'));
       expect(
         (
           under: tester.getRect(start).bottom < tester.getRect(askSheet).bottom,
@@ -611,13 +625,13 @@ void main() {
       );
     });
 
-    testWidgets("when you ask from #5602's row and tap New reviewer, "
+    testWidgets("when you ask from #5602's row and tap New chat, "
         'then the sheet keeps its one grab, over its head.', (tester) async {
       await startOnHarborPhone(tester, backend);
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
 
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final grab = inAskSheet(find.byType(SheetGrab));
       expect(
@@ -629,14 +643,14 @@ void main() {
     });
 
     testWidgets(
-      "when you ask from #5602's row, tap New reviewer and write in the ask over the keyboard, and then scroll the sheet, "
-      'then Start reviewer comes into sight over the keyboard.',
+      "when you ask from #5602's row, tap New chat and write in the ask over the keyboard, and then scroll the sheet, "
+      'then Start chat comes into sight over the keyboard.',
       (tester) async {
         await startOnHarborPhone(tester, backend);
         await pressRowLong(tester, 5602);
         await tapInRowMenu(tester, 'Ask an agent');
-        await clickInSheet(tester, 'New reviewer');
-        final start = inAskSheet(find.text('Start reviewer'));
+        await clickInSheet(tester, 'New chat');
+        final start = inAskSheet(find.text('Start chat'));
         await tester.tap(inAskSheet(find.byType(EditableText)));
         await raiseKeyboard(tester, 340);
         addTearDown(tester.view.reset);
@@ -657,15 +671,145 @@ void main() {
     );
 
     testWidgets(
-      "when you ask from #5602's row and start a new reviewer, "
-      'then its chat starts in harbor and holds the review, and you stay on the lane.',
+      "when you ask from #5602's row, tap New chat and pick Reviewer in its card, "
+      'then its row reads New reviewer and its button Start reviewer (A806).',
       (tester) async {
         await startOnHarborPhone(tester, backend);
         await pressRowLong(tester, 5602);
         await tapInRowMenu(tester, 'Ask an agent');
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
+
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        expect(_named(), ['New reviewer', 'Start reviewer']);
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row, tap New chat, and pick Reviewer in its card and No role after it, "
+      'then its row reads New chat and its button Start chat (A806).',
+      (tester) async {
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        await pickRoleInAsk(tester, 'No role');
+
+        expect(_named(), ['New chat', 'Start chat']);
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row, tap New chat, and pick Reviewer in its card and Coordinator after it, "
+      'then its row reads New coordinator and its button Start coordinator (A806).',
+      (tester) async {
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        expect(_named(), ['New coordinator', 'Start coordinator']);
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row, tap New chat, pick Reviewer in its card, whose file names Codex on sol · xhigh, and tap Start reviewer, "
+      'then a chat starts in that role, on Codex, sol · xhigh (A806).',
+      (tester) async {
+        backend.roleFiles = const [
+          Role(
+            name: 'reviewer',
+            agent: AgentKind.codex,
+            model: 'sol',
+            effort: 'xhigh',
+          ),
+        ];
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
 
         await clickInSheet(tester, 'Start reviewer');
+
+        expect(startedOn(backend, backend.reviewersStarted.single.$2), (
+          role: 'reviewer',
+          agent: AgentKind.codex,
+          runsOn: 'sol · xhigh',
+        ));
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row, tap New chat, pick Reviewer in its card, whose file names Codex on sol · xhigh, and No role after it, and tap Start chat, "
+      "then a chat starts with no role, still on Codex, on its own terra · high, as New chat's does (A806).",
+      (tester) async {
+        backend.roleFiles = const [
+          Role(
+            name: 'reviewer',
+            agent: AgentKind.codex,
+            model: 'sol',
+            effort: 'xhigh',
+          ),
+        ];
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+        await pickRoleInAsk(tester, 'No role');
+
+        await clickInSheet(tester, 'Start chat');
+
+        expect(startedOn(backend, backend.reviewersStarted.single.$2), (
+          role: null,
+          agent: AgentKind.codex,
+          runsOn: 'terra · high',
+        ));
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row, tap New chat, pick a role with a name longer than its button has room for, and press the button long, "
+      'then its tip says the name whole, and no chat starts (A806).',
+      (tester) async {
+        const name = 'keeper-of-the-tide-tables-and-the-moorings-of-harbor';
+        backend.roleFiles = const [Role(name: name, agent: AgentKind.claude)];
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, Role.labelOf(name));
+        final start = inAskSheet(find.text('Start $name'));
+
+        await tester.longPress(start);
+        await tester.pump();
+
+        expect(
+          (
+            tip: tipSays(start, 'Start $name').evaluate().length,
+            started: backend.launched.length,
+          ),
+          (tip: 1, started: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you ask from #5602's row and start a new chat, "
+      'then its chat starts in harbor with no role and holds the review, and you stay on the lane (A806).',
+      (tester) async {
+        await startOnHarborPhone(tester, backend);
+        await pressRowLong(tester, 5602);
+        await tapInRowMenu(tester, 'Ask an agent');
+        await clickInSheet(tester, 'New chat');
+
+        await clickInSheet(tester, 'Start chat');
 
         final started = backend.reviewersStarted.single.$2;
         expect(
@@ -674,11 +818,13 @@ void main() {
             'in': backend.chats
                 .firstWhere((chat) => chat.id == started)
                 .projectId,
+            'role': backend.launched.single.$5,
             'stack': phoneStack(tester),
           },
           {
             'held by': true,
             'in': _harbor,
+            'role': null,
             'stack': ['Home', 'ProjectScreen'],
           },
         );

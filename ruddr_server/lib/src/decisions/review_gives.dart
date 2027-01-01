@@ -349,13 +349,7 @@ final class _ReviewGives {
       throw DecisionService._invalid('the server starts no agents');
     }
     final folder = await _decisions.projects?.folderOf(page.projectId);
-    if (folder == null) {
-      throw refusal(
-        AgentErrorKind.invalid,
-        'project ${page.projectId} has no folder to start a reviewer in',
-        says: 'This project has no folder, so no reviewer can start in it.',
-      );
-    }
+    if (folder == null) throw DecisionService._noFolder(page.projectId);
     final ask = request.task ?? '';
     final asked = MessageChips.bare(ask, request.chips ?? const []);
     // Its first message is the give's, once its notes' images are in its

@@ -425,7 +425,7 @@ Future<PhoneBox> openAsk(WidgetTester tester) async {
   final sheet = find.byType(SheetPanel);
   return (
     field: _in(sheet, find.byType(EditableText)),
-    beside: {'New reviewer': _in(sheet, find.textContaining('New reviewer'))},
+    beside: {'New chat': _in(sheet, find.textContaining('New chat'))},
   );
 }
 
