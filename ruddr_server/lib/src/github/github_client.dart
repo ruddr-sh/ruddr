@@ -241,7 +241,7 @@ final class GitHubClient {
     required this.keptReads,
     this.ghWithin = answersWithin,
     required void Function(String message)? log,
-  }) : api = api ?? Uri.https('api.github.com'),
+  }) : api = api ?? _gitHubs,
        _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
@@ -496,32 +496,167 @@ final class GitHubClient {
           'GitHub names no place this file can be read safely at',
         );
       }
-      final file = await _reaching(
-        () => _http.send(
-          http.Request('GET', place)..headers['user-agent'] = 'ruddr',
-        ),
-        named: false,
-      );
+      final file = await _fileAt(place);
       if (file.statusCode != HttpStatus.ok) {
-        unawaited(file.stream.listen((_) {}, onError: (_) {}).cancel());
+        _leave(file);
         throw GitHubException(
           GitHubFailure.refused,
           'GitHub names this file, and answers ${file.statusCode} for it',
         );
       }
-      return file.stream
-          .timeout(_timeout)
-          .handleError(
-            (Object error) => throw GitHubException(
-              GitHubFailure.unreachable,
-              'GitHub\'s file ended midway: ${error.runtimeType}',
-            ),
-          );
+      return _bytesOf(file);
     } on GitHubException catch (error) {
       calls?.fell(error);
       rethrow;
     }
   }
+
+  /// GitHub's answer at [place], where it keeps a file beside its API: asked
+  /// with no token, and with no word of the address in a failure.
+  Future<http.StreamedResponse> _fileAt(Uri place, {bool follows = true}) =>
+      _reaching(
+        () => _http.send(
+          http.Request('GET', place)
+            ..followRedirects = follows
+            ..headers['user-agent'] = 'ruddr',
+        ),
+        named: false,
+      );
+
+  /// Hears no more of [file].
+  static void _leave(http.StreamedResponse file) =>
+      unawaited(file.stream.listen((_) {}, onError: (_) {}).cancel());
+
+  /// The bytes of [file] as they come, ending in [GitHubFailure.unreachable]
+  /// where the rest of them doesn't.
+  static Stream<List<int>> _bytesOf(http.StreamedResponse file) => file.stream
+      .timeout(_timeout)
+      .handleError(
+        (Object error) => throw GitHubException(
+          GitHubFailure.unreachable,
+          'GitHub\'s file ended midway: ${error.runtimeType}',
+        ),
+      );
+
+  /// Reads [path], a path of the API that has words said on GitHub, with them as
+  /// GitHub draws them too, in `body_html` (S1037). It isn't kept: the addresses
+  /// of its pictures there open them to whoever has them, for some minutes.
+  ///
+  /// Throws [GitHubException] as a [read] does.
+  Future<Map<String, Object?>> drawn(String path) async =>
+      await _sent(path, _drawnAt) as Map<String, Object?>;
+
+  /// GitHub's answer for the words at [url], as it draws them, wherever its API
+  /// has them now, as a repository's that was renamed: asked nowhere else.
+  Future<http.Response> _drawnAt(Uri url, String token) async {
+    var place = url;
+    for (var sent = 0; ; sent++) {
+      final answer = await http.Response.fromStream(
+        await _http.send(
+          http.Request('GET', place)
+            ..followRedirects = false
+            ..headers.addAll({
+              ..._headers(token),
+              'accept': 'application/vnd.github.full+json',
+            }),
+        ),
+      );
+      final next = Uri.tryParse(answer.headers['location'] ?? '');
+      if (!answer.isRedirect || next == null || sent == _sentOn) return answer;
+      place = place.resolveUri(next);
+      if (!_isApis(place)) {
+        throw const GitHubException(
+          GitHubFailure.refused,
+          'GitHub names no place of its API these words can be read at',
+        );
+      }
+    }
+  }
+
+  /// Opens the picture at [address], as GitHub names it where it draws the words
+  /// it's in ([drawn]; S1037): its bytes as they come, how many there are where
+  /// that's said, and for how long GitHub says they hold, none for one it says
+  /// nothing of. It's read with no token, and no word of its address is ever
+  /// said. Only GitHub's own hosts are asked ([_keepsPictures]), wherever it's
+  /// sent on to.
+  ///
+  /// Throws [GitHubException]: [GitHubFailure.refused] with GitHub's status; and
+  /// with none for an address of another host, which nothing asks, and for one of
+  /// GitHub's own pages, whose 404 may be a file that your login alone opens.
+  Future<({Stream<List<int>> bytes, int? length, Duration? holds})> picture(
+    Uri address,
+  ) async {
+    var place = address;
+    for (var sent = 0; sent <= _sentOn; sent++) {
+      if (!_keepsPictures(place)) {
+        throw const GitHubException(
+          GitHubFailure.refused,
+          'GitHub names no place of its own this picture can be read at',
+        );
+      }
+      final file = await _fileAt(place, follows: false);
+      if (file.statusCode == HttpStatus.ok) {
+        return (
+          bytes: _bytesOf(file),
+          length: file.contentLength,
+          holds: _holds(file.headers['cache-control']),
+        );
+      }
+      _leave(file);
+      final next = Uri.tryParse(file.headers['location'] ?? '');
+      if (!file.isRedirect || next == null) {
+        throw GitHubException(
+          GitHubFailure.refused,
+          'GitHub names this picture, and answers ${file.statusCode} for it',
+          // With no token, a private repository's own file is none there.
+          status: place.host == _pages ? null : file.statusCode,
+        );
+      }
+      place = place.resolveUri(next);
+    }
+    throw const GitHubException(
+      GitHubFailure.refused,
+      'GitHub sends this picture on and on',
+    );
+  }
+
+  /// How many times a picture, or the words it's in, may be sent on.
+  static const _sentOn = 3;
+
+  /// Whether [place] is where GitHub keeps what people put up, or its copies of
+  /// other sites' pictures; or one of its pages that is a repository's own file,
+  /// or a workflow's badge. A stand-in's keeps them itself.
+  bool _keepsPictures(Uri place) =>
+      place.userInfo.isEmpty &&
+      (place.scheme == 'https' &&
+              place.port == 443 &&
+              (place.host.endsWith('.githubusercontent.com') ||
+                  place.host == _pages && _isPicturesPage(place)) ||
+          api.host != _gitHubs.host && _isApis(place));
+
+  static bool _isPicturesPage(Uri page) => switch (page.pathSegments) {
+    [_, _, 'raw', _, ...] => true,
+    [_, _, 'blob', _, ...] => page.queryParameters['raw'] == 'true',
+    [_, _, 'actions', 'workflows', _, 'badge.svg'] => true,
+    _ => false,
+  };
+
+  static final _gitHubs = Uri.https('api.github.com');
+
+  /// The host of GitHub's own pages.
+  static const _pages = 'github.com';
+
+  /// For how long [cacheControl], an answer's, says it holds.
+  static Duration? _holds(String? cacheControl) =>
+      switch (_maxAge.firstMatch(cacheControl ?? '')?[1]) {
+        final seconds? => Duration(seconds: int.parse(seconds)),
+        null => null,
+      };
+
+  static final _maxAge = RegExp(
+    r'(?:^|[\s,])max-age=(\d{1,9})\b',
+    caseSensitive: false,
+  );
 
   /// Notes that [read] answers [bodies], its pages'; whether they differ
   /// from what it last answered.
@@ -590,7 +725,7 @@ final class GitHubClient {
   /// Deletes [path], a path of the API, with [body], as JSON, which names what
   /// of it goes, as your gh login: an ask for a review taken back (S1006). It
   /// goes, and throws, as a [post] does.
-  Future<void> delete(String path, Map<String, Object?> body) => _write(
+  Future<void> delete(String path, Map<String, Object?> body) => _sent(
     path,
     (url, token) => _http.delete(
       url,
@@ -601,7 +736,7 @@ final class GitHubClient {
 
   /// Puts [path], a path of the API, with no body, as your gh login (S642):
   /// a star. It goes, and throws, as a [post] does.
-  Future<void> put(String path) => _write(
+  Future<void> put(String path) => _sent(
     path,
     (url, token) => _http.put(url, headers: _headers(token)),
   );
@@ -726,7 +861,7 @@ final class GitHubClient {
     bool sparing = false,
   }) {
     final json = jsonEncode(body);
-    return _write(
+    return _sent(
       path,
       sparing: sparing,
       (url, token) => _http.post(
@@ -738,10 +873,11 @@ final class GitHubClient {
   }
 
   /// GitHub's answer, a 2xx, as JSON, null for one with no body, to the
-  /// write [send] makes of [path] with gh's token: sent once, and once more
+  /// call [send] makes of [path] with gh's token, a write or a read that's
+  /// never conditional: sent once, and once more
   /// after a 401 when that token changed, as [post] says. With [sparing],
   /// it waits as a [read] does.
-  Future<Object?> _write(
+  Future<Object?> _sent(
     String path,
     Future<http.Response> Function(Uri url, String token) send, {
     bool sparing = false,

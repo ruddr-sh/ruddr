@@ -19,6 +19,7 @@ import 'package:ruddr_server/src/decisions/topic_rows.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
+import 'package:ruddr_server/src/github/github_pictures.dart';
 import 'package:ruddr_server/src/languages/language_server.dart';
 import 'package:ruddr_server/src/languages/language_servers.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
@@ -440,6 +441,15 @@ final class DecisionWorld {
       environment: {...scratchGit, ..._gitEnvironment},
       mainEvery: _mainEvery,
       github: _github,
+      gitHubPictures: switch (_github) {
+        final github? => GitHubPictures(
+          directory: '$directory/github-pictures',
+          github: github,
+          now: _now,
+          log: logLines.add,
+        ),
+        null => null,
+      },
       pullEvery: _pullEvery,
       packageWithin: _packageWithin,
       quietWatch: _quietWatch,

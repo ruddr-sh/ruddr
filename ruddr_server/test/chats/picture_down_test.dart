@@ -96,6 +96,31 @@ void main() {
       );
 
       test(
+        'when a device asks for it to fit inside 480 by 240, '
+        'then it comes at 320 by 240, whole inside them (S1037).',
+        () async {
+          final given = await PictureDrawing.of(
+            path,
+            width: 480,
+            height: 240,
+            inside: true,
+          );
+
+          expect(sizeOf(given.smaller!), (320, 240));
+        },
+      );
+
+      test(
+        'when a device asks for it to fit inside a width of 480, with no bound to its height, '
+        'then it comes at 480 by 360 (S1037).',
+        () async {
+          final given = await PictureDrawing.of(path, width: 480, inside: true);
+
+          expect(sizeOf(given.smaller!), (480, 360));
+        },
+      );
+
+      test(
         'when a device asks for it with no size, '
         'then it comes as it is, and says it\'s 1600 by 1200.',
         () async {

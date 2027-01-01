@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:image/image.dart';
+import 'package:ruddr_client/pictures.dart' show isSvg;
 
 /// A picture as a device is given it (S795): the file as it is, or drawn
 /// smaller, the right way up and in its own colours; and how large the whole
@@ -32,20 +33,30 @@ final class PictureDrawing {
   /// it's drawn for.
   static const _quality = 88;
 
-  /// The picture at [path], no bigger than what covers [width] by [height]:
-  /// read aside, on an isolate that takes its pixels with it.
+  /// The picture at [path], no bigger than what covers [width] by [height], or
+  /// than what fits [inside] them, with no bound where one is null: read aside,
+  /// on an isolate that takes its pixels with it.
   ///
   /// It's the file as it is with neither, where it's no bigger than that
-  /// already, where it moves, and where it can't be drawn, or takes no fewer
-  /// bytes drawn.
+  /// already, where it moves, and where it can't be drawn, as an SVG, or takes
+  /// no fewer bytes drawn.
   ///
   /// Throws [PathNotFoundException] for one that's gone.
-  static Future<PictureDrawing> of(String path, {int? width, int? height}) =>
-      Isolate.run(() => _drawn(path, width, height));
+  static Future<PictureDrawing> of(
+    String path, {
+    int? width,
+    int? height,
+    bool inside = false,
+  }) => Isolate.run(() => _drawn(path, width, height, inside: inside));
 
-  static PictureDrawing _drawn(String path, int? width, int? height) {
+  static PictureDrawing _drawn(
+    String path,
+    int? width,
+    int? height, {
+    required bool inside,
+  }) {
     final bytes = File(path).readAsBytesSync();
-    final decoder = findDecoderForData(bytes);
+    final decoder = isSvg(bytes) ? null : findDecoderForData(bytes);
     final type = switch (decoder?.format) {
       ImageFormat.png => 'image/png',
       ImageFormat.jpg => 'image/jpeg',
@@ -59,12 +70,22 @@ final class PictureDrawing {
       final info = decoder?.startDecode(bytes);
       if (decoder == null || info == null) return asItIs();
       final whole = _upright(info, decoder.format, bytes);
-      final by = max(
-        (width ?? 0) / whole.width,
-        (height ?? 0) / whole.height,
-      );
+      final sides = [
+        if (width != null) width / whole.width,
+        if (height != null) height / whole.height,
+      ];
+      if (sides.isEmpty) return asItIs(whole);
+      final by = sides.reduce(inside ? min : max);
       if (by <= 0 || by >= 1 || info.numFrames > 1) return asItIs(whole);
-      final (:drawn, :photo) = _draw(decoder.format, bytes, whole, by);
+      // One that covers is no pixel short, and one that fits none over.
+      int drawnTo(int side) =>
+          max(1, inside ? (side * by).round() : (side * by).ceil());
+      final (:drawn, :photo) = _draw(
+        decoder.format,
+        bytes,
+        (width: drawnTo(whole.width), height: drawnTo(whole.height)),
+        by,
+      );
       if (drawn.length >= bytes.length) return asItIs(whole);
       return PictureDrawing._(
         path: path,
@@ -95,12 +116,12 @@ final class PictureDrawing {
         : (width: info.width, height: info.height);
   }
 
-  /// [bytes], of [whole]'s size, drawn [by] times it: as a photo, a JPEG,
-  /// unless something shows through it.
+  /// [bytes], drawn at [size], [by] times its own: as a photo, a JPEG, unless
+  /// something shows through it.
   static ({Uint8List drawn, bool photo}) _draw(
     ImageFormat format,
     Uint8List bytes,
-    ({int width, int height}) whole,
+    ({int width, int height}) size,
     double by,
   ) {
     var image = switch (format) {
@@ -124,8 +145,8 @@ final class PictureDrawing {
     }
     image = copyResize(
       image,
-      width: max(1, (whole.width * by).ceil()),
-      height: max(1, (whole.height * by).ceil()),
+      width: size.width,
+      height: size.height,
       interpolation: Interpolation.average,
     );
     final photo =

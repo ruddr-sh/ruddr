@@ -1291,6 +1291,7 @@ final class _IssueLists {
       () => _kept(copy, out),
     );
     copy.asked = asked;
+    _decisions.gitHubPictures?.drop(repository, gone);
     // What's yours in each keeps its title and its state (S709).
     _reviews._issueBoxes.issuesRead(
       repository,
@@ -1552,16 +1553,19 @@ final class _IssueLists {
     );
   }
 
-  /// Drops [repository]'s PRs [closed] from its copy.
-  Future<void> dropPulls(String repository, Set<int> closed) => _writes.run(
-    repository,
-    () => _decisions.withSession(
-      (session) => PullCopy.db.deleteWhere(
-        session,
-        where: (t) => t.repository.equals(repository) & t.number.inSet(closed),
-      ),
-    ),
-  );
+  /// Drops [repository]'s PRs [closed] from its copy, with the pictures in their
+  /// words (S1037).
+  Future<void> dropPulls(String repository, Set<int> closed) =>
+      _writes.run(repository, () async {
+        await _decisions.withSession(
+          (session) => PullCopy.db.deleteWhere(
+            session,
+            where: (t) =>
+                t.repository.equals(repository) & t.number.inSet(closed),
+          ),
+        );
+        _decisions.gitHubPictures?.drop(repository, closed);
+      });
 
   /// Keeps that [repository]'s open PRs match GitHub now, what moved read as
   /// far as [since], as [login] when it's known. Returns when, as the copy

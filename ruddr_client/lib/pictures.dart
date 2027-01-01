@@ -5,6 +5,10 @@
 /// library, as it holds no protocol.
 library;
 
+import 'dart:convert' show utf8;
+import 'dart:math' show min;
+import 'dart:typed_data';
+
 import 'package:crypto/crypto.dart';
 
 /// The most a picture may hold: 20 MB.
@@ -43,3 +47,32 @@ String pictureGone(String id) => 'the server keeps no picture $id';
 String? pictureGoneIn(String message) => _gone.firstMatch(message)?.group(1);
 
 final _gone = RegExp('^${pictureGone(r'(\S+)')}\$');
+
+/// Whether [bytes], a picture's or its first [svgHead] of them, begin as an SVG
+/// does: its element, past what a file of XML may say first.
+bool isSvg(Uint8List bytes) {
+  final head = utf8.decode(
+    Uint8List.sublistView(bytes, 0, min(bytes.length, svgHead)),
+    allowMalformed: true,
+  );
+  var at = 0;
+  for (
+    var said = _beforeSvg.matchAsPrefix(head);
+    said != null;
+    said = _beforeSvg.matchAsPrefix(head, at)
+  ) {
+    at = said.end;
+  }
+  return _svg.matchAsPrefix(head, at) != null;
+}
+
+/// How far down its bytes an SVG's own element is looked for.
+const svgHead = 4096;
+
+/// One thing a file of XML may say before its element, taken by itself: a comment
+/// is read to its own end, never past it.
+final _beforeSvg = RegExp(
+  r'\uFEFF|\s+|<\?[^>]*>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[[^\]]*\]\s*)?>',
+  caseSensitive: false,
+);
+final _svg = RegExp(r'<svg[\s>]', caseSensitive: false);

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_client/pictures.dart';
 import 'package:test/test.dart';
 
@@ -57,6 +59,31 @@ void main() {
     'then it names no picture.',
     () {
       expect(pictureGoneIn('no chat 17'), isNull);
+    },
+  );
+
+  test(
+    'Given an SVG that names its kind and says who drew it before its element, '
+    'when its first bytes are looked at, '
+    'then it is an SVG (S1037).',
+    () {
+      final bytes = utf8.encode(
+        '\uFEFF<?xml version="1.0"?>\n<!-- <p>drawn at the pier</p> -->\n'
+        '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      );
+
+      expect(isSvg(bytes), isTrue);
+    },
+  );
+
+  test(
+    'Given a web page with an SVG in it, '
+    'when its first bytes are looked at, '
+    'then it is no SVG (S1037).',
+    () {
+      final bytes = utf8.encode('<!DOCTYPE html><html><svg></svg></html>');
+
+      expect(isSvg(bytes), isFalse);
     },
   );
 }

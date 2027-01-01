@@ -1,5 +1,7 @@
-import 'dart:io' show File;
+import 'dart:io' show File, PathNotFoundException;
 
+import 'package:ruddr_client/pictures.dart' show pictureGone;
+import 'package:ruddr_client/words_on_github.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../agents/owner_voice.dart';
@@ -116,6 +118,57 @@ class PictureBytesEndpoint extends Endpoint {
     );
   });
 
+  /// The picture at [address] in the words on GitHub that [words] names, no
+  /// bigger than what fits inside [width] by [height] of the screen's own pixels,
+  /// or as it is where that takes fewer bytes (S1037; [GitHubPictures.read]).
+  /// `x-picture-key` is the whole one's key, `x-picture-lasts` whether what's at
+  /// that address never changes, and `x-picture-size` as [read] says.
+  Future<Response> github(
+    Session session, {
+    required Map<String, String?> words,
+    required String address,
+    int? width,
+    int? height,
+  }) => RuddrServices.ownerVoice.checked(session, () async {
+    final said = GitHubWords.of(words);
+    if (said == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'the call names no words on GitHub',
+      );
+    }
+    final (:path, :key, :lasts) = await RuddrServices.gitHubPictures.read(
+      said,
+      address,
+    );
+    final PictureDrawing picture;
+    try {
+      picture = await RuddrServices.pictures.within(
+        path,
+        width: width,
+        height: height,
+      );
+    } on PathNotFoundException {
+      // Its issue closed meanwhile.
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: pictureGone(key),
+      );
+    }
+    return Response.ok(
+      body: await _bodyOf(picture),
+      headers: Headers.build((headers) {
+        headers['cache-control'] = ['private, no-store'];
+        headers['x-content-type-options'] = ['nosniff'];
+        headers['x-picture-key'] = [key];
+        headers['x-picture-lasts'] = ['$lasts'];
+        if (picture.whole case (:final width, :final height)) {
+          headers['x-picture-size'] = ['${width}x$height'];
+        }
+      }),
+    );
+  });
+
   static Future<Body> _bodyOf(PictureDrawing picture) async {
     final type = MimeType.parse(picture.type);
     if (picture.smaller case final bytes?) {
@@ -160,6 +213,23 @@ class PictureBytesEndpoint extends Endpoint {
             chat: _number(params, 'chat'),
             page: _number(params, 'page'),
             note: params['note'] as String?,
+            width: _number(params, 'width'),
+            height: _number(params, 'height'),
+          ),
+        ),
+        'github': MethodConnector(
+          name: 'github',
+          params: _params(
+            ['said', 'repository', 'number', 'address'],
+            maybe: ['words', 'width', 'height'],
+          ),
+          call: (session, params) => endpoint.github(
+            session,
+            words: {
+              for (final name in ['said', 'repository', 'number', 'words'])
+                name: params[name] as String?,
+            },
+            address: params['address'] as String,
             width: _number(params, 'width'),
             height: _number(params, 'height'),
           ),

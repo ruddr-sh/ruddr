@@ -25,6 +25,7 @@ import 'decisions/decision_service.dart';
 import 'feedback/answer_reports.dart';
 import 'feedback/reported_answers.dart';
 import 'generated/protocol.dart' show DraftPlace;
+import 'github/github_pictures.dart';
 import 'machine/app_restart.dart';
 import 'machine/awake.dart';
 import 'machine/core_start.dart';
@@ -200,6 +201,17 @@ abstract final class RuddrServices {
 
   /// The pictures you send, on their way up and down (S795): the drafts'.
   static Pictures get pictures => drafts.pictures;
+
+  static GitHubPictures? _gitHubPictures;
+
+  /// The pictures in words on GitHub (S1037). Throws [StateError] before `run`
+  /// set it up.
+  static GitHubPictures get gitHubPictures =>
+      _gitHubPictures ??
+      (throw StateError('the pictures of GitHub are not set up'));
+
+  static set gitHubPictures(GitHubPictures? pictures) =>
+      _gitHubPictures = pictures;
 
   /// What [send] gives, a message sent from your box at [box], which it
   /// empties once it's taken ([PlaceDrafts.sending]); one that names no box,
