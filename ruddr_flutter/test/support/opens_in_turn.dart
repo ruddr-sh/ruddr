@@ -7,11 +7,12 @@ import 'app.dart';
 import 'fixtures.dart';
 import 'motion.dart';
 
-/// [count] decisions of [chat]'s waiting on you: "Question 1?" the newest.
-List<Decision> questionsOf(ChatId chat, int count) => [
+/// [count] decisions of [chat]'s waiting on you: "Question 1?" the newest, their
+/// ids past [from].
+List<Decision> questionsOf(ChatId chat, int count, {int from = 700}) => [
   for (var n = 1; n <= count; n++)
     Decision(
-      id: DecisionId(700 + n),
+      id: DecisionId(from + n),
       project: Projects.kestrel.id,
       topic: 'cranes',
       code: 'p$n',
@@ -34,14 +35,28 @@ Set<String> wordsInRoom(Finder of, Rect room) => {
 };
 
 /// Opens four chats in turn, each whole before the next: one more than the
-/// window keeps the views of, so the one open before them opens anew.
-Future<void> openFourChats(WidgetTester tester) async {
-  for (final chat in [
-    ChatState.retryFix,
-    ChatState.designPages,
-    ChatState.observacoes,
-    ChatState.search,
-  ]) {
+/// phone keeps the screens of, so the one open before them opens anew.
+Future<void> openFourChats(WidgetTester tester) => _openEach(tester, [
+  ChatState.retryFix,
+  ChatState.designPages,
+  ChatState.observacoes,
+  ChatState.search,
+]);
+
+/// Opens seven chats in turn, each whole before the next: one more than the
+/// window keeps the places of, so the one open before them opens anew.
+Future<void> openSevenChats(WidgetTester tester) => _openEach(tester, [
+  ChatState.retryFix,
+  ChatState.designPages,
+  ChatState.observacoes,
+  ChatState.contagens,
+  ChatState.triage,
+  ChatState.cadernos,
+  ChatState.search,
+]);
+
+Future<void> _openEach(WidgetTester tester, List<Chat> chats) async {
+  for (final chat in chats) {
     openChat(tester, chat.id);
     await settle(tester);
   }

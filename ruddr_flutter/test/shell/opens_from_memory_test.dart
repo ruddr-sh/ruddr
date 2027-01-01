@@ -14,7 +14,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/motion.dart';
 import '../support/semantics.dart';
-import 'warm_chat_test.dart' show rowOf;
+import 'warm_chat_test.dart' show rowOf, threadInSight;
 
 // L194, A131: every chat opens at once, as its model stands, with nothing
 // read for it.
@@ -113,7 +113,7 @@ void main() {
 
       testWidgets(
         'when Design pages opens again, '
-        'then every frame from the first draws its page 1200 px down, whole, with no fade.',
+        'then every frame from the first draws its page 1200 px down, as far into its fade as its chat (A811).',
         (tester) async {
           await startWithPage(tester, backend, web);
           await openPageIn(tester);
@@ -122,9 +122,10 @@ void main() {
           await showChat(tester, ChatState.search.id);
           await settle(tester);
           final semantics = tester.ensureSemantics();
-          ({double at, double opacity}) shown() => (
+          ({double at, double page, double chat}) shown() => (
             at: web.shown.drawnAt,
-            opacity: drawnOpacity(tester, find.bySemanticsLabel('The page')),
+            page: drawnOpacity(tester, find.bySemanticsLabel('The page')),
+            chat: drawnOpacity(tester, threadInSight(PagesPage.chat.id)),
           );
 
           openChat(tester, PagesPage.chat.id);
@@ -139,7 +140,13 @@ void main() {
           ];
           semantics.dispose();
 
-          expect(frames, everyElement((at: 1200, opacity: 1)));
+          expect([for (final frame in frames) frame.at], everyElement(1200));
+          expect(frames.first.page, greaterThan(0));
+          expect(
+            [for (final frame in frames) frame.page],
+            [for (final frame in frames) frame.chat],
+          );
+          expect(frames.last.page, 1);
         },
       );
     },

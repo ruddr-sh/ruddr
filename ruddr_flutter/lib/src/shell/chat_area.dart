@@ -44,15 +44,16 @@ import 'chat_name.dart';
 import 'chat_doors.dart';
 import 'chat_draws.dart';
 import 'chat_menu.dart';
-import 'chat_models.dart';
 import 'composer.dart';
-import 'decisions_state.dart' show PanelKind, panelOwnerProvider;
+import 'decisions_state.dart'
+    show PanelKind, panelOwnerProvider, sidePanelProvider;
 import 'empty_states.dart';
 import 'first_minutes.dart';
 import 'glance_pane.dart' show GlancePane;
 import 'in_turn.dart';
 import 'input_while_shown.dart';
 import 'issue_view.dart' show issueInPlace;
+import 'kept_places.dart';
 import 'kept_views.dart';
 import 'last_acted.dart';
 import 'mentions.dart';
@@ -108,7 +109,8 @@ final stateUnderHeaderProvider = Provider.autoDispose<bool>((ref) {
 /// back, from above; so is a project's view opened from another of its
 /// views, from below when it is further down the rail's list of them, and
 /// from above when it is higher up (motion.md). The views of the chats it
-/// left last stay built out of sight, and come back as they stood (A131).
+/// left last stay built out of sight with what stands beside them, and come back so
+/// ([ChatPlaces]; A811).
 class ChatArea extends HookConsumerWidget {
   const ChatArea({super.key});
 
@@ -233,10 +235,17 @@ class ChatArea extends HookConsumerWidget {
         child: EmptyStates.chat(context, none),
       ),
     };
+    // The window's body says it first, for what stands beside it to go by.
+    final places = ref.watch(chatPlacesProvider)
+      ..turns(
+        ref.watch(panelOwnerProvider),
+        ref.read(sidePanelProvider),
+        atOnce: atOnce,
+      );
     // The view that comes moves, when it rises or comes down; the one that
     // goes only fades. Each keeps its shape, so neither is built anew as the
     // other comes, and a chat's view that goes stays built where it is,
-    // while it is one of the chats left last (A131), as a project's
+    // while the window keeps its place ([ChatPlaces]), as a project's
     // Overview does, the one left last, so that going between Chats and
     // Projects builds neither anew (A181). Its other pages go as they
     // leave, which saves what a page left unsaved and reads it afresh as
@@ -248,12 +257,15 @@ class ChatArea extends HookConsumerWidget {
         shows: _glancedOverProvider,
         child: KeptSwitcher(
           known: view is _ChatOrScreen ? view.known : null,
-          keeps:
-              (view is _ChatOrScreen && view.draft == null) ||
-              (view is ProjectPageView && view.page == ProjectPage.overview),
+          keeps: view is ProjectPageView && view.page == ProjectPage.overview,
           rise: rise.value,
           atOnce: atOnce,
-          opens: draft == null ? ref.read(turnsProvider)?.open : null,
+          places: places,
+          owner: switch (view) {
+            _ChatOrScreen(:final chat, draft: null) => chat,
+            _ChatOrScreen(:final draft?) => draft.started,
+            _ => null,
+          },
           // The chat you pressed is named in the press's own frame.
           ahead: switch (view) {
             _ChatOrScreen(:final chat, draft: null) => (arrives) => _HeadAhead(
@@ -262,15 +274,7 @@ class ChatArea extends HookConsumerWidget {
             ),
             _ => null,
           },
-          modelOf: (known) => switch (known is ChatId
-              ? known
-              : keys.entries
-                    .where((each) => each.value == known)
-                    .firstOrNull
-                    ?.key) {
-            final chat? => ref.read(chatModelsProvider)[chat],
-            null => null,
-          },
+
           child: view,
         ),
       ),

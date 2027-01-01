@@ -22,6 +22,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/focus_gate.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glide_width.dart';
 import '../widgets/glyph.dart';
@@ -49,6 +50,8 @@ import 'decisions_state.dart';
 import 'glance_pane.dart' show GlancePane;
 import 'frame_change.dart' show laneFitsProvider;
 import 'in_turn.dart';
+import 'kept_places.dart';
+import 'kept_views.dart' show KeptSwitcher;
 import 'keys_place.dart';
 import 'last_acted.dart';
 import 'mentions.dart';
@@ -57,7 +60,6 @@ import 'news.dart';
 import 'on_show.dart';
 import 'page_life.dart' show PageAway;
 import 'page_pane.dart';
-import 'page_views.dart';
 import 'pane_room.dart';
 import 'pages_state.dart';
 import 'files_view.dart' show ChatCode;
@@ -65,7 +67,6 @@ import 'review_pane.dart';
 import 'project_decisions.dart';
 import 'rail.dart';
 import 'issue_view.dart' show IssueView;
-import 'rail_state.dart' show ProjectPage;
 import 'reopen.dart';
 import 'side_widths.dart';
 import 'state_strip.dart';
@@ -230,6 +231,15 @@ class WindowBody extends HookConsumerWidget {
     );
     final motion = Motion.of(context);
     final warmth = ref.watch(warmChatProvider);
+    // What it shows from this frame on, before what stands in it is laid out: the
+    // chat area, the panel and the lane each go by it ([ChatPlaces]).
+    final places = ref.watch(chatPlacesProvider);
+    useListenable(places.went);
+    places.turns(
+      viewed,
+      state,
+      atOnce: warmth.kept && warmth.opened?.owner == viewed,
+    );
     // Whether the window has room for Threads' lane between the chat and the
     // panel (threads.md, *A lane on a wide window*): Threads goes from one to
     // the other as that turns, with the window, at once.
@@ -253,6 +263,7 @@ class WindowBody extends HookConsumerWidget {
       ref,
       state.besideLane,
       viewed: viewed,
+      places: places,
       warmth: warmth,
       moved: moved,
       place: ActedIn.panel,
@@ -262,6 +273,7 @@ class WindowBody extends HookConsumerWidget {
       ref,
       state.laneShown ?? const SidePanel(),
       viewed: viewed,
+      places: places,
       warmth: warmth,
       moved: moved,
       place: ActedIn.lane,
@@ -509,10 +521,12 @@ class WindowBody extends HookConsumerWidget {
           // docked there (L99).
           Consumer(
             builder: (context, ref, _) => _PanelPlace(
+              places: places,
               switching: at.switching,
               opening: at.opens,
               kept: at.hidden,
               left: at.left,
+              leftAway: !at.waits,
               // It fades out where it stood, as wide as it was, whatever the
               // next one takes (A712), and whatever stands past it.
               leftAt: at.left != null && beside && !at.left!.panel.whole
@@ -870,6 +884,7 @@ class _Standing {
     required this.leaves,
     required this.fromPreview,
     required this.opens,
+    required this.waits,
     required this.switching,
     required this.open,
     required this.expanded,
@@ -904,6 +919,9 @@ class _Standing {
 
   /// What it opened by, with its chat's view; null for none.
   final Opening? opens;
+
+  /// Whether that isn't whole yet, so that the one it takes the place of stands.
+  final bool waits;
   final AnimationController switching;
 
   /// How far it opened, and how far Expand has grown it.
@@ -915,7 +933,7 @@ class _Standing {
   /// The one the chat area left, while it fades out.
   final _LeftPanel? left;
 
-  /// Those kept out of sight (A210).
+  /// Those of the places kept out of sight ([ChatPlaces]).
   final List<_LeftPanel> hidden;
 
   /// Whether what it shows stands in its place, on its way out too.
@@ -948,6 +966,7 @@ _Standing _useStanding(
   WidgetRef ref,
   SidePanel its, {
   required Object? viewed,
+  required ChatPlaces places,
   required Warmth warmth,
   required bool moved,
   required ActedIn place,
@@ -979,6 +998,7 @@ _Standing _useStanding(
   // panel*), nothing in it built anew (A353). Closed, it goes out as it
   // stands.
   final given = its.givenBy;
+  final wasGiven = useRef(false);
   final lastViewed = useRef(viewed);
   final lastOwner = useRef<Object?>(given ?? viewed);
   final closing =
@@ -986,83 +1006,75 @@ _Standing _useStanding(
   final Object? owner = given ?? (closing ? lastOwner.value : viewed);
   final left = useRef<_LeftPanel?>(null);
   final switched = lastOwner.value != owner;
-  // A project's view shows over the chat it leaves open, and the chat's
-  // panel, as it showed, stays built out of sight while it does, still
-  // and costing nothing, as the chat's view does in the chat area
-  // (A181): going back to Chats shows it again as it stood, nothing in
-  // it built anew (A210), the keys where it left them. Opening any other
-  // chat or a new one lets it go, once the panel that comes stands. Its
-  // page's view alone goes, to the page's own keeper, which holds it
-  // while its chat is away, hands it to the chat's preview, and shows it
-  // again at once, as the window drew it until it paints (L192, L194,
-  // L195): a web view stands in one pane at a time.
-  final covered = useRef<_LeftPanel?>(null);
-  final letGo = useRef<_LeftPanel?>(null);
+  // A chat's panel stays built out of sight, as it showed, for as long as the
+  // window keeps the chat's place ([ChatPlaces]), as the chat's view does in the chat
+  // area: still and costing nothing (A210), and going back to the chat shows it
+  // again as it stood, the keys where it left them. What isn't kept goes once what
+  // comes in its place stands. Its page's view alone goes meanwhile, to the page's
+  // own keeper, which holds it while its chat is away, hands it to the chat's
+  // preview, and shows it again at once, as the window drew it until it paints
+  // (L192, L194, L195): a web view stands in one pane at a time.
+  final kept = useRef(<Object?, SidePanel>{});
   final wasShowing = useRef(showing);
-  final back =
-      switched &&
-      showing &&
-      (covered.value?.owner == owner || letGo.value?.owner == owner);
   // A chat kept from its preview opens as the preview showed it, its
   // panel already in place: nothing fades or slides (A65).
   final fromPreview = warmth.kept && warmth.opened?.owner == owner;
-  // A chat's panel whose page the window kept as it was left shows it as
-  // it stood in its first frame, in place of the one left: nothing fades
-  // (L194). A newer version that came while away loads beside it and
-  // takes its place once painted (patches/c1).
-  final keptPage = switch ((owner, its.pageShown)) {
-    (final ChatId chat, final page?) when switched && showing =>
-      ref.read(pageViewsProvider).holds(chat, page),
-    _ => false,
-  };
-  // It opens with its chat's view, a part a frame, after it (A687): until
-  // both are whole, the one left stands as it stood. One you leave before
-  // that was never seen, so the one that stands stays the one left, and
-  // stands on as you go back to it.
+  // It opens with its chat's view: at once with one the window kept, else a part
+  // a frame, after it (A687), and until both are whole the one left stands as it
+  // stood. One you leave before that was never seen, so the one that stands stays
+  // the one left, and stands on as you go back to it.
   final opens = useRef<Opening?>(null);
   final unseen = switched && !(opens.value?.whole ?? true);
   final stands = unseen && left.value?.owner == owner;
-  final atOnce = fromPreview || keptPage || stands;
-  if (switched) {
-    opens.value = owner is ChatId && !atOnce
-        ? ref.read(turnsProvider)?.open()
-        : null;
-  }
+  final atOnce = fromPreview || stands;
   final stood = wasShowing.value && last.value.open && !opening.isDismissed;
+  void keep(Object? owner) {
+    kept.value[owner] = last.value;
+    places.leaves(owner, place, last.value);
+  }
+
   if (switched) {
+    final was = lastOwner.value;
+    opens.value = atOnce
+        ? null
+        : owner == viewed
+        ? places.opening
+        : kept.value.containsKey(owner)
+        ? null
+        : ref.read(turnsProvider)?.open();
     if (atOnce) {
       left.value = null;
     } else if (!unseen) {
       left.value = last.value.open && !opening.isDismissed
-          ? (owner: lastOwner.value, panel: last.value)
+          ? (owner: was, panel: last.value)
           : null;
     }
-    lastOwner.value = owner;
-  }
-  if (viewed != lastViewed.value) {
-    final from = lastViewed.value;
-    if (viewed case (ProjectId _, ProjectPage _)) {
-      if (from is ChatId && stood) {
-        letGo.value = covered.value;
-        covered.value = (owner: from, panel: last.value);
-      }
-    } else {
-      if (back && letGo.value?.owner == owner) letGo.value = null;
-      if (covered.value case final was?) {
-        if (!showing || was.owner != owner) letGo.value = was;
-        covered.value = null;
-      }
+    // A review given the window over a project's view leaves the panel it's of as
+    // that was kept, below.
+    if (!stood || unseen) {
+      places.of(was)?.built.remove(place);
+    } else if (!wasGiven.value) {
+      keep(was);
     }
-    lastViewed.value = viewed;
+    lastOwner.value = owner;
+  } else if (given != null && !wasGiven.value && stood) {
+    keep(owner);
   }
+  lastViewed.value = viewed;
   // Under the review given the window, the rest of its chat's panel, as
   // it stood.
-  final panel = switch (covered.value) {
-    final was? when given != null && was.owner == owner => was.panel.giving(
-      its,
-    ),
+  final panel = switch (kept.value[owner]) {
+    final was? when given != null => was.giving(its),
     _ => its,
   };
+  // Closed there, it goes out as it stands, and the panel it's of stays kept.
+  if (given == null && owner == viewed) kept.value.remove(owner);
+  // One whose chat's panel shows something else by now takes it as it's brought up
+  // to date.
+  for (final each in [...kept.value.keys]) {
+    if (places.movedTo(each, place) case final now?) kept.value[each] = now;
+  }
+  wasGiven.value = given != null;
   wasShowing.value = showing;
   // The panel of a warm chat that opened moves in by its key, and keeps it
   // while it stays, on its way out too.
@@ -1089,23 +1101,23 @@ _Standing _useStanding(
     expanding.value = showing && grows ? 1 : 0;
     if (atOnce) {
       switching.value = 1;
-    } else if (left.value != null || showing || letGo.value != null) {
+    } else if (left.value != null ||
+        showing ||
+        kept.value.keys.any((each) => !places.keeps(each))) {
       // A kept panel let go goes as the switch ends, not in its first
-      // frame.
-      void comes([Duration? over]) {
-        if (over != null) switching.duration = over;
-        unawaited(switching.forward(from: 0));
-      }
+      // frame. One that stood built already is seen in this one, with its chat
+      // (A811).
 
       if (opens.value case final opening?) {
         switching.value = 0;
         opening.onceWhole(() {
           if (!context.mounted || opens.value != opening) return;
           // In step with its chat.
-          comes(opening.fadeOf(Motion.of(context)));
+          switching.duration = opening.fadeOf(Motion.of(context));
+          unawaited(switching.forward(from: 0));
         });
       } else {
-        comes();
+        KeptSwitcher.comesDrawn(switching, motion.medium);
       }
     }
     return null;
@@ -1156,14 +1168,12 @@ _Standing _useStanding(
   final faded = _useStatus(switching).isCompleted;
   final held = left.value != null && !faded;
   if (!held) left.value = null;
-  if (faded) letGo.value = null;
+  if (faded) kept.value.removeWhere((each, _) => !places.keeps(each));
   final panelShows = shown.open && !opened.isDismissed;
   final hidden = [
-    for (final each in [covered.value, letGo.value])
-      if (each != null &&
-          each.owner != left.value?.owner &&
-          !(panelShows && each.owner == owner))
-        each,
+    for (final MapEntry(key: each, value: panel) in kept.value.entries)
+      if (each != left.value?.owner && !(panelShows && each == owner))
+        (owner: each, panel: panel),
   ];
   if (warmPanel.value case (:final owner, key: _)
       when owner != lastOwner.value &&
@@ -1181,6 +1191,7 @@ _Standing _useStanding(
     leaves: switched && !unseen,
     fromPreview: fromPreview,
     opens: opens.value,
+    waits: !(opens.value?.whole ?? true),
     switching: switching,
     open: opening,
     expanded: expanding,
@@ -2444,16 +2455,24 @@ class _LineDrag extends HorizontalDragGestureRecognizer {
 /// [child], kept as it is under the side panel while [covered]: it takes no
 /// taps, no keys and no screen reader, and nothing in it moves.
 class _Covered extends StatelessWidget {
-  const _Covered({required this.covered, required this.child});
+  const _Covered({
+    required this.covered,
+    this.stills = true,
+    required this.child,
+  });
 
   final bool covered;
+
+  /// Whether nothing in it moves while it's [covered]: not of one out of sight, which
+  /// says that itself ([OutOfSight]).
+  final bool stills;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => TickerMode(
-    enabled: !covered,
-    child: ExcludeFocus(
-      excluding: covered,
+    enabled: !(covered && stills),
+    child: FocusGate(
+      shut: covered,
       child: ExcludeSemantics(
         excluding: covered,
         child: IgnorePointer(
@@ -2487,10 +2506,12 @@ typedef _LeftPanel = ({Object? owner, SidePanel panel});
 /// builds none of its rows.
 class _PanelPlace extends HookWidget {
   const _PanelPlace({
+    required this.places,
     required this.switching,
     required this.opening,
     this.kept = const [],
     this.left,
+    this.leftAway = false,
     this.leftAt,
     this.shown,
     required this.edge,
@@ -2500,15 +2521,20 @@ class _PanelPlace extends HookWidget {
     required this.barLevel,
   });
 
+  final ChatPlaces places;
   final AnimationController switching;
 
   /// What the one shown opened by, with its chat's view; null for none.
   final Opening? opening;
 
-  /// The panels kept out of sight (A210): the one of the chat a project's
-  /// view shows over, and one let go as the switch that lets it go runs.
+  /// The panels kept out of sight: those of the places the window keeps, and one
+  /// let go as the switch that lets it go runs.
   final List<_LeftPanel> kept;
+
+  /// The one it left, and whether its page's view is with its keeper: from the frame
+  /// that first draws the one that comes, and not while it stands until then (A812).
   final _LeftPanel? left;
+  final bool leftAway;
 
   /// How wide [left] stood, and how far before this place's end its own stood;
   /// null for as wide as the place is, in it.
@@ -2594,18 +2620,23 @@ class _PanelPlace extends HookWidget {
         leaving: goes || leaving,
         // Covered, it takes no key already.
         excludesFocus: false,
+        airing: panel.givenBy == null ? places.of(owner)?.airing : Airing.none,
         child: FadeTransition(
           opacity: goes ? going : coming,
-          child: _Covered(
-            covered: goes,
-            child: _PanelSight(
-              leaving: goes || leaving || covered,
-              away: kept || away,
-              child: PanelBarLevel(
-                height: bars,
-                child: Opens(
-                  opening: opening,
-                  child: InTurn(part: Part.panel, child: view),
+          // Its own layer, so that it shows as it was last painted.
+          child: RepaintBoundary(
+            child: _Covered(
+              covered: goes,
+              stills: !kept,
+              child: _PanelSight(
+                leaving: goes || leaving || covered,
+                away: away,
+                child: PanelBarLevel(
+                  height: bars,
+                  child: Opens(
+                    opening: opening,
+                    child: InTurn(part: Part.panel, child: view),
+                  ),
                 ),
               ),
             ),
@@ -2658,12 +2689,19 @@ class _PanelPlace extends HookWidget {
             goes: true,
             leaving: true,
             kept: true,
+            away: true,
           ),
         ),
       if (left != null)
         stands(
           left.owner,
-          placeOf(left.owner, left.panel, goes: true, leaving: true),
+          placeOf(
+            left.owner,
+            left.panel,
+            goes: true,
+            leaving: true,
+            away: leftAway,
+          ),
           leftAt,
         ),
       if (shown != null)
@@ -2735,7 +2773,7 @@ class _PlacedPanel {
   /// Whether its view shows [panel] at [edge] by [key] already, its Threads by
   /// [threads].
   bool shows(SidePanel panel, bool edge, GlobalKey? key, GlobalKey? threads) =>
-      this.panel == panel &&
+      this.panel.showsAs(panel) &&
       this.edge == edge &&
       this.key == key &&
       this.threads == threads;

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderMetaData, RendererBinding;
@@ -175,8 +176,8 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
     widget.toggle?.addListener(_toggled);
   }
 
-  /// The visit of its chat's view it was last built in ([ChatVisit]).
-  int? _visit;
+  /// The visits of its chat's view it stands in ([ChatVisit]).
+  ValueListenable<int>? _visits;
 
   /// How many times a visit folded it, which its fold is keyed by: folded
   /// so, it stands at once as a fold first built does, nothing of what was
@@ -188,17 +189,11 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _frame.duration = Motion.of(context).medium;
-    // Its chat opens again, its view kept as it stood (A131): it rests
-    // folded, whatever was opened of it before, nothing moving as the
-    // view comes (A396).
-    final visit = ChatVisit.of(context);
-    if (_visit != null && visit != _visit && (_open || _all)) {
-      _open = false;
-      _all = false;
-      _frame.value = 0;
-      _visitsFolded++;
+    final visits = ChatVisit.of(context);
+    if (!identical(visits, _visits)) {
+      _visits?.removeListener(_visited);
+      _visits = visits?..addListener(_visited);
     }
-    _visit = visit;
     // One of its lines the chat's Find took you to opens all of it, for the
     // words found to show (A550).
     final found = FoundScope.onOf(context);
@@ -263,9 +258,23 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     widget.toggle?.removeListener(_toggled);
+    _visits?.removeListener(_visited);
     _framing.dispose();
     _frame.dispose();
     super.dispose();
+  }
+
+  /// Its chat opens again, its view kept as it stood (A131): it rests folded,
+  /// whatever was opened of it before, nothing moving as the view comes (A396).
+  /// One that rests so already builds nothing (A811).
+  void _visited() {
+    if (!_open && !_all) return;
+    setState(() {
+      _open = false;
+      _all = false;
+      _frame.value = 0;
+      _visitsFolded++;
+    });
   }
 
   @override

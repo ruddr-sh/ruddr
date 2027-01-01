@@ -608,7 +608,7 @@ void main() {
 
   testWidgets(
     'Given your message "Like this" Not sent in Search with the picture search-dark.png, which is not read yet, '
-    'when Edit is clicked, four other chats are opened, and the picture comes, '
+    'when Edit is clicked, seven other chats are opened, and the picture comes, '
     'then Search opens again without it, its words and its picture in the composer.',
     (tester) async {
       const id = '20261106T143000.000Z-search-dark.png';
@@ -629,6 +629,9 @@ void main() {
       await queue.showChat(tester, ChatState.designPages.id);
       await queue.showChat(tester, ChatState.triage.id);
       await queue.showChat(tester, ChatState.home.id);
+      await queue.showChat(tester, ChatState.observacoes.id);
+      await queue.showChat(tester, ChatState.contagens.id);
+      await queue.showChat(tester, ChatState.cadernos.id);
       while (backend.letImageCome()) {}
       await deliver(tester);
       await settle(tester);

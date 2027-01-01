@@ -56,7 +56,7 @@ bool showsWhole(WidgetTester tester, Chat chat, String text) {
 }
 
 /// Opens [others] in turn, the last left open: the chat open before them
-/// is no longer one of the views kept (A131).
+/// is no longer one whose place is kept (A811).
 Future<void> openInTurn(WidgetTester tester, List<Chat> others) async {
   for (final other in others) {
     await showChat(tester, other.id);
@@ -64,8 +64,16 @@ Future<void> openInTurn(WidgetTester tester, List<Chat> others) async {
   }
 }
 
-/// One chat more than the views kept besides the one open.
-final _others = [payments, marketing, quietCoordinator, ChatState.search];
+/// One chat more than the places the window keeps (A811).
+final _others = [
+  payments,
+  marketing,
+  quietCoordinator,
+  ChatState.retryFix,
+  ChatState.designPages,
+  ChatState.observacoes,
+  ChatState.search,
+];
 
 /// The fake server whose chats' turns are each their thread's last
 /// [turnSize] items ([FilledChats]), until a turn passes whose only reply
@@ -114,6 +122,9 @@ void main() {
           payments,
           marketing,
           quietCoordinator,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.observacoes,
         ],
         threads: {releaseNotes.id: repliesOf(30)},
         pageSize: 10,
@@ -142,7 +153,7 @@ void main() {
     );
 
     testWidgets(
-      'left at its foot, its view let go as Payments, Marketing, Coordinator and Search opened in turn, forty replies more come meanwhile, '
+      'left at its foot, its view let go as Payments, Marketing, Coordinator, Retry fix, Design pages, Observações and Search opened in turn, forty replies more come meanwhile, '
       'when its row is clicked again, '
       'then its newest, "Reply 70:", shows whole in its view.',
       (tester) async {
@@ -161,7 +172,7 @@ void main() {
     );
 
     testWidgets(
-      'left scrolled up to "Reply 8:", its view let go as Payments, Marketing, Coordinator and Search opened in turn, forty replies more come meanwhile, '
+      'left scrolled up to "Reply 8:", its view let go as Payments, Marketing, Coordinator, Retry fix, Design pages, Observações and Search opened in turn, forty replies more come meanwhile, '
       'when its row is clicked again, '
       'then "Reply 8:" stands where it stood.',
       (tester) async {
@@ -224,7 +235,7 @@ void main() {
 
   testWidgets(
     'Given app-implementer, thirty turns of yours, read up to "Reply 20 of app-implementer" while a turn passed whose only reply Ruddr drops, '
-    'then back at its foot, left for Payments as another such turn passed, its view let go as Marketing, Coordinator and Search opened in turn, '
+    'then back at its foot, left for Payments as another such turn passed, its view let go as Marketing, Coordinator, Retry fix, Design pages, Observações and Search opened in turn, '
     'when it opens again, '
     'then its newest, "Reply 30 of app-implementer", shows whole in its view.',
     (tester) async {
@@ -236,6 +247,9 @@ void main() {
           teamMember,
           payments,
           marketing,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.observacoes,
         ],
         threads: {teamMember.id: thread},
         turnSize: 2,
@@ -259,7 +273,7 @@ void main() {
       backend.dropped(teamMember.id, fill);
       await deliver(tester);
       await settle(tester);
-      await openInTurn(tester, [marketing, quietCoordinator, ChatState.search]);
+      await openInTurn(tester, _others.skip(1).toList());
 
       await showChat(tester, teamMember.id);
       await settle(tester);
@@ -273,7 +287,7 @@ void main() {
 
   testWidgets(
     'Given app-implementer, thirty turns of yours, its turn holding only a reply Ruddr drops and the history above it its fill, read up to "Reply 5 of app-implementer", above its fill, '
-    'and its view let go as Payments, Marketing, Coordinator and Search opened in turn, '
+    'and its view let go as Payments, Marketing, Coordinator, Retry fix, Design pages, Observações and Search opened in turn, '
     'when it opens again, '
     'then "Reply 5 of app-implementer" stands where it stood.',
     (tester) async {
@@ -285,6 +299,9 @@ void main() {
           teamMember,
           payments,
           marketing,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.observacoes,
         ],
         threads: {teamMember.id: thread},
         turnSize: 2,

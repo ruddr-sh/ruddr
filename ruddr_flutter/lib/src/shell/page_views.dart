@@ -48,11 +48,11 @@ final pageViewsProvider = Provider<PageViews>((ref) {
 /// kept after it, with what the window drew of it; but for one holding
 /// your changes to its page, kept until Save or Discard (A268).
 ///
-/// A pane whose panel is kept out of sight under a project's view (A210)
+/// A pane whose panel is kept out of sight with its chat's place (A210, A811)
 /// stands as it was, and lends its view here meanwhile ([away]), suspended,
 /// for the chat's preview to show; back, it takes the view again ([back]),
 /// nothing in it built anew (A283). A view lent is its pane's: it goes
-/// only as its pane does.
+/// as its pane does, with the place, but for one holding your changes.
 class PageViews {
   PageViews(this._ref);
 
@@ -119,12 +119,6 @@ class PageViews {
     return (life, left);
   }
 
-  /// Whether it keeps [chat]'s view of [page], as its pane left it, for the
-  /// next pane of it to show in its first frame, nothing loading (L194); a
-  /// version that came meanwhile loads beside it.
-  bool holds(ChatId chat, PageId page) =>
-      _kept.containsKey((chat, page)) || _lent.containsKey((chat, page));
-
   /// [life] as its pane's panel is kept out of sight, the pane standing as
   /// it was, with what the pane has of it besides, [left]: suspended, for
   /// the chat's preview to show meanwhile, until the pane takes it back
@@ -153,8 +147,8 @@ class PageViews {
   /// [life] as its pane goes, with what the pane had of it besides,
   /// [left]: kept while its chat is away, once it shows a version, or let
   /// go. The chat's preview letting go a view a pane lent gives it back to
-  /// the pane, away; the pane going while away, [away], leaves it to the
-  /// preview that shows it, if one does.
+  /// the pane, away; the pane going while away, [away], as its chat's place does,
+  /// leaves it to the preview that shows it, if one does, else lets it go too.
   void release(AgentPageLife life, Object? left, {bool away = false}) {
     final lentAt = [
       for (final MapEntry(:key, :value) in _lent.entries)
@@ -178,7 +172,8 @@ class PageViews {
     _panes.moved();
     if (shown case (final ChatId chat, final page)
         when life.shown != null &&
-            (left != null && _keeps(chat, page) || life.editing.holds)) {
+            (!away && left != null && _keeps(chat, page) ||
+                life.editing.holds)) {
       life.pause();
       _let(_kept.remove((chat, page)));
       _kept[(chat, page)] = (life, left);

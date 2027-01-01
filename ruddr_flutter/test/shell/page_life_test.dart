@@ -315,7 +315,7 @@ void main() {
   );
 
   group(
-    "Given the decisions page in Cadernos' panel, 1200 px down, then in the panels of Search, Observações and Contagens, its views painting a while after they show again, as WebView2 does, and Triage open,",
+    "Given the decisions page in Cadernos' panel, 1200 px down, then in the panels of Search, Observações, Retry fix, Design pages, Home and Contagens, its views painting a while after they show again, as WebView2 does, and Triage open,",
     () {
       late FakePageWeb web;
 
@@ -332,6 +332,9 @@ void main() {
         for (final chat in [
           ChatState.search,
           ChatState.observacoes,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.home,
           ChatState.contagens,
         ]) {
           await showChat(tester, chat.id);
@@ -406,9 +409,9 @@ void main() {
   );
 
   testWidgets(
-    "Given the decisions page opened in the panels of Cadernos, Search and Observações, whose views are kept, and in Contagens', which shows it, "
+    "Given the decisions page opened in the panels of Cadernos, Search, Observações, Retry fix, Design pages and Home, whose views are kept, and in Contagens', which shows it, "
     'when you leave Contagens for Triage, '
-    'then the page is served to the last three views alone, and no more to the one that went (A740).',
+    'then the page is served to the last six views alone, and no more to the one that went (A740, A811).',
     (tester) async {
       final web = FakePageWeb();
       await startWithPage(tester, PagesPage.backend(), web);
@@ -416,6 +419,9 @@ void main() {
         ChatState.cadernos,
         ChatState.search,
         ChatState.observacoes,
+        ChatState.retryFix,
+        ChatState.designPages,
+        ChatState.home,
         ChatState.contagens,
       ]) {
         await showChat(tester, chat.id);
@@ -428,7 +434,7 @@ void main() {
 
       expect(
         (before: before, after: web.openPages.length),
-        (before: 4, after: 3),
+        (before: 7, after: 6),
       );
     },
   );
@@ -781,7 +787,7 @@ void main() {
 
       testWidgets(
         'when v2 is published while Triage is open, and Cadernos opens again, '
-        "then v1's view fades out over v2's once v2's has painted, and is let go once the fade ends.",
+        "then v1's view, faded in with its chat, fades out over v2's once v2's has painted, and is let go once the fade ends (A811).",
         (tester) async {
           await startWithPage(tester, backend, web);
           await showChat(tester, ChatState.cadernos.id);
@@ -805,7 +811,8 @@ void main() {
               v1: web.surfaces.first.disposed ? 'let go' : 'kept',
             ),
             (
-              frames: 'v2 under v1, then v2 under v1 fading, then v2',
+              frames:
+                  'v2 fading under v1 fading, then v2 under v1, then v2 under v1 fading, then v2',
               v1: 'let go',
             ),
           );

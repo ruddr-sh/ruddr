@@ -78,9 +78,13 @@ Finder fieldOf(ChatId chat) => find.descendant(
   skipOffstage: false,
 );
 
-/// The side panel that holds [chat]'s page, in sight or out of it.
-Finder panelOf(ChatId chat) => find.byWidgetPredicate(
-  (widget) => widget is SidePanelView && widget.owner == (chat as Object?),
+/// The side panel that holds [chat]'s page, drawn warm out of sight or in sight.
+Finder panelOf(ChatId chat) => find.byElementPredicate(
+  (element) => switch (element.widget) {
+    SidePanelView(:final owner) =>
+      owner == (chat as Object?) && _warmOrInSight(element),
+    _ => false,
+  },
   skipOffstage: false,
 );
 

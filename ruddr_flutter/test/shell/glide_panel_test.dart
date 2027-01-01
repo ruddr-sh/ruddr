@@ -31,6 +31,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/side_lines.dart';
+import 'opens_in_turn_test.dart' show seenOf;
 import 'page_edit_test.dart' show changeFirstItem, yourItem;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'panel_per_chat_test.dart' show pageBesideDesignPages;
@@ -42,7 +43,7 @@ import 'warm_chat_test.dart' show fieldOf, restOn, rowOf;
 // over the chat it leaves open, and the chat's side panel stays built out
 // of sight while it does, still and costing nothing, as the chat's view
 // does (A181): back in Chats it stands as it stood, nothing in it built
-// anew, the keys where it left them. Opening another chat lets it go. A
+// anew, the keys where it left them. It goes with its chat's place (A811). A
 // page's view alone goes meanwhile, to the page's keeper, for the chat's
 // preview to show, and its pane takes the same view back (A283).
 
@@ -79,7 +80,7 @@ void main() {
 
     testWidgets(
       "when Design pages' agent writes three lines 600 ms apart, "
-      'then the review, kept out of sight, builds, lays out and paints nothing.',
+      'then the review, brought up to date out of sight with its chat, makes and paints nothing (A811).',
       (tester) async {
         final backend = ReviewPage.backend();
         await startWithReview(tester, backend);
@@ -97,7 +98,7 @@ void main() {
           ),
         );
 
-        expect((work.built, work.laidOut, work.painted), (0, 0, 0));
+        expect((work.made, work.painted), (0, 0));
       },
     );
 
@@ -132,13 +133,17 @@ void main() {
       },
     );
 
-    testWidgets('when Search opens, '
-        'then the review is let go once Search stands.', (tester) async {
-      await startWithReview(tester, ReviewPage.backend());
+    testWidgets('when Search opens and Design pages is deleted, '
+        'then the review is let go with it (A811).', (tester) async {
+      final backend = ReviewPage.backend();
+      await startWithReview(tester, backend);
       await openReviewDocked(tester);
       await showView(tester, 'Projects');
 
       await showChat(tester, ChatState.search.id);
+      await backend.deleteChat(ReviewPage.chat.id);
+      await deliver(tester);
+      await settle(tester);
 
       expect(keptReview, findsNothing);
     });
@@ -245,7 +250,7 @@ void main() {
   testWidgets(
     'Given the decisions page docked beside Design pages, and Projects shown, '
     'when you click Chats, '
-    'then midway the page stands whole, with no fade (L194).',
+    'then midway the page stands as far into its fade as its chat (A811).',
     (tester) async {
       await pageBesideDesignPages(
         tester,
@@ -258,7 +263,9 @@ void main() {
       await tester.pump();
       await tester.pump(midMotion);
 
-      expect(opacityOf(tester, find.byType(PagePane)), 1);
+      final page = opacityOf(tester, find.byType(PagePane));
+      expect(page, inExclusiveRange(0, 1));
+      expect(page, seenOf(tester, PagesPage.chat.id));
     },
   );
 

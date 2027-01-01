@@ -814,7 +814,7 @@ void main() {
   });
 
   group('Given a member of the quiet coordinator\'s team whose turn is your "$runTheTests" and one call, the twenty turns of yours above it its fill, which its model leaves out, '
-      'and four other chats,', () {
+      'and seven other chats,', () {
     late FilledChats backend;
 
     setUp(() {
@@ -826,6 +826,9 @@ void main() {
           teamMember,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ],
         threads: {teamMember.id: thread},
         turnSize: 2,
@@ -834,7 +837,7 @@ void main() {
     });
 
     testWidgets(
-      'when it is opened, the four others are opened while its fill is on its way, its fill comes, '
+      'when it is opened, the seven others are opened while its fill is on its way, its fill comes, '
       'and it is opened again, '
       'then it draws its thirtieth reply above "$runTheTests", its fill read once.',
       (tester) async {
@@ -849,6 +852,9 @@ void main() {
           quietCoordinator,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ]) {
           await showChat(tester, other.id);
           await settle(tester);
@@ -873,7 +879,7 @@ void main() {
     );
 
     testWidgets(
-      'when it is opened and its fill comes, the four others are opened, its turn moves on to one that holds nothing it held, your "Ship it." and "Shipped.", its fill the turns above them, '
+      'when it is opened and its fill comes, the seven others are opened, its turn moves on to one that holds nothing it held, your "Ship it." and "Shipped.", its fill the turns above them, '
       'and it is opened again, '
       'then it draws "$runTheTests" above "Ship it.".',
       (tester) async {
@@ -886,6 +892,9 @@ void main() {
           quietCoordinator,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ]) {
           await showChat(tester, other.id);
           await settle(tester);
@@ -927,7 +936,7 @@ void main() {
     );
 
     testWidgets(
-      'when it is opened, the four others are opened while its fill is on its way, its key moves to another and back, its first read then comes, '
+      'when it is opened, the seven others are opened while its fill is on its way, its key moves to another and back, its first read then comes, '
       'and it is opened again, '
       'then its fill is read again for the key it began with.',
       (tester) async {
@@ -941,6 +950,9 @@ void main() {
           quietCoordinator,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ]) {
           await showChat(tester, other.id);
           await settle(tester);
@@ -992,7 +1004,7 @@ void main() {
   });
 
   group('Given a member of the quiet coordinator\'s team whose turn is your "$runTheTests" and one call, the two turns of yours above it its fill, which its model leaves out, '
-      'and four other chats,', () {
+      'and seven other chats,', () {
     late List<ThreadItem> thread;
     late FilledChats backend;
 
@@ -1005,6 +1017,9 @@ void main() {
           teamMember,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ],
         threads: {teamMember.id: thread},
         turnSize: 2,
@@ -1044,7 +1059,7 @@ void main() {
     );
 
     testWidgets(
-      'when it is opened and its fill comes, the four others are opened, its turn is told again under another key, as a larger view connected, its fill for that key the four turns above it, '
+      'when it is opened and its fill comes, the seven others are opened, its turn is told again under another key, as a larger view connected, its fill for that key the four turns above it, '
       'and it is opened again, '
       'then it draws its twenty-eighth reply above "$runTheTests".',
       (tester) async {
@@ -1057,6 +1072,9 @@ void main() {
           quietCoordinator,
           ChatState.designPages,
           ChatState.observacoes,
+          ChatState.home,
+          ChatState.triage,
+          ChatState.cadernos,
         ]) {
           await showChat(tester, other.id);
           await settle(tester);

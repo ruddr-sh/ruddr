@@ -196,6 +196,9 @@ class ChatFind extends Notifier<ChatFinding> {
   /// this device's takes its place there.
   var _cut = false;
 
+  /// Whether what shows it is off show, as while you're in another chat.
+  var _away = false;
+
   /// What a key you pressed before it found anything does once it has
   /// ([onceFound]).
   void Function()? _waits;
@@ -291,11 +294,16 @@ class ChatFind extends Notifier<ChatFinding> {
   /// Reads the chat back again, after it couldn't.
   void again() => _find();
 
-  /// It shows: one that another chat's Find cut short, while that chat
+  /// It's on show: one that another chat's Find cut short, while that chat
   /// showed, reads the chat back again.
   void shows() {
+    _away = false;
     if (_cut) _find();
   }
+
+  /// It goes off show. Cut short from here on, it stands as it is, still to be
+  /// read back, until it [shows] again.
+  void leaves() => _away = true;
 
   /// Reads the chat back for the words typed. What they found already, as
   /// when it reads back [again], stands, and you stay on the one you're on:
@@ -360,7 +368,7 @@ class ChatFind extends Notifier<ChatFinding> {
       onError: failed,
       onDone: () {
         if (done) return;
-        failed(const OutOfReach());
+        _away ? _stop() : failed(const OutOfReach());
         _cut = true;
       },
       cancelOnError: true,

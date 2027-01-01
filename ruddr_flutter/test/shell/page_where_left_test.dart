@@ -129,7 +129,7 @@ void main() {
 
   group(
     "Given the decisions page, which loads in 300 ms, in Cadernos' panel, 1200 px down, "
-    'then in the panels of Search, Observações and Contagens, whose views the window keeps in place of its, and Triage open,',
+    'then in the panels of the six chats opened after it, whose views the window keeps in place of its, and Triage open,',
     () {
       late FakePageWeb web;
 
@@ -147,6 +147,9 @@ void main() {
           ChatState.search,
           ChatState.observacoes,
           ChatState.contagens,
+          ChatState.retryFix,
+          ChatState.designPages,
+          ChatState.home,
         ]) {
           await showChat(tester, chat.id);
           await openPageIn(tester);
@@ -164,7 +167,7 @@ void main() {
           final frames = await comeBack(tester, web, ChatState.cadernos.id);
 
           expect(web.surfaces.first.disposed, isTrue);
-          expect(web.surfaces, hasLength(5));
+          expect(web.surfaces, hasLength(8));
           expect(frames.nonNulls, isNotEmpty);
           expect(frames.nonNulls, everyElement(1200));
         },
@@ -173,9 +176,9 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page in the panels of Design pages, Search, Observações and Contagens, each left for the next, '
+    'Given the decisions page in the panel of Design pages, and then of six more chats, each left for the next, '
     "when Triage opens, "
-    "then Design pages' view of it goes, and the other three stay.",
+    "then Design pages' view of it goes, and the other six stay (A811).",
     (tester) async {
       final web = FakePageWeb();
       await startWithPage(tester, PagesPage.backend(), web);
@@ -184,6 +187,9 @@ void main() {
         ChatState.search,
         ChatState.observacoes,
         ChatState.contagens,
+        ChatState.retryFix,
+        ChatState.cadernos,
+        ChatState.home,
       ]) {
         await showChat(tester, chat.id);
         await openPageIn(tester);
@@ -194,7 +200,7 @@ void main() {
 
       expect(
         [for (final surface in web.surfaces) surface.disposed],
-        [true, false, false, false],
+        [true, false, false, false, false, false, false],
       );
     },
   );

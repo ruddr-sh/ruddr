@@ -8,9 +8,9 @@ import '../support/motion.dart';
 import '../support/long_turn.dart' show inThread;
 import 'thread_view_test.dart' show bash;
 
-// A131, the coordinator's answer: the window keeps the views of the 3 chats
-// left last built out of sight, each coming back as it stood, and as its
-// model stands, in its first frame.
+// A131, the coordinator's answer: the window keeps the views of the chats
+// left last built out of sight, six on the desktop (A811), each coming back as it
+// stood, and as its model stands, in its first frame.
 
 /// Search idle after a run of four calls.
 FakeBackend searchAfterFourCalls() => FakeBackend(
@@ -59,8 +59,8 @@ void main() {
       );
 
       testWidgets(
-        'when you open Retry fix, Design pages, Observações and Contagens in turn and come back to Search, '
-        'then its run shows its last line alone, as a chat left four chats back opens drawn anew.',
+        'when you open Retry fix, Design pages, Observações, Contagens, Triage, Cadernos and Home in turn and come back to Search, '
+        'then its run shows its last line alone, as a chat left seven chats back opens drawn anew.',
         (tester) async {
           await pumpApp(tester, backend: backend);
           await openSearchRun(tester);
@@ -69,6 +69,9 @@ void main() {
           await showChat(tester, ChatState.designPages.id);
           await showChat(tester, ChatState.observacoes.id);
           await showChat(tester, ChatState.contagens.id);
+          await showChat(tester, ChatState.triage.id);
+          await showChat(tester, ChatState.cadernos.id);
+          await showChat(tester, ChatState.home.id);
           await showChat(tester, ChatState.search.id);
 
           expect(

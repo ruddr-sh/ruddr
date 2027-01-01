@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -7,15 +8,17 @@ import '../widgets/glide_size.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/view_swap.dart';
 import 'in_turn.dart';
+import 'kept_places.dart' show ChatPlace, ChatPlaces;
 import 'news.dart' show ThreadCover;
 
-/// How many chats' views stay built out of sight once you leave them
+/// How many chats' screens the phone keeps built out of sight once you leave them
 /// (A131): the chats you left last, each of which comes back as it stood,
-/// in a frame that builds nothing of it anew.
+/// in a frame that builds nothing of it anew. The wide window's are its places'
+/// ([ChatPlaces]).
 const keptViews = 3;
 
-/// Which chats' views stay built out of sight (A131): the window's one
-/// cache, of views and never of data. A chat area keeps the views of the
+/// Which chats' screens the phone keeps built out of sight (A131): its one
+/// cache, of views and never of data. It keeps the screens of the
 /// [keptViews] chats it left last where they stand, hidden there: still,
 /// taking no key, tap or focus, found by no screen reader, what they watch
 /// waiting until they show again, when each takes what came meanwhile in
@@ -50,25 +53,57 @@ class KeptChats {
 /// phone's stack: each comes back as it stood, but what you opened in it
 /// stands open for the visit you opened it in alone, as each of its runs
 /// rests folded each time the chat opens (A396).
-class ChatVisit extends InheritedWidget {
-  const ChatVisit({super.key, required this.visit, required super.child});
+class ChatVisit extends StatefulWidget {
+  const ChatVisit({super.key, required this.visit, required this.child});
 
   final int visit;
+  final Widget child;
 
-  /// The visit of the chat's view over [context], [context] building again
-  /// as another begins; 0 outside any.
-  static int of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ChatVisit>()?.visit ?? 0;
+  /// The visits of the chat's view over [context], which tell as another begins and
+  /// build nothing for it: only what you opened has anything to fold (A811). Null
+  /// outside any.
+  static ValueListenable<int>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Visits>()?.visits;
 
   @override
-  bool updateShouldNotify(ChatVisit oldWidget) => visit != oldWidget.visit;
+  State<ChatVisit> createState() => _ChatVisitState();
+}
+
+class _ChatVisitState extends State<ChatVisit> {
+  late final _visits = ValueNotifier(widget.visit);
+
+  @override
+  void didUpdateWidget(ChatVisit oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _visits.value = widget.visit;
+  }
+
+  @override
+  void dispose() {
+    _visits.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _Visits(visits: _visits, child: widget.child);
+}
+
+class _Visits extends InheritedWidget {
+  const _Visits({required this.visits, required super.child});
+
+  final ValueListenable<int> visits;
+
+  @override
+  bool updateShouldNotify(_Visits oldWidget) =>
+      !identical(visits, oldWidget.visits);
 }
 
 /// A view of the desktop's chat area in place of the one before it: it
 /// fades in, rising by [rise] of its height when that is not zero, over the
 /// one before, which only fades (motion.md); [atOnce], it takes the other's
 /// place with nothing moving. A chat's view that goes stays where it is,
-/// hidden, while it is one of the chats left last ([KeptChats]), and the
+/// hidden, for as long as the window keeps its place ([places]), and the
 /// next time it shows it fades in from there; so does the other view it
 /// keeps, the one left last, a project's Overview, so that going between
 /// Chats and Projects builds neither anew (A181).
@@ -85,9 +120,9 @@ class KeptSwitcher extends StatefulWidget {
     this.rise = 0,
     this.atOnce = false,
     this.expand = true,
-    this.opens,
+    this.places,
+    this.owner,
     this.ahead,
-    this.modelOf,
   });
 
   /// What shows, by its key.
@@ -97,31 +132,43 @@ class KeptSwitcher extends StatefulWidget {
   /// which carries on in place once it starts; null for any other view.
   final Object? known;
 
-  /// Whether [child], a chat's view or a project's, stays built out of
-  /// sight once it goes: a chat's while it is one of the chats left last, a
-  /// project's while it is the one left last.
+  /// Whether [child], a project's view, stays built out of sight once it goes, while
+  /// it is the one left last. A chat's does as its place does ([places]).
   final bool keeps;
 
   final double rise;
   final bool atOnce;
   final bool expand;
 
-  /// What a chat's view opens by, with its panel, a part a frame
-  /// ([Turns.open]; A687): it comes once all of it is there, over the one
-  /// before, which stands as it stood until then. With none, it comes at
-  /// once.
-  final Opening Function()? opens;
+  /// The window's places, which say what stays of a chat, and how one comes: with
+  /// its panel, a part a frame ([ChatPlaces.opening]; A687), once all of it is there,
+  /// over the one before, which stands as it stood until then; or at once.
+  final ChatPlaces? places;
+
+  /// The chat whose view [child] is, by which its place is known ([ChatPlaces.of]); null
+  /// for any other view, and for a new chat until its agent starts.
+  final Object? owner;
 
   /// What shows at the top of the room from the press's own frame, while
-  /// [child] comes by [opens], and under it until it has come in; it's given
+  /// [child] comes a part at a time, and under it until it has come in; it's given
   /// how far [child] has, where that also moves ([rise]).
   final Widget Function(Animation<double>? arrives)? ahead;
 
-  /// The model of the chat known by [known], whose view is kept as long as
-  /// it is the model the view left: one that moved meanwhile, as a working
-  /// agent's does, is drawn anew from it, as any chat opens, so that
-  /// nothing in it changes after its first frame.
-  final Object? Function(Object? known)? modelOf;
+  /// How far into its fade a view that stood built already is drawn first: a frame's
+  /// worth, so that the press's own frame shows it (A811).
+  static const aFrame = Duration(milliseconds: 16);
+
+  /// Has what stood built already come by [coming], seen from this frame on, [aFrame]
+  /// into its way, and take [lasts] whole over the rest.
+  static void comesDrawn(AnimationController coming, Duration lasts) {
+    if (lasts <= Duration.zero) {
+      coming.value = coming.upperBound;
+      return;
+    }
+    final drawn = aFrame.inMicroseconds / lasts.inMicroseconds;
+    coming.duration = lasts * (1 / (1 - drawn));
+    unawaited(coming.forward(from: drawn));
+  }
 
   @override
   State<KeptSwitcher> createState() => _KeptSwitcherState();
@@ -144,14 +191,38 @@ class _Entry {
   /// How far it rises as it comes, as a share of its height.
   double rise = 0;
 
-  /// The model of its chat as it went.
-  Object? left;
+  /// Its chat, and its place in the window ([ChatPlaces.of]); null for none.
+  Object? owner;
+  ChatPlace? place;
 
   /// How many times it came back into sight ([ChatVisit]).
   var visits = 0;
 
-  /// What it was built by ([KeptSwitcher.opens]).
+  /// What it was built by ([ChatPlaces.opening]).
   Opening? opening;
+
+  _EntryView? _view;
+
+  /// It as it stands, [leaving] or not: the same widget while nothing of that
+  /// changed, so that those kept build nothing as another comes or goes.
+  _EntryView view({required bool leaving}) {
+    final view = _EntryView(
+      key: ObjectKey(this),
+      leaving: leaving,
+      airing: chat ? place?.airing ?? Airing.none : null,
+      opening: opening,
+      kept: leaving && going.isDismissed,
+      shows: going.isForwardOrCompleted,
+      shown: shown,
+      rise: rise,
+      visit: visits,
+      child: child,
+    );
+    return _view = switch (_view) {
+      final was? when was.standsAs(view) => was,
+      _ => view,
+    };
+  }
 }
 
 class _KeptSwitcherState extends State<KeptSwitcher>
@@ -159,13 +230,24 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   /// The views, the one in sight last, over those going, over those kept.
   final _entries = <_Entry>[];
   _Entry? _current;
-  final _kept = KeptChats();
 
   /// The other view it keeps that was left last, a project's Overview,
   /// kept out of sight as a chat's is.
   Object? _keptPage;
 
   Object? _idOf(KeptSwitcher widget) => widget.known ?? widget.child.key;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.places?.went.addListener(_placeWent);
+  }
+
+  /// A place it kept goes, its chat gone from the window.
+  void _placeWent() => setState(() => _trim(comes: _comesIn));
+
+  /// Whether the view in sight is on its way in.
+  bool get _comesIn => _current != null && !_current!.going.isCompleted;
 
   @override
   void didChangeDependencies() {
@@ -199,21 +281,37 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     )..keeps = widget.keeps;
     going.addStatusListener((status) {
       if (status.isDismissed && entry != _current) setState(() => _gone(entry));
-      if (status.isCompleted &&
-          entry == _current &&
-          (_ahead != null || _lets)) {
-        setState(() {
-          _ahead = null;
-          _trim();
-        });
+      if (status.isCompleted && entry == _current) {
+        widget.places?.settles();
+        if (_ahead != null || _lets) {
+          setState(() {
+            _ahead = null;
+            _trim();
+          });
+        }
       }
     });
+    _owns(entry, widget);
     return entry;
+  }
+
+  /// [entry] shows [widget]'s chat, whose place it stands in.
+  void _owns(_Entry entry, KeptSwitcher widget) {
+    final place = widget.places?.of(widget.owner);
+    entry.owner = widget.owner;
+    // One come back to as it went has another by now.
+    if (identical(place, entry.place)) return;
+    entry.place = place;
+    place?.isBuilt = true;
   }
 
   @override
   void didUpdateWidget(KeptSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.places, oldWidget.places)) {
+      oldWidget.places?.went.removeListener(_placeWent);
+      widget.places?.went.addListener(_placeWent);
+    }
     final last = _current!;
     final id = _idOf(widget);
     // The same view as it stands now, or the same chat's by another key in
@@ -222,25 +320,23 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       last
         ..child = widget.child
         ..keeps = widget.keeps;
-      _trim(comes: _opening != null && !last.going.isCompleted);
+      _owns(last, widget);
+      // A new chat that started, say, whose view stood already.
+      if (last.going.isCompleted) widget.places?.settles();
+      _trim(comes: _comesIn);
       return;
     }
     // The view it comes back to, from where it was kept or on its way out,
     // as it stood: by another key, as the one its preview drew (A65), that
-    // one in its place; one whose chat's model moved since, anew, as
-    // a new one.
-    var again = _entries.where((entry) => entry.id == id).firstOrNull;
-    if (again != null && !identical(widget.modelOf?.call(id), again.left)) {
-      _entries.remove(again);
-      _dispose(again);
-      again = null;
-    }
+    // one in its place.
+    final again = _entries.where((entry) => entry.id == id).firstOrNull;
     final shown = again ?? _entryFor(widget);
+    _owns(shown, widget);
     // It comes back as it stood, what was opened in it folding (A396).
     if (again != null) shown.visits++;
     final opening = widget.known == null || widget.atOnce
         ? null
-        : widget.opens?.call();
+        : widget.places?.opening;
     if (again == null) shown.opening = opening;
     shown
       ..child = widget.child
@@ -250,43 +346,34 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       ..remove(shown)
       ..add(shown);
     _current = shown;
-    if (widget.known != null) _kept.shows(id);
     if (id == _keptPage) _keptPage = null;
-    // One left before it was whole, which you never saw, isn't kept.
-    if (!(last.opening?.whole ?? true)) last.keeps = false;
     // The one that goes only fades.
-    last
-      ..rise = 0
-      ..left = widget.modelOf?.call(last.id);
-    if (last.keeps && last.chat) _kept.leaves(last.id);
+    last.rise = 0;
     if (last.keeps && !last.chat) _keptPage = last.id;
     if (widget.atOnce) {
       shown.going.value = 1;
       last.going.value = 0;
     } else if (opening == null) {
-      _comes();
+      _comes(drawn: again != null && shown.chat);
     } else {
       opening.onceWhole(() {
         if (!mounted || _current != shown) return;
         setState(() => _comes(over: opening.fadeOf(Motion.of(context))));
       });
     }
-    _opening = opening;
     _ahead = opening == null
         ? null
         : widget.ahead?.call(widget.rise == 0 ? null : shown.shown);
     _trim(comes: opening != null);
   }
 
-  /// What the view in sight opens by, with its panel; null for none.
-  Opening? _opening;
-
   /// What shows ahead of it ([KeptSwitcher.ahead]); null once it has come in.
   Widget? _ahead;
 
   /// The view that shows comes, and those before it go, [over] so long, or as
-  /// long as any view does.
-  void _comes({Duration? over}) {
+  /// long as any view does. One [drawn] already is seen in this frame, whose share
+  /// of the way it has come by then (A811).
+  void _comes({Duration? over, bool drawn = false}) {
     final current = _current!;
     if (current.going.isCompleted) {
       _ahead = null;
@@ -296,7 +383,13 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     for (final entry in _entries) {
       entry.going.duration = lasts;
     }
-    unawaited(current.going.forward());
+    if (current.going.isCompleted) {
+      widget.places?.settles();
+    } else if (drawn && lasts > Duration.zero && current.going.isDismissed) {
+      KeptSwitcher.comesDrawn(current.going, lasts);
+    } else {
+      unawaited(current.going.forward());
+    }
     // With motion off, one goes from them at once.
     for (final entry in [..._entries]) {
       if (entry != current && entry.going.isForwardOrCompleted) {
@@ -305,30 +398,29 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     }
   }
 
-  /// [entry] has gone out of sight: kept, while its chat is one of those
-  /// left last, else gone.
+  /// Whether [entry] stays once it's out of sight: a chat's while the window keeps
+  /// its place, a project's view while it's the one left last.
+  bool _stays(_Entry entry) => entry.chat
+      ? entry.place != null && widget.places!.keeps(entry.owner)
+      : entry.keeps && entry.id == _keptPage;
+
+  /// [entry] has gone out of sight: kept, or gone.
   void _gone(_Entry entry) {
-    if (!_entries.contains(entry)) return;
-    if (entry.keeps &&
-        (entry.chat ? _kept.keeps(entry.id) : entry.id == _keptPage) &&
-        identical(widget.modelOf?.call(entry.id), entry.left)) {
-      return;
-    }
+    if (!_entries.contains(entry) || _stays(entry)) return;
     _entries.remove(entry);
     _dispose(entry);
   }
 
-  /// Lets the views kept go of chats no longer left last, or whose models
-  /// moved since they went, which would be drawn anew as they show. While a
-  /// chat [comes] by what opens it, those wait until it has come in: letting
-  /// one go takes as long as a part of the chat, which the press's own frame
-  /// would wait for (A692). One that was never whole goes at once, with the
-  /// parts it still waits for.
+  /// Lets the views go that no longer stay. While one [comes], those wait until it
+  /// has come in: letting one go takes as long as a part of a chat, which the
+  /// press's own frame would wait for (A692). One that was never whole goes at once,
+  /// with the parts it still waits for.
   void _trim({bool comes = false}) {
     _lets = false;
     for (final entry in [..._entries]) {
       if (entry == _current || !entry.going.isDismissed) continue;
-      if (comes && entry.keeps) {
+      if (_stays(entry)) continue;
+      if (comes && (entry.opening?.whole ?? true)) {
         _lets = true;
       } else {
         _gone(entry);
@@ -340,12 +432,14 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   var _lets = false;
 
   void _dispose(_Entry entry) {
+    entry.place?.isBuilt = false;
     entry.shown.dispose();
     entry.going.dispose();
   }
 
   @override
   void dispose() {
+    widget.places?.went.removeListener(_placeWent);
     for (final entry in _entries) {
       _dispose(entry);
     }
@@ -357,21 +451,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     // Each view its own, so that one drawn anew is.
     final views = [
       for (final entry in _entries)
-        (
-          entry,
-          _EntryView(
-            key: ObjectKey(entry),
-            leaving: entry != _current,
-            stands: !(_opening?.whole ?? true),
-            opening: entry.opening,
-            kept: entry != _current && entry.going.isDismissed,
-            shows: entry.going.isForwardOrCompleted,
-            shown: entry.shown,
-            rise: entry.rise,
-            visit: entry.visits,
-            child: entry.child,
-          ),
-        ),
+        (entry, entry.view(leaving: entry != _current)),
     ];
     if (widget.expand) {
       return Stack(
@@ -412,7 +492,7 @@ class _EntryView extends StatelessWidget {
   const _EntryView({
     super.key,
     required this.leaving,
-    required this.stands,
+    required this.airing,
     required this.opening,
     required this.kept,
     required this.shows,
@@ -424,9 +504,9 @@ class _EntryView extends StatelessWidget {
 
   final bool leaving;
 
-  /// Whether what comes in its place isn't whole yet, so that it stands as it
-  /// stood until then ([OutOfSight.stands]).
-  final bool stands;
+  /// How it's brought up to date while it's [kept] ([ChatPlaces]); null for one that
+  /// isn't.
+  final Airing? airing;
   final Opening? opening;
   final bool kept;
 
@@ -440,11 +520,25 @@ class _EntryView extends StatelessWidget {
   final int visit;
   final Widget child;
 
+  /// Whether [other] is it, standing as it does.
+  bool standsAs(_EntryView other) =>
+      identical(child, other.child) &&
+      identical(airing, other.airing) &&
+      identical(opening, other.opening) &&
+      leaving == other.leaving &&
+      kept == other.kept &&
+      shows == other.shows &&
+      rise == other.rise &&
+      visit == other.visit;
+
   @override
   Widget build(BuildContext context) => OutOfSight(
     hidden: kept,
     leaving: leaving,
-    stands: leaving && stands,
+    // A chat's stands in its own room until it's out of sight, whatever room the
+    // one that comes has beside its panel.
+    stands: leaving && airing != null,
+    airing: airing,
     child: ChatVisit(
       visit: visit,
       child: FadeTransition(
@@ -454,9 +548,12 @@ class _EntryView extends StatelessWidget {
             begin: Offset(0, rise),
             end: Offset.zero,
           ).animate(shown),
-          child: ThreadCover(
-            covered: !shows,
-            child: Opens(opening: opening, child: child),
+          // Its own layer, so that it shows as it was last painted.
+          child: RepaintBoundary(
+            child: ThreadCover(
+              covered: !shows,
+              child: Opens(opening: opening, child: child),
+            ),
           ),
         ),
       ),

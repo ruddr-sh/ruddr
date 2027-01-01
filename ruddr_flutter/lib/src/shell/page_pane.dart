@@ -634,7 +634,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // once it shows: as it opens, or once its warm chat does (A65).
     if (!_told && WarmScope.of(context) == null) {
       _told = true;
-      _spots.tell(widget.page, _spotNow, here: _spotHere);
+      _tellSpot();
     }
     // Its view goes as its panel is kept out of sight, and comes back with
     // it (A283).
@@ -679,15 +679,22 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
   }
 
-  /// As its panel is kept out of sight under a project's view, or shows
-  /// again (A210): it lends its view to its keeper, which the chat's
+  void _tellSpot() => _spots.tell(widget.page, _spotNow, here: _spotHere);
+
+  /// As its panel is kept out of sight with its chat's place, or shows
+  /// again (A210, A811): it lends its view to its keeper, which the chat's
   /// preview shows meanwhile, with what it has of it besides, and takes it
   /// back, standing as it was all along, nothing in it built anew (A283).
+  /// Its panel keeps where the page stands meanwhile.
   void _awayMoved() {
     final away = _awayOf?.value ?? false;
     if (away == _away) return;
     _away = away;
-    if (!away) return _takeBack();
+    if (!away) {
+      if (_told) _tellSpot();
+      return _takeBack();
+    }
+    _spots.forget(widget.page, _spotNow);
     _wait(false);
     // Back but waiting, it's lent still.
     if (!_holds.value) return;
@@ -718,6 +725,12 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_movedAway) {
       _movedAway = false;
       _lifeMoved();
+    }
+    // Its read tells a version that came meanwhile only now, as it goes on, after
+    // the one it told last: the page's row names it already.
+    if (ref.read(agentPageProvider(widget.page))?.latestVersion
+        case final latest?) {
+      _life.cameAway(latest);
     }
     if (ref.read(pageViewProvider(widget.page)).value case final view?) {
       _loadIfNew(view);

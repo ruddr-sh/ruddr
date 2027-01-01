@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'still.dart';
+
 /// Every duration the app moves for, and its one curve
 /// (`docs/features/motion.md`).
 ///
@@ -19,9 +21,12 @@ class Motion {
   /// (Windows' Animation effects off, a Mac's or an iPhone's Reduce motion on,
   /// Android's Remove animations on), as `ReducedMotion` says over the app,
   /// [full] otherwise.
-  static Motion of(BuildContext context) {
-    return MediaQuery.disableAnimationsOf(context) ? instant : full;
-  }
+  ///
+  /// [instant] too in what's brought up to date out of sight ([Still]).
+  static Motion of(BuildContext context) =>
+      Still.of(context) || MediaQuery.disableAnimationsOf(context)
+      ? instant
+      : full;
 
   /// The one curve, easing out: app.css's `--ease`, `cubic-bezier(.2, 0, 0, 1)`.
   static const Curve curve = Easing.standard;
