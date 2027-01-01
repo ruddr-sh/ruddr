@@ -71,9 +71,6 @@ import 'margin.dart';
 import 'message_text.dart' show openPageLink;
 import 'page_links.dart' show openFileLink;
 import 'on_show.dart' show OnShow, OnShowHeard;
-import 'live_glance.dart' show LiveGlanceOver;
-import 'live_pages.dart' show GlanceOver;
-import 'open_chat.dart' show openChatIdProvider;
 import 'vs_code.dart';
 import 'files_page.dart';
 import 'decision_view.dart' show BackButtonGhost, trailBackOf;
@@ -561,7 +558,6 @@ class ProjectFiles extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final files = phone ? _first : ref.watch(filesFrontProvider(_first));
-    final chatOpen = phone ? null : ref.watch(openChatIdProvider);
     final worktrees = ref.watch(filesWorktreesProvider(project.id));
     final worktree = ref.watch(filesWorktreeProvider(files));
     // Until its worktrees are in, Ruddr's face in its middle once they've
@@ -600,7 +596,7 @@ class ProjectFiles extends ConsumerWidget {
           : null,
       builder: (context) => ScrolledIn(
         view: ScrolledView.files,
-        child: _view(context, files, worktree, switchRow, chatOpen: chatOpen),
+        child: _view(context, files, worktree, switchRow),
       ),
     );
   }
@@ -609,9 +605,8 @@ class ProjectFiles extends ConsumerWidget {
     BuildContext context,
     FilesOf files,
     FilesWorktree? worktree,
-    Widget? switchRow, {
-    required ChatId? chatOpen,
-  }) {
+    Widget? switchRow,
+  ) {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final column = worktree == null
         ? const SizedBox.shrink()
@@ -632,20 +627,12 @@ class ProjectFiles extends ConsumerWidget {
     return Semantics(
       container: true,
       label: "The project's files",
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _FilesBeside(
-            // One tree, whichever file a link opened.
-            key: ValueKey(files.first),
-            files: files,
-            worktree: worktree,
-            column: column,
-          ),
-          // A link to the web Shift+clicked on a Markdown file's page, over
-          // them, as over a page (live.md, *Round 2*; A731).
-          LiveGlanceOver(chat: chatOpen, over: GlanceOver.files),
-        ],
+      child: _FilesBeside(
+        // One tree, whichever file a link opened.
+        key: ValueKey(files.first),
+        files: files,
+        worktree: worktree,
+        column: column,
       ),
     );
   }
@@ -1831,16 +1818,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         save();
       case PageKey(:final key):
         windowKey(ref, key);
-      // A link in it, beside it as a page's own opens, a Glance over these
-      // Files.
+      // A link in it, beside it as a page's own opens.
       case PageLink(:final link):
-        openPageLink(
-          context,
-          ref,
-          link,
-          at: _page?.life.pointerUp,
-          glances: true,
-        );
+        openPageLink(context, ref, link);
       // One to a file of its repository opens in its place, whichever way it's
       // clicked (A731).
       case PageFileLink(:final address):

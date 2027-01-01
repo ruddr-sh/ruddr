@@ -5,7 +5,6 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/acts.dart' show heldWithActs;
 import '../backend/backend.dart';
@@ -30,6 +29,7 @@ import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
+import 'github_door.dart' show GitHubDoor;
 import 'github_reach.dart';
 import 'github_row.dart';
 import 'github_tabs.dart';
@@ -37,7 +37,9 @@ import 'issue_glance.dart';
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'glance_pane.dart' show GlancePane;
+import 'message_text.dart' show gitHubTitleSpans, openOutside;
+import 'open_chat.dart' show openChatIdProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
@@ -48,6 +50,7 @@ import 'project_work.dart' show WorkChip;
 import 'pull_actions.dart' show PullMarkSize, PullRowMenu, PullStateMark;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
+import 'trail.dart' show Place;
 
 // A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
 // the GitHub page's Collaborators and Community; design page 98): its
@@ -327,7 +330,10 @@ class ProjectPullRequests extends StatelessWidget {
     tabs: pullRequestTabs,
     list: (lane) => _Lane(project: project, lane: lane),
     // An issue a row closes opens there.
-    glance: IssueGlanceOver(project: project.id),
+    glance: IssueGlanceOver(
+      project: project.id,
+      over: ProjectPage.pullRequests,
+    ),
     switchOver: switchOver,
   );
 }
@@ -594,18 +600,15 @@ class _Lane extends HookConsumerWidget {
       },
       // Its page on GitHub, in the browser, as a posted note's opens.
       onGitHub: switch (project.gitHub) {
-        final repository? => (ref) => unawaited(
-          ref.read(launchLinkProvider)(
-            pullOnGitHub(repository, row.number),
-            mode: LaunchMode.externalApplication,
-          ),
+        final repository? => (ref) => openOutside(
+          ref,
+          pullOnGitHub(repository, row.number),
         ),
         null => null,
       },
       // Its review beside the lane, yours alone until an agent joins
       // (github-prs/p3 A; A659).
-      onOpen: () =>
-          ref.read(chatActionsProvider).reviewPull(project.id, row.number),
+      onOpen: () => openPull(ref, project.id, row.number),
       ask: ({onOpen, openOn, button}) => AskAgentButton(
         project: project.id,
         number: row.number,
@@ -708,6 +711,30 @@ class _Lane extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Opens project [project]'s pull request [number] as a press on it asks, which
+/// [ref] is of: its row, its badge, or the issue it closes naming it. That's its
+/// review, ‹ going back to where it was opened [from], or, with Shift held, its
+/// page on GitHub at a glance ([glancesPull]).
+void openPull(WidgetRef ref, ProjectId project, int number, {Place? from}) {
+  if (glancesPull(ref, ref.read(projectGitHubProvider(project)), number)) {
+    return;
+  }
+  ref.read(chatActionsProvider).reviewPull(project, number, from: from);
+}
+
+/// Whether a press on a pull request, [number] of [repository], which [ref] is
+/// of, asks for it at a glance, with Shift held ([GlancePane.asked]): GitHub's
+/// page of it opens so, and its review doesn't (live.md, *A Glance*; A808).
+bool glancesPull(WidgetRef ref, String? repository, int? number) {
+  if (repository == null || number == null) return false;
+  final here = GlancePane.asked(ref.context, ref);
+  here?.site(
+    pullOnGitHub(repository, number),
+    chat: ref.read(openChatIdProvider),
+  );
+  return here != null;
 }
 
 /// A pull request's row (the GitHub page's `.pr`): its author's face
@@ -1035,11 +1062,7 @@ class PullRequestTile extends HookConsumerWidget {
                       onPressed: onTap,
                     ),
                   if (onGitHub case final open?)
-                    IconButtonGhost(
-                      glyph: Glyphs.external,
-                      label: 'Open on GitHub',
-                      onPressed: () => open(ref),
-                    ),
+                    GitHubDoor(onPressed: () => open(ref)),
                   if (more)
                     IconButtonGhost(
                       glyph: Glyphs.more,
@@ -1384,7 +1407,12 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
       _closeCard?.call();
       ref
           .read(issueGlanceProvider(project).notifier)
-          .open(widget.issue.number, widget.pull, at: at);
+          .open(
+            widget.issue.number,
+            widget.pull,
+            at: at,
+            over: ProjectPage.pullRequests,
+          );
     };
   }
 

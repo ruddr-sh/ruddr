@@ -754,11 +754,7 @@ class _PageButtons extends HookConsumerWidget {
             at: _gitHubFolds,
             child: MiddleClick(
               onPressed: onGitHub,
-              child: IconButtonGhost(
-                glyph: Glyphs.external,
-                label: OnGitHubMark.opens,
-                onPressed: onGitHub,
-              ),
+              child: GitHubDoor(onPressed: onGitHub),
             ),
           );
     final edits = this.edits;
@@ -943,7 +939,7 @@ class _PageButtons extends HookConsumerWidget {
                     if (onGitHub != null && folded.contains(_gitHubFolds))
                       MenuItem(
                         glyph: Glyphs.external,
-                        label: OnGitHubMark.opens,
+                        label: GitHubDoor.label,
                         onTap: then(onGitHub),
                       ),
                     if (onNoting != null && folded.contains(_noteFolds))
@@ -2392,7 +2388,7 @@ class PagePhoneBar extends ConsumerWidget {
             children: [
               MenuItem(
                 glyph: Glyphs.external,
-                label: OnGitHubMark.opens,
+                label: GitHubDoor.label,
                 onTap: () {
                   close();
                   onGitHub();

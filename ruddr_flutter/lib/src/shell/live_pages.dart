@@ -204,19 +204,18 @@ class LivePages {
   );
 }
 
-/// A link Shift+clicked in a site, or on a page of Ruddr's (A727), open in a
-/// Glance over its [chat]'s panel (live.md, *Round 2: the head beside the
-/// page*; web-nav/p3 A): its view, by the [id] its tab takes once it's opened
-/// as one; the tab it was asked from ([from]), or the page ([over]); where its
-/// page is now, its title, its site's icon and its history, as it tells them;
-/// where it was asked, where the pointer last went up over the view it was
-/// asked from, in the window ([at]); and how it [leaves], once it does.
+/// A link Shift+clicked open in a Glance (live.md, *Round 2: the head beside
+/// the page*; web-nav/p3 A): its view, by the [id] its tab takes among
+/// [chat]'s once it's opened as one; the tab it was asked from ([from]), over
+/// which it stands, or the pane ([over]; A808); where its page is now, its
+/// title, its site's icon and its history, as it tells them; where it was
+/// asked, in the window ([at]); and how it [leaves], once it does.
 @immutable
 class LiveGlance {
   const LiveGlance({
     required this.id,
     required this.chat,
-    required this.from,
+    this.from,
     this.over,
     required this.url,
     this.title = '',
@@ -230,20 +229,11 @@ class LiveGlance {
   final int id;
   final ChatId? chat;
 
-  /// The tab it was asked from; null for one a page of Ruddr's asked for.
+  /// The tab it was asked from; null for one asked for anywhere else.
   final int? from;
 
-  /// The place of the page of Ruddr's it was asked from: the page, as the
-  /// panel shows it, or where Files stand, for a Markdown file's (A731); null
-  /// for one a tab asked for.
-  final Place? over;
-
-  /// What it stands over.
-  GlanceOver get stands => switch (over) {
-    null => GlanceOver.site,
-    (PlaceKind.page, _) => GlanceOver.page,
-    _ => GlanceOver.files,
-  };
+  /// The pane it was asked in, for one no tab asked for.
+  final GlanceGround? over;
 
   final Uri url;
   final String title;
@@ -312,9 +302,11 @@ class LiveGlance {
   );
 }
 
-/// What a Glance stands over: the tab it was asked from, the page of Ruddr's in
-/// Pages, or Files, its Markdown file read as its page (A731).
-enum GlanceOver { site, page, files }
+/// What a Glance no tab asked for stands over: the [pane] of the window's it
+/// was asked in; the [place] its link or its door stands in there, which ‹ goes
+/// back to from its tab; and whether its tab opens in that pane, over which it
+/// [widens] as it does.
+typedef GlanceGround = ({Object pane, Place place, bool widens});
 
 /// How a Glance leaves: it folds back where it was asked, as ✕, Escape or a
 /// click outside close it, or it widens to the panel as it opens as a tab.
@@ -652,7 +644,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// the view ([PageLife.pointerUp]), or, in the Glance itself, in its
   /// view.
   ///
-  /// A page of Ruddr's asks as a site does ([linked]).
+  /// What stands elsewhere asks by [linked].
   void _linked(int id, SiteLink link) {
     final glance = ref.read(liveGlanceProvider);
     final inGlance = glance != null && glance.id == id;
@@ -672,19 +664,31 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// Opens [link], which a page of Ruddr's asks for from [place], among
-  /// [chat]'s, each way as from a site ([_linked]; A727): its Glance grown
-  /// from [at], over the page. Where the app opens no web page, as in the
-  /// demo, its toast says so ([webShutProvider]).
-  void linked(SiteLink link, {ChatId? chat, required Place place, Offset? at}) {
-    if (ref.read(webShutProvider) case final words?) {
-      ref.read(menuToastProvider.notifier).show(words);
-      return;
-    }
-    _opens(link, chat: chat, place: place, at: at);
+  /// [chat]'s, as from a site ([_linked]; A727). Where the app opens no web
+  /// page, as in the demo, its toast says so ([webShutProvider]).
+  void linked(SiteLink link, {ChatId? chat, required Place place}) {
+    if (_shut()) return;
+    _opens(link, chat: chat, place: place);
   }
 
-  /// Opens [link] its way among [chat]'s, asked for by tab [from], or by a
-  /// page of Ruddr's at [place], a Glance grown from [at].
+  /// Opens [url] in a Glance [over] the pane it was asked in, grown from [at],
+  /// its tab among [chat]'s once it's opened as one (A808), as from a site
+  /// ([_linked]), where the app opens web pages.
+  void glance(Uri url, {ChatId? chat, required GlanceGround over, Offset? at}) {
+    if (_shut()) return;
+    _glances(addressHere(url), chat: chat, over: over, at: at);
+  }
+
+  /// Whether the app opens no web page, which its toast says.
+  bool _shut() {
+    final words = ref.read(webShutProvider);
+    if (words == null) return false;
+    ref.read(menuToastProvider.notifier).show(words);
+    return true;
+  }
+
+  /// Opens [link] its way among [chat]'s, asked for by tab [from], a Glance
+  /// grown from [at], or by a page of Ruddr's at [place].
   void _opens(
     SiteLink link, {
     required ChatId? chat,
@@ -715,30 +719,42 @@ class LivePagesNotifier extends Notifier<LivePages> {
             .read(sidePanelProvider.notifier)
             .openWeb(link.url, from: chat, place: place);
       case LinkWay.glance:
-        _endGlance();
-        final opened = _next++;
-        final life = SiteLife(
-          ref.read(pageWebProvider).site,
-          onAt: (at) => _went(opened, at),
-          onKey: (key) => _keys.add((opened, key)),
-          onLink: (link) => _linked(opened, link),
-          onGone: () => _lost(opened),
-        );
-        _lives[opened] = life;
-        unawaited(life.load(link.url).catchError((Object _) {}));
-        ref
-            .read(liveGlanceProvider.notifier)
-            ._set(
-              LiveGlance(
-                id: opened,
-                chat: chat,
-                from: from,
-                over: place,
-                url: link.url,
-                at: at,
-              ),
-            );
+        _glances(link.url, chat: chat, from: from, at: at);
     }
+  }
+
+  /// Opens [url] in the Glance, in place of the one open, if one is, asked for
+  /// by tab [from], or [over] a pane, grown from [at].
+  void _glances(
+    Uri url, {
+    required ChatId? chat,
+    int? from,
+    GlanceGround? over,
+    Offset? at,
+  }) {
+    _endGlance();
+    final opened = _next++;
+    final life = SiteLife(
+      ref.read(pageWebProvider).site,
+      onAt: (at) => _went(opened, at),
+      onKey: (key) => _keys.add((opened, key)),
+      onLink: (link) => _linked(opened, link),
+      onGone: () => _lost(opened),
+    );
+    _lives[opened] = life;
+    unawaited(life.load(url).catchError((Object _) {}));
+    ref
+        .read(liveGlanceProvider.notifier)
+        ._set(
+          LiveGlance(
+            id: opened,
+            chat: chat,
+            from: from,
+            over: over,
+            url: url,
+            at: at,
+          ),
+        );
   }
 
   /// The Glance's view's life, while one is open.
@@ -751,8 +767,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   /// Opens the Glance as a tab, in front, right after the one on screen,
   /// its page as it is, its history with it, at once: it widens to the
-  /// panel, over the page it was asked from, then hands its view to its tab
-  /// ([glanceLeft]), at once where none shows it.
+  /// panel, over what it was asked from, then hands its view to its tab
+  /// ([glanceLeft]), at once where none shows it, or its tab isn't in its pane.
   void glanceAsTab() {
     final glance = ref.read(liveGlanceProvider);
     if (glance == null || glance.leaves != null) return;
@@ -775,9 +791,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
     _put(added.copyWith(current: {...added.current, chat: page.id}));
     ref
         .read(sidePanelProvider.notifier)
-        .openWeb(page.url, from: chat, place: glance.over);
-    // Files have no tabs for it to widen over: its tab opens in Pages at once.
-    if (glance.stands == GlanceOver.files) glanceLeft();
+        .openWeb(page.url, from: chat, place: glance.over?.place);
+    // Its tab opens in the side panel: over any other pane it has none to widen
+    // over, and gives its view up at once.
+    if (glance.over?.widens == false) glanceLeft();
   }
 
   void _glanceLeaves(GlanceLeaves leaves) {
@@ -929,9 +946,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// [pages] with the page the panel shows on screen, and the limits kept;
-  /// the Glance closing once the tab, or the page of Ruddr's, it was asked
-  /// from leaves the screen; over a project's own Files, beside the panel, it
-  /// goes with them ([LiveGlanceOver]).
+  /// the Glance closing once the tab it was asked from leaves the screen. Over
+  /// a pane, it goes as that says ([GlancePane]).
   void _put(LivePages pages) {
     final next = _shown(pages, _onScreenOf(pages, _panel));
     if (next != state) {
@@ -939,11 +955,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
       _keep();
     }
     if (ref.read(liveGlanceProvider) case final glance?
-        when switch (glance.over) {
-          null => glance.from != state.onScreen,
-          (PlaceKind.view, _) => false,
-          final over => over != (_panel.thingShown ?? _panel.placeShown),
-        }) {
+        when glance.over == null && glance.from != state.onScreen) {
       closeGlance();
     }
   }

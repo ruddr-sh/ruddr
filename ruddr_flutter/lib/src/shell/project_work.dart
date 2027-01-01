@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -24,13 +25,15 @@ import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
-import 'chat_menu.dart' show chatActionsProvider;
+import 'chat_menu.dart' show ChatActions, chatActionsProvider;
 import 'find_field.dart';
+import 'glance_pane.dart' show GlanceHere, GlancePane;
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'list_spots.dart';
 import 'message_text.dart' show titleSpansOf;
 import 'on_its_way.dart';
+import 'open_chat.dart' show openChatIdProvider;
 import 'pages_state.dart' show agentPageProvider;
 import 'pull_actions.dart' show PullMarkSize, PullStateSaid;
 import 'review_pull_says.dart';
@@ -395,6 +398,52 @@ class ProjectWork extends HookConsumerWidget {
   /// How wide its rows keep, given the window (`.wl > *`).
   static const reading = 900.0;
 
+  /// Opens [row], as a click on it asks: its review, or a pull request's page
+  /// on GitHub at a glance, with Shift held (live.md, *A Glance*; A808).
+  static void _open(
+    BuildContext context,
+    WidgetRef ref,
+    WorkRow row, {
+    required bool expand,
+    required bool waiting,
+  }) {
+    final chats = ref.read(chatActionsProvider);
+    final from = PlaceHere.of(context, ref);
+    void review() => chats.reviewWork(
+      row.chat,
+      page: row.page,
+      expand: expand,
+      waiting: waiting,
+      from: from,
+    );
+    final here = row.kind == WorkKind.pr
+        ? GlancePane.asked(context, ref)
+        : null;
+    if ((here, row.page) case (final here?, final page?)) {
+      final chat = ref.read(openChatIdProvider);
+      unawaited(_glance(chats, here, page, chat: chat, orElse: review));
+    } else {
+      review();
+    }
+  }
+
+  /// Opens the page on GitHub of the pull request [page] reviews at a glance,
+  /// [here], once its review says its address, which its row doesn't, its tab
+  /// among [chat]'s, the chat open: one that can't be read opens as a click
+  /// does, [orElse], whose place says why. Nothing opens where you went
+  /// elsewhere meanwhile.
+  static Future<void> _glance(
+    ChatActions chats,
+    GlanceHere here,
+    PageId page, {
+    required ChatId? chat,
+    required VoidCallback orElse,
+  }) async {
+    final address = await chats.pullAddress(page);
+    if (!here.stands) return;
+    address == null ? orElse() : here.site(address, chat: chat);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -594,15 +643,13 @@ class ProjectWork extends HookConsumerWidget {
                               inChat: chat != null,
                               // Under Waiting on you, it opens at what
                               // waits (A230).
-                              onTap: () => ref
-                                  .read(chatActionsProvider)
-                                  .reviewWork(
-                                    row.chat,
-                                    page: row.page,
-                                    expand: chat == null,
-                                    waiting: group == WorkGroup.waitingOnYou,
-                                    from: PlaceHere.of(context, ref),
-                                  ),
+                              onTap: () => _open(
+                                context,
+                                ref,
+                                row,
+                                expand: chat == null,
+                                waiting: group == WorkGroup.waitingOnYou,
+                              ),
                             ),
                       ],
                   ],

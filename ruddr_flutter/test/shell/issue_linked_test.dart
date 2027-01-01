@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart'
 import '../support/calls.dart' show containerOf;
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/glances.dart' show glanced;
 import '../support/issue_beside.dart';
 import '../support/issue_linked.dart';
 import '../support/issues.dart';
@@ -24,23 +25,24 @@ import '../support/pull_asks.dart' show HarborAsk;
 import '../support/semantics.dart' show readsSemantics;
 import '../support/way_back.dart' show desktopShows;
 import 'new_page_test.dart' show livePagesIn, livePagesOf;
-import 'site_clicks_test.dart' show glanceBox;
 import 'up_one_level_test.dart' show pressEscape;
 
 // A link to an issue of the chat's own project opens the issue beside the chat
 // on the desktop (A753; live.md, *A link on a page*), as it opens the issue's
 // screen on the phone: from its agent's words, a thread, a decision and a page.
-// Any other link is a live page's, and so is one clicked with the keys that
-// open a tab or a Glance. A review's files are read in
+// Any other link is a live page's, and so is one middle-clicked; with Shift, it
+// opens at a glance, as the issue it is (A808). A review's files are read in
 // review_markdown_links_test.dart.
 
 /// harbor's #6150 on GitHub, and atlas's #12.
 final _berths = Uri.parse('https://github.com/harbor-dev/harbor/issues/6150');
 final _other = Uri.parse('https://github.com/atlas-dev/atlas/issues/12');
 
-/// Design pages' page beside it, as [view] has it, kestrel on GitHub.
+/// Design pages' page beside it, as [view] has it, kestrel on GitHub, where its
+/// issue #12 is.
 FakeBackend _onKestrel({AgentPageView? view}) =>
-    PagesPage.backend(projects: [kestrelOnGitHub], view: view);
+    PagesPage.backend(projects: [kestrelOnGitHub], view: view)
+      ..tellIssue(kestrelOnGitHub.id, kestrelsTwelve);
 
 /// Clicks the link [words] in what shows, and waits out what it moves.
 Future<void> _clickLink(WidgetTester tester, String words) async {
@@ -305,28 +307,24 @@ void main() {
         },
       );
 
-      testWidgets("when its link to kestrel's #12 is clicked with Shift, "
-          'then its web page stands in a Glance over the page (A753).', (
-        tester,
-      ) async {
-        await open(tester);
+      testWidgets(
+        "when its link to kestrel's #12 is clicked with Shift, "
+        'then the issue itself stands at a glance over the side panel, the page under it (A808).',
+        (tester) async {
+          await open(tester);
 
-        web.shown.asks(SiteLink(kestrelsIssue, LinkWay.glance));
-        await letPageSettle(tester);
+          web.shown.asks(SiteLink(kestrelsIssue, LinkWay.glance));
+          await letPageOpen(tester);
 
-        expect(
-          (
-            glance: glanceBox.hitTestable().evaluate().length,
-            loads: web.shownSite.loads.join(', '),
-            shows: desktopShows(tester),
-          ),
-          (
-            glance: 1,
-            loads: '$kestrelsIssue',
-            shows: 'Decisions page beside Design pages',
-          ),
-        );
-      });
+          expect(
+            (glanced: glanced(tester), shows: desktopShows(tester)),
+            (
+              glanced: '#12 over the side panel',
+              shows: 'Decisions page beside Design pages',
+            ),
+          );
+        },
+      );
     },
   );
 

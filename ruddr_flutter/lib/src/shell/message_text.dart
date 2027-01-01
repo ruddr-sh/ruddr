@@ -35,6 +35,7 @@ import 'box_lists.dart';
 import 'code_lines.dart';
 import 'diagram.dart';
 import 'found_words.dart' show foundMarked;
+import 'glance_pane.dart' show GlanceHere, GlancePane;
 import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked, openNumberLinked;
 import 'live_pages.dart';
@@ -348,43 +349,64 @@ final launchLinkProvider =
 /// A727): an issue of the chat's own project as that issue, beside the chat,
 /// and on its own screen on the phone ([openIssueLinked]), else a live page
 /// ([openWebPage]). One in words said on GitHub ([SaidOnGitHub]), as what it
-/// is in any of your projects ([openNumberLinked]; A770).
-void openLinked(BuildContext context, WidgetRef ref, Uri link, {ChatId? from}) {
-  if (SaidOnGitHub.holds(context)) {
-    return unawaited(openNumberLinked(context, ref, link));
+/// is in any of your projects ([openNumberLinked]; A770). With Shift held, at a
+/// glance over the pane it stands in ([GlancePane]; A808).
+void openLinked(
+  BuildContext context,
+  WidgetRef ref,
+  Uri link, {
+  ChatId? from,
+}) => _openLinked(
+  context,
+  ref,
+  link,
+  from: from,
+  here: GlancePane.asked(context, ref),
+);
+
+void _openLinked(
+  BuildContext context,
+  WidgetRef ref,
+  Uri link, {
+  ChatId? from,
+  required GlanceHere? here,
+}) {
+  if (here != null || SaidOnGitHub.holds(context)) {
+    return unawaited(
+      openNumberLinked(context, ref, link, from: from, here: here),
+    );
   }
   if (openIssueLinked(context, ref, link, from: from)) return;
-  openWebPage(context, ref, link, from: from);
+  openSite(context, ref, link, from: from, here: null);
 }
 
 /// Opens what a page of Ruddr's asks for, [asked] in its view drawn at
 /// [context], beside it, the page staying where you left it (A727): a link
-/// clicked, as the same link in a message opens ([openLinked]); a middle
-/// click, a Shift+click and a window it asks for, as from a site
-/// ([LivePagesNotifier.linked]), a Glance grown from [at] where one can stand
-/// over the page, [glances], else as a click.
+/// clicked, as the same link in a message opens, and one Shift+clicked too,
+/// where a Glance can stand ([openLinked]); a middle click and a window it asks
+/// for, as from a site ([LivePagesNotifier.linked]).
 void openPageLink(
   BuildContext context,
   WidgetRef ref,
   SiteLink asked, {
   ChatId? from,
-  Offset? at,
-  required bool glances,
 }) {
-  final clicked = switch (asked.way) {
-    LinkWay.front => asked.window == null,
-    LinkWay.glance => !glances,
-    LinkWay.behind => false,
-  };
-  if (clicked) return openLinked(context, ref, asked.url, from: from);
-  ref
-      .read(livePagesProvider.notifier)
-      .linked(
-        asked,
-        chat: from ?? ref.read(openChatIdProvider),
-        place: PlaceHere.of(context, ref),
-        at: at,
-      );
+  if (asked.way == LinkWay.behind || asked.window != null) {
+    return ref
+        .read(livePagesProvider.notifier)
+        .linked(
+          asked,
+          chat: from ?? ref.read(openChatIdProvider),
+          place: PlaceHere.of(context, ref),
+        );
+  }
+  _openLinked(
+    context,
+    ref,
+    asked.url,
+    from: from,
+    here: asked.way == LinkWay.glance ? GlancePane.of(context, ref) : null,
+  );
 }
 
 /// Opens the page at [url], a link's or an artifact's (decisions.md, *Any
@@ -394,18 +416,45 @@ void openPageLink(
 /// screen, claude.ai's too, Chrome's tab a choice in its ⋯ (live/p4 B;
 /// A93); its head naming [from], the chat it came from, else the chat
 /// open. It goes back to where [context] stands ([PlaceHere]), as to a
-/// decision whose words link it.
+/// decision whose words link it. With Shift held, it opens at a glance over the
+/// pane [context] stands in ([GlancePane]; A808).
 void openWebPage(
   BuildContext context,
   WidgetRef ref,
   Uri url, {
   ChatId? from,
-}) => openLivePage(
-  ref.read,
+}) => openSite(
+  context,
+  ref,
   url,
-  from: from ?? ref.read(openChatIdProvider),
-  place: PlaceHere.of(context, ref),
+  from: from,
+  here: GlancePane.asked(context, ref),
 );
+
+/// [openWebPage], once its press said whether it's at a glance, [here].
+void openSite(
+  BuildContext context,
+  WidgetRef ref,
+  Uri url, {
+  ChatId? from,
+  required GlanceHere? here,
+}) {
+  final chat = from ?? ref.read(openChatIdProvider);
+  if (here != null) return here.site(url, chat: chat);
+  openLivePage(ref.read, url, from: chat, place: PlaceHere.of(context, ref));
+}
+
+/// Opens [url], where a door marked ↗ leads: in your browser, or, with Shift
+/// held, at a glance over the pane the door stands in, which [ref] is of
+/// ([GlancePane]; live.md, *A Glance*; A808).
+void openOutside(WidgetRef ref, Uri url) {
+  if (GlancePane.asked(ref.context, ref) case final here?) {
+    return here.site(url, chat: ref.read(openChatIdProvider));
+  }
+  unawaited(
+    ref.read(launchLinkProvider)(url, mode: LaunchMode.externalApplication),
+  );
+}
 
 /// The words under it were said on GitHub, in [repository], as `owner/name`,
 /// null where it isn't known (A770): each issue and pull request they name by

@@ -46,6 +46,7 @@ class CopyButton extends StatefulWidget {
   }) : glyph = null,
        onPressed = null,
        pressed = null,
+       also = null,
        word = 'Copy';
 
   /// A message's action [label], drawn as Copy is with [glyph] still in
@@ -56,6 +57,7 @@ class CopyButton extends StatefulWidget {
     required GlyphData this.glyph,
     required this.label,
     required VoidCallback this.onPressed,
+    this.also,
     this.shown = true,
     this.chip = false,
     this.ghost = false,
@@ -77,6 +79,9 @@ class CopyButton extends StatefulWidget {
   final GlyphData? glyph;
   final VoidCallback? onPressed;
   final String word;
+
+  /// What a click on an action does with a key held, in its tip ([Tip.also]).
+  final String? also;
 
   /// For an action that turns something on and off, as a code block's Wrap,
   /// whether it's on: it stands on the raised ground then, its glyph in ink, as
@@ -190,6 +195,7 @@ class _CopyButtonState extends State<CopyButton> {
       face: widget.glyph ?? (_copied ? Glyphs.check : Glyphs.copy),
       label: widget.label,
       tip: widget.label,
+      also: widget.also,
       tipOnPhone: !widget.chip,
       // Its words are no part of what you select around it.
       words: widget.chip ? ControlWords.apart : ControlWords.join,

@@ -7,7 +7,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/counts.dart' show withThousands;
 import 'package:ruddr_client/find_words.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../model/check_kinds.dart';
 import '../model/check_log.dart';
@@ -36,10 +35,11 @@ import 'code_peek.dart' show CodePopups;
 import 'composer.dart' show composerDraftsProvider;
 import 'find_field.dart';
 import 'find_through.dart';
+import 'github_door.dart' show GitHubDoor;
 import 'keys_place.dart' show KeysCode;
 import 'last_acted.dart';
 import 'list_groups.dart' show FoldChevron, ListButton;
-import 'message_text.dart' show MessageText, launchLinkProvider;
+import 'message_text.dart' show MessageText, openOutside;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
 import 'pages_state.dart' show agentPageProvider;
@@ -1240,21 +1240,14 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
               onPressed: toggle,
             ),
           ),
-          if (onGitHub != null)
-            IconButtonGhost(
-              glyph: Glyphs.external,
-              label: 'Open on GitHub',
-              onPressed: onGitHub,
-            ),
+          if (onGitHub != null) GitHubDoor(onPressed: onGitHub),
         ],
       ),
     );
   }
 
   VoidCallback? get _onGitHub => switch (Uri.tryParse(widget.row.url ?? '')) {
-    final url? when url.hasScheme => () => unawaited(
-      ref.read(launchLinkProvider)(url, mode: LaunchMode.externalApplication),
-    ),
+    final url? when url.hasScheme => () => openOutside(ref, url),
     _ => null,
   };
 

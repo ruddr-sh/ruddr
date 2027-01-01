@@ -78,10 +78,16 @@ Future<FakePageWeb> drawPage(
   return web;
 }
 
-/// Decodes the page's still, so that the window draws it.
-Future<void> decodeStill(WidgetTester tester) async {
+/// Decodes the page's still, so that the window draws it: every picture in the
+/// window, or those [within] what it finds.
+Future<void> decodeStill(WidgetTester tester, {Finder? within}) async {
+  final pictures = find.byType(Image);
   final images = [
-    for (final element in find.byType(Image).evaluate())
+    for (final element
+        in (within == null
+                ? pictures
+                : find.descendant(of: within, matching: pictures))
+            .evaluate())
       ((element.widget as Image).image, element),
   ];
   await tester.runAsync(

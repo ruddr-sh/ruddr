@@ -843,7 +843,7 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
           } else if (event case PageDoor(:final id)) {
             opens.value(ChatThreadId(int.parse(id)));
           } else if (event case PageLink(:final link) when context.mounted) {
-            openPageLink(context, ref, link, glances: false);
+            openPageLink(context, ref, link);
           } else if (event case PageFileLink(
             :final address,
           ) when context.mounted) {

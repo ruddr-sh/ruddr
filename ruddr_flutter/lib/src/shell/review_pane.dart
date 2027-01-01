@@ -11,7 +11,6 @@ import 'package:ruddr_client/github_lines.dart' show suggestionsIn;
 import 'package:ruddr_client/message_words.dart' show titleRunsOf;
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
@@ -61,15 +60,16 @@ import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'file_stands.dart';
 import 'files_state.dart' show FilesTree;
+import 'github_door.dart' show GitHubDoor;
 import 'github_words.dart' show WordsForGitHub;
+import 'glance_pane.dart' show GlancePane;
 import 'keys_place.dart' show KeysCode;
 import 'list_beside.dart';
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
 import 'mentions.dart';
 import 'message_images.dart' show PageImages;
-import 'message_text.dart'
-    show SuggestedLines, launchLinkProvider, suggestionOf;
+import 'message_text.dart' show SuggestedLines, openOutside, suggestionOf;
 import 'on_show.dart';
 import 'page_acts.dart';
 import 'page_edit.dart' show PageMode;
@@ -118,7 +118,6 @@ import 'review_history.dart';
 import 'review_left.dart';
 import 'review_list.dart';
 import 'side_panel.dart' show SideLine, sideWidthsProvider;
-import 'issue_glance.dart' show IssueGlanceOver, issueGlanceProvider;
 import 'project_prs.dart'
     show IssueOpens, closesBadgesOf, pullRequestsKeptProvider;
 import 'pull_actions.dart';
@@ -4032,11 +4031,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// What a click on the badge of [issue], which it closes, does: opens it in
   /// the review's place, or at a glance over it.
   IssueOpens _opensClosed(ProjectId project, PullRequestIssue issue) =>
-      (at, {required glance}) => glance
-      ? ref
-            .read(issueGlanceProvider(project).notifier)
-            .open(issue.number, null, at: at, review: widget.page)
-      : _openIssue(project, issue.number);
+      (at, {required glance}) =>
+          switch (glance ? GlancePane.of(context, ref, at: at) : null) {
+            final here? => here.issue(project, issue.number),
+            null => _openIssue(project, issue.number),
+          };
 
   /// Opens what a link on [row]'s page leads to ([openPageLink]).
   void _openLink(CodeBlock row, CodeSide side, String address) {
@@ -7247,16 +7246,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   left: 0,
                   child: ReviewStepsSaid(page: widget.page),
                 ),
-                // An issue it closes at a glance, over all of it (A770).
-                if (page?.project case final project?)
-                  Positioned.fill(
-                    child: IssueGlanceOver(
-                      project: project,
-                      review: widget.page,
-                      onPlace: (number, {note}) =>
-                          _openIssue(project, number, note: note),
-                    ),
-                  ),
                 // Go to, over the window (A155's answer 1).
                 if (review != null)
                   Positioned(
@@ -9010,15 +8999,10 @@ class PullOpening extends HookConsumerWidget {
   }
 }
 
-/// What opens [review]'s PR on GitHub, in the browser, as its row in its
-/// project's list does (L753); null for a review of no PR.
+/// What opens [review]'s PR on GitHub, as its row in its project's list does
+/// ([openOutside]; L753); null for a review of no PR.
 VoidCallback? _opensPull(WidgetRef ref, Review? review) => switch (review) {
-  Review(ofPull: true, :final url?) => () => unawaited(
-    ref.read(launchLinkProvider)(
-      Uri.parse(url),
-      mode: LaunchMode.externalApplication,
-    ),
-  ),
+  Review(ofPull: true, :final url?) => () => openOutside(ref, Uri.parse(url)),
   _ => null,
 };
 
@@ -9666,7 +9650,7 @@ class _HeadLink extends StatelessWidget {
       onPressed: onPressed,
       child: Control(
         says: ControlSays.label,
-        label: OnGitHubMark.opens,
+        label: GitHubDoor.label,
         value: words,
         onTap: onPressed,
         builder: (context, look, _) => Text(

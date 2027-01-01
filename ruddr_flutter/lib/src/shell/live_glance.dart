@@ -19,31 +19,27 @@ import 'page_web.dart' show SiteKey;
 import 'web_page_pane.dart' show LiveSiteView, SiteIcon, glanceKey;
 
 // A Glance (live.md, *Round 2: the head beside the page*; web-nav/p3 A;
-// design page 50's `.gl`, rule 11): a link Shift+clicked in a site opens
-// over the panel, the page under it dimmed, its bar a thin edge until the
-// pointer rests on it.
+// design page 50's `.gl`, rule 11): a link Shift+clicked opens over the pane
+// it's in, what that shows dimmed, its bar a thin edge until the pointer rests
+// on it.
 
-/// The Glance over [chat]'s panel's body, while one is open there
-/// ([liveGlanceProvider]), asked from a site or, as [over] says, from a page of
-/// Ruddr's it shows (A727): the page under it dimmed, and the link's page in
-/// a box over it, grown from where it was asked and folding back there as
-/// ✕, Escape or a click outside close it, at Motion.medium. Its bar is a
-/// thin edge, its base following the box's corners, until the pointer rests
-/// on it; then it opens to the page's title, its site, Open as a tab and ✕
-/// at Motion.short. Open as a tab widens it to the panel, its page as it
-/// is, before its tab takes it.
+/// The Glance over [chat]'s site, or over a [pane] of the window's
+/// ([GlancePane]; A808), while one is open there ([liveGlanceProvider]): what's
+/// under it dimmed, and the link's page in a box over it, grown from where it
+/// was asked and folding back there as ✕, Escape or a click outside close it,
+/// at Motion.medium. Its bar is a thin edge, its base following the box's
+/// corners, until the pointer rests on it; then it opens to the page's title,
+/// its site, Open as a tab and ✕ at Motion.short. Open as a tab widens it to
+/// the panel, its page as it is, before its tab takes it.
 class LiveGlanceOver extends ConsumerStatefulWidget {
-  const LiveGlanceOver({
-    super.key,
-    required this.chat,
-    this.over = GlanceOver.site,
-  });
+  const LiveGlanceOver({super.key, required this.chat}) : pane = null;
+
+  const LiveGlanceOver.pane(Object this.pane, {super.key}) : chat = null;
 
   final ChatId? chat;
 
-  /// What the one it shows stands over: a site, in the site's own pane; a page
-  /// of Ruddr's, and over the site it opens as a tab too; or Files.
-  final GlanceOver over;
+  /// The pane it stands over; null over a site, in the site's own.
+  final Object? pane;
 
   /// How far the box stands in from the panel's body's sides, and from its
   /// top and foot (page 50's `.gl`).
@@ -129,7 +125,9 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   /// away or widens as it leaves, and goes once it has.
   void _follow(LiveGlance? next, {bool building = false}) {
     final glance =
-        next != null && next.chat == widget.chat && next.stands == widget.over
+        next != null &&
+            next.over?.pane == widget.pane &&
+            (widget.pane != null || next.chat == widget.chat)
         ? next
         : null;
     final was = _glance;
@@ -195,8 +193,8 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
       // Gone as it left: it ends now, past the window's build.
       if (glance.leaves != null) {
         unawaited(Future(_live.glanceLeft));
-      } else if (widget.over == GlanceOver.files) {
-        // Nothing else tells it that the Files it stood over went.
+      } else if (widget.pane != null) {
+        // Nothing else tells it that the pane it stood over went.
         scheduleMicrotask(_live.closeGlance);
       }
     }
@@ -294,10 +292,10 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   }
 }
 
-/// Ticks a Glance's motion whatever covers the pane it stands in: another of
-/// the panel's kinds, taking the page's place, closes the Glance as it stills
-/// all the page's pane holds, and one stilled as it folds would never go, its
-/// view kept.
+/// Ticks a Glance's motion whatever covers the pane it stands in: what takes
+/// the page's place, or stands over the pane, closes the Glance as it stills
+/// all the pane holds, and one stilled as it folds would never go, its view
+/// kept.
 class _LeavesCovered implements TickerProvider {
   const _LeavesCovered();
 
