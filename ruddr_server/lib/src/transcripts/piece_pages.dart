@@ -220,12 +220,13 @@ extension _PiecePages on TranscriptService {
         ? spotOf(pieces[stop].place) == cursorAt
         : atCutEnd && pieces.last.kind != PieceKind.run;
     // The top, a piece that starts a line, and with every piece that
-    // starts where it does.
+    // starts where it does; a run across compactions from its first (S1032).
     var top = max(0, stop - count);
     while (top > 0 &&
         (pieces[top].place == null ||
             pieces[top].place!.skip > 0 ||
-            spotOf(pieces[top - 1].place) == spotOf(pieces[top].place))) {
+            spotOf(pieces[top - 1].place) == spotOf(pieces[top].place) ||
+            _goesOnFromAbove(pieces, top))) {
       top--;
     }
     for (var index = top; index < stop; index++) {
@@ -516,6 +517,26 @@ extension _PiecePages on TranscriptService {
     return out;
   }
 
+  /// Whether the one of [pieces] at [index] is of the run the thread draws the
+  /// one above it in (S1032): a compaction under a run or another, or a run under
+  /// a compaction. Ruddr's resume there may begin a run of its own, which no
+  /// piece tells.
+  static bool _goesOnFromAbove(List<KeptPiece> pieces, int index) =>
+      _isCompaction(pieces, index)
+      ? pieces[index - 1].kind == PieceKind.run ||
+            _isCompaction(pieces, index - 1)
+      : pieces[index].kind == PieceKind.run && _isCompaction(pieces, index - 1);
+
+  /// Whether the one of [pieces] at [index] is a compaction: of the transcripts'
+  /// own lines alone, the one that starts no turn of yours, as a routine's run
+  /// does.
+  static bool _isCompaction(List<KeptPiece> pieces, int index) {
+    final piece = pieces[index];
+    if (piece.kind != PieceKind.alone || piece.recorded != null) return false;
+    final after = pieces.elementAtOrNull(index + 1)?.lead;
+    return after == null || !after.yours || after.start == piece.lead.start;
+  }
+
   /// Where the line of [files] at [at] ends, just past its newline; [at]
   /// itself where none starts there, or one longer than [max].
   static Future<_Spot> _lineEndAt(
@@ -750,9 +771,10 @@ extension _PiecePages on TranscriptService {
   /// of Ruddr's own lines among those between the rests around it, read
   /// back from where the fill's next page reads on; and the cursor above
   /// the run, so a scroll up reads on from above it. As it is where the
-  /// map holds no such run, or its start where a cursor can't tell it. The
-  /// chat's own [lines] are as its fill asked for them.
-  Future<Filled> _wholeTop(
+  /// map holds no such run, or its start where a cursor can't tell it; null
+  /// where the run goes on above a compaction (S1032), whose pieces are to be
+  /// read for it. The chat's own [lines] are as its fill asked for them.
+  Future<Filled?> _wholeTop(
     Chat chat,
     int chatId,
     Filled filled,
@@ -788,6 +810,7 @@ extension _PiecePages on TranscriptService {
       index--;
     }
     if (index < 0) return filled;
+    if (index > 0 && _goesOnFromAbove(pieces, index)) return null;
     final piece = pieces[index];
     final place = piece.place;
     final before = runAt - piece.from;

@@ -28,7 +28,7 @@ import 'support/compaction_world.dart'
         claudeTurnEnd,
         codexPrompt,
         codexReply;
-import 'support/kept_maps.dart' show keptMapOfRules2;
+import 'support/kept_maps.dart' show keptMapOfCompaction, keptMapOfRules2;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import '../support/sessions.dart';
 
@@ -179,6 +179,38 @@ void main() {
         return (agent, paths);
       }
 
+      /// Your message at [at], a call, a compaction, another call and the
+      /// agent's reply, each line's id ending in [id].
+      List<String> compactedTurn(String id, DateTime at) => [
+        claudePrompt('p$id', 'Run the tests.', at),
+        for (final (n, minute) in [(1, 1), (2, 4)]) ...[
+          claudeToolUse('c$n-$id', 'Bash', {
+            'command': 'make test',
+          }, at.add(Duration(minutes: minute))),
+          claudeOutput(
+            'o$n-$id',
+            'c$n-$id',
+            'ok',
+            at.add(Duration(minutes: minute + 1)),
+          ),
+          if (n == 1)
+            claudeCompaction(
+              'k$id',
+              at.add(const Duration(minutes: 3)),
+              trigger: 'auto',
+              before: 150000,
+              after: 20000,
+            ),
+        ],
+        claudeReply(
+          'r$id',
+          'They pass.',
+          at.add(const Duration(minutes: 6)),
+          tokens: 42000,
+        ),
+        claudeTurnEnd('e$id', at.add(const Duration(minutes: 7))),
+      ];
+
       /// [stretch] as (has a cursor, from, to, messages, runs, lines).
       (bool, DateTime, DateTime, int, int, int) whole(MapStretch stretch) => (
         stretch.cursor != null,
@@ -247,7 +279,7 @@ void main() {
             });
 
             test(
-              'then it has three stretches, one a session, the oldest first, each with a cursor: two bubbles on the 14th; two bubbles and two runs on the 15th, the mail and its reply folded into the second; two bubbles and the compaction\'s line on the 16th.',
+              'then it has three stretches, one a session, the oldest first, each with a cursor: two bubbles on the 14th; two bubbles and two runs on the 15th, the mail and its reply folded into the second; two bubbles and the compaction\'s run on the 16th (S1032).',
               () {
                 expect(
                   [for (final stretch in map.stretches) whole(stretch)],
@@ -273,8 +305,8 @@ void main() {
                       DateTime.utc(2026, 11, 16, 12),
                       DateTime.utc(2026, 11, 16, 12, 2),
                       2,
-                      0,
                       1,
+                      0,
                     ),
                   ],
                 );
@@ -483,8 +515,8 @@ void main() {
                         DateTime.utc(2026, 11, 16, 12),
                         DateTime.utc(2026, 11, 16, 12, 2),
                         2,
-                        0,
                         1,
+                        0,
                       ),
                       (
                         true,
@@ -1973,6 +2005,99 @@ void main() {
                   ].join(' '),
                 ),
                 (0, '${countsOf(grown)}', '2 2'),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        "Given a Claude chat of a session of your message and its reply, and one of your message, a call, a compaction, a call and the reply, whose map the version before a compaction was a step of its run kept: a line alone between two runs,",
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+          late List<String> paths;
+          late Directory folder;
+
+          setUp(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            before = await worldOf(maps: MapKeeper(directory: folder.path));
+            (agent, paths) = await chatOf(before, [
+              ('s-1', fourteenth),
+              ('s-2', compactedTurn('4', DateTime.utc(2026, 11, 16, 12))),
+            ]);
+            await before.streams.map(agent.chatId);
+            await before.close();
+            await File('${folder.path}/${agent.chatId}.json').writeAsString(
+              keptMapOfCompaction.replaceAll(
+                '@folder',
+                File(paths.first).parent.path,
+              ),
+            );
+          });
+
+          /// The chat's map as a server started again reads it, and how many
+          /// pages of the history it read for it.
+          Future<({ChatWorld world, ChatMap map, int pages})>
+          readAgain() async {
+            var pages = 0;
+            final after = await worldOf(
+              before: before,
+              maps: MapKeeper(directory: folder.path),
+              counted: (pager) {
+                pages++;
+                return pager;
+              },
+            );
+            await until(
+              () => after.agents.chat(agent.chatId) != null,
+              what: 'the chat on the server started again',
+            );
+            pages = 0;
+            final map = await after.streams.map(agent.chatId);
+            return (world: after, map: map, pages: pages);
+          }
+
+          test(
+            'when this server reads it, '
+            'then its stretches count as they did, with no page of the history read (S1032).',
+            () async {
+              final again = await readAgain();
+
+              expect(
+                (
+                  again.pages,
+                  [
+                    for (final stretch in again.map.stretches)
+                      (stretch.messages, stretch.runs, stretch.lines),
+                  ].join(' '),
+                ),
+                (0, '(2, 0, 0) (2, 2, 1)'),
+              );
+            },
+          );
+
+          test(
+            'when another such turn comes on this server, '
+            'then its compaction is a step of its one run, and the one before stays a line alone (S1032).',
+            () async {
+              final again = await readAgain();
+              await appendLines(
+                paths.last,
+                compactedTurn('5', DateTime.utc(2026, 11, 16, 13)),
+              );
+              final map = await again.world.streams.map(agent.chatId);
+
+              final after = map.stretches.skip(2);
+              expect(
+                (
+                  map.stretches[1].runs,
+                  map.stretches[1].lines,
+                  after.fold(0, (sum, each) => sum + each.runs),
+                  after.fold(0, (sum, each) => sum + each.lines),
+                ),
+                (2, 1, 1, 0),
               );
             },
           );

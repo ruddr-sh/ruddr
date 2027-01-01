@@ -324,7 +324,8 @@ typedef FoldDay = ({String day, String itemId, DateTime at});
 /// agent's in turns of yours, or that end one your note began (S941;
 /// [ChatItem.toYou]), each a bubble, the blocks of one message one;
 /// the information lines between them folded into runs, the agent's other words
-/// in a turn you didn't start among them; and compactions, pauses, picks,
+/// in a turn you didn't start among them, and a compaction, a step of its run
+/// (S1032; chat.md, *A compaction is a step of its run*); and pauses, picks,
 /// Allow?s and the cards of decisions, pages and threads each a line of its
 /// own. Whose turn it is goes as [TurnReader]'s steps read it, forward. A
 /// thread's own items are its thread's, as the chat leaves them out (S94).
@@ -346,7 +347,9 @@ final class ThreadFold {
   /// it, as S941's, since which the words that end a turn your note began are a
   /// bubble: those folded before it stay in their runs (S992). So does S966's,
   /// since which an agent's lone `·` ends its turn, and what went in with no line
-  /// of its own starts one: what was folded before stands as it was read then.
+  /// of its own starts one: what was folded before stands as it was read then. So
+  /// does S1032's, since which a compaction is a step of its run: one folded
+  /// before it counts as the line alone it was then.
   static const rules = 2;
 
   /// A fold that begins where [lead] says the turns stand, as entriesOf
@@ -385,6 +388,8 @@ final class ThreadFold {
         .._yours = yours
         .._turnEnded = turnEnded
         .._inRun = inRun
+        // One kept before S1032 has none: a compaction ended its run.
+        .._ofCompactions = json['ofCompactions'] == true
         .._joins = joins
         .._lastDay = lastDay
         .._yourCalls.addAll(calls.whereType<String>())
@@ -412,8 +417,10 @@ final class ThreadFold {
   /// nothing started.
   String? _turnStart;
 
-  /// Whether the last piece drawn is a run, which the next line joins.
+  /// Whether the last piece drawn is a run, which the next line joins; and
+  /// whether that run is compactions alone, at rest so far.
   var _inRun = false;
+  var _ofCompactions = false;
 
   /// The message id of the agent's message the last bubble ends with,
   /// whose next block joins it; null when the last piece is no such one.
@@ -445,6 +452,7 @@ final class ThreadFold {
     'yours': _yours,
     'turnEnded': _turnEnded,
     'inRun': _inRun,
+    if (_inRun && _ofCompactions) 'ofCompactions': true,
     'joins': _joins,
     'lastDay': _lastDay,
     'yourCalls': [..._yourCalls],
@@ -515,7 +523,7 @@ final class ThreadFold {
         step = FoldStep.bubble;
       case _Drawn.words:
         if (!_yours && item.toYou != true) {
-          step = _line();
+          step = _line(item);
         } else if (item.messageId == null || item.messageId != _joins) {
           _messages++;
           _inRun = false;
@@ -536,7 +544,7 @@ final class ThreadFold {
         }
         step = FoldStep.alone;
       case _Drawn.line when item.kind == ChatItemKind.runRest:
-        step = _line();
+        step = _line(item);
         if (item.lead case final lead?) {
           _yours = lead.yours;
           _turnEnded = lead.turnEnded;
@@ -553,14 +561,16 @@ final class ThreadFold {
             }
           // Ruddr's resume starts a run of its own, in the turn it cut
           // short, whoever's it was and whatever started it (team/p29 A),
-          // as the app folds it (thread.dart, entriesOf).
+          // as the app folds it (thread.dart, entriesOf); it joins one of
+          // compactions alone, as the one that resumes its agent, which is no
+          // work it cut short (A797).
           case _Step.ruddrs:
             _turnEnded = false;
-            _inRun = false;
+            if (!_ofCompactions) _inRun = false;
             _joins = null;
           case _Step.yours || _Step.words || _Step.none:
         }
-        step = _line();
+        step = _line(item);
       case _Drawn.none:
     }
     final day = _dayOf(item.at);
@@ -599,11 +609,13 @@ final class ThreadFold {
     return counts;
   }
 
-  /// A line of a run: one that starts a run, or joins the one before.
-  FoldStep _line() {
+  /// [item], a line of a run: one that starts a run, or joins the one before.
+  FoldStep _line(ChatItem item) {
     final starts = !_inRun;
     if (starts) _runs++;
     _inRun = true;
+    _ofCompactions =
+        item.kind == ChatItemKind.compaction && (starts || _ofCompactions);
     _joins = null;
     return starts ? FoldStep.run : FoldStep.joinsRun;
   }
@@ -668,7 +680,8 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.reopenedProject ||
   ChatItemKind.deletedProject ||
   ChatItemKind.wroteNote ||
-  ChatItemKind.progressNote => _Drawn.line,
+  ChatItemKind.progressNote ||
+  ChatItemKind.compaction => _Drawn.line,
   ChatItemKind.stateUpdated || ChatItemKind.stateDropped =>
     item.stateBlock == null ? _Drawn.none : _Drawn.line,
   ChatItemKind.decisionLine => switch ((item.decisionId, item.entry?.kind)) {
@@ -699,7 +712,6 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
       _Drawn.line,
     _ => _Drawn.none,
   },
-  ChatItemKind.compaction ||
   ChatItemKind.paused ||
   ChatItemKind.resumed ||
   ChatItemKind.startedFresh ||
@@ -740,6 +752,22 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
 /// joins the one before, or a line that stands alone.
 enum FoldStep { none, bubble, joinsBubble, run, joinsRun, alone }
 
+/// What [item], which the thread draws as [step], is to the pieces a chat's
+/// history is read back by, each of a run's lines in one run's places (S238): a
+/// compaction bounds those, so it's a piece of its own there, and the line after
+/// one, [afterAlone], begins another, though the thread draws them all as one run
+/// (S1032). [step] itself for any other.
+FoldStep pieceStepOf(
+  FoldStep step,
+  ChatItem item, {
+  required bool afterAlone,
+}) => switch (step) {
+  FoldStep.run ||
+  FoldStep.joinsRun when item.kind == ChatItemKind.compaction => FoldStep.alone,
+  FoldStep.joinsRun when afterAlone => FoldStep.run,
+  _ => step,
+};
+
 // A run's stamps (S238): each place in a run carries the run, by its first
 // line's id, and its place in it, the same live and on every page. They are
 // counted from the agent's transcript alone, in its order: what the
@@ -750,7 +778,8 @@ enum FoldStep { none, bubble, joinsBubble, run, joinsRun, alone }
 // and the transcript's compaction bound a run, and every other line the thread
 // draws is a place, the agent's words as a run's line or as a bubble. The
 // thread's drawing ([ThreadFold]) stays its own: a card splits what it draws,
-// and two runs it draws apart that way are one run's places.
+// and two runs it draws apart that way are one run's places; a compaction splits
+// none, and one run it draws across it is two runs' places ([pieceStepOf]).
 
 /// The run open at a place in a chat's history (S238; [RunStamper]): its
 /// first line's id, and how many places it reached there, the place its
@@ -812,7 +841,10 @@ _RunPart _partOf(ChatItem item) {
   if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
     return _RunPart.none;
   }
-  if (item.kind == ChatItemKind.yourAsk) return _RunPart.bound;
+  if (item.kind == ChatItemKind.yourAsk ||
+      item.kind == ChatItemKind.compaction) {
+    return _RunPart.bound;
+  }
   return switch (_drawnOf(item)) {
     _Drawn.yours || _Drawn.alone => _RunPart.bound,
     _Drawn.words => _RunPart.place,

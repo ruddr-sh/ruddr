@@ -13,7 +13,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
-import 'support/compaction_world.dart' show claudePrompt, claudeReply;
+import 'support/compaction_world.dart'
+    show claudeCompaction, claudePrompt, claudeReply;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import 'support/model_world.dart';
 
@@ -301,6 +302,81 @@ void main() {
             expect(readsAsked, 0);
           });
         });
+      },
+    );
+
+    test(
+      'Given a coordinator whose record holds six turns of yours, '
+      'then your message "Run the tests.", three calls with a compaction after each of the first two, and its reply "Running.", '
+      'when a desktop that tells its view 100 high opens the models\' stream, and its turn comes kept whole, '
+      'then it holds the pieces that pass the view and one more, the calls and the compactions one of them, from your fifth message on (S1032).',
+      () async {
+        final world = await worldOf(Reads());
+        final chat = await world.chatWith('app', [
+          ...turnsOfYours(1, 6),
+          claudePrompt('p7', 'Run the tests.', at(7, 0)),
+          for (var n = 1; n <= 3; n++) ...[
+            claudeToolUse('c$n', 'Bash', {'command': 'make $n'}, at(7, 4 * n)),
+            claudeOutput('o$n', 'c$n', 'ok', at(7, 4 * n + 1)),
+            if (n < 3)
+              claudeCompaction(
+                'k$n',
+                at(7, 4 * n + 2),
+                trigger: 'auto',
+                before: 150000,
+                after: 20000,
+              ),
+          ],
+          claudeReply('r7', 'Running.', at(7, 30), tokens: 1000),
+        ], last: 'Running.');
+
+        final model = await world.wholeModelOf(
+          world.watch(view: desktop),
+          chat.chatId,
+        );
+
+        expect(drawnOf(model.turn.items).first, 'p5');
+      },
+    );
+
+    test(
+      'Given a coordinator whose record holds your message "Run the tests.", a call, a compaction and a call, then your message "And the lints." and its reply "Done.", '
+      'then your message "Ship it.", one call and its reply "Shipped.", read a page of two at a time, one of which begins on the call after the compaction, '
+      'when a desktop that tells its view 90 high opens the models\' stream, and its turn comes kept whole, '
+      'then the calls on both sides of the compaction, the piece at its top, are held (S1032).',
+      () async {
+        final world = await worldOf(Reads());
+        final chat = await world.chatWith('app', [
+          ...turnsOfYours(1, 2),
+          ...callTurn(7, 'Run the tests.'),
+          claudeCompaction(
+            'k1',
+            at(7, 30),
+            trigger: 'auto',
+            before: 150000,
+            after: 20000,
+          ),
+          claudeToolUse('c8', 'Bash', {'command': 'make again'}, at(7, 40)),
+          claudeOutput('o8', 'c8', 'ok', at(7, 41)),
+          claudePrompt('p9', 'And the lints.', at(9, 0)),
+          claudeReply('r9', 'Done.', at(9, 30), tokens: 1000),
+          ...callTurn(20, 'Ship it.', reply: 'Shipped.'),
+        ], last: 'Shipped.');
+
+        final model = await world.wholeModelOf(
+          world.watch(view: desktop.copyWith(height: 90)),
+          chat.chatId,
+        );
+
+        expect(drawnOf(model.turn.items), [
+          'c7-call',
+          'c8-call',
+          'p9',
+          'r9',
+          'p20',
+          'c20-call',
+          'r20',
+        ]);
       },
     );
 

@@ -1991,8 +1991,11 @@ final class TranscriptService {
                 rows!,
                 lines,
               );
-        if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
-        return topped;
+        // A run that goes on above a compaction is read on to its start.
+        if (topped != null || next == null) {
+          if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
+          return topped ?? filled;
+        }
       }
       final cursor = next;
       final pieced = await mapOf();
@@ -2054,7 +2057,8 @@ final class TranscriptService {
     final fold = ThreadFold.at(lead, createdAt: createdAt);
     var held = 0;
     for (final item in items) {
-      final step = fold.take(item);
+      // A compaction bounds its places.
+      final step = pieceStepOf(fold.take(item), item, afterAlone: false);
       if (step == FoldStep.none || step == FoldStep.joinsBubble) continue;
       if (step == FoldStep.run && held > 0) break;
       if (step != FoldStep.run && step != FoldStep.joinsRun) break;
@@ -4691,9 +4695,9 @@ final class TranscriptService {
   }
 
   /// Takes [item], newer than every one [pieces] holds, which the thread
-  /// draws as [step], into them (S598): a message or a line alone starts a
+  /// draws as [drawn], into them (S598): a message or a line alone starts a
   /// piece of its own, a run's first line a run, which each line after it
-  /// joins; one of Ruddr's own lines that joins a piece otherwise joins it
+  /// joins, up to a compaction, a piece of its own ([pieceStepOf]); one of Ruddr's own lines that joins a piece otherwise joins it
   /// by its id. [stand] is where the turns stand before it and [after]
   /// after it, [run] the run open before it; [place] where it starts in
   /// the transcripts, null for one of Ruddr's own lines, which the
@@ -4701,7 +4705,7 @@ final class TranscriptService {
   /// of yours made before it that it names, for a notice.
   static void _takePiece(
     List<KeptPiece> pieces,
-    FoldStep step,
+    FoldStep drawn,
     ChatItem item, {
     required TurnStand stand,
     required OpenRun run,
@@ -4727,6 +4731,11 @@ final class TranscriptService {
         start: stand.start,
         run: run,
       ),
+    );
+    final step = pieceStepOf(
+      drawn,
+      item,
+      afterAlone: pieces.lastOrNull?.kind == PieceKind.alone,
     );
     switch (step) {
       case FoldStep.bubble:

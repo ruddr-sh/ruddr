@@ -141,11 +141,13 @@ const runOpenLines = 4;
 /// open, its last four lines, those of them in the turn among them, the
 /// lines before them a rest that stands for them, with how many they are,
 /// the cursor that reads back to them and where the turns stand after
-/// them. The piece at the top, a run, is held from its fourth line from
-/// the end, as a scroll up reads the lines above it. A scroll up reads on
-/// from the page that holds the item above the first held, which reaches
-/// what the fill left out above it. With none held, the turn's lead is
-/// where the turns stand as it begins, [turnBefore] the cursor above it.
+/// them; one across a compaction, a row like any other (S1032), its lines on
+/// each side of it so, as a rest is a slice of one run's places. The piece at
+/// the top, a run, is held from its fourth line from the end, as a scroll up
+/// reads the lines above it. A scroll up reads on from the page that holds the
+/// item above the first held, which reaches what the fill left out above it.
+/// With none held, the turn's lead is where the turns stand as it begins,
+/// [turnBefore] the cursor above it.
 ///
 /// Each item it holds carries its run's stamp (S238; [RunStamper]), from
 /// where [lead] says the run is open, Ruddr's own lines, as each is marked
@@ -201,13 +203,22 @@ Filled fillAbove({
         calls.add((index, call));
       }
     }
-    switch (fold.take(item)) {
+    final drawn = fold.take(item);
+    final step = pieceStepOf(
+      drawn,
+      item,
+      afterAlone: pieces.lastOrNull?.kind == _PieceKind.alone,
+    );
+    final goesOn = drawn == FoldStep.joinsRun;
+    switch (step) {
       case FoldStep.bubble:
         pieces.add(_Piece(_PieceKind.bubble, index));
       case FoldStep.run:
-        pieces.add(_Piece(_PieceKind.run, index)..lines.add(index));
+        pieces.add(
+          _Piece(_PieceKind.run, index, goesOn: goesOn)..lines.add(index),
+        );
       case FoldStep.alone:
-        pieces.add(_Piece(_PieceKind.alone, index));
+        pieces.add(_Piece(_PieceKind.alone, index, goesOn: goesOn));
       case FoldStep.joinsRun:
         pieces.lastOrNull
           ?..lines.add(index)
@@ -221,15 +232,21 @@ Filled fillAbove({
   var height = 0.0;
   var passed = -1;
   for (var at = pieces.length - 1; at >= 0; at--) {
+    if (pieces[at].goesOn) continue;
     height += view._heightOf(pieces[at], items);
     if (height >= view.height) {
       passed = at;
       break;
     }
   }
-  // A piece more than those that pass it.
-  final top = passed - 1;
-  if (top < 0 && before != null) {
+  // A piece more than those that pass it, a run across a compaction from its
+  // first line.
+  var top = passed - 1;
+  while (top > 0 && pieces[top].goesOn) {
+    top--;
+  }
+  final mayGoOn = !wholeTop && top == 0 && _mayGoOnAbove(items, pieces, runs);
+  if ((top < 0 || mayGoOn) && before != null) {
     return (held: above, lead: lead, before: before, filled: false);
   }
   ChatPageLead leadAt(int index) {
@@ -329,6 +346,27 @@ Filled fillAbove({
   );
 }
 
+/// Whether the first of [pieces], which begins what was read, may go on in a run
+/// above it (S1032): a compaction, or a run whose first place it holds, as a
+/// compaction above it bounds its places, never its run. One that [runs], the run
+/// open before each of [items], tells to go on above is held from its open lines
+/// as any long one, its places before them told by its stamps.
+bool _mayGoOnAbove(
+  List<ChatItem> items,
+  List<_Piece> pieces,
+  List<OpenRun?> runs,
+) {
+  final _Piece(:kind, :first) = pieces.first;
+  return switch (kind) {
+    _PieceKind.bubble => false,
+    _PieceKind.run => switch (runs[first]) {
+      (id: null, at: _) => true,
+      _ => false,
+    },
+    _PieceKind.alone => items[first].kind == ChatItemKind.compaction,
+  };
+}
+
 /// Where [piece], a run, shows open from: its fourth line from the end,
 /// counting a rest as the lines it stands for; its first when it has no
 /// more.
@@ -384,11 +422,15 @@ enum _PieceKind { bubble, run, alone }
 /// A piece the thread draws, of the items from [start] to [end]: the
 /// first it draws, [first], and those after it the piece keeps, the
 /// thread's own that it draws nothing of among them; a run's lines by
-/// their places.
+/// their places. One that [goesOn] is of the run the pieces before it are, a
+/// compaction or the lines after one, and takes no row of its own.
 final class _Piece {
-  _Piece(this.kind, this.start) : first = start, end = start + 1;
+  _Piece(this.kind, this.start, {this.goesOn = false})
+    : first = start,
+      end = start + 1;
 
   final _PieceKind kind;
+  final bool goesOn;
   final int start;
   final int first;
   int end;
