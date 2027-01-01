@@ -1042,6 +1042,7 @@ final class BoxPicker {
       ),
       part: phone ? null : _atMark,
       growth: _growing,
+      heard: found.isNotEmpty,
       floating: (floated) => found.isEmpty && _growing.isDismissed
           ? const SizedBox.shrink()
           : PointerGate.around(

@@ -781,23 +781,16 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // end, or over it, rises from behind it ([Popover.rises]). At the
     // pointer, it stands at it, under it or over it where it fits (L512).
     final atPointer = _AtPointer.of(context);
-    return Semantics(
-      // A screen reader comes to what the portal floats from the node the
-      // control is in, by a mark Flutter leaves on it; and a node keeps one
-      // mark alone. In a node that holds another portal's too, as the
-      // composer's does, it would never come to a list you opened there: so
-      // while that shows, its control has a node of its own.
-      container: !_usesEntry && _floats && _open && !_rested,
-      child: Floating(
-        controller: _portal,
-        // Over its control, it keeps inside the window to its very edges.
-        margin: widget.over ? 0 : 8,
-        rises: widget.rises,
-        place: (floated) => _place(floated, atPointer: atPointer),
-        growth: _growing,
-        floating: _anchoredPanel,
-        child: anchor,
-      ),
+    return Floating(
+      controller: _portal,
+      // Over its control, it keeps inside the window to its very edges.
+      margin: widget.over ? 0 : 8,
+      rises: widget.rises,
+      place: (floated) => _place(floated, atPointer: atPointer),
+      growth: _growing,
+      heard: !_usesEntry && _floats && _open && !_rested,
+      floating: _anchoredPanel,
+      child: anchor,
     );
   }
 

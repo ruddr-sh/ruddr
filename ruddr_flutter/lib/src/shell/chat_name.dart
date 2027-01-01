@@ -602,6 +602,7 @@ class RefusalUnder extends HookWidget {
       place: (floated) =>
           FloatBelow(gap: 6, foot: floatingFootOf(floated), orAbove: true),
       growth: growing,
+      heard: coming,
       floating: (context) => SaidAloud(
         words: words,
         asks: true,
