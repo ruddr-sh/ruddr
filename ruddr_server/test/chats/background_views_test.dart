@@ -256,10 +256,11 @@ void main() {
           late BackgroundViews views;
           late int chatId;
           late String path;
+          late List<String> log;
 
           setUp(() async {
             world = await ChatWorld.start(sessionBuilder);
-            views = viewsOf(world);
+            views = viewsOf(world, log: log = []);
             path = await claudeSession('subagents', 1000);
             chatId = (await withSession(world, AgentKind.claude, path)).chatId;
             await until(
@@ -325,6 +326,47 @@ void main() {
                 (told.run?.record, told.run?.words, told.page),
                 (RunRecord.gone, 'Read one note', null),
               );
+            },
+          );
+
+          test(
+            'when you open the run of "Read one note" while its transcript can\'t be read, and then it can, '
+            'then its page comes, though its agent wrote nothing.',
+            () async {
+              final transcript = claudeSubagentPath(path, claudeReads);
+              await setMode(transcript, '000');
+              final heard = Heard(views.watchSubagent(chatId, claudeReads));
+              await untilUnread(log);
+              await setMode(transcript, '600');
+
+              final told = await heard.untilAnyTold(
+                (told) => told.page != null,
+                'its page',
+              );
+
+              expect(
+                told.page!.items.last.kind,
+                ChatItemKind.assistantText,
+              );
+            },
+          );
+
+          test(
+            'when you look at where its subagents are while the transcript of "Wait a long while" can\'t be read, and then it can, '
+            'then how that one ended comes, though its agent wrote nothing.',
+            () async {
+              final transcript = claudeSubagentPath(path, claudeWaits);
+              await setMode(transcript, '000');
+              final heard = Heard(views.watchSubagents(chatId));
+              await untilUnread(log);
+              await setMode(transcript, '600');
+
+              final now = await heard.untilTold((_) => true, 'its subagents');
+
+              final waits = now.subagents.singleWhere(
+                (at) => at.id == claudeWaits,
+              );
+              expect(waits.end?.how, RunEnding.restart);
             },
           );
 
@@ -878,10 +920,11 @@ void main() {
           late int chatId;
           late String path;
           late File printed;
+          late List<String> log;
 
           setUp(() async {
             world = await ChatWorld.start(sessionBuilder);
-            views = viewsOf(world);
+            views = viewsOf(world, log: log = []);
             // Where Claude keeps it: its session's folder in its temporary one.
             final temporary = Directory(
               '${Directory.systemTemp.path}/claude-999999',
@@ -988,6 +1031,108 @@ void main() {
               expect(
                 (now.end?.how, now.end?.exitCode, now.printed),
                 (RunEnding.done, 0, 'tick 1\n'),
+              );
+            },
+          );
+
+          test(
+            'when it prints on while its file can\'t be read, and then it can, '
+            'then what it holds now comes, though its agent wrote nothing.',
+            () async {
+              final heard = Heard(views.watchCommand(chatId, 'bt7ayjr6x'));
+              await heard.untilTold(
+                (now) => now.printed == 'tick 1\n',
+                'what it printed',
+              );
+              await printUnread(printed, 'tick 2\n');
+              await untilUnread(log);
+              await setMode(printed.path, '600');
+
+              final now = await heard.untilTold(
+                (now) => now.printed != 'tick 1\n',
+                'its second line',
+              );
+              expect(now.printed, 'tick 1\ntick 2\n');
+            },
+          );
+
+          test(
+            'when it ends once its file can\'t be read any more, '
+            'then it says so, with its exit code, and keeps what was read before.',
+            () async {
+              final heard = Heard(views.watchCommand(chatId, 'bt7ayjr6x'));
+              await heard.untilTold(
+                (now) => now.printed == 'tick 1\n',
+                'what it printed',
+              );
+              await printUnread(printed, 'tick 2\n');
+              await untilUnread(log);
+
+              await appendLines(path, [
+                fixtureLines('claude/subagents.jsonl')[82],
+              ]);
+
+              final now = await heard.untilTold(
+                (now) => now.end != null,
+                'its end',
+              );
+              expect(
+                (now.end?.how, now.end?.exitCode, now.printed),
+                (RunEnding.done, 0, 'tick 1\n'),
+              );
+            },
+          );
+
+          test(
+            'when its last line can\'t be read as it ends, and then it can, '
+            'then that line comes too.',
+            () async {
+              final heard = Heard(views.watchCommand(chatId, 'bt7ayjr6x'));
+              await heard.untilTold(
+                (now) => now.printed == 'tick 1\n',
+                'what it printed',
+              );
+              await printUnread(printed, 'tick 2\n');
+              await appendLines(path, [
+                fixtureLines('claude/subagents.jsonl')[82],
+              ]);
+              await heard.untilTold((now) => now.end != null, 'its end');
+              await setMode(printed.path, '600');
+
+              final now = await heard.untilTold(
+                (now) => now.printed != 'tick 1\n',
+                'its last line',
+              );
+              expect(now.printed, 'tick 1\ntick 2\n');
+            },
+          );
+
+          test(
+            'when its file goes for good, then it ends, '
+            'then it says so, and keeps what was read before.',
+            () async {
+              final heard = Heard(views.watchCommand(chatId, 'bt7ayjr6x'));
+              await heard.untilTold(
+                (now) => now.printed == 'tick 1\n',
+                'what it printed',
+              );
+              await printed.delete();
+              await heard.untilTold(
+                (now) => now.record == RunRecord.gone,
+                'its file gone',
+              );
+
+              await appendLines(path, [
+                fixtureLines('claude/subagents.jsonl')[82],
+              ]);
+
+              final now = await heard.untilTold(
+                (now) => now.end != null,
+                'its end',
+              );
+              expect(
+                (now.end?.how, now.printed),
+                (RunEnding.done, 'tick 1\n'),
               );
             },
           );
