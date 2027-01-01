@@ -553,8 +553,7 @@ List<String> _panelArgs(
   final run = panel.background?.shown;
   String? key(Place place) => switch (place) {
     (PlaceKind.file, final FilesOf files) => files == file ? _fileKey : null,
-    (PlaceKind.subagent || PlaceKind.command, _) =>
-      place == run ? _runKey : null,
+    (PlaceKind.subagent, _) => place == run ? _runKey : null,
     _ => _placeKey(place),
   };
   final opened = {
@@ -618,11 +617,16 @@ List<String> _panelArgs(
       flag('terminals-of', chat.value),
       if (terminals[chat] case final address?) flag('terminal', address),
     ],
-    // What a chat's agent runs in the background (A765).
-    if (panel.background case BackgroundHeld(:final of, :final opened)) ...[
+    // What a chat's agent runs in the background (A765), and which of its
+    // commands stand unfolded there (A810).
+    if (panel.background case BackgroundHeld(
+      :final of,
+      :final opened,
+      :final unfolded,
+    )) ...[
       flag('background-of', of.value),
-      if (opened.lastOrNull case (:final id, :final command)?)
-        flag(command ? 'background-command' : 'background-subagent', id),
+      if (opened.lastOrNull case final id?) flag('background-subagent', id),
+      if (unfolded != null) flag('background-unfolded', jsonEncode(unfolded)),
     ],
     // A chat's routines, and the one opened, by its name (A477).
     if (panel.routines case (:final of, :final name)) ...[
@@ -965,8 +969,8 @@ const _openedFrom = 'opened-from';
 /// hands over (A529).
 const _fileKey = 'file/';
 
-/// How a flag names the subagent's run or the command that a panel shows opened,
-/// the one it hands over (A766).
+/// How a flag names the subagent's run that a panel shows opened, the one it
+/// hands over (A766).
 const _runKey = 'run/';
 
 /// How a flag names [place]: its kind, then, after a slash, which one, as
@@ -1186,15 +1190,26 @@ SidePanel? _panelOf(
     terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
     background: backgroundOf == null
         ? null
-        : BackgroundHeld(
-            ChatId(backgroundOf),
-            opened: [
-              if (named['background-subagent'] case final id?)
-                (id: id, command: false)
-              else if (named['background-command'] case final id?)
-                (id: id, command: true),
-            ],
-          ),
+        : switch ((
+            BackgroundHeld(
+              ChatId(backgroundOf),
+              opened: [?named['background-subagent']],
+              unfolded: switch (_jsonIn(named['background-unfolded'])) {
+                final List<Object?> ids => [...ids.whereType<String>()],
+                _ => null,
+              },
+            ),
+            named['background-command'],
+          )) {
+            // An app from before A810 had a command on a page of its own.
+            (final held, final id?) => held.bringing(id),
+            (final held, null) when held.opened.isEmpty =>
+              switch (held.unfolded?.lastOrNull) {
+                final id? => held.bringing(id),
+                null => held,
+              },
+            (final held, null) => held,
+          },
     routines: routinesOf == null
         ? null
         : (of: ChatId(routinesOf), name: named['routine']),

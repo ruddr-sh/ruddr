@@ -130,6 +130,7 @@ class BackgroundRuns {
     return (
       commands: commands.length,
       subagents: subagents.length,
+      command: only is BackgroundCommand ? only.id : null,
       words: words,
       code: switch (only) {
         BackgroundCommand(:final code) => code,
@@ -164,12 +165,14 @@ class BackgroundRuns {
 typedef StartedSubagent = ({String id, int atWork});
 
 /// What an agent left running once its turn ended, as one line says it: how
-/// many [commands] and how many [subagents]; and of one alone that its agent has
-/// words for, its [words], whether they're [code], and [since] when it runs. It
-/// holds no list, so that a record of what a row draws can hold it.
+/// many [commands] and how many [subagents]; of a command alone, which one, its
+/// [command]'s id; and of one alone that its agent has words for, its [words],
+/// whether they're [code], and [since] when it runs. It holds no list, so that a
+/// record of what a row draws can hold it.
 typedef LeftRunning = ({
   int commands,
   int subagents,
+  String? command,
   String? words,
   bool? code,
   DateTime? since,

@@ -31,6 +31,7 @@ Future<void> startOnRoutines(
   FakeBackend backend, {
   required ChatId chat,
   DateTime? at,
+  List<String> args = const [],
 }) async {
   tester.view
     ..physicalSize = desktopDrawing
@@ -41,8 +42,9 @@ Future<void> startOnRoutines(
     backend: backend,
     frame: FakeFrame(),
     clock: drawingClock(at),
+    overrides: args.isEmpty ? const [] : startedWith(args),
   );
-  await showChat(tester, chat);
+  if (args.isEmpty) await showChat(tester, chat);
   await deliver(tester);
 }
 

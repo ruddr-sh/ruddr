@@ -39,8 +39,7 @@ import 'chat_find_view.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
 import 'in_background.dart' show BackgroundShows;
-import 'run_opened.dart'
-    show CommandRunShows, RunDetail, RunHead, RunTitle, SubagentRunShows;
+import 'run_opened.dart' show RunDetail, RunHead, RunTitle, SubagentRunShows;
 import 'routines.dart' show RoutinesShows;
 import 'chat_threads.dart';
 import 'decision_history.dart';
@@ -3613,7 +3612,6 @@ class _BackgroundShows extends StatelessWidget {
         place: place,
         child: switch (place) {
           (PlaceKind.subagent, final RunOf run) => SubagentRunShows(run: run),
-          (PlaceKind.command, final RunOf run) => CommandRunShows(run: run),
           _ => BackgroundShows(chat: held.of, owner: owner),
         },
       ),

@@ -79,10 +79,8 @@ enum PlaceKind {
   /// A chat's routine, by its name.
   routine,
 
-  /// A subagent's run, and a command a chat's agent left running, by the chat and
-  /// its id ([RunOf]; A766).
+  /// A subagent's run, by the chat and its id ([RunOf]; A766).
   subagent,
-  command,
 }
 
 /// A place a thing is opened from, or a thing that's open, by its name alone,

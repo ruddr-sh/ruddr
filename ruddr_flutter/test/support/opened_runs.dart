@@ -7,12 +7,15 @@ import 'package:ruddr_flutter/src/model/background_opened.dart';
 import 'package:ruddr_flutter/src/model/background_run.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/command_run.dart' show CommandRunShows;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show filesFindPause;
 import 'package:ruddr_flutter/src/shell/run_now_line.dart';
 import 'package:ruddr_flutter/src/shell/run_opened.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/follows_foot.dart' show FollowsFoot;
 import 'package:ruddr_flutter/src/widgets/found_words.dart';
 import 'package:ruddr_flutter/src/widgets/jump_button.dart';
+import 'package:ruddr_flutter/src/widgets/still_list.dart' show StillItem;
 
 import 'agents.dart' show grok;
 import 'held_fixtures.dart';
@@ -204,6 +207,18 @@ abstract final class OpenedRuns {
       HeldPage.backend(HeldPage.desk(HeldPage.eight))
         ..tellCommandRun(desk, command);
 
+  /// The oldest of the eight commands, and twenty that came after it, more than the
+  /// list has room for.
+  static List<BackgroundCommand> get oldestAndTwenty => [
+    HeldPage.eight.commands.first,
+    for (var n = 1; n <= 20; n++)
+      HeldPage.command(
+        'newer-$n',
+        'Watch the tide at berth $n',
+        HeldPage.at(12, n),
+      ),
+  ];
+
   /// The page's backend on [chat], its agent a Grok, which its server describes.
   static FakeBackend withGrok(Chat chat) =>
       HeldPage.backend(chat.copyWith(kind: grok.kind))
@@ -223,9 +238,20 @@ abstract final class OpenedRuns {
 }
 
 /// The subagent's run that shows opened, in the side panel or on the phone's
-/// screen, and the command.
+/// screen.
 final runOpened = find.byType(SubagentRunShows);
+
+/// What the command unfolded in the list shows under its row, and the box what it
+/// printed scrolls in.
 final commandOpened = find.byType(CommandRunShows);
+final printedBox = find.descendant(
+  of: commandOpened,
+  matching: find.byType(FollowsFoot),
+);
+
+/// The row of the command [id] in the list, with what it shows unfolded.
+Finder commandRow(String id) =>
+    find.byWidgetPredicate((widget) => widget is StillItem && widget.id == id);
 
 /// What the side panel's head says over the run opened, as it's drawn: its name,
 /// and what it is; … after one that's cut short.
@@ -284,9 +310,9 @@ String oldestPrinted(WidgetTester tester) {
   return texts[texts.indexOf('…') + 1].split('\n').first;
 }
 
-/// What the line says that stands at the top of the view of the command opened.
+/// What the line says that stands at the top of the box of what a command printed.
 String lineRead(WidgetTester tester) {
-  final top = tester.getRect(commandOpened).topLeft + const Offset(0, 1);
+  final top = tester.getRect(printedBox).topLeft + const Offset(0, 1);
   final drawn = tester.renderObjectList<RenderParagraph>(
     find.descendant(of: commandOpened, matching: find.byType(RichText)),
   );

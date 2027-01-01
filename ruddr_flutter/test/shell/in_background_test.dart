@@ -837,6 +837,8 @@ void main() {
         'Commands',
         'A command with no name',
         'Since 14:57',
+        // One alone comes unfolded (A810).
+        "What it printed isn't kept any more",
       ]);
     },
   );

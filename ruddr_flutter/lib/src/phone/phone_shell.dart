@@ -1082,10 +1082,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       (PlaceKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
       (PlaceKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
       (PlaceKind.find, final ChatId chat) => FindScreen(chat: chat),
-      (PlaceKind.subagent || PlaceKind.command, final RunOf run) => RunScreen(
-        run: run,
-        command: place.$1 == PlaceKind.command,
-      ),
+      (PlaceKind.subagent, final RunOf run) => RunScreen(run: run),
       (PlaceKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
       (PlaceKind.page, final PageId page) => PageScreen(page: page),
       (PlaceKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),

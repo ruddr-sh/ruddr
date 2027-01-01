@@ -218,6 +218,7 @@ void main() {
       expect(chat.leftRunning, (
         commands: 1,
         subagents: 0,
+        command: 'command',
         words: 'dart test',
         code: true,
         since: _since,

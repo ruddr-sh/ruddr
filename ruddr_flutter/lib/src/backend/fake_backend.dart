@@ -4488,10 +4488,23 @@ class FakeBackend implements Backend {
     _commandRunsMoved.add(of);
   }
 
+  /// What a watch of a command's run waits for before it tells anything, as from
+  /// a slow server; one that fails fails the watch.
+  Future<void>? commandRunWaits;
+
   /// One it was never told of is one its agent's program let go.
   @override
   Stream<CommandRun> watchCommandRun(ChatId chat, String id) =>
-      Stream.multi((listener) {
+      Stream.multi((listener) async {
+        if (commandRunWaits case final waits?) {
+          try {
+            await waits;
+          } on Object catch (error) {
+            listener.addError(error);
+            return;
+          }
+          if (!listener.hasListener) return;
+        }
         final of = (chat: chat, id: id);
         void tell() => listener.add(
           _commandRuns[of] ??

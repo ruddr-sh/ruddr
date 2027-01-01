@@ -731,61 +731,103 @@ class FindHeld {
 }
 
 /// What In the background holds (A765, A766): what the agent of a chat, [of],
-/// runs beside its turn, in a list, or, of it, what you [opened], each from the
-/// one before it, as a subagent's run from the one that started it.
+/// runs beside its turn, in a list, some of its commands [unfolded] there
+/// (A810), or, of it, the subagents' runs you [opened], each from the one before
+/// it, as one from the one that started it.
 @immutable
 class BackgroundHeld {
-  const BackgroundHeld(this.of, {this.opened = const []});
+  const BackgroundHeld(
+    this.of, {
+    this.opened = const [],
+    this.unfolded,
+    this.brings,
+  });
 
   final ChatId of;
-  final List<RunOpened> opened;
 
-  /// The one that shows, as a place; null while the list does.
+  /// The runs you opened, by their subagents' ids.
+  final List<String> opened;
+
+  /// The commands that stand unfolded in the list, by their ids, the one you
+  /// unfolded last at the end; null until the list has shown, which unfolds one
+  /// that runs alone ([SidePanels.settleCommands]).
+  final List<String>? unfolded;
+
+  /// The one of [unfolded] that the list comes for, as the foot named it or a
+  /// window before had it, which it brings into sight once as it shows; null for
+  /// none.
+  final String? brings;
+
+  /// The run that shows, as a place; null while the list does.
   Place? get shown => opened.isEmpty ? null : _placeOf(opened.last);
 
-  /// Each it holds, as a place.
+  /// Each run it holds, as a place.
   Iterable<Place> get places => opened.map(_placeOf);
 
-  Place _placeOf(RunOpened run) => (
-    run.command ? PlaceKind.command : PlaceKind.subagent,
-    (chat: of, id: run.id),
-  );
+  Place _placeOf(String id) => (PlaceKind.subagent, (chat: of, id: id));
 
-  /// It with [run] opened [from] one it holds, over that; else alone.
-  BackgroundHeld opening(RunOpened run, {Place? from}) {
+  /// It with the run of the subagent [id] opened [from] one it holds, over that;
+  /// else alone.
+  BackgroundHeld opening(String id, {Place? from}) {
     final under = opened.indexWhere((each) => _placeOf(each) == from) + 1;
-    return BackgroundHeld(
-      of,
+    return _with(
       opened: [
         for (final each in opened.take(under))
-          if (each != run) each,
-        run,
+          if (each != id) each,
+        id,
       ],
     );
   }
 
   /// It back at [place], what was opened from it gone.
-  BackgroundHeld backAt(Place place) => BackgroundHeld(
-    of,
+  BackgroundHeld backAt(Place place) => _with(
     opened: opened.sublist(
       0,
       opened.lastIndexWhere((each) => _placeOf(each) == place) + 1,
     ),
   );
 
+  /// It without the run opened last.
+  BackgroundHeld get back =>
+      _with(opened: opened.sublist(0, opened.length - 1));
+
+  /// Its list, its commands folded and unfolded as they stood.
+  BackgroundHeld get listed => _with(opened: const []);
+
+  /// Its list come for the command [id], unfolded with those that stood so.
+  BackgroundHeld bringing(String id) => BackgroundHeld(
+    of,
+    unfolded: [
+      for (final each in unfolded ?? const <String>[])
+        if (each != id) each,
+      id,
+    ],
+    brings: id,
+  );
+
+  /// It with these commands [unfolded] in the list.
+  BackgroundHeld unfolding(List<String> unfolded) =>
+      BackgroundHeld(of, opened: opened, unfolded: unfolded);
+
+  BackgroundHeld _with({required List<String> opened}) =>
+      BackgroundHeld(of, opened: opened, unfolded: unfolded);
+
   @override
   bool operator ==(Object other) =>
       other is BackgroundHeld &&
       other.of == of &&
-      listEquals(other.opened, opened);
+      listEquals(other.opened, opened) &&
+      listEquals(other.unfolded, unfolded) &&
+      other.brings == brings;
 
   @override
-  int get hashCode => Object.hash(of, Object.hashAll(opened));
+  int get hashCode => Object.hash(
+    of,
+    Object.hashAll(opened),
+    unfolded == null ? null : Object.hashAll(unfolded!),
+    brings,
+  );
 }
-
-/// One of what a chat's agent ran beside its turn as you opened it, by its id,
-/// and whether it's a [command] or a subagent's run.
-typedef RunOpened = ({String id, bool command});
 
 /// Where a page in the panel stands (A54): its state, by its address, as
 /// `#d-card`, or empty at its start; how far down it is; and whether its
@@ -1360,9 +1402,11 @@ class SidePanel {
       ),
       (PlaceKind.background, final ChatId chat) => left._showing(
         kind: PanelKind.background,
-        background: BackgroundHeld(chat),
+        background: background?.of == chat
+            ? background!.listed
+            : BackgroundHeld(chat),
       ),
-      (PlaceKind.subagent || PlaceKind.command, _)
+      (PlaceKind.subagent, _)
           when left.background?.places.contains(from) ?? false =>
         left._showing(
           kind: PanelKind.background,
@@ -2015,15 +2059,47 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
   /// Lets go of what [chat]'s agent runs in the background in [owner]'s panel,
   /// the last of it ended, as [dropTerminals] does of its terminals.
-  /// What you opened of it stays, as it can be read once it ended (A766).
+  /// A run you opened of it stays, as it can be read once it ended (A766).
   void dropBackground(Object? owner, ChatId chat) {
     final panel = state[owner];
-    if (panel == null || panel.background != BackgroundHeld(chat)) return;
+    final held = panel?.background;
+    if (panel == null || held?.of != chat || held!.shown != null) return;
     _put(
       owner,
       panel.shows == PanelKind.background
           ? panel.closed
           : panel._showing(background: null),
+    );
+  }
+
+  /// Keeps the commands of [chat]'s that stand [unfolded] as [owner]'s panel
+  /// first lists them, as the panel's own: one that ran alone stays unfolded as
+  /// others start, and one left alone later stays as it was (A810). The list has
+  /// brought the one it came for ([BackgroundHeld.brings]).
+  void settleCommands(Object? owner, ChatId chat, List<String> unfolded) {
+    final panel = state[owner];
+    final held = panel?.background;
+    if (panel == null || held?.of != chat) return;
+    if (held!.unfolded != null && held.brings == null) return;
+    _put(owner, panel._showing(background: held.unfolding(unfolded)));
+  }
+
+  /// Unfolds the command [id] of [chat]'s where [owner]'s panel lists it, or
+  /// folds it (A810).
+  void turnCommand(Object? owner, ChatId chat, String id) {
+    final panel = state[owner];
+    final held = panel?.background;
+    if (panel == null || held?.of != chat) return;
+    final unfolded = held!.unfolded ?? const <String>[];
+    _put(
+      owner,
+      panel._showing(
+        background: held.unfolding([
+          for (final each in unfolded)
+            if (each != id) each,
+          if (!unfolded.contains(id)) id,
+        ]),
+      ),
     );
   }
 
@@ -2847,27 +2923,33 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     background: BackgroundHeld(chat),
   );
 
-  /// Opens the run of [chat]'s subagent [id], or its [command], under In the
-  /// background (A766): [from] the list or another's run there, the panel as wide
-  /// as it is, else beside the chat, from its thread. On the phone it takes the
-  /// screen.
-  void openRun(ChatId chat, String id, {bool command = false, Place? from}) =>
-      ref.opening(() {
-        final RunOpened run = (id: id, command: command);
-        final panel = _inFront();
-        final within = from != null && from == state.placeShown;
-        final held = panel.background;
-        final next = (held?.of == chat ? held! : BackgroundHeld(chat)).opening(
-          run,
-          from: within ? from : null,
-        );
-        _opens(next.shown!, within ? from : null);
-        _panel = panel._showing(
-          expanded: within ? null : false,
-          kind: PanelKind.background,
-          background: next,
-        );
-      });
+  /// Goes through the door of what [chat]'s agent runs beside its turn, as [door]
+  /// does, by a line that names the [command] of that id alone, or none: its list
+  /// then shows with that one unfolded, in sight (A810).
+  void backgroundDoor(ChatId chat, {String? command}) {
+    door(chat, PanelKind.background);
+    if (command == null || state.backgroundShown != chat) return;
+    _panel = state._showing(background: state.background!.bringing(command));
+  }
+
+  /// Opens the run of [chat]'s subagent [id] under In the background (A766):
+  /// [from] the list or another's run there, the panel as wide as it is, else
+  /// beside the chat, from its thread. On the phone it takes the screen.
+  void openRun(ChatId chat, String id, {Place? from}) => ref.opening(() {
+    final panel = _inFront();
+    final within = from != null && from == state.placeShown;
+    final held = panel.background;
+    final next = (held?.of == chat ? held! : BackgroundHeld(chat)).opening(
+      id,
+      from: within ? from : null,
+    );
+    _opens(next.shown!, within ? from : null);
+    _panel = panel._showing(
+      expanded: within ? null : false,
+      kind: PanelKind.background,
+      background: next,
+    );
+  });
 
   /// Shows [chat]'s code under Code, its work or its files as you left
   /// them, docked beside the chat, in place of the review it held (A156).
@@ -3805,10 +3887,7 @@ extension _Changes on SidePanel {
       expanded: expanded,
     ),
     PanelKind.background when background!.opened.length > 1 => _showing(
-      background: BackgroundHeld(
-        background!.of,
-        opened: background!.opened.sublist(0, background!.opened.length - 1),
-      ),
+      background: background!.back,
     ),
     PanelKind.background => _showing(background: null),
     PanelKind.issue => _showing(issue: issue?.uncovered),

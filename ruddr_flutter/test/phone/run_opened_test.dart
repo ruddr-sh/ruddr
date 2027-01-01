@@ -8,15 +8,12 @@ import '../support/in_background.dart';
 import '../support/opened_runs.dart';
 import '../support/phone.dart' show phoneStack;
 import '../support/phone_issues.dart' show goBack;
-import '../support/routines.dart' show textsIn;
 
-// What a tap on something that runs under an agent opens on the phone (A766;
-// design page 150, `#phone-sub`): the desktop's views, each on a screen of its own.
+// What a tap on a subagent that runs under an agent opens on the phone (A766;
+// design page 150, `#phone-sub`): the desktop's view, on a screen of its own.
 
-/// The line of `map`'s by what it was started for, and the oldest command's row.
+/// The line of `map`'s by what it was started for.
 const _map = 'Map the review pane as built';
-const _machines =
-    'Tell me once the build machines take a run again, asking once an hour';
 
 void main() {
   group(
@@ -96,44 +93,6 @@ void main() {
         expect(heldSheet, findsNothing);
         expect(phoneStack(tester).last, 'RunScreen');
       });
-    },
-  );
-
-  group(
-    'Given Release desk open on the phone, its agent at rest with eight commands left running, the sheet of them up,',
-    () {
-      late FakeBackend backend;
-
-      setUp(() {
-        backend = OpenedRuns.withCommand(OpenedRuns.machines());
-      });
-
-      testWidgets(
-        "when you tap a command's row, "
-        'then it takes the screen, with what it printed so far, as on the desktop.',
-        (tester) async {
-          await startPhoneOnHeld(tester, backend, chat: OpenedRuns.desk);
-          await clickLine(tester, '8 commands running');
-          final row = find.descendant(
-            of: heldSheet,
-            matching: find.text(_machines),
-          );
-          await tester.ensureVisible(row);
-          await tester.pump();
-
-          await clickRun(tester, row);
-
-          expect(phoneStack(tester).last, 'RunScreen');
-          expect(textsIn(tester, commandOpened), [
-            'Running',
-            'Since yesterday 11:01',
-            'Its command',
-            'python3 -I machines-watch.py',
-            'What it printed',
-            OpenedRuns.refused,
-          ]);
-        },
-      );
     },
   );
 }
