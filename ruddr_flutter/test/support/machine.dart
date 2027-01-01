@@ -504,6 +504,14 @@ Finder driveBar(String name) => inMachinePanel(
   find.ancestor(of: find.text(name), matching: find.byType(DriveBar)),
 );
 
+/// The ink of the [share] over the bar of the drive called [name].
+Color? driveShareInk(WidgetTester tester, String name, String share) => tester
+    .widget<Text>(
+      find.descendant(of: driveBar(name), matching: find.text(share)),
+    )
+    .style
+    ?.color;
+
 /// Taps what [finder] finds in the Machine panel, a tile, a row or a
 /// button, and lets what it opens come to its end.
 Future<void> tapInMachine(WidgetTester tester, Finder finder) async {

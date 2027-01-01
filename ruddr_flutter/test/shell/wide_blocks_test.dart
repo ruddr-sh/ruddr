@@ -15,6 +15,7 @@ import '../phone/page_screen_test.dart' show n4OnPhone;
 import '../support/app.dart' show FakeFrame, showChat, turnWheel;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
+import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -26,7 +27,7 @@ import '../support/thread_fixtures.dart';
 import '../support/threads.dart'
     show cardOf, lineOf, startThreaded, tapThenSettle;
 import '../support/wide_blocks.dart';
-import '../widgets/quiet_scrollbar_test.dart' show thumbRect;
+import '../widgets/quiet_scrollbar_test.dart' show thumbOf, thumbRect;
 import 'copy_test.dart' show openFormattedOnPhone, pressCopy;
 import 'formatted_bubble_test.dart' show linesOf, searchWith;
 import 'page_docked_test.dart' show n4Row;
@@ -72,6 +73,21 @@ Offset _startOf(WidgetTester tester, Finder block) =>
     goesOn: lines.length > 1,
     inside: lines.every((line) => line.right <= room.right),
     scrolls: acrossOf(tester, wordsUnder(within, changed)).maxScrollExtent,
+  );
+}
+
+/// How [block]'s bar stands: whether it shows whole, under what the block holds,
+/// which ends at [foot], and inside the block.
+({bool shows, bool under, bool inside}) _barIn(
+  WidgetTester tester,
+  Finder block, {
+  required double foot,
+}) {
+  final bar = thumbRect(tester, block);
+  return (
+    shows: thumbOf(tester, block).shown == 1,
+    under: bar.top >= foot,
+    inside: bar.bottom <= windowRect(tester, block).bottom,
   );
 }
 
@@ -189,6 +205,37 @@ void main() {
             ),
             (under: true, inside: true, block: before),
           );
+        },
+        variant: desktop,
+      );
+
+      testWidgets(
+        'when it opens, '
+        'then the tree fades at its right alone, where it is cut (wide/p1 A).',
+        (tester) async {
+          await openOnDesktop(tester, thread);
+
+          expect(fadesOf(tester, _tree), (left: false, right: true));
+        },
+        variant: desktop,
+      );
+
+      testWidgets(
+        'when the wheel turns down over the tree with Shift held, to its end, '
+        'then the tree fades at its left alone, where it is cut by then (wide/p1 A).',
+        (tester) async {
+          await openOnDesktop(tester, thread);
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await turnWheel(
+            tester,
+            tester.getCenter(_tree),
+            2 * acrossIn(tester, _tree).maxScrollExtent,
+          );
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await settle(tester);
+
+          expect(fadesOf(tester, _tree), (left: true, right: false));
         },
         variant: desktop,
       );
@@ -449,23 +496,97 @@ void main() {
     'when it opens, '
     'then the table scrolls sideways, the path on one line (wide/p1 A).',
     (tester) async {
-      final path = 'search_${'field_' * 24}';
-
-      await openOnDesktop(tester, [
-        answerOf('| Part | Where |\n|---|---|\n| Windows | $path |'),
-      ]);
+      await openOnDesktop(tester, [answerOf(pathTable)]);
 
       expect(
         (
-          path: linesOf(path).length,
+          path: linesOf(longPath).length,
           scrolls:
               acrossOf(
                 tester,
-                wordsUnder(find.byType(ThreadView), path),
+                wordsUnder(find.byType(ThreadView), longPath),
               ).maxScrollExtent >
               0,
         ),
         (path: 1, scrolls: true),
+      );
+    },
+    variant: desktop,
+  );
+
+  testWidgets(
+    "Given Search on the desktop, its agent's answer a table with a path of 150 letters in one cell, "
+    'when the pointer comes to rest on the table, '
+    'then it fades at its right alone, its own bar under its last row (wide/p1 A).',
+    (tester) async {
+      await openOnDesktop(tester, [answerOf(pathTable)]);
+      final table = wideAround(wordsUnder(find.byType(ThreadView), longPath));
+
+      await pointAt(tester, table);
+
+      expect(
+        (
+          fades: fadesOf(tester, table),
+          bar: _barIn(tester, table, foot: linesOf(longPath).last.bottom),
+        ),
+        (
+          fades: (left: false, right: true),
+          bar: (shows: true, under: true, inside: true),
+        ),
+      );
+    },
+    variant: desktop,
+  );
+
+  testWidgets(
+    'Given P3 open in the side panel, its context a diagram wider than the panel, '
+    'when the pointer comes to rest on the diagram, '
+    'then it fades at its right alone, its own bar under it (wide/p1 A).',
+    (tester) async {
+      await showDecision(tester, _p3With(wideDiagram), DecisionsPage.p3.id);
+      final drawn = inPanel(drawnDiagrams);
+      final block = wideAround(drawn);
+
+      await pointAt(tester, block);
+
+      expect(
+        (
+          fades: fadesOf(tester, block),
+          bar: _barIn(tester, block, foot: windowRect(tester, drawn).bottom),
+        ),
+        (
+          fades: (left: false, right: true),
+          bar: (shows: true, under: true, inside: true),
+        ),
+      );
+    },
+    variant: desktop,
+  );
+
+  testWidgets(
+    'Given P3 open in the side panel, its context a table with a path of 150 letters in one cell, '
+    'when the pointer comes to rest on the table, '
+    'then it fades at its right alone, its own bar under its last row (wide/p1 A).',
+    (tester) async {
+      await showDecision(tester, _p3With(pathTable), DecisionsPage.p3.id);
+      final words = inPanel(find.byType(DecisionTable));
+      final table = wideAround(wordsUnder(words, longPath));
+
+      await pointAt(tester, table);
+
+      expect(
+        (
+          fades: fadesOf(tester, table),
+          bar: _barIn(
+            tester,
+            table,
+            foot: linesOf(longPath, within: words).last.bottom,
+          ),
+        ),
+        (
+          fades: (left: false, right: true),
+          bar: (shows: true, under: true, inside: true),
+        ),
       );
     },
     variant: desktop,

@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/page_field.dart';
 import 'package:ruddr_flutter/src/shell/page_rows.dart';
 import 'package:ruddr_flutter/src/shell/page_texts.dart' show picturesBeside;
 
+import '../support/app.dart' show turnWheel;
 import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/images.dart';
 import '../support/motion.dart';
@@ -661,6 +662,23 @@ void main() {
     },
   );
 
+  testWidgets('Given a page taller than its window, '
+      'when the wheel turns a notch down over it, '
+      "then it's on its way midway, and there by motion.md's limit.", (
+    tester,
+  ) async {
+    final page = [for (var at = 0; at < 60; at++) 'Tide $at'].join('\n\n');
+    final scroll = await showPageField(tester, typingIn('¦$page'), height: 300);
+
+    await turnWheel(tester, beforeLetter(tester, 'Tide 1', 0), 100);
+    await tester.pump(midMotion);
+    final midway = scroll.offset;
+    await tester.pump(motionLimit);
+
+    expect(midway, inExclusiveRange(0, 100));
+    expect(scroll.offset, 100);
+  });
+
   testWidgets("Given a task's box, the caret in the paragraph over it, "
       'when the box is clicked, '
       'then the task is done, and neither the caret nor the page moved.', (
@@ -692,6 +710,52 @@ void main() {
     expect(written(typing), 'High **watt¦er** comes');
     expect(wordsDrawn(tester, 'High watter comes'), isNotNull);
   });
+
+  testWidgets('Given the caret in a block of Dart, '
+      "when a letter is typed on the system's keyboard, "
+      'then the next frame shows it there, and the file has it.', (
+    tester,
+  ) async {
+    final typing = typingIn('```dart\nfinal day¦ = 1;\n```');
+    await showPageField(tester, typing);
+
+    await SystemKeyboard(tester).type('s');
+
+    expect(wordsDrawn(tester, 'final days = 1;'), isNotNull);
+    expect(written(typing), '```dart\nfinal days¦ = 1;\n```');
+  });
+
+  testWidgets("Given the caret in a table's cell, "
+      "when a letter is typed on the system's keyboard, "
+      'then the next frame shows it there, and the file has it.', (
+    tester,
+  ) async {
+    final typing = typingIn('| Day | High |\n| --- | --- |\n| One | nine¦ |');
+    await showPageField(tester, typing);
+
+    await SystemKeyboard(tester).type('s');
+
+    expect(wordsDrawn(tester, 'nines'), isNotNull);
+    expect(written(typing), '| Day | High |\n| --- | --- |\n| One | nines¦ |');
+  });
+
+  testWidgets(
+    'Given a page with math among its words and on a line of its own, '
+    'when a letter is typed in those words, '
+    'then the math stands as its text, on the page and in the file.',
+    (tester) async {
+      const among = r'$h = a_1 + b_1$';
+      const alone = r'$$h = \sum_{i=1}^{n} a_i \cos(w_i t)$$';
+      final typing = typingIn('High¦ is $among\n\n$alone');
+      await showPageField(tester, typing);
+
+      await SystemKeyboard(tester).type('s');
+
+      expect(wordsDrawn(tester, 'Highs is $among'), isNotNull);
+      expect(wordsDrawn(tester, alone), isNotNull);
+      expect(written(typing), 'Highs¦ is $among\n\n$alone');
+    },
+  );
 
   testWidgets('Given a selection over two paragraphs, '
       "when a letter is typed on the system's keyboard, "

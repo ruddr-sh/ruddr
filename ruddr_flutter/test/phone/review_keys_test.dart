@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show ReviewConversation;
+import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/check_logs.dart';
 import '../support/keys.dart' show tipSays;
@@ -51,6 +52,28 @@ void main() {
           expect(
             (key: reviewKeyChosen(tester), lit: reviewRowsLit(tester).length),
             (key: 'Threads', lit: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, '
+        'then the count of its threads that wait on you is gold, and those of its files and its commits dim.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          final palette = Palette.of(tester.element(threadsKey));
+          expect(
+            (
+              threads: keyCountInk(tester, 'Threads'),
+              files: keyCountInk(tester, 'Files'),
+              commits: keyCountInk(tester, 'Commits'),
+            ),
+            (
+              threads: palette.accent,
+              files: palette.ink3,
+              commits: palette.ink3,
+            ),
           );
         },
       );

@@ -20,6 +20,8 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
         PendingReply,
         PreviewToggle,
         ReviewThreadCards;
+import 'package:ruddr_flutter/src/shell/review_conversation.dart'
+    show ThreadLink;
 import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -32,12 +34,14 @@ import '../support/links.dart';
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
+import '../support/pull_reviews.dart' show inConversation, openConversation;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/thread_cards.dart';
 import '../support/thread_lines.dart';
+import 'draft_last_word_test.dart' as last_word show standsIn;
 import 'review_github_comment_test.dart' show inPending;
 import 'review_github_threads_test.dart'
     show
@@ -82,32 +86,43 @@ final talkOnTheirs = [
   ),
 ];
 
-/// mira-k answers tvaldez on GitHub with [words], and the review is read again.
-void answeredByMira(FakeBackend backend, String words) => backend.tellReview(
-  PullReview.reviewOf(
-    github: PullReview.githubOf(
-      threads: [
-        ReviewGitHubThread(
-          id: 501,
-          path: ReviewPage.picker,
-          line: 43,
-          startLine: 42,
-          side: CodeSide.head,
-          commit: ReviewPage.second,
-          comments: [
-            ...PullReview.thread.comments,
-            ReviewGitHubComment(
-              id: 502,
-              who: 'mira-k',
-              at: DateTime.utc(2026, 11, 23, 14),
-              body: words,
+/// Your word after that answer, three minutes later.
+final yourLastWord = PageEntry(
+  kind: PageEntryKind.write,
+  at: DateTime(2026, 11, 23, 11, 5),
+  id: 'n6',
+  note: 'n4',
+  words: 'Then leave it.',
+);
+
+/// mira-k answers tvaldez on GitHub with [words], [at] its time, and the review is
+/// read again.
+void answeredByMira(FakeBackend backend, String words, {DateTime? at}) =>
+    backend.tellReview(
+      PullReview.reviewOf(
+        github: PullReview.githubOf(
+          threads: [
+            ReviewGitHubThread(
+              id: 501,
+              path: ReviewPage.picker,
+              line: 43,
+              startLine: 42,
+              side: CodeSide.head,
+              commit: ReviewPage.second,
+              comments: [
+                ...PullReview.thread.comments,
+                ReviewGitHubComment(
+                  id: 502,
+                  who: 'mira-k',
+                  at: at ?? DateTime.utc(2026, 11, 23, 14),
+                  body: words,
+                ),
+              ],
             ),
           ],
         ),
-      ],
-    ),
-  ),
-);
+      ),
+    );
 
 /// The one box tvaldez's thread had before its two cards, as a version from then
 /// names it.
@@ -417,6 +432,32 @@ void main() {
             ),
             (rows: 1, waiting: true, answered: false, key: 'Threads 1'),
           );
+        },
+      );
+
+      testWidgets(
+        'when its Conversation is opened, and the link to its lines in it clicked, '
+        "then its two cards stand on them, GitHub's over your talk's (thread-apart/p1 A).",
+        (tester) async {
+          await startWithReview(
+            tester,
+            backend,
+            clock: drawingClock(DateTime(2026, 11, 23, 15)),
+          );
+          await openReviewExpanded(tester);
+          await openConversation(tester);
+          final link = inConversation(find.byType(ThreadLink));
+          await tester.ensureVisible(link);
+          await letPageSettle(tester);
+
+          await tester.tap(link);
+          await letPageSettle(tester);
+
+          expect(_apart(tester, reviewCode), (
+            theirs: 1,
+            answer: 1,
+            under: true,
+          ));
         },
       );
 
@@ -1198,6 +1239,38 @@ void main() {
       await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
 
       expect(_apart(tester, threadAlone), (theirs: 1, answer: 1, under: true));
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43, and your talk with its agent there, the last word yours, "
+    'when its list shows its threads, and mira-k then answers on GitHub, '
+    "then the thread goes from Answered, by your word in your talk's card, to Waiting on you, by the one in GitHub's (thread-apart/p1 A).",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [...talkOnTheirs, yourLastWord],
+      );
+      await startWithReview(
+        tester,
+        backend,
+        clock: drawingClock(DateTime(2026, 11, 23, 15)),
+      );
+      await openReviewExpanded(tester);
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      final before = last_word.standsIn(tester).under;
+
+      answeredByMira(
+        backend,
+        'It keeps the list from flickering.',
+        at: DateTime(2026, 11, 23, 12),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (before: before, now: last_word.standsIn(tester).under),
+        (before: 'ANSWERED', now: 'WAITING ON YOU'),
+      );
     },
   );
 }

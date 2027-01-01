@@ -7,9 +7,17 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../shell/draft_last_word_test.dart' as last_word show standsIn;
 import '../shell/review_github_comment_test.dart' show inPending;
 import '../shell/review_two_cards_test.dart'
-    show answer, answeredByMira, asked, saysIn, talkOnTheirs, theirs;
+    show
+        answer,
+        answeredByMira,
+        asked,
+        saysIn,
+        talkOnTheirs,
+        theirs,
+        yourLastWord;
 import '../shell/one_card_test.dart' show latestDotShown, latestShown;
 import '../shell/thread_foot_test.dart' show talkIn;
 import '../support/app.dart' show drawingClock;
@@ -624,6 +632,37 @@ void main() {
           boxes: fieldOf(_gitHubs).evaluate().length,
         ),
         (reply: 'It returns early.\n\nWhy not warn?', boxes: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and your talk with its agent there, the last word yours, "
+    'when its list shows its threads, and mira-k then answers on GitHub, '
+    "then the thread goes from Answered, by your word in your talk's card, to Waiting on you, by the one in GitHub's (thread-apart/p1 A).",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [...talkOnTheirs, yourLastWord],
+      );
+      await openReviewOnPhone(
+        tester,
+        backend,
+        clock: drawingClock(DateTime(2026, 11, 23, 15)),
+      );
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      final before = last_word.standsIn(tester).under;
+
+      answeredByMira(
+        backend,
+        'It keeps the list from flickering.',
+        at: DateTime(2026, 11, 23, 12),
+      );
+      await letPageSettle(tester);
+
+      expect(
+        (before: before, now: last_word.standsIn(tester).under),
+        (before: 'ANSWERED', now: 'WAITING ON YOU'),
       );
     },
   );

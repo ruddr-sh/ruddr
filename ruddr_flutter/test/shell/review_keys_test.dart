@@ -57,6 +57,28 @@ void main() {
       }
 
       testWidgets(
+        'when it opens, '
+        'then the count of its threads that wait on you is gold, and those of its files and its commits dim.',
+        (tester) async {
+          await open(tester);
+
+          final palette = Palette.of(tester.element(threadsKey));
+          expect(
+            (
+              threads: keyCountInk(tester, 'Threads'),
+              files: keyCountInk(tester, 'Files'),
+              commits: keyCountInk(tester, 'Commits'),
+            ),
+            (
+              threads: palette.accent,
+              files: palette.ink3,
+              commits: palette.ink3,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
         'when Files is clicked, '
         'then its files take the list alone, the Conversation still open and no row lit.',
         (tester) async {

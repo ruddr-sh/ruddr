@@ -300,6 +300,28 @@ void main() {
       },
     );
 
+    testWidgets(
+      "when its lines end in Windows' line ends and its last in none, words are typed in the list's first item and Ctrl+S pressed, "
+      'then the server is sent that line alone, with no line end of its own.',
+      (tester) async {
+        backend.setPageFile(
+          PagesPage.id,
+          1,
+          MarkdownPage.file,
+          utf8.encode(MarkdownPage.v1Lines.join('\r\n')),
+        );
+        await openInEdit(tester, backend, FakePageWeb());
+
+        await typeInRead(tester, firstItemReads, yours, before: '.');
+        await pressCtrl(tester, LogicalKeyboardKey.keyS);
+        await letPageSettle(tester);
+
+        expect(backend.markdownSaves.single.changes, [
+          const MarkdownEdit(from: 5, to: 5, lines: [yourItem]),
+        ]);
+      },
+    );
+
     testWidgets('when a word is typed in its paragraph and taken out again, '
         'then the head counts no change, and has no Save.', (tester) async {
       await openInEdit(tester, backend, FakePageWeb());

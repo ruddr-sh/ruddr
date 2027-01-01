@@ -293,14 +293,11 @@ void main() {
       await openMachinePanel(tester, findGlyph(Glyphs.disk));
 
       final palette = Palette.of(tester.element(statusBar));
-      Color? shareInk(String drive, String share) => tester
-          .widget<Text>(
-            find.descendant(of: driveBar(drive), matching: find.text(share)),
-          )
-          .style
-          ?.color;
       expect(
-        (work: shareInk('L:', '87%'), windows: shareInk('C:', '40%')),
+        (
+          work: driveShareInk(tester, 'L:', '87%'),
+          windows: driveShareInk(tester, 'C:', '40%'),
+        ),
         (work: palette.levelWarn, windows: palette.ink2),
       );
     },
@@ -549,4 +546,44 @@ void main() {
       ]);
     },
   );
+
+  testWidgets('Given This Mac, macOS 27, its one drive 57% in use, '
+      "when you click Disk, "
+      'then it has one bar, and its tile no drive by name.', (tester) async {
+    await showDesktop(
+      tester,
+      onDrives(MachineDrawn.mac, disk: MachineDrawn.macDisk),
+    );
+
+    await openMachinePanel(tester, findGlyph(Glyphs.disk));
+
+    expect(
+      (
+        bars: inMachinePanel(find.byType(MachineBigBar)).evaluate().length,
+        ofTwo: inMachinePanel(find.byType(DriveBar)).evaluate().length,
+        tile: diskTileWords(tester).join(' '),
+      ),
+      (bars: 1, ofTwo: 0, tile: 'Disk 57% 430 GB free'),
+    );
+  });
+
+  testWidgets('Given a Linux machine, Ubuntu 24.04, its one drive 57% in use, '
+      "when you click Disk, "
+      'then it has one bar, and its tile no drive by name.', (tester) async {
+    await showDesktop(
+      tester,
+      onDrives(MachineDrawn.linux, disk: MachineDrawn.macDisk),
+    );
+
+    await openMachinePanel(tester, findGlyph(Glyphs.disk));
+
+    expect(
+      (
+        bars: inMachinePanel(find.byType(MachineBigBar)).evaluate().length,
+        ofTwo: inMachinePanel(find.byType(DriveBar)).evaluate().length,
+        tile: diskTileWords(tester).join(' '),
+      ),
+      (bars: 1, ofTwo: 0, tile: 'Disk 57% 430 GB free'),
+    );
+  });
 }
