@@ -23,6 +23,8 @@ String _read(List<md.Node> nodes) => [
           'class',
           'start',
           'open',
+          'dark',
+          'light',
         ])
           if (node.attributes[name] case final value?) '$name=$value',
         '${_read(children ?? const [])})',
@@ -245,6 +247,50 @@ void main() {
         '<img width="412" alt="The chart" src="https://a.example/c">',
       ),
       readOnGitHub('![The chart](https://a.example/c)'),
+    );
+  });
+
+  group('Given a picture with one for each theme, the dark one in two sizes,', () {
+    const picture =
+        '<picture>\n'
+        '<source media="(prefers-color-scheme: dark)" '
+        'srcset="https://a.example/dark?w=1&amp;h=2 1x, https://a.example/dark2 2x">\n'
+        '<source media="(prefers-color-scheme: light)" '
+        'srcset="https://a.example/light">\n'
+        '<img alt="The chart" src="https://a.example/c">\n'
+        '</picture>';
+    const drawn =
+        '(img src=https://a.example/c alt=The chart '
+        'dark=https://a.example/dark?w=1&h=2 light=https://a.example/light )';
+
+    test('when it is read on lines of its own, '
+        'then it is one picture, with the first address for each theme.', () {
+      expect(readOnGitHub(picture), '(p $drawn)');
+    });
+
+    test(
+      'when it is read among words, '
+      'then it is one picture there, and the one after it has none of its themes.',
+      () {
+        expect(
+          readOnGitHub(
+            'See ${picture.replaceAll('\n', '')} and ![it](https://a.example/d).',
+          ),
+          '(p "See " $drawn " and " (img src=https://a.example/d alt=it ) ".")',
+        );
+      },
+    );
+  });
+
+  test('Given a picture whose other source is for a narrow screen, '
+      'when it is read, '
+      'then it is the picture alone, for any theme.', () {
+    expect(
+      readOnGitHub(
+        '<picture><source media="(max-width: 600px)" srcset="https://a.example/n">'
+        '<img alt="The chart" src="https://a.example/c"></picture>',
+      ),
+      '(p (img src=https://a.example/c alt=The chart ))',
     );
   });
 

@@ -321,12 +321,36 @@ mixin StillBlocks on RenderBox {
   /// The room over what it holds.
   double get _roomOver => 0;
 
+  /// Whether what a block's words are in ([StillItem.ofWords]) is among what it
+  /// holds.
+  bool get _takesWords => true;
+
   /// Its blocks with something to read, those that hold others apart, from the
   /// first down.
-  List<StillStood> get blocks => [
-    for (final (item, place) in _read)
-      (id: item.id, top: place.top, foot: place.bottom, leaves: item.leaves),
-  ]..sort((one, other) => one.top.compareTo(other.top));
+  List<StillStood> get blocks => _downFrom(_read);
+
+  /// What the words of each of its blocks are in, by that block's id, from the
+  /// first down ([StillItem.ofWords]).
+  Map<Object, List<StillStood>> get words => {
+    for (final MapEntry(key: block, value: words) in _words.entries)
+      if (block != null) block.id: _downFrom(words),
+  };
+
+  /// The least of what's read in it, from the first down: its blocks, and what
+  /// words are in, those that hold others apart.
+  List<StillStood> get reads =>
+      _downFrom(_placed((item) => item._holds == 0 && item._wordsIn == 0));
+
+  static List<StillStood> _downFrom(Iterable<(_RenderStillItem, Rect)> read) =>
+      [
+        for (final (item, place) in read)
+          (
+            id: item.id,
+            top: place.top,
+            foot: place.bottom,
+            leaves: item.leaves,
+          ),
+      ]..sort((one, other) => one.top.compareTo(other.top));
 
   /// The block [within] is in, as it was last laid out; null for none.
   StillStood? blockOf(RenderObject within) {
@@ -339,7 +363,9 @@ mixin StillBlocks on RenderBox {
   /// The nearest of its blocks over [within]; null for none.
   _RenderStillItem? _itemOver(RenderObject within) {
     for (RenderObject? at = within; at != null && at != this; at = at.parent) {
-      if (at is _RenderStillItem && at._holder == this) return at;
+      if (at is _RenderStillItem && at._holder == this && !at.ofWords) {
+        return at;
+      }
     }
     return null;
   }
@@ -381,9 +407,24 @@ mixin StillBlocks on RenderBox {
 
   /// Its blocks with something to read and their places, those that hold
   /// others apart, as they were last laid out.
-  Iterable<(_RenderStillItem, Rect)> get _read sync* {
+  Iterable<(_RenderStillItem, Rect)> get _read =>
+      _placed((item) => !item.ofWords && item._holds == 0);
+
+  /// What words are in, those that hold others apart, by the block they're of;
+  /// null for those of none.
+  Map<_RenderStillItem?, List<(_RenderStillItem, Rect)>> get _words {
+    final words = <_RenderStillItem?, List<(_RenderStillItem, Rect)>>{};
+    for (final each in _placed((item) => item.ofWords && item._wordsIn == 0)) {
+      (words[each.$1._block] ??= []).add(each);
+    }
+    return words;
+  }
+
+  Iterable<(_RenderStillItem, Rect)> _placed(
+    bool Function(_RenderStillItem item) which,
+  ) sync* {
     for (final item in _items) {
-      if (item._holds > 0) continue;
+      if (!which(item)) continue;
       final place = _placeOf(item);
       if (place != null && place.height > 0) yield (item, place);
     }
@@ -504,6 +545,9 @@ class _RenderStillList extends RenderProxyBox
   @override
   double get _roomOver => _over;
 
+  @override
+  bool get _takesWords => _cards == null;
+
   _RenderStillItem? _itemOf(Object? id) =>
       id == null ? null : _items.where((item) => item.id == id).firstOrNull;
 
@@ -617,10 +661,33 @@ class _RenderStillList extends RenderProxyBox
       return null;
     }
     final at = on.translate(0, position.pixels);
-    for (final (item, place) in _read) {
-      if (place.contains(at)) return item;
+    for (final (what: item, top: _, foot: _, :leaves) in _readIn(
+      position.pixels,
+    )) {
+      if (item.ofWords && leaves) continue;
+      if (_placeOf(item)?.contains(at) ?? false) return item;
     }
     return null;
+  }
+
+  /// What's read of it with its scroll at [pixels] ([readOf]).
+  Iterable<StillPlace<_RenderStillItem>> _readIn(double pixels) {
+    StillPlace<_RenderStillItem> placed((_RenderStillItem, Rect) each) => (
+      what: each.$1,
+      top: each.$2.top,
+      foot: each.$2.bottom,
+      leaves: each.$1.leaves,
+    );
+    final words = _words;
+    return [
+      for (final each in _read)
+        ...readOf(
+          placed(each),
+          [...?words[each.$1]?.map(placed)],
+          from: pixels,
+          to: pixels + position.viewportDimension,
+        ),
+    ];
   }
 
   /// The field you write in and the block it's in, while they were last laid
@@ -657,10 +724,7 @@ class _RenderStillList extends RenderProxyBox
     if (_items.contains(_heading)) return _heading;
     if (_opening && top) return null;
     final stays = _reading.stays(
-      [
-        for (final (item, place) in _read)
-          (what: item, top: place.top, foot: place.bottom, leaves: item.leaves),
-      ],
+      _readIn(pixels),
       from: pixels,
       to: pixels + position.viewportDimension,
       atTop: top,
@@ -1301,7 +1365,10 @@ abstract interface class StillColumn {
 /// A card of a [StillList]'s, [child], known by [id] among its cards; or a
 /// block of a [StillList.read]'s, with
 /// the room [over] what it holds, which isn't it, and whether it [leaves],
-/// folding away.
+/// folding away. One that's what some words are in, [ofWords], as each of a
+/// comment's paragraphs with a picture among them, is read for its block once that
+/// starts over the view ([readOf]); in a [StillRow], whose top has gone over it, as
+/// any other.
 class StillItem extends SingleChildRenderObjectWidget {
   const StillItem({
     super.key,
@@ -1309,6 +1376,7 @@ class StillItem extends SingleChildRenderObjectWidget {
     this.over = 0,
     this.leaves = false,
     this.still,
+    this.ofWords = false,
     required super.child,
   });
 
@@ -1316,13 +1384,15 @@ class StillItem extends SingleChildRenderObjectWidget {
   final double over;
   final bool leaves;
 
+  final bool ofWords;
+
   /// What keeps it still in a [SliverStillList]; null in a [StillList], which
   /// it finds around it.
   final StillCards? still;
 
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
-      _RenderStillItem(id, still)
+      _RenderStillItem(id, still, ofWords: ofWords)
         ..over = over
         ..leaves = leaves;
 
@@ -1333,6 +1403,39 @@ class StillItem extends SingleChildRenderObjectWidget {
         ..still = still
         ..over = over
         ..leaves = leaves;
+}
+
+/// [child], in the place of what comes later and stands taller, as the line of a
+/// picture whose size nobody knows yet (A813): until then, the block it's in isn't
+/// the one that stays while another is in sight, so that what you read under it
+/// does, and what comes grows up out of the view.
+class StillGrows extends SingleChildRenderObjectWidget {
+  const StillGrows({super.key, required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderStillGrows();
+}
+
+class _RenderStillGrows extends RenderProxyBox {
+  _RenderStillItem? _block;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    var above = parent;
+    while (above != null && above is! _RenderStillItem) {
+      above = above.parent;
+    }
+    _block = (above as _RenderStillItem?)?.._grow.add(this);
+  }
+
+  @override
+  void detach() {
+    _block?._grow.remove(this);
+    _block = null;
+    super.detach();
+  }
 }
 
 /// What a press of yours opens or folds in a block you read ([StillItem]), as
@@ -1464,9 +1567,10 @@ class _StillOpensState extends State<StillOpens>
 }
 
 class _RenderStillItem extends RenderProxyBox {
-  _RenderStillItem(this.id, this._still);
+  _RenderStillItem(this.id, this._still, {this.ofWords = false});
 
   Object id;
+  final bool ofWords;
 
   StillCards? _still;
   set still(StillCards? value) {
@@ -1476,14 +1580,30 @@ class _RenderStillItem extends RenderProxyBox {
   }
 
   double over = 0;
-  bool leaves = false;
+
+  bool _leaves = false;
+  set leaves(bool value) => _leaves = value;
+
+  /// What in it something taller comes in place of ([StillGrows]).
+  final _grow = <_RenderStillGrows>{};
+
+  /// Whether it's not the one that stays: it folds away, or something in it grows.
+  bool get leaves => _folds || _grow.isNotEmpty;
+
+  /// Whether it folds away, or, what words are in, the block they're of.
+  bool get _folds => _leaves || ofWords && (_within?._folds ?? false);
 
   /// What holds it among its blocks, the nearest.
   StillBlocks? _holder;
 
-  /// The item of the same list it stands in, and how many stand in it.
+  /// The item of the same list it stands in, and how many stand in it, those that
+  /// words are in apart.
   _RenderStillItem? _within;
   var _holds = 0;
+  var _wordsIn = 0;
+
+  /// The block it is, or whose words it's in; null for words of none.
+  _RenderStillItem? get _block => ofWords ? _within?._block : this;
 
   /// Its size as it was last laid out; null before.
   Size? laid;
@@ -1508,8 +1628,13 @@ class _RenderStillItem extends RenderProxyBox {
       if (above is _RenderStillItem) _within ??= above;
       above = above.parent;
     }
-    _holder = (above as StillBlocks?)?.._items.add(this);
-    _within?._holds++;
+    final holder = above as StillBlocks?;
+    if (ofWords && !(holder?._takesWords ?? false)) {
+      _within = null;
+      return;
+    }
+    _holder = holder?.._items.add(this);
+    ofWords ? _within?._wordsIn++ : _within?._holds++;
   }
 
   @override
@@ -1517,7 +1642,7 @@ class _RenderStillItem extends RenderProxyBox {
     _holder?._items.remove(this);
     if (_holder?._opened == this) _holder?._opened = _holder?._openedBy = null;
     _holder = null;
-    _within?._holds--;
+    ofWords ? _within?._wordsIn-- : _within?._holds--;
     _within = null;
     laid = null;
     top = null;

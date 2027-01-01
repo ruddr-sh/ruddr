@@ -108,6 +108,22 @@ class StillRead<T extends Object> {
   }
 }
 
+/// What's read of [block], whose [words] are each in a block of their own, as a
+/// comment's paragraphs with a picture among them (A813), the view from [from] to
+/// [to]: itself, while its top is in sight; gone over the view, as a comment longer
+/// than it, those words, where some that stay are in sight.
+List<StillPlace<T>> readOf<T extends Object>(
+  StillPlace<T> block,
+  List<StillPlace<T>> words, {
+  required double from,
+  required double to,
+}) {
+  final byWords =
+      block.top < from - .5 &&
+      words.any((each) => !each.leaves && each.foot > from && each.top < to);
+  return byWords ? words : [block];
+}
+
 /// Tells where the pointer or your finger rests on [child], what you read
 /// down a scroll: where it comes to rest, not where a view opens under it.
 /// It hears, and takes nothing from what's under it, behind it or around it.

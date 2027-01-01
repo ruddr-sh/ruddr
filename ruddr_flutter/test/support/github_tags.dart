@@ -112,11 +112,13 @@ Future<void> saysNow(
 
 /// PR #212's review, tvaldez's thread on the picker's lines saying [comments],
 /// theirs, and its Conversation opening with [description], then, given one, with
-/// their [review], which that thread is in.
+/// their [review], which that thread is in; each at its place of [page], the pull
+/// request's on GitHub, given it.
 FakeBackend backendOfPull({
   required String description,
   required List<String> comments,
   String? review,
+  String? page,
 }) => PullReview.backend(
   github: ReviewGitHub(
     talk: [
@@ -125,6 +127,7 @@ FakeBackend backendOfPull({
         who: PullReview.description.who,
         at: PullReview.description.at,
         body: description,
+        url: page,
       ),
       if (review != null)
         ReviewTalk(
@@ -153,6 +156,9 @@ FakeBackend backendOfPull({
                 Duration(minutes: at),
               ),
               body: body,
+              url: page == null
+                  ? null
+                  : '$page#discussion_r${PullReview.thread.id + at}',
             ),
         ],
       ),

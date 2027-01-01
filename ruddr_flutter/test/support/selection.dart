@@ -42,16 +42,22 @@ Future<void> dragAcross(
 
 /// The paragraph that draws the words [text] finds, a text's own or, in a
 /// selection, the one under its text cursor's region; out of sight too, as
-/// under a screen over it, when [text] finds it there.
-RenderParagraph paragraphOf(WidgetTester tester, Finder text) =>
-    tester.renderObject<RenderParagraph>(
-      find.descendant(
-        of: text,
-        matching: find.byType(RichText, skipOffstage: false),
-        matchRoot: true,
-        skipOffstage: false,
-      ),
-    );
+/// under a screen over it, when [text] finds it there. What stands among its words
+/// may draw words of its own, as a picture's line does (A813): they're none of it.
+RenderParagraph paragraphOf(WidgetTester tester, Finder text) {
+  // The one, or none is meant.
+  tester.element(text);
+  return tester.renderObject<RenderParagraph>(
+    find
+        .descendant(
+          of: text,
+          matching: find.byType(RichText, skipOffstage: false),
+          matchRoot: true,
+          skipOffstage: false,
+        )
+        .first,
+  );
+}
 
 /// The platform's menu over the words held: the phone's, on the app's own
 /// ground, or Flutter's own on the desktop.

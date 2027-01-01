@@ -100,7 +100,7 @@ class PictureServer extends FakeApi {
   @override
   Future<Picture> readPicture(
     String id,
-    PictureAt at, {
+    PictureOfYours at, {
     PictureRoom? room,
   }) async {
     final whole = _named(id);

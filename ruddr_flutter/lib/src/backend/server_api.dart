@@ -111,7 +111,23 @@ abstract interface class ServerApi {
 
   /// The picture [id] that is [at] a place, large enough for [room], or whole
   /// with none, its bytes as they are (S795).
-  Future<Picture> readPicture(String id, PictureAt at, {PictureRoom? room});
+  Future<Picture> readPicture(
+    String id,
+    PictureOfYours at, {
+    PictureRoom? room,
+  });
+
+  /// The picture at [address] in the words [at], said on GitHub, as they have it:
+  /// no larger than what fits inside [room], or whole with none; and whether it
+  /// `lasts`, what's at that address never changing (S1037).
+  ///
+  /// Trying again may change a refusal that GitHub gave, as one of no way to it
+  /// ([Refused.passes]).
+  Future<({Picture picture, bool lasts})> readGitHubPicture(
+    String address,
+    InGitHubWords at, {
+    PictureRoom? room,
+  });
 
   /// `agents.cancel(chatId, messageId)`.
   Future<void> cancel(int chatId, String messageId);
@@ -3294,7 +3310,7 @@ class ClientApi implements ServerApi {
   @override
   Future<Picture> readPicture(
     String id,
-    PictureAt at, {
+    PictureOfYours at, {
     PictureRoom? room,
   }) async {
     final read = await _ofBytes(
@@ -3312,16 +3328,39 @@ class ClientApi implements ServerApi {
         ),
       ),
     );
-    return (
-      bytes: read.bytes,
-      whole: switch (read.whole) {
-        (:final width, :final height) => Size(
-          width.toDouble(),
-          height.toDouble(),
+    return (bytes: read.bytes, whole: _sizeOf(read.whole));
+  }
+
+  static Size? _sizeOf(({int width, int height})? whole) => switch (whole) {
+    (:final width, :final height) => Size(width.toDouble(), height.toDouble()),
+    null => null,
+  };
+
+  @override
+  Future<({Picture picture, bool lasts})> readGitHubPicture(
+    String address,
+    InGitHubWords at, {
+    PictureRoom? room,
+  }) async {
+    try {
+      final read = await _ofBytes(
+        () => _connections.reads(
+          () => _pictures.readGitHub(
+            at.words,
+            address,
+            width: room?.width,
+            height: room?.height,
+          ),
         ),
-        null => null,
-      },
-    );
+      );
+      return (
+        picture: (bytes: read.bytes, whole: _sizeOf(read.whole)),
+        lasts: read.lasts,
+      );
+    } on RefusedByServer catch (refused, stack) {
+      if (refused.kind != wire.AgentErrorKind.failed) rethrow;
+      Error.throwWithStackTrace(Refused(refused.reason, passes: true), stack);
+    }
   }
 
   @override

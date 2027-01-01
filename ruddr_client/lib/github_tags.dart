@@ -16,6 +16,10 @@ const foldTag = 'details', summaryTag = 'summary', openAttribute = 'open';
 /// The tags of a key, and of words raised and lowered.
 const keyTag = 'kbd', raisedTag = 'sup', loweredTag = 'sub';
 
+/// What an `img` says of its `picture`'s other sources (A813; github.md, *GitHub's
+/// words*): the address of the one for the dark theme, and for the light.
+const darkAttribute = 'dark', lightAttribute = 'light';
+
 /// What a fold with no `summary` goes by, as in a browser.
 const foldName = 'Details';
 
@@ -349,10 +353,12 @@ class _Drawing {
             'title': ?said['title'],
             'width': ?said['width'],
             'height': ?said['height'],
+            ...?_picture?.sources,
           }),
         );
-      // What a picture's other sources are isn't drawn: its own `img` is.
-      case 'wbr' || 'source':
+      case 'source':
+        _picture?.takes(_attributesOf(written));
+      case 'wbr':
         break;
       // A cell with no row around it makes its own.
       case 'td' || 'th' when _open.last.tag != 'tr' && _inTable:
@@ -367,6 +373,10 @@ class _Drawing {
         );
     }
   }
+
+  /// The `picture` that what opens now stands in; null in none.
+  _Part? get _picture =>
+      _open.reversed.where((part) => part.tag == 'picture').firstOrNull;
 
   /// Whether what opens now stands in a table's own rows, none of its cells.
   bool get _inTable => const {
@@ -503,6 +513,27 @@ class _Part {
   /// open as the block of HTML that opened it ended.
   final int at;
   var outlives = false;
+
+  /// A `picture`'s addresses for a theme, by what its `img` says them with.
+  final sources = <String, String>{};
+
+  /// A `source` in it, that says [attributes]: the first for a theme is its
+  /// address there, and of several, each for a density, the first.
+  void takes(Map<String, String> attributes) {
+    final theme = _theme.firstMatch(attributes['media'] ?? '')?[1];
+    final address = attributes['srcset']?.trim().split(_apart).first ?? '';
+    if (theme == null || address.isEmpty) return;
+    sources.putIfAbsent(
+      theme.toLowerCase() == 'dark' ? darkAttribute : lightAttribute,
+      () => address,
+    );
+  }
+
+  static final _theme = RegExp(
+    r'\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)',
+    caseSensitive: false,
+  );
+  static final _apart = RegExp(r',?\s');
 
   /// What it makes, in an element of [parent]'s tag.
   List<md.Node> drawn(String parent) {

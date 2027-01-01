@@ -8,6 +8,7 @@ import 'package:ruddr_client/call_connections.dart'
 import 'package:ruddr_client/note_words.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
@@ -696,7 +697,7 @@ class FakeApi implements ServerApi {
   @override
   Future<Picture> readPicture(
     String id,
-    PictureAt at, {
+    PictureOfYours at, {
     PictureRoom? room,
   }) async {
     final bytes = switch (at) {
@@ -722,6 +723,21 @@ class FakeApi implements ServerApi {
       ),
     };
     return (bytes: Uint8List.sublistView(bytes), whole: null);
+  }
+
+  /// The pictures in words on GitHub that the server reads there, by their
+  /// addresses, each asked for told in [calls] with the room it's for.
+  final gitHubPictures = <String, ({Picture picture, bool lasts})>{};
+
+  @override
+  Future<({Picture picture, bool lasts})> readGitHubPicture(
+    String address,
+    InGitHubWords at, {
+    PictureRoom? room,
+  }) async {
+    calls.add(['gitHubPicture', address, room]);
+    return gitHubPictures[address] ??
+        (throw const Refused('GitHub no longer has this picture.'));
   }
 
   /// Refuses what the server hasn't, as [message] names it, as the server

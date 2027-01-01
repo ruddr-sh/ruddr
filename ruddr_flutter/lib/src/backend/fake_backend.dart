@@ -404,8 +404,27 @@ class FakeBackend implements Backend {
       OnPage(:final page) => _pageImage(page, id),
       InNote(:final note) => _noteImage(note, id),
       InBoxes() => boxDrafts.image(id),
+      final InGitHubWords words => gitHubPicture(id, words),
     };
     return _onDevice[(id, at)] = (bytes: bytes, whole: imageSizeOf(bytes));
+  }
+
+  /// The pictures in words on GitHub as its server reads each there, by their
+  /// addresses (A813): what it holds, once it comes, or why it can't. One that isn't
+  /// among them is GitHub's no more.
+  final gitHubPictures = <String, Future<Uint8List> Function()>{};
+
+  /// Each picture on GitHub that was asked for, by its address, in order.
+  final gitHubPicturesAsked = <String>[];
+
+  /// The picture at [address] in [words], as the server reads it from GitHub.
+  Future<Uint8List> gitHubPicture(String address, InGitHubWords words) async {
+    gitHubPicturesAsked.add(address);
+    final reads = gitHubPictures[address];
+    if (reads == null) {
+      throw const Refused('GitHub no longer has this picture.');
+    }
+    return reads();
   }
 
   /// How many items a page holds.

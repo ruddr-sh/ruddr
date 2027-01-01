@@ -5,6 +5,7 @@ import 'dart:ui' show Size;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, immutable, listEquals;
 import 'package:ruddr_client/markdown_file.dart';
+import 'package:ruddr_client/pictures.dart' show isSvg;
 
 import '../backend/device_pictures.dart';
 import '../model/page_change.dart';
@@ -311,10 +312,10 @@ class PagePictures extends ChangeNotifier {
         return _Picture(read.blob, null);
       }
       var size = imageSizeOf(bytes);
-      final isSvg = size == null && isSvgIn(bytes);
-      if (isSvg) size = await svgSizeOf(bytes);
+      final shaped = size == null && isSvg(bytes);
+      if (shaped) size = await svgSizeOf(bytes);
       if (size != null) _near.keep(read.blob, (bytes: bytes, whole: size));
-      return _Picture(read.blob, size, isSvg: isSvg);
+      return _Picture(read.blob, size, isSvg: shaped);
     }
 
     // One that can't be read stays as it was, or says its name, as one that isn't

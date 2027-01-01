@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/call_connections.dart'
     show CallConnections, CallCut;
@@ -45,6 +46,11 @@ class PictureWays {
   /// Why the server never takes each it refused so, by what it holds: none
   /// of these crosses again.
   final _never = <String, RefusedByServer>{};
+
+  /// When each of GitHub's that may change at its address, as a badge does, was
+  /// read, by its name: this device has it for [_holdsFor] from then.
+  final _changes = <String, DateTime>{};
+  static const _holdsFor = Duration(minutes: 5);
 
   /// Whether the server takes pictures only in what they go with, as one from
   /// before a box's went up ahead (S748): so it said, on this connection.
@@ -173,8 +179,15 @@ class PictureWays {
   /// What ends each wait of [_untilBack].
   final _waiting = <void Function()>{};
 
-  void _keep(int pairing, String id, Picture picture, {PictureRoom? room}) {
-    if (pairing == _forgotten) device.keep(id, picture, room: room);
+  void _keep(
+    int pairing,
+    String id,
+    Picture picture, {
+    PictureRoom? room,
+    bool rests = true,
+  }) {
+    if (pairing != _forgotten) return;
+    device.keep(id, picture, room: room, rests: rests);
   }
 
   /// This device's pairing ended: its pictures go with it, and none on its
@@ -184,6 +197,7 @@ class PictureWays {
     _onlyWithin = false;
     _goingUp.clear();
     _coming.clear();
+    _changes.clear();
     _there.clear();
     _never.clear();
     for (final done in [..._waiting]) {
@@ -253,14 +267,20 @@ class PictureWays {
   /// whole: at once where the device holds it, else as the server gives it,
   /// once however many ask, by any of the ids it goes by, which the device
   /// keeps.
+  ///
+  /// One on GitHub is known by its address, [id] ([InGitHubWords.nameOf]).
   FutureOr<Picture> read(String id, PictureAt at, {PictureRoom? room}) {
-    final here = device.read(id, room: room);
+    final name = at is InGitHubWords ? at.nameOf(id) : id;
+    final read = _changes[name];
+    final here = read != null && clock.now().difference(read) >= _holdsFor
+        ? null
+        : device.read(name, room: room);
     if (here is Picture) return here;
-    final asked = (pictureKeyOf(id) ?? id, room);
+    final asked = (pictureKeyOf(name) ?? name, room);
     final coming = _coming[asked];
     if (coming != null) return coming;
     late final Future<Picture> comes;
-    comes = _comes(id, at, here, room).whenComplete(() {
+    comes = _comes(id, name, at, here, room).whenComplete(() {
       if (identical(_coming[asked], comes)) unawaited(_coming.remove(asked));
     });
     return _coming[asked] = comes;
@@ -268,19 +288,31 @@ class PictureWays {
 
   Future<Picture> _comes(
     String id,
+    String name,
     PictureAt at,
     FutureOr<Picture?> here,
     PictureRoom? room,
   ) async {
     final pairing = _forgotten;
     if (await here case final kept?) return kept;
-    final read = await _api.readPicture(id, at, room: room);
+    final (picture: read, :lasts) = switch (at) {
+      final PictureOfYours yours => (
+        picture: await _api.readPicture(id, yours, room: room),
+        lasts: true,
+      ),
+      final InGitHubWords words => await _api.readGitHubPicture(
+        id,
+        words,
+        room: room,
+      ),
+    };
     // One no larger than the room comes whole, and so does each from a
     // server that draws none smaller.
     final size = imageSizeOf(read.bytes);
     final whole = read.whole == null || read.whole == size;
     final picture = (bytes: read.bytes, whole: read.whole ?? size);
-    _keep(pairing, id, picture, room: whole ? null : room);
+    _keep(pairing, name, picture, room: whole ? null : room, rests: lasts);
+    if (!lasts && pairing == _forgotten) _changes[name] = clock.now();
     return picture;
   }
 }

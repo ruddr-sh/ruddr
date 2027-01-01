@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
+import '../support/github_picture_drawings.dart';
+import '../support/github_pictures.dart';
 import '../support/github_tags.dart';
 import '../support/issue_threads.dart';
 import '../support/motion.dart';
@@ -9,15 +11,21 @@ import '../support/pull_requests.dart' show inIssue;
 import '../support/system.dart';
 
 // GitHub's words with none of their tags captured (L772; design page 162's
-// first state, `a`, and `log`, by its own words, its pictures as theirs until
-// A813), harbor's #6150 at the page's 1280 × 800, light and dark, for the
-// coordinator to hold to the page. The phone's are test/phone's.
+// first state, `a`, and `log`, by its own words and its pictures; A813), harbor's
+// #6150 at the page's 1280 × 800, light and dark, for the coordinator to hold to the
+// page. The phone's are test/phone's.
 
 /// Opens #6150 as page 162 draws it.
-Future<void> openTideChart(WidgetTester tester) => openLocalDatabase(
-  tester,
-  backendOfIssue(tideChartPost, comments: const [tideChartComment]),
-);
+Future<void> openTideChart(WidgetTester tester) async {
+  await openLocalDatabase(
+    tester,
+    backendOfIssue(tideChartPost, comments: const [tideChartComment])
+      ..sends(chart, chartDrawn)
+      ..sends(phoneShot, phoneDrawn),
+  );
+  // Their shapes are read, then drawn.
+  await settle(tester);
+}
 
 /// Opens the fold its log is in.
 Future<void> openLog(WidgetTester tester) async {
