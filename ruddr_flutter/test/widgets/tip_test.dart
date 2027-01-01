@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart'
         PointerScrollEvent,
         kLongPressTimeout,
         kPressTimeout;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'

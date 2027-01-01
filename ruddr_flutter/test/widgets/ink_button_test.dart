@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPill;
 import 'package:ruddr_flutter/src/shell/screen_view.dart' show AskCtrlC;

@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/captures.dart';

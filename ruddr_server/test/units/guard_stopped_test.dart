@@ -560,7 +560,7 @@ void main() {
         folder,
         _atOnce,
         ['$folder/flutter', 'test'],
-        path: _neverAnswers(folder, 'tr', asked: '-dc /'),
+        path: _neverAnswers(folder, 'ln', asked: '-s -- . *'),
       );
       _letsGoAfter(folder);
       await _held(folder);

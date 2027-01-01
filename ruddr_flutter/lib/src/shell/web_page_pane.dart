@@ -9,8 +9,6 @@ import 'package:flutter/foundation.dart'
         defaultTargetPlatform,
         listEquals,
         precisionErrorTolerance;
-import 'package:flutter/material.dart'
-    show InputDecoration, Material, MaterialType, TextField, Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
@@ -19,6 +17,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../material.dart'
+    show InputDecoration, Material, MaterialType, TextField, Theme;
 import '../model/chat.dart';
 import '../model/links.dart';
 import '../model/page.dart' show PageId;

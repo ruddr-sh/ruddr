@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
-import 'package:flutter/material.dart' show CustomPaint, Offset, TextField;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr/qr.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart'
+    show CustomPaint, Offset, TextField;
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/shell/network_marks.dart';
 import 'package:ruddr_flutter/src/shell/pair_phone.dart';

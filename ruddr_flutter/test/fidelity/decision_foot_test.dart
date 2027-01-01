@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 
 import '../phone/decision_foot_test.dart'

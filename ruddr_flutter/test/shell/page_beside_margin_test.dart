@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show TooltipVisibility;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart' show TooltipVisibility;
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';

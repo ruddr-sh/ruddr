@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/clock.dart' show clockProvider;
 import '../backend/reach.dart' show Reach;
+import '../material.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/named_file.dart';
 import '../theme/palette.dart';

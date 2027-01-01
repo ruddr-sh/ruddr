@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../material.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/state_fade.dart';

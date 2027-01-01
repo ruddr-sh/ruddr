@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show CardGround;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';

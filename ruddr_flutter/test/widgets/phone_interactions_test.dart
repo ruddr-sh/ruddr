@@ -4,8 +4,8 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../support/fixtures.dart';
 import '../support/motion.dart';

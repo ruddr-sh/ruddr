@@ -10,7 +10,7 @@ SQLite.
 You need two tools:
 
 - **Flutter,** at [the version our checks
-  run](../.github/actions/setup/action.yml). Its Dart builds the server.
+  run](../.fvmrc). Its Dart builds the server.
 - **[cargo](https://rustup.rs),** to build iroh, which connects your phone from
   anywhere.
 

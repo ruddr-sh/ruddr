@@ -5,8 +5,9 @@
 # only once every step ended well. A store's two, the iPhone's and Android's,
 # take their keys and their arguments by the pieces after it.
 #
-# The last pieces give a build its release's changes, and say which version
-# one is of: for those above, and for the scripts that end their own way,
+# The last pieces have it build with the Flutter the repository pins, give a
+# build its release's changes, and say which version one is of: for those
+# above, and for the scripts that end their own way,
 # linux/release.sh, windows/package.sh and ruddr_server/tool/build_bundle.sh,
 # each with a failed of its own.
 #
@@ -117,6 +118,7 @@ bake_release() {
   checkout=$(dirname "$app_root")
   commit=$(git -C "$checkout" rev-parse HEAD) ||
     failed "this checkout has no commit"
+  pinned_flutter "$checkout"
   release_changes app ruddr_flutter/assets/changes.json
   # Its last line: dart's first run on a machine says more, before it.
   [ -n "$number" ] ||
@@ -125,6 +127,40 @@ bake_release() {
   case $number in
     '' | *[!0-9]*) failed "\"$number\" is no build number" ;;
   esac
+}
+
+# Has what follows build with the Flutter that <checkout>'s .fvmrc pins, and
+# its Dart (A379): fvm's copy of it, first on PATH, or where fvm has none, as
+# on GitHub's machines, PATH's own, where it isn't another version, its own
+# folder first too: another Dart may stand before its own there. A checkout
+# that pins none builds with PATH's.
+pinned_flutter() {
+  [ -f "$1/.fvmrc" ] || return 0
+  pinned=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' "$1/.fvmrc" |
+    head -n 1)
+  [ -n "$pinned" ] || failed "$1/.fvmrc names no Flutter"
+  kept=${FVM_CACHE_PATH:-${HOME:-}/fvm}/versions/$pinned/bin
+  if [ -x "$kept/flutter" ]; then
+    PATH=$kept:$PATH
+    export PATH
+    return 0
+  fi
+  said=$(flutter --version --machine 2> /dev/null | tr -d '\r') || true
+  found=$(printf '%s\n' "$said" |
+    sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p')
+  [ "$found" = "$pinned" ] ||
+    failed "it builds with Flutter $pinned alone, which fvm hasn't, and PATH's is ${found:-none}: run fvm install $pinned"
+  # Windows' as JSON writes it, C:\\src\\flutter, and as its shell's PATH
+  # takes it, /c/src/flutter.
+  own=$(printf '%s\n' "$said" |
+    sed -n 's/.*"flutterRoot": *"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g')
+  if [ -n "$own" ] && command -v cygpath > /dev/null 2>&1; then
+    own=$(cygpath -u "$own")
+  fi
+  [ -x "$own/bin/flutter" ] ||
+    failed "PATH's Flutter $pinned doesn't say where it stands: run fvm install $pinned"
+  PATH=$own/bin:$PATH
+  export PATH
 }
 
 # Writes to <file>, from checkout, the changes that a release's <app or

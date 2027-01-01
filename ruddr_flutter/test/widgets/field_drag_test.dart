@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/widgets/field_drag.dart';
 import 'package:ruddr_flutter/src/widgets/zoom.dart';
 

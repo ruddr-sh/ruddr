@@ -1,9 +1,9 @@
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/escape_order.dart';

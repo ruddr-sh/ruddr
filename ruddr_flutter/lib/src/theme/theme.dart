@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-
+import '../material.dart';
 import 'palette.dart';
 import 'tokens.dart';
 

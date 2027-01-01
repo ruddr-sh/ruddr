@@ -1,10 +1,11 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/unselected.dart';
+import 'package:ruddr_flutter/src/widgets/words_under.dart';
 
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/app.dart' show mouseIn;
@@ -26,23 +27,26 @@ Widget placed(Widget control) =>
 
 /// [control] at the end of a row whose words, A row to read, join a
 /// selection around them, between two lines, Before the row and After the
-/// row, all in one selection, which tells [selected] what it holds.
+/// row, all in one selection, as what you read is in the app
+/// ([WordsUnder]), which tells [selected] what it holds.
 Widget inSelection(Widget control, ValueChanged<String?> selected) =>
     SelectionArea(
       onSelectionChanged: (content) => selected(content?.plainText),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Before the row'),
-          Row(
-            children: [
-              const Unselected(joins: true, child: Text('A row to read')),
-              const SizedBox(width: 8),
-              control,
-            ],
-          ),
-          const Text('After the row'),
-        ],
+      child: WordsUnder(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Before the row'),
+            Row(
+              children: [
+                const Unselected(joins: true, child: Text('A row to read')),
+                const SizedBox(width: 8),
+                control,
+              ],
+            ),
+            const Text('After the row'),
+          ],
+        ),
       ),
     );
 

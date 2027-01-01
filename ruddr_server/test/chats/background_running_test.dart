@@ -38,13 +38,13 @@ void main() {
       /// Waits until [chatId]'s row has read [path] as it is now: its
       /// latest line's time is the file's.
       Future<void> untilRead(ChatWorld world, int chatId, String path) async {
-        final written = (await File(path).lastModified()).toUtc();
+        final written = toTheSecond((await File(path).lastModified()).toUtc());
         await until(() => rowOf(world, chatId).latestLineAt == written);
       }
 
       /// Appends [written] to [path], and waits until [chatId]'s row took
       /// them: its tail told it wrote them, after their items, and its
-      /// latest line's time is then the one it told.
+      /// latest line's time is then the second it told.
       Future<void> appendRead(
         ChatWorld world,
         int chatId,
@@ -56,7 +56,8 @@ void main() {
             .where((event) => event is TailWrote)
             .first;
         await appendLines(path, written);
-        final at = (await wrote as TailWrote).at;
+        final told = await untilDone(wrote, 'its tail telling it wrote them');
+        final at = toTheSecond((told as TailWrote).at);
         await until(() => rowOf(world, chatId).latestLineAt == at);
       }
 

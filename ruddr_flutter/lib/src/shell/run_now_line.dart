@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/background_opened.dart';
 import '../model/chat.dart';
 import '../theme/palette.dart';

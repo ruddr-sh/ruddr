@@ -4,7 +4,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
@@ -12,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/pictures.dart' show isSvg;
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/chat.dart';
 import '../model/page.dart' show PageId;
 import '../model/phone_platform.dart';

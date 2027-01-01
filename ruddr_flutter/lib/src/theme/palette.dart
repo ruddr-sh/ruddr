@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-
+import '../material.dart';
 import '../model/seti_map.dart' show SetiInk, setiDark, setiLight;
 
 /// The colour tokens of `design/shell/app.css`, in its light and dark themes.

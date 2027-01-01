@@ -5,10 +5,6 @@ import 'dart:ui' show SemanticsInputType;
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart'
-    show cupertinoTextSelectionHandleControls;
-import 'package:flutter/material.dart'
-    show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +13,9 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart'
     show MarkdownCode, MarkdownParagraph;
 
+import '../cupertino.dart' show cupertinoTextSelectionHandleControls;
+import '../material.dart'
+    show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_elements.dart';
@@ -32,7 +31,7 @@ import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show NoKeyStop, OwnRing;
 import '../widgets/least_height.dart';
-import '../widgets/own_menu.dart' show phoneWordsToolbar;
+import '../widgets/own_menu.dart' show MenuFrom, phoneWordsToolbar;
 import '../widgets/said_aloud.dart' show sayAloud;
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
 import '../widgets/selection_lens.dart' show phoneReadingLens;
@@ -1929,9 +1928,12 @@ class _PageFieldState extends State<PageField>
     if (!mounted) return;
     _menu.show(
       context: context,
-      contextMenuBuilder: (context) => AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: TextSelectionToolbarAnchors(primaryAnchor: global),
-        buttonItems: _offers(pastes: pastes, closes: _menu.remove),
+      contextMenuBuilder: (_) => MenuFrom(
+        place: context,
+        child: AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: TextSelectionToolbarAnchors(primaryAnchor: global),
+          buttonItems: _offers(pastes: pastes, closes: _menu.remove),
+        ),
       ),
     );
   }

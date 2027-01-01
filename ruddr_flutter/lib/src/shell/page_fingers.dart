@@ -438,13 +438,16 @@ class _Fingers {
     }
     _over?.showToolbar(
       context: _field.context,
-      contextMenuBuilder: (context) => phoneWordsToolbar(
-        context,
-        source: _field.context,
-        endpoints: _points(start, end),
-        startGlyphHeight: start.height,
-        endGlyphHeight: end.height,
-        items: _field._offers(pastes: pastes, closes: _closesMenu),
+      contextMenuBuilder: (context) => MenuFrom(
+        place: _field.context,
+        child: phoneWordsToolbar(
+          context,
+          source: _field.context,
+          endpoints: _points(start, end),
+          startGlyphHeight: start.height,
+          endGlyphHeight: end.height,
+          items: _field._offers(pastes: pastes, closes: _closesMenu),
+        ),
       ),
     );
   }

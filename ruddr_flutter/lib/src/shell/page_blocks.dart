@@ -3,13 +3,13 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/gestures.dart'
     show GestureRecognizer, TapGestureRecognizer;
-import 'package:flutter/material.dart' show ThemeData;
 import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart';
 import 'package:ruddr_client/message_words.dart' show LineMarks, LineRun;
 
+import '../material.dart' show ThemeData;
 import '../model/code_grammar.dart'
     show CodeGrammar, TypedColours, grammarOfFence;
 import '../model/highlight.dart' show CodeToken;

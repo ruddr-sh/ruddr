@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
 import '../model/chat.dart';

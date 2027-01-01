@@ -1,7 +1,7 @@
 # The setup each job of ci.yml shares (S399; docs/probes/s366-clean-runner.md
-# §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run (.github/actions/dart
-# names that Dart by itself, so the two move together), its SDK and the
-# server's hook downloads kept between runs; every package, as main keeps
+# §1): the Flutter the repository pins in .fvmrc, as the lands run it (A379;
+# .github/actions/dart names its Dart by itself, so the two move together),
+# its SDK and the server's hook downloads kept between runs; every package, as main keeps
 # them (.github/workflows/after.yml), of which a run keeps no copy of its own
 # while it finds one there (A468): a copy each, 50 to 120 MB, took GitHub's
 # cache past its 10 GB, where what was read longest ago goes; what the
@@ -39,7 +39,7 @@ runs:
       id: flutter
       continue-on-error: true
       with:
-        flutter-version: 3.44.4
+        flutter-version-file: .fvmrc
         channel: stable
         cache: true
         # It would keep each run's packages apart: the next step but two
@@ -57,7 +57,7 @@ runs:
       if: steps.flutter.outcome == 'failure'
       uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
-        flutter-version: 3.44.4
+        flutter-version-file: .fvmrc
         channel: stable
         cache: true
         pub-cache: 'false'

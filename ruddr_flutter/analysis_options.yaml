@@ -14,6 +14,12 @@ analyzer:
   # WebView plugin's 0.6.0 (L45).
   exclude:
     - third_party/**
+    - build/**
+    - android/**
+    - ios/**
+    - windows/**
+    - macos/**
+    - linux/**
 
 linter:
   # The lint rules applied to this project can be customized in the

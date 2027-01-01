@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../material.dart';
 import '../theme/form_factor.dart';
 import 'keyboard_pull.dart';
 import 'over_keyboard.dart';

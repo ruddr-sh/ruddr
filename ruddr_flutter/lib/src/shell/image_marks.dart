@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-
+import '../material.dart';
 import '../model/box_draft.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';

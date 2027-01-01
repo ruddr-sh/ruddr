@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../material.dart' show Theme;
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/page_typing.dart';

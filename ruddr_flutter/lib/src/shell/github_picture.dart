@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,6 +8,7 @@ import 'package:ruddr_client/pictures.dart' show isSvg;
 import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
+import '../material.dart' show Theme;
 import '../model/picture.dart';
 import '../model/picture_size.dart';
 import '../theme/motion.dart';

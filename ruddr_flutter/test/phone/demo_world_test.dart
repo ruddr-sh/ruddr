@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/demo/demo_files.dart';
 import 'package:ruddr_flutter/src/demo/demo_world.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageEntryKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';

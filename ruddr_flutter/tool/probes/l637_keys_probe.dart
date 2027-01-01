@@ -12,9 +12,9 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/key_layout_reader.dart';
 import 'package:ruddr_flutter/src/widgets/key_layout.dart';
 import 'package:ruddr_flutter/src/widgets/sign_key.dart';

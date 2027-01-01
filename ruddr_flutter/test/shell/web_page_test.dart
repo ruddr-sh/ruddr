@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' show EditableText;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart' show EditableText;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
     show SiteKey, pageWebProvider;

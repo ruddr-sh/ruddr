@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../phone/page_answers_test.dart' as phone;
 import '../support/captures.dart';

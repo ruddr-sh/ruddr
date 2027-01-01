@@ -71,6 +71,7 @@ team=$teams
 
 step name
 repo=$(dirname "$app_root")
+pinned_flutter "$repo"
 build=$(git -C "$repo" rev-parse --verify HEAD) ||
   failed "naming the commit failed"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$build") ||

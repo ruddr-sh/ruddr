@@ -92,6 +92,13 @@ if [ -z "$iroh_library" ]; then
 fi
 [ -f "$iroh_library" ] ||
   fail "Anywhere's endpoint has no iroh library at $iroh_library: build it with ruddr_server/tool/build_iroh.sh"
+# The Dart of the Flutter the repository pins (A379), unless DART names one.
+repo_dir=$(dirname "$source_dir")
+if [ -z "${DART:-}" ] && [ -f "$repo_dir/.fvmrc" ]; then
+  . "$repo_dir/ruddr_flutter/tool/release_steps.sh"
+  failed() { fail "$1"; }
+  pinned_flutter "$repo_dir"
+fi
 rm -rf "$work_root" "$out.new"
 mkdir -p "$(dirname "$work")" || fail "making $work_root failed"
 
@@ -124,7 +131,6 @@ done
 # client, as tool/changelog.dart bake --for server gives them. Nothing is
 # fetched. A checkout that isn't a repository of its own bakes none: its
 # server answers with no build and no changes.
-repo_dir=$(dirname "$source_dir")
 if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
   git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
   printf '%s\n' "Baking the server's changes at $build"

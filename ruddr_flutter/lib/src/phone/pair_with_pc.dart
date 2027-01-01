@@ -3,12 +3,12 @@ import 'dart:io' show InternetAddress, InternetAddressType;
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/phone_pairing.dart';
 import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/out_of_reach.dart' show PhoneFootAction, PhoneFootWords;

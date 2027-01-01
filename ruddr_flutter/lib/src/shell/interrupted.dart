@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/interruption_words.dart'
     show gaveUpWords, hoursTried, interruptionCauseWords, pickAnotherModel;
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/count_label.dart';

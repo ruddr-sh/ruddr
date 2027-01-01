@@ -20,6 +20,7 @@ import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing, raiseKeyboard;
 import '../support/phone_typing.dart';
 import '../support/read_page.dart';
+import '../support/selection.dart' show heldMenu;
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/type_in_page.dart' show isCaretInRead;
@@ -259,6 +260,24 @@ void main() {
         expect(wordsMarked(tester, PageWord.came), isEmpty);
         expect(find.byKey(PageField.caret), findsOneWidget);
         expect(tester.testTextInput.isVisible, isTrue);
+      });
+
+      testWidgets('when a finger is held on "late" and then ⋯ is tapped, '
+          "then the word's menu goes as the sheet comes.", (tester) async {
+        fakeClipboard(tester);
+        await type(tester);
+        final finger = await holdOn(
+          tester,
+          letterDrawn(tester, reads, reads.indexOf('late') + 1).center,
+        );
+        await finger.up();
+        await letPageSettle(tester);
+        final before = heldMenu.evaluate().length;
+
+        await tapInHead(tester, 'More');
+
+        expect((before, heldMenu.evaluate().length), (1, 0));
+        expect(find.text('Discard…'), findsOneWidget);
       });
 
       testWidgets('when Discard is chosen in ⋯, '

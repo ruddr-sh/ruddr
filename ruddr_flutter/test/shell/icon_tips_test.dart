@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart' show Semantics, Size, Text;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart' show Semantics, Size, Text;
 import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;

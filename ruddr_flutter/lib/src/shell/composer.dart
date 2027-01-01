@@ -4,7 +4,6 @@ import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/foundation.dart'
     show clampDouble, precisionErrorTolerance;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
@@ -14,6 +13,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/note_words.dart' show placeAfter;
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
@@ -2472,7 +2472,8 @@ class MessageBox extends HookConsumerWidget {
     // again, which gave it another, on every frame.
     final menuNow = useRef<EditableTextContextMenuBuilder?>(null);
     final fieldMenu = useCallback<EditableTextContextMenuBuilder>(
-      (context, field) => menuNow.value!(context, field),
+      (context, field) =>
+          MenuFrom(place: field.context, child: menuNow.value!(context, field)),
       const [],
     );
     fit.onFewer = scroll.keepCaret;

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,6 +14,7 @@ import 'package:ruddr_client/word_edits.dart' show EditSide;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../backend/backend.dart' show agentProvider, chatsProvider;
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/code_grammar.dart' show CodeGrammar, grammarOf, grammarOfFence;
 import '../model/named_file.dart';

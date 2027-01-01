@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SelectionGeometry, SelectionStatus;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../material.dart';
 import '../model/chat.dart';
 import '../model/quoted_words.dart';
 import '../theme/form_factor.dart';
@@ -28,6 +28,7 @@ import '../widgets/selection_lens.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/words_under.dart';
 import 'copy_button.dart' show copiedFor;
 import 'open_chat.dart';
 import 'search_engine.dart';
@@ -241,6 +242,52 @@ class ReadSelection extends HookConsumerWidget {
       );
     }
 
+    Widget menuOf(BuildContext context, SelectableRegionState area) {
+      if (toolbar) {
+        final words = quotedIn(messages, selected.value);
+        final thread = switch (words) {
+          (final quotable, _)? => ContextMenuButtonItem(
+            label: quotable.onPhone,
+            onPressed: () => quote(area, words),
+          ),
+          null => null,
+        };
+        if (onPhone) {
+          return phoneReadingToolbar(
+            context,
+            area,
+            ownMenuItems(
+              offered(area),
+              first: [?thread],
+              last: [
+                ?searchItem(
+                  selected: selected.value,
+                  onSearch: () => search(area),
+                ),
+              ],
+            ),
+          );
+        }
+        return AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: area.contextMenuAnchors,
+          buttonItems: [
+            ...withSearch(
+              offered(area),
+              selected: selected.value,
+              onSearch: () => search(area),
+            ),
+            ?thread,
+          ],
+        );
+      }
+      return _MenuAsked(
+        host: host,
+        at: area.contextMenuAnchors.primaryAnchor,
+        acts: actsOf(area, onSearch: () => search(area)),
+        onGo: area.hideToolbar,
+      );
+    }
+
     final focus = useMemoized(() => _ReadingFocus(onPhone), [onPhone]);
     focus.keys = keys;
     useEffect(() => focus.dispose, [focus]);
@@ -255,68 +302,27 @@ class ReadSelection extends HookConsumerWidget {
           magnifierConfiguration: onPhone ? phoneReadingLens : null,
           onSelectionChanged: (content) =>
               selected.value = content?.plainText ?? '',
-          contextMenuBuilder: (context, area) {
-            if (toolbar) {
-              final words = quotedIn(messages, selected.value);
-              final thread = switch (words) {
-                (final quotable, _)? => ContextMenuButtonItem(
-                  label: quotable.onPhone,
-                  onPressed: () => quote(area, words),
-                ),
-                null => null,
-              };
-              if (onPhone) {
-                return phoneReadingToolbar(
-                  context,
-                  area,
-                  ownMenuItems(
-                    offered(area),
-                    first: [?thread],
-                    last: [
-                      ?searchItem(
-                        selected: selected.value,
-                        onSearch: () => search(area),
-                      ),
-                    ],
+          contextMenuBuilder: (context, area) =>
+              MenuFrom(place: area.context, child: menuOf(context, area)),
+          child: _RowsInBoxes(
+            child: onPhone
+                ? WordsUnder(child: child)
+                : _LetGo(
+                    onLetGo: (area, at) {
+                      if (toolbar || selected.value.trim().isEmpty) return;
+                      final acts = [
+                        for (final act in actsOf(
+                          area,
+                          onSearch: () => search(area),
+                        ))
+                          if (act.atHand && act.onTap != null) act,
+                      ];
+                      if (acts.isNotEmpty) host.open(bar, at, acts, dropBar);
+                    },
+                    onNone: dropBar,
+                    child: WordsUnder(child: child),
                   ),
-                );
-              }
-              return AdaptiveTextSelectionToolbar.buttonItems(
-                anchors: area.contextMenuAnchors,
-                buttonItems: [
-                  ...withSearch(
-                    offered(area),
-                    selected: selected.value,
-                    onSearch: () => search(area),
-                  ),
-                  ?thread,
-                ],
-              );
-            }
-            return _MenuAsked(
-              host: host,
-              at: area.contextMenuAnchors.primaryAnchor,
-              acts: actsOf(area, onSearch: () => search(area)),
-              onGo: area.hideToolbar,
-            );
-          },
-          child: onPhone
-              ? child
-              : _LetGo(
-                  onLetGo: (area, at) {
-                    if (toolbar || selected.value.trim().isEmpty) return;
-                    final acts = [
-                      for (final act in actsOf(
-                        area,
-                        onSearch: () => search(area),
-                      ))
-                        if (act.atHand && act.onTap != null) act,
-                    ];
-                    if (acts.isNotEmpty) host.open(bar, at, acts, dropBar);
-                  },
-                  onNone: dropBar,
-                  child: child,
-                ),
+          ),
         ),
       ),
     );
@@ -329,6 +335,45 @@ class ReadSelection extends HookConsumerWidget {
           )
         : area;
   }
+}
+
+/// Moves the caret of a box in [child], what you read, a row up or down on ↑ or
+/// ↓, as a box anywhere does: Flutter 3.50 hands both on to the selection area
+/// round the box, which throws on them (flutter/flutter#192844), so they're
+/// answered in between. With no box holding the keys they are the area's own,
+/// which Shift with them selects by.
+class _RowsInBoxes extends StatelessWidget {
+  const _RowsInBoxes({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Actions(
+    actions: {ExtendSelectionVerticallyToAdjacentLineIntent: _ByRow(context)},
+    child: child,
+  );
+}
+
+class _ByRow extends ContextAction<DirectionalCaretMovementIntent> {
+  _ByRow(this.area);
+
+  /// Where the selection area's own action is found.
+  final BuildContext area;
+
+  @override
+  bool isEnabled(
+    DirectionalCaretMovementIntent intent, [
+    BuildContext? context,
+  ]) => callingAction?.isEnabled(intent) ?? true;
+
+  @override
+  Object? invoke(
+    DirectionalCaretMovementIntent intent, [
+    BuildContext? context,
+  ]) => switch (callingAction) {
+    final box? => box.invoke(intent),
+    null => Actions.maybeInvoke(area, intent),
+  };
 }
 
 class _ReadingFocus extends FocusNode {

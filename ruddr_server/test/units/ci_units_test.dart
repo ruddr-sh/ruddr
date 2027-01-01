@@ -22,7 +22,7 @@ void main() {
   /// [files], each its name and what it holds, and whose `dart` does
   /// nothing for `pub` and for the packages' build hooks
   /// (tool/ci/fetch.sh); builds a program its folder's `dart run` starts,
-  /// .dart_tool/pub/bin/<name>; and notes each `dart test` call's words, a
+  /// .dart_tool/dartdev/bin/<name>; and notes each `dart test` call's words, a
   /// line each, in the file `$CALLS`, what the call is given of the table
   /// and of the seconds' file in `$CALLS.given`, the programs its folder
   /// has built in `$CALLS.programs`, when its folder's pubspec.lock was
@@ -74,7 +74,7 @@ set -euo pipefail
 case $1 in
   pub) exit 0 ;;
   run)
-    [[ $2 == *.dart ]] || mkdir -p ".dart_tool/pub/bin/$2"
+    [[ $2 == *.dart ]] || mkdir -p ".dart_tool/dartdev/bin/$2"
     exit 0
     ;;
   test) shift ;;
@@ -117,7 +117,7 @@ EVENTS
   exit "$code"
 fi
 file=${!#}
-echo "$file $(ls .dart_tool/pub/bin 2> /dev/null | paste -sd ' ')" >> "$CALLS.programs"
+echo "$file $(ls .dart_tool/dartdev/bin 2> /dev/null | paste -sd ' ')" >> "$CALLS.programs"
 [ ! -e pubspec.lock ] || date -u -r pubspec.lock +%H:%M:%S.%3N >> "$CALLS.times"
 kernel=.dart_tool/test/incremental_kernel.test
 echo "$file $PWD $(cat "$kernel" 2> /dev/null || echo none)" >> "$CALLS.folders"

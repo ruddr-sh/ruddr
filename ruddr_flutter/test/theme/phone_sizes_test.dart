@@ -12,9 +12,9 @@ import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:ruddr_flutter/src/widgets/layout_table.dart';
 import 'package:ruddr_flutter/src/widgets/line_box.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../support/app.dart' show messageOf;
 import '../support/fixtures.dart';

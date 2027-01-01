@@ -131,11 +131,24 @@ handed() {
 # Gives the target, in one program with others, its own name for that program:
 # a link beside its executable, unless a request before made it. So they are
 # one build, with one mark, and go together (S827).
+#
+# Since Dart 3.14 a program is Dart's own, and runs what stands in lib/ by the
+# program's name, libdartaot<name>.so (A379): that has its link too, and first,
+# as a program there is one to start.
 by_name() {
-  own="$(dirname "$executable")/$(basename "$target" .dart)"
-  # Another request's, made meanwhile, is the same one.
-  [ -x "$own" ] || ln "$executable" "$own" 2> /dev/null || [ -x "$own" ]
-  executable=$own
+  own=$(basename "$target" .dart)
+  for code in "$build/bundle/lib/libdartaot$(basename "$compiled" .dart)".*; do
+    [ ! -e "$code" ] ||
+      linked "$code" "$build/bundle/lib/libdartaot$own.${code##*.}"
+  done
+  linked "$executable" "$(dirname "$executable")/$own"
+  executable="$(dirname "$executable")/$own"
+}
+
+# Links <file> as <link>, where another request, made meanwhile, didn't: its
+# link is the same one.
+linked() {
+  [ -e "$2" ] || ln "$1" "$2" 2> /dev/null || [ -e "$2" ]
 }
 
 # Puts the build made in $1 in its place, whole, under the prune lock alone.

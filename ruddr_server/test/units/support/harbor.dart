@@ -100,7 +100,7 @@ final class Harbor {
     // This server's own, the same version, when it's built already.
     if (lockedVersion('serverpod_cli') == serverpod) {
       if (builtProgram('serverpod_cli') case final built?) {
-        final programs = '${harbor._server}/.dart_tool/pub/bin';
+        final programs = '${harbor._server}/$builtPrograms';
         await Directory(programs).create(recursive: true);
         final copied = await Process.run('cp', ['-R', built, programs]);
         if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
@@ -274,7 +274,7 @@ final class Harbor {
       // them, and would then build each program again (L548).
       final ahead = DateTime.now().add(const Duration(days: 1));
       for (final built in Directory(
-        '$tree/harbor_server/.dart_tool/pub/bin',
+        '$tree/harbor_server/$builtPrograms',
       ).listSync(recursive: true)) {
         if (built is File) await built.setLastModified(ahead);
       }
@@ -419,11 +419,13 @@ final class Harbor {
   /// Its `serverpod_cli` as `dart run` keeps it built, built first where none
   /// is.
   Future<String> _program() async {
-    final programs = Directory('$_server/.dart_tool/pub/bin/serverpod_cli');
-    if (!programs.existsSync()) {
+    final program = File(
+      '$_server/$builtPrograms/serverpod_cli/bin/serverpod_cli.dart.snapshot',
+    );
+    if (!program.existsSync()) {
       await _dart(['run', 'serverpod_cli', '--no-analytics', 'version']);
     }
-    return programs.listSync().single.path;
+    return program.path;
   }
 
   /// What its generator writes of its folder as it is now, each file by its

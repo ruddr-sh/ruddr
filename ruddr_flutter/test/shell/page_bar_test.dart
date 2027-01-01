@@ -1,10 +1,10 @@
 import 'dart:ui' show Rect;
 
-import 'package:flutter/material.dart' show Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart' show Text;
 import 'package:ruddr_flutter/src/model/page.dart'
     show AgentPage, AgentPageView, PageNotes;
 import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneAppBar;

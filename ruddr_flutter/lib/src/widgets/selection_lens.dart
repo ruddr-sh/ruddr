@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoMagnifier, CupertinoTheme;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import '../cupertino.dart' show CupertinoMagnifier, CupertinoTheme;
+import '../material.dart';
 import '../theme/motion.dart';
 
 /// The platform lens with its sample taken from the selected line on screen.

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import 'package:ruddr_client/counts.dart';
 import 'package:ruddr_client/github_lines.dart' show linesGitHubTakes;
 import 'package:ruddr_client/markdown_file.dart' show FileLines;
 
+import '../material.dart' show Theme;
 import '../shell.dart' show Shell;
 import '../model/code_brackets.dart';
 import '../model/code_grammar.dart';

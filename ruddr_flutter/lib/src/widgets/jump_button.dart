@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
+import '../material.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import 'glyph.dart';

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
@@ -10,6 +9,7 @@ import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import '../backend/acts.dart' show actedOnEach;
 import '../backend/backend.dart';
 import '../backend/device_pictures.dart' show DevicePictures;
+import '../material.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/count_label.dart';

@@ -477,10 +477,7 @@ final class _Scene {
       '.github/workflows/release.yml',
       '  linux:\n    container: $container\n',
     );
-    write(
-      '.github/actions/setup/action.yml',
-      '        flutter-version: $flutter\n        flutter-version: $flutter\n',
-    );
+    write('.fvmrc', '{\n  "flutter": "$flutter"\n}\n');
     write('ruddr_flutter/linux/webkit/Containerfile', 'FROM ubuntu:22.04\n');
     write('ruddr_flutter/linux/webkit/sandbox.patch', '+# A line of ours.\n');
     await scene._keepFlutter(flutter);

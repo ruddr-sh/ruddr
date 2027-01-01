@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show backendProvider;
+import 'package:ruddr_flutter/src/material.dart' show MaterialApp;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show IssueGlanceOver, IssueTalk, issueGlanceProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;

@@ -273,6 +273,12 @@ def linux_app(folder):
     sys.exit(f"day_linux.py: {folder} has no {ARCHIVE}")
 
 
+# What a server's program runs. Since Dart 3.14 (A379) the program is Dart's own,
+# the same in every release, and finds this beside it by its name; one built before
+# holds it itself.
+CODE = "bundle/lib/libdartaotmain.so"
+
+
 def sum_of(file):
     return hashlib.file_digest(file, "sha256").hexdigest()
 
@@ -290,7 +296,10 @@ def version_of(site, which):
     with tarfile.open(f"{site}/{which}/{ARCHIVE}") as app:
         named = [app.extractfile(f"ruddr/ruddr.{each}").read() for each in ("build", "number")]
     with tarfile.open(f"{site}/{which}/server.tar.gz") as server:
-        program = sum_of(server.extractfile("ruddr/bundle/bin/main"))
+        held = f"ruddr/{CODE}"
+        if held not in server.getnames():
+            held = "ruddr/bundle/bin/main"
+        program = sum_of(server.extractfile(held))
         changes = server.extractfile("ruddr/config/changes.json").read(200).decode()
     return b" ".join(named).decode().split(), (program, build_in(changes))
 
@@ -649,9 +658,12 @@ def answers(box, words, which="release"):
     _, active = box.looks(f"systemctl --user is-active {UNIT}")
     # The server's own question, whether the one of this folder answers.
     code, _ = box.looks(f"cd {DATA} && ./bundle/bin/main --answers {DATA}")
-    # The program that runs, wherever its file is by now.
+    # What the program that runs runs: the code beside its file, where that's the
+    # file it runs from still, else the program itself, wherever its file is by now.
     _, program = box.looks(
-        f"sha256sum < /proc/$(systemctl --user show -p MainPID --value {UNIT})/exe"
+        f"p=/proc/$(systemctl --user show -p MainPID --value {UNIT})/exe; "
+        f'f=$(readlink "$p"); c=${{f%/bundle/bin/*}}/{CODE}; '
+        'if [ "$p" -ef "$f" ] && [ -e "$c" ]; then sha256sum < "$c"; else sha256sum < "$p"; fi'
     )
     _, changes = box.looks(f"head -c 200 {DATA}/config/changes.json")
     there = ((program.split() or [""])[0], build_in(changes))
@@ -1122,7 +1134,7 @@ def ends_as_it_starts(server, to):
     and answers the install's own questions as before."""
     script = b"""#!/bin/sh
 case "$1" in --mode) echo "a made-up failure as it starts" >&2; exit 3 ;; esac
-exec "$(dirname "$0")/main.real" "$@"
+exec "$(dirname "$0")/../real/main" "$@"
 """
     with tarfile.open(server) as whole, tarfile.open(to, "w:gz", compresslevel=1) as bad:
         for member in whole:
@@ -1131,7 +1143,8 @@ exec "$(dirname "$0")/main.real" "$@"
                 ends = tarfile.TarInfo(member.name)
                 ends.mode, ends.size = 0o755, len(script)
                 bad.addfile(ends, io.BytesIO(script))
-                member.name += ".real"
+                # By its own name still, which it finds its code by, beside lib/.
+                member.name = "ruddr/bundle/real/main"
             bad.addfile(member, data)
 
 

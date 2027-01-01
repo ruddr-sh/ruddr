@@ -206,10 +206,18 @@ final class KeptFile {
 
   /// Whether it stands as [stat] tells it now, so its bytes are the ones it
   /// was kept with.
-  bool isStill(FileStat stat) =>
-      stat.size == size &&
-      stat.modified.isAtSameMomentAs(modified) &&
-      (changed?.isAtSameMomentAs(stat.changed) ?? false);
+  bool isStill(FileStat stat) {
+    final changed = this.changed;
+    return stat.size == size &&
+        _areOne(stat.modified, modified) &&
+        changed != null &&
+        _areOne(stat.changed, changed);
+  }
+
+  /// Whether [one] and [other] are one time as a backup's list tells it, in
+  /// milliseconds ([toJson]), which a [FileStat] tells more finely.
+  static bool _areOne(DateTime one, DateTime other) =>
+      one.millisecondsSinceEpoch == other.millisecondsSinceEpoch;
 
   Map<String, Object?> toJson() => {
     'path': path,

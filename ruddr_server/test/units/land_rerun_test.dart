@@ -1318,7 +1318,7 @@ late final String _pubCache;
 final String _fetch = [
   'dart pub get --offline > /dev/null',
   if (builtProgram('test') case final built?)
-    'mkdir -p .dart_tool/pub/bin && cp -R $built .dart_tool/pub/bin/',
+    'mkdir -p $builtPrograms && cp -R $built $builtPrograms/',
 ].join(' && ');
 
 /// The command that runs this server's tool/test_batches.dart, compiled

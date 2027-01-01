@@ -163,7 +163,7 @@ case $1 in
       *'install.sh --back') if ! fault stays_updated; then echo before > "$box/runs"; fi ;;
       'systemctl --user is-active '*) if [[ -e $box/runs ]]; then echo active; else echo inactive; fi ;;
       *' --answers '*) [[ -e $box/runs ]] ;;
-      'sha256sum < /proc/'*) of_server "$(< "$box/runs")" bundle/bin/main | sha256sum ;;
+      'p=/proc/'*'sha256sum < '*) of_server "$(< "$box/runs")" bundle/lib/libdartaotmain.so | sha256sum ;;
       *'/config/changes.json') of_server "$(< "$box/runs")" config/changes.json ;;
       'cat '*'/ruddr.build '*) of_app "$(< "$box/app")" ruddr.build && of_app "$(< "$box/app")" ruddr.number ;;
       'test ! -e '*'/ruddr-app"'*) [[ ! -e $box/app ]] ;;

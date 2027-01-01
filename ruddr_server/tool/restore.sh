@@ -126,8 +126,11 @@ else
   # such files holds everything itself.
   if [ -f "$unpacked/.kept" ]; then
     server=$service_dir/bundle/bin/main
-    # A server from before that would take the argument for none, and serve.
-    grep -qF -e --put-kept "$server" ||
+    # A server from before that would take the argument for none, and serve. What
+    # it takes is read in its code: in the program itself, or since Dart 3.14
+    # (A379) beside it, in bundle/lib/, by the program's name.
+    grep -qsF -e --put-kept "$server" \
+      "$service_dir/bundle/lib/libdartaotmain".* ||
       fail "the server installed here is older than $backup and can't read what it keeps in kept/, so update Ruddr, then run it again"
     why=$("$server" --put-kept "$unpacked" "$(dirname -- "$backup")") ||
       fail "unpacking $backup failed: $why"

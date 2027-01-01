@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:ruddr_flutter/src/app.dart' show AppRoot, RuddrApp;
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/widgets/own_menu.dart' show HeldMenu;
 
 /// Reads the type of every word of the app that a test's frames draw, and

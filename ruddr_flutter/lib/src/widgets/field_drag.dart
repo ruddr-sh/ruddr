@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+
+import '../material.dart' show TextField;
 
 /// [child], a field where a drag selects from the letter you pressed, however
 /// far its words, or the scroll it stands in, go meanwhile, as past the edge

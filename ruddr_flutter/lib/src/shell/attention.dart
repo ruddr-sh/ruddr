@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';

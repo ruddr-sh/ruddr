@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerScrollEvent, kMiddleMouseButton;
-import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_flutter/src/material.dart' show MaterialApp;
 import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/shell/message_text.dart' show ListMark;
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';

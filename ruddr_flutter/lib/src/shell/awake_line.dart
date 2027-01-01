@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../material.dart';
 import '../model/awake.dart';
 import '../model/count_label.dart';
 import '../model/machine.dart';

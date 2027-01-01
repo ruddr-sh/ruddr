@@ -1,6 +1,5 @@
 import 'dart:convert' show utf8;
 
-import 'package:flutter/material.dart' show Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart'
     show
@@ -17,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_flutter/src/app.dart' show RuddrApp;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart' show Text;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/page_markdown.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'

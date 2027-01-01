@@ -580,7 +580,7 @@ final class ChatWorld {
   /// write. The date alone never says it: it comes in whole seconds, which
   /// a read earlier in the same second already bears (L342).
   Future<void> readThrough(int chatId, String path) async {
-    final written = File(path).lastModifiedSync().toUtc();
+    final written = toTheSecond(File(path).lastModifiedSync().toUtc());
     await list.readToEnd(chatId);
     await until(() => list.rowOf(chatId)?.latestLineAt == written);
   }
@@ -815,6 +815,11 @@ const scratchGit = {
   'GIT_CONFIG_GLOBAL': '/dev/null',
   'GIT_CONFIG_NOSYSTEM': '1',
 };
+
+/// [at], when a chat's transcript was last written, as the chat's row tells it:
+/// to the second.
+DateTime toTheSecond(DateTime at) =>
+    at.copyWith(millisecond: 0, microsecond: 0);
 
 /// The rows [list] tells of chat [chatId] from now on, in the order it
 /// tells them, until the test ends: a [ChatWorld]'s or a pause world's.
