@@ -264,6 +264,16 @@ final class FakeGitHub {
         _pullsIn(request.body),
   ];
 
+  /// The repository of each question of the operation [name], as `owner/name`, in
+  /// order (S1034).
+  List<String> repositoriesAsked(String name) => [
+    for (final request in questions(name))
+      if (jsonDecode(request.body) case {
+        'variables': {'owner': final String owner, 'name': final String name},
+      })
+        '$owner/$name',
+  ];
+
   /// [path], or for a question of a named operation, `/graphql#` and its
   /// name, as [answerNext] and [holdsOnly] tell one from another.
   static String _named(String path, String body) {

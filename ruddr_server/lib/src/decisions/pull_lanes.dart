@@ -29,8 +29,9 @@ part of 'decision_service.dart';
 ///   the view opens. One whose review a device looks at isn't: its review
 ///   reads it. Nor is one the reviews' cards just asked. Whoever reads a head's
 ///   checks, its row, its review and its card count them alike ([_KnownPulls]).
-/// - **The issues it closes** ([closedBy]) are read as it's read, then taken
-///   from what moved.
+/// - **The issues it closes** ([closingOf]) are read as it's read, then taken
+///   from what moved. One of another repository has its card by the cards'
+///   question of that one ([_PullCloses]; S1034).
 ///
 /// Each reading spares GitHub's hour: with a fifth of it left, the reading
 /// waits for the next, as one GitHub is out of reach for. Each question goes
@@ -150,7 +151,7 @@ final class _PullLanes {
 
   /// The rules a PR's parts are read by, kept with it ([PullCopy.rules]):
   /// whose move it is ([moveOf]), its load ([loadOf]; S160's generated
-  /// files), the issues it closes ([closedBy]) and how it stands ([standsOf];
+  /// files), the issues it closes ([closingOf]) and how it stands ([standsOf];
   /// S1006). Count one more as any of
   /// them answers otherwise, so that an update reads each PR again once,
   /// behind the rows it shows, in place of leaving the old answer until the
@@ -791,7 +792,7 @@ final class _PullLanes {
           });
     for (final pull in project.pulls.values) {
       // As its review or its card read it before its list opened (S1022).
-      _reviews._known.putIn(pull);
+      if (_reviews._known.putIn(pull)) _keepMoved(projectId, project, pull);
       // Your reviews begun there, as the copy keeps them (S709).
       if (pull.reviewPending) _unpostedMoved(projectId, project, pull.number);
     }
@@ -1890,6 +1891,9 @@ final class _PullLanes {
       standing: standing,
       closing: closing,
       closes: _cardsOf(closing, cards, held: held?.closes ?? const []),
+      // Then as this reading has them ([_KnownPulls.putIn]).
+      closingElsewhere: held?.closingElsewhere,
+      closesElsewhere: held?.closesElsewhere,
       openedAt: switch (item['created_at']) {
         final String at => DateTime.parse(at).toUtc(),
         _ => DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
@@ -2203,6 +2207,7 @@ final class _PullLanes {
     avatarUrl: pull.avatarUrl,
     byYou: pull.author == pull.readAs,
     closes: pull.closes,
+    closesElsewhere: pull.closesElsewhere,
     lane: _laneOfPull(project, pull),
     draft: pull.draft,
     dependabot: pull.author == dependabot,
@@ -2399,6 +2404,15 @@ final class _PullLanes {
         (_watchers.containsKey(projectId) ||
             _reviews._issueLists._watchers.containsKey(projectId));
   });
+
+  /// The PRs of the lists open on a device that close an issue of another
+  /// repository (S1034).
+  Iterable<PullCopy> get closingElsewhere => [
+    for (final projectId in _watchers.keys)
+      for (final pull
+          in _projects[projectId]?.pulls.values ?? const <PullCopy>[])
+        if (pull.closingElsewhere?.isNotEmpty ?? false) pull,
+  ];
 
   /// Keeps [pull], one of project [projectId]'s held in [project] that
   /// moved with no read of the list, in its repository's copy, after the

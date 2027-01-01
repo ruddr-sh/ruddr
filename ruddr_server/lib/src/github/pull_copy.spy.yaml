@@ -78,8 +78,16 @@ fields:
   ### as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
   ### `writersOf`); null for one named as the branch it goes into, or as its
   ### repository's default one, which tells no work apart, for one whose fork went,
-  ### and for one last read before S1020. Last, as a migration adds its column.
+  ### and for one last read before S1020.
   headBranch: String?
+  ### The issues of other repositories that it closes (S1034), each as
+  ### `owner/name#5`, as GitHub lists them beside [closing]'s; null as a server
+  ### before S1034 kept it, until it's read again or shows elsewhere.
+  closingElsewhere: List<String>?
+  ### Those issues' cards, each with its repository, as last known: none of one
+  ### whose card GitHub didn't give yet. Null as [closingElsewhere] is. Last, as a
+  ### migration adds its column.
+  closesElsewhere: List<PullRequestIssue>?
 indexes:
   pull_copy_idx:
     fields: repository, number

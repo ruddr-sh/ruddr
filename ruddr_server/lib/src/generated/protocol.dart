@@ -2349,6 +2349,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i00ixar5.IssueRow>?>,
           _is.getType<List<_i8w51v2d.IssueFound>>,
           _is.getType<List<_inr2scs9.PullRequestIssue>>,
+          _is.getType<List<_inr2scs9.PullRequestIssue>?>,
           _is.getType<List<_igofs35x.PullRequestRow>>,
           _is.getType<List<_igofs35x.PullRequestRow>?>,
           _is.getType<List<_ig5p5mgy.PullRequestAct>>,
@@ -2408,7 +2409,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iv26w7fn.ReviewCodePart>?>,
           _is.getType<Map<String, String>?>,
           _is.getType<List<_idwnjs5l.ReviewFile>>,
-          _is.getType<List<_inr2scs9.PullRequestIssue>?>,
           _is.getType<List<_ikcajcoq.ReviewTalk>>,
           _is.getType<List<_i9ndl5do.ReviewGitHubThread>>,
           _is.getType<List<_iodztgep.ReviewGitHubComment>>,
@@ -8153,6 +8153,18 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closingElsewhere',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closesElsewhere',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:PullRequestIssue>?',
         ),
       ],
       foreignKeys: [],
@@ -15927,6 +15939,14 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == _is.getType<List<_inr2scs9.PullRequestIssue>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_igofs35x.PullRequestRow>) {
       return (data as List)
               .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
@@ -16325,14 +16345,6 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_idwnjs5l.ReviewFile>(e))
               .toList()
-          as T;
-    }
-    if (t == _is.getType<List<_inr2scs9.PullRequestIssue>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
-                    .toList()
-              : null)
           as T;
     }
     if (t == List<_ikcajcoq.ReviewTalk>) {
