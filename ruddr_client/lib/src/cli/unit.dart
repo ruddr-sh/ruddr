@@ -240,18 +240,42 @@ final class UnitCommand extends RuddrFamily {
     action(
       'pass',
       // Its nits and flags, if any (S310): none from a terminal; and its
-      // reviewer's tests patch, if any (S513).
-      const ArgumentShape(
-        positional: ['unit'],
-        options: {'tests': CliOption.value},
+      // reviewer's tests patch, if any (S513). Or, with --in and --read, the
+      // units that go in with others, read by mail (S1031).
+      ArgumentShape(
+        rest: 'unit',
+        minimumRest: 1,
+        intermixed: true,
+        options: const {
+          'tests': CliOption.value,
+          'in': CliOption.value,
+          'read': CliOption.value,
+        },
         text: true,
+        validate: (raw, args) => requireArguments(
+          args.value('in') == null
+              ? args.tail(0).length == 1 && args.value('read') == null
+              : args.value('read') != null && args.value('tests') == null,
+        ),
       ),
-      (client, token, args) async => client.units.pass(
-        token,
-        args[0],
-        note: await context.textIfAnyOf(args),
-        tests: _fileOf(args.value('tests')),
-      ),
+      (client, token, args) async => switch ((
+        args.value('in'),
+        args.value('read'),
+      )) {
+        (final goesInWith?, final reader?) => client.units.passIn(
+          token,
+          args.tail(0),
+          goesInWith,
+          reader,
+          note: await context.textIfAnyOf(args),
+        ),
+        _ => client.units.pass(
+          token,
+          args[0],
+          note: await context.textIfAnyOf(args),
+          tests: _fileOf(args.value('tests')),
+        ),
+      },
       // Its tests patch is tried on the coordinator's HEAD first.
       timeout: (args) =>
           args.value('tests') == null ? null : const Duration(minutes: 2),

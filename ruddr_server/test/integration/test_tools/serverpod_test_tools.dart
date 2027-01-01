@@ -16499,6 +16499,47 @@ class _UnitsEndpoint {
     });
   }
 
+  _ida.Future<String> passIn(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    List<String> units,
+    String goesInWith,
+    String reader, {
+    String? note,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'units',
+            method: 'passIn',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'units',
+          methodName: 'passIn',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'units': units,
+            'goesInWith': goesInWith,
+            'reader': reader,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> land(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

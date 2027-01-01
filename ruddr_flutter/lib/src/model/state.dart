@@ -318,6 +318,7 @@ class StateUnit {
     required this.status,
     this.afterLand,
     this.heldUntil,
+    this.goesInWith,
     this.reports = false,
     required this.place,
     this.turn,
@@ -346,6 +347,11 @@ class StateUnit {
   /// The unit whose land ends its hold (S428), while it's held; null for a
   /// plain hold, a unit not held, or from a server before S407.
   final String? heldUntil;
+
+  /// What it goes in with, as `the seventh part` (S1031), while it's passed
+  /// and waits to land with the others of a line of units; null for one that
+  /// lands by itself, or from a server before it.
+  final String? goesInWith;
 
   /// Whether its result is a report and no patch (S794): it has nothing to
   /// review as code, and [UnitStatus.landed], it was reported. False from a
@@ -398,6 +404,7 @@ class StateUnit {
       other.status == status &&
       other.afterLand == afterLand &&
       other.heldUntil == heldUntil &&
+      other.goesInWith == goesInWith &&
       other.reports == reports &&
       other.place == place &&
       other.turn == turn &&
@@ -414,6 +421,7 @@ class StateUnit {
     status,
     afterLand,
     heldUntil,
+    goesInWith,
     reports,
     place,
     turn,

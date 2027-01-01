@@ -1906,10 +1906,13 @@ List<String> unitChangesOf(Review review, ReviewUnit unit) {
 /// Where [unit] stands, as its row's second line says it (round 3's
 /// `.ct-r .sub`): in review, done for a light unit, which no reviewer
 /// reviews, passed, fixing its round's findings, working, parked or held,
-/// with the round whose patch the review reads but while it is worked on.
+/// with the round whose patch the review reads but while it is worked on, and,
+/// passed to go in with others, what with (S1031).
 String unitStandsOf(ReviewUnit unit) => switch (unit.status) {
   UnitStatus.review when unit.reviewer == null => 'done, round ${unit.round}',
   UnitStatus.review => 'in review, round ${unit.round}',
+  UnitStatus.passed when unit.goesInWith != null =>
+    'passed · goes in with ${unit.goesInWith}',
   UnitStatus.passed => 'passed, round ${unit.round}',
   UnitStatus.fixing => "fixing round ${unit.round}'s findings",
   UnitStatus.working => 'working',

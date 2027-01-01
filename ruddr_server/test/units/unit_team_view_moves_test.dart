@@ -132,6 +132,41 @@ void main() {
           });
 
           group(
+            'when Payments passes S1, read by server-reviewer, to go in with the seventh part,',
+            () {
+              setUp(() async {
+                await world.units.passIn(
+                  coordinator.token,
+                  ['S1'],
+                  goesInWith: 'the seventh part',
+                  reader: 'server-reviewer',
+                );
+                await bothHold((unit) => unit.status == UnitStatus.passed);
+              });
+
+              test(
+                'then both apps have S1 passed, going in with the seventh part (S1031).',
+                () {
+                  expect(
+                    [
+                      for (final view in [
+                        viewOf(heads),
+                        heldOf(moves).last.view,
+                      ])
+                        for (final unit in view.units!)
+                          if (unit.name == 'S1') (unit.status, unit.goesInWith),
+                    ],
+                    [
+                      (UnitStatus.passed, 'the seventh part'),
+                      (UnitStatus.passed, 'the seventh part'),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+
+          group(
             'when its server-reviewer gives S1 findings, and its server-implementer hands in its round 2, writing a.txt as before and notes.txt as "first", "S1 round 2",',
             () {
               setUp(() async {

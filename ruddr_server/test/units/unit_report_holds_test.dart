@@ -85,6 +85,31 @@ void main() {
   );
 
   test(
+    'Given S79 started by its server-implementer at 09:00 and passed at 09:10 as it worked on it, read by mail to go in with others, '
+    'and its builder\'s requests of 100 tokens at 09:05 and 5,000 at 09:15 on other work, '
+    'when its rounds are reported, '
+    'then r1 counts 100 for its builder: its pass ended its work (S1031).',
+    () {
+      final lines = reported(
+        s79(UnitStatus.passed, round: 0),
+        [
+          step(UnitStepKind.started, 'server-implementer', at(9, 0)),
+          step(UnitStepKind.passed, 'server-reviewer', at(9, 10)),
+        ],
+        [
+          (at: at(9, 5), tokens: 100),
+          (at: at(9, 15), tokens: 5000),
+        ],
+      );
+
+      expect(lines, [
+        'S79 · passed · 0 rounds · blocker 0 · fix 0 · nit 0 · flag 0',
+        '  r1 · server-implementer 100',
+      ]);
+    },
+  );
+
+  test(
     'Given S79 built by its server-implementer from 09:00 to its done at 09:10, given findings at 09:20 that its coordinator parked at 09:21, held at 09:25 and its hold released at 09:30, still parked, then released from its park at 09:40, handed in again at 09:50 and passed at 10:00, '
     'and its builder\'s requests of 100 tokens at 09:05, 5,000 at 09:35 on other work, and 200 at 09:45, '
     'when its rounds are reported, '

@@ -24,6 +24,7 @@ abstract class ReviewUnitView
     required this.member,
     this.reviewer,
     required this.status,
+    this.goesInWith,
     required this.round,
     required this.unitRound,
     required this.base,
@@ -37,6 +38,7 @@ abstract class ReviewUnitView
     required String member,
     String? reviewer,
     required _ix36hgqv.UnitStatus status,
+    String? goesInWith,
     required int round,
     required int unitRound,
     required String base,
@@ -53,6 +55,7 @@ abstract class ReviewUnitView
       status: _ix36hgqv.UnitStatus.fromJson(
         (jsonSerialization['status'] as String),
       ),
+      goesInWith: jsonSerialization['goesInWith'] as String?,
       round: jsonSerialization['round'] as int,
       unitRound: jsonSerialization['unitRound'] as int,
       base: jsonSerialization['base'] as String,
@@ -77,6 +80,11 @@ abstract class ReviewUnitView
   /// Where it stands now.
   _ix36hgqv.UnitStatus status;
 
+  /// What it goes in with, as `the seventh part` (S1031), while it's passed
+  /// and waits to land with the others of a line of units; null for one that
+  /// lands by itself, or from a server before S1031.
+  String? goesInWith;
+
   /// The round whose patch the review reads, and the unit's own now,
   /// later while its next round is worked on.
   int round;
@@ -98,6 +106,7 @@ abstract class ReviewUnitView
     String? member,
     String? reviewer,
     _ix36hgqv.UnitStatus? status,
+    String? goesInWith,
     int? round,
     int? unitRound,
     String? base,
@@ -113,6 +122,7 @@ abstract class ReviewUnitView
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'status': status.toJson(),
+      if (goesInWith != null) 'goesInWith': goesInWith,
       'round': round,
       'unitRound': unitRound,
       'base': base,
@@ -130,6 +140,7 @@ abstract class ReviewUnitView
       'member': member,
       if (reviewer != null) 'reviewer': reviewer,
       'status': status.toJson(),
+      if (goesInWith != null) 'goesInWith': goesInWith,
       'round': round,
       'unitRound': unitRound,
       'base': base,
@@ -153,6 +164,7 @@ class _ReviewUnitViewImpl extends ReviewUnitView {
     required String member,
     String? reviewer,
     required _ix36hgqv.UnitStatus status,
+    String? goesInWith,
     required int round,
     required int unitRound,
     required String base,
@@ -164,6 +176,7 @@ class _ReviewUnitViewImpl extends ReviewUnitView {
          member: member,
          reviewer: reviewer,
          status: status,
+         goesInWith: goesInWith,
          round: round,
          unitRound: unitRound,
          base: base,
@@ -181,6 +194,7 @@ class _ReviewUnitViewImpl extends ReviewUnitView {
     String? member,
     Object? reviewer = _Undefined,
     _ix36hgqv.UnitStatus? status,
+    Object? goesInWith = _Undefined,
     int? round,
     int? unitRound,
     String? base,
@@ -193,6 +207,7 @@ class _ReviewUnitViewImpl extends ReviewUnitView {
       member: member ?? this.member,
       reviewer: reviewer is String? ? reviewer : this.reviewer,
       status: status ?? this.status,
+      goesInWith: goesInWith is String? ? goesInWith : this.goesInWith,
       round: round ?? this.round,
       unitRound: unitRound ?? this.unitRound,
       base: base ?? this.base,

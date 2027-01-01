@@ -930,6 +930,66 @@ projects:
           );
         },
       );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, never handed in, passed to go in with the seventh part and laid as a line on main,',
+        () {
+          late PullLands lands;
+          late LaidLine line;
+          late String read;
+
+          setUpAll(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: const {},
+            );
+            final world = lands.pool.world;
+            await world.units.add(
+              lands.pool.coordinator.token,
+              member: world.memberNameOf(lands.pool.implementer),
+              brief: briefOf('S80', 'Adds S80'),
+            );
+            await world.units.passIn(
+              lands.pool.coordinator.token,
+              ['S80'],
+              goesInWith: 'the seventh part',
+              reader: 'server-reviewer',
+            );
+            line = await LaidLine.on(world, lands.pool.repository);
+            read = await line.patchIdOf(
+              await line.commit('S80: Adds it', {'server/s80.txt': 'S80\n'}),
+            );
+          });
+
+          test(
+            'when you land it, S80 read by mail by server-reviewer, and its checks pass, '
+            'then S80 landed, and goes in with nothing more (S1031).',
+            () async {
+              await lands.landLine(
+                line,
+                messages: {'S80': 'feat: Add S80'},
+                reads: 'S80 $read server-reviewer\n',
+              );
+              await lands.gh.checksOn(
+                await lands.headOf(lands.gh.pull(1).branch),
+                {'project': 'pass'},
+              );
+              await lands.aMinutePasses();
+
+              final unit = await lands.pool.world.unitOf(
+                lands.pool.coordinator,
+                'S80',
+              );
+              expect(
+                (unit.status, unit.goesInWith),
+                (UnitStatus.landed, null),
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

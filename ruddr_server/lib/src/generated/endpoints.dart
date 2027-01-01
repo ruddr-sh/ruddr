@@ -13175,6 +13175,48 @@ class Endpoints extends _is.EndpointDispatch {
                 tests: params['tests'],
               ),
         ),
+        'passIn': _is.MethodConnector(
+          name: 'passIn',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'units': _is.ParameterDescription(
+              name: 'units',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+            'goesInWith': _is.ParameterDescription(
+              name: 'goesInWith',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'reader': _is.ParameterDescription(
+              name: 'reader',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).passIn(
+                session,
+                params['token'],
+                params['units'],
+                params['goesInWith'],
+                params['reader'],
+                note: params['note'],
+              ),
+        ),
         'land': _is.MethodConnector(
           name: 'land',
           params: {

@@ -459,6 +459,7 @@ units:
   - ask:
   - findings:
   - pass:
+  - passIn:
   - land:
   - stopLand:
   - landLine:
