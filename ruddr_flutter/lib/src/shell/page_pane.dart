@@ -201,6 +201,7 @@ import 'composer.dart'
         BoxPlace,
         BoxRoomsShort,
         BoxSend,
+        BoxSendVia,
         BoxTools,
         MessageBox,
         boxHolds,

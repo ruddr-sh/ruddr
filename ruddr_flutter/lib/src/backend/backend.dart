@@ -1610,7 +1610,11 @@ abstract interface class Backend {
   /// reaches GitHub until Post. Blank words are [Refused]. Taken, it empties the
   /// [box] they were written in of the draft it took, for every device (A784):
   /// the issue's own, or the one the reply is edited in where it waits.
-  Future<void> replyToIssue(
+  ///
+  /// It answers what [words] were kept as, as GitHub gets them ([gitHubWords]),
+  /// without what they joined, which [postIssueReply] is asked by (A804); null
+  /// from a server from before that.
+  Future<String?> replyToIssue(
     ProjectId project,
     int number,
     String words, {
@@ -1628,11 +1632,11 @@ abstract interface class Backend {
     String? repository,
   });
 
-  /// Post, on your click on its sheet: your reply to project [project]'s
+  /// Post, on your click on Post reply: your reply to project [project]'s
   /// issue [number] goes to GitHub as your comment on it, once, while it
-  /// reads [words], the sheet's; the issue's glance then reads it among
-  /// its comments, and no draft stands. One GitHub refuses, or one whose
-  /// words moved since the sheet read them, stays your draft, and the call
+  /// reads [words], those you clicked it on; the issue's glance then reads it
+  /// among its comments, and no draft stands. One GitHub refuses, or one whose
+  /// words moved since you read them, stays your draft, and the call
   /// is [Refused] in GitHub's words or the server's.
   Future<void> postIssueReply(
     ProjectId project,
@@ -1756,8 +1760,8 @@ abstract interface class Backend {
   Future<void> restoreUnposted(String dropped);
 
   /// Keeps what project [project]'s issue [number]'s box holds as your
-  /// reply, in place of one that stands, and empties the box, as the box's
-  /// own Post reply does (S709), for Post's sheet to send it.
+  /// reply, in place of one that stands, and empties the box, as Enter there
+  /// does (S709), for Post's sheet to send it from Unposted.
   Future<void> keepIssueBox(
     ProjectId project,
     int number, {

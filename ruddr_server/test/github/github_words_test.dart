@@ -267,6 +267,22 @@ void main() {
         );
 
         test(
+          'when you reply to #5 with them, and Post it by what the server kept it as, with no sheet opened, '
+          'then GitHub gets that, each file by its path in its project (A804).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final kept = await reviews.replyToIssue(
+              harbor.projectId,
+              5,
+              picked,
+            );
+            await reviews.postIssueReply(harbor.projectId, 5, words: kept);
+
+            expect([kept, ...bodiesOf(harbor)], [said, said]);
+          },
+        );
+
+        test(
           'when you reply to #5 with them, GitHub takes the Post but its answer is lost, and you Post again, '
           'then GitHub got your reply once.',
           () async {

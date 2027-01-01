@@ -67,7 +67,10 @@ class IssuesEndpoint extends Endpoint {
   /// staying; or the [box] that edits the reply where it waits (S748;
   /// `drafts.set`). From an app before A784, which names neither, both stay, for
   /// it to clear itself.
-  Future<void> reply(
+  /// It answers [words] as they were kept, as GitHub gets them, without what
+  /// they joined: [post] is asked by them (A804). Never null: an app reads so a
+  /// server from before, which answers nothing.
+  Future<String?> reply(
     Session session,
     int projectId,
     int number,
@@ -76,8 +79,9 @@ class IssuesEndpoint extends Endpoint {
     bool? joins,
     DraftPlace? box,
     int? takes,
-  }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.sentFrom(
+  }) => RuddrServices.ownerVoice.speak(
+    session,
+    () => RuddrServices.sentFrom(
       box,
       null,
       () => RuddrServices.reviews.replyToIssue(
@@ -88,8 +92,8 @@ class IssuesEndpoint extends Endpoint {
         joins: joins ?? false,
         takes: takes,
       ),
-    );
-  });
+    ),
+  );
 
   /// The words left on the Reply side of project [projectId]'s issue
   /// [number]'s box become your reply to it, its one draft, and leave the

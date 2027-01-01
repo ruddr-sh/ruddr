@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
@@ -25,7 +26,6 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/project_terminals.dart' show waitOutMotion;
-import '../support/pull_comment.dart' show sendReply;
 import '../support/pull_requests.dart';
 import '../support/wait_faces.dart' show agentFacesIn;
 
@@ -780,7 +780,7 @@ void main() {
       );
 
       testWidgets(
-        "when its card's ✎ is clicked, its words changed and saved, and Post reply clicked on it and on its sheet, "
+        "when its card's ✎ is clicked, its words changed and saved, and Post reply clicked on it, "
         'then GitHub gets your words, once.',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
@@ -796,16 +796,12 @@ void main() {
             'The schema lands with #5690, under database.',
           );
           await pressInDraft(tester, card, DraftInPlace.saveLabel);
+          // Post reply comes under the pointer: a click of its own, no double
+          // click's second.
+          await tester.pump(kDoubleTapTimeout);
           await tester.tap(
             find.descendant(
               of: card,
-              matching: find.text(PostReplyButton.label),
-            ),
-          );
-          await waitOutMotion(tester);
-          await tester.tap(
-            find.descendant(
-              of: find.byType(PostReplySheet),
               matching: find.text(PostReplyButton.label),
             ),
           );
@@ -834,7 +830,7 @@ void main() {
 
       testWidgets(
         'when you write in its box and press Enter, '
-        "then Post's sheet opens on your words, which wait as Your reply, nothing reaching GitHub (A701).",
+        'then your words wait as Your reply, nothing reaching GitHub (A701; A804).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -847,40 +843,43 @@ void main() {
 
           expect(
             (
-              sheet: find.byType(PostReplySheet).evaluate().length,
               waiting: waitingWords(tester),
               posted: backend.issueRepliesPosted.length,
             ),
-            (sheet: 1, waiting: 'A first cut is in #5690.', posted: 0),
+            (waiting: 'A first cut is in #5690.', posted: 0),
           );
         },
       );
+
+      testWidgets('when you write in its box and click Post reply, '
+          'then GitHub gets your words, once, and none wait (A804).', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend, window: tallWindow);
+        await clickBadge(tester, 3410);
+        await clickInPlace(tester);
+
+        await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
+        await waitOutMotion(tester);
+        await tester.tap(postReplyInBox);
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            posts: backend.issueRepliesPosted.length,
+            posted: backend.issueRepliesPosted.last,
+            waiting: waitingWords(tester),
+          ),
+          (
+            posts: 1,
+            posted: (MadeUp.harbor.id, 3410, 'A first cut is in #5690.'),
+            waiting: null,
+          ),
+        );
+      });
 
       testWidgets(
         'when you write in its box and click Post reply, '
-        "then Post's sheet opens on your words, nothing reaching GitHub yet.",
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-          await clickInPlace(tester);
-
-          await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
-          await waitOutMotion(tester);
-          await tester.tap(postReplyInBox);
-          await waitOutMotion(tester);
-
-          expect(
-            (
-              sheet: find.byType(PostReplySheet).evaluate().length,
-              posted: backend.issueRepliesPosted.length,
-            ),
-            (sheet: 1, posted: 0),
-          );
-        },
-      );
-
-      testWidgets(
-        "when you write in its box, click Post reply, and Post reply on Post's sheet, "
         'then the box closes to its line, its buttons gone (A784; design page 153).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
@@ -888,10 +887,9 @@ void main() {
           await clickInPlace(tester);
           await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
           await waitOutMotion(tester);
+
           await tester.tap(postReplyInBox);
           await letPageSettle(tester);
-
-          await sendReply(tester);
 
           expect(
             (
@@ -932,7 +930,7 @@ void main() {
       );
 
       testWidgets(
-        'when you write in its box, click Post reply, go back to the PRs before the server keeps your words, and open #3410 again, '
+        'when you write in its box, press Enter, go back to the PRs before the server keeps your words, and open #3410 again, '
         'then your words wait as Your reply, and its box is empty.',
         (tester) async {
           final held = holdReply(backend);
@@ -942,7 +940,7 @@ void main() {
 
           await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
           await waitOutMotion(tester);
-          await tester.tap(postReplyInBox);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await tester.pump();
           await clickBack(tester);
           held.complete();
@@ -962,7 +960,7 @@ void main() {
 
       testWidgets(
         'when you write in its box, press Escape, and click Post reply, '
-        "then Post's sheet stands open on your words.",
+        'then GitHub gets your words, once.',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -975,7 +973,9 @@ void main() {
           await tester.tap(postReplyInBox.hitTestable());
           await waitOutMotion(tester);
 
-          expect(find.byType(PostReplySheet), findsOneWidget);
+          expect(backend.issueRepliesPosted, [
+            (MadeUp.harbor.id, 3410, 'A first cut is in #5690.'),
+          ]);
         },
       );
     },

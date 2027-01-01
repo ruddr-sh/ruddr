@@ -17,6 +17,13 @@ const _between = '\n\n';
 /// place, and join nothing.
 const editsBeside = 'edits';
 
+/// What a Post of your reply to an issue is refused with where it reads otherwise
+/// than the words you pressed it on, as changed on another device (A804): the
+/// app says it on the reply as it reads by then.
+const replyChangedSincePressed =
+    'Your reply changed since you read it, so nothing was posted. Read it '
+    'again, then post it.';
+
 /// What a comment for GitHub that holds a picture is refused with, which stays
 /// in its box (S516): GitHub takes no pictures from Ruddr.
 const wordsAloneOnGitHub =

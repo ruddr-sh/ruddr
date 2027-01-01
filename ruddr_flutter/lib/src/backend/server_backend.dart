@@ -4234,7 +4234,7 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<void> replyToIssue(
+  Future<String?> replyToIssue(
     ProjectId project,
     int number,
     String words, {

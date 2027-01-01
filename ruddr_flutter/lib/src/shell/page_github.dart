@@ -2394,7 +2394,9 @@ Widget _withSuggested(
 /// note's card*; page 93's `.rt`): the clip where it takes [pictures], the
 /// suggestion where its lines take one, [suggestion], then its [buttons],
 /// at its end, on as many rows as the card's width needs, the last button
-/// last, as on the phone's sheet. Over them, a box whose words go to GitHub
+/// last, as on the phone's sheet. Where its last button posts at once, who your
+/// words go [as] stands at its start (A804), cut short before a button takes
+/// another row. Over them, a box whose words go to GitHub
 /// says when they name a folder on your computer ([NamesYourFolder]).
 class CardFoot extends StatelessWidget {
   const CardFoot({
@@ -2403,6 +2405,7 @@ class CardFoot extends StatelessWidget {
     this.pictures = true,
     this.suggestion,
     this.onSuggested,
+    this.as,
     required this.buttons,
   });
 
@@ -2415,7 +2418,13 @@ class CardFoot extends StatelessWidget {
 
   /// Told once its button put the suggestion in.
   final VoidCallback? onSuggested;
+  final Widget? as;
   final List<Widget> buttons;
+
+  /// The room between who your words go as and the buttons, and the least it's
+  /// cut down to: the buttons take another row then.
+  static const _asGap = 12.0;
+  static const _asLeast = 56.0;
 
   /// What its tools say.
   static const suggestionLabel = 'Suggest a change to these lines';
@@ -2456,17 +2465,35 @@ class CardFoot extends StatelessWidget {
               },
             ),
           Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
-              runSpacing: 4,
-              children: buttons,
-            ),
+            child: switch (as) {
+              null => _buttons,
+              final who => WidthBuilder(
+                builder: (context, width) => Row(
+                  spacing: _asGap,
+                  children: [
+                    Expanded(child: who),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(0, width - _asGap - _asLeast),
+                      ),
+                      child: _buttons,
+                    ),
+                  ],
+                ),
+              ),
+            },
           ),
         ],
       ),
     ],
+  );
+
+  Widget get _buttons => Wrap(
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 4,
+    runSpacing: 4,
+    children: buttons,
   );
 }
 

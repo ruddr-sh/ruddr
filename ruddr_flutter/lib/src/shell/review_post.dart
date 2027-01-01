@@ -884,7 +884,7 @@ String? keptFaceOf(WidgetRef ref, ProjectId? project, String login) => ref
 /// its button*).
 String commitsCameLabel(int past) => '${countLabel(past, 'commit')} came since';
 
-/// Post's card, as a review's Post review and an issue's Post reply open it
+/// Post's card, as a review's Post review and Unposted's Post reply… open it
 /// from their buttons (github.md, *Post shows what leaves*; A397; review.md,
 /// *Post review, from its button*), and the phone's sheet: read as it opens,
 /// [read], and again as [again] changes, its wait's face while that's on its
@@ -998,10 +998,7 @@ class PostSheet<T extends Object> extends HookWidget {
         // read again, what went no longer in it.
         if (!context.mounted) return;
         posting.value = false;
-        refusal.value = switch (error) {
-          Refused(:final reason) => reason,
-          _ => whyOf(error) ?? "The server didn't answer",
-        };
+        refusal.value = whyNotPosted(error);
         reads.value++;
         return;
       }
@@ -1055,6 +1052,102 @@ class PostSheet<T extends Object> extends HookWidget {
       ),
     );
   }
+}
+
+/// What stands under words that go to GitHub, by the button that posts them, on
+/// Post's card and on the card your reply waits on (A804): [why] the last press
+/// didn't go, in GitHub's words or the server's, with what tries again,
+/// [onAgain]; whether the [words] name a folder on your computer
+/// ([NamesYourFolder]); then who they go [as] beside its [button].
+class PostFoot extends StatelessWidget {
+  const PostFoot({
+    super.key,
+    required this.why,
+    this.onAgain,
+    required this.words,
+    required this.as,
+    required this.button,
+  });
+
+  final String? why;
+  final VoidCallback? onAgain;
+  final String words;
+  final Widget? as;
+  final Widget button;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      // Opening in and folding away.
+      Fold(
+        fades: true,
+        child: switch (why) {
+          final why? => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    why,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: Palette.of(context).negative,
+                    ),
+                  ),
+                ),
+                if (onAgain case final again?)
+                  Button(label: 'Try again', small: true, onPressed: again),
+              ],
+            ),
+          ),
+          null => null,
+        },
+      ),
+      NamesYourFolder(words: words, gap: 10),
+      Row(
+        spacing: 12,
+        children: [
+          Expanded(child: as ?? const SizedBox.shrink()),
+          button,
+        ],
+      ),
+    ],
+  );
+}
+
+/// Who what you post goes to GitHub as, beside the button that posts it: the
+/// face of [login] there, from [url], and what stands by it, [label], cut short
+/// with … where it doesn't fit.
+class GoesAs extends StatelessWidget {
+  const GoesAs({
+    super.key,
+    required this.login,
+    required this.url,
+    required this.label,
+  });
+
+  final String login;
+  final String? url;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 7,
+    children: [
+      GitHubFace(login: login, url: url, size: 18),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, color: Palette.of(context).ink3),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The room a part of Post's card keeps from its sides past its rows'
@@ -1197,73 +1290,14 @@ class _PostCard extends StatelessWidget {
                 padding: phone
                     ? const EdgeInsets.symmetric(horizontal: PostInset.side)
                     : const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Opening in and folding away.
-                    Fold(
-                      fades: true,
-                      child: switch (why) {
-                        final why? => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  why,
-                                  style: TextStyle(
-                                    fontSize: FontSizes.s,
-                                    color: palette.negative,
-                                  ),
-                                ),
-                              ),
-                              if (onAgain case final again?)
-                                Button(
-                                  label: 'Try again',
-                                  small: true,
-                                  onPressed: again,
-                                ),
-                            ],
-                          ),
-                        ),
-                        null => null,
-                      },
-                    ),
-                    NamesYourFolder(words: words, gap: 10),
-                    Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: as == null
-                              ? const SizedBox.shrink()
-                              : Row(
-                                  spacing: 7,
-                                  children: [
-                                    GitHubFace(
-                                      login: as.login,
-                                      url: as.url,
-                                      size: 18,
-                                    ),
-                                    Flexible(
-                                      child: Text(
-                                        as.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: palette.ink3,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                        ),
-                        button(phone),
-                      ],
-                    ),
-                  ],
+                child: PostFoot(
+                  why: why,
+                  onAgain: onAgain,
+                  words: words,
+                  as: as == null
+                      ? null
+                      : GoesAs(login: as.login, url: as.url, label: as.label),
+                  button: button(phone),
                 ),
               ),
             ],

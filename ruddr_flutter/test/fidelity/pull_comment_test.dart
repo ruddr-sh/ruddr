@@ -78,11 +78,10 @@ Future<void> _showsOnPhone(
   await openConversation(tester);
 }
 
-/// Your comment written, kept and posted.
+/// Your comment written and posted.
 Future<void> _posts(WidgetTester tester) async {
   await writeInPullBox(tester, _words);
   await clickInPullBox(tester, PostReplyButton.label);
-  await sendReply(tester);
   await letPageSettle(tester);
 }
 

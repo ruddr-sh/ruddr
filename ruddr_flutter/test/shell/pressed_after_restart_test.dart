@@ -10,7 +10,7 @@ import 'package:ruddr_flutter/src/shell/ask_agent.dart' show reviewAskOf;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart' show DraftInPlace;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
-    show IssueBox, IssueReplyCard, PostReplyButton;
+    show IssueBox, IssueReplyCard;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/model/pull_request.dart' show IssueReply;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
@@ -435,7 +435,7 @@ void main() {
     );
 
     testWidgets(
-      'when your first note on it, given to Release notes, never reaches the server, and its words are posted as your reply, Ruddr closed and started again, '
+      'when your first note on it, given to Release notes, never reaches the server, and its words are kept as your reply, Ruddr closed and started again, '
       'then its box holds nothing.',
       (tester) async {
         await opensIssue(tester);
@@ -446,7 +446,8 @@ void main() {
         await pressKey(tester, LogicalKeyboardKey.escape);
         await settle(tester);
         await turnBoxTo(tester, BoxSwitch.commentLabel);
-        await tester.tap(inIssue(find.text(PostReplyButton.label)));
+        await tester.showKeyboard(boxField);
+        await pressKey(tester, LogicalKeyboardKey.enter);
         await settle(tester);
         await closeRuddr(tester);
 
@@ -470,7 +471,7 @@ void main() {
         await turnBoxTo(tester, BoxSwitch.commentLabel);
         await writeInBox(tester, note);
         await tester.pump(draftPause);
-        await tester.tap(inIssue(find.text(PostReplyButton.label)));
+        await pressKey(tester, LogicalKeyboardKey.enter);
         await deliver(tester);
         await closeWindow(tester);
 
@@ -495,7 +496,7 @@ void main() {
         await writeInBox(tester, note);
         await tester.pump(draftPause);
         server.issueDraftsUnreached = true;
-        await tester.tap(inIssue(find.text(PostReplyButton.label)));
+        await pressKey(tester, LogicalKeyboardKey.enter);
         await deliver(tester);
         await closeWindow(tester);
 

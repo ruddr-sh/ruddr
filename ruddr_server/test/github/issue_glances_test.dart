@@ -608,20 +608,37 @@ void main() {
           'when you write a reply, "First thought.", a comment after it, "Last thought.", and the comment comes again, its answer lost,',
           () {
             late IssueGlance last;
+            late List<String> kept;
 
             setUp(() async {
               final reviews = harbor.world.reviews;
-              await reviews.replyToIssue(harbor.projectId, 7, 'First thought.');
-              for (var sent = 0; sent < 2; sent++) {
+              kept = [
                 await reviews.replyToIssue(
                   harbor.projectId,
                   7,
-                  'Last thought.',
-                  joins: true,
-                );
-              }
+                  'First thought.',
+                ),
+                for (var sent = 0; sent < 2; sent++)
+                  await reviews.replyToIssue(
+                    harbor.projectId,
+                    7,
+                    'Last thought.',
+                    joins: true,
+                  ),
+              ];
               last = (await harbor.watchIssue(7)).last;
             });
+
+            test(
+              'then each is answered with what it was kept as, without what it joined (A804).',
+              () {
+                expect(kept, [
+                  'First thought.',
+                  'Last thought.',
+                  'Last thought.',
+                ]);
+              },
+            );
 
             test(
               'then one reply waits, the comment once under the first, a blank line between (A620).',
@@ -705,7 +722,8 @@ void main() {
                 isA<AgentException>().having(
                   (error) => error.message,
                   'message',
-                  'your reply changed since its sheet read it: open Post again',
+                  'Your reply changed since you read it, so nothing was posted. '
+                      'Read it again, then post it.',
                 ),
               ),
             );

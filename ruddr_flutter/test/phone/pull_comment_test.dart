@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText, Rect, Text;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/waits_for_post.dart' show replyChangedSincePressed;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewVerdict;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart' show DraftInPlace;
@@ -13,7 +14,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show FakeFrame, deliver;
 import '../support/cut_off.dart' show SendsOnDevice, closeWindow, cutOffStart;
 import '../support/keys.dart' show pressKey;
 import '../support/pages.dart' show letPageSettle;
@@ -21,6 +22,7 @@ import '../support/phone_issues.dart' show boxSheet, tapInBox;
 import '../support/pull_comment.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/reply_posts.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -72,6 +74,7 @@ Future<void> _opensOnDesktop(WidgetTester tester, FakeBackend backend) async {
   await startWithReview(
     tester,
     backend,
+    frame: FakeFrame(),
     overrides: cutOffStart(backend, sends: SendsOnDevice()),
   );
   await openReviewExpanded(tester);
@@ -109,14 +112,13 @@ void main() {
       );
 
       testWidgets(
-        'when the box is tapped, Yes, both do. It goes to 2.4 this week. written, kept with Post reply, and Post reply tapped on its card, '
-        "then GitHub gets it as #212's comment, which ends the Conversation, and the box rests empty.",
+        'when the box is tapped, Yes, both do. It goes to 2.4 this week. written, and Post reply tapped, '
+        "then GitHub gets it as #212's comment, which ends the Conversation, and the box rests empty (A804).",
         (tester) async {
           await _opens(tester, backend);
           await _writes(tester, _words);
-          await tapInBox(tester, PostReplyButton.label);
 
-          await sendReply(tester);
+          await tapInBox(tester, PostReplyButton.label);
           await letPageSettle(tester);
 
           expect(
@@ -140,6 +142,49 @@ void main() {
       );
 
       testWidgets(
+        'when the box is tapped, Yes, both do. It goes to 2.4 this week. written, Post reply tapped, and GitHub refuses it, '
+        "then it waits on its card with GitHub's words for why, the box resting empty (A804).",
+        (tester) async {
+          backend.issuePostRefusal = 'Validation Failed: the PR is locked';
+          await _opens(tester, backend);
+          await _writes(tester, _words);
+
+          await tapInBox(tester, PostReplyButton.label);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              waits: commentsWaiting(tester).join(' / '),
+              why: find
+                  .descendant(
+                    of: replyCard,
+                    matching: find.text('Validation Failed: the PR is locked'),
+                  )
+                  .evaluate()
+                  .length,
+              rests: _atRestReads(tester),
+            ),
+            (waits: _words, why: 1, rests: IssueBox.hint),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the box is tapped, Yes, both do. It goes to 2.4 this week. written, Post reply tapped, and GitHub slow to answer, '
+        'then it holds still on its card, dimmed, none of its buttons taking a press (A804).',
+        (tester) async {
+          holdPost(backend);
+          await _opens(tester, backend);
+          await _writes(tester, _words);
+
+          await tapInBox(tester, PostReplyButton.label);
+          await letPageSettle(tester);
+
+          expect(cardStands(tester, _words), (dimmed: true, presses: ''));
+        },
+      );
+
+      testWidgets(
         'when a comment is begun in its box on the desktop, and its Conversation opened on the phone, '
         'then the line the box rests in holds it.',
         (tester) async {
@@ -155,14 +200,14 @@ void main() {
       );
 
       testWidgets(
-        'when a comment is kept with Post reply on the desktop, the connection lost right after, and its Conversation opened on the phone, '
+        'when a comment is kept with Enter on the desktop, the connection lost right after, and its Conversation opened on the phone, '
         'then it waits on its card there, and the box rests empty.',
         (tester) async {
           await _opensOnDesktop(tester, backend);
           await writeInPullBox(tester, _words);
           await tester.pump(draftPause);
           backend.issueDraftsUnreached = true;
-          await clickInPullBox(tester, PostReplyButton.label);
+          await pressKey(tester, LogicalKeyboardKey.enter);
           await deliver(tester);
           await closeWindow(tester);
 
@@ -273,6 +318,101 @@ void main() {
     },
   );
 
+  group(
+    "Given PR #212's Conversation on the phone, fxschwartz's, your comment Yes, both do. It goes to 2.4 this week. waiting on its card,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() async {
+        backend = answering();
+        await backend.replyToIssue(
+          ReviewPage.row.project,
+          212,
+          _words,
+          repository: 'acme/rocket-sled',
+        );
+      });
+
+      Future<void> post(WidgetTester tester) async {
+        await tester.tap(postOnCard);
+        await letPageSettle(tester);
+      }
+
+      testWidgets('when Post reply is tapped on it, '
+          'then GitHub gets it once, and it ends the Conversation (A804).', (
+        tester,
+      ) async {
+        await _opens(tester, backend);
+
+        await post(tester);
+
+        expect(
+          (
+            posted: repliesPosted(backend).join(' / '),
+            said: lastSaid(tester),
+            waits: commentsWaiting(tester).length,
+          ),
+          (posted: _words, said: ('you-there', _words), waits: 0),
+        );
+      });
+
+      testWidgets(
+        'when Post reply is tapped on it, GitHub slow to answer, and it is changed to Not yet. on the desktop before the server posts it, '
+        'then nothing reaches GitHub, and the card shows it as changed, saying so (A804).',
+        (tester) async {
+          final held = holdPost(backend);
+          await _opens(tester, backend);
+          await post(tester);
+
+          await backend.replyToIssue(
+            ReviewPage.row.project,
+            212,
+            'Not yet.',
+            repository: 'acme/rocket-sled',
+          );
+          held.complete();
+          await deliver(tester);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              posted: repliesPosted(backend).length,
+              waits: commentsWaiting(tester).join(' / '),
+              says: find
+                  .descendant(
+                    of: replyCard,
+                    matching: find.text(replyChangedSincePressed),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (posted: 0, waits: 'Not yet.', says: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Post reply is tapped on it and GitHub takes it, its answer lost on the way, '
+        'then it ends the Conversation once the server finds it there, and GitHub got it once (A804).',
+        (tester) async {
+          backend.losesIssuePostAnswer = true;
+          await _opens(tester, backend);
+
+          await post(tester);
+
+          expect(
+            (
+              posted: repliesPosted(backend).join(' / '),
+              said: lastSaid(tester),
+              waits: commentsWaiting(tester).length,
+            ),
+            (posted: _words, said: ('you-there', _words), waits: 0),
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     "Given Yes, both do. waiting on its card in PR #212's Conversation on the desktop, "
     'when it is edited there to Yes, all three do. and saved, the connection lost right after, and its Conversation opened on the phone, '
@@ -280,10 +420,7 @@ void main() {
     (tester) async {
       final backend = answering();
       await _opensOnDesktop(tester, backend);
-      await writeInPullBox(tester, 'Yes, both do.');
-      await clickInPullBox(tester, PostReplyButton.label);
-      await pressKey(tester, LogicalKeyboardKey.escape);
-      await letPageSettle(tester);
+      await keepInPullBox(tester, 'Yes, both do.');
       Finder inCard(Finder finder) => find.descendant(
         of: inConversation(find.byType(IssueReplyCard)),
         matching: finder,

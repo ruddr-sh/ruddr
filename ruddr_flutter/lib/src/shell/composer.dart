@@ -2077,6 +2077,7 @@ class MessageBox extends HookConsumerWidget {
     this.look = BoxLook.chat,
     this.words,
     this.onSend,
+    this.onCtrlEnter,
     this.onEnter,
     this.notSentLabel = 'Not sent',
     this.takesImages = true,
@@ -2162,6 +2163,11 @@ class MessageBox extends HookConsumerWidget {
     List<MessageChip> chips,
   )?
   onSend;
+
+  /// What Ctrl+Enter sends what you wrote through, where Enter and [onSend] keep
+  /// it for later, as an issue's box on Comment, which posts it at once (A804);
+  /// [onSend] for null.
+  final BoxSendVia? onCtrlEnter;
 
   /// What Enter, Ctrl+Enter and Send do where its place gives what it holds
   /// itself, as a decision's buttons do, with no [onSend]; null while there
@@ -2631,7 +2637,7 @@ class MessageBox extends HookConsumerWidget {
       if (onSend == null) {
         onEnter?.call();
       } else if (written()) {
-        await sendIt();
+        await sendIt(via: onCtrlEnter);
       } else if (queued?.call() ?? false) {
         await interrupt?.call();
       }

@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart' show CopyButton;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
-import 'package:ruddr_flutter/src/shell/review_post.dart' show PostInset;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
@@ -67,7 +66,7 @@ String glanceBoxWords(WidgetTester tester) => tester
     .text;
 
 /// Writes [words] in the glance's box, or the draft edited there, and presses
-/// Enter, which keeps them, and in the box opens Post's sheet.
+/// Enter, which keeps them, the box's as your reply.
 Future<void> sendInGlance(WidgetTester tester, String words) async {
   await tester.enterText(inGlance(find.byType(EditableText)), words);
   await tester.pump();
@@ -88,45 +87,14 @@ Future<void> clickInGlance(WidgetTester tester, String label) async {
   await waitOutMotion(tester);
 }
 
-/// Post's sheet for the reply, while it shows.
-Finder get postSheet => find.byType(PostReplySheet);
-
-/// What Post's sheet reads, each run of its words in reading order.
-List<String> postSheetRead(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: postSheet, matching: find.byType(Text)),
-  ))
-    text.data ?? text.textSpan!.toPlainText(),
-];
-
-/// The words of the reply Post's sheet sends, as they read drawn: each run
-/// of the paragraphs under its head, over who it goes as.
-String postSheetWords(WidgetTester tester) => [
-  for (final paragraph in tester.widgetList<RichText>(
-    find.descendant(
-      of: find.descendant(of: postSheet, matching: find.byType(PostInset)),
-      matching: find.byType(RichText),
-    ),
-  ))
-    paragraph.text.toPlainText(includePlaceholders: false),
-].join(' ');
-
-/// Clicks Post reply on the card your reply waits on in the glance, and
-/// waits for its sheet.
-Future<void> openPostSheet(WidgetTester tester) async {
+/// Clicks Post reply on the card your reply waits on in the glance, which
+/// posts it, and waits out what it moves.
+Future<void> clickPostReply(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
       of: inGlance(find.byType(IssueReplyCard)),
       matching: find.byType(PostReplyButton),
     ),
-  );
-  await waitOutMotion(tester);
-}
-
-/// Clicks Post reply on Post's sheet, and waits out what it moves.
-Future<void> postFromSheet(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(of: postSheet, matching: find.text(PostReplyButton.label)),
   );
   await waitOutMotion(tester);
 }
@@ -385,7 +353,7 @@ void main() {
 
       testWidgets(
         'when you write a reply in its box and press Enter, '
-        "then Post's sheet opens on it, and it stands under its comments as Your reply, Draft, nothing reaching GitHub (A397, its answer 1; A432; A701).",
+        'then it stands under its comments as Your reply, Draft, nothing reaching GitHub (A397, its answer 1; A432; A804).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -394,13 +362,11 @@ void main() {
 
           expect(
             (
-              sheet: postSheet.evaluate().length,
               thread: glanceThreadRead(tester).last,
               words: pendingWords(tester),
               posted: backend.issueRepliesPosted.length,
             ),
             (
-              sheet: 1,
               thread: (IssueReplyCard.title, 'Draft'),
               words: 'Thanks, a first cut is in #5690.',
               posted: 0,
@@ -411,7 +377,7 @@ void main() {
 
       testWidgets(
         'when its box is clicked, nothing written, and its Post reply, '
-        'then no sheet opens.',
+        'then nothing waits, and nothing reaches GitHub.',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
@@ -423,7 +389,13 @@ void main() {
           );
           await waitOutMotion(tester);
 
-          expect(postSheet.evaluate(), isEmpty);
+          expect(
+            (
+              waiting: pendingWords(tester),
+              posted: backend.issueRepliesPosted.length,
+            ),
+            (waiting: null, posted: 0),
+          );
         },
       );
     },
@@ -439,155 +411,55 @@ void main() {
       });
 
       testWidgets(
-        'when Post reply is clicked, '
-        "then Post's sheet reads your reply's words and who it goes as, and no more (post-review/p1 A).",
+        'when it opens, '
+        'then its card says under your words that they go as harbor-owner, before Post reply (A804).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
+
           await clickBadge(tester, 3410);
 
-          await openPostSheet(tester);
-
+          final card = inGlance(find.byType(IssueReplyCard));
+          final says = tester.getRect(
+            find.descendant(of: card, matching: find.text('As harbor-owner')),
+          );
+          final button = tester.getRect(
+            find.descendant(of: card, matching: find.byType(PostReplyButton)),
+          );
           expect(
             (
-              head: postSheetRead(tester).first,
-              words: postSheetWords(tester),
-              as: postSheetRead(
-                tester,
-              ).where((words) => words.startsWith('As ')).join(' / '),
+              before: says.right <= button.left,
+              level: (says.center.dy - button.center.dy).abs() < 1,
             ),
-            (
-              head: 'Post your reply to #3410',
-              words: 'A first cut is in #5690: default_schema under database.',
-              as: 'As harbor-owner',
-            ),
+            (before: true, level: true),
           );
         },
       );
 
       testWidgets(
-        "when Post reply is clicked, and its sheet's Post reply, "
-        'then your reply goes to GitHub once, the sheet closes, and the glance reads it among its comments as You, Member, none waiting (L719).',
+        'when Post reply is clicked, '
+        'then your reply goes to GitHub once, and the glance reads it among its comments as You, Member, none waiting (L719; A804).',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
 
-          await openPostSheet(tester);
-          await postFromSheet(tester);
+          await clickPostReply(tester);
 
           expect(
             (
               posts: backend.issueRepliesPosted.length,
               posted: backend.issueRepliesPosted.last,
-              sheet: postSheet.evaluate().length,
               thread: glanceThreadRead(tester).last,
               waiting: pendingWords(tester),
             ),
             (
               posts: 1,
               posted: (MadeUp.harbor.id, 3410, yourReply.words),
-              sheet: 0,
               thread: ('You', 'Member'),
               waiting: null,
             ),
           );
         },
       );
-
-      testWidgets(
-        "when Post reply is clicked and a click lands on its sheet's words, "
-        'then the sheet and the glance both stay.',
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-
-          await openPostSheet(tester);
-          await tester.tap(
-            find.descendant(
-              of: postSheet,
-              matching: find.text('Post your reply to #3410'),
-            ),
-          );
-          await waitOutMotion(tester);
-
-          expect(
-            (
-              sheet: postSheet.evaluate().length,
-              glance: issueGlance.evaluate().length,
-            ),
-            (sheet: 1, glance: 1),
-          );
-        },
-      );
-
-      testWidgets(
-        'when Post reply is clicked, '
-        "then Post's card stands beside that button, its end on the button's (post-review/p1 A).",
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-          final button = tester.getRect(
-            inGlance(
-              find.descendant(
-                of: find.byType(IssueReplyCard),
-                matching: find.byType(PostReplyButton),
-              ),
-            ),
-          );
-
-          await openPostSheet(tester);
-
-          final card = tester.getRect(postSheet);
-          expect(
-            (
-              beside: card.top >= button.bottom || card.bottom <= button.top,
-              onItsEnd: (card.right - button.right).abs() < .5,
-            ),
-            (beside: true, onItsEnd: true),
-          );
-        },
-      );
-
-      testWidgets(
-        "when Post reply is clicked and a click lands on the glance's title, "
-        'then the card goes and the glance stays, nothing posted (post-review/p1 A).',
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-          await openPostSheet(tester);
-
-          await tester.tapAt(
-            tester.getTopLeft(issueGlance) + const Offset(24, 24),
-          );
-          await waitOutMotion(tester);
-
-          expect(
-            (
-              card: postSheet.evaluate().length,
-              glance: issueGlance.evaluate().length,
-              posted: backend.issueRepliesPosted.length,
-            ),
-            (card: 0, glance: 1, posted: 0),
-          );
-        },
-      );
-
-      testWidgets('when Post reply is clicked and Escape is pressed, '
-          'then the sheet closes and the glance stays.', (tester) async {
-        await startOnHarbor(tester, backend, window: tallWindow);
-        await clickBadge(tester, 3410);
-
-        await openPostSheet(tester);
-        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        await waitOutMotion(tester);
-
-        expect(
-          (
-            sheet: postSheet.evaluate().length,
-            glance: issueGlance.evaluate().length,
-          ),
-          (sheet: 0, glance: 1),
-        );
-      });
 
       testWidgets(
         'when Edit is clicked on your reply, and its words changed and saved by Enter, '
@@ -632,20 +504,19 @@ void main() {
       });
 
       testWidgets(
-        "when Post reply is clicked, and its sheet's Post reply, "
-        "then the sheet stays open saying why in GitHub's words, and your reply stays waiting.",
+        'when Post reply is clicked, '
+        "then its card says why in GitHub's words, and your reply stays waiting (A804).",
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
 
-          await openPostSheet(tester);
-          await postFromSheet(tester);
+          await clickPostReply(tester);
 
           expect(
             (
               why: find
                   .descendant(
-                    of: postSheet,
+                    of: inGlance(find.byType(IssueReplyCard)),
                     matching: find.text(
                       'Validation Failed: the issue is locked',
                     ),
@@ -689,7 +560,7 @@ void main() {
 
   testWidgets(
     "Given #3410 at a glance with twenty comments, scrolled to its foot, "
-    "when you write a reply in its box, press Enter and cancel Post's sheet, "
+    'when you write a reply in its box and press Enter, '
     'then the thread keeps its foot in view, your reply in sight (motion.md, *The thread*).',
     (tester) async {
       final base = HarborPulls.glances[3410]!;
@@ -722,8 +593,6 @@ void main() {
       ).hitTestable().evaluate().length;
 
       await sendInGlance(tester, 'Thanks, a first cut is in #5690.');
-      await tester.tap(buttonIn(postSheet, 'Close'));
-      await waitOutMotion(tester);
 
       expect(
         (

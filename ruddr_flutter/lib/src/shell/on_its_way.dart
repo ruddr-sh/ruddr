@@ -316,6 +316,11 @@ String? whyOf(Object error) => switch (error) {
   _ => null,
 };
 
+/// Why what you posted on GitHub didn't go, by the [error] it failed with: in
+/// GitHub's words or the server's ([whyOf]), else that no answer came, when it
+/// may have gone.
+String whyNotPosted(Object error) => whyOf(error) ?? "The server didn't answer";
+
 /// Why something of yours that failed with [error] didn't happen, in words for
 /// you: the server's own ([whyOf]), else that it was out of reach. An error
 /// that gives you none goes to the log, met [doing], and its text there alone.

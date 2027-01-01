@@ -266,9 +266,12 @@ final class _IssueGlances {
   /// does ([_IssuePages._boxOf]): its words go from the box with it, on every
   /// device, but any written since (A784).
   ///
+  /// It answers [words] as they were kept, as GitHub gets them, whatever they
+  /// joined: Post is asked by them (A804).
+  ///
   /// Throws [AgentException] `invalid` for blank words, or a project with
   /// no repository on GitHub.
-  Future<void> reply(
+  Future<String> reply(
     int projectId,
     int number,
     String words, {
@@ -276,8 +279,8 @@ final class _IssueGlances {
     bool joins = false,
     int? takes,
   }) async {
-    final kept = words.trim();
-    if (kept.isEmpty) {
+    final said = words.trim();
+    if (said.isEmpty) {
       throw DecisionService._invalid('a reply needs its words');
     }
     final key = await keyOf(projectId, number, repository: repository);
@@ -290,8 +293,15 @@ final class _IssueGlances {
             repository: repository,
             takes: takes,
           );
-    await _keepReply(key, kept, by: null, joins: (_) => joins, box: box);
+    final (at: _, words: kept) = await _keepReply(
+      key,
+      said,
+      by: null,
+      joins: (_) => joins,
+      box: box,
+    );
     if (box != null) await _reviews._issueBoxes.cleared(key, box);
+    return kept;
   }
 
   /// The words on the Reply side of project [projectId]'s issue [number]'s
@@ -346,7 +356,7 @@ final class _IssueGlances {
     if (await _reviews._issueBoxes.holds(key)) {
       throw _yours('the owner is writing on #${key.number}');
     }
-    return _keepReply(
+    final (:at, words: _) = await _keepReply(
       key,
       words,
       by: by,
@@ -358,6 +368,7 @@ final class _IssueGlances {
         }
       },
     );
+    return at;
   }
 
   /// What refuses an agent's draft while the owner's own words stand, [what]
@@ -408,8 +419,9 @@ final class _IssueGlances {
   /// [joins] that. One from the issue's box keeps the number of the draft it
   /// took there, [box], joined or not ([_IssueBoxes._went]). An agent's that
   /// yours takes the place of stays beside it, for its agent to read what you
-  /// changed (S979; [_NoteReads]). Returns when it was written.
-  Future<DateTime> _keepReply(
+  /// changed (S979; [_NoteReads]). Returns when it was written, and [said] as
+  /// GitHub gets it, without what it joined.
+  Future<({DateTime at, String words})> _keepReply(
     _IssueKey key,
     String said, {
     required int? by,
@@ -429,7 +441,7 @@ final class _IssueGlances {
         held.words == kept &&
         (by == null || held.byChatId == by);
     if (same && (box == null || held.draftVersion == box)) {
-      return held.writtenAt;
+      return (at: held.writtenAt, words: alone);
     }
     // The same words from the box: their draft's number alone is new.
     final written = same ? held.writtenAt : at ?? _decisions._now().toUtc();
@@ -466,7 +478,7 @@ final class _IssueGlances {
     );
     _tell(key);
     await _reviews._issueBoxes.waits(key);
-    return written;
+    return (at: written, words: alone);
   });
 
   /// Discards your reply to project [projectId]'s issue [number], and
@@ -552,9 +564,7 @@ final class _IssueGlances {
       if (await _settle(key)) return;
       final draft = _replies[key] ?? (throw _noReply());
       if (draft.words != words) {
-        throw DecisionService._invalid(
-          'your reply changed since its sheet read it: open Post again',
-        );
+        throw DecisionService._invalid(replyChangedSincePressed);
       }
       final before = {
         for (final comment in _read[key]!.comments)

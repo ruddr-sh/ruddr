@@ -7692,7 +7692,15 @@ class FakeBackend implements Backend {
   /// of kestrel, which [gitHubWords] answers from, beside those of each
   /// worktree told ([tellWorktrees]).
   @override
-  Future<String> gitHubWords(ProjectId project, String words) async => words
+  Future<String> gitHubWords(ProjectId project, String words) async {
+    if (lacks.contains('projects.gitHubWords')) {
+      throw const ServerLacks('projects.gitHubWords');
+    }
+    await _waitFirst(gitHubWordsWait);
+    return _onGitHub(project, words);
+  }
+
+  String _onGitHub(ProjectId project, String words) => words
       .replaceAllMapped(writtenMentions, (match) => match[1]!)
       .replaceAllMapped(RegExp(r'#(?:"(/[^"]+)"|(/\S+))'), (match) {
         final path = match[1] ?? match[2]!;
@@ -12301,9 +12309,33 @@ class FakeBackend implements Backend {
   /// number and its words. Nothing else of an issue reaches GitHub.
   final issueRepliesPosted = <(ProjectId, int, String)>[];
 
+  /// What the next Posts of a reply wait for before GitHub answers, one each in
+  /// order; one that fails loses its answer. None once spent.
+  final issuePostsWait = <Future<void>>[];
+
+  /// What the answers to the next Posts GitHub takes wait for, one each in
+  /// order, the comment told meanwhile; and what the next reads of Post's sheet
+  /// do. None once spent.
+  final issuePostAnswersWait = <Future<void>>[];
+  final issuePostSheetsWait = <Future<void>>[];
+
+  /// What the server's next answers to what GitHub gets of your words wait for
+  /// ([gitHubWords]), one each in order.
+  final gitHubWordsWait = <Future<void>>[];
+
   /// What GitHub answers the next Post of a reply with, while it's set: it
   /// refuses it in these words, and the reply stays your draft.
   String? issuePostRefusal;
+
+  /// Whether GitHub takes the next Post of a reply and its answer is lost on the
+  /// way: the reply waits on, the Post refused in the server's words
+  /// ([issuePostLost]), until the server looks for it, as Post's sheet is read
+  /// next ([issuePostSheet]).
+  var losesIssuePostAnswer = false;
+  final _issuePostsTaken = <(ProjectId, int), String>{};
+  static const issuePostLost =
+      "GitHub didn't answer, so it may have taken your reply. Your next Post "
+      'looks for it first';
 
   /// As a pull request's Conversation is read (A784), its review [review]'s:
   /// what you wrote for it, nothing yet, under your login there.
@@ -12328,6 +12360,11 @@ class FakeBackend implements Backend {
   /// The repository each of an issue's calls named, in order, with its number,
   /// where it named one (A784): a pull request's own.
   final issuesIn = <(String, int)>[];
+
+  /// What each keep and Post of a reply, and each read of Post's sheet, was asked
+  /// for, in order, with the repository it named; null for none, the one its
+  /// project reads by then (A804).
+  final issueReplyCalls = <(String call, String? repository)>[];
 
   void _named(String? repository, int number) {
     if (repository != null) issuesIn.add((repository, number));
@@ -12376,12 +12413,17 @@ class FakeBackend implements Backend {
   /// spent.
   final issueRepliesWait = <Future<void>>[];
 
-  /// Keeps [words] as the issue's one reply, at the fake's clock, under the
-  /// one that waits where it [joins] that, and tells each watch of it, as the
-  /// server would, once its wait ends ([issueRepliesWait]); blank words are
-  /// refused. The draft of its [box] they were goes with them (A784).
+  /// Whether the server answers what it kept a reply as; one from before A804
+  /// doesn't.
+  var saysReplyKept = true;
+
+  /// Keeps [words] as the issue's one reply, as GitHub gets them, at the fake's
+  /// clock, under the one that waits where it [joins] that, and tells each watch
+  /// of it, as the server would, once its wait ends ([issueRepliesWait]); blank
+  /// words are refused. The draft of its [box] they were goes with them (A784).
+  /// It answers what they were kept as ([saysReplyKept]).
   @override
-  Future<void> replyToIssue(
+  Future<String?> replyToIssue(
     ProjectId project,
     int number,
     String words, {
@@ -12390,11 +12432,13 @@ class FakeBackend implements Backend {
     DraftPlace? box,
   }) => _from(box, null, () async {
     _named(repository, number);
-    await _replies(project, number, words, joins: joins);
+    issueReplyCalls.add(('keep', repository));
+    final kept = await _replies(project, number, words, joins: joins);
     if (box != null && box.isIssue) _boxTaken(project, number, box);
+    return saysReplyKept ? kept : null;
   });
 
-  Future<void> _replies(
+  Future<String> _replies(
     ProjectId project,
     int number,
     String words, {
@@ -12402,19 +12446,21 @@ class FakeBackend implements Backend {
   }) async {
     await _waitFirst(issueRepliesWait);
     if (words.trim().isEmpty) throw const Refused('a reply needs its words');
+    final kept = lacks.contains('projects.gitHubWords')
+        ? words.trim()
+        : _onGitHub(project, words.trim());
     final issue = _issueOf(project, number);
     final waiting = joins ? issue.reply?.words : null;
     tellIssue(
       project,
       issue.replied(
         IssueReply(
-          words: waiting == null
-              ? words.trim()
-              : joinedWords(waiting, words.trim()),
+          words: waiting == null ? kept : joinedWords(waiting, kept),
           at: _clock.now(),
         ),
       ),
     );
+    return kept;
   }
 
   /// The issue's agent, chat [by], drafts [words] as your reply, in place
@@ -13142,7 +13188,8 @@ class FakeBackend implements Backend {
 
   /// The sheet as the server reads it: as the issue's [IssueGlance.login],
   /// to the project's repository, GitHub notifying the issue's people but
-  /// you, and the reply's words. With no reply, it's refused.
+  /// you, and the reply's words. With no reply, it's refused, as once it finds
+  /// the one GitHub had taken ([losesIssuePostAnswer]).
   @override
   Future<IssuePostSheet> issuePostSheet(
     ProjectId project,
@@ -13150,6 +13197,11 @@ class FakeBackend implements Backend {
     String? repository,
   }) async {
     _named(repository, number);
+    issueReplyCalls.add(('sheet', repository));
+    if (_issuePostsTaken.remove((project, number)) case final taken?) {
+      _issuePosted(project, number, taken);
+    }
+    await _waitFirst(issuePostSheetsWait);
     final issue = _issueOf(project, number);
     final reply = issue.reply;
     if (reply == null) throw const Refused('no reply waits for Post');
@@ -13173,7 +13225,8 @@ class FakeBackend implements Backend {
   /// Posts the reply as GitHub would, once: it joins the issue's comments,
   /// as yours, or a pull request's Conversation, in its review (A784), and the
   /// draft goes; refused while [issuePostRefusal] is set,
-  /// or when the reply no longer reads [words], the draft kept.
+  /// or when the reply no longer reads [words], the draft kept, once its wait
+  /// ends ([issuePostsWait]).
   @override
   Future<void> postIssueReply(
     ProjectId project,
@@ -13182,13 +13235,28 @@ class FakeBackend implements Backend {
     String? repository,
   }) async {
     _named(repository, number);
+    issueReplyCalls.add(('post', repository));
+    await _waitFirst(issuePostsWait);
     final issue = _issueOf(project, number);
     if (issuePostRefusal case final refusal?) throw Refused(refusal);
     final reply = issue.reply;
     if (reply == null || reply.words != words) {
-      throw const Refused('the reply changed since its sheet read it');
+      throw const Refused(replyChangedSincePressed);
     }
     issueRepliesPosted.add((project, number, words));
+    if (losesIssuePostAnswer) {
+      losesIssuePostAnswer = false;
+      _issuePostsTaken[(project, number)] = words;
+      throw const Refused(issuePostLost);
+    }
+    _issuePosted(project, number, words);
+    await _waitFirst(issuePostAnswersWait);
+  }
+
+  /// GitHub has your reply [words] to the issue: it's among its comments, and
+  /// its draft gone.
+  void _issuePosted(ProjectId project, int number, String words) {
+    final issue = _issueOf(project, number);
     if (_reviewOfPull(project, number) case final review?) {
       final id = 900000 + issueRepliesPosted.length;
       final read = review.github ?? const ReviewGitHub();

@@ -193,8 +193,8 @@ void main() {
 
   testWidgets(
     "Given harbor's #6150 on the phone, Release notes' draft of your reply naming /home/you/a, "
-    'when Post reply is tapped on its card, '
-    'then its sheet says so.',
+    'when it opens, '
+    'then its card says so over Post reply (A804).',
     (tester) async {
       final backend = backendOn(chat: HarborAsk.releaseNotes.id)
         ..draftIssueReply(
@@ -203,17 +203,26 @@ void main() {
           'As /home/you/a says.',
           by: HarborAsk.releaseNotes.id,
         );
-      await openLocalDatabaseOnPhone(tester, backend);
 
-      await tester.tap(
-        find.descendant(
-          of: inIssue(find.byType(IssueReplyCard)),
-          matching: find.text(PostReplyButton.label),
-        ),
-      );
+      await openLocalDatabaseOnPhone(tester, backend);
       await letFootOpen(tester);
 
-      expect(folderLinesRead(tester), ['$says /home/you/a']);
+      expect(
+        (
+          read: folderLinesRead(tester).join(),
+          over:
+              tester.getBottomLeft(folderLine).dy <=
+              tester
+                  .getTopLeft(
+                    find.descendant(
+                      of: inIssue(find.byType(IssueReplyCard)),
+                      matching: find.text(PostReplyButton.label),
+                    ),
+                  )
+                  .dy,
+        ),
+        (read: '$says /home/you/a', over: true),
+      );
     },
   );
 

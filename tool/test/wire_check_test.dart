@@ -528,6 +528,212 @@ List<String> listNotes(LocalClient client) => client.notes.list();
     });
   });
 
+  group('Given a release whose app keeps a note by a call that answers nothing, '
+      'and a new version whose call answers its words, or null,', () {
+    late WireRepo repo;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      repo.client({
+        'notes': [
+          const EndpointMethod.call('keep', arguments: ['String words']),
+        ],
+      });
+      repo.app(["notes.keep('Fix it.')"]);
+      await repo.release('0.186.0');
+      repo.client({
+        'notes': [
+          const EndpointMethod.call(
+            'keep',
+            arguments: ['String words'],
+            returns: 'String?',
+          ),
+        ],
+      });
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when the wire is checked,', () {
+      late ProcessResult result;
+
+      setUpAll(() async {
+        result = await repo.check(tool);
+      });
+
+      test('then it passes.', () {
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+      });
+
+      test(
+        "then it names the answer alone, as growth the last release's client never reads (A804).",
+        () {
+          expect(waysOf(result.stdout as String), {
+            releaseWay: [
+              "+ notes.keep: answers String?, and the last release's client "
+                  'takes nothing.',
+            ],
+          });
+        },
+      );
+    });
+  });
+
+  group('Given a release whose app keeps a note by a call that answers nothing, '
+      'and a new version whose call answers its words, never null,', () {
+    late WireRepo repo;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      repo.client({
+        'notes': [
+          const EndpointMethod.call('keep', arguments: ['String words']),
+        ],
+      });
+      repo.app(["notes.keep('Fix it.')"]);
+      await repo.release('0.186.0');
+      repo.client({
+        'notes': [
+          const EndpointMethod.call(
+            'keep',
+            arguments: ['String words'],
+            returns: 'String',
+          ),
+        ],
+      });
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when the wire is checked,', () {
+      late ProcessResult result;
+
+      setUpAll(() async {
+        result = await repo.check(tool);
+      });
+
+      test('then it fails.', () {
+        expect(result.exitCode, 1, reason: '${result.stdout}');
+      });
+
+      test(
+        "then it names the answer the last release's server doesn't give the new client (A804).",
+        () {
+          expect(waysOf(result.stdout as String)[newWay], [
+            '✗ notes.keep: now String, was void.',
+          ]);
+        },
+      );
+    });
+  });
+
+  group(
+    'Given a release whose app keeps a note by a call that answers its words, '
+    'and a new version whose call answers nothing,',
+    () {
+      late WireRepo repo;
+
+      setUpAll(() async {
+        repo = await WireRepo.make();
+        repo.client({
+          'notes': [
+            const EndpointMethod.call(
+              'keep',
+              arguments: ['String words'],
+              returns: 'String',
+            ),
+          ],
+        });
+        repo.app(["notes.keep('Fix it.')"]);
+        await repo.release('0.186.0');
+        repo.client({
+          'notes': [
+            const EndpointMethod.call('keep', arguments: ['String words']),
+          ],
+        });
+      });
+
+      tearDownAll(() => repo.tearDown());
+
+      group('when the wire is checked,', () {
+        late ProcessResult result;
+
+        setUpAll(() async {
+          result = await repo.check(tool);
+        });
+
+        test('then it fails.', () {
+          expect(result.exitCode, 1, reason: '${result.stdout}');
+        });
+
+        test(
+          "then it names the answer the new server no longer gives the last release's client (A804).",
+          () {
+            expect(waysOf(result.stdout as String)[releaseWay], [
+              '✗ notes.keep: now void, was String.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a release whose app keeps a note by a call that answers its words, or null, '
+    'and a new version whose call answers its number, or null,',
+    () {
+      late WireRepo repo;
+
+      setUpAll(() async {
+        repo = await WireRepo.make();
+        repo.client({
+          'notes': [
+            const EndpointMethod.call(
+              'keep',
+              arguments: ['String words'],
+              returns: 'String?',
+            ),
+          ],
+        });
+        repo.app(["notes.keep('Fix it.')"]);
+        await repo.release('0.186.0');
+        repo.client({
+          'notes': [
+            const EndpointMethod.call(
+              'keep',
+              arguments: ['String words'],
+              returns: 'int?',
+            ),
+          ],
+        });
+      });
+
+      tearDownAll(() => repo.tearDown());
+
+      group('when the wire is checked,', () {
+        late ProcessResult result;
+
+        setUpAll(() async {
+          result = await repo.check(tool);
+        });
+
+        test('then it fails.', () {
+          expect(result.exitCode, 1, reason: '${result.stdout}');
+        });
+
+        test(
+          'then it names the answer and both its types, each way (A804).',
+          () {
+            expect(waysOf(result.stdout as String), {
+              releaseWay: ['✗ notes.keep: now int, was String.'],
+              newWay: ['✗ notes.keep: now int, was String.'],
+            });
+          },
+        );
+      });
+    },
+  );
+
   group('Given a release whose app sends a chat its text, '
       'and a new version whose send has an argument added as required,', () {
     late WireRepo repo;
