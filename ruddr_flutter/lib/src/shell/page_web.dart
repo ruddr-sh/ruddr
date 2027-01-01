@@ -855,8 +855,27 @@ abstract class WebSurface {
   /// system's. Once its view is made, for one asked before.
   Future<void> scheme(Brightness brightness);
 
+  /// The one colour its page's document paints behind all it holds, as the
+  /// page tells it once it's in, and again as it changes theme ([pageGround]):
+  /// what stands behind the view where a panel that grew is wider than the
+  /// view has drawn (motion.md, *Side panel*; L765). Null for a page that
+  /// paints none, or more than one, and before it tells.
+  ValueListenable<Color?> get ground;
+
   void dispose();
 }
+
+/// The colour [told] names, a page's ground as [pageGround] gives it: its
+/// red, green and blue; null for none.
+Color? _groundOf(Object? told) => switch (told) {
+  [final num red, final num green, final num blue] => Color.fromARGB(
+    255,
+    red.toInt(),
+    green.toInt(),
+    blue.toInt(),
+  ),
+  _ => null,
+};
 
 /// What DevTools' `Emulation.setEmulatedMedia` takes for a view to draw
 /// its pages in [brightness]'s scheme ([WebSurface.scheme]).
@@ -2054,6 +2073,9 @@ class _WebSurface implements PageSurface {
   }
 
   @override
+  final ValueNotifier<Color?> ground = ValueNotifier(null);
+
+  @override
   String get title => _title;
   var _title = '';
 
@@ -2395,6 +2417,10 @@ class _WebSurface implements PageSurface {
     });
     on('ruddrTitle', (json) {
       _titled(json['title'] as String? ?? '');
+      return null;
+    });
+    on('ruddrGround', (json) {
+      if (!_disposed) ground.value = _groundOf(json['ground']);
       return null;
     });
     on('ruddrNote', PageNoteClick.fromJson);
@@ -2833,7 +2859,7 @@ Future<void> drawnIn(
 
 /// What a read of a web page's view is for, or a move the app asks of it
 /// ([_WebSite._reads]).
-enum _SiteRead { address, title, icon, pan, go }
+enum _SiteRead { address, title, icon, ground, pan, go }
 
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
@@ -2887,16 +2913,16 @@ class _WebSite implements SiteSurface {
 
   /// Its reads of its view, by what each is for (SPEC §12.5): where it
   /// went and whether it can go back from there, its title once its page
-  /// loaded, and its icon, each landing only as its kind's newest, so that
-  /// an older page's never takes a newer one's place, the title and the
-  /// icon only while the view still shows the page they were read on
+  /// loaded, its icon, and its ground, each landing only as its kind's newest,
+  /// so that an older page's never takes a newer one's place, the title, the
+  /// icon and the ground only while the view still shows the page they were read on
   /// ([_visits]); where a pan's scrollers are, only while the gesture it
   /// was for goes on; and a load waiting for its route ([load]), only while
   /// it's still the last move the app asked of the view.
   late final _reads = KeyedReads<_SiteRead>(
     (read) => switch (read) {
       _SiteRead.address || _SiteRead.go => null,
-      _SiteRead.title || _SiteRead.icon => _visits,
+      _SiteRead.title || _SiteRead.icon || _SiteRead.ground => _visits,
       _SiteRead.pan => _gesture,
     },
   );
@@ -2964,6 +2990,7 @@ class _WebSite implements SiteSurface {
             onLoaded: () {
               unawaited(_readTitle());
               unawaited(_findIcon());
+              unawaited(_readGround());
             },
             onGone: () {
               if (!_gone.isClosed) _gone.add(null);
@@ -3076,6 +3103,26 @@ class _WebSite implements SiteSurface {
       }
     } catch (_) {
       // A page that went has no icon to tell.
+    }
+  }
+
+  @override
+  final ValueNotifier<Color?> ground = ValueNotifier(null);
+
+  /// Reads its page's ground, as it has loaded, or, [turned], once it has
+  /// changed to the scheme it was told: read by the app, so that nothing of
+  /// the app's stays in the site.
+  Future<void> _readGround({bool turned = false}) async {
+    final read = _reads.begin(_SiteRead.ground);
+    try {
+      final controller = await _controller;
+      final told = await controller.callAsyncJavaScript(
+        functionBody: siteGround,
+        arguments: {'turned': turned},
+      );
+      if (read.lands && !_disposed) ground.value = _groundOf(told?.value);
+    } catch (_) {
+      // A page that went has no ground to tell.
     }
   }
 
@@ -3239,8 +3286,16 @@ class _WebSite implements SiteSurface {
   Future<void> _schemed = Future.value();
 
   @override
-  Future<void> scheme(Brightness brightness) =>
-      _schemed = _controller.then((view) => _schemeIn(view, brightness));
+  Future<void> scheme(Brightness brightness) {
+    final schemed = _schemed = _controller.then(
+      (view) => _schemeIn(view, brightness),
+    );
+    // One with no page yet tells its ground as it loads.
+    if (_at != null) {
+      unawaited(schemed.then((_) => _readGround(turned: true)));
+    }
+    return schemed;
+  }
 
   /// Its view goes once no build of it is in the window.
   @override
@@ -3599,6 +3654,44 @@ ${stays ? '''
   handLinks('click', (e) => e.button === 0 && !e.shiftKey && !e.ctrlKey
       && !e.altKey && !e.metaKey${windows ? ' && !asksWindow(e)' : ''} ? 'front' : null);
 ''' : ''}''';
+
+/// The colour a page's document paints behind all it holds, its red, green and
+/// blue, as a browser takes it: its root's own background, else its body's.
+/// Null where neither paints one, or it's a picture, a gradient or one that
+/// shows what's behind it. With `turned`, once the page has drawn what changed,
+/// and the background's own transition has ended. Drawn on a canvas, which gives
+/// a colour's bytes however the page writes it.
+const pageGround = r'''
+(async (turned) => {
+  const holds = () => [document.documentElement, document.body].filter(Boolean);
+  if (turned) {
+    const frame = () => new Promise((drawn) => requestAnimationFrame(drawn));
+    await frame();
+    await frame();
+    await Promise.allSettled(holds()
+      .flatMap((each) => each.getAnimations())
+      .filter((each) => (each.transitionProperty || '').startsWith('background'))
+      .map((each) => each.finished));
+  }
+  const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas');
+  canvas.width = canvas.height = 1;
+  const dot = canvas.getContext('2d', { willReadFrequently: true });
+  for (const each of holds()) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(each);
+    if (backgroundImage !== 'none') return null;
+    dot.clearRect(0, 0, 1, 1);
+    dot.fillStyle = backgroundColor;
+    dot.fillRect(0, 0, 1, 1);
+    const [red, green, blue, alpha] = dot.getImageData(0, 0, 1, 1).data;
+    if (alpha === 255) return [red, green, blue];
+    if (alpha > 0) return null;
+  }
+  return null;
+})
+''';
+
+/// What reads a site's [pageGround], which leaves nothing in it.
+const siteGround = 'return await ($pageGround)(turned);';
 
 /// Where the site's icon is: the one the page names, or the one sites keep
 /// at their root.
