@@ -11,31 +11,34 @@ import '../widgets/whole_pixels.dart';
 import 'time.dart';
 
 // The card that lists what waits as you rest on what counts it: a chat's row
-// (needs-you/p2 E, the page's `.qpop`; L77), and Send notes (A710).
+// (needs-you/p2 E, the page's `.qpop`; L77), and Send notes (A710); and what a
+// chat is on, as you rest on its Code door (A801).
 
 /// What waits, in rows, beside or under what counts it as you rest on that
-/// (the page's `.qpop`): its [title] and its [counts], then its rows, [child],
-/// which scroll under them past the window's height, or past [most], with no
-/// scrollbar; then its [foot], if any, which stays.
+/// (the page's `.qpop`): its [title], if any, and its [counts], then its rows,
+/// [child], which scroll under them past the window's height, or past [most],
+/// with no scrollbar; then its [foot], if any, which stays. It's [across] wide.
 class RestCard extends StatelessWidget {
   const RestCard({
     super.key,
-    required this.title,
+    this.title,
     this.counts = '',
+    this.across = width,
     this.most = double.infinity,
     required this.child,
     this.foot,
   });
 
-  final String title;
+  final String? title;
   final String counts;
+  final double across;
 
   /// The tallest its rows stand.
   final double most;
   final Widget child;
   final Widget? foot;
 
-  /// How wide it is.
+  /// How wide it is, unless it says otherwise.
   static const width = 360.0;
 
   /// How far in from its sides its rows stand, their corners its own less
@@ -54,11 +57,12 @@ class RestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final title = this.title;
     return Container(
-      width: width,
-      padding: const EdgeInsets.fromLTRB(
+      width: across,
+      padding: EdgeInsets.fromLTRB(
         side - _line,
-        10 - _line,
+        (title == null ? side : 10) - _line,
         side - _line,
         8 - _line,
       ),
@@ -74,35 +78,36 @@ class RestCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(_in, 0, _in, 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                spacing: 8,
-                children: [
-                  // A long title gives way, the counts kept whole.
-                  Flexible(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  if (counts.isNotEmpty)
-                    Text(
-                      counts,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(_in, 0, _in, 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  spacing: 8,
+                  children: [
+                    // A long title gives way, the counts kept whole.
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
-                ],
+                    if (counts.isNotEmpty)
+                      Text(
+                        counts,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: FontSizes.xs,
+                          color: palette.ink3,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
             Flexible(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: most),

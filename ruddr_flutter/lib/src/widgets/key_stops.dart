@@ -171,7 +171,8 @@ class KeysTaken extends StatelessWidget {
 }
 
 /// Over [child], where a click closes or lets go of what stands over it, which
-/// Escape does with the keyboard: Tab doesn't stop there.
+/// Escape does with the keyboard, or that a rest alone opened, whose rows stand
+/// elsewhere for the keys: Tab doesn't stop there.
 class NoKeyStop extends StatelessWidget {
   const NoKeyStop({super.key, required this.child});
 

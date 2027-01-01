@@ -21,7 +21,7 @@ PaintedRing? paintedRing(WidgetTester tester, Finder ring) {
   final paint = find
       .descendant(of: ring, matching: find.byType(CustomPaint))
       .first;
-  final arcs = _arcsOf(
+  final arcs = arcsOf(
     tester.widget<CustomPaint>(paint).painter!,
     tester.getSize(paint),
   );
@@ -59,7 +59,7 @@ List<bool> dashedIn(WidgetTester tester, Finder within) {
               .first
           case final face)
         // Its dashes are arcs, and nothing else of a face is.
-        _arcsOf(
+        arcsOf(
           tester.widget<KeptPaint>(face).painter,
           tester.getSize(face),
         ).isNotEmpty,
@@ -68,10 +68,10 @@ List<bool> dashedIn(WidgetTester tester, Finder within) {
 
 /// An arc that's painted: its [ink], as a screen has it, of 8 bits a channel, and
 /// the [part] of its circle it takes, of 1.
-typedef _Arc = ({int ink, double part});
+typedef PaintedArc = ({int ink, double part});
 
 /// The arcs that [painter] paints in [size], in the order it paints them.
-List<_Arc> _arcsOf(CustomPainter painter, Size size) {
+List<PaintedArc> arcsOf(CustomPainter painter, Size size) {
   final canvas = TestRecordingCanvas();
   painter.paint(canvas, size);
   return [

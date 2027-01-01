@@ -25,6 +25,8 @@ import '../theme/motion.dart';
 /// - A wait that comes due late, the app busy meanwhile, opens nothing yet:
 ///   the pointer may have left with its leaving still to be heard, so it
 ///   waits [heardWithin] more, and opens what the pointer is still on then.
+/// - Where the keyboard opens it too ([keysCome]), the two hold it each on its
+///   own: what one of them waits for or opened stays as the other leaves (A801).
 ///
 /// What the pointer rests on is [T], as a code's name is, or the element
 /// itself where it opens one thing: moving onto another begins the wait
@@ -70,6 +72,12 @@ class HoverRest<T extends Object> {
   Timer? _waiting;
   Timer? _leaving;
 
+  /// Whether the pointer is in what opened, and whether the keys, on the
+  /// element, hold its wait or what it opened, until they leave it or that
+  /// closes.
+  var _inOpened = false;
+  var _keyed = false;
+
   /// What the pointer waits on, until it has rested there.
   T? get waiting => _waiting == null ? null : _on;
 
@@ -110,6 +118,26 @@ class HoverRest<T extends Object> {
     });
   }
 
+  /// The keys came onto [on]: they wait there as the pointer does, or share the
+  /// wait it's in, which its moves no longer begin again.
+  void keysCome(T on) {
+    _leaving?.cancel();
+    _keyed = true;
+    if (on != _on) {
+      _on = on;
+      _wait(on, wait);
+    }
+    _from = null;
+  }
+
+  /// The keys left the element: their wait ends, and what opened closes, as when
+  /// the pointer leaves, unless the pointer is on the element or in what opened.
+  void keysGo() {
+    if (!_keyed) return;
+    _keyed = false;
+    if (_over == null && !_inOpened) leave();
+  }
+
   /// The pointer came onto [on], where a press is heard until it leaves.
   void _come(T on) {
     if (_over == null) {
@@ -142,23 +170,33 @@ class HoverRest<T extends Object> {
   /// close off.
   void leave() {
     _go();
+    _inOpened = false;
+    if (_keyed) return;
     _end();
     if (_leaving?.isActive ?? false) return;
     if (onLeave case final onLeave?) _leaving = Timer(leaveAfter, onLeave);
   }
 
   /// The pointer came into what opened: it stays.
-  void stay() => _leaving?.cancel();
+  void stay() {
+    _inOpened = true;
+    _leaving?.cancel();
+  }
 
   /// What opened closed by rules of its own, as a tip its name's language
   /// says nothing of: what would close it goes, and a wait on another goes
   /// on.
-  void closed() => _leaving?.cancel();
+  void closed() {
+    _inOpened = false;
+    _leaving?.cancel();
+  }
 
   /// What opened closes or gives way otherwise, as to a definition: the
   /// wait and the leaving end, and the next move begins a wait, but on an
   /// element pressed since the pointer came onto it.
   void cancel() {
+    _inOpened = false;
+    _keyed = false;
     _end();
     _leaving?.cancel();
   }

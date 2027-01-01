@@ -99,15 +99,17 @@ final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
 );
 
 /// Whose work a Work lists: a project's, or narrowed to one chat's, in its
-/// Code door.
-typedef WorkOf = (ProjectId project, ChatId? chat);
+/// Code door, of no project where the chat is in none (A801).
+typedef WorkOf = (ProjectId? project, ChatId? chat);
 
 /// The rows of [of]'s Work, as they stand: its project's, or those of one chat's
 /// own Code, with what the chat is on that none of them is ([workOf]).
 List<WorkRow> _rowsOf(WidgetRef ref, WorkOf of) {
   final (project, chat) = of;
-  final rows =
-      ref.watch(projectWorkProvider(project)).value?.rows ?? const <WorkRow>[];
+  final rows = project == null
+      ? const <WorkRow>[]
+      : ref.watch(projectWorkProvider(project)).value?.rows ??
+            const <WorkRow>[];
   if (chat == null) return rows;
   return workOf(chat, [
     for (final row in rows)
@@ -446,11 +448,12 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// what the chat is on that none of them is ([workOf]; A800), under its own
 /// Find, as every list has (navigation.md, *Doors, menus and keys*, rule 4;
 /// doors/p2 A), without the switch, which the door has, a row opening its review
-/// in the door.
+/// in the door; and with no [project], for a chat in none, what it's on alone.
 class ProjectWork extends HookConsumerWidget {
-  const ProjectWork({super.key, required this.project, this.chat});
+  const ProjectWork({super.key, required this.project, this.chat})
+    : assert(project != null || chat != null);
 
-  final Project project;
+  final Project? project;
   final ChatId? chat;
 
   /// How wide its rows keep, given the window (`.wl > *`).
@@ -476,10 +479,15 @@ class ProjectWork extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final read = ref.watch(projectWorkProvider(project.id));
-    final work = read.value;
     final chat = this.chat;
-    final rows = _rowsOf(ref, (project.id, chat));
+    final project = this.project;
+    final read = project == null
+        ? ref
+              .watch(chatOnProvider(chat!))
+              .whenData((_) => const WorkRows([], read: true))
+        : ref.watch(projectWorkProvider(project.id));
+    final work = read.value;
+    final rows = _rowsOf(ref, (project?.id, chat));
     // Nothing yet, and its reading not ended (S159): no empty list before
     // the server knows, but page 26's face in its place. Once it ended with
     // none, a folder in no repository has no changes to show, which its
@@ -492,11 +500,15 @@ class ProjectWork extends HookConsumerWidget {
     } else if (work?.read != true) {
       wait = waitOf(
         work == null ? read : const AsyncLoading<WorkRows>(),
-        reading: "Reading ${project.name}'s work",
-        failed: "Couldn't read ${project.name}'s work",
-        again: () => ref.invalidate(projectWorkProvider(project.id)),
+        reading: "Reading ${project?.name ?? 'the chat'}'s work",
+        failed: "Couldn't read ${project?.name ?? 'the chat'}'s work",
+        again: () => ref.invalidate(
+          project == null
+              ? chatOnProvider(chat!)
+              : projectWorkProvider(project.id),
+        ),
       );
-    } else if (!project.repository) {
+    } else if (project != null && !project.repository) {
       wait = ViewFailed(
         "${project.name} isn't a git repository, "
         'so Work has no changes to show',
@@ -509,7 +521,7 @@ class ProjectWork extends HookConsumerWidget {
             : 'They show here as its agent makes them',
       );
     }
-    final find = ref.watch(workFindProvider((project.id, chat)));
+    final find = ref.watch(workFindProvider((project?.id, chat)));
     final finding = find.trim().isNotEmpty;
     final spots = ref.read(listSpotsProvider);
     final groups = workByGroup(
@@ -540,14 +552,16 @@ class ProjectWork extends HookConsumerWidget {
     final heading = phone
         ? const EdgeInsets.fromLTRB(10, 14, 10, 4)
         : const EdgeInsets.fromLTRB(12, 18, 12, 6);
-    final codeSwitch = Padding(
-      key: const ValueKey('switch'),
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: CodeSwitch(project: project.id),
-      ),
-    );
+    final codeSwitch = project == null
+        ? null
+        : Padding(
+            key: const ValueKey('switch'),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: CodeSwitch(project: project.id),
+            ),
+          );
     // Where the list stands in [room]: its sides, its top and its foot.
     ({double side, double top, double right, double foot}) edges(
       BoxConstraints room,
@@ -569,8 +583,8 @@ class ProjectWork extends HookConsumerWidget {
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (phone && chat == null) codeSwitch,
-        WorkFind(project: project.id, chat: chat),
+        if (phone && chat == null) ?codeSwitch,
+        WorkFind(project: project?.id, chat: chat),
       ],
     );
     return WaitsFor(
@@ -594,7 +608,7 @@ class ProjectWork extends HookConsumerWidget {
                 );
               },
             )
-          : phone
+          : phone && codeSwitch != null
           ? (face) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -623,7 +637,7 @@ class ProjectWork extends HookConsumerWidget {
               spot: finding
                   ? null
                   : chat == null
-                  ? spots.projectScrollOf(project.id, CodeShows.work)
+                  ? spots.projectScrollOf(project!.id, CodeShows.work)
                   : spots.scrollOf(chat, CodeShows.work),
               slivers: [
                 // Built however far the list scrolls, as the rows past what
@@ -635,7 +649,7 @@ class ProjectWork extends HookConsumerWidget {
                   rows: finding
                       ? null
                       : chat == null
-                      ? spots.projectRowsOf(project.id, CodeShows.work)
+                      ? spots.projectRowsOf(project!.id, CodeShows.work)
                       : spots.rowsOf(chat, CodeShows.work),
                   children: [
                     for (final group in WorkGroup.values)
@@ -750,7 +764,7 @@ class ProjectWork extends HookConsumerWidget {
 class WorkFind extends ConsumerWidget {
   const WorkFind({super.key, required this.project, this.chat});
 
-  final ProjectId project;
+  final ProjectId? project;
   final ChatId? chat;
 
   @override

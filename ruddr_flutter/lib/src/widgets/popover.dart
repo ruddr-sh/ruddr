@@ -23,6 +23,7 @@ import 'fold.dart' show Fold;
 import 'glyph.dart';
 import 'held_here.dart';
 import 'hover_rest.dart';
+import 'key_stops.dart' show KeysWithin;
 import 'lent_keys.dart';
 import 'menu_keys.dart';
 import 'on_top.dart';
@@ -82,6 +83,7 @@ class Popover extends StatefulWidget {
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
+    this.hoversByKeys = false,
     this.opensOnRest,
     this.dialog = false,
     this.floats = false,
@@ -148,6 +150,11 @@ class Popover extends StatefulWidget {
   /// lists what it brings). A control that takes its toggle opens it on a
   /// click or a tap too; a click after a rest keeps what the rest opened.
   final bool hover;
+
+  /// Whether the keyboard on the control is a rest there too, where it opens on
+  /// one ([hover]): after the same wait, and closing as the keyboard goes on
+  /// ([KeysWithin]).
+  final bool hoversByKeys;
 
   /// Whether a rest opens it now, asked as the pointer has rested, where it
   /// opens on one ([hover]): not while it has nothing to show, or what the
@@ -278,7 +285,8 @@ class PopoverAsks extends ChangeNotifier {
 
   /// Closes the popover that listens, at once, if it's open, from outside a
   /// build: before what a key opens in its place, so that that one borrows
-  /// the keys from where they were (L699).
+  /// the keys from where they were (L699). One that a rest was about to open
+  /// ([Popover.hover]) doesn't.
   void close() {
     _closes = true;
     notifyListeners();
@@ -536,7 +544,11 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// tree is being built, as a route can't be pushed then.
   void _asked() {
     if (!mounted) return;
-    if (widget.asks!._closes) return _close();
+    if (widget.asks!._closes) {
+      // One the pointer or the keyboard still waits for opens no more.
+      _rests.cancel();
+      return _close();
+    }
     if (_open) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
@@ -696,8 +708,15 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   /// [child], the control, opening the popover once the pointer rests on
   /// it, when it opens so ([Popover.hover]).
-  Widget _resting(Widget child) =>
-      widget.hover ? RestsOn(rest: _rests, on: this, child: child) : child;
+  Widget _resting(Widget child) {
+    if (!widget.hover) return child;
+    final rests = RestsOn<Object>(rest: _rests, on: this, child: child);
+    if (!widget.hoversByKeys) return rests;
+    return _KeysRest(
+      onRest: (rest) => rest ? _rests.keysCome(this) : _rests.keysGo(),
+      child: rests,
+    );
+  }
 
   /// [child], what floats, which stays while the pointer is in it, when the
   /// popover opens on a rest ([Popover.hover]).
@@ -892,6 +911,31 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       ],
     );
   }
+}
+
+/// Tells [onRest] as the keyboard comes on [child], a control, and as it goes on
+/// ([Popover.hoversByKeys]).
+class _KeysRest extends StatefulWidget {
+  const _KeysRest({required this.onRest, required this.child});
+
+  final ValueChanged<bool> onRest;
+  final Widget child;
+
+  @override
+  State<_KeysRest> createState() => _KeysRestState();
+}
+
+class _KeysRestState extends State<_KeysRest> implements KeysWithin {
+  @override
+  bool get keyIsRow => false;
+
+  @override
+  void keysWithin({required bool within}) {
+    if (mounted) widget.onRest(within);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Lays the sheet over the window ([Popover.sheetWidth]) [width] wide
