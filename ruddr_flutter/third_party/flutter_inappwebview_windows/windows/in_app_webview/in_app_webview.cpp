@@ -1656,6 +1656,10 @@ namespace flutter_inappwebview_plugin
 
   void InAppWebView::pause() const
   {
+    // Ruddr (A812): before WebView2 hides it.
+    if (shownCallback_) {
+      shownCallback_(false);
+    }
     setTakesKeys(false);
     wil::com_ptr<ICoreWebView2_3> webView3;
     if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView3))) && succeededOrLog(webViewController->put_IsVisible(false))) {
@@ -1671,6 +1675,10 @@ namespace flutter_inappwebview_plugin
 
   void InAppWebView::resume() const
   {
+    // Ruddr (A812).
+    if (shownCallback_) {
+      shownCallback_(true);
+    }
     setTakesKeys(true);
     wil::com_ptr<ICoreWebView2_3> webView3;
     if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView3))) && succeededOrLog(webViewController->put_IsVisible(true))) {

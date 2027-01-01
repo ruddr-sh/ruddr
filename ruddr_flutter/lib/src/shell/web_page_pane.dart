@@ -54,7 +54,7 @@ import 'live_glance.dart';
 import 'live_pages.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewReading, ViewWait;
 import 'message_text.dart';
-import 'page_life.dart' show PageAway, SiteLife;
+import 'page_life.dart' show SiteLife;
 import 'page_pane.dart'
     show
         PageEditsRoomAs,
@@ -220,9 +220,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
 /// renderer went (A93), at 100% (L189); and why its page didn't load, over
 /// what its view shows of that (L256), in its [chat]'s words, or that it
 /// waits for the PC, on a phone that hasn't heard from it yet (L696). The panel's
-/// site's and a Glance's alike. Its view goes while its panel is kept out
-/// of sight, for the chat's preview to show, and comes back with it, the
-/// rest standing as it was ([PageAway]; A283). On a Linux that has the app
+/// site's and a Glance's alike. It stands as it was while its panel is kept
+/// out of sight, its view drawn by the chat's preview meanwhile, where that
+/// shows it ([PageLife]; A283; A812). On a Linux that has the app
 /// draw none, [url] opened in your browser, and its place says so
 /// ([PagesElsewhere]; A485).
 class LiveSiteView extends ConsumerWidget {
@@ -245,32 +245,28 @@ class LiveSiteView extends ConsumerWidget {
     final unrouted =
         onPcAlone(url, phone: ref.watch(onPhoneProvider)) &&
         ref.watch(localhostProxyProvider.select((proxy) => proxy.isLoading));
-    return ValueListenableBuilder(
-      valueListenable: PageAway.of(context),
-      builder: (_, away, view) => away ? const SizedBox.shrink() : view!,
-      child: ListenableBuilder(
-        listenable: life,
-        builder: (context, _) => life.view(
-          key: ObjectKey(life),
-          over: [
-            if (siteFailedWait(life.failure, again: life.again) ??
-                    (unrouted ? ViewReading('Opening ${siteOf(url)}') : null)
-                case final wait?)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: Palette.of(context).page,
-                  child: OnItsWayFace(wait: wait, chat: chat),
-                ),
-              ),
+    return ListenableBuilder(
+      listenable: life,
+      builder: (context, _) => life.view(
+        key: ObjectKey(life),
+        over: [
+          if (siteFailedWait(life.failure, again: life.again) ??
+                  (unrouted ? ViewReading('Opening ${siteOf(url)}') : null)
+              case final wait?)
             Positioned.fill(
-              child: PagesElsewhere(
-                open: () => openElsewhere(ref.read, () => url),
-                ground: Palette.of(context).page,
-                chat: chat,
+              child: ColoredBox(
+                color: Palette.of(context).page,
+                child: OnItsWayFace(wait: wait, chat: chat),
               ),
             ),
-          ],
-        ),
+          Positioned.fill(
+            child: PagesElsewhere(
+              open: () => openElsewhere(ref.read, () => url),
+              ground: Palette.of(context).page,
+              chat: chat,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -95,6 +95,7 @@ list(APPEND PLUGIN_SOURCES
   "types/custom_scheme_registration.h"
   "custom_platform_view/custom_platform_view.cc"
   "custom_platform_view/custom_platform_view.h"
+  "custom_platform_view/standing_picture.h"
   "custom_platform_view/texture_bridge.cc"
   "custom_platform_view/texture_bridge.h"
   "custom_platform_view/graphics_context.cc"

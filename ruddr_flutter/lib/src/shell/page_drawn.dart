@@ -1365,6 +1365,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   @override
   Widget build(BuildContext context) => _DrawnPage(this);
 
+  @override
+  bool get standsAsLeft => false;
+
   /// Once the frame that draws it as it stands has been, where it's built.
   @override
   Future<void> drawn({

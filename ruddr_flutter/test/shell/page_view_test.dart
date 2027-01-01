@@ -93,14 +93,11 @@ void main() {
     });
   });
 
-  group("Given a page's view under the app's zoom of 1.1, "
-      'on a screen of a pixel a point, '
-      'with Windows at five lines a notch,', () {
-    testWidgets('when the wheel turns a notch down over it, '
-        "as Flutter's embedder makes it (166 points), "
-        "then WebView2 scrolls a notch down: 120 of the wheel's units.", (
-      tester,
-    ) async {
+  testWidgets(
+    "Given a page's view under the app's zoom of 1.1, on a screen of a pixel a point, with Windows at five lines a notch, "
+    "when the wheel turns a notch down over it, as Flutter's embedder makes it (166 points), "
+    "then WebView2 scrolls a notch down: 120 of the wheel's units.",
+    (tester) async {
       final channels = WebViewChannels(wheelLines: 5)..answer(tester);
       final middle = await showPageView(
         tester,
@@ -113,20 +110,17 @@ void main() {
       await tester.sendEventToBinding(mouse.scroll(const Offset(0, 166)));
       await tester.pump();
 
-      expect(channels.argumentsOf('setScrollDelta'), [
-        [0.0, -120.0],
+      expect(channels.argumentsOf('setScrollDeltaAt'), [
+        [0.0, -120.0, closeTo(300, 1e-9), closeTo(200, 1e-9)],
       ]);
-    });
-  });
+    },
+  );
 
-  group("Given a page's view under the app's zoom of 1.1, "
-      'on a screen of a pixel a point, '
-      'with Windows at three lines a notch,', () {
-    testWidgets('when the wheel turns a notch up over it, '
-        "as Flutter's embedder makes it (100 points), "
-        "then WebView2 scrolls a notch up: 120 of the wheel's units.", (
-      tester,
-    ) async {
+  testWidgets(
+    "Given a page's view under the app's zoom of 1.1, on a screen of a pixel a point, with Windows at three lines a notch, "
+    "when the wheel turns a notch up over it, as Flutter's embedder makes it (100 points), "
+    "then WebView2 scrolls a notch up: 120 of the wheel's units.",
+    (tester) async {
       final channels = WebViewChannels(wheelLines: 3)..answer(tester);
       final middle = await showPageView(
         tester,
@@ -139,17 +133,17 @@ void main() {
       await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
       await tester.pump();
 
-      expect(channels.argumentsOf('setScrollDelta'), [
-        [0.0, 120.0],
+      expect(channels.argumentsOf('setScrollDeltaAt'), [
+        [0.0, 120.0, closeTo(300, 1e-9), closeTo(200, 1e-9)],
       ]);
-    });
-  });
+    },
+  );
 
-  group("Given a page's view under the app's zoom of 1.1, "
-      'on a screen of a pixel a point,', () {
-    testWidgets("when a touchpad's fingers move 44 points up over it, "
-        "then the page's script scrolls what is under them 40 of the page's "
-        "points down, and WebView2's wheel scrolls none.", (tester) async {
+  testWidgets(
+    "Given a page's view under the app's zoom of 1.1, on a screen of a pixel a point, "
+    "when a touchpad's fingers move 44 points up over it, "
+    "then the page's script scrolls what is under them 40 of the page's points down, and WebView2's wheel scrolls none.",
+    (tester) async {
       final channels = WebViewChannels(wheelLines: 3)..answer(tester);
       final middle = await showPageView(
         tester,
@@ -173,7 +167,7 @@ void main() {
           'dy': closeTo(40, 1e-9),
         },
       ]);
-      expect(channels.argumentsOf('setScrollDelta'), isEmpty);
-    });
-  });
+      expect(channels.argumentsOf('setScrollDeltaAt'), isEmpty);
+    },
+  );
 }

@@ -147,6 +147,20 @@ class CustomPlatformViewController
   late EventChannel _eventChannel;
   StreamSubscription? _eventStreamSubscription;
 
+  /// Ruddr (A812): the platform view of each view kept alive between its
+  /// builds, by its keeping's id: each build of one shows the texture as the
+  /// last left it, and speaks to it at once.
+  static final _kept = <String, CustomPlatformViewController>{};
+
+  /// Ruddr (A812): its making, once a build of its view asked for it; null
+  /// before, and again once it's refused.
+  Future<void>? _making;
+
+  /// Ruddr (A812): the texture's size, in pixels, once set, and where the
+  /// view's own cursor stands.
+  Size? _canvas;
+  Offset? _cursorAt;
+
   final StreamController<SystemMouseCursor> _cursorStreamController =
       StreamController<SystemMouseCursor>.broadcast();
 
@@ -156,12 +170,42 @@ class CustomPlatformViewController
   CustomPlatformViewController()
       : super(CustomFlutterViewControllerValue.uninitialized());
 
+  /// Ruddr (A812): the one of the view kept alive as [keepAliveId], for each of
+  /// its builds, until the view is let go ([internalLetGo]); one of its own for
+  /// a view that isn't kept, null.
+  factory CustomPlatformViewController.of(String? keepAliveId) =>
+      keepAliveId == null
+          ? CustomPlatformViewController()
+          : _kept[keepAliveId] ??= CustomPlatformViewController();
+
+  /// Ruddr (A812): the view kept alive as [keepAliveId] is let go.
+  static void internalLetGo(String keepAliveId) {
+    final kept = _kept.remove(keepAliveId);
+    if (kept != null) unawaited(kept.dispose());
+  }
+
   /// Initializes the underlying platform view.
   Future<void> initialize(
       {Function(int id)? onPlatformViewCreated, dynamic arguments}) async {
     if (_isDisposed) {
       return;
     }
+    // Ruddr (A812): built again, a kept view has all it needs, or what the
+    // build before it asked for; refused to that one, it asks for itself.
+    final before = _making;
+    final making = before ?? (_making = _make(arguments));
+    try {
+      await making;
+    } catch (_) {
+      if (identical(_making, making)) _making = null;
+      if (before == null) rethrow;
+      return initialize(
+          onPlatformViewCreated: onPlatformViewCreated, arguments: arguments);
+    }
+    onPlatformViewCreated?.call(_textureId);
+  }
+
+  Future<void> _make(dynamic arguments) async {
     _textureId = (await _pluginChannel.invokeMethod<int>(
         'createInAppWebView', arguments))!;
 
@@ -195,8 +239,6 @@ class CustomPlatformViewController
     value = value.copyWith(isInitialized: true);
 
     _creatingCompleter.complete();
-
-    onPlatformViewCreated?.call(_textureId);
   }
 
   @override
@@ -238,8 +280,16 @@ class CustomPlatformViewController
       return;
     }
     assert(value.isInitialized);
+    _cursorAt = position;
     return _methodChannel
         .invokeMethod('setCursorPos', [position.dx, position.dy]);
+  }
+
+  /// Ruddr (A812): has the virtual cursor stand at [position], where the
+  /// pointer is as it presses or turns the wheel: a view that comes under a
+  /// pointer at rest heard no move of it.
+  void _cursorTo(Offset position) {
+    if (position != _cursorAt) unawaited(_setCursorPos(position));
   }
 
   /// Indicates whether the specified [button] is currently down.
@@ -269,14 +319,16 @@ class CustomPlatformViewController
     return _methodChannel.invokeMethod('setCanvasSize', [width, height]);
   }
 
-  /// Scrolls by [dx] and [dy] of the wheel's units, 120 a notch (Ruddr,
-  /// L45: 0.6.0 took points, and sent six times as many units).
-  Future<void> _setScrollDelta(double dx, double dy) async {
+  /// Scrolls by [delta] of the wheel's units, 120 a notch, what's [at], where
+  /// the pointer was as it turned (Ruddr, L45: 0.6.0 took points, and sent six
+  /// times as many units; A812: and turned what was under the pointer by then).
+  Future<void> _setScrollDelta(Offset delta, {required Offset at}) async {
     if (_isDisposed) {
       return;
     }
     assert(value.isInitialized);
-    return _methodChannel.invokeMethod('setScrollDelta', [dx, dy]);
+    return _methodChannel
+        .invokeMethod('setScrollDeltaAt', [delta.dx, delta.dy, at.dx, at.dy]);
   }
 
   /// Sets the surface size to the provided [size].
@@ -336,16 +388,18 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
 
   MouseCursor _cursor = SystemMouseCursors.basic;
 
-  final _controller = CustomPlatformViewController();
+  // Ruddr (A812): the kept view's own, or this build's.
+  late final _controller = CustomPlatformViewController.of(_keepAliveId);
+  String? get _keepAliveId =>
+      (widget.creationParams as Map?)?['keepAliveId'] as String?;
   final _focusNode = FocusNode();
 
   StreamSubscription? _cursorSubscription;
 
-  /// Ruddr (L45): Windows' lines a notch, once asked; the wheel's units not
-  /// sent yet; and the texture's size, in pixels, once set.
+  /// Ruddr (L45): Windows' lines a notch, once asked, and the wheel's units not
+  /// sent yet.
   Future<int>? _lines;
   Offset _wheelRest = Offset.zero;
-  Size? _canvas;
 
   @override
   void initState() {
@@ -354,7 +408,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
     _controller.initialize(
         onPlatformViewCreated: (id) {
           widget.onPlatformViewCreated?.call(id);
-          setState(() {});
+          if (mounted) setState(() {});
         },
         arguments: widget.creationParams);
 
@@ -425,6 +479,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                       }
                       final button = _getButton(ev.buttons);
                       _downButtons[ev.pointer] = button;
+                      _controller._cursorTo(ev.localPosition);
                       _controller._setPointerButtonState(button, true);
                     },
                     onPointerUp: (ev) {
@@ -465,7 +520,8 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
                     },
                     onPointerSignal: (signal) {
                       if (signal is PointerScrollEvent) {
-                        _scroll(signal.scrollDelta);
+                        _controller._cursorTo(signal.localPosition);
+                        _scroll(signal.scrollDelta, at: signal.localPosition);
                       }
                     },
                     // Ruddr (L45): a touchpad's pans are left to the app,
@@ -490,7 +546,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
       textureId: _controller._textureId,
       filterQuality: widget.filterQuality,
     );
-    final canvas = _canvas;
+    final canvas = _controller._canvas;
     if (canvas == null) return texture;
     final ratio = _ratioOf(context);
     return ClipRect(
@@ -513,9 +569,9 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
   double _ratioOf(BuildContext context) =>
       widget.scaleFactor ?? MediaQuery.devicePixelRatioOf(context);
 
-  /// Scrolls by a wheel's turn, [scrollDelta] as Flutter's embedder made it
-  /// of the wheel's units, in those units again (Ruddr, L45).
-  Future<void> _scroll(Offset scrollDelta) async {
+  /// Scrolls what's [at] by a wheel's turn, [scrollDelta] as Flutter's embedder
+  /// made it of the wheel's units, in those units again (Ruddr, L45).
+  Future<void> _scroll(Offset scrollDelta, {required Offset at}) async {
     final ratio = View.of(context).devicePixelRatio;
     final lines = await (_lines ??= _controller._wheelScrollLines());
     if (!mounted) return;
@@ -524,7 +580,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
         Offset(_wheelRest.dx.roundToDouble(), _wheelRest.dy.roundToDouble());
     _wheelRest -= whole;
     if (whole != Offset.zero) {
-      unawaited(_controller._setScrollDelta(whole.dx, whole.dy));
+      unawaited(_controller._setScrollDelta(whole, at: at));
     }
   }
 
@@ -550,11 +606,11 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
       final canvas = _canvasFor(context, box.size * ratio);
       await _controller.ready;
       if (!mounted) return;
-      if (canvas != _canvas) {
+      if (canvas != _controller._canvas) {
         await _controller._setCanvasSize(
             canvas.width.toInt(), canvas.height.toInt());
         if (!mounted) return;
-        setState(() => _canvas = canvas);
+        setState(() => _controller._canvas = canvas);
       }
       unawaited(_controller._setSize(box.size, ratio));
     }
@@ -564,6 +620,8 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
     final box = _key.currentContext?.findRenderObject() as RenderBox?;
     if (box != null) {
       await _controller.ready;
+      // Ruddr (A812): one that went says no place for the kept view's next.
+      if (!mounted) return;
       final position = box.localToGlobal(Offset.zero);
       unawaited(_controller._setPosition(
           position, widget.scaleFactor ?? window.devicePixelRatio));
@@ -574,7 +632,8 @@ class _CustomPlatformViewState extends State<CustomPlatformView> {
   void dispose() {
     super.dispose();
     _cursorSubscription?.cancel();
-    _controller.dispose();
+    // Ruddr (A812): a kept view's stands for its next build.
+    if (_keepAliveId == null) _controller.dispose();
     _focusNode.dispose();
   }
 }

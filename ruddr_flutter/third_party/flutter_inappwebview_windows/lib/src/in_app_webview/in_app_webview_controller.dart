@@ -15,6 +15,7 @@ import '../web_message/main.dart';
 import '../in_app_browser/in_app_browser.dart';
 import '../web_storage/web_storage.dart';
 
+import 'custom_platform_view.dart';
 import 'headless_in_app_webview.dart';
 import '_static_channel.dart';
 
@@ -2742,6 +2743,8 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
     // with its widget gone, is heard no more once the app lets the view go.
     MethodChannel('com.pichillilorenzo/flutter_inappwebview_${keepAlive.id}')
         .setMethodCallHandler(null);
+    // Ruddr (A812): its platform view goes with it.
+    CustomPlatformViewController.internalLetGo(keepAlive.id);
     Map<String, dynamic> args = <String, dynamic>{};
     args.putIfAbsent('keepAliveId', () => keepAlive.id);
     await _staticChannel.invokeMethod('disposeKeepAlive', args);

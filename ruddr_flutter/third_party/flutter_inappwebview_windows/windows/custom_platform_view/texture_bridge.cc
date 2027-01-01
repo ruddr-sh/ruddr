@@ -35,6 +35,7 @@
 
 #include "texture_bridge.h"
 
+#include <d3d11_4.h>
 #include <windows.foundation.h>
 
 #include <algorithm>
@@ -186,7 +187,10 @@ namespace flutter_inappwebview_plugin
           last_content_size_ = { static_cast<size_t>(content.Width),
             static_cast<size_t>(content.Height) };
         }
-        has_frame = !ShouldDropFrame();
+        // Ruddr (A812): not one of a view that's hidden, or whose page hasn't
+        // painted since it was.
+        has_frame =
+          standing_.Takes([this]() { return Painted(); }) && !ShouldDropFrame();
       }
     }
 
@@ -228,6 +232,81 @@ namespace flutter_inappwebview_plugin
       last_frame_timestamp_ = now;
     }
     return should_drop_frame;
+  }
+
+  // Ruddr (A812).
+  void TextureBridge::SetShown(bool shown)
+  {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    standing_.Shows(shown);
+  }
+
+  // Ruddr (A812): the card averages the frame down to an eighth each way, in which
+  // a single opaque pixel still tells, and that is read back whole, some 130 KB for
+  // a page's: only while the texture stands, a frame or two as a page comes back.
+  bool TextureBridge::Painted()
+  {
+    D3D11_TEXTURE2D_DESC of;
+    last_frame_->GetDesc(&of);
+    // What of it the page drew: the rest is an earlier frame's.
+    const auto drawn = [](UINT size, size_t content) {
+      return content < size ? static_cast<UINT>(content) : size;
+    };
+    const UINT width = drawn(of.Width, last_content_size_.width);
+    const UINT height = drawn(of.Height, last_content_size_.height);
+    if (width == 0 || height == 0) {
+      return false;
+    }
+
+    // In whole eights, the rest clear, so that no pixel is left out.
+    D3D11_TEXTURE2D_DESC desc = {};
+    desc.Width = (width + 7) / 8 * 8;
+    desc.Height = (height + 7) / 8 * 8;
+    desc.MipLevels = 4;
+    desc.ArraySize = 1;
+    desc.Format = of.Format;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+    D3D11_TEXTURE2D_DESC read = desc;
+    read.Width /= 8;
+    read.Height /= 8;
+    read.MipLevels = 1;
+    read.Usage = D3D11_USAGE_STAGING;
+    read.BindFlags = 0;
+    read.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    read.MiscFlags = 0;
+
+    auto device = graphics_context_->d3d_device();
+    winrt::com_ptr<ID3D11Texture2D> frame;
+    winrt::com_ptr<ID3D11RenderTargetView> whole;
+    winrt::com_ptr<ID3D11ShaderResourceView> levels;
+    winrt::com_ptr<ID3D11Texture2D> eighth;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, frame.put())) ||
+      FAILED(device->CreateRenderTargetView(frame.get(), nullptr, whole.put())) ||
+      FAILED(device->CreateShaderResourceView(frame.get(), nullptr, levels.put())) ||
+      FAILED(device->CreateTexture2D(&read, nullptr, eighth.put()))) {
+      return true;
+    }
+
+    auto context = graphics_context_->d3d_device_context();
+    const FLOAT clear[4] = {};
+    context->ClearRenderTargetView(whole.get(), clear);
+    const D3D11_BOX box = { 0, 0, 0, width, height, 1 };
+    context->CopySubresourceRegion(frame.get(), 0, 0, 0, 0, last_frame_.get(), 0,
+      &box);
+    context->GenerateMips(levels.get());
+    context->CopySubresourceRegion(eighth.get(), 0, 0, 0, 0, frame.get(), 3,
+      nullptr);
+    D3D11_MAPPED_SUBRESOURCE mapped = {};
+    if (FAILED(context->Map(eighth.get(), 0, D3D11_MAP_READ, 0, &mapped))) {
+      return true;
+    }
+    const bool painted = StandingPicture::IsPainted(mapped.pData, mapped.RowPitch,
+      read.Width, read.Height);
+    context->Unmap(eighth.get(), 0);
+    return painted;
   }
 
   void TextureBridge::NotifySurfaceSizeChanged()

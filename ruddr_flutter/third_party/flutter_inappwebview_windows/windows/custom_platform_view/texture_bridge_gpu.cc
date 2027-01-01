@@ -168,7 +168,8 @@ namespace flutter_inappwebview_plugin
       return nullptr;
     }
 
-    if (last_frame_) {
+    // Ruddr (A812): standing, it shows what it holds.
+    if (last_frame_ && !standing_.stands()) {
       ProcessFrame(last_frame_);
     }
 

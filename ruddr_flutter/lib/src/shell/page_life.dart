@@ -70,8 +70,11 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   WindowShot? _leaving;
   WindowShot? _picture;
 
-  /// Where its view was built last, for what the window draws of it.
-  _LifeViewState? _shownIn;
+  /// Where its view is built, the last to be in front: that one alone draws it,
+  /// as the chat's preview does while the chat's pane is away, and as it goes,
+  /// the one before draws it again.
+  final _places = <_LifeViewState>[];
+  _LifeViewState? get _shownIn => _places.lastOrNull;
 
   /// Where the pointer last went up over its view, in the window, as the
   /// app's own pointer saw it: a link Shift+clicked there grows its Glance
@@ -94,12 +97,15 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   /// to stand in its place once its view is built again, until it paints;
   /// nothing while it shows its page in part, nor, where only what's [onShow]
   /// counts, while something stands over it, which is what the window draws
-  /// there ([OnShow]).
+  /// there ([OnShow]), or where the view stands as it left by itself, and no
+  /// other place is to draw it ([WebSurface.standsAsLeft]).
   void shoot({bool onShow = false}) {
     _leaving?.dispose();
     _leaving = null;
     if (!_whole) return;
-    if (onShow && !(_shownIn?._onShow ?? false)) return;
+    if (onShow && (_surface.standsAsLeft || !(_shownIn?._onShow ?? false))) {
+      return;
+    }
     // Of the box it stands in once back, inside its view's Unzoomed, so
     // that it's drawn in the space it was taken in: the view's own box,
     // outside it, holds the app's zoom, the desktop's or the phone's, and
@@ -108,17 +114,20 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
         case final RenderBox box) {
       _leaving = WindowShots.shoot(box);
     }
+    if (_places.length > 1) scheduleMicrotask(_redraw);
   }
 
   /// Awake again with its view built all along, as the phone keeps a page or
-  /// a site under another screen (A521): its view slept meanwhile, so what
-  /// the window drew of it as it left stands over it until it paints, as
-  /// over one built again.
-  void stays() {
+  /// a site under another screen (A521), and a pane its page while its panel is
+  /// out of sight (A812): its view slept meanwhile, so what the window drew of
+  /// it as it left stands over it until it paints, as over one built again.
+  /// Told by its own pane, [byPane], its view draws it in the very frame the
+  /// window builds; else it may be told as the window builds others, and draws
+  /// it once that's done.
+  void stays({bool byPane = false}) {
     if (_leaving == null || _shownIn == null) return;
     _standIn();
-    // It may be told as the window builds.
-    scheduleMicrotask(_redraw);
+    byPane ? _redraw() : scheduleMicrotask(_redraw);
   }
 
   /// Suspends it while it's out of sight (WebView2's TrySuspend), each of
@@ -167,10 +176,9 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
       _LifeView(key: key, life: this, over: over);
 
   /// What the window drew of its view as it left the screen, at 100%, where
-  /// its view would stand, for a pane to show while it waits to build its
-  /// view again, as the chat's preview lets it go (L195; A283); nothing
-  /// while there's none.
-  Widget still() => _Still(shot: _leaving);
+  /// its view would stand, while another place draws it, as the chat's preview
+  /// does until it lets it go (L195; A283); nothing while there's none.
+  Widget _still() => _Still(shot: _leaving);
 
   /// Its views, as the window draws them, one over the one before, each
   /// with whether it's hidden from the pointer and a reader: the one it
@@ -189,16 +197,19 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   /// Its view built again: what the window drew of it as it left stands
   /// over it until it paints, within a second.
   void _built(_LifeViewState shown) {
-    _shownIn = shown;
+    _places.add(shown);
+    // The one before gives it up, once the window has built.
+    if (_places.length > 1) scheduleMicrotask(_redraw);
     _standIn();
   }
 
   /// What the window drew of it as it left stands over its view until it
-  /// paints, within a second.
+  /// paints, within a second, but where the view stands as it left by itself.
   void _standIn() {
     final shot = _leaving;
     _leaving = null;
     if (shot == null) return;
+    if (_surface.standsAsLeft) return shot.dispose();
     _picture?.dispose();
     _picture = shot;
     unawaited(
@@ -212,7 +223,9 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   }
 
   void _unbuilt(_LifeViewState shown) {
-    if (identical(_shownIn, shown)) _shownIn = null;
+    _places.remove(shown);
+    // The one before has it back, once the window has built.
+    if (_places.isNotEmpty) scheduleMicrotask(_redraw);
   }
 
   /// Tells its panes what they show of it changed, and its view.
@@ -1560,9 +1573,23 @@ class _LifeViewState extends State<_LifeView> {
   /// Whether it's on show now, nothing standing over it.
   bool get _onShow => mounted && OnShow.now(context);
 
+  /// Whether its panel is kept out of sight, as [PageAway] tells it.
+  ValueListenable<bool>? _awayOf;
+
+  /// Its panel shows again, in the frame the window builds: it draws what
+  /// stands over its view since ([PageLife.stays]) in that very frame (A812).
+  void _awayMoved() {
+    if (!_awayOf!.value) _changed();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final away = PageAway.of(context);
+    if (!identical(away, _awayOf)) {
+      _awayOf?.removeListener(_awayMoved);
+      _awayOf = away..addListener(_awayMoved);
+    }
     // Its page draws in the app's theme, as it turns (navigation.md,
     // *Ctrl+Shift+L turns the theme*).
     widget.life._schemed(Theme.of(context).brightness);
@@ -1571,6 +1598,7 @@ class _LifeViewState extends State<_LifeView> {
   @override
   void dispose() {
     final life = widget.life;
+    _awayOf?.removeListener(_awayMoved);
     if (!life._disposed) life._look.removeListener(_changed);
     life._unbuilt(this);
     super.dispose();
@@ -1579,6 +1607,7 @@ class _LifeViewState extends State<_LifeView> {
   @override
   Widget build(BuildContext context) {
     final life = widget.life;
+    if (!identical(life._shownIn, this)) return life._still();
     return Unzoomed(
       child: Stack(
         key: _stage,

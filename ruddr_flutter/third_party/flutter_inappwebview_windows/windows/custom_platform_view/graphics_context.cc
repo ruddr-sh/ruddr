@@ -35,6 +35,8 @@
 
 #include "graphics_context.h"
 
+#include <d3d11_4.h>
+
 #include "util/d3dutil.h"
 #include "util/direct3d11.interop.h"
 
@@ -48,6 +50,11 @@ namespace flutter_inappwebview_plugin
     }
 
     device_->GetImmediateContext(device_context_.put());
+    // Ruddr (A812): the platform thread reads a frame of one view while
+    // Flutter's drawing thread may copy one of another's.
+    if (const auto threads = device_context_.try_as<ID3D11Multithread>()) {
+      threads->SetMultithreadProtected(TRUE);
+    }
     if (FAILED(CreateDirect3D11DeviceFromDXGIDevice(
       device_.try_as<IDXGIDevice>().get(),
       (IInspectable**)device_winrt_.put()))) {
