@@ -96,9 +96,8 @@ Finder get chatView => find
 }
 
 /// What you read in the chat's thread, and whether To the latest marks what
-/// waits under it. The scroll's own count tells neither: what you send takes
-/// the dots off the replies before it, which may make those above the view a
-/// line shorter each, and the count goes down with them.
+/// waits under it: by where it stands, as the scroll's own count changes with
+/// what's above the view while nothing you read moves.
 ({({int reply, double top}) read, bool marked}) readsInThread(
   WidgetTester tester,
 ) => (

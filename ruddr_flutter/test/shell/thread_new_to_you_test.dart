@@ -268,7 +268,7 @@ void main() {
 
     testWidgets(
       'when you write in its box, '
-      "then the reply's words glide back over its dot, on their way midway and there by motion.md's limit.",
+      "then the reply's dot fades out, on its way midway and gone by motion.md's limit, and its words start and end where they did (A798).",
       (tester) async {
         await startThreaded(tester, backend);
         await tapThenSettle(tester, lineOf(Threaded.pause));
@@ -276,18 +276,26 @@ void main() {
           of: cardOf(Threaded.pause),
           matching: find.text(itsReply.text, findRichText: true),
         );
-        final led = tester.getTopLeft(words).dx;
+        final dot = find.descendant(
+          of: cardOf(Threaded.pause),
+          matching: find.byType(UnreadDot),
+        );
+        ({double from, double to}) across() {
+          final rect = tester.getRect(words);
+          return (from: rect.left, to: rect.right);
+        }
+
+        final led = across();
 
         await writeInCard(tester);
         await tester.pump(midMotion);
-        final midway = tester.getTopLeft(words).dx;
+        final midway = (words: across(), dot: opacityOf(tester, dot));
         await tester.pump(motionLimit - midMotion);
-        final atLimit = tester.getTopLeft(words).dx;
-        await settle(tester);
+        final atLimit = (words: across(), marked: markedNew(tester).length);
 
-        expect(midway, inExclusiveRange(atLimit, led));
-        expect(atLimit, tester.getTopLeft(words).dx);
-        expect(markedNew(tester), isEmpty);
+        expect(midway.words, led);
+        expect(midway.dot, inExclusiveRange(0, 1));
+        expect(atLimit, (words: led, marked: 0));
       },
     );
 
