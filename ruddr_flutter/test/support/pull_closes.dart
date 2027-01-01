@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Scrollable, ScrollableState;
+import 'package:flutter/widgets.dart' show Scrollable, ScrollableState, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -22,13 +22,15 @@ import 'pull_review_fixtures.dart' show PullReview;
 
 // harbor's PR #5602's review, which says which issues it closes in its bar (A770).
 
-/// harbor's PRs, PR #5602's review closing [closes], as its server tells them, its
-/// description saying [says], and #5603's; #5602 standing on GitHub as [standing] says,
-/// which its server doesn't tell unless given; harbor's issues #4007 and #3410, #4007's
-/// post saying [posted] when given. tide, on GitHub too ([tideOnGitHub]), has an issue #7 and
+/// harbor's PRs, or [pulls] when given, PR #5602's review, [row], closing [closes], as its server
+/// tells them, its description saying [says], and #5603's; #5602 standing on GitHub as
+/// [standing] says, which its server doesn't tell unless given; harbor's issues #4007 and
+/// #3410, #4007's post saying [posted] when given. tide, on GitHub too ([tideOnGitHub]), has an issue #7 and
 /// a pull request of its own numbered #5602 ([tideRow]).
 FakeBackend closingBackend({
   required List<PullRequestIssue>? closes,
+  List<PullRequest>? pulls,
+  AgentPage? row,
   String says = 'Fixes #4007.',
   String? posted,
   PullStanding? standing,
@@ -37,11 +39,11 @@ FakeBackend closingBackend({
     chats: [...MadeUp.chats, HarborAsk.releaseNotes],
     projects: [MadeUp.atlas, MadeUp.harborOnGitHub, tideOnGitHub],
     pullRequests: {
-      MadeUp.harbor.id: HarborPulls.all,
+      MadeUp.harbor.id: pulls ?? HarborPulls.all,
       tideOnGitHub.id: [HarborPulls.tideTables],
     },
     pullOpens: {
-      (MadeUp.harbor.id, 5602): HarborAsk.row,
+      (MadeUp.harbor.id, 5602): row ?? HarborAsk.row,
       (MadeUp.harbor.id, 5603): dockRow,
       (tideOnGitHub.id, 5602): tideRow,
     },
@@ -105,6 +107,23 @@ Review closingReview({
     )
     .withCloses(closes);
 
+/// PR #5602's review's row as a server since L752 says it, by its repository and its
+/// number, `harbor#5602`.
+final namedRow = AgentPage(
+  id: HarborAsk.page,
+  project: MadeUp.harbor.id,
+  topic: HarborAsk.row.topic,
+  chat: null,
+  file: '',
+  latestVersion: 0,
+  kind: PageKind.review,
+  openedAt: HarborAsk.row.openedAt,
+  notes: PageNotes.together,
+  title: HarborAsk.row.title,
+  reviewRepository: 'harbor',
+  reviewPull: 5602,
+);
+
 /// PR #5603's review's row, as the server opens it from the PR's.
 final dockRow = AgentPage(
   id: const PageId(9603),
@@ -156,6 +175,44 @@ final tidesIssue = IssueGlance(
   login: 'pierhand',
 );
 
+/// harbor's PR #5602 closing [closes].
+PullRequest tideTablesClosing(List<PullRequestIssue> closes) {
+  final pull = HarborPulls.tideTables;
+  return PullRequest(
+    number: pull.number,
+    title: pull.title,
+    author: pull.author,
+    closes: closes,
+    lane: pull.lane,
+    move: pull.move,
+    onYou: pull.onYou,
+    lines: pull.lines,
+    files: pull.files,
+    checks: pull.checks,
+    openedAt: pull.openedAt,
+  );
+}
+
+/// tide's issue #7 as harbor's PR #5602 closes it, from another repository than its own:
+/// tide is a project of yours (A807).
+final tidesClosed = PullRequestIssue(
+  repository: 'tide-dev/tide',
+  number: 7,
+  title: tidesIssue.title,
+  openedAt: HarborPulls.daysAgo(40),
+);
+
+/// pier_docs' issue #12 as harbor's PR #5602 closes it: pier_docs is a repository of none
+/// of your projects.
+final docsClosed = PullRequestIssue(
+  repository: 'pier-dev/pier_docs',
+  number: 12,
+  title: 'How a berth is booked in winter',
+  comments: 2,
+  labels: const ['guide'],
+  openedAt: HarborPulls.daysAgo(12),
+);
+
 /// The issues the review's bar names after its title, in order, by their badges.
 String badgesInBar(WidgetTester tester) => [
   for (final badge in tester.widgetList<IssueBadge>(
@@ -167,7 +224,7 @@ String badgesInBar(WidgetTester tester) => [
       matching: find.byType(IssueBadge),
     ),
   ))
-    '#${badge.issue.number}${badge.issue.open ? '' : ' closed'}',
+    '${badge.issue.named}${badge.issue.open ? '' : ' closed'}',
 ].join(' ');
 
 /// Five issues of harbor's, more than a phone's head has room to badge.
@@ -178,6 +235,24 @@ final fiveIssues = [
 
 /// The phone's review's head's count of the issues it has no room to badge.
 Finder get moreIssues => find.byType(MoreBadges);
+
+/// What the phone's review's head says of the issues it closes, in order: each it has
+/// room to name, then how many more there are, as `+4`.
+List<String> issuesInHead(WidgetTester tester) => [
+  for (final badge in tester.widgetList<IssueBadge>(
+    find
+        .descendant(
+          of: find.byType(BarBadges),
+          matching: find.byType(IssueBadge),
+        )
+        .hitTestable(),
+  ))
+    badge.issue.named,
+  for (final words in tester.widgetList<Text>(
+    find.descendant(of: moreIssues, matching: find.byType(Text)),
+  ))
+    words.data!,
+];
 
 /// Taps that count, and waits out the sheet that lists them.
 Future<void> tapMoreIssues(WidgetTester tester) async {

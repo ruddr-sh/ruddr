@@ -91,6 +91,7 @@ import 'composer.dart'
         composerDraftsProvider,
         composerNotSentProvider;
 import 'composer_images.dart' show noImagesOnGitHub;
+import 'chat_on.dart' show openIssueOf;
 import 'check_log_view.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -4036,13 +4037,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       );
 
   /// What a click on the badge of [issue], which it closes, does: opens it in
-  /// the review's place, or at a glance over it.
+  /// the review's place, or at a glance over it; one of another repository as a
+  /// link to it does, there too, and with Shift held at a glance (A807).
   IssueOpens _opensClosed(ProjectId project, PullRequestIssue issue) =>
-      (at, {required glance}) =>
-          switch (glance ? GlancePane.of(context, ref, at: at) : null) {
-            final here? => here.issue(project, issue.number),
-            null => _openIssue(project, issue.number),
-          };
+      (at, {required glance}) {
+        if (issue.repository case final repository?) {
+          return openIssueOf(context, ref, repository, issue.number);
+        }
+        switch (glance ? GlancePane.of(context, ref, at: at) : null) {
+          case final here?:
+            here.issue(project, issue.number);
+          case null:
+            _openIssue(project, issue.number);
+        }
+      };
 
   /// Opens what a link on [row]'s page leads to ([openPageLink]).
   void _openLink(CodeBlock row, CodeSide side, String address) {

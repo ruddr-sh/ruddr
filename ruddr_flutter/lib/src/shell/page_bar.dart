@@ -321,12 +321,13 @@ class PageBar extends StatelessWidget {
 }
 
 /// What stands whole after a bar's title (A770): the [badge], how wide it is,
-/// and the row it is in the bar's ⋯ where there's no room for it, given what
-/// closes the menu.
+/// the row it is in the bar's ⋯ where there's no room for it, given what closes
+/// the menu, and what a press on it [opens]; null for nothing.
 typedef BarBadge = ({
   double width,
   Widget badge,
   Widget Function(VoidCallback close) row,
+  VoidCallback? opens,
 });
 
 /// [badges] side by side after a bar's title ([BarBadge]).
@@ -348,11 +349,22 @@ class BarBadges extends StatelessWidget {
 /// and agents on its row (A795): a click lists [rest], those that don't, in a menu,
 /// in the phone's sheet, each a row, given what closes it. [what] each is names it
 /// to a screen reader, as `more issue`.
+///
+/// Where none of them stands, it's their own chip, [glyph] and how many (A807); a
+/// click on it opens the one there is, where [onOnly] does.
 class MoreBadges extends StatelessWidget {
-  const MoreBadges(this.rest, {super.key, required this.what});
+  const MoreBadges(
+    this.rest, {
+    super.key,
+    required this.what,
+    this.glyph,
+    this.onOnly,
+  });
 
   final List<Widget Function(VoidCallback close)> rest;
   final String what;
+  final GlyphData? glyph;
+  final VoidCallback? onOnly;
 
   /// How wide it stands with [count] more.
   static double widthOf(BuildContext context, int count) =>
@@ -361,15 +373,14 @@ class MoreBadges extends StatelessWidget {
   static String _labelOf(int count) => '+$count';
 
   /// How many of [badges] stand in [room], with this after them where they
-  /// don't all: one at the least, whatever room there is, so that the head
-  /// always names one.
+  /// don't all: none, this alone, where not even one does.
   static int standIn(BuildContext context, double room, List<BarBadge> badges) {
     double wide(int count) =>
         badges.take(count).fold(0.0, (wide, badge) => wide + badge.width) +
         (count - 1) * BarBadges.gap;
     if (wide(badges.length) <= room) return badges.length;
-    var stand = math.max(1, badges.length - 1);
-    while (stand > 1 &&
+    var stand = badges.length - 1;
+    while (stand > 0 &&
         wide(stand) + BarBadges.gap + widthOf(context, badges.length - stand) >
             room) {
       stand--;
@@ -378,22 +389,27 @@ class MoreBadges extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Popover(
-    toEnd: true,
-    anchor: (context, toggle) => Control(
+  Widget build(BuildContext context) {
+    Widget chip(VoidCallback onTap) => Control(
       least: _touch,
       label: countLabel(rest.length, what),
       words: ControlWords.apart,
-      onTap: toggle,
+      onTap: onTap,
       child: WorkChip(
-        label: _labelOf(rest.length),
+        label: glyph == null ? _labelOf(rest.length) : '${rest.length}',
+        glyph: glyph,
         outlined: true,
         inLine: true,
       ),
-    ),
-    panel: (context, close) =>
-        MenuPanel(children: [for (final row in rest) row(close)]),
-  );
+    );
+    if (onOnly case final onOnly? when rest.length == 1) return chip(onOnly);
+    return Popover(
+      toEnd: true,
+      anchor: (context, toggle) => chip(toggle),
+      panel: (context, close) =>
+          MenuPanel(children: [for (final row in rest) row(close)]),
+    );
+  }
 
   /// How much touch it takes, as a badge beside it does.
   static const _touch = 32.0;
@@ -465,17 +481,13 @@ class _PageNamed extends StatelessWidget {
 
   /// How wide the start of a review's [title] stands, cut at its end, or
   /// the whole of a shorter one: what its bar keeps for it.
-  static double leastOf(
-    BuildContext context,
-    List<LineRun>? title, {
-    double? fontSize,
-  }) {
+  static double leastOf(BuildContext context, List<LineRun>? title) {
     final words = title?.map((run) => run.words).join().characters;
     if (words == null || words.isEmpty) return 0;
     return lineWidthOf(
       context,
       words.length <= _kept ? '$words' : '${words.take(_kept)}…',
-      style: PageHeadTitle._titleType.copyWith(fontSize: fontSize),
+      style: PageHeadTitle._titleType,
     ).ceilToDouble();
   }
 
@@ -2113,9 +2125,9 @@ class PagePhoneBar extends ConsumerWidget {
   /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
   final List<Widget> actions;
 
-  /// What stands whole after its title, which gives way to them, as the issues
-  /// a PR's review closes (A770): the first of them its room holds, then how
-  /// many more there are, which lists them ([MoreBadges]).
+  /// What stands under its title, last on that line, as the issues a PR's review
+  /// closes (A770): the first of them that fit beside the rest of it, whole, then
+  /// how many more there are, which lists them ([MoreBadges]; A807).
   final List<BarBadge> badges;
 
   /// What its title does: go back to the chat, at the message that brought
@@ -2247,7 +2259,6 @@ class PagePhoneBar extends ConsumerWidget {
         ),
       ),
     };
-    final state = this.state;
     final runs = title ?? page?.titleRuns ?? const <LineRun>[];
     Widget titled = _TitleLink(
       onPressed: onTitle,
@@ -2280,29 +2291,42 @@ class PagePhoneBar extends ConsumerWidget {
         ],
       );
     }
+    final state = this.state;
+    Widget? second = state == null
+        ? under
+        : PullUnderTitle(what: under, state: state);
     if (badges.isNotEmpty) {
-      const gap = 8.0;
-      final words = titled;
-      titled = _InRoom(
-        by: (room) => MoreBadges.standIn(
-          context,
-          room - gap - _PageNamed.leastOf(context, runs, fontSize: _titleSize),
-          badges,
-        ),
-        builder: (context, stand) => Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: gap,
-          children: [
-            Flexible(child: words),
-            BarBadges([
-              for (final badge in badges.take(stand)) badge.badge,
-              if (stand < badges.length)
-                MoreBadges([
-                  for (final badge in badges.skip(stand)) badge.row,
-                ], what: 'more issue'),
-            ]),
-          ],
-        ),
+      final before = second;
+      // What stands before them keeps its room, whole: what it's of, a dot of
+      // what waits, and its state.
+      final whole = [
+        if ('${detail ?? ''}${keptAfter ?? ''}' case final words
+            when words.isNotEmpty)
+          lineWidthOf(context, words, style: underStyle).ceilToDouble(),
+        if (waits != null) CommitWaits.least,
+        ?state?.width,
+      ].fold(0.0, (wide, part) => wide + part + PullUnderTitle.gap);
+      second = WidthBuilder(
+        builder: (context, room) {
+          final stand = MoreBadges.standIn(context, room - whole, badges);
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: PullUnderTitle.gap,
+            children: [
+              if (before != null) Flexible(child: before),
+              BarBadges([
+                for (final badge in badges.take(stand)) badge.badge,
+                if (stand < badges.length)
+                  MoreBadges(
+                    [for (final badge in badges.skip(stand)) badge.row],
+                    what: stand == 0 ? 'issue' : 'more issue',
+                    glyph: stand == 0 ? Glyphs.issue : null,
+                    onOnly: badges.length == 1 ? badges.single.opens : null,
+                  ),
+              ]),
+            ],
+          );
+        },
       );
     }
     final tools = [
@@ -2407,12 +2431,7 @@ class PagePhoneBar extends ConsumerWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        child: ScreenHeadLines(
-          title: titled,
-          under: state == null
-              ? under
-              : PullUnderTitle(what: under, state: state),
-        ),
+        child: ScreenHeadLines(title: titled, under: second),
       ),
       actions: switch (editing) {
         // Its tools and your changes' take each other's place as a small change of

@@ -17,15 +17,18 @@ import 'server_backend_test.dart' show backendOver;
 /// harbor's id on the server.
 const harbor = 3;
 
-/// Open PR [number], [title] by [author], in [lane], tagged [move], whether
-/// you [ignored] it, as the server sends it, none from one before Ignore, its
-/// load, CI and the rest a row's that none of these cases reads.
+/// Open PR [number], [title] by [author], in [lane], tagged [move], closing
+/// [closes] of its own repository and [elsewhere] of others, whether you
+/// [ignored] it, as the server sends it, none from one before Ignore, its load,
+/// CI and the rest a row's that none of these cases reads.
 wire.PullRequestRow pullRow(
   int number, {
   required String title,
   required String author,
   required wire.PullRequestLane lane,
   required String move,
+  List<wire.PullRequestIssue> closes = const [],
+  List<wire.PullRequestIssue>? elsewhere,
   bool? ignored,
 }) => wire.PullRequestRow(
   number: number,
@@ -33,7 +36,8 @@ wire.PullRequestRow pullRow(
   author: author,
   avatarUrl: 'https://avatars.example/$author',
   byYou: false,
-  closes: [],
+  closes: closes,
+  closesElsewhere: elsewhere,
   lane: lane,
   draft: false,
   dependabot: false,
@@ -51,6 +55,27 @@ wire.PullRequestRow pullRow(
   ignored: ignored,
   reviewPending: false,
 );
+
+/// Issue #7, harbor's own or [repository]'s.
+wire.PullRequestIssue issueSeven({String? repository}) => wire.PullRequestIssue(
+  repository: repository,
+  number: 7,
+  title: 'Moorings drift',
+  open: true,
+  comments: 3,
+  labels: const [],
+  openedAt: DateTime.utc(2026, 12, 1, 12),
+);
+
+/// The issues each of [pulls]' rows closes, each by its number after its
+/// repository where it's another's.
+List<String> closesOf(PullRequests pulls) => [
+  for (final pull in pulls.rows)
+    [
+      for (final issue in pull.closes)
+        '${issue.repository ?? ''}#${issue.number}',
+    ].join(' '),
+];
 
 /// [pulls]' rows, each its number, tag and lane.
 List<(int, String, PullRequestLane)> tagsOf(PullRequests pulls) => [
@@ -153,6 +178,77 @@ void main() {
               reviewPending: true,
             ),
           ], read: false),
+        );
+      },
+    );
+
+    test(
+      "when its snapshot comes with #11, closing harbor's #7 and, elsewhere, tide-dev/tide's #7, "
+      "then the app has both, tide's with its repository (A807).",
+      () async {
+        api.pullRequestStreams[harbor]!.last.add(
+          wire.PullRequestEvent(
+            kind: wire.PullRequestEventKind.snapshot,
+            rows: [
+              pullRow(
+                11,
+                title: 'Moor the ferries',
+                author: 'mira',
+                lane: wire.PullRequestLane.collaborators,
+                move: 'Review requested',
+                closes: [issueSeven()],
+                elsewhere: [issueSeven(repository: 'tide-dev/tide')],
+              ),
+            ],
+          ),
+        );
+        final read = await pulls.next;
+
+        expect(closesOf(read), ['#7 tide-dev/tide#7']);
+      },
+    );
+
+    test(
+      "when its snapshot comes with #11, closing harbor's #7, not saying which of others, "
+      "and #11 is told again with tide-dev/tide's #7, "
+      "then the app has harbor's alone, then both (A807).",
+      () async {
+        api.pullRequestStreams[harbor]!.last
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [
+                pullRow(
+                  11,
+                  title: 'Moor the ferries',
+                  author: 'mira',
+                  lane: wire.PullRequestLane.collaborators,
+                  move: 'Review requested',
+                  closes: [issueSeven()],
+                  elsewhere: null,
+                ),
+              ],
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.changed,
+              row: pullRow(
+                11,
+                title: 'Moor the ferries',
+                author: 'mira',
+                lane: wire.PullRequestLane.collaborators,
+                move: 'Review requested',
+                closes: [issueSeven()],
+                elsewhere: [issueSeven(repository: 'tide-dev/tide')],
+              ),
+            ),
+          );
+        final told = [await pulls.next, await pulls.next];
+
+        expect(
+          [for (final each in told) closesOf(each).single],
+          ['#7', '#7 tide-dev/tide#7'],
         );
       },
     );

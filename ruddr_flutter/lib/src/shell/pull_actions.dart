@@ -431,12 +431,13 @@ class PullUnderTitle extends StatelessWidget {
   final Widget? what;
   final PullChip state;
 
-  static const _gap = 8.0;
+  /// The room between what stands on that line.
+  static const gap = 8.0;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
-    spacing: _gap,
+    spacing: gap,
     children: [
       if (what case final what?) Flexible(child: what),
       state.chip,

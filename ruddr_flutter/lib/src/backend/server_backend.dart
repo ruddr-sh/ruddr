@@ -3352,7 +3352,9 @@ final class ServerBackend implements Backend {
           return arrivals.comes(pullStanding: pullStandingOf(standing));
         case wire.ReviewEvent(kind: wire.ReviewEventKind.closes, :final closes?)
             when shown == null:
-          return arrivals.comes(closes: pullClosesOf(closes));
+          return arrivals.comes(
+            closes: pullClosesOf(closes, elsewhere: event.closesElsewhere),
+          );
         case wire.ReviewEvent(
           kind: wire.ReviewEventKind.snapshot || wire.ReviewEventKind.head,
           :final view?,
@@ -3375,7 +3377,10 @@ final class ServerBackend implements Backend {
                 pullStandingOf(event.standing) ?? shown?.pullStanding,
               )
               .withCloses(switch (event.closes) {
-                final closes? => pullClosesOf(closes),
+                final closes? => pullClosesOf(
+                  closes,
+                  elsewhere: event.closesElsewhere,
+                ),
                 null => shown?.closes ?? arrivals.last.closes,
               });
         // A new head, told by what moved of the view and of its state since
@@ -3444,7 +3449,9 @@ final class ServerBackend implements Backend {
         // The issues a PR closes, as they move (S980).
         case wire.ReviewEvent(kind: wire.ReviewEventKind.closes, :final closes?)
             when shown != null:
-          final given = shown.withCloses(pullClosesOf(closes));
+          final given = shown.withCloses(
+            pullClosesOf(closes, elsewhere: event.closesElsewhere),
+          );
           if (identical(given, shown)) return;
           review = given;
         default:
