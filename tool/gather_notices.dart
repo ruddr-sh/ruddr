@@ -437,8 +437,8 @@ Future<List<_Held>> get _simpleIcons async => [
 /// (ruddr_flutter/lib/src/widgets/beam.dart).
 const _boringAvatars = 'd0ff2582a8921b643a89de4a4912be28938a828b';
 
-/// LobeHub Icons, whose Grok's mark the server and the app draw, with the
-/// notice at the head of the file that has it.
+/// LobeHub Icons, whose marks of Grok and Antigravity the server and the app
+/// draw, with the notice at the head of a file that has one.
 _Held get _lobeHub {
   const file = 'ruddr_server/lib/src/grok/grok_program.dart';
   final head = File(file)

@@ -1,3 +1,29 @@
+// Antigravity's mark below, `_mark`, is LobeHub Icons 1.107.0's
+// antigravity.svg, its path as LobeHub draws it (@lobehub/icons-static-svg;
+// github.com/lobehub/lobe-icons at 979a584). LobeHub's notice:
+//
+// MIT License
+//
+// Copyright (c) 2023 LobeHub
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
 import 'dart:convert';
 import 'dart:math' show max;
 
@@ -56,8 +82,8 @@ final class AntigravityProgram extends AgentProgram {
   @override
   String get productName => 'Antigravity CLI';
 
-  /// Simple Icons 16.39.0's Google Gemini mark (CC0), which has none of
-  /// Antigravity's own.
+  /// LobeHub Icons 1.107.0's Antigravity mark (MIT, © LobeHub): Simple Icons
+  /// has none of Antigravity's own.
   @override
   String get mark => _mark;
 
@@ -455,9 +481,9 @@ final class AntigravityProgram extends AgentProgram {
 }
 
 const _mark =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
-    'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55'
-    'Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 '
-    '0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 '
-    '0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path '
+    'fill-rule="evenodd" d="'
+    'M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 '
+    '12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 '
+    '5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z'
     '"/></svg>';
