@@ -1842,7 +1842,7 @@ final class Units implements OwedLines, TeamUnits {
   /// reviewer has its tree as it was, passed, landed or dropped, or built
   /// over that one already; as [_baseOf] for [over].
   Future<String> _moveBase(TeamUnit unit, String? over) async {
-    final stands = unit.status == UnitStatus.held ? unit.heldFrom : unit.status;
+    final stands = _stood(unit);
     if (stands == UnitStatus.review) {
       throw _invalid(
         '${unit.name} is ${_statusOf(unit)}: its reviewer has its tree as '
@@ -2215,6 +2215,7 @@ final class Units implements OwedLines, TeamUnits {
           status: UnitStatus.dropped,
           heldFrom: null,
           heldUntil: null,
+          goesInWith: null,
           handedAt: null,
         ),
         steps: [_stepOf(UnitStepKind.dropped, TeamService.coordinator)],
@@ -2243,9 +2244,7 @@ final class Units implements OwedLines, TeamUnits {
       // land (L228): its member once it started, each reviewer that gave
       // its findings or its pass, the reviewers its review moved from too
       // (S395), and its reviewer that holds its review now.
-      final stood = dropped.status == UnitStatus.held
-          ? dropped.heldFrom
-          : dropped.status;
+      final stood = _stood(dropped);
       await _askToRemove(
         caller.id!,
         [
@@ -2321,24 +2320,40 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// What units [ids] leave is in (S373; checks.md, check 2): each one's
-  /// last done and last pass, by its id.
+  /// last done and last pass, by its id, with each pass before that one since
+  /// it was last worked on, as one passed again to go in with others stands on
+  /// what its first pass said too ([passIn], S1031), unless it went back
+  /// between them: what it passed as then is what it leaves.
   Future<Map<int, List<UnitStep>>> _notesOf(Set<int> ids) async {
     final steps = await withSession(
       (session) => UnitStep.db.find(
         session,
         where: (t) =>
             t.unitId.inSet(ids) &
-            t.kind.inSet({UnitStepKind.done, UnitStepKind.passed}),
+            t.kind.inSet({
+              UnitStepKind.done,
+              UnitStepKind.findings,
+              UnitStepKind.passed,
+            }),
         orderBy: (t) => t.id,
       ),
     );
-    final last = <int, Map<UnitStepKind, UnitStep>>{};
+    final done = <int, UnitStep>{};
+    final passes = <int, List<UnitStep>>{};
+    // Those worked on since their last pass, as given back or handed in.
+    final worked = <int>{};
     for (final step in steps) {
-      (last[step.unitId] ??= {})[step.kind] = step;
+      final id = step.unitId;
+      if (step.kind != UnitStepKind.passed) {
+        if (step.kind == UnitStepKind.done) done[id] = step;
+        worked.add(id);
+        continue;
+      }
+      passes[id] = [if (!worked.remove(id)) ...?passes[id], step];
     }
     return {
-      for (final MapEntry(key: id, value: notes) in last.entries)
-        id: [...notes.values],
+      for (final id in {...done.keys, ...passes.keys})
+        id: [?done[id], ...?passes[id]],
     };
   }
 
@@ -2490,10 +2505,14 @@ final class Units implements OwedLines, TeamUnits {
   /// finding is kept as a flag instead, and it passes, ready to land, when
   /// that was its last blocker. One parked at its coordinator, from round
   /// [_parksAt] on (S310), goes back so as its coordinator allows another
-  /// round, and with [flag] passes, its findings kept as flags. Returns the
-  /// CLI's lines, as `S79 S80 · released`, `S81 · back to
-  /// server-implementer with its findings, for round 4`, `S81 · passed, its
-  /// repeat kept as a flag` or `S81 · passed, its findings kept as flags`.
+  /// round, and with [flag] passes, its findings kept as flags. One passed to
+  /// go in with others ([passIn], S1031) goes back to its member with why,
+  /// the words [ruling], the settled [decision] or both, as [findings] gives
+  /// a passed one back. Returns the CLI's lines, as `S79 S80 · released`,
+  /// `S81 · back to server-implementer with its findings, for round 4`,
+  /// `S81 · passed, its repeat kept as a flag`, `S81 · passed, its findings
+  /// kept as flags` or `S82 · back to server-implementer with why, for round
+  /// 1`.
   ///
   /// A parked one takes a ruling (L205): the words [ruling], the settled
   /// decision [decision] ([rulingOf]), or both, the decision first. Its
@@ -2504,10 +2523,12 @@ final class Units implements OwedLines, TeamUnits {
   /// reason.
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
-  /// unit neither held nor parked, [flag] or a ruling for one not parked,
-  /// or a [decision] not settled, as [rulingOf] says; `notFound` for one
-  /// the team hasn't, or a [decision] the caller's project hasn't. None is
-  /// released unless all can be.
+  /// unit neither held, parked nor passed to go in with others, [flag] for
+  /// one not parked, a ruling for a held one, none for one that goes in with
+  /// others, or a [decision] not settled, as [rulingOf] says; as [_passedOf]
+  /// for one whose line is queued or lands; `notFound` for one the team
+  /// hasn't, or a [decision] the caller's project hasn't. None is released
+  /// unless all can be.
   Future<String> release(
     String token,
     List<String> units, {
@@ -2537,15 +2558,30 @@ final class Units implements OwedLines, TeamUnits {
     final lines = await _locked(() async {
       final released = [for (final name in units) _unitIn(caller.id!, name)];
       for (final unit in released) {
+        final goesIn = _goesIn(unit);
         if (unit.status != UnitStatus.held &&
-            unit.status != UnitStatus.parked) {
+            unit.status != UnitStatus.parked &&
+            !goesIn) {
           throw _invalid(
             '${unit.name} is ${_statusOf(unit)}: release takes a held or a '
-            'parked unit',
+            'parked unit, or one that goes in with others',
           );
         }
         if (flag && unit.status != UnitStatus.parked) {
-          throw _invalid('--flag is for a parked unit: ${unit.name} is held');
+          throw _invalid(
+            '--flag is for a parked unit: ${unit.name} is '
+            '${goesIn ? _statusOf(unit) : 'held'}',
+          );
+        }
+        if (goesIn) {
+          if (ruled.isEmpty) {
+            throw _invalid(
+              'say why ${unit.name} goes back, for its member to read: '
+              "ruddr unit release ${unit.name} <<'MD'",
+            );
+          }
+          _passedOf(caller, unit.name);
+          continue;
         }
         if (ruled.isNotEmpty && unit.status != UnitStatus.parked) {
           throw _invalid('a ruling is for a parked unit: ${unit.name} is held');
@@ -2560,6 +2596,14 @@ final class Units implements OwedLines, TeamUnits {
             _stepOf(UnitStepKind.released, TeamService.coordinator),
           );
           held.add(saved.name);
+          continue;
+        }
+        if (_goesIn(unit)) {
+          final saved = await _givenFindings(unit, _nameOf(caller), ruled);
+          printed.add(
+            '${saved.name} · back to ${saved.member} with why, for round '
+            '${saved.round + 1}',
+          );
           continue;
         }
         final parking = await _lastStep(unit, UnitStepKind.findings);
@@ -3418,11 +3462,11 @@ final class Units implements OwedLines, TeamUnits {
         _changed(saved);
         return '${saved.name} · parked: a repeat, for the owner';
       }
-      final saved = await _write(
-        reviewed.copyWith(status: UnitStatus.fixing, handedAt: _now().toUtc()),
-        steps: [_stepOf(UnitStepKind.findings, by, text: text)],
-        lines: [
-          ?_findingsTo(reviewed, by, text),
+      final saved = await _givenFindings(
+        reviewed,
+        by,
+        text,
+        also: [
           if (round >= 3 &&
               lane.wakesOnThirdRound &&
               reviewed.reviewer != null &&
@@ -3434,9 +3478,32 @@ final class Units implements OwedLines, TeamUnits {
             ),
         ],
       );
-      _changed(saved);
-      return '${saved.name} · findings to ${saved.member}, round $round';
+      return '${saved.name} · findings to ${saved.member}${_inRound(saved)}';
     });
+  }
+
+  /// Gives [unit] back to its member, in review or passed, with [by]'s
+  /// findings [text], which start its next round, and writes [also] with
+  /// them: its reviewer's, or its coordinator's of one that passed, by
+  /// [findings] or, for one that goes in with others, by [release]. Within the
+  /// units' lock.
+  Future<TeamUnit> _givenFindings(
+    TeamUnit unit,
+    String by,
+    String text, {
+    List<_Line> also = const [],
+  }) async {
+    final saved = await _write(
+      unit.copyWith(
+        status: UnitStatus.fixing,
+        goesInWith: null,
+        handedAt: _now().toUtc(),
+      ),
+      steps: [_stepOf(UnitStepKind.findings, by, text: text)],
+      lines: [?_findingsTo(unit, by, text), ...also],
+    );
+    _changed(saved);
+    return saved;
   }
 
   /// Passes unit [unit]'s review: it's ready to land, which wakes the
@@ -3473,13 +3540,7 @@ final class Units implements OwedLines, TeamUnits {
     String? tests,
   }) async {
     final caller = await team.callerOf(token);
-    if (findingsIn(note).any((item) => item.kind == FindingKind.blocker)) {
-      throw _invalid(
-        "a blocker holds the unit: give it with ruddr unit findings $unit "
-        "<<'MD'",
-      );
-    }
-    final kept = note.trim();
+    final kept = _passNote(note, unit);
     final reviewed = _reviewedBy(caller, unit);
     final teamId = reviewed.coordinatorChatId;
     final report = UnitRows.isReport(reviewed);
@@ -3602,6 +3663,153 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
   }
+
+  /// The note [note] of a pass of [unit], as its step keeps it: its nits and
+  /// flags (S310). Throws [AgentException] `invalid` for one that holds a
+  /// blocker.
+  static String _passNote(String note, String unit) {
+    if (findingsIn(note).any((item) => item.kind == FindingKind.blocker)) {
+      throw _invalid(
+        "a blocker holds the unit: give it with ruddr unit findings $unit "
+        "<<'MD'",
+      );
+    }
+    return note.trim();
+  }
+
+  /// Passes the caller's team's units [units], read by mail by [reader], a
+  /// reviewer of its team's, to go in with [goesInWith], as `the seventh
+  /// part` (S1031; lands.md, *A line of units*): joined into a line laid on a
+  /// machine of the team's own, their work is done, even that of one its
+  /// member's queue still has waiting, and they wait to land with the others
+  /// of it, which `unit land --line` takes ([landLine]) and no land of their
+  /// own does ([_toLand]). Each leaves its member's order or its reviewer's at
+  /// once, whoever has it in hand told so, and the next one starts. Its pass
+  /// is its [reader]'s step, which says what it goes in with, then the [note]
+  /// of its nits and flags. One passed already, with others or not, goes in
+  /// with these from now on. Returns the CLI's line, as `S80 S81 · passed,
+  /// read by server-reviewer · go in with the seventh part`.
+  ///
+  /// Throws [AgentException]: as [add] for the caller; `invalid` for a name
+  /// that isn't one line, a [reader] that reviews none of its team's units, a
+  /// [note] holding a blocker, or a unit parked, landed or dropped, or held
+  /// from its park, one queued to land, or one whose result is a report, which
+  /// lands nothing; `notFound` for one the team hasn't. None is passed unless
+  /// all may be. Each is written by itself, as [hold] and [release] write
+  /// theirs: called again, one that stopped midway passes the rest.
+  Future<String> passIn(
+    String token,
+    List<String> units, {
+    required String goesInWith,
+    required String reader,
+    String note = '',
+  }) async {
+    final caller = await _coordinator(token);
+    final name = goesInWith.trim();
+    if (name.isEmpty || name.contains('\n')) {
+      throw _invalid(
+        'name what they go in with on one line, as --in "the seventh part"',
+      );
+    }
+    final kept = _passNote(note, units.firstOrNull ?? '<unit>');
+    return _locked(() async {
+      final passed = <int, TeamUnit>{
+        for (final named in units)
+          if (_unitIn(caller.id!, named) case final unit) unit.id!: unit,
+      }.values.toList();
+      for (final unit in passed) {
+        if (!const {
+          UnitStatus.queued,
+          UnitStatus.working,
+          UnitStatus.fixing,
+          UnitStatus.review,
+          UnitStatus.passed,
+        }.contains(_stood(unit))) {
+          throw _invalid(
+            '${unit.name} is ${_statusOf(unit)}: --in takes a unit queued, '
+            'worked on, in review or passed, or held from there',
+          );
+        }
+        if (_landOfUnit(unit.id!) case final land?) {
+          throw _invalid('${unit.name} ${_inLand(land, unit)}');
+        }
+        if (UnitRows.isReport(unit)) {
+          throw _invalid(
+            '${unit.name} handed in a report, which lands nothing: pass it '
+            'without --in',
+          );
+        }
+        if (!_readersOf(unit).contains(reader)) {
+          throw _invalid(
+            '$reader reviews no unit of your team: name who read '
+            '${unit.name}, --read <reviewer>',
+          );
+        }
+      }
+      final at = _now().toUtc();
+      for (final unit in passed) {
+        final saved = await _write(
+          unit.copyWith(
+            status: UnitStatus.passed,
+            goesInWith: name,
+            heldFrom: null,
+            heldUntil: null,
+            // One that passed already did so then.
+            passedAt: _stood(unit) == UnitStatus.passed ? unit.passedAt : at,
+            handedAt: null,
+          ),
+          steps: [
+            _stepOf(
+              UnitStepKind.passed,
+              reader,
+              text: [
+                'goes in with $name',
+                if (kept.isNotEmpty) kept,
+              ].join('\n'),
+            ),
+          ],
+          lines: [
+            if (unit.handedAt != null)
+              ?_lineTo(
+                _holderOf(unit),
+                unit,
+                'unit ${unit.name} is passed, read by $reader, and goes in '
+                'with $name: '
+                '${unit.status == UnitStatus.review ? 'leave its review' : 'keep your work on it as a patch and take it out of your tree'}',
+              ),
+          ],
+        );
+        _changed(saved);
+      }
+      return '${[for (final unit in passed) unit.name].join(' ')} · passed, '
+          'read by $reader · go${passed.length == 1 ? 'es' : ''} in with $name';
+    });
+  }
+
+  /// Whether [unit] passed to go in with others, and waits to land in their
+  /// line ([passIn], S1031).
+  static bool _goesIn(TeamUnit unit) =>
+      unit.status == UnitStatus.passed && unit.goesInWith != null;
+
+  /// Where [unit] stands, or stood as it was held.
+  static UnitStatus? _stood(TeamUnit unit) =>
+      unit.status == UnitStatus.held ? unit.heldFrom : unit.status;
+
+  /// Who may read [unit] by mail, that reading its pass: its reviewer, a light
+  /// one's coordinator, at its gate, and each other reviewer of its team's.
+  Set<String> _readersOf(TeamUnit unit) => {
+    unit.reviewer ?? TeamService.coordinator,
+    for (final other in _units.values)
+      if (other.coordinatorChatId == unit.coordinatorChatId) ?other.reviewer,
+  };
+
+  /// What [land], an open one, says of [unit], one of its units, to a call
+  /// that would take [unit] from under it: that it lands now, or how its land
+  /// comes out of the queue first.
+  String _inLand(UnitLand land, TeamUnit unit) => _waits(land) == 0
+      ? 'lands now'
+      : 'is queued to land: take its land out of the queue first, ruddr unit '
+            'move ${unit.name} --out';
 
   /// Unit [unit]'s round's patch with its reviewer's tests, the tests
   /// patch at [tests] (S513; [ReviewWorktrees.withTests]): the bytes of
@@ -4160,11 +4368,7 @@ final class Units implements OwedLines, TeamUnits {
       place,
       _inOrder(entries),
       message.trim(),
-      () {
-        for (final unit in units) {
-          if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
-        }
-      },
+      () => _stillAsCalled(entries),
       parts: parts,
       next: first || parts.isEmpty,
       first: first,
@@ -4316,13 +4520,7 @@ final class Units implements OwedLines, TeamUnits {
       entries,
       message.trim(),
       () {
-        for (final entry in entries) {
-          final unit = _units[entry.unit]!;
-          if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
-          if (!_landsAs(entry)) {
-            throw _invalid('${unit.name} is ${_statusOf(unit)} now');
-          }
-        }
+        _stillAsCalled(entries);
         for (final other in _open.values) {
           if (other.movedAt != null ||
               other.place.branch != land.branch ||
@@ -4377,7 +4575,9 @@ final class Units implements OwedLines, TeamUnits {
   /// [unit] as its commit of a line is read against it ([LineReading]),
   /// [notes] its last done and its last pass ([_notesOf]).
   Future<LineUnit> _lineUnitOf(TeamUnit unit, List<UnitStep> notes) async {
-    final passed = unit.status == UnitStatus.passed;
+    // One that goes in with others was read by mail, and lands as it was
+    // read there, whatever it was handed in with here (S1031).
+    final passed = unit.status == UnitStatus.passed && !_goesIn(unit);
     final patch = passed ? await _patchToLand(unit) : null;
     final whole = patch == null || await files.shaOf(patch) == unit.patchSha;
     final left = _isOver(unit)
@@ -4392,14 +4592,12 @@ final class Units implements OwedLines, TeamUnits {
       name: unit.name,
       isOver: _isOver(unit),
       patch: whole ? patch : null,
-      unpassed: passed || _isOver(unit) ? null : 'is ${_statusOf(unit)}',
-      reviewers: {
-        // A light one's is its coordinator, at its gate.
-        unit.reviewer ?? TeamService.coordinator,
-        for (final other in _units.values)
-          if (other.coordinatorChatId == unit.coordinatorChatId)
-            ?other.reviewer,
+      unpassed: switch (unit) {
+        _ when passed || _isOver(unit) => null,
+        _ when _goesIn(unit) => 'goes in with ${unit.goesInWith}',
+        _ => 'is ${_statusOf(unit)}, not passed',
       },
+      reviewers: _readersOf(unit),
       over: unit.overUnit,
       needs: {
         ?open(unit.overUnit)?.name,
@@ -4530,16 +4728,34 @@ final class Units implements OwedLines, TeamUnits {
     '${land.place.branch}',
   );
 
+  /// Refuses to queue [entries], units' alone, once one of them lands in
+  /// another land, or no longer as this one was called ([_landsAs]): git was
+  /// read for it outside the units' lock, where any of that may come meanwhile,
+  /// as a pass to go in with others does ([passIn], S1031).
+  void _stillAsCalled(List<LandEntry> entries) {
+    for (final entry in entries) {
+      final unit = _units[entry.unit]!;
+      if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
+      if (_landsAs(entry)) continue;
+      throw _goesIn(unit)
+          ? _landsByLine(unit)
+          : _invalid('${unit.name} is ${_statusOf(unit)} now');
+    }
+  }
+
   /// Whether [entry]'s unit lands still as its land was called with (S806):
-  /// passed with that patch, or, read by mail in its line, whose reading is
-  /// its pass, neither landed nor dropped. Your own commit always does.
+  /// passed with that patch, and to go in with no others (S1031), or, read by
+  /// mail in its line, whose reading is its pass, neither landed nor dropped.
+  /// Your own commit always does.
   bool _landsAs(LandEntry entry, [TeamUnit? now]) {
     if (entry.unit == null) return true;
     final unit = now ?? _units[entry.unit];
     if (unit == null) return false;
     return entry.byMail ?? false
         ? !_isOver(unit)
-        : unit.status == UnitStatus.passed && unit.patchSha == entry.sha;
+        : unit.status == UnitStatus.passed &&
+              !_goesIn(unit) &&
+              unit.patchSha == entry.sha;
   }
 
   /// Refuses a land by pull request, asked with [asked], `--pr`, else by
@@ -7070,6 +7286,7 @@ final class Units implements OwedLines, TeamUnits {
           '${unit.name} is ${_statusOf(unit)}: a land takes passed units',
         );
       }
+      if (_goesIn(unit)) throw _landsByLine(unit);
       named.add(unit);
     }
     final ordered = <TeamUnit>[];
@@ -7094,6 +7311,13 @@ final class Units implements OwedLines, TeamUnits {
     named.forEach(place);
     return ordered;
   }
+
+  /// The refusal of a land of its own to [unit], which goes in with others
+  /// ([passIn], S1031).
+  static AgentException _landsByLine(TeamUnit unit) => _invalid(
+    '${unit.name} goes in with ${unit.goesInWith}: the line it was joined '
+    'into lands it, ruddr unit land --line <commit>',
+  );
 
   /// The units of [base]'s team, neither landed nor dropped, that name it
   /// as the unit they're built over, or name one that reported since, itself
@@ -13127,6 +13351,7 @@ final class Units implements OwedLines, TeamUnits {
           handedAt: null,
           heldFrom: null,
           heldUntil: null,
+          goesInWith: null,
           landFailed: null,
         ),
         steps: [
@@ -13629,7 +13854,7 @@ final class Units implements OwedLines, TeamUnits {
   _Line? _findingsTo(TeamUnit unit, String by, String text) => _lineTo(
     unit.member,
     unit,
-    'unit ${unit.name} findings, round ${unit.round}, from $by · fix them, '
+    'unit ${unit.name} findings${_inRound(unit)}, from $by · fix them, '
     'then ${_doneAgain(unit)}\n${text.trim()}',
   );
 
@@ -15138,12 +15363,11 @@ final class Units implements OwedLines, TeamUnits {
         who: [unit.member, ?unit.reviewer],
       ),
       UnitStatus.fixing => item(
-        '${unit.name} · round ${unit.round}\'s findings · ${unit.member} '
-        'fixes them',
+        '${unit.name} · ${_roundsFindings(unit)} · ${unit.member} fixes them',
         who: [unit.member],
       ),
       UnitStatus.passed => item(
-        '${unit.name} · passed, round ${unit.round}',
+        '${unit.name} · ${_statusOf(unit)}',
         who: [unit.member, ?unit.reviewer],
       ),
       UnitStatus.parked when atCoordinator => item(
@@ -15276,15 +15500,18 @@ final class Units implements OwedLines, TeamUnits {
   /// unit not passed, which [_reviewedBy] takes.
   ///
   /// Throws [AgentException] `invalid` for one landing now, its land under
-  /// way.
+  /// way, and for one that goes in with others while their line waits its turn
+  /// too: that line would land it still, as its reading there is its pass
+  /// ([_landsAs]).
   TeamUnit? _passedOf(Chat caller, String unit) {
     if (caller.coordinatorChatId != null) return null;
     final named = _unitIn(_teamOf(caller), unit);
     if (named.status != UnitStatus.passed) return null;
     // One whose land waits its turn goes back, and its land leaves the
     // queue unchecked (L300; [_unpassed]).
-    if (_landOfUnit(named.id!) case final land? when _waits(land) == 0) {
-      throw _invalid('${named.name} lands now');
+    if (_landOfUnit(named.id!) case final land?
+        when _waits(land) == 0 || _goesIn(named)) {
+      throw _invalid('${named.name} ${_inLand(land, named)}');
     }
     return named;
   }
@@ -15913,7 +16140,7 @@ final class Units implements OwedLines, TeamUnits {
           'its patch that passed, with its reviewer\'s tests: $passed · '
               'sha256 ${unit.patchSha?.substring(0, 12)}: build your next '
               'round on it',
-        'findings, round ${unit.round}:\n${last(UnitStepKind.findings) ?? ''}',
+        'findings${_inRound(unit)}:\n${last(UnitStepKind.findings) ?? ''}',
       ],
       '',
       brief?.trimRight() ?? '(its brief is gone)',
@@ -16089,7 +16316,9 @@ final class Units implements OwedLines, TeamUnits {
     UnitStatus.queued when _waitsForLand(unit) =>
       'queued, after ${unit.afterLand}\'s land',
     UnitStatus.review => 'in review, round ${unit.round}',
-    UnitStatus.fixing => 'fixing round ${unit.round}\'s findings',
+    UnitStatus.fixing => 'fixing ${_roundsFindings(unit)}',
+    UnitStatus.passed when _goesIn(unit) =>
+      'passed · goes in with ${unit.goesInWith}',
     UnitStatus.passed => 'passed, round ${unit.round}',
     UnitStatus.parked => 'parked, round ${unit.round}',
     UnitStatus.held when unit.heldUntil != null =>
@@ -16098,6 +16327,16 @@ final class Units implements OwedLines, TeamUnits {
     UnitStatus.landed when UnitRows.isReport(unit) => _reported,
     final status => status.name,
   };
+
+  /// [unit]'s round after what came of it, as `, round 2`; nothing for one
+  /// never handed in here, as one read by mail alone (S1031).
+  static String _inRound(TeamUnit unit) =>
+      unit.round == 0 ? '' : ', round ${unit.round}';
+
+  /// [unit]'s findings by their round, as `round 2's findings`; `its findings`
+  /// for one never handed in here, as one read by mail alone (S1031).
+  static String _roundsFindings(TeamUnit unit) =>
+      unit.round == 0 ? 'its findings' : 'round ${unit.round}\'s findings';
 
   /// How a unit whose result is a report reads once it passed (S794),
   /// where one whose patch landed reads as landed.

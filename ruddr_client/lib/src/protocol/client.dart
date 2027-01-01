@@ -8745,6 +8745,27 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit pass <unit>… --in <name> --read <reviewer>`, [units] read by
+  /// mail by [reader], which wait to land with [goesInWith], as `the seventh
+  /// part`, their note [note] piped in, if any ([Units.passIn]; S1031).
+  _ida.Future<String> passIn(
+    String token,
+    List<String> units,
+    String goesInWith,
+    String reader, {
+    String? note,
+  }) => caller.callServerEndpoint<String>(
+    'units',
+    'passIn',
+    {
+      'token': token,
+      'units': units,
+      'goesInWith': goesInWith,
+      'reader': reader,
+      'note': note,
+    },
+  );
+
   /// `ruddr unit land <unit>…`, the commits' messages [message] piped in
   /// ([Units.land], S80; S227), flags retired (S367); put next with
   /// [first], `--first` (S243), a base with a unit over it taken alone

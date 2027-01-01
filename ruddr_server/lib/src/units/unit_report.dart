@@ -173,9 +173,12 @@ List<_Hold> _holdsOf(TeamUnit unit, List<UnitStep> steps) {
       case UnitStepKind.done:
         built(step.at, step.by);
         reviewing = (from: step.at, round: step.round);
+      // Passed to go in with others as it was worked on (S1031), its build
+      // ends there, and what a hold took from it is over.
       case UnitStepKind.passed:
         reviewed(step.at, step.by);
-        building = null;
+        built(step.at, unit.member);
+        taken = null;
       case UnitStepKind.landed || UnitStepKind.dropped:
         built(step.at, unit.member);
         reviewed(step.at, TeamService.coordinator);

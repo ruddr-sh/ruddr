@@ -989,6 +989,7 @@ class ReviewUnit {
     required this.title,
     required this.member,
     required this.status,
+    this.goesInWith,
     required this.round,
     this.reviewer,
   });
@@ -1008,6 +1009,11 @@ class ReviewUnit {
   /// Where it stands now.
   final UnitStatus status;
 
+  /// What it goes in with, as `the seventh part` (S1031), while it's passed
+  /// and waits to land with the others of a line of units; null for one that
+  /// lands by itself, or from a server before it.
+  final String? goesInWith;
+
   /// The round whose patch the review reads. Its files are read at its
   /// folder's commits ([Review.endsOf]).
   final int round;
@@ -1021,11 +1027,20 @@ class ReviewUnit {
       other.member == member &&
       other.reviewer == reviewer &&
       other.status == status &&
+      other.goesInWith == goesInWith &&
       other.round == round;
 
   @override
-  int get hashCode =>
-      Object.hash(key, name, title, member, reviewer, status, round);
+  int get hashCode => Object.hash(
+    key,
+    name,
+    title,
+    member,
+    reviewer,
+    status,
+    goesInWith,
+    round,
+  );
 }
 
 /// [count] of lines as a row says it, in Code's Work and a review's list, a

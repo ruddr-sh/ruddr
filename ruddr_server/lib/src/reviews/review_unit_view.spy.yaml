@@ -13,6 +13,10 @@ fields:
   reviewer: String?
   ### Where it stands now.
   status: UnitStatus
+  ### What it goes in with, as `the seventh part` (S1031), while it's passed
+  ### and waits to land with the others of a line of units; null for one that
+  ### lands by itself, or from a server before S1031.
+  goesInWith: String?
   ### The round whose patch the review reads, and the unit's own now,
   ### later while its next round is worked on.
   round: int

@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart' show agentError, failureOf;
 import 'support/laid_lines.dart';
 import 'support/land_pulls.dart';
 import 'support/unit_world.dart' show briefOf;
@@ -401,6 +402,84 @@ void main() {
               expect(printed.split('\n').skip(1), [
                 'read by mail: S80 (server-reviewer)',
               ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, never handed in, passed to go in with the seventh part and laid as a line on main,',
+        () {
+          late PullLands lands;
+          late LaidLine line;
+          late String id;
+
+          setUp(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: const {},
+            );
+            final world = lands.pool.world;
+            await world.units.add(
+              lands.pool.coordinator.token,
+              member: world.memberNameOf(lands.pool.implementer),
+              brief: briefOf('S80', 'Adds S80'),
+            );
+            await world.units.passIn(
+              lands.pool.coordinator.token,
+              ['S80'],
+              goesInWith: 'the seventh part',
+              reader: 'server-reviewer',
+            );
+            line = await LaidLine.on(world, lands.pool.repository);
+            id = await line.patchIdOf(
+              await line.commit('S80: Adds it', _writing('S80')),
+            );
+          });
+
+          test(
+            'when you land it, and name nobody who read it there, '
+            "then it's refused, naming the patch to read (S1031).",
+            () async {
+              final refused = await _refusal(lands, line, ['S80']);
+
+              expect(
+                refused,
+                'nothing lands, as the line isn\'t ready:\n'
+                'S80 goes in with the seventh part, and no reviewer of its '
+                'team read it by mail: its patch in the line is $id',
+              );
+            },
+          );
+
+          test(
+            'when you land it, S80 read by mail by server-reviewer, and give S80 back while its checks run, '
+            "then it's refused, as the line would land it still (S1031).",
+            () async {
+              await lands.landLine(
+                line,
+                messages: {'S80': 'feat: Add S80'},
+                reads: 'S80 $id server-reviewer\n',
+              );
+
+              final refused = await failureOf(
+                () => lands.pool.world.units.release(
+                  lands.pool.coordinator.token,
+                  ['S80'],
+                  ruling: 'The gate sticks at low water.',
+                ),
+              );
+
+              expect(
+                refused,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'S80 is queued to land: take its land out of the queue '
+                  'first, ruddr unit move S80 --out',
+                ),
+              );
             },
           );
         },

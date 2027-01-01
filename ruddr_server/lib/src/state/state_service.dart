@@ -2011,6 +2011,7 @@ final class StateService implements OwedQuestions {
       _ => null,
     },
     heldUntil: unit.status == UnitStatus.held ? unit.heldUntil : null,
+    goesInWith: unit.status == UnitStatus.passed ? unit.goesInWith : null,
     reports: UnitRows.isReport(unit),
     place: unit.place,
     item: unit.item,

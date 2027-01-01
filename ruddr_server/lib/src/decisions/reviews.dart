@@ -5372,6 +5372,9 @@ final class ReviewService {
             member: unit.member,
             reviewer: unit.reviewer,
             status: unit.status,
+            goesInWith: unit.status == UnitStatus.passed
+                ? unit.goesInWith
+                : null,
             round: kept.round,
             unitRound: unit.round,
             base: kept.base,

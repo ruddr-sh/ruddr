@@ -268,6 +268,24 @@ void main() {
           );
 
           test(
+            'when you pass S80 to go in with the seventh part and drop S81, '
+            "then it's refused with the first pass's line still (S1031).",
+            () async {
+              await team.world.units.passIn(
+                team.coordinator.token,
+                ['S80'],
+                goesInWith: 'the seventh part',
+                reader: 'server-reviewer',
+              );
+
+              expect(
+                await _refusalOf(_drop(team, 'S81')),
+                contains('\nS80 leaves "the edge on a slow disk, S81"\n'),
+              );
+            },
+          );
+
+          test(
             'when you drop S81 as unbuilt and land S80, '
             'then S80 lands on round 1.',
             () async {

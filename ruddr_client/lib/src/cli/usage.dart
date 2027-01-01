@@ -666,7 +666,8 @@ const commandHelps = [
       with it, the ruling stands; `unit show` lists it, and its reviewer's
       next `unit next` carries it, to review against. With --flag, it is
       the pass's reason. A decision not settled is refused, with what's
-      open on it.''',
+      open on it. One passed with --in goes back to its member with why:
+      the words you give, --decision's, or both.''',
   ),
   CommandHelp(
     'unit',
@@ -728,8 +729,9 @@ const commandHelps = [
       passed was joined by hand, and lands once --read's file says who read
       it: a line each, `<unit> <patch id> <reader>`, the id as `git
       patch-id --stable` gives its commit's patch, and as the refusal and
-      --dry print it. A unit not passed, read by mail there, lands so too,
-      by a reviewer of your team; that reading is its pass. It's refused,
+      --dry print it. A unit not passed, or passed with `unit pass --in`,
+      lands so too, read by mail there by a reviewer of your team; that
+      reading is its pass. It's refused,
       with each thing it lacks: on another commit than the branch's tip, a
       commit of no unit of yours, a unit whose base isn't below it, more
       than 100 commits, which is GitHub's most, or a repository there whose
@@ -877,6 +879,7 @@ const commandHelps = [
     'Passes a unit you review: it\'s ready to land, or reported.',
     '''
   $cliName unit pass <unit> [--tests <file>] [<<'MD']
+  $cliName unit pass <unit>… --in "<name>" --read <reviewer> [<<'MD']
       Passes a unit you review, or a light one at your gate: it's ready to
       land, or done, for one whose result is a report. The note you give,
       if any, carries its nits and flags to your coordinator, under its
@@ -891,7 +894,16 @@ const commandHelps = [
       file, when the patch changes a file that isn't under a test/ or
       integration_test/ folder, lacks a test file the unit's patch
       changes, doesn't apply on HEAD, changes a file only the units it's
-      built over change, or doesn't merge.''',
+      built over change, or doesn't merge.
+      With --in, as the coordinator, it passes units read by mail and
+      joined into a line of units, by the reviewer --read names. Each leaves
+      its member's queue at once, so the next one starts, and waits to land
+      with the others there, as <name> says: with --in "the seventh part",
+      its card and `unit show` say it goes in with the seventh part. It
+      takes units queued, worked on, in review or passed, or held from
+      there; `unit land --line` lands them, and `unit release` gives one
+      back to its member with why. Prints `S80 S81 · passed, read by <reviewer> ·
+      go in with the seventh part`.''',
   ),
   CommandHelp(
     'rows',

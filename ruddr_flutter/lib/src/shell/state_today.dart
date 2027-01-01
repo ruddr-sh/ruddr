@@ -2035,8 +2035,10 @@ class TodayTeam {
   /// or, a light unit's, its coordinator, fixed from findings to the next
   /// done and from a parked unit's release for another fix, a wait on you
   /// from an ask that blocks to its answer and, on its builder's lane, from
-  /// a park to its release, its drop or its land. A hold ends the work, the
-  /// review or the park it takes, which goes on from its release;
+  /// a park to its release, its drop or its land. A pass ends the work and an
+  /// ask not answered too, of a unit read by mail as it was worked on (S1031).
+  /// A hold ends the work, the review or the park it takes, which goes on from
+  /// its release;
   /// `heldFrom` is where a hold not released yet took it from, as the
   /// server keeps it. A move of its review (S395) leaves its builder's work
   /// as it is, and a review waiting then goes on its new reviewer's lane
@@ -2119,9 +2121,16 @@ class TodayTeam {
             round: step.round,
           );
           stands = UnitStatus.fixing;
+        // Passed to go in with others (S1031), it may come from its
+        // builder's hand or a hold, whose work ends there, and what it asked
+        // waits on you no longer, as on the server.
         case UnitStepKind.passed:
+          endWork(at);
           endReview(at, ReviewEnd.passed);
+          endWait(at);
           stands = UnitStatus.passed;
+          heldFrom = null;
+          heldWork = null;
         // Parked, it waits on you on its builder's lane until its release.
         case UnitStepKind.parked:
           endWork(at);
@@ -2267,8 +2276,9 @@ Stand _standOf(StateUnit unit) => switch (unit) {
 
 /// Where [unit] stands, in a few words (A91b, its card): `Up next`, `Under
 /// way since 18:12`, `In review`, `Fixing round 2's findings`, `Passed, to
-/// land`, `Parked, waits on you`, `Held`, `Landed at 17:30`, or `Reported at
-/// 17:30` for one whose result is a report (S794), `Dropped`.
+/// land`, or `Passed · goes in with the seventh part` for one that waits to
+/// land with others (S1031), `Parked, waits on you`, `Held`, `Landed at 17:30`,
+/// or `Reported at 17:30` for one whose result is a report (S794), `Dropped`.
 String unitStatusWords(StateUnit unit, DateTime now, Hours hours) {
   UnitStep? last(UnitStepKind kind) =>
       unit.steps.where((step) => step.kind == kind).lastOrNull;
@@ -2281,10 +2291,14 @@ String unitStatusWords(StateUnit unit, DateTime now, Hours hours) {
     },
     UnitStatus.review => 'In review',
     UnitStatus.fixing => switch (findings) {
-      final step? => "Fixing round ${step.round}'s findings",
-      null => 'Fixing its findings',
+      final step? when step.round > 0 =>
+        "Fixing round ${step.round}'s findings",
+      _ => 'Fixing its findings',
     },
-    UnitStatus.passed => 'Passed, to land',
+    UnitStatus.passed => switch (unit.goesInWith) {
+      final others? => 'Passed · goes in with $others',
+      null => 'Passed, to land',
+    },
     UnitStatus.parked => 'Parked, waits on you',
     UnitStatus.held => 'Held',
     UnitStatus.landed => [

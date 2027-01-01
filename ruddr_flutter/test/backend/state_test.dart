@@ -720,6 +720,38 @@ void main() {
     );
 
     test(
+      "when its snapshot comes with S24's unit passed to go in with the seventh part, and S25's passed from a server before S1031, which says nothing of it, "
+      'then the state has S24 going in with the seventh part, and S25 with nothing.',
+      () async {
+        final before = s24Unit(
+          wire.UnitStatus.passed,
+        ).copyWith(name: 'S25').toJson()..remove('goesInWith');
+        told.add(
+          snapshot(
+            units: [
+              s24Unit(
+                wire.UnitStatus.passed,
+              ).copyWith(goesInWith: 'the seventh part'),
+              wire.StateUnit.fromJson(before),
+            ],
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          [
+            for (final unit in state.units)
+              (unit.name, unit.status, unit.goesInWith),
+          ],
+          [
+            ('S24', UnitStatus.passed, 'the seventh part'),
+            ('S25', UnitStatus.passed, null),
+          ],
+        );
+      },
+    );
+
+    test(
       "when its snapshot comes with S24's unit landed as a report, and S25's landed from a server before S794, which says nothing of it, "
       "then S24's result is a report, and S25's isn't.",
       () async {

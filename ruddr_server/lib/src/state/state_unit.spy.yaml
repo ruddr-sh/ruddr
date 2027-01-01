@@ -25,6 +25,10 @@ fields:
   ### it (S428), while it's held; null for a plain hold, a unit not held,
   ### or from a server before S407.
   heldUntil: String?
+  ### What it goes in with, as `the seventh part` (S1031), while it's passed
+  ### and waits to land with the others of a line of units; null for one that
+  ### lands by itself, or from a server before S1031.
+  goesInWith: String?
   ### Whether its result is a report and no patch (S794), as it last handed
   ### it in: it has nothing to review as code, and landed, it was reported;
   ### null from a server before S794.

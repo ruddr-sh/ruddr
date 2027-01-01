@@ -992,6 +992,80 @@ void main() {
     },
   );
 
+  test(
+    "Given S80 and S81 read by server-reviewer, when unit pass is called for both with --in 'the seventh part' and --read server-reviewer, then its request carries both, what they go in with and who read them, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        [
+          "unit",
+          "pass",
+          "S80",
+          "S81",
+          "--in",
+          "the seventh part",
+          "--read",
+          "server-reviewer",
+        ],
+        replies: [
+          "S80 S81 · passed, read by server-reviewer · go in with the seventh part",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "S80 S81 · passed, read by server-reviewer · go in with the seventh part\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/passIn",
+            "body": {
+              "token": "test-token",
+              "units": ["S80", "S81"],
+              "goesInWith": "the seventh part",
+              "reader": "server-reviewer",
+              "note": "",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given S80 read by mail, when unit pass is called with --in 'the seventh part' and no --read, then its help is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "unit",
+        "pass",
+        "S80",
+        "--in",
+        "the seventh part",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "pass"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given S80 and S81 in review, when unit pass is called for both with neither --in nor --read, then its help is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "pass", "S80", "S81"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "pass"),
+        "requests": [],
+      });
+    },
+  );
+
   group("Given a reviewer's folder holding pass.md, its flag,", () {
     late Directory folder;
 

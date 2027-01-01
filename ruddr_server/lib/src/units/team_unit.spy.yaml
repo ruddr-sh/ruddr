@@ -30,6 +30,12 @@ fields:
   ### a release clears it. Null for a plain hold, which stays through any
   ### land, or for a unit not held.
   heldUntil: String?
+  ### What it goes in with, as `the seventh part`, once `unit pass --in`
+  ### passed it (S1031): read by mail and joined into a line of units, it
+  ### waits to land there, with the others of that line, and no land of its
+  ### own takes it. A hold keeps it; findings, a release, a land and a drop
+  ### clear it. Null for one that lands by itself.
+  goesInWith: String?
   ### Its place in its member's queue: the lower first.
   place: int
   ### The unit not landed yet it's built over, whose patch its review

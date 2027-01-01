@@ -57,8 +57,8 @@ final class HeldRoleRead {
 }
 
 /// A file whose read waits for [hold] once its text or its bytes are read:
-/// the only uses a role's read and a hand-in's read of its patch make of
-/// it, beside whether it's there and its length.
+/// the only uses a role's read and a hand-in's or a land's read of its patch
+/// make of it, beside whether it's there, its length and when it was touched.
 final class _HeldFile implements File {
   _HeldFile(this._file, this._hold);
 
@@ -89,7 +89,11 @@ final class _HeldFile implements File {
   Future<int> length() => _file.length();
 
   @override
+  Future<void> setLastModified(DateTime time) => _file.setLastModified(time);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
-    'a held file only reads its text or its bytes, and whether it\'s there',
+    'a held file only reads its text or its bytes, whether it\'s there, and '
+    'is touched',
   );
 }

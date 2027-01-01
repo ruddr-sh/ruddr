@@ -25,10 +25,11 @@ typedef CommitOfLine = ({
 
 /// A unit as its commit of a line is read against it: its [name]; whether it
 /// [isOver], landed or dropped; the [patch] it passed with, null while it
-/// hasn't passed; where it stands then, [unpassed], as `is held`, and whose
-/// reading by mail is its pass, [reviewers]; the unit it's built [over], and
-/// each it [needs], that one and the one it starts after, while they haven't
-/// landed; and what else it [lacks] to land, each as words after its name.
+/// hasn't passed here; where it stands then, [unpassed], as `is held, not
+/// passed`, and whose reading by mail is its pass, [reviewers]; the unit it's
+/// built [over], and each it [needs], that one and the one it starts after,
+/// while they haven't landed; and what else it [lacks] to land, each as words
+/// after its name.
 typedef LineUnit = ({
   String name,
   bool isOver,
@@ -218,9 +219,10 @@ final class LineReading {
   /// patch three-way on the commit's parent as a land does, leaves its very
   /// tree, or that tree but for its migration, made again there as a land
   /// makes one again ([_joined]). Any other was joined by hand, and lands
-  /// only as somebody read it. A unit that hasn't passed, as one that stands
-  /// on others can be handed in on no branch, lands only as a reviewer of
-  /// its team read it there, by mail: that reading is its pass.
+  /// only as somebody read it. A unit that hasn't passed here, as one that
+  /// stands on others can be handed in on no branch, or that `unit pass --in`
+  /// passed to go in with others (S1031), lands only as a reviewer of its team
+  /// read it there, by mail: that reading is its pass.
   ///
   /// Throws [LandException] or [ReviewWorktreeException] with git's words.
   Future<LandLine> read(
@@ -389,7 +391,7 @@ final class LineReading {
       noted = notesOn(id);
       if (read == null) {
         lacks.add(
-          '$unpassed, not passed, and no reviewer of its team read it by '
+          '$unpassed, and no reviewer of its team read it by '
           'mail${id == null ? '' : ': ${others(id)}'}',
         );
       }

@@ -1504,6 +1504,7 @@ List<ReviewUnit> _reviewUnitsOf(List<wire.ReviewUnitView> units) =>
           member: unit.member,
           reviewer: unit.reviewer,
           status: unitStatusOf(unit.status),
+          goesInWith: unit.goesInWith,
           round: unit.round,
         ),
     ]);
@@ -2543,6 +2544,7 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   status: unitStatusOf(unit.status),
   afterLand: unit.afterLand,
   heldUntil: unit.heldUntil,
+  goesInWith: unit.goesInWith,
   reports: unit.reports ?? false,
   place: unit.place,
   turn: unit.turn,

@@ -33,6 +33,7 @@ abstract class TeamUnit
     required this.status,
     this.heldFrom,
     this.heldUntil,
+    this.goesInWith,
     required this.place,
     this.overUnit,
     this.afterLand,
@@ -61,6 +62,7 @@ abstract class TeamUnit
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
     String? heldUntil,
+    String? goesInWith,
     required int place,
     String? overUnit,
     String? afterLand,
@@ -100,6 +102,7 @@ abstract class TeamUnit
               (jsonSerialization['heldFrom'] as String),
             ),
       heldUntil: jsonSerialization['heldUntil'] as String?,
+      goesInWith: jsonSerialization['goesInWith'] as String?,
       place: jsonSerialization['place'] as int,
       overUnit: jsonSerialization['overUnit'] as String?,
       afterLand: jsonSerialization['afterLand'] as String?,
@@ -172,6 +175,13 @@ abstract class TeamUnit
   /// land, or for a unit not held.
   String? heldUntil;
 
+  /// What it goes in with, as `the seventh part`, once `unit pass --in`
+  /// passed it (S1031): read by mail and joined into a line of units, it
+  /// waits to land there, with the others of that line, and no land of its
+  /// own takes it. A hold keeps it; findings, a release, a land and a drop
+  /// clear it. Null for one that lands by itself.
+  String? goesInWith;
+
   /// Its place in its member's queue: the lower first.
   int place;
 
@@ -229,6 +239,7 @@ abstract class TeamUnit
     _ix36hgqv.UnitStatus? status,
     _ix36hgqv.UnitStatus? heldFrom,
     String? heldUntil,
+    String? goesInWith,
     int? place,
     String? overUnit,
     String? afterLand,
@@ -259,6 +270,7 @@ abstract class TeamUnit
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
       if (heldUntil != null) 'heldUntil': heldUntil,
+      if (goesInWith != null) 'goesInWith': goesInWith,
       'place': place,
       if (overUnit != null) 'overUnit': overUnit,
       if (afterLand != null) 'afterLand': afterLand,
@@ -291,6 +303,7 @@ abstract class TeamUnit
       'status': status.toJson(),
       if (heldFrom != null) 'heldFrom': heldFrom?.toJson(),
       if (heldUntil != null) 'heldUntil': heldUntil,
+      if (goesInWith != null) 'goesInWith': goesInWith,
       'place': place,
       if (overUnit != null) 'overUnit': overUnit,
       if (afterLand != null) 'afterLand': afterLand,
@@ -329,6 +342,7 @@ class _TeamUnitImpl extends TeamUnit {
     required _ix36hgqv.UnitStatus status,
     _ix36hgqv.UnitStatus? heldFrom,
     String? heldUntil,
+    String? goesInWith,
     required int place,
     String? overUnit,
     String? afterLand,
@@ -355,6 +369,7 @@ class _TeamUnitImpl extends TeamUnit {
          status: status,
          heldFrom: heldFrom,
          heldUntil: heldUntil,
+         goesInWith: goesInWith,
          place: place,
          overUnit: overUnit,
          afterLand: afterLand,
@@ -387,6 +402,7 @@ class _TeamUnitImpl extends TeamUnit {
     _ix36hgqv.UnitStatus? status,
     Object? heldFrom = _Undefined,
     Object? heldUntil = _Undefined,
+    Object? goesInWith = _Undefined,
     int? place,
     Object? overUnit = _Undefined,
     Object? afterLand = _Undefined,
@@ -414,6 +430,7 @@ class _TeamUnitImpl extends TeamUnit {
       status: status ?? this.status,
       heldFrom: heldFrom is _ix36hgqv.UnitStatus? ? heldFrom : this.heldFrom,
       heldUntil: heldUntil is String? ? heldUntil : this.heldUntil,
+      goesInWith: goesInWith is String? ? goesInWith : this.goesInWith,
       place: place ?? this.place,
       overUnit: overUnit is String? ? overUnit : this.overUnit,
       afterLand: afterLand is String? ? afterLand : this.afterLand,

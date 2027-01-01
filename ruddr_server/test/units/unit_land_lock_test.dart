@@ -255,6 +255,94 @@ projects:
       );
 
       group(
+        'Given a team whose project app lands on main, and S84 passed in round 1,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String patch;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            final team = await passedUnit(
+              world,
+              'S84',
+              round: 1,
+              projects: '''
+projects:
+  app:
+    branch: main
+''',
+            );
+            coordinator = team.coordinator;
+            patch = world.units.patchOf(
+              await world.unitOf(coordinator, 'S84'),
+              1,
+            );
+          });
+
+          group(
+            'when you land it by itself, held as its patch is read, and pass it to go in with the seventh part meanwhile, '
+            'and the held read then goes on,',
+            () {
+              late Object? held;
+              late TeamUnit unit;
+
+              setUpAll(() async {
+                final read = HeldRoleRead()..arm(patch);
+                final delayed = failureOf(
+                  () => read.run(
+                    () => world.units.land(coordinator.token, [
+                      'S84',
+                    ], message: 'feat: Add S84'),
+                  ),
+                );
+                try {
+                  await until(
+                    () => read.reached,
+                    what: 'the land reading its patch',
+                  );
+                  await world.units
+                      .passIn(
+                        coordinator.token,
+                        ['S84'],
+                        goesInWith: 'the seventh part',
+                        reader: 'server-reviewer',
+                      )
+                      .timeout(hangAfter);
+                } finally {
+                  read.release();
+                }
+                held = switch (await delayed.timeout(hangAfter)) {
+                  final AgentException refused => refused.message,
+                  final other => other,
+                };
+                await world.units.lands;
+                unit = await world.unitOf(coordinator, 'S84');
+              });
+
+              test(
+                'then its own land is refused, as its line lands it by then (S1031).',
+                () {
+                  expect(
+                    held,
+                    'S84 goes in with the seventh part: the line it was joined '
+                    'into lands it, ruddr unit land --line <commit>',
+                  );
+                },
+              );
+
+              test('then S84 waits for its line still (S1031).', () {
+                expect(
+                  [unit.status, unit.goesInWith],
+                  [UnitStatus.passed, 'the seventh part'],
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose S83 is fixing round 1\'s findings, and its patch writing s83.txt ready,',
         () {
           late UnitWorld world;
