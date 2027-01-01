@@ -16,6 +16,8 @@ import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
 import '../support/app.dart';
+import '../support/chat_find.dart' show lookInChat, openChatFind;
+import '../support/fixtures.dart' show ChatState;
 import '../support/held_fixtures.dart';
 import '../support/in_background.dart';
 import '../support/keys.dart' show findTip, pressKey;
@@ -792,6 +794,30 @@ void main() {
         expect(foundInRun(tester, 'Part 5 of'), isTrue);
         expect(headNamed('1 of 1'), findsOneWidget);
       });
+
+      testWidgets(
+        "when Search's Find takes its Find's place as that looks for Part 5, Review drawings is opened again, and Part 5 is found, "
+        'then the run reads back to it, lit, and the field says 1 of 1.',
+        (tester) async {
+          await startOnHeld(tester, backend, chat: OpenedRuns.drawings);
+          await clickLine(tester, _map);
+          await lookInRun(tester, 'Part 5');
+          final first = backend.chatFinds.single;
+          await showChat(tester, ChatState.search.id);
+          await openChatFind(tester);
+          await lookInChat(tester, 'ranking');
+          first.ends();
+          await tester.pump();
+
+          await showChat(tester, OpenedRuns.drawings);
+          backend.chatFinds.last.finds(finds([5]));
+          await letHeld(tester);
+          await letHeld(tester);
+
+          expect(foundInRun(tester, 'Part 5 of'), isTrue);
+          expect(headNamed('1 of 1'), findsOneWidget);
+        },
+      );
 
       testWidgets(
         'when its Find finds Part 78 and Part 75 and you press Enter, '

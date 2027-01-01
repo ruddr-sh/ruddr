@@ -151,14 +151,17 @@ Completer<void> holdNextRead(FakeBackend backend, Chat chat) {
   return held;
 }
 
-/// Leaves the chat open for Search, Retry fix, Design pages and
-/// Observações, one more chat than the window keeps the views of, and lets
-/// it settle.
-Future<void> leaveForFourChats(WidgetTester tester) async {
+/// Leaves the chat open for Search, Retry fix, Design pages, Observações,
+/// Contagens, Triage and Cadernos, one more chat than the window keeps the
+/// places of, and lets it settle.
+Future<void> leaveForSevenChats(WidgetTester tester) async {
   await showChat(tester, ChatState.search.id);
   await showChat(tester, ChatState.retryFix.id);
   await showChat(tester, ChatState.designPages.id);
   await showChat(tester, ChatState.observacoes.id);
+  await showChat(tester, ChatState.contagens.id);
+  await showChat(tester, ChatState.triage.id);
+  await showChat(tester, ChatState.cadernos.id);
   await settle(tester);
 }
 
@@ -319,7 +322,7 @@ void main() {
   );
 
   group(
-    'Given Release notes, twenty of your questions and their replies read ten items to a page, left scrolled up to "Question 3:" for four other chats, '
+    'Given Release notes, twenty of your questions and their replies read ten items to a page, left scrolled up to "Question 3:" for seven other chats, '
     'and six questions more answered meanwhile, its turn moving on past all it held,',
     () {
       late FakeBackend backend;
@@ -332,13 +335,16 @@ void main() {
             ChatState.retryFix,
             ChatState.designPages,
             ChatState.observacoes,
+            ChatState.contagens,
+            ChatState.triage,
+            ChatState.cadernos,
           ],
           threads: {releaseNotes.id: turnsOf(20)},
           pageSize: 10,
         ),
       );
 
-      /// Opens it, scrolls up to "Question 3:", leaves it for four other
+      /// Opens it, scrolls up to "Question 3:", leaves it for seven other
       /// chats, and has its agent answer six questions more meanwhile, its
       /// turn moving on: gives back where "Question 3:" stood.
       Future<double> leaveAtQuestion3(WidgetTester tester) async {
@@ -346,7 +352,7 @@ void main() {
         await openFromRow(tester, releaseNotes);
         await scrollUpTo(tester, releaseNotes, 'Question 3:');
         final stood = topOf(tester, releaseNotes, 'Question 3:');
-        await leaveForFourChats(tester);
+        await leaveForSevenChats(tester);
         backend.write(releaseNotes.id, turnsOf(6, from: 21));
         backend.turnMoves(releaseNotes.id);
         await deliver(tester);
@@ -366,7 +372,7 @@ void main() {
       });
 
       testWidgets(
-        'when its row is clicked again, its thread dragged up a few turns and left again for four other chats, '
+        'when its row is clicked again, its thread dragged up a few turns and left again for seven other chats, '
         'and its row is then clicked once more, '
         'then "Question 5:" stands where it stood.',
         (tester) async {
@@ -379,7 +385,7 @@ void main() {
           );
           await settle(tester);
           final stood = topOf(tester, releaseNotes, 'Question 5:');
-          await leaveForFourChats(tester);
+          await leaveForSevenChats(tester);
           await openFromRow(tester, releaseNotes);
 
           expect(
@@ -434,7 +440,7 @@ void main() {
   );
 
   group(
-    'Given Release notes, twenty of your questions and their replies read ten items to a page, left at its foot for four other chats, '
+    'Given Release notes, twenty of your questions and their replies read ten items to a page, left at its foot for seven other chats, '
     'and six questions more answered meanwhile, its turn moving on past all it held,',
     () {
       late FakeBackend backend;
@@ -447,6 +453,9 @@ void main() {
             ChatState.retryFix,
             ChatState.designPages,
             ChatState.observacoes,
+            ChatState.contagens,
+            ChatState.triage,
+            ChatState.cadernos,
           ],
           threads: {releaseNotes.id: turnsOf(20)},
           pageSize: 10,
@@ -459,7 +468,7 @@ void main() {
         (tester) async {
           await startOnSearch(tester, backend);
           await openFromRow(tester, releaseNotes);
-          await leaveForFourChats(tester);
+          await leaveForSevenChats(tester);
           backend.write(releaseNotes.id, turnsOf(6, from: 21));
           backend.turnMoves(releaseNotes.id);
           await deliver(tester);

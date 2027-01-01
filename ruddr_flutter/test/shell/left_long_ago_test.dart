@@ -14,7 +14,7 @@ import '../support/thread_fixtures.dart' show Threaded;
 import 'opens_where_left_test.dart'
     show
         inThreadOf,
-        leaveForFourChats,
+        leaveForSevenChats,
         openFromRow,
         releaseNotes,
         repliesOf,
@@ -30,7 +30,7 @@ import 'scrollbar_test.dart' show mapOf;
 void main() {
   group(
     'Given Release notes, twenty of your questions and their replies read ten items to a page, '
-    'and left scrolled up to "Question 3:" for five other chats, '
+    'and left scrolled up to "Question 3:" for eight other chats, '
     'and room for the last one left alone,',
     () {
       late FakeBackend backend;
@@ -43,7 +43,10 @@ void main() {
             ChatState.retryFix,
             ChatState.designPages,
             ChatState.observacoes,
+            ChatState.contagens,
+            ChatState.triage,
             ChatState.cadernos,
+            ChatState.home,
           ],
           threads: {
             releaseNotes.id: turnsOf(20),
@@ -63,8 +66,8 @@ void main() {
         await openFromRow(tester, releaseNotes);
         await scrollUpTo(tester, releaseNotes, 'Question 3:');
         final stood = topOf(tester, releaseNotes, 'Question 3:');
-        await leaveForFourChats(tester);
-        await showChat(tester, ChatState.cadernos.id);
+        await leaveForSevenChats(tester);
+        await showChat(tester, ChatState.home.id);
         backend.pagesAsked.clear();
         return stood;
       }
@@ -89,7 +92,7 @@ void main() {
     },
   );
 
-  testWidgets('Given Release notes, left at its foot for five other chats, '
+  testWidgets('Given Release notes, left at its foot for eight other chats, '
       'and room for the last one left alone, '
       'when its row is clicked again, '
       'then "Reply 20:" shows in its first frame.', (tester) async {
@@ -100,7 +103,10 @@ void main() {
         ChatState.retryFix,
         ChatState.designPages,
         ChatState.observacoes,
+        ChatState.contagens,
+        ChatState.triage,
         ChatState.cadernos,
+        ChatState.home,
       ],
       threads: {
         releaseNotes.id: turnsOf(20),
@@ -114,8 +120,8 @@ void main() {
       overrides: [leftKeptProvider.overrideWithValue(LeftKept(within: 1))],
     );
     await openFromRow(tester, releaseNotes);
-    await leaveForFourChats(tester);
-    await showChat(tester, ChatState.cadernos.id);
+    await leaveForSevenChats(tester);
+    await showChat(tester, ChatState.home.id);
 
     openChat(tester, releaseNotes.id);
     await tester.pump();

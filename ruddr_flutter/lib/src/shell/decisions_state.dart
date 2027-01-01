@@ -1478,7 +1478,11 @@ class SidePanel {
 
   @override
   bool operator ==(Object other) =>
-      other is SidePanel &&
+      other is SidePanel && other.spot == spot && other.showsAs(this);
+
+  /// Whether it shows what [other] does, wherever the page of either opens
+  /// ([spot]), which only a page's pane made anew goes by.
+  bool showsAs(SidePanel other) =>
       other.decision == decision &&
       other.expanded == expanded &&
       other.thread == thread &&
@@ -1491,7 +1495,6 @@ class SidePanel {
       other.pageGoes == pageGoes &&
       other.pageThreads == pageThreads &&
       other.pagesOf == pagesOf &&
-      other.spot == spot &&
       other.webPage == webPage &&
       other.webFrom == webFrom &&
       other.decisionsOf == decisionsOf &&

@@ -8,6 +8,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'buttons.dart';
+import 'out_of_sight.dart';
 import 'whole_pixels.dart';
 
 // A notification in the window (app.css's `.toast`), the quiet toast of a
@@ -200,7 +201,10 @@ class _ToastsKeepClearState extends State<ToastsKeepClear> {
   Rect? standsIn(RenderObject layer) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
-    if (!TickerMode.getValuesNotifier(context).value.enabled) return null;
+    if (OutOfSight.hidesNow(context) ||
+        !TickerMode.getValuesNotifier(context).value.enabled) {
+      return null;
+    }
     return MatrixUtils.transformRect(
       box.getTransformTo(layer),
       Offset.zero & box.size,

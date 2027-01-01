@@ -9,6 +9,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/scrolled_in.dart';
 import '../widgets/whole_or_none.dart';
 import 'chat_find_state.dart';
+import 'chat_find_view.dart' show useFindShows;
 import 'find_field.dart' show FindKeys;
 import 'find_through.dart';
 import 'last_acted.dart' show ActedIn;
@@ -36,6 +37,7 @@ class SubagentRunShows extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final find = runFindProvider(run);
+    useFindShows(ref.read(find.notifier));
     useEffect(() {
       final leaves = [
         FindKeys.opens(() {

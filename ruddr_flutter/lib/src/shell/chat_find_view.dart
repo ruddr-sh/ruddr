@@ -30,6 +30,7 @@ import 'list_groups.dart';
 import 'list_spots.dart';
 import 'older_ruddr.dart';
 import 'on_its_way.dart';
+import 'on_show.dart' show OnShow;
 import 'phone_line.dart';
 import 'rail_find.dart' show railFindProvider;
 import 'side_panel.dart' show WindowBody, sideWidthsProvider;
@@ -163,6 +164,30 @@ bool _covers(BuildContext context, WidgetRef ref) =>
     !ref.read(phoneFrameProvider).stands &&
     !WindowBody.besideIn(context, ref.read(sideWidthsProvider));
 
+/// Tells [finds] as what builds this, which shows it, comes on show and goes off it
+/// ([OnShow]): kept built while you're in another chat, it isn't built anew as you
+/// come back (A811).
+void useFindShows(ChatFind finds) {
+  final context = useContext();
+  final shown = OnShow.shownIn(context);
+  useEffect(() {
+    void says() {
+      if (!shown.value) return finds.leaves();
+      // After the tree builds, which no provider changes in.
+      scheduleMicrotask(() {
+        if (context.mounted && shown.value) finds.shows();
+      });
+    }
+
+    says();
+    shown.addListener(says);
+    return () {
+      shown.removeListener(says);
+      finds.leaves();
+    };
+  }, [finds, shown]);
+}
+
 /// What chat [chat]'s Find found, the newest first, by day, each row with
 /// who and when over the words round its match; then, while it reads the
 /// chat back, how far it has got, over which what it finds next comes.
@@ -190,12 +215,7 @@ class ChatFoundList extends HookConsumerWidget {
     final spot = spots.scrollOf(chat, PanelKind.find);
     final scroll = useWheelGlideController(spot: spot);
     final rows = spots.rowsOf(chat, PanelKind.find);
-    useEffect(() {
-      scheduleMicrotask(() {
-        if (context.mounted) ref.read(chatFindProvider(chat).notifier).shows();
-      });
-      return null;
-    }, [chat]);
+    useFindShows(ref.read(chatFindProvider(chat).notifier));
     // The one you're on comes in sight as ↑ and ↓ go on past the list's
     // edge.
     final on = finding.on;

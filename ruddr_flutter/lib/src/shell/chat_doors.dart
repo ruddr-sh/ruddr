@@ -301,11 +301,17 @@ class ChatDoor extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hovered = useState(false);
+    // By its chat's own panel, whichever the window shows: a chat you leave stands
+    // as it stood until the next has come, its door too (A811).
+    final Object? owner = chat;
     final within = ref.watch(
-      sidePanelProvider.select(
-        (panel) => kind == PanelKind.threads
-            ? panel.threadsShown != null
-            : panel.open && panel.shows == kind,
+      sidePanelsProvider.select(
+        (panels) => switch (panels[owner]) {
+          null => false,
+          final panel when kind == PanelKind.threads =>
+            panel.threadsShown != null,
+          final panel => panel.open && panel.shows == kind,
+        },
       ),
     );
     if (phone && (kind == PanelKind.terminals || kind == PanelKind.routines)) {

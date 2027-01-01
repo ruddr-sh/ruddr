@@ -492,6 +492,35 @@ void main() {
       );
 
       testWidgets(
+        "when Pause beside the name's card is clicked, Sync v2 opened, two seconds pass and Design pages opens again, "
+        'then the one that waits on you alone stands open from the first frame on (A811).',
+        (tester) async {
+          await show(tester);
+
+          await tapThenSettle(tester, headOfCard(Threaded.pause));
+          await showChat(tester, Threaded.syncV2Id);
+          await eachFrame(tester, const Duration(seconds: 2), () {});
+          openChat(tester, Threaded.chat.id);
+          await tester.pump();
+          List<double> heads() => [
+            topOf(tester, Threaded.context),
+            topOf(tester, Threaded.done),
+            topOf(tester, Threaded.pause),
+          ];
+          final first = heads();
+          final stands = [
+            lookOf(tester, Threaded.context),
+            standOf(tester, Threaded.done),
+            standOf(tester, Threaded.pause),
+          ];
+          await settle(tester);
+
+          expect(stands, [ThreadCardLook.open, folded, folded]);
+          expect(heads(), first);
+        },
+      );
+
+      testWidgets(
         "when Pause beside the name's is given the whole panel, Sync v2 opened and then Design pages again, "
         'then it still has the whole panel.',
         (tester) async {

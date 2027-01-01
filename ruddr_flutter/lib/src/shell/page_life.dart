@@ -804,6 +804,14 @@ class AgentPageLife extends PageLife<PageSurface> {
     _well = spot.y > 0;
   }
 
+  /// Its page's [latest] version, as its pane comes back to it: one newer than
+  /// the one shown came while you were away, however late it's wanted (L260).
+  void cameAway(int latest) {
+    if (_shown case final shown? when latest > shown.version) {
+      _awayVersion = latest;
+    }
+  }
+
   /// Shows [view] once it is a version it doesn't show yet: the first where
   /// it was handed over, else at [at]; a newer one where you are, loaded
   /// beside the one shown.
@@ -815,7 +823,9 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_wanted?.version != view.version) {
       _failed = null;
       // A newer one wanted first since it was away came meanwhile (L260).
-      if (_shown != null) _awayVersion = _away ? view.version : null;
+      if (_shown != null && view.version != _awayVersion) {
+        _awayVersion = _away ? view.version : null;
+      }
     }
     if (!_paused) _away = false;
     _wanted = view;

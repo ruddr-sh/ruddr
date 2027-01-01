@@ -647,7 +647,7 @@ void main() {
       });
 
       testWidgets(
-        "when Search, Observações, Contagens and Triage each open a page and Design pages opens again, "
+        "when Search, Observações, Contagens, Triage, Retry fix, Cadernos and Home each open a page and Design pages opens again, "
         'then its page still reads your words, and the head counts 1 change.',
         (tester) async {
           await openInEdit(tester, backend, web);
@@ -658,6 +658,9 @@ void main() {
             ChatState.observacoes,
             ChatState.contagens,
             ChatState.triage,
+            ChatState.retryFix,
+            ChatState.cadernos,
+            ChatState.home,
           ]) {
             await showChat(tester, chat.id);
             await openPageIn(tester);

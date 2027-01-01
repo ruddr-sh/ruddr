@@ -5,14 +5,14 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PanelKind, sidePanelProvider;
 
-import '../support/app.dart' show showChat, showProject;
+import '../support/app.dart' show deliver, showChat, showProject;
 import '../support/calls.dart' show containerOf;
 import '../support/code_cursor.dart' show pathBarIn;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart' show Projects;
 import '../support/focus.dart' show chatRowOf;
 import '../support/keys.dart' show pressKey;
-import '../support/motion.dart' show motionLimit, settle;
+import '../support/motion.dart' show eachFrame, motionLimit, settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_quay.dart';
@@ -134,6 +134,29 @@ void main() {
             ),
             (moved: 0, is180: 1),
           );
+        },
+      );
+
+      testWidgets(
+        "when another chat is opened, an agent's third commit writes sixty lines over the file's first, and Design pages' row is clicked, "
+        'then the line it read stands where it stood, 180 now, from the first frame on (A811).',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await _openAnotherChat(tester);
+          backend.tellReview(sixtyOverQuay(1));
+          await deliver(tester);
+          await tester.tap(chatRowOf(DecisionsPage.designPages.name));
+          final frames = await eachFrame(
+            tester,
+            const Duration(milliseconds: 500),
+            () => (
+              moved: topOfCode(tester, 'berth120').round() - stood.round(),
+              is180: codeLineAt(quayPath, 180).evaluate().length,
+            ),
+          );
+
+          expect(frames.toSet(), {(moved: 0, is180: 1)});
         },
       );
 
@@ -265,6 +288,20 @@ void main() {
 
       testWidgets(
         "when its list is shown, another chat is opened, and Design pages again, "
+        'then its list shows, as you left it (A811).',
+        (tester) async {
+          await readTo120(tester);
+
+          await showReviewList(tester);
+          await _openAnotherChat(tester);
+          await _comeBack(tester);
+
+          expect(inReviewList(find.text('quay.dart')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when its list is shown, another chat is opened, Design pages again, and its list is folded, "
         'then its line 120 stands where it stood.',
         (tester) async {
           final stood = await readTo120(tester);
@@ -272,6 +309,8 @@ void main() {
           await showReviewList(tester);
           await _openAnotherChat(tester);
           await _comeBack(tester);
+          await tester.tap(listButton);
+          await settle(tester);
 
           expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
         },

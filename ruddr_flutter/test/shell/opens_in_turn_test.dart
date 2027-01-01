@@ -82,7 +82,7 @@ Future<void> leaveDecisionsBeside(WidgetTester tester) async {
   await showChat(tester, releaseNotes.id);
   await settle(tester);
   await goThrough(tester, PanelKind.decisions);
-  await openFourChats(tester);
+  await openSevenChats(tester);
 }
 
 /// What [chat]'s view and the side panel have in sight's room, built by now.
@@ -367,7 +367,7 @@ void main() {
           );
           await settle(tester);
           final stood = tester.getTopLeft(twentieth).dy;
-          await openFourChats(tester);
+          await openSevenChats(tester);
 
           final frames = await framesFrom(
             tester,
@@ -506,7 +506,7 @@ void main() {
             for (var n = 30; n > 0; n--)
               if (left.contains(reply(n))) n,
           ].first;
-          await openFourChats(tester);
+          await openSevenChats(tester);
 
           final frames = await framesFrom(
             tester,
@@ -531,7 +531,7 @@ void main() {
           await settle(tester);
           await scrollUpTo(tester, releaseNotes, reply(8));
           final stood = topOf(tester, releaseNotes, reply(8));
-          await openFourChats(tester);
+          await openSevenChats(tester);
 
           final frames = await framesFrom(
             tester,
@@ -889,7 +889,7 @@ void main() {
       await startInTurn(tester, backend);
       await showChat(tester, releaseNotes.id);
       openDecision(tester, question.id);
-      await openFourChats(tester);
+      await openSevenChats(tester);
       backend.decisions = [question.copyWith(replyUnseen: true)];
       await deliver(tester);
       backend.seen.clear();

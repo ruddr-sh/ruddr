@@ -197,11 +197,12 @@ void main() {
         },
       );
 
-      // Find's list keeps no place: the place you left stands while it finds,
-      // and its list comes back there as Find clears (A344's round 3).
+      // Find's list keeps no place of its own: the place you left stands while it
+      // finds, and its list comes back there as Find clears (A344's round 3). A chat
+      // you go back to has its Find as you left it, as all beside it (A811).
       testWidgets(
         "when Design pages' Threads is scrolled down, then Part typed in its Find and what it finds scrolled further, Brief's Threads shown, and Design pages shown again, "
-        "then Design pages' Threads stand where you left them before Find.",
+        'then what it finds stands where you left it (A811).',
         (tester) async {
           await start(tester);
           await showThrough(tester, CodeWork.designPages.id, PanelKind.threads);
@@ -217,7 +218,7 @@ void main() {
 
           expect(
             (at: standsAt(tester, panelList), foundElsewhere: found != left),
-            (at: left, foundElsewhere: true),
+            (at: found, foundElsewhere: true),
           );
         },
       );
@@ -296,7 +297,7 @@ void main() {
       );
 
       testWidgets(
-        "when Design pages' Pages has its 35 more opened and is scrolled down, then Part typed in its Find and what it finds scrolled further, Brief's Pages shown, and Design pages shown again, "
+        "when Design pages' Pages has its 35 more opened and is scrolled down, then Part typed in its Find and what it finds scrolled further, Brief's Pages shown, Design pages shown again, and Find cleared, "
         "then Design pages' Pages stand where you left them before Find.",
         (tester) async {
           await start(tester);
@@ -310,6 +311,7 @@ void main() {
           await showThrough(tester, CodeWork.brief.id, PanelKind.pages);
           await showChat(tester, CodeWork.designPages.id);
           await letPageSettle(tester);
+          await findPages(tester, '');
 
           expect(
             (at: standsAt(tester, panelList), scrolled: left > 0),

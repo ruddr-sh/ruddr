@@ -702,6 +702,33 @@ void main() {
       },
     );
 
+    testWidgets(
+      "when it found six as it reads back, Sync v2's Find takes its place, and Design pages is opened again, "
+      'then it says that it looks further back from the first frame on, never that it could not.',
+      (tester) async {
+        await openOnContext(tester);
+        await tellFound(tester, backend, ContextFound.soFar);
+        final first = backend.chatFinds.single;
+        await showChat(tester, Threaded.syncV2Id);
+        await openChatFind(tester);
+        await lookInChat(tester, 'rules');
+        first.ends();
+        await tester.pump();
+
+        openChat(tester, Threaded.chat.id);
+        final frames = await eachFrame(
+          tester,
+          const Duration(milliseconds: 500),
+          () => [
+            for (final said in foundList(tester))
+              if (said.contains('further back')) said,
+          ].join('\n'),
+        );
+
+        expect(frames, everyElement(startsWith('Looking further back')));
+      },
+    );
+
     testWidgets('when it found six and window is typed in its place, '
         'then the six stay while window finds none yet.', (tester) async {
       await openOnContext(tester);
