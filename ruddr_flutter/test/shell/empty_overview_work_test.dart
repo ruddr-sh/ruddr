@@ -209,7 +209,7 @@ void main() {
       expect(
         find.descendant(
           of: codeWork,
-          matching: find.text('harbor · not committed'),
+          matching: find.textContaining('harbor · not committed'),
         ),
         findsOneWidget,
       );
@@ -250,7 +250,7 @@ void main() {
     expect(
       find.descendant(
         of: codeWork,
-        matching: find.text('harbor · not committed'),
+        matching: find.textContaining('harbor · not committed'),
       ),
       findsNothing,
     );

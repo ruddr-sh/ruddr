@@ -36,7 +36,7 @@ void main() {
   group("Given PR #212's review, one of its 14 checks failed and one running,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = PullChecks.backend(PullChecks.drawn));
+    setUp(() => backend = MadeChecks.backend(MadeChecks.drawn));
 
     testWidgets(
       'when it opens given the window, '
@@ -149,13 +149,13 @@ void main() {
       await _openOnChecks(tester, backend);
 
       backend.tellReview(
-        PullChecks.reviewOf(PullChecks.drawn).withChecksMoved(
+        MadeChecks.reviewOf(MadeChecks.drawn).withChecksMoved(
           ReviewChecksMove(
             head: ReviewPage.second,
             checks: 14,
             failedChecks: 1,
-            failingCheck: PullChecks.failedName,
-            moved: [PullChecks.ranOut],
+            failingCheck: MadeChecks.failedName,
+            moved: [MadeChecks.ranOut],
           ),
         ),
       );
@@ -176,17 +176,17 @@ void main() {
         await _openOnChecks(tester, backend);
         await tester.tap(find.text('11 passed'));
         await letPageSettle(tester);
-        double ran() => tester.getTopLeft(checkLine(PullChecks.runningName)).dy;
+        double ran() => tester.getTopLeft(checkLine(MadeChecks.runningName)).dy;
         final from = ran();
 
         backend.tellReview(
-          PullChecks.reviewOf(PullChecks.drawn).withChecksMoved(
+          MadeChecks.reviewOf(MadeChecks.drawn).withChecksMoved(
             ReviewChecksMove(
               head: ReviewPage.second,
               checks: 14,
               failedChecks: 1,
-              failingCheck: PullChecks.failedName,
-              moved: [PullChecks.ranOut],
+              failingCheck: MadeChecks.failedName,
+              moved: [MadeChecks.ranOut],
             ),
           ),
         );
@@ -207,22 +207,22 @@ void main() {
         await _openOnChecks(tester, backend);
 
         backend.tellReview(
-          PullChecks.reviewOf(PullChecks.drawn).withChecksMoved(
+          MadeChecks.reviewOf(MadeChecks.drawn).withChecksMoved(
             ReviewChecksMove(
               head: ReviewPage.second,
               checks: 14,
               runningChecks: 1,
               failedChecks: 1,
-              failingCheck: PullChecks.failedName,
+              failingCheck: MadeChecks.failedName,
               moved: [
                 ReviewChecksRow(
                   id: 'run/30',
-                  name: PullChecks.runningName,
+                  name: MadeChecks.runningName,
                   state: ReviewChecksState.running,
                   startedAt: pagesTime.subtract(const Duration(minutes: 1)),
                 ),
               ],
-              gone: [PullChecks.running.id],
+              gone: [MadeChecks.running.id],
             ),
           ),
         );
@@ -243,7 +243,7 @@ void main() {
 
         backend.tellReview(
           PullReview.atThird().withChecks(
-            PullChecks.of(const [], head: ReviewPage.third),
+            MadeChecks.of(const [], head: ReviewPage.third),
           ),
         );
         await letPageSettle(tester);
@@ -265,7 +265,7 @@ void main() {
       (tester) async {
         await _openOnChecks(tester, backend);
 
-        backend.tellReview(PullReview.atThird().withChecks(PullChecks.drawn));
+        backend.tellReview(PullReview.atThird().withChecks(MadeChecks.drawn));
         await letPageSettle(tester);
 
         expect(checksRead(tester), [
@@ -283,12 +283,12 @@ void main() {
         'then it alone shows Ask an agent and Open on GitHub.', (tester) async {
       await _openOnChecks(tester, backend);
 
-      await restOn(tester, checkLine(PullChecks.failedName));
+      await restOn(tester, checkLine(MadeChecks.failedName));
 
       expect(
         [
-          checkButtonsShown(tester, PullChecks.failedName).join(', '),
-          checkButtonsShown(tester, PullChecks.runningName).join(', '),
+          checkButtonsShown(tester, MadeChecks.failedName).join(', '),
+          checkButtonsShown(tester, MadeChecks.runningName).join(', '),
         ],
         ['Ask an agent, Open on GitHub', ''],
       );
@@ -299,7 +299,7 @@ void main() {
       await _openOnChecks(tester, backend);
       final before = tester.getRect(find.text('6 min 12 s'));
 
-      await restOn(tester, checkLine(PullChecks.failedName));
+      await restOn(tester, checkLine(MadeChecks.failedName));
 
       expect(tester.getRect(find.text('6 min 12 s')), before);
     });
@@ -311,18 +311,18 @@ void main() {
     final links = OpenedLinks();
     await startWithReview(
       tester,
-      PullChecks.backend(PullChecks.drawn),
+      MadeChecks.backend(MadeChecks.drawn),
       overrides: [links.override],
     );
     await openReviewExpanded(tester);
     await openChecks(tester);
 
-    await restOn(tester, checkLine(PullChecks.failedName));
-    await tester.tap(checkButton(PullChecks.failedName, 'Open on GitHub'));
+    await restOn(tester, checkLine(MadeChecks.failedName));
+    await tester.tap(checkButton(MadeChecks.failedName, 'Open on GitHub'));
     await tester.pump();
 
     expect(links.opened, [
-      (Uri.parse(PullChecks.failedUrl), LaunchMode.externalApplication),
+      (Uri.parse(MadeChecks.failedUrl), LaunchMode.externalApplication),
     ]);
   });
 
@@ -332,11 +332,11 @@ void main() {
       late FakeBackend backend;
 
       setUp(
-        () => backend = PullChecks.backend(
-          PullChecks.of([
-            PullChecks.running,
-            ...PullChecks.passed,
-            PullChecks.skipped,
+        () => backend = MadeChecks.backend(
+          MadeChecks.of([
+            MadeChecks.running,
+            ...MadeChecks.passed,
+            MadeChecks.skipped,
           ]),
         ),
       );
@@ -356,8 +356,8 @@ void main() {
     late FakeBackend backend;
 
     setUp(
-      () => backend = PullChecks.backend(
-        PullChecks.of([...PullChecks.passed, PullChecks.skipped]),
+      () => backend = MadeChecks.backend(
+        MadeChecks.of([...MadeChecks.passed, MadeChecks.skipped]),
       ),
     );
 
@@ -375,9 +375,9 @@ void main() {
     'when Checks is clicked, '
     'then the neutral one has a line of its own, 1 neutral, after 1 passed.',
     (tester) async {
-      final backend = PullChecks.backend(
-        PullChecks.of([
-          PullChecks.passed.first,
+      final backend = MadeChecks.backend(
+        MadeChecks.of([
+          MadeChecks.passed.first,
           const ReviewChecksRow(
             id: 'run/20',
             name: 'Nightly',
@@ -397,7 +397,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = PullChecks.backend(PullChecks.withCancelled));
+      setUp(() => backend = MadeChecks.backend(MadeChecks.withCancelled));
 
       testWidgets('when it opens given the window, '
           'then its key is a ✕ with the 1 that failed.', (tester) async {
@@ -432,8 +432,8 @@ void main() {
       late FakeBackend backend;
 
       setUp(
-        () => backend = PullChecks.backend(
-          PullChecks.of([PullChecks.passed.first, PullChecks.cancelled]),
+        () => backend = MadeChecks.backend(
+          MadeChecks.of([MadeChecks.passed.first, MadeChecks.cancelled]),
         ),
       );
 
@@ -459,7 +459,7 @@ void main() {
   testWidgets("Given PR #212's review, its last commit with no checks, "
       'when it opens given the window, '
       'then its list has no Checks key.', (tester) async {
-    final backend = PullChecks.backend(PullChecks.of(const []));
+    final backend = MadeChecks.backend(MadeChecks.of(const []));
     await startWithReview(tester, backend);
 
     await openReviewExpanded(tester);
@@ -473,26 +473,26 @@ void main() {
     'then it stands after its name, and its time stays where it stood.',
     (tester) async {
       final failed = ReviewChecksRow(
-        id: PullChecks.failed.id,
-        name: PullChecks.failedName,
+        id: MadeChecks.failed.id,
+        name: MadeChecks.failedName,
         state: ReviewChecksState.failed,
-        startedAt: PullChecks.failed.startedAt,
-        endedAt: PullChecks.failed.endedAt,
+        startedAt: MadeChecks.failed.startedAt,
+        endedAt: MadeChecks.failed.endedAt,
       );
-      final checks = PullChecks.of([failed, PullChecks.running]);
-      final backend = PullChecks.backend(checks);
+      final checks = MadeChecks.of([failed, MadeChecks.running]);
+      final backend = MadeChecks.backend(checks);
       await _openOnChecks(tester, backend);
       final time = tester.getRect(find.text('6 min 12 s'));
 
       backend.tellReview(
-        PullChecks.reviewOf(checks).withChecksMoved(
+        MadeChecks.reviewOf(checks).withChecksMoved(
           ReviewChecksMove(
             head: ReviewPage.second,
             checks: 2,
             runningChecks: 1,
             failedChecks: 1,
-            failingCheck: PullChecks.failedName,
-            moved: [PullChecks.failed],
+            failingCheck: MadeChecks.failedName,
+            moved: [MadeChecks.failed],
           ),
         ),
       );
@@ -516,13 +516,13 @@ void main() {
     'when the first of them come, '
     'then the keys beside Checks are on their way to the room it leaves them as it comes, and end there.',
     (tester) async {
-      final backend = PullChecks.backend(PullChecks.of(const []));
+      final backend = MadeChecks.backend(MadeChecks.of(const []));
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
       double beside() => tester.getCenter(reviewKey('Commits')).dx;
       final from = beside();
 
-      backend.tellReview(PullChecks.reviewOf(PullChecks.drawn));
+      backend.tellReview(MadeChecks.reviewOf(MadeChecks.drawn));
       await tester.pump();
       await tester.pump();
       await tester.pump(midMotion);
@@ -536,7 +536,7 @@ void main() {
   testWidgets("Given PR #212's review from a server that reads no checks, "
       'when it opens given the window, '
       'then its list has no Checks key.', (tester) async {
-    final backend = PullChecks.backend(null);
+    final backend = MadeChecks.backend(null);
     await startWithReview(tester, backend);
 
     await openReviewExpanded(tester);
@@ -550,7 +550,7 @@ void main() {
     setUp(
       () => backend = HarborAsk.backend(
         review: HarborAsk.review.withChecks(
-          PullChecks.of([PullChecks.failed, PullChecks.running]),
+          MadeChecks.of([MadeChecks.failed, MadeChecks.running]),
         ),
       ),
     );
@@ -575,7 +575,7 @@ void main() {
     ) async {
       await open(tester);
 
-      await askFromCheck(tester, PullChecks.failedName);
+      await askFromCheck(tester, MadeChecks.failedName);
 
       expect(box(tester), 'App tests · 3 of 4 failed on #5602: find why.');
     });
@@ -584,7 +584,7 @@ void main() {
         'then the box asks how it ends.', (tester) async {
       await open(tester);
 
-      await askFromCheck(tester, PullChecks.runningName);
+      await askFromCheck(tester, MadeChecks.runningName);
 
       expect(
         box(tester),
@@ -597,7 +597,7 @@ void main() {
       "then Docs pass is sent the ask with the PR's address.",
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
 
         await clickInSheet(tester, 'Docs pass');
 
@@ -614,7 +614,7 @@ void main() {
       "then the review's own Ask an agent starts from the review's own ask.",
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
         await clickInSheet(tester, 'Docs pass');
         await tester.tap(find.text('Undo'));
         await settle(tester);
@@ -633,7 +633,7 @@ void main() {
       'then a new chat starts from the ask and holds the review.',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
         await clickInSheet(tester, 'New reviewer');
 
         await clickInSheet(tester, 'Start reviewer');
@@ -663,7 +663,7 @@ void main() {
       "then the box holds your words, and the review's own ask is as it was.",
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
         await tester.enterText(
           inAskSheet(find.byType(EditableText)),
           'Run it again, twice.',
@@ -671,7 +671,7 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
 
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
 
         expect(
           (box: box(tester), kept: backend.reviewAsksSet.length),
@@ -685,11 +685,11 @@ void main() {
       'then the sheet stays open on the words it had.',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.runningName);
+        await askFromCheck(tester, MadeChecks.runningName);
 
         backend.tellReview(
           HarborAsk.review.withChecks(
-            PullChecks.of([PullChecks.failed, PullChecks.ranOut]),
+            MadeChecks.of([MadeChecks.failed, MadeChecks.ranOut]),
           ),
         );
         await settle(tester);
@@ -706,19 +706,19 @@ void main() {
       'then it stays where it stood under Running, now passed, as long as its sheet is open.',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.runningName);
-        final before = tester.getTopLeft(checkLine(PullChecks.runningName));
+        await askFromCheck(tester, MadeChecks.runningName);
+        final before = tester.getTopLeft(checkLine(MadeChecks.runningName));
 
         backend.tellReview(
           HarborAsk.review.withChecks(
-            PullChecks.of([PullChecks.failed, PullChecks.ranOut]),
+            MadeChecks.of([MadeChecks.failed, MadeChecks.ranOut]),
           ),
         );
         await settle(tester);
 
         expect(
           (
-            at: tester.getTopLeft(checkLine(PullChecks.runningName)),
+            at: tester.getTopLeft(checkLine(MadeChecks.runningName)),
             read: checksRead(tester).skip(2).take(2).join(', '),
           ),
           (
@@ -734,10 +734,10 @@ void main() {
       'then it goes to 1 passed, and Running goes.',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.runningName);
+        await askFromCheck(tester, MadeChecks.runningName);
         backend.tellReview(
           HarborAsk.review.withChecks(
-            PullChecks.of([PullChecks.failed, PullChecks.ranOut]),
+            MadeChecks.of([MadeChecks.failed, MadeChecks.ranOut]),
           ),
         );
         await settle(tester);
@@ -754,14 +754,14 @@ void main() {
       'then the sheet stays open on your words.',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
         await tester.enterText(
           inAskSheet(find.byType(EditableText)),
           'Run it again, twice.',
         );
 
         backend.tellReview(
-          HarborAsk.review.withChecks(PullChecks.of(const [])),
+          HarborAsk.review.withChecks(MadeChecks.of(const [])),
         );
         await settle(tester);
 
@@ -777,9 +777,9 @@ void main() {
       'then the sheet closes, and the list goes to Threads (review-list/p1 A).',
       (tester) async {
         await open(tester);
-        await askFromCheck(tester, PullChecks.failedName);
+        await askFromCheck(tester, MadeChecks.failedName);
         backend.tellReview(
-          HarborAsk.review.withChecks(PullChecks.of(const [])),
+          HarborAsk.review.withChecks(MadeChecks.of(const [])),
         );
         await settle(tester);
 
@@ -801,13 +801,13 @@ void main() {
     (tester) async {
       final backend = HarborAsk.backend(
         heldBy: MadeUp.docsPass.id,
-        review: HarborAsk.review.withChecks(PullChecks.of([PullChecks.failed])),
+        review: HarborAsk.review.withChecks(MadeChecks.of([MadeChecks.failed])),
       );
       await startOnHarbor(tester, backend, at: pagesTime);
       await openPullFromRow(tester, 5602);
       await showReviewList(tester);
       await openChecks(tester);
-      await askFromCheck(tester, PullChecks.failedName);
+      await askFromCheck(tester, MadeChecks.failedName);
 
       await clickInSheet(tester, 'Docs pass');
 

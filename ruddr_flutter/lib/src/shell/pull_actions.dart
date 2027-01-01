@@ -131,6 +131,32 @@ final pullPeopleProvider = FutureProvider.autoDispose
   };
 }
 
+/// How large a pull request's state is drawn where it stands: its [height], its
+/// [side], its [glyph], and its words' size, [type].
+enum PullMarkSize {
+  /// After its title at the head of its review, or of its screen.
+  inHead(height: 22, side: 7, glyph: 13, type: 12),
+
+  /// After the title of its review's card in the chat, and of its row in Work
+  /// (page 158's `.rct .stc`).
+  onCard(height: 19, side: 6, glyph: 11.5, type: 11.5),
+
+  /// On its row's line in *Pull requests*, no taller than its words.
+  inRow(height: 17, side: 7, glyph: 11, type: FontSizes.xs);
+
+  const PullMarkSize({
+    required this.height,
+    required this.side,
+    required this.glyph,
+    required this.type,
+  });
+
+  final double height;
+  final double side;
+  final double glyph;
+  final double type;
+}
+
 /// A pull request's [state], as its chip is drawn wherever it stands (page
 /// 156's `.stc`): its glyph and its word in GitHub's own colours, and ⌄ where a
 /// click on it [opens] what can be done.
@@ -140,49 +166,45 @@ class PullStateMark extends StatelessWidget {
     super.key,
     this.opens = false,
     this.lit = 0,
-    this.inRow = false,
+    this.size = PullMarkSize.inHead,
   });
 
   final PullState state;
   final bool opens;
-
-  /// Whether it stands on a row's line, no taller than its words.
-  final bool inRow;
+  final PullMarkSize size;
 
   /// How far its hover's ground has come in over its own.
   final double lit;
 
-  static const _height = 22.0;
-  static const _rowHeight = 17.0;
-  static const _side = 7.0;
   static const _gap = 5.0;
-  static const _glyph = 13.0;
-  static const _rowGlyph = 11.0;
   static const _chevron = 10.0;
 
-  static TextStyle get _words =>
-      const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, height: 1);
+  static TextStyle _wordsAt(PullMarkSize size) =>
+      TextStyle(fontSize: size.type, fontWeight: FontWeight.w500, height: 1);
 
-  /// How wide [state]'s stands under [context], whole.
+  /// How wide [state]'s stands under [context] at the head of its review,
+  /// whole.
   static double widthOf(
     BuildContext context,
     PullState state, {
     required bool opens,
-  }) =>
-      (2 * _side +
-              _glyph +
-              _gap +
-              lineWidthOf(context, state.label, style: _words) +
-              (opens ? _gap + _chevron : 0))
-          .ceilToDouble();
+  }) {
+    const size = PullMarkSize.inHead;
+    return (2 * size.side +
+            size.glyph +
+            _gap +
+            lineWidthOf(context, state.label, style: _wordsAt(size)) +
+            (opens ? _gap + _chevron : 0))
+        .ceilToDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final (:glyph, :ink, :ground) = _lookOf(state, palette);
     return Container(
-      height: TextSize.box(context, inRow ? _rowHeight : _height),
-      padding: const EdgeInsets.symmetric(horizontal: _side),
+      height: TextSize.box(context, size.height),
+      padding: EdgeInsets.symmetric(horizontal: size.side),
       decoration: ControlDecoration(
         color: Color.alphaBlend(
           palette.hover.withValues(alpha: palette.hover.a * lit),
@@ -193,15 +215,12 @@ class PullStateMark extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: _gap,
         children: [
-          Glyph(glyph, size: inRow ? _rowGlyph : _glyph, color: ink),
+          Glyph(glyph, size: size.glyph, color: ink),
           Text(
             state.label,
             maxLines: 1,
             softWrap: false,
-            style: _words.copyWith(
-              fontSize: inRow ? FontSizes.xs : null,
-              color: ink,
-            ),
+            style: _wordsAt(size).copyWith(color: ink),
           ),
           if (opens)
             Glyph(
@@ -213,6 +232,47 @@ class PullStateMark extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How a pull request's [state] is read aloud.
+String _saidOf(PullState state) => 'Its state on GitHub: ${state.label}';
+
+/// What a pull request's state is drawn as, [child], by its [key]: as the key
+/// changes, one crosses into the next, its room gliding with it (motion.md,
+/// *The rule*).
+class _StateCrosses extends StatelessWidget {
+  const _StateCrosses({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GlideSize(
+    child: AnimatedSwitcher(
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      child: child,
+    ),
+  );
+}
+
+/// A pull request's [state] where it's said alone, with nothing to do to it
+/// there: its mark ([PullStateMark]), which crosses into the next as it changes.
+class PullStateSaid extends StatelessWidget {
+  const PullStateSaid(this.state, {super.key, this.size = PullMarkSize.inHead});
+
+  final PullState state;
+  final PullMarkSize size;
+
+  @override
+  Widget build(BuildContext context) => _StateCrosses(
+    child: Semantics(
+      key: ValueKey(state),
+      label: _saidOf(state),
+      excludeSemantics: true,
+      child: PullStateMark(state, size: size),
+    ),
+  );
 }
 
 /// The state of pull request [number], which [on] says, as its chip after its
@@ -238,24 +298,7 @@ class PullStateChip extends HookConsumerWidget {
     final open = useState(false);
     final closes = useState(0);
     if (state == null) return const SizedBox.shrink();
-    Widget crossed(Widget child) => GlideSize(
-      child: AnimatedSwitcher(
-        duration: Motion.of(context).medium,
-        switchInCurve: Motion.curve,
-        switchOutCurve: Motion.reverseCurve,
-        child: KeyedSubtree(key: ValueKey((state, moves)), child: child),
-      ),
-    );
-    final said = 'Its state on GitHub: ${state.label}';
-    if (!moves) {
-      return crossed(
-        Semantics(
-          label: said,
-          excludeSemantics: true,
-          child: PullStateMark(state),
-        ),
-      );
-    }
+    if (!moves) return PullStateSaid(state);
     return Stack(
       alignment: AlignmentDirectional.bottomStart,
       clipBehavior: Clip.none,
@@ -263,10 +306,11 @@ class PullStateChip extends HookConsumerWidget {
         Popover(
           onOpen: (opened) => open.value = opened,
           anchor: (context, toggle) => TouchTarget(
-            child: crossed(
-              Control(
+            child: _StateCrosses(
+              child: Control(
+                key: ValueKey(state),
                 says: ControlSays.label,
-                label: said,
+                label: _saidOf(state),
                 expanded: open.value,
                 on: open.value,
                 onTap: toggle,

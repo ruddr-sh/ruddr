@@ -7,6 +7,7 @@ import '../model/chat_model.dart';
 import '../model/count_label.dart';
 import '../model/decision.dart' show Decision, DecisionBlock, topicLabelOf;
 import '../model/page.dart';
+import '../model/pull_standing.dart' show ReviewPull;
 import '../model/review.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
@@ -27,6 +28,8 @@ import 'message_images.dart';
 import 'message_text.dart';
 import 'page_pane.dart' show questionTextOf;
 import 'pages_state.dart';
+import 'pull_actions.dart' show PullMarkSize, PullStateSaid;
+import 'review_pull_says.dart';
 import 'review_state.dart';
 import 'thread_landing.dart';
 
@@ -54,6 +57,13 @@ String openPageLabel(AgentPage page) =>
 /// line in its place, as round 3 of design page 4 draws it: Its work, its
 /// folders, how many of your notes wait to be sent on it, and that it
 /// opens beside the chat on the desktop or over it on the phone.
+///
+/// A PR's review says how its PR stands too (A796; review-card/p1 A; design
+/// page 158): its state after its title, its checks and its size under it, and
+/// whose move it is at its foot. Its Open review is gold while its row in Work
+/// waits on you or is to review, plain once you've read its changes. Merged or
+/// closed, it closes up to its title, and opens on a click anywhere on it. A
+/// branch's says its size alone.
 class PageCardView extends ConsumerWidget {
   const PageCardView({
     super.key,
@@ -146,12 +156,19 @@ class PageCardView extends ConsumerWidget {
     // motion).
     final count = waiting.length;
     final waits = count > 0 || toSend > 0;
+    final said = review is ChatReview ? review : null;
+    final pull = said?.pull;
+    final over = pull?.state.over ?? false;
+    final read = said?.group == ReviewGroup.reviewed;
+    final facts = said == null || said.ofTeam || over
+        ? const <InlineSpan>[]
+        : reviewFactsOf(palette, pull: pull, size: said.size);
     final foot = Row(
-      key: ValueKey(waits),
+      key: ValueKey((waits, read, pull?.move, pull?.yourMove)),
       spacing: 8,
       children: [
         Expanded(
-          child: !waits
+          child: !waits && pull?.move == null
               ? const SizedBox.shrink()
               : Align(
                   alignment: Alignment.centerLeft,
@@ -159,6 +176,8 @@ class PageCardView extends ConsumerWidget {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
+                      if (pull case ReviewPull(:final move?))
+                        PullMovePill(pull: pull, move: move),
                       if (count > 0)
                         DecisionPill(
                           words:
@@ -177,7 +196,7 @@ class PageCardView extends ConsumerWidget {
         ),
         Button(
           label: openPageLabel(page),
-          look: ButtonLook.primary,
+          look: read ? ButtonLook.plain : ButtonLook.primary,
           small: true,
           onPressed: open,
         ),
@@ -216,7 +235,15 @@ class PageCardView extends ConsumerWidget {
           null => [TextSpan(text: page.file)],
         },
         titleInWords: review?.title != null,
-        foot: foot,
+        stands: switch (pull) {
+          final pull? => PullStateSaid(pull.state, size: PullMarkSize.onCard),
+          null => null,
+        },
+        says: facts.isEmpty
+            ? null
+            : Text.rich(dotted(facts), style: reviewFactsStyle(palette)),
+        foot: over ? null : foot,
+        onOpen: open,
         // Under today's pill, each question waiting on you, as long as it
         // waits: one that settles folds away as the card closes up under it
         // (motion.md, *Cards*).

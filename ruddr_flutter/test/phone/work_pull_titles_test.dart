@@ -48,8 +48,8 @@ void main() {
         await openCode(tester);
 
         expect(workListed(tester).where((row) => row.contains('harbor#')), [
-          'fix: Keep the tide tables after a restart / Design pages · answered your note / harbor#481 · fix/tide-restart',
-          'docs: Say which berths are free / Design pages · answered your note / harbor#493 · docs/free-berths',
+          'fix: Keep the tide tables after a restart / harbor#481 / 15:38 / Design pages · answered your note',
+          'docs: Say which berths are free / harbor#493 / 15:20 / Design pages · answered your note',
         ]);
       });
 
@@ -66,7 +66,7 @@ void main() {
             tester,
           ).where((row) => row.contains(' / ') && !row.contains('harbor#')),
           [
-            startsWith('Optimizer / asks you to check / '),
+            startsWith('Optimizer / Claude / '),
             startsWith('Design pages / a team · 4 units / '),
           ],
         );
@@ -81,8 +81,8 @@ void main() {
         await openOwnCodeOnPhone(tester, CodeWork.designPages.id);
 
         expect(workListed(tester).where((row) => row.contains('harbor#')), [
-          'fix: Keep the tide tables after a restart / answered your note / harbor#481 · fix/tide-restart',
-          'docs: Say which berths are free / answered your note / harbor#493 · docs/free-berths',
+          'fix: Keep the tide tables after a restart / harbor#481 / 15:38 / answered your note',
+          'docs: Say which berths are free / harbor#493 / 15:20 / answered your note',
         ]);
       });
     },
@@ -137,8 +137,8 @@ void main() {
       await openCode(tester);
 
       expect(workListed(tester).skip(1), [
-        'fix: Keep the tide tables after a restart / Design pages / answered your note / harbor#481 · fix/tide-restart',
-        'docs: Say which berths are free / Design pages / answered your note / harbor#493 · docs/free-berths',
+        'fix: Keep the tide tables after a restart / harbor#481 / 15:38 / Design pages / answered your note',
+        'docs: Say which berths are free / harbor#493 / 15:20 / Design pages / answered your note',
       ]);
     },
   );

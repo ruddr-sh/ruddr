@@ -182,7 +182,7 @@ void main() {
           allOf(
             startsWith('Optimizer / '),
             endsWith(
-              ' · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
+              ' / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
             ),
           ),
         ]);
@@ -224,7 +224,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
+          'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
         ]);
       });
 
@@ -334,7 +334,7 @@ void main() {
             (
               work:
                   'TO REVIEW 1 | '
-                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
+                  'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
               review: 0,
             ),
           );
@@ -458,7 +458,7 @@ void main() {
               view: null,
               work:
                   'TO REVIEW 1 | '
-                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
+                  'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
             ),
           );
         },
@@ -881,7 +881,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Picker keeps its place / rocket-sled · picker / 5 files · +60 −8 / 15:10',
+            'Picker keeps its place / rocket-sled · picker · 5 files +60 −8 / 15:10',
           ]);
         },
       );
@@ -897,7 +897,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Claude / kestrel-pages · pages / 3 files · +40 −2 / 15:30',
+            'Design pages / Claude / kestrel-pages · pages · 3 files +40 −2 / 15:30',
           ]);
         },
       );

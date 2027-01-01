@@ -135,7 +135,7 @@ void main() {
   group("Given PR #212's review, a check of its 14 failed,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = PullChecks.backend(PullChecks.drawn));
+    setUp(() => backend = MadeChecks.backend(MadeChecks.drawn));
 
     testWidgets('when its Checks open on a phone turned sideways, '
         'then their lines go from side to side (review-list/p1 A).', (

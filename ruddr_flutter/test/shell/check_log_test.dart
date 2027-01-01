@@ -451,8 +451,8 @@ void main() {
         backend
           ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
           ..tellReview(
-            PullChecks.reviewOf(
-              PullChecks.of([CheckLogs.ranOut], head: ReviewPage.third),
+            MadeChecks.reviewOf(
+              MadeChecks.of([CheckLogs.ranOut], head: ReviewPage.third),
             ),
           );
         await letPageSettle(tester);
@@ -472,8 +472,8 @@ void main() {
         final stood = logShown(tester);
 
         backend.tellReview(
-          PullChecks.reviewOf(
-            PullChecks.of([
+          MadeChecks.reviewOf(
+            MadeChecks.of([
               CheckLogs.row('job/9', 'Analyze', ReviewChecksState.passed),
             ], head: ReviewPage.third),
           ),
@@ -951,7 +951,7 @@ void main() {
 
       setUp(
         () =>
-            backend = CheckLogs.backend(PullChecks.of([CheckLogs.analyze]))
+            backend = CheckLogs.backend(MadeChecks.of([CheckLogs.analyze]))
               ..setCheck(
                 CheckRead(
                   id: CheckLogs.analyze.id,
@@ -1012,7 +1012,7 @@ void main() {
 
     setUp(
       () => backend = CheckLogs.backend(
-        PullChecks.of([CheckLogs.running, CheckLogs.analyze]),
+        MadeChecks.of([CheckLogs.running, CheckLogs.analyze]),
       )..setCheck(CheckLogs.runs),
     );
 
@@ -1054,8 +1054,8 @@ void main() {
         backend
           ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
           ..tellReview(
-            PullChecks.reviewOf(
-              PullChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
+            MadeChecks.reviewOf(
+              MadeChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
             ),
           );
         await letPageSettle(tester);
@@ -1077,8 +1077,8 @@ void main() {
         backend
           ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
           ..tellReview(
-            PullChecks.reviewOf(
-              PullChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
+            MadeChecks.reviewOf(
+              MadeChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
             ),
           );
         await letPageSettle(tester);
@@ -1110,8 +1110,8 @@ void main() {
         backend
           ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
           ..tellReview(
-            PullChecks.reviewOf(
-              PullChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
+            MadeChecks.reviewOf(
+              MadeChecks.of([CheckLogs.ranOut, CheckLogs.analyze]),
             ),
           );
         await letPageSettle(tester);
@@ -1267,7 +1267,7 @@ void main() {
     'then its kind stands open under Failed on the two, its own row lit.',
     (tester) async {
       final backend = CheckLogs.backend(
-        PullChecks.of([CheckLogs.failed, CheckLogs.running]),
+        MadeChecks.of([CheckLogs.failed, CheckLogs.running]),
       )..setCheck(CheckLogs.runs);
       await openChecksOn(tester, backend);
       await pressOn(tester, inChecks(find.text(CheckLogs.kind)).last);
@@ -1276,8 +1276,8 @@ void main() {
       backend
         ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
         ..tellReview(
-          PullChecks.reviewOf(
-            PullChecks.of([CheckLogs.failed, CheckLogs.ranOut]),
+          MadeChecks.reviewOf(
+            MadeChecks.of([CheckLogs.failed, CheckLogs.ranOut]),
           ),
         );
       await letPageSettle(tester);
@@ -1302,7 +1302,7 @@ void main() {
     'then that kind stands with how many of it failed, open on that one.',
     (tester) async {
       final backend = CheckLogs.backend(
-        PullChecks.of([
+        MadeChecks.of([
           CheckLogs.failed,
           for (final station in const ['atlas', 'tide'])
             CheckLogs.row(
@@ -1386,7 +1386,7 @@ void main() {
     'when Checks is clicked, '
     'then their list stands alone, each on a row of its own.',
     (tester) async {
-      final backend = PullChecks.backend(CheckLogs.many);
+      final backend = MadeChecks.backend(CheckLogs.many);
       await startWithReview(tester, backend, size: checksWindow);
       await openReviewExpanded(tester);
 

@@ -155,14 +155,14 @@ void main() {
     'when its checks end, all passed, '
     "then its key's mark is a ✓, the list still on its files.",
     (tester) async {
-      final backend = CheckLogs.backend(PullChecks.of([CheckLogs.running]));
+      final backend = CheckLogs.backend(MadeChecks.of([CheckLogs.running]));
       await openReviewOnPhone(tester, backend);
       await pressReviewKey(tester, 'Files');
       final ran = checksKeyRead(tester);
 
       backend.tellReview(
-        PullChecks.reviewOf(
-          PullChecks.of([
+        MadeChecks.reviewOf(
+          MadeChecks.of([
             CheckLogs.row(
               CheckLogs.running.id,
               CheckLogs.running.name,

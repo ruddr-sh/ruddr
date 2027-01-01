@@ -110,7 +110,7 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await openLogOnPhone(
         tester,
-        CheckLogs.backend(PullChecks.of([CheckLogs.running, CheckLogs.analyze]))
+        CheckLogs.backend(MadeChecks.of([CheckLogs.running, CheckLogs.analyze]))
           ..setCheck(CheckLogs.runs),
         name: CheckLogs.running.name,
       );
@@ -129,7 +129,7 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await openLogOnPhone(
         tester,
-        CheckLogs.backend(PullChecks.of([CheckLogs.running, CheckLogs.analyze]))
+        CheckLogs.backend(MadeChecks.of([CheckLogs.running, CheckLogs.analyze]))
           ..setCheck(CheckLogs.runs),
         name: CheckLogs.running.name,
       );

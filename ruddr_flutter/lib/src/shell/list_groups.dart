@@ -470,7 +470,9 @@ class ListRowGround extends StatelessWidget {
 /// adds, in green, and removes, in red, in [style], as Code's Work says a
 /// row's (round 3's `.dl`) and a review's list its tree's and a file's
 /// (round 4's `.inr` and `.hv-dl`): "4 files · +219 −1", "+4 −1", or "no
-/// changes" for no file.
+/// changes" for no file. Where its [figures] have a type of their own, that
+/// tells them from the files, with no dot between, as on a review's card:
+/// "4 files +219 −1".
 class ChangedLines extends StatelessWidget {
   const ChangedLines({
     super.key,
@@ -485,15 +487,22 @@ class ChangedLines extends StatelessWidget {
   final int removed;
   final TextStyle style;
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final files = this.files;
-    if (files == 0) return Text('no changes', style: style);
-    return Text.rich(
+  /// Its words, in a line of others.
+  static TextSpan spanOf(
+    Palette palette, {
+    int? files,
+    required int added,
+    required int removed,
+    TextStyle? figures,
+  }) => TextSpan(
+    children: [
+      if (files != null)
+        TextSpan(
+          text: '${countLabel(files, 'file')}${figures == null ? ' · ' : ' '}',
+        ),
       TextSpan(
+        style: figures,
         children: [
-          if (files != null) TextSpan(text: '${countLabel(files, 'file')} · '),
           TextSpan(
             text: '+${linesLabel(added)}',
             style: TextStyle(color: palette.positive),
@@ -505,6 +514,14 @@ class ChangedLines extends StatelessWidget {
           ),
         ],
       ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (files == 0) return Text('no changes', style: style);
+    return Text.rich(
+      spanOf(Palette.of(context), files: files, added: added, removed: removed),
       style: style,
     );
   }

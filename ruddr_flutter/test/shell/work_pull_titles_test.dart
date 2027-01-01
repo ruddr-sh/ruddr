@@ -10,8 +10,9 @@ import 'code_door_test.dart' show openCodeDoor;
 import 'project_code_test.dart' show openCode, workListed;
 
 // A PR's row of the work leads with its PR's title (L758), so that two PRs of
-// one chat read apart: in a project's Work its chat's name follows, and in the
-// chat's own Code no PR's row says it. The phone's are in
+// one chat read apart: in a project's Work its chat's name starts its last line,
+// and in the chat's own Code no PR's row says it. These PRs' server says nothing
+// of how they stand, as one before S1022. The phone's are in
 // test/phone/work_pull_titles_test.dart.
 
 void main() {
@@ -31,7 +32,7 @@ void main() {
       );
 
       testWidgets("when kestrel's Code opens, "
-          "then each PR's row leads with its title, before Design pages and that its agent answered your note.", (
+          "then each PR's row leads with its title, over Design pages and that its agent answered your note.", (
         tester,
       ) async {
         await startOnKestrel(tester, backend);
@@ -39,8 +40,8 @@ void main() {
         await openCode(tester);
 
         expect(workListed(tester).where((row) => row.contains('harbor#')), [
-          'fix: Keep the tide tables after a restart / Design pages · answered your note / harbor#481 · fix/tide-restart / 3 files · +41 −6 / 15:38',
-          'docs: Say which berths are free / Design pages · answered your note / harbor#493 · docs/free-berths / 3 files · +41 −6 / 15:20',
+          'fix: Keep the tide tables after a restart / harbor#481 · 3 files +41 −6 / 15:38 / Design pages · answered your note',
+          'docs: Say which berths are free / harbor#493 · 3 files +41 −6 / 15:20 / Design pages · answered your note',
         ]);
       });
 
@@ -57,7 +58,7 @@ void main() {
             tester,
           ).where((row) => row.contains(' / ') && !row.contains('harbor#')),
           [
-            startsWith('Optimizer / Claude · asks you to check its work / '),
+            startsWith('Optimizer / Claude / '),
             startsWith('Design pages / a team · 4 units / '),
           ],
         );
@@ -72,12 +73,8 @@ void main() {
         await openCodeDoor(tester, CodeWork.designPages.id);
 
         expect(workListed(tester).where((row) => row.contains('harbor#')), [
-          startsWith(
-            'fix: Keep the tide tables after a restart / answered your note / harbor#481',
-          ),
-          startsWith(
-            'docs: Say which berths are free / answered your note / harbor#493',
-          ),
+          'fix: Keep the tide tables after a restart / harbor#481 · 3 files +41 −6 / 15:38 / answered your note',
+          'docs: Say which berths are free / harbor#493 · 3 files +41 −6 / 15:20 / answered your note',
         ]);
       });
 
@@ -90,8 +87,8 @@ void main() {
         expect(
           screenReaderLabels().where((label) => label.contains('harbor#')),
           [
-            startsWith('fix: Keep the tide tables after a restart\nDesign'),
-            startsWith('docs: Say which berths are free\nDesign'),
+            startsWith('fix: Keep the tide tables after a restart\nharbor#481'),
+            startsWith('docs: Say which berths are free\nharbor#493'),
           ],
         );
       });
@@ -115,7 +112,7 @@ void main() {
 
       testWidgets(
         "when kestrel's Code opens, "
-        'then Design pages and that its agent answered your note stand under the long title and beside the short one.',
+        'then Design pages and that its agent answered your note stand under the long title and under the short one.',
         (tester) async {
           await startOnKestrel(tester, backend);
 
@@ -127,14 +124,14 @@ void main() {
               long: _placeOf(tester, 'fix: Keep the tide tables', words),
               short: _placeOf(tester, 'docs: Free berths', words),
             ),
-            (long: _Place.under, short: _Place.beside),
+            (long: _Place.under, short: _Place.under),
           );
         },
       );
 
       testWidgets(
         "when Design pages' Code door opens, "
-        'then that its agent answered your note stands under the long title and beside the short one.',
+        'then that its agent answered your note stands under the long title and under the short one.',
         (tester) async {
           await startOnKestrel(tester, backend);
 
@@ -146,7 +143,7 @@ void main() {
               long: _placeOf(tester, 'fix: Keep the tide tables', words),
               short: _placeOf(tester, 'docs: Free berths', words),
             ),
-            (long: _Place.under, short: _Place.beside),
+            (long: _Place.under, short: _Place.under),
           );
         },
       );

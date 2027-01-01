@@ -134,7 +134,7 @@ void main() {
     'when Reopen is clicked and the app it starts comes up, '
     'then the review shows its checks (A488).',
     (tester) async {
-      final backend = PullChecks.backend(PullChecks.drawn);
+      final backend = MadeChecks.backend(MadeChecks.drawn);
       final install = FakeInstall(build: 'b2');
       await startWithReview(
         tester,

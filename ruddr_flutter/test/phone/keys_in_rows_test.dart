@@ -230,11 +230,11 @@ void main() {
       final links = OpenedLinks();
       await openReviewOnPhone(
         tester,
-        PullChecks.backend(PullChecks.drawn),
+        MadeChecks.backend(MadeChecks.drawn),
         overrides: [links.override],
       );
       await openChecks(tester);
-      await goToRow(tester, checkLine(PullChecks.failedName));
+      await goToRow(tester, checkLine(MadeChecks.failedName));
 
       await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
       final first = keyboardOn();
@@ -246,7 +246,7 @@ void main() {
       expect((first, second), ('Ask an agent', 'Open on GitHub'));
       expect(
         [for (final (link, _) in links.opened) '$link'],
-        [PullChecks.failedUrl],
+        [MadeChecks.failedUrl],
       );
     },
   );

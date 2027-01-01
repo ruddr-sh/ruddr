@@ -52,8 +52,8 @@ import '../support/keys.dart' show findTip;
 Finder get codeWork => find.byType(ProjectWork);
 
 /// What Code's Work lists, in its order: each heading's words and count,
-/// then each row's words, its name, what it is, its chips, its files and
-/// lines and its time, joined by ` / `.
+/// then each row's words as it draws them: what it leads with, what it is, each
+/// line of its folders, its time, and its last line, joined by ` / `.
 List<String> workListed(WidgetTester tester) => [
   for (final element
       in find
@@ -259,10 +259,10 @@ void main() {
 
         expect(workListed(tester), [
           'WAITING ON YOU 1',
-          'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
+          'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
-          'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
+          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+          'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
           'REVIEWED 1',
         ]);
       });
@@ -284,7 +284,7 @@ void main() {
 
           expect(workListed(tester).skip(5), [
             'REVIEWED 1',
-            'app-implementer-2 / Claude · ended / kestrel-app2 · app2 / no changes / Nov 17',
+            'app-implementer-2 / Claude · ended / kestrel-app2 · app2 · no changes / Nov 17',
           ]);
         },
       );
@@ -335,10 +335,10 @@ void main() {
 
           expect(workListed(tester), [
             'WAITING ON YOU 2',
-            'Brief / Claude · answered your note / kestrel · not committed / 2 files · +14 −3 / 15:41',
-            'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
+            'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 15:41 / answered your note',
+            'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
             'TO REVIEW 1',
-            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
             'REVIEWED 1',
           ]);
         },
@@ -379,17 +379,8 @@ void main() {
           await tester.pump();
 
           expect(
-            [
-              for (final text
-                  in find
-                      .descendant(
-                        of: workRow('Design pages'),
-                        matching: find.byType(Text),
-                      )
-                      .evaluate())
-                (text.widget as Text).data,
-            ].last,
-            '15:42',
+            workListed(tester)[3],
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / 15:42 / A110 / S125 / S128 / L167',
           );
         },
       );
@@ -447,8 +438,8 @@ void main() {
 
           expect(workListed(tester).skip(4), [
             'REVIEWED 2',
-            'Design pages / a team · its units landed / A110 / S125 / S128 / L167 / kestrel · projects / no changes / now',
-            'app-implementer-2 / Claude · ended / kestrel-app2 · app2 / no changes / Nov 17',
+            'Design pages / a team · its units landed / kestrel · projects · no changes / now / A110 / S125 / S128 / L167',
+            'app-implementer-2 / Claude · ended / kestrel-app2 · app2 · no changes / Nov 17',
           ]);
         },
       );
@@ -471,7 +462,7 @@ void main() {
 
         expect(workListed(tester), [
           'REVIEWED 1',
-          'app-implementer-2 / Claude · ended / kestrel-app2 · app2 / no changes / Nov 17',
+          'app-implementer-2 / Claude · ended / kestrel-app2 · app2 · no changes / Nov 17',
         ]);
       });
 
@@ -493,7 +484,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
         ]);
       });
 
@@ -690,10 +681,10 @@ void main() {
         [
           [
             'WAITING ON YOU 1',
-            'Optimizer / Claude · asks you to check its work / kestrel-optimizer · measure-tokens / kestrel · not committed / 4 files · +219 −1 / 15:40',
+            'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
             'TO REVIEW 2',
-            'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
-            'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+            'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
             'REVIEWED 1',
           ],
           2,
@@ -1121,7 +1112,7 @@ void main() {
 
       testWidgets(
         "when Code is clicked in its views and then Reviewed's heading, "
-        "then the PR's row stands under Reviewed, its title marked merged, with no changes and no dot.",
+        "then the PR's row stands under Reviewed, saying merged under its title, with no count of changes and no dot.",
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCode(tester);
@@ -1133,7 +1124,7 @@ void main() {
             [
               [
                 'REVIEWED 1',
-                'Pick a model from the list / Design pages · merged / rocket-sled · picker / no changes / 15:10',
+                'Pick a model from the list / rocket-sled · picker / 15:10 / Design pages · merged',
               ],
               0,
             ],
@@ -1203,7 +1194,7 @@ void main() {
             [
               [
                 'REVIEWED 1',
-                'Pick a model from the list / Design pages · merged · answered your note / rocket-sled · picker / no changes / 15:10',
+                'Pick a model from the list / rocket-sled · picker / 15:10 / Design pages · merged · answered your note',
               ],
               1,
             ],
@@ -1258,7 +1249,7 @@ void main() {
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 4 units in flight, 3 landed today / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+        'Design pages / a team · 4 units in flight, 3 landed today / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
       ]);
     },
   );
@@ -1281,7 +1272,7 @@ void main() {
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 1 unit in flight / A110 / S125 / S128 / L167 / kestrel · projects / 61 files · +3.1k −240 / now',
+        'Design pages / a team · 1 unit in flight / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
       ]);
     },
   );

@@ -629,7 +629,7 @@ Future<void> showGoalAndLoop(WidgetTester tester) async {
 
 /// Opens a review's checks.
 Future<void> showChecks(WidgetTester tester) async {
-  await openReviewOnPhone(tester, PullChecks.backend(PullChecks.drawn));
+  await openReviewOnPhone(tester, MadeChecks.backend(MadeChecks.drawn));
   await openChecks(tester);
 }
 

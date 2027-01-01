@@ -1638,17 +1638,21 @@ ReviewTalkState? _talkStateOf(wire.ReviewTalkState? state) => switch (state) {
   wire.ReviewTalkState.unknown || null => null,
 };
 
+/// [state], a pull request's on GitHub; null for none told, and for one the app
+/// doesn't know yet.
+PullState? _pullStateOf(wire.PullRequestState? state) => switch (state) {
+  wire.PullRequestState.open => PullState.open,
+  wire.PullRequestState.draft => PullState.draft,
+  wire.PullRequestState.merged => PullState.merged,
+  wire.PullRequestState.closed => PullState.closed,
+  wire.PullRequestState.unknown || null => null,
+};
+
 /// How a PR stands on GitHub (S1006), as its review and its row draw it, what
 /// the app doesn't know yet of what you may do passed by; null for none told,
 /// or a state it doesn't know.
 PullStanding? pullStandingOf(wire.PullRequestStanding? standing) {
-  final state = switch (standing?.state) {
-    wire.PullRequestState.open => PullState.open,
-    wire.PullRequestState.draft => PullState.draft,
-    wire.PullRequestState.merged => PullState.merged,
-    wire.PullRequestState.closed => PullState.closed,
-    wire.PullRequestState.unknown || null => null,
-  };
+  final state = _pullStateOf(standing?.state);
   if (standing == null || state == null) return null;
   return PullStanding(
     state: state,
@@ -2404,9 +2408,7 @@ WorkRow? workRowOf(wire.WorkRow row) {
     wire.WorkRowKind.chat => WorkKind.chat,
     wire.WorkRowKind.team => WorkKind.team,
     wire.WorkRowKind.pr => WorkKind.pr,
-    // A local branch's review (S283) draws as a chat's work: its chat's
-    // face, and its repository's folder and branch.
-    wire.WorkRowKind.branch => WorkKind.chat,
+    wire.WorkRowKind.branch => WorkKind.branch,
     _ => null,
   };
   if (kind == null) return null;
@@ -2435,11 +2437,7 @@ WorkRow? workRowOf(wire.WorkRow row) {
     added: row.added,
     removed: row.removed,
     at: row.at,
-    group: switch (row.group) {
-      wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
-      wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
-      _ => ReviewGroup.toReview,
-    },
+    group: _workGroupOf(row.group) ?? ReviewGroup.toReview,
     waits: workWaitsOf(row.waits),
     // A close the app doesn't know yet leaves it open, as before S291.
     closed: switch (row.closed) {
@@ -2447,6 +2445,40 @@ WorkRow? workRowOf(wire.WorkRow row) {
       wire.ReviewClose.closed => ReviewClose.closed,
       wire.ReviewClose.unknown || null => null,
     },
+    pull: reviewPullOf(row.pull),
+  );
+}
+
+/// [group], of a project's work; null for none told, and for one the app
+/// doesn't know yet.
+ReviewGroup? _workGroupOf(wire.ReviewGroup? group) => switch (group) {
+  wire.ReviewGroup.waitingOnYou => ReviewGroup.waitingOnYou,
+  wire.ReviewGroup.toReview => ReviewGroup.toReview,
+  wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
+  _ => null,
+};
+
+/// [pull], a review's pull request as its card in the chat and its row in Work
+/// say it (S1022): its checks once they're known; null for none told, and for
+/// one in a state the app doesn't know yet.
+ReviewPull? reviewPullOf(wire.ReviewPull? pull) {
+  final state = _pullStateOf(pull?.state);
+  if (pull == null || state == null) return null;
+  return ReviewPull(
+    state: state,
+    checks: switch (pull.checks) {
+      final checks? => PullChecks(
+        checks: checks,
+        runningChecks: pull.runningChecks ?? 0,
+        failedChecks: pull.failedChecks ?? 0,
+        cancelledChecks: pull.cancelledChecks ?? 0,
+        failingCheck: pull.failingCheck,
+      ),
+      null => null,
+    },
+    move: pull.move,
+    yourMove: pull.onYou,
+    approved: pull.approved,
   );
 }
 
@@ -4618,6 +4650,16 @@ ChatReview chatReviewOf(wire.ChatReview review) => ChatReview(
   fileCount: review.files,
   unitCount: review.units,
   commitCount: review.commits,
+  size: switch (review.size) {
+    final size? => (
+      files: size.files,
+      added: size.added,
+      removed: size.removed,
+    ),
+    null => null,
+  },
+  group: _workGroupOf(review.group),
+  pull: reviewPullOf(review.pull),
 );
 
 /// [move], what moved of a decision a card-taking stream holds (S527;

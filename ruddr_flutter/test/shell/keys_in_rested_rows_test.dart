@@ -152,12 +152,12 @@ void main() {
       final links = OpenedLinks();
       await startWithReview(
         tester,
-        PullChecks.backend(PullChecks.drawn),
+        MadeChecks.backend(MadeChecks.drawn),
         overrides: [links.override],
       );
       await openReviewExpanded(tester);
       await openChecks(tester);
-      await goToRow(tester, checkLine(PullChecks.failedName));
+      await goToRow(tester, checkLine(MadeChecks.failedName));
 
       final reached = await rightBy(tester, 2);
       await pressOn(tester, LogicalKeyboardKey.enter);
@@ -165,7 +165,7 @@ void main() {
       expect(reached, ['Ask an agent', 'Open on GitHub']);
       expect(
         [for (final (link, _) in links.opened) '$link'],
-        [PullChecks.failedUrl],
+        [MadeChecks.failedUrl],
       );
     },
   );

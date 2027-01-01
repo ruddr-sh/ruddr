@@ -20,16 +20,25 @@ class MiddleCut extends StatelessWidget {
 /// Work row's close after its PR's title (A202).
 class EndCut extends StatelessWidget {
   const EndCut(this.text, {super.key, required this.kept, this.style})
-    : spans = const [];
+    : spans = const [],
+      keptAs = null;
 
   /// The words of [spans], each drawn in its own style over [style], as a
   /// PR's title's code is, and cut where they stand as they're drawn.
   const EndCut.spans(this.spans, {super.key, required this.kept, this.style})
-    : text = null;
+    : text = null,
+      keptAs = null;
+
+  /// As [EndCut.spans], what it keeps being [keptAs], drawn in its own styles, as
+  /// a change's size is.
+  EndCut.before(TextSpan this.keptAs, this.spans, {super.key, this.style})
+    : text = null,
+      kept = keptAs.toPlainText();
 
   final String? text;
   final List<TextSpan> spans;
   final String kept;
+  final TextSpan? keptAs;
   final TextStyle? style;
 
   @override
@@ -60,7 +69,11 @@ class EndCut extends StatelessWidget {
     return TextSpan(
       children: [
         ...children,
-        TextSpan(text: after),
+        if (keptAs case final keptAs?) ...[
+          if (after != kept) TextSpan(text: after.replaceFirst(kept, '')),
+          keptAs,
+        ] else
+          TextSpan(text: after),
       ],
     );
   }

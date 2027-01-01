@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -77,7 +76,7 @@ void main() {
       });
 
       testWidgets('when you tap Code, '
-          'then it lists Optimizer waiting on you, Design pages and Brief to review, and Reviewed folded, each row its name, what it is and its chips.', (
+          'then it lists Optimizer waiting on you, Design pages and Brief to review, and Reviewed folded, each row its name, what it is, its folders, when and why it waits on you.', (
         tester,
       ) async {
         await startOnKestrelPhone(tester, backend);
@@ -87,10 +86,10 @@ void main() {
 
         expect(workListed(tester), [
           'WAITING ON YOU 1',
-          'Optimizer / asks you to check / kestrel-optimizer · measure-tokens / kestrel · not committed',
+          'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed / asks you to check its work',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / A110 / S125 / S128 / L167 / kestrel · projects',
-          'Brief / Claude / kestrel · not committed',
+          'Design pages / a team · 4 units / kestrel · projects / now / A110 / S125 / S128 / L167',
+          'Brief / Claude / kestrel · not committed / 14:20',
           'REVIEWED 1',
         ]);
       });
@@ -187,7 +186,7 @@ void main() {
   );
 
   group(
-    "Given Brief's work to review on branch feature/project-code-review-navigation, and Home in Projects on kestrel on the phone,",
+    "Given Brief's work to review on branch feature/project-code-review-navigation-over-every-chat-of-it, and Home in Projects on kestrel on the phone,",
     () {
       late FakeBackend backend;
 
@@ -202,7 +201,8 @@ void main() {
               folders: const [
                 WorkFolder(
                   name: 'kestrel',
-                  branch: 'feature/project-code-review-navigation',
+                  branch:
+                      'feature/project-code-review-navigation-over-every-chat-of-it',
                 ),
               ],
               files: 2,
@@ -213,28 +213,23 @@ void main() {
       );
 
       testWidgets('when you tap Code, '
-          "then the branch's chip cuts its label short inside Brief's row.", (
-        tester,
-      ) async {
+          "then the branch is cut short inside Brief's row.", (tester) async {
         await startOnKestrelPhone(tester, backend);
 
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
-        final chip = tester.getRect(
-          find.descendant(
-            of: workRow('Brief'),
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is Text &&
-                  widget.data ==
-                      'kestrel · feature/project-code-review-navigation',
-            ),
-          ),
+        final line = find.descendant(
+          of: workRow('Brief'),
+          matching: find.textContaining('kestrel · feature/'),
         );
+        final row = tester.getRect(workRow('Brief'));
         expect(
-          chip.right,
-          lessThanOrEqualTo(tester.getRect(workRow('Brief')).right),
+          (
+            cut: lineOf(tester, line).cut,
+            inside: tester.getRect(line).right <= row.right,
+          ),
+          (cut: true, inside: true),
         );
       });
     },
@@ -413,7 +408,7 @@ void main() {
 
       testWidgets(
         "when you tap Code and then Reviewed's heading, "
-        "then the PR's row stands under Reviewed, its title marked merged, with no dot.",
+        "then the PR's row stands under Reviewed, saying merged under its title, with no dot.",
         (tester) async {
           await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
@@ -426,7 +421,7 @@ void main() {
             [
               [
                 'REVIEWED 1',
-                'Pick a model from the list / Design pages · merged / rocket-sled · picker',
+                'Pick a model from the list / rocket-sled · picker / 15:10 / Design pages · merged',
               ],
               0,
             ],
@@ -488,7 +483,7 @@ void main() {
 
       expect(workListed(tester), [
         'REVIEWED 1',
-        'Pick a model from the list / Design pages · closed / rocket-sled · picker',
+        'Pick a model from the list / rocket-sled · picker / 15:10 / Design pages · closed',
       ]);
     },
   );
@@ -565,7 +560,7 @@ void main() {
             [
               [
                 'REVIEWED 1',
-                'Pick a model from the list / Design pages · merged · answered your note / rocket-sled · picker',
+                'Pick a model from the list / rocket-sled · picker / 15:10 / Design pages · merged · answered your note',
               ],
               1,
             ],

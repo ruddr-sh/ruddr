@@ -18,7 +18,7 @@ import 'reviews.dart';
 /// PR #212's checks as design page 98 draws them (S698; A488), every word of
 /// them made up: fourteen on its last commit, one failed, one running, eleven
 /// passed and one skipped.
-abstract final class PullChecks {
+abstract final class MadeChecks {
   static const failedName = 'App tests · 3 of 4';
   static const runningName = 'Server tests · 2 of 2';
   static const failedUrl =
