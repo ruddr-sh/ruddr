@@ -25,6 +25,7 @@ import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_on.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/files.dart';
@@ -2446,6 +2447,43 @@ WorkRow? workRowOf(wire.WorkRow row) {
       wire.ReviewClose.unknown || null => null,
     },
     pull: reviewPullOf(row.pull),
+    closes: switch (row.closes) {
+      final closes? => List.unmodifiable([
+        for (final issue in closes)
+          WorkIssue(
+            repository: issue.repository,
+            number: issue.number,
+            title: issue.title,
+            open: issue.open,
+          ),
+      ]),
+      null => null,
+    },
+    member: switch (row.memberChatId) {
+      final member? => ChatId(member),
+      null => null,
+    },
+    unitRows: List.unmodifiable([
+      for (final unit in row.unitRows ?? const <wire.WorkUnit>[])
+        WorkUnit(
+          name: unit.name,
+          title: unit.title,
+          member: switch (unit.memberChatId) {
+            final member? => ChatId(member),
+            null => null,
+          },
+          status: unitStatusOf(unit.status),
+          checks: switch (unit.checks) {
+            final checks? => PullChecks(
+              checks: checks,
+              runningChecks: unit.runningChecks ?? 0,
+            ),
+            null => null,
+          },
+          waits: workWaitsOf(unit.waits),
+        ),
+    ]),
+    moreUnits: row.moreUnits ?? 0,
   );
 }
 
@@ -4923,6 +4961,52 @@ SubagentsNow subagentsNowOf(wire.SubagentsNow now) => (
       if ((call, end) case (final call?, final end?))
         call: CallRun(id, end: runEndOf(end), tokens: tokens, took: took),
   },
+);
+
+/// [on], what a chat is on, on GitHub (S1027).
+ChatOn chatOnOf(wire.ChatOn on) => ChatOn(
+  pulls: List.unmodifiable(on.pulls.map(chatPullOf)),
+  issues: List.unmodifiable(on.issues.map(chatIssueOf)),
+);
+
+/// [pull], a pull request a chat is on; how it stands as its review's card says
+/// it ([reviewPullOf]).
+ChatPull chatPullOf(wire.ChatPull pull) => ChatPull(
+  repository: pull.repository,
+  number: pull.number,
+  title: pull.title,
+  page: switch (pull.pageId) {
+    final page? => PageId(page),
+    null => null,
+  },
+  pull: reviewPullOf(pull.pull),
+  waitsOnYou: pull.waitsOnYou,
+  leads: pull.leads,
+  member: switch (pull.memberChatId) {
+    final member? => ChatId(member),
+    null => null,
+  },
+  linked: pull.linked,
+  issues: List.unmodifiable(pull.issues.map(chatIssueOf)),
+  at: pull.at,
+  endedAt: pull.endedAt,
+);
+
+/// [issue], an issue a chat is on, by itself or as one that a pull request of its
+/// closes.
+ChatIssue chatIssueOf(wire.ChatIssue issue) => ChatIssue(
+  repository: issue.repository,
+  number: issue.number,
+  title: issue.title,
+  open: issue.open,
+  onIt: switch (issue.onChatId) {
+    final chat? => ChatId(chat),
+    null => null,
+  },
+  openedHere: issue.openedHere,
+  linked: issue.linked,
+  at: issue.at,
+  endedAt: issue.endedAt,
 );
 
 /// [event], of a subagent's run while it's open, as its thread takes it, in the

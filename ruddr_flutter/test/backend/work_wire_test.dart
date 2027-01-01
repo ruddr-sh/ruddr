@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/pull_standing.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show PullChecks, ReviewClose, ReviewGroup;
+import 'package:ruddr_flutter/src/model/state.dart' show UnitStatus;
 import 'package:ruddr_flutter/src/model/work.dart';
 
 import '../support/fake_api.dart';
@@ -396,6 +398,156 @@ void main() {
         'chat:31, chat, chat 31, page 41, faces 31, kestrel-optimizer measure-tokens, kestrel projects uncommitted, 5 +230 -1, reviewed',
         'team:3, team, chat 3, page null, faces 3 32, kestrel projects, A110, S125, 61 +3100 -240, toReview',
       ]);
+    });
+
+    test(
+      'when its snapshot says which issues a PR closes, one of them of another repository, and whose it is, '
+      "then the app has each issue, by its number, its title and whether it's open, the other repository's by its name too, and the member.",
+      () async {
+        api.workStreams[kestrel]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'pr:493',
+                kind: wire.WorkRowKind.pr,
+                chatId: 3,
+                faces: [3],
+                folders: [],
+                units: [],
+                files: 4,
+                added: 61,
+                removed: 12,
+                group: wire.ReviewGroup.toReview,
+                memberChatId: 32,
+                closes: [
+                  wire.PullRequestIssue(
+                    number: 477,
+                    title: 'Two berths share one number',
+                    open: true,
+                    comments: 0,
+                    labels: [],
+                    openedAt: DateTime.utc(2026, 11, 18),
+                  ),
+                  wire.PullRequestIssue(
+                    repository: 'tide-dev/kestrel_docs',
+                    number: 5,
+                    title: 'The map has no legend',
+                    open: false,
+                    comments: 2,
+                    labels: [],
+                    openedAt: DateTime.utc(2026, 11, 12),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+        final row = (await work.next).rows.single;
+
+        expect(row.closes, const [
+          WorkIssue(
+            number: 477,
+            title: 'Two berths share one number',
+            open: true,
+          ),
+          WorkIssue(
+            repository: 'tide-dev/kestrel_docs',
+            number: 5,
+            title: 'The map has no legend',
+            open: false,
+          ),
+        ]);
+        expect(row.member, const ChatId(32));
+      },
+    );
+
+    test(
+      "when its snapshot says which of a team's units have something to read, "
+      'then the app has each, whose it is, where it stands, its checks while they run and why it waits on you, and how many more there are.',
+      () async {
+        api.workStreams[kestrel]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'team:3',
+                kind: wire.WorkRowKind.team,
+                chatId: 3,
+                faces: [3, 32],
+                folders: [],
+                units: ['A110', 'S125', 'L167', 'L168'],
+                files: 61,
+                added: 3100,
+                removed: 240,
+                group: wire.ReviewGroup.toReview,
+                closes: [],
+                unitRows: [
+                  wire.WorkUnit(
+                    name: 'A110',
+                    title: 'The map keeps its place',
+                    memberChatId: 32,
+                    status: wire.UnitStatus.review,
+                    waits: wire.WorkWaits.answer,
+                  ),
+                  wire.WorkUnit(
+                    name: 'S125',
+                    title: 'Depths come with their chart',
+                    status: wire.UnitStatus.passed,
+                    checks: 48,
+                    runningChecks: 17,
+                  ),
+                ],
+                moreUnits: 2,
+              ),
+            ],
+          ),
+        );
+        final row = (await work.next).rows.single;
+
+        expect(row.unitRows, const [
+          WorkUnit(
+            name: 'A110',
+            title: 'The map keeps its place',
+            member: ChatId(32),
+            status: UnitStatus.review,
+            waits: WorkWaits.answer,
+          ),
+          WorkUnit(
+            name: 'S125',
+            title: 'Depths come with their chart',
+            status: UnitStatus.passed,
+            checks: PullChecks(checks: 48, runningChecks: 17),
+          ),
+        ]);
+        expect(row.moreUnits, 2);
+      },
+    );
+
+    test('when a server from before S1027 sends a row, '
+        'then the app knows no mark for it.', () async {
+      api.workStreams[kestrel]!.last.add(
+        wire.WorkEvent(
+          kind: wire.WorkEventKind.snapshot,
+          rows: [
+            wire.WorkRow(
+              key: 'chat:31',
+              kind: wire.WorkRowKind.chat,
+              chatId: 31,
+              faces: [31],
+              folders: [],
+              units: [],
+              files: 4,
+              added: 219,
+              removed: 1,
+              group: wire.ReviewGroup.toReview,
+            ),
+          ],
+        ),
+      );
+      final row = (await work.next).rows.single;
+
+      expect(row.ledByMark, isFalse);
     });
 
     test('when a row goes after its snapshot, '

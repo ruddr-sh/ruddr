@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/files.dart'
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/state.dart' show UnitStatus;
 import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -128,6 +129,7 @@ abstract final class CodeWork {
   /// and what kestrel holds of it, not committed.
   static final optimizerWork = WorkRow(
     key: 'chat:31',
+    closes: const [],
     kind: WorkKind.chat,
     chat: optimizer.id,
     page: const PageId(41),
@@ -147,6 +149,7 @@ abstract final class CodeWork {
   /// Optimizer's work once you opened it, to review.
   static final optimizerToReview = WorkRow(
     key: optimizerWork.key,
+    closes: const [],
     kind: WorkKind.chat,
     chat: optimizer.id,
     page: optimizerWork.page,
@@ -162,6 +165,7 @@ abstract final class CodeWork {
   /// Brief's work once its agent answered your note on it.
   static final briefAnswered = WorkRow(
     key: briefWork.key,
+    closes: const [],
     kind: WorkKind.chat,
     chat: brief.id,
     page: briefReview,
@@ -178,6 +182,7 @@ abstract final class CodeWork {
   /// Design pages' team's work once every one of its units landed.
   static final teamLanded = WorkRow(
     key: teamWork.key,
+    closes: const [],
     kind: WorkKind.team,
     chat: designPages.id,
     page: ReviewPage.id,
@@ -197,12 +202,15 @@ abstract final class CodeWork {
     required int landedToday,
   }) => WorkRow(
     key: teamWork.key,
+    closes: const [],
     kind: WorkKind.team,
     chat: designPages.id,
     page: ReviewPage.id,
     faces: teamWork.faces,
     folders: teamWork.folders,
     units: teamWork.units,
+    unitRows: teamWork.unitRows,
+    moreUnits: teamWork.moreUnits,
     inFlight: inFlight,
     landedToday: landedToday,
     files: teamWork.files,
@@ -212,15 +220,41 @@ abstract final class CodeWork {
     group: teamWork.group,
   );
 
+  /// The three of Design pages' team's units that its row shows, all its member's:
+  /// one in review, one passed and one it fixes.
+  static final teamUnits = [
+    WorkUnit(
+      name: 'A110',
+      title: 'Cards',
+      member: implementer.id,
+      status: UnitStatus.review,
+    ),
+    WorkUnit(
+      name: 'S125',
+      title: 'Roles',
+      member: implementer.id,
+      status: UnitStatus.passed,
+    ),
+    WorkUnit(
+      name: 'S128',
+      title: 'Clocks',
+      member: implementer.id,
+      status: UnitStatus.fixing,
+    ),
+  ];
+
   /// Design pages' team's work, its review open ([ReviewPage]).
   static final teamWork = WorkRow(
     key: 'team:${designPages.id.value}',
+    closes: const [],
     kind: WorkKind.team,
     chat: designPages.id,
     page: ReviewPage.id,
     faces: [designPages.id, implementer.id],
     folders: const [WorkFolder(name: 'kestrel', branch: 'projects')],
     units: const ['A110', 'S125', 'S128', 'L167'],
+    unitRows: teamUnits,
+    moreUnits: 1,
     files: 61,
     added: 3100,
     removed: 240,
@@ -231,6 +265,7 @@ abstract final class CodeWork {
   /// Brief's work, in kestrel, not committed, with no review yet.
   static final briefWork = WorkRow(
     key: 'chat:9',
+    closes: const [],
     kind: WorkKind.chat,
     chat: brief.id,
     faces: [brief.id],
@@ -247,6 +282,7 @@ abstract final class CodeWork {
   /// Brief's work, committed on [branch] of kestrel, with no review yet.
   static WorkRow briefOn(String branch) => WorkRow(
     key: briefWork.key,
+    closes: const [],
     kind: WorkKind.chat,
     chat: brief.id,
     faces: briefWork.faces,
@@ -261,6 +297,7 @@ abstract final class CodeWork {
   /// app-implementer-2's work, nothing left beyond main.
   static final implementer2Work = WorkRow(
     key: 'chat:33',
+    closes: const [],
     kind: WorkKind.chat,
     chat: implementer2.id,
     faces: [implementer2.id],
@@ -276,6 +313,7 @@ abstract final class CodeWork {
   /// kestrel-pages on branch pages, to review, written at 15:30.
   static final designPagesWork = WorkRow(
     key: 'chat:${designPages.id.value}',
+    closes: const [],
     kind: WorkKind.chat,
     chat: designPages.id,
     faces: [designPages.id],
@@ -298,6 +336,7 @@ abstract final class CodeWork {
     ReviewClose? closed,
   }) => WorkRow(
     key: 'branch:78',
+    closes: const [],
     kind: WorkKind.branch,
     chat: designPages.id,
     page: const PageId(78),
@@ -321,6 +360,7 @@ abstract final class CodeWork {
   /// The same review, its PR titled [title].
   static WorkRow pullToReview({required String title}) => WorkRow(
     key: 'pr:77',
+    closes: const [],
     kind: WorkKind.pr,
     chat: designPages.id,
     faces: [designPages.id],
@@ -344,6 +384,7 @@ abstract final class CodeWork {
     WorkWaits? waits,
   }) => WorkRow(
     key: 'pr:${ReviewPage.id.value}',
+    closes: const [],
     kind: WorkKind.pr,
     chat: designPages.id,
     page: ReviewPage.id,
@@ -444,6 +485,7 @@ abstract final class ManyWork {
     for (var n = 1; n <= count; n++)
       WorkRow(
         key: 'pr:${1000 + n}',
+        closes: const [],
         kind: WorkKind.chat,
         chat: CodeWork.optimizer.id,
         faces: [CodeWork.optimizer.id],

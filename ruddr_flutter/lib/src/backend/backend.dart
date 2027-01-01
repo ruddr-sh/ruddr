@@ -27,6 +27,7 @@ import '../model/found.dart';
 import '../model/issues.dart';
 import '../model/chat_find.dart';
 import '../model/chat_model.dart';
+import '../model/chat_on.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
@@ -271,6 +272,18 @@ abstract interface class Backend {
   /// connection. They're read only while this is watched, as by a view of the
   /// chat or the list it opens. From a server that reads none, nothing is told.
   Stream<SubagentsNow> watchSubagents(ChatId chat);
+
+  /// What chat [chat] is on, on GitHub (S1027; review.md, *What a chat is on*):
+  /// now, then all of it again each time any of it moves, and again from the
+  /// server's after a drop of its connection. It's read only while this is
+  /// watched, for the chat in front alone. A chat on nothing, and any from a
+  /// server before it, is told [ChatOn.nothing].
+  Stream<ChatOn> watchOn(ChatId chat);
+
+  /// Takes the pull request or the issue [number] of [repository], one you
+  /// linked ([ChatPull.linked], [ChatIssue.linked]), off what chat [chat] is on,
+  /// on every device, until you link it there again (S1027).
+  Future<void> unlink(ChatId chat, String repository, int number);
 
   /// The run of chat [chat]'s subagent [id] while it's open, as a chat's thread
   /// (A766): what it says of itself ([SubagentRunTold]) and its newest page

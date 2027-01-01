@@ -19,6 +19,7 @@ class EndActions extends StatelessWidget {
     required this.actions,
     this.spacing = 4,
     this.past = 0,
+    this.ground,
     required this.child,
   });
 
@@ -29,6 +30,9 @@ class EndActions extends StatelessWidget {
   /// How far they stand past [child]'s height, over it and under it, where
   /// it's a line less tall than they are.
   final double past;
+
+  /// What the row stands on, under its hover: the page unless given.
+  final Color? ground;
   final Widget child;
 
   /// The room their ground keeps before them (the GitHub page's `.acts`).
@@ -53,7 +57,7 @@ class EndActions extends StatelessWidget {
               child: Container(
                 height: double.infinity,
                 padding: const EdgeInsets.only(left: room),
-                color: Color.alphaBlend(palette.hover, palette.page),
+                color: Color.alphaBlend(palette.hover, ground ?? palette.page),
                 // Cut at the cell's start while the list narrows under a
                 // review taking the window, never pressed into less room
                 // than they take.

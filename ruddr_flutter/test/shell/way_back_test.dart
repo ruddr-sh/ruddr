@@ -52,7 +52,7 @@ import 'decision_origin_test.dart'
 import 'decision_passing_test.dart' show answerWith, p8A, p10A;
 import 'files_cursor_test.dart' show showNestedFile;
 import 'new_page_test.dart' show pressCtrlT;
-import 'project_code_test.dart' show heldOnce, openCode, workRow;
+import 'project_code_test.dart' show heldOnce, openCode, workName, workRow;
 import 'up_one_level_test.dart'
     show
         decisionBack,
@@ -337,7 +337,7 @@ void main() {
   ) async {
     await startOnKestrel(tester, CodeWork.backend());
     await openCode(tester);
-    await tester.tap(workRow('Design pages'));
+    await tester.tap(workName('Design pages'));
     await letPageSettle(tester);
 
     final way = await escapeToTheEnd(tester);
@@ -354,7 +354,7 @@ void main() {
       'then you go back to the list, then the chat.', (tester) async {
     await startOnKestrel(tester, CodeWork.backend());
     await openCodeDoor(tester, CodeWork.designPages.id);
-    await tester.tap(workRow('Design pages'));
+    await tester.tap(workName('Design pages'));
     await letPageSettle(tester);
 
     final way = await escapeToTheEnd(tester);
@@ -671,7 +671,7 @@ void main() {
     (tester) async {
       await startOnKestrel(tester, CodeWork.backend());
       await openCodeDoor(tester, CodeWork.designPages.id);
-      await tester.tap(workRow('Design pages'));
+      await tester.tap(workName('Design pages'));
       await letPageSettle(tester);
       await tester.tap(iconNamed('Expand'));
       await letPageSettle(tester);

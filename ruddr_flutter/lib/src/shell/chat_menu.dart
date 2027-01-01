@@ -883,22 +883,34 @@ class ChatActions {
   /// later row's opening took its place ([_reviewIn]): the last one asked for
   /// stays, whichever the server answers first. One that waits on you opens at
   /// what does, once it's [waiting] (A230); one asked for a [commit], at that
-  /// commit in History (L364).
+  /// commit in History (L364); and a team's asked for a [unit], at that unit's own
+  /// changes (A800).
   void reviewWork(
     ChatId chat, {
     PageId? page,
     bool expand = true,
     bool waiting = false,
     String? commit,
+    String? unit,
     Place? from,
   }) => _reviewIn(
     chat,
     from: from,
     expand: expand,
     waiting: waiting,
+    unit: unit,
     commit: commit,
     open: (backend) async => page ?? await backend.openReview(chat),
     doing: "while opening a work's review",
+  );
+
+  /// × on pull request or issue [number] of [repository], as `owner/name`, that
+  /// you linked in chat [chat] (review.md, *What a chat is on*): the chat is on it
+  /// no more, until you link it again.
+  void takeOff(ChatId chat, String repository, int number) => _ask(
+    chat,
+    (backend) => backend.unlink(chat, repository, number),
+    'while taking a link off a chat',
   );
 
   /// A PR's row in its project's PRs (github-prs/p3 A; S567): opens its
