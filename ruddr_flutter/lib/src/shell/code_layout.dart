@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../model/review.dart' show ReviewChange, ReviewFile, ReviewLineKind;
 import '../theme/motion.dart';
 import '../widgets/opens_in_sight.dart';
+import '../widgets/rows_ground.dart';
 import '../widgets/still_list.dart' show StillStood;
 import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
@@ -2401,15 +2402,21 @@ final class _RowIndex {
 /// from its top as the row folds; cut to the row only while its change's
 /// divider, [over] tall, fades in over it and is the taller.
 class CodeRowBox extends SingleChildRenderObjectWidget {
-  const CodeRowBox({
+  CodeRowBox({
     super.key,
     required this.layout,
     required this.id,
     required this.rest,
     this.whole = false,
     this.over = 0,
-    required super.child,
-  });
+    this.rise,
+    required Widget child,
+  }) : super(
+         child: switch (rise) {
+           final rise? => FadeTransition(opacity: rise, child: child),
+           null => child,
+         },
+       );
 
   final CodeLayout layout;
   final Object id;
@@ -2421,9 +2428,14 @@ class CodeRowBox extends SingleChildRenderObjectWidget {
   final bool whole;
   final double over;
 
+  /// What it fades in by, where still bars stood for it ([ReviewCode.riseOf]):
+  /// the ground its list draws for it ([RenderCodeRowBox.line]) comes with it;
+  /// null for one that stands.
+  final Animation<double>? rise;
+
   @override
   RenderCodeRowBox createRenderObject(BuildContext context) =>
-      RenderCodeRowBox(layout, id, rest, whole: whole, over: over);
+      RenderCodeRowBox(layout, id, rest, whole: whole, over: over, rise: rise);
 
   @override
   void updateRenderObject(BuildContext context, RenderCodeRowBox renderObject) {
@@ -2432,7 +2444,8 @@ class CodeRowBox extends SingleChildRenderObjectWidget {
       ..id = id
       ..rest = rest
       ..whole = whole
-      ..over = over;
+      ..over = over
+      ..rise = rise;
   }
 }
 
@@ -2443,7 +2456,25 @@ class RenderCodeRowBox extends RenderProxyBox {
     this._rest, {
     this._whole = false,
     this._over = 0,
+    this._rise,
   });
+
+  /// What it fades in by ([CodeRowBox.rise]), and how far it has.
+  Animation<double>? _rise;
+  Animation<double>? get rise => _rise;
+  set rise(Animation<double>? value) {
+    if (identical(value, _rise)) return;
+    if (attached) {
+      _rise?.removeListener(_rises);
+      value?.addListener(_rises);
+    }
+    _rise = value;
+    _rises();
+  }
+
+  double get risen => _rise?.value ?? 1;
+
+  void _rises() => line?.rowRose();
 
   bool _whole;
   set whole(bool value) {
@@ -2488,11 +2519,13 @@ class RenderCodeRowBox extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _layout.moved.addListener(markNeedsLayout);
+    _rise?.addListener(_rises);
   }
 
   @override
   void detach() {
     _layout.moved.removeListener(markNeedsLayout);
+    _rise?.removeListener(_rises);
     super.detach();
   }
 
@@ -2501,6 +2534,10 @@ class RenderCodeRowBox extends RenderProxyBox {
   /// stands; or as a divider taller than it fades in over its line
   /// ([CodeRowBox.over]).
   bool _cut = false;
+
+  /// The line, or the page's block, whose ground its list draws for it; null for
+  /// a row of anything else.
+  RenderCodeLine? line;
 
   @override
   void performLayout() {
@@ -2837,6 +2874,7 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
       }
       over = child;
     }
+    _layGrounds();
     final rows = layout.rows;
     // Where the layout places each, the place [_kept] reads it at again.
     layout.stood = (
@@ -2862,6 +2900,67 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
       coming: layout._coming,
       moves: layout._moves,
     );
+  }
+
+  /// The row [child] holds, whose line's ground is laid under them all; null for
+  /// one of anything else.
+  static RenderCodeRowBox? _rowIn(RenderBox child) {
+    RenderBox? box = child;
+    while (box is RenderProxyBox) {
+      if (box is RenderCodeRowBox) return box.line == null ? null : box;
+      box = box.child;
+    }
+    return null;
+  }
+
+  /// Says which of its rows' grounds it draws, under all of them ([paint]): each
+  /// but one that moves, drawn whole over the rows under it as it folds, and one
+  /// that such a row reaches over, whose own ground covers it.
+  void _layGrounds() {
+    final rows = _layout.rows;
+    var reach = double.negativeInfinity;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final index = indexOf(child);
+      if (index >= rows.length) break;
+      final top = childScrollOffset(child)!;
+      final foot = top + paintExtentOf(child);
+      final row = _rowIn(child);
+      final line = row?.line;
+      final isCut = row?._cut ?? false;
+      final to = switch (rows[index]) {
+        _ when isCut => foot,
+        CodeFolding() => foot + _layout.metrics.line,
+        final CodeLine line => top + math.max(foot - top, _layout.restOf(line)),
+        _ => foot,
+      };
+      line?.isLaid =
+          !isCut &&
+          top >= reach - _meets &&
+          to <= foot + _meets &&
+          line.tall <= foot - top + _meets;
+      reach = math.max(reach, to);
+    }
+  }
+
+  /// How far apart two heights stand that are the same, at most: what a sum of
+  /// them rounds to.
+  static const _meets = 1e-3;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final ground = RowsGround();
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final top = childMainAxisPosition(child);
+      if (top >= constraints.remainingPaintExtent) break;
+      final tall = paintExtentOf(child);
+      if (top + tall <= 0) continue;
+      _rowIn(child)?.line?.layGround(
+        ground,
+        offset + Offset(0, top) & Size(constraints.crossAxisExtent, tall),
+      );
+    }
+    if (!ground.isEmpty) ground.paint(context.canvas);
+    super.paint(context, offset);
   }
 
   /// Its view's scroll; null in none.

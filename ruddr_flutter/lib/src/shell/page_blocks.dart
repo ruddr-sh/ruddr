@@ -24,6 +24,7 @@ import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/marked_words.dart' show WordsMarked;
+import '../widgets/rows_ground.dart';
 import '../widgets/table_columns.dart' show sharedWidths;
 import '../widgets/selection_lines.dart' show SelectionLines;
 import '../widgets/whole_pixels.dart';
@@ -365,6 +366,62 @@ class PageLook {
     0,
     math.min(widest, across / zoom - gutter.textStart - gutter.end),
   );
+
+  /// Where what [row] is a piece of starts down its row, as [stood], and ends:
+  /// its own foot and head at an end of it, else out to the next piece.
+  static ({double head, double foot}) _endsOf(
+    PageRowDrawn row,
+    PageStood stood,
+  ) {
+    final block = row.part.block.block;
+    final (:over, :under) = _roomOf(row.part, _Set.of(block));
+    return (
+      head: _beginsAt(block, over),
+      foot: switch (block) {
+        MarkdownCodeLine() => under - codeOver + (stood.why?.tall ?? 0),
+        MarkdownRow() => under - cellUnder - tableOver,
+        _ => under,
+      },
+    );
+  }
+
+  /// The part of the box of its code block, or its table, that [row] stands on
+  /// as [stood], with the ground of a line of it that went or came; none for any
+  /// other.
+  CardPiece? cardOf(PageRowDrawn row, PageStood stood) {
+    final card = stood.card;
+    if (card == null) return null;
+    final part = row.part;
+    final block = part.block.block;
+    final (:over, :under) = _roomOf(part, _Set.of(block));
+    final (:head, :foot) = _endsOf(row, stood);
+    return CardPiece(
+      left: card.left,
+      width: card.width,
+      first: !part.joins,
+      last: !part.joined,
+      top: math.max(0, head) + stood.named,
+      foot: math.max(0, foot),
+      ground: palette.surface,
+      ring: block is MarkdownCodeLine ? palette.line : null,
+      own: _pieceGround(row),
+      ownFrom: stood.top - (block is MarkdownRow ? over - head : 0),
+      ownTo: block is MarkdownRow
+          ? stood.tall - math.max(0, foot)
+          : stood.tall - under - (stood.why?.tall ?? 0),
+    );
+  }
+
+  /// The ground of a piece of a code block or a table that changed in part,
+  /// over its own (design page 143's `.pre .ad`, `.pre .rm`).
+  Color? _pieceGround(PageRowDrawn row) {
+    if (row.part.card == null || changesWhole(row)) return null;
+    return switch (row.stands) {
+      PageStands.came => palette.positive.withValues(alpha: .16),
+      PageStands.gone => palette.negative.withValues(alpha: .13),
+      PageStands.same || PageStands.edited => null,
+    };
+  }
 
   /// How [row] shows at rest, or, while its change folds away or opens back,
   /// how it shows once [diff] or as it reads now.
@@ -1583,6 +1640,7 @@ class ReviewBlockRow extends HookWidget {
       look: look,
       across: across,
       form: form,
+      drawsCard: both,
       ends: [for (final end in ends) atRealSize(end)],
       onLink: onLink,
       // Its words are selected at rest, in one form.
@@ -1593,6 +1651,7 @@ class ReviewBlockRow extends HookWidget {
       zoom: look.zoom,
       gutter: look.gutter,
       block: (tall: tall, first: stood.first, line: stood.line),
+      card: both ? null : look.cardOf(row, stood),
       onTap: onTap,
       onActivate: onActivate,
       onDown: onDown,
@@ -1717,7 +1776,12 @@ class PageBody extends HookWidget {
     this.under,
     this.heard,
     this.isHeard = true,
+    this.drawsCard = true,
   });
+
+  /// Whether it draws its part of the box of its code block, or its table; not
+  /// where what holds it does ([LinePaint.card]).
+  final bool drawsCard;
 
   final PageRowDrawn row;
   final PageLook look;
@@ -1814,7 +1878,6 @@ class PageBody extends HookWidget {
 
     final part = row.part;
     final block = part.block.block;
-    final set = _Set.of(block);
     final stood = look.stoodOf(row, across, form);
     // Its pictures are asked for as it's drawn, and theirs stay its own for as
     // long as it is.
@@ -1843,16 +1906,7 @@ class PageBody extends HookWidget {
     selected.pictures = [
       for (final text in texts) _AmongPicture.lettersOf(text),
     ];
-    final under = stood.tall - stood.top;
-    // Where what it's a piece of starts down its row, and ends: its own foot
-    // and head at an end of it, else out to the next piece.
-    final (:over, under: past) = PageLook._roomOf(part, set);
-    final head = PageLook._beginsAt(block, over);
-    final foot = switch (block) {
-      MarkdownCodeLine() => past - PageLook.codeOver + (stood.why?.tall ?? 0),
-      MarkdownRow() => past - PageLook.cellUnder - PageLook.tableOver,
-      _ => past,
-    };
+    final (:head, :foot) = PageLook._endsOf(row, stood);
     final marks = <Widget>[];
     var inset = 0.0;
     for (final (at, holder) in block.within.indexed) {
@@ -1902,29 +1956,21 @@ class PageBody extends HookWidget {
     Widget drawn(SelectionRegistrar? registrar) => Stack(
       clipBehavior: Clip.none,
       children: [
-        if (stood.card case (:final left, :final width))
-          Positioned(
-            left: left,
-            width: width,
-            top: 0,
-            bottom: 0,
-            child: CustomPaint(
-              painter: _CardPiece(
-                palette: palette,
-                first: !part.joins,
-                last: !part.joined,
-                top: math.max(0, head) + stood.named,
-                foot: math.max(0, foot),
-                ringed: block is MarkdownCodeLine,
-                own: _pieceGround(palette),
-                ownFrom: stood.top - (block is MarkdownRow ? over - head : 0),
-                ownTo: block is MarkdownRow
-                    ? stood.tall - math.max(0, foot)
-                    : stood.top + under - past - (stood.why?.tall ?? 0),
-                line: block is MarkdownRow && part.joined ? palette.line : null,
-              ),
+        if (stood.card case (:final left, :final width)) ...[
+          if (drawsCard)
+            Positioned.fill(
+              child: CustomPaint(painter: _Card(look.cardOf(row, stood)!)),
             ),
-          ),
+          // The line under a table's row.
+          if (block is MarkdownRow && part.joined)
+            Positioned(
+              left: left + PageLook.tableBeside,
+              width: math.max(0, width - 2 * PageLook.tableBeside),
+              bottom: 0,
+              height: 1,
+              child: ColoredBox(color: palette.line),
+            ),
+        ],
         // What a list's mark, a task's box and an alert's name say is said of what
         // they're of.
         if (this.heard == null)
@@ -1985,7 +2031,7 @@ class PageBody extends HookWidget {
             height: stood.line,
             child: Row(children: ends),
           ),
-        if (this.under case final under?) Positioned.fill(child: under),
+        if (under case final under?) Positioned.fill(child: under),
         for (final (at, text) in texts.indexed)
           if (at < stood.lefts.length)
             Positioned(
@@ -2115,17 +2161,6 @@ class PageBody extends HookWidget {
     );
   }
 
-  /// The ground of a piece of a code block or a table that changed in part,
-  /// over its own (design page 143's `.pre .ad`, `.pre .rm`).
-  Color? _pieceGround(Palette palette) {
-    if (row.part.card == null || look.changesWhole(row)) return null;
-    return switch (row.stands) {
-      PageStands.came => palette.positive.withValues(alpha: .16),
-      PageStands.gone => palette.negative.withValues(alpha: .13),
-      PageStands.same || PageStands.edited => null,
-    };
-  }
-
   Widget _mark(
     Palette palette,
     PageStood stood, {
@@ -2158,98 +2193,17 @@ class PageBody extends HookWidget {
   }
 }
 
-/// A piece of a code block's ground, or a table's, down one of its rows: its
-/// corners round at the block's own head and foot, from [top] and to [foot]
-/// over its row's end; [own], the ground of a line that went or came, from
-/// [ownFrom] to [ownTo]; and the [line] under a table's row.
-class _CardPiece extends CustomPainter {
-  const _CardPiece({
-    required this.palette,
-    required this.first,
-    required this.last,
-    required this.top,
-    required this.foot,
-    required this.ringed,
-    required this.own,
-    required this.ownFrom,
-    required this.ownTo,
-    required this.line,
-  });
+/// A row's part of a code block's box, or a table's, where nothing under the rows
+/// draws it whole.
+class _Card extends CustomPainter {
+  const _Card(this.piece);
 
-  final Palette palette;
-  final bool first;
-  final bool last;
-  final double top;
-  final double foot;
-  final bool ringed;
-  final Color? own;
-  final double ownFrom;
-  final double ownTo;
-  final Color? line;
+  final CardPiece piece;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTRB(
-      0,
-      first ? top : 0,
-      size.width,
-      size.height - (last ? foot : 0),
-    );
-    RRect cut(Rect rect, double radius) => RRect.fromRectAndCorners(
-      rect,
-      topLeft: Radius.circular(first ? radius : 0),
-      topRight: Radius.circular(first ? radius : 0),
-      bottomLeft: Radius.circular(last ? radius : 0),
-      bottomRight: Radius.circular(last ? radius : 0),
-    );
-    final whole = cut(rect, Radii.card);
-    canvas.drawRRect(whole, Paint()..color = palette.surface);
-    if (own case final own?) {
-      canvas
-        ..save()
-        ..clipRRect(whole)
-        ..drawRect(
-          Rect.fromLTRB(0, ownFrom, size.width, ownTo),
-          Paint()..color = own,
-        )
-        ..restore();
-    }
-    if (ringed) {
-      final inside = Rect.fromLTRB(
-        rect.left + 1,
-        rect.top + (first ? 1 : 0),
-        rect.right - 1,
-        rect.bottom - (last ? 1 : 0),
-      );
-      canvas.drawDRRect(
-        whole,
-        cut(inside, Radii.card - 1),
-        Paint()..color = palette.line,
-      );
-    }
-    if (line case final line?) {
-      canvas.drawRect(
-        Rect.fromLTRB(
-          PageLook.tableBeside,
-          size.height - 1,
-          size.width - PageLook.tableBeside,
-          size.height,
-        ),
-        Paint()..color = line,
-      );
-    }
-  }
+  void paint(Canvas canvas, Size size) =>
+      (RowsGround()..layCard(piece, Offset.zero & size)).paint(canvas);
 
   @override
-  bool shouldRepaint(_CardPiece old) =>
-      !identical(old.palette, palette) ||
-      old.first != first ||
-      old.last != last ||
-      old.top != top ||
-      old.foot != foot ||
-      old.ringed != ringed ||
-      old.own != own ||
-      old.ownFrom != ownFrom ||
-      old.ownTo != ownTo ||
-      old.line != line;
+  bool shouldRepaint(_Card old) => old.piece != piece;
 }
