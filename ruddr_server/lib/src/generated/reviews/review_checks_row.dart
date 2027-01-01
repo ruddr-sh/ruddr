@@ -21,6 +21,7 @@ abstract class ReviewChecksRow
     required this.id,
     required this.name,
     required this.state,
+    this.waits,
     this.startedAt,
     this.endedAt,
     this.url,
@@ -31,6 +32,7 @@ abstract class ReviewChecksRow
     required String id,
     required String name,
     required _iu4s6ksc.ReviewChecksState state,
+    bool? waits,
     DateTime? startedAt,
     DateTime? endedAt,
     String? url,
@@ -44,6 +46,9 @@ abstract class ReviewChecksRow
       state: _iu4s6ksc.ReviewChecksState.fromJson(
         (jsonSerialization['state'] as String),
       ),
+      waits: jsonSerialization['waits'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['waits']),
       startedAt: jsonSerialization['startedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['startedAt']),
@@ -64,6 +69,12 @@ abstract class ReviewChecksRow
   String name;
 
   _iu4s6ksc.ReviewChecksState state;
+
+  /// Whether one that's `running` waits its turn, as for a machine, and hasn't
+  /// begun (S1038): an app from before it reads one as running. Null for a
+  /// commit status, of which GitHub doesn't say, for one that ended, and from a
+  /// server before S1038.
+  bool? waits;
 
   /// When it began, in UTC. Null while it waits its turn, and for a commit
   /// status that ended, as GitHub keeps no start of one.
@@ -88,6 +99,7 @@ abstract class ReviewChecksRow
     String? id,
     String? name,
     _iu4s6ksc.ReviewChecksState? state,
+    bool? waits,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     String? url,
@@ -100,6 +112,7 @@ abstract class ReviewChecksRow
       'id': id,
       'name': name,
       'state': state.toJson(),
+      if (waits != null) 'waits': waits,
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       if (url != null) 'url': url,
@@ -114,6 +127,7 @@ abstract class ReviewChecksRow
       'id': id,
       'name': name,
       'state': state.toJson(),
+      if (waits != null) 'waits': waits,
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
       if (url != null) 'url': url,
@@ -134,6 +148,7 @@ class _ReviewChecksRowImpl extends ReviewChecksRow {
     required String id,
     required String name,
     required _iu4s6ksc.ReviewChecksState state,
+    bool? waits,
     DateTime? startedAt,
     DateTime? endedAt,
     String? url,
@@ -142,6 +157,7 @@ class _ReviewChecksRowImpl extends ReviewChecksRow {
          id: id,
          name: name,
          state: state,
+         waits: waits,
          startedAt: startedAt,
          endedAt: endedAt,
          url: url,
@@ -156,6 +172,7 @@ class _ReviewChecksRowImpl extends ReviewChecksRow {
     String? id,
     String? name,
     _iu4s6ksc.ReviewChecksState? state,
+    Object? waits = _Undefined,
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
     Object? url = _Undefined,
@@ -165,6 +182,7 @@ class _ReviewChecksRowImpl extends ReviewChecksRow {
       id: id ?? this.id,
       name: name ?? this.name,
       state: state ?? this.state,
+      waits: waits is bool? ? waits : this.waits,
       startedAt: startedAt is _is.UndefinedSentinel
           ? this.startedAt
           : startedAt,

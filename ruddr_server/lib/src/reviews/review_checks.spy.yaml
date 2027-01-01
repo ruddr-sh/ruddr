@@ -12,6 +12,9 @@ fields:
   ### failed, else the first cancelled, by its name; null while none did.
   checks: int
   runningChecks: int
+  ### How many of those that still run wait their turn ([ReviewChecksRow.waits];
+  ### S1038): none for none, null from a server before it.
+  waitingChecks: int?
   failedChecks: int
   cancelledChecks: int?
   failingCheck: String?

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 /// The checks an app holds of a PR's review from [events] (S698): those
@@ -17,6 +19,7 @@ ReviewChecks? checksHeld(Iterable<ReviewEvent> events) {
         head: move.head,
         checks: move.checks,
         runningChecks: move.runningChecks,
+        waitingChecks: move.waitingChecks,
         failedChecks: move.failedChecks,
         cancelledChecks: move.cancelledChecks,
         failingCheck: move.failingCheck,
@@ -26,6 +29,23 @@ ReviewChecks? checksHeld(Iterable<ReviewEvent> events) {
   }
   return held;
 }
+
+/// [event] as an app reads it whose models are from before the fields [since]:
+/// decoded from what the wire carries, with those under names that its decoder
+/// doesn't know, as theirs are to that app's.
+ReviewEvent readWithout(Set<String> since, ReviewEvent event) =>
+    ReviewEvent.fromJson(
+      jsonDecode(
+            jsonEncode(event.toJsonForProtocol()),
+            reviver: (_, value) => value is Map<String, Object?>
+                ? {
+                    for (final MapEntry(:key, :value) in value.entries)
+                      since.contains(key) ? '${key}AfterIt' : key: value,
+                  }
+                : value,
+          )
+          as Map<String, dynamic>,
+    );
 
 /// The check named [name] an app holds from [events] ([checksHeld]).
 ReviewChecksRow checkIn(Iterable<ReviewEvent> events, String name) =>

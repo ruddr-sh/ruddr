@@ -95,6 +95,9 @@ List<ReviewChecksRow> _endedFirst(
 /// while it isn't completed, or a status while it's `pending`, running, and
 /// each that ended as [CheckEnd] has it; neutral where GitHub's word for it
 /// isn't known.
+///
+/// A run that hasn't begun waits its turn ([_waiting]), which GitHub doesn't
+/// say of a status (S1038).
 List<ReviewChecksRow> checkRowsOf(
   List<Object?> runs,
   List<Object?> statuses,
@@ -107,6 +110,9 @@ List<ReviewChecksRow> checkRowsOf(
         state: run['status'] == 'completed'
             ? _standsBy(run['conclusion'])
             : ReviewChecksState.running,
+        waits: run['status'] == 'completed'
+            ? null
+            : _waiting.contains(run['status']),
         // GitHub dates a run that waits its turn too, as it was asked for.
         startedAt: switch (run['status']) {
           'completed' || 'in_progress' => _timeOf(run['started_at']),
@@ -134,6 +140,10 @@ List<ReviewChecksRow> checkRowsOf(
         url: status['target_url'] as String?,
       ),
 ];
+
+/// GitHub's words for a check run that hasn't begun: it's asked for, or waits
+/// for a machine, for another run's end, or for a rule of where it deploys.
+const _waiting = {'queued', 'requested', 'pending', 'waiting'};
 
 /// How the checks of [rows], a branch's commit's, ended, by their names (S970):
 /// one that neither passed nor failed, as one skipped, says as little of the
