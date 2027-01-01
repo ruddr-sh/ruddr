@@ -49,13 +49,15 @@ String wordsMarked(WidgetTester tester, PageWord word) => [
 typedef ReadPage = ({DrawnSurface surface, List<PageEvent> told});
 
 /// Shows the page that [text] is, read from its top, in a window [width] by
-/// [height], its pictures from [pictures]; [onLines], a file's of Files', whose
-/// notes are on its lines; with its own Find over it, shut, where it [finds].
+/// [height], in [theme], its pictures from [pictures]; [onLines], a file's of
+/// Files', whose notes are on its lines; with its own Find over it, shut, where it
+/// [finds].
 Future<ReadPage> readPage(
   WidgetTester tester,
   String text, {
   double width = 1000,
   double height = 700,
+  Brightness theme = Brightness.light,
   PagePictures? pictures,
   bool onLines = false,
   bool finds = false,
@@ -75,7 +77,10 @@ Future<ReadPage> readPage(
     ProviderScope(
       overrides: [onPhoneProvider.overrideWithValue(startsOnPhone(tester))],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: switch (theme) {
+          Brightness.light => AppTheme.light,
+          Brightness.dark => AppTheme.dark,
+        },
         home: finds
             ? Stack(
                 children: [

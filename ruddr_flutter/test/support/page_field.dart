@@ -39,7 +39,8 @@ PageRowRead drawnRow(TypedRow row) => PageRowRead(
   asLines: row.asLines,
 );
 
-/// Shows [typing]'s page with its caret in it, in a window [width] by [height];
+/// Shows [typing]'s page with its caret in it, in a window [width] by [height], in
+/// [theme];
 /// [said] gets what each key says it did, and [changes] says whether it shows
 /// your changes; its pictures come from [pictures]. It has the keys, but with no
 /// [autofocus]. Returns its scroll.
@@ -48,6 +49,7 @@ Future<ScrollController> showPageField(
   PageTyping typing, {
   double width = 900,
   double height = 700,
+  Brightness theme = Brightness.light,
   List<PageDid>? said,
   ValueNotifier<bool>? changes,
   PagePictures? pictures,
@@ -65,7 +67,10 @@ Future<ScrollController> showPageField(
   addTearDown(typing.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      theme: AppTheme.light,
+      theme: switch (theme) {
+        Brightness.light => AppTheme.light,
+        Brightness.dark => AppTheme.dark,
+      },
       home: PageField(
         typing: typing,
         places: places,

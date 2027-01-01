@@ -95,10 +95,19 @@ class CodeLineMarks {
   );
 }
 
+/// What of the cursor a row of a line's text shares with the rows about it, in its
+/// line's own pixels: what's [selected] of it, and its [guides], each down the row
+/// or as far as its bracket.
+typedef CodeMarksDown = ({
+  List<Rect> selected,
+  List<({Rect at, Color colour})> guides,
+});
+
 /// What a line draws of the cursor ([marks]) in each of the [rows] its
 /// [text] stands in, by where its characters stand in the paragraph that
-/// draws it: the selection and the boxes under it, then the guides,
-/// [advance] wide a column, down its row, and where the block's meets its
+/// draws it: what it shares with the rows about it, the selection and the
+/// guides, [advance] wide a column, which it lays with theirs ([downIn]; A803);
+/// then the boxes under its text, and the line from the block's guide to its
 /// bracket ([paintUnder]); then the caret over it ([paintOver]). Drawn by
 /// the line itself, as they never move apart (A604).
 @immutable
@@ -163,14 +172,13 @@ class CodeMarks {
 
   /// Where the cursor's block's guide meets its bracket [joins], on row [row],
   /// its text from [at], and from [top] down its row: on the bracket's row, a
-  /// line from the guide to the bracket's box along its foot or its top, the
-  /// guide down from it to the row's foot, or from the row's top down to it,
-  /// both meeting its box with no ground between them, from its guide's column
-  /// out over the hang before a row its line wraps onto; on a row of its line
-  /// before the bracket's, a closing one's, or past it, an opening one's, the
+  /// line from the guide to the bracket's box along its foot or its top, [along];
+  /// and the guide, [down] from it to the row's foot, or from the row's top down
+  /// to it, both meeting its box with no ground between them, from its guide's
+  /// column out over the hang before a row its line wraps onto; on a row of its
+  /// line before the bracket's, a closing one's, or past it, an opening one's, the
   /// guide down the whole row, over the hang before it too.
-  void _paintJoin(
-    Canvas canvas,
+  ({Rect? down, Rect? along}) _joinIn(
     RenderParagraph paragraph,
     CodeGuideJoin joins, {
     required int row,
@@ -178,18 +186,17 @@ class CodeMarks {
     required double top,
     required double rowHeight,
   }) {
+    const none = (down: null, along: null);
     final (:from, to: rowEnd, last: _, :inset) = _rowAt(row);
-    final paint = Paint()..color = joins.colour;
     final x = at.dx + joins.column * advance - inset;
     final bottom = top + rowHeight;
     final past = joins.bracket < from;
     if (past || (rowEnd != null && joins.bracket >= rowEnd)) {
       // Down the whole row, over the hang before it too, as VS Code draws
       // its bracket pair's guide down the rows a line wraps onto.
-      if (past == joins.opens) {
-        canvas.drawRect(Rect.fromLTRB(x, top, x + 1, bottom), paint);
-      }
-      return;
+      return past == joins.opens
+          ? (down: Rect.fromLTRB(x, top, x + 1, bottom), along: null)
+          : none;
     }
     final box = _boxesOf(
       paragraph,
@@ -197,48 +204,59 @@ class CodeMarks {
       joins.bracket,
       joins.bracket + 1,
     ).firstOrNull?.toRect().shift(at);
-    if (box == null) return;
+    if (box == null) return none;
     // Past the box's rounded corner, into its edge, so they meet.
     const into = Radii.runMark;
     if (box.left > x + 1) {
       // The line along the box, inside its edge: a pixel high, its foot's
       // last or its top's first.
       final along = joins.foot ? box.bottom - 1 : box.top;
-      canvas
-        ..drawRect(Rect.fromLTRB(x, along, box.left + into, along + 1), paint)
-        ..drawRect(
-          joins.opens
-              ? Rect.fromLTRB(x, along, x + 1, bottom)
-              : Rect.fromLTRB(x, top, x + 1, along + 1),
-          paint,
-        );
-      return;
+      return (
+        down: joins.opens
+            ? Rect.fromLTRB(x, along, x + 1, bottom)
+            : Rect.fromLTRB(x, top, x + 1, along + 1),
+        along: Rect.fromLTRB(x, along, box.left + into, along + 1),
+      );
     }
     // A bracket at the guide's column: the guide runs into its box.
-    canvas.drawRect(
-      joins.opens
+    return (
+      down: joins.opens
           ? Rect.fromLTRB(x, box.bottom - into, x + 1, bottom)
           : Rect.fromLTRB(x, top, x + 1, box.top + into),
-      paint,
+      along: null,
     );
   }
 
-  /// What stands under the text of row [row], [paragraph], drawn from [at],
-  /// its row [rowHeight] tall.
-  void paintUnder(
-    Canvas canvas,
+  /// How far over [paragraph], drawn from [at], its row starts, [rowHeight] tall.
+  static double _topOf(
+    RenderParagraph paragraph,
+    Offset at,
+    double rowHeight,
+  ) => at.dy + (paragraph.size.height - rowHeight) / 2;
+
+  /// What of row [row], [paragraph], drawn from [at], its row [rowHeight] tall,
+  /// goes on into the rows about it.
+  CodeMarksDown downIn(
     RenderParagraph paragraph, {
     required int row,
     required Offset at,
     required double rowHeight,
   }) {
     final (:from, to: rowEnd, :last, :inset) = _rowAt(row);
-    final textHeight = paragraph.size.height;
-    // What it selects, past its end by a column where it runs on.
+    final top = _topOf(paragraph, at, rowHeight);
+    final selected = <Rect>[];
+    // What it selects, past its end by a column where it runs on, as tall as the
+    // row, to meet what's selected of the rows about it.
     if (marks.selects case final selects?) {
-      final paint = Paint()..color = selection;
       for (final box in _boxesOf(paragraph, row, selects.from, selects.to)) {
-        canvas.drawRect(box.toRect().shift(at), paint);
+        selected.add(
+          Rect.fromLTRB(
+            at.dx + box.left,
+            top,
+            at.dx + box.right,
+            top + rowHeight,
+          ),
+        );
       }
       final endsHere = last && (rowEnd == null || selects.to >= rowEnd);
       if (selects.past && endsHere) {
@@ -248,12 +266,43 @@ class CodeMarks {
               Rect.zero,
             )
             .dx;
-        canvas.drawRect(
-          Rect.fromLTWH(at.dx + end, at.dy, advance, textHeight),
-          paint,
-        );
+        selected.add(Rect.fromLTWH(at.dx + end, top, advance, rowHeight));
       }
     }
+    // The guides, down the whole row, under its indent where it hangs;
+    // the cursor's block's over that indent too.
+    final guides = <({Rect at, Color colour})>[];
+    for (final guide in marks.guides) {
+      final x = guide.column * advance - inset;
+      if (x < 0 && !guide.hangs) continue;
+      guides.add((
+        at: Rect.fromLTWH(at.dx + x, top, 1, rowHeight),
+        colour: guide.colour,
+      ));
+    }
+    if (marks.joins case final joins?) {
+      final (:down, along: _) = _joinIn(
+        paragraph,
+        joins,
+        row: row,
+        at: at,
+        top: top,
+        rowHeight: rowHeight,
+      );
+      if (down != null) guides.add((at: down, colour: joins.colour));
+    }
+    return (selected: selected, guides: guides);
+  }
+
+  /// What stands under the text of row [row] alone, [paragraph], drawn from [at],
+  /// its row [rowHeight] tall.
+  void paintUnder(
+    Canvas canvas,
+    RenderParagraph paragraph, {
+    required int row,
+    required Offset at,
+    required double rowHeight,
+  }) {
     for (final run in marks.boxes) {
       for (final box in _boxesOf(paragraph, row, run.start, run.end)) {
         final rect = RRect.fromRectAndRadius(
@@ -271,27 +320,18 @@ class CodeMarks {
           );
       }
     }
-    // The guides, down the whole row, under its indent where it hangs;
-    // the cursor's block's over that indent too.
-    final top = at.dy + (textHeight - rowHeight) / 2;
-    for (final guide in marks.guides) {
-      final x = guide.column * advance - inset;
-      if (x < 0 && !guide.hangs) continue;
-      canvas.drawRect(
-        Rect.fromLTWH(at.dx + x, top, 1, rowHeight),
-        Paint()..color = guide.colour,
-      );
-    }
     if (marks.joins case final joins?) {
-      _paintJoin(
-        canvas,
+      final (down: _, :along) = _joinIn(
         paragraph,
         joins,
         row: row,
         at: at,
-        top: top,
+        top: _topOf(paragraph, at, rowHeight),
         rowHeight: rowHeight,
       );
+      if (along != null) {
+        canvas.drawRect(along, Paint()..color = joins.colour);
+      }
     }
   }
 

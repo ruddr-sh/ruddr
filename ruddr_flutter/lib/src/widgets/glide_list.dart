@@ -12,6 +12,7 @@ import 'key_stops.dart' show KeyList;
 import 'leaving.dart';
 import 'opens_in_sight.dart';
 import 'out_of_sight.dart';
+import 'rows_ground.dart';
 import 'selection_lines.dart';
 import 'still_list.dart';
 import 'still_read.dart';
@@ -624,7 +625,8 @@ class _GlideRow extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderGlideRow extends RenderProxyBox implements StillRowHost {
+class _RenderGlideRow extends RenderProxyBox
+    implements StillRowHost, HoldsGround {
   _RenderGlideRow({
     required this.id,
     required this._glide,
@@ -713,6 +715,27 @@ class _RenderGlideRow extends RenderProxyBox implements StillRowHost {
 
   void _glided() {
     if (from != 0) markNeedsPaint();
+    settle();
+  }
+
+  @override
+  final grounds = <RenderRowGrounds>{};
+
+  /// Whether it stands open where the list laid it out, neither coming, going
+  /// nor gliding ([settle]).
+  @override
+  bool get holdsStill => _holdsStill;
+  bool _holdsStill = false;
+
+  /// Reads anew whether it [holdsStill], as it's laid out and as it glides: what
+  /// stands on it is the list's to paint while it does, its own else.
+  void settle() {
+    final still = open.value == 1 && !leaving && goingOff == null && shift == 0;
+    if (still == _holdsStill) return;
+    _holdsStill = still;
+    for (final ground in grounds) {
+      ground.moved();
+    }
   }
 
   @override
@@ -850,7 +873,7 @@ abstract interface class GlideSelection {
 /// this one stays where it stands.
 class _RenderGlideList extends RenderProxySliver
     with OpensInSight
-    implements GlideSelection, CardPlaces {
+    implements GlideSelection, CardPlaces, LaysGrounds {
   _RenderGlideList({
     required this._gap,
     required this._over,
@@ -1425,7 +1448,8 @@ class _RenderGlideList extends RenderProxySliver
     for (final row in rows) {
       row
         ..laidOutAt = at[row]
-        ..laidOutHeight = row.height;
+        ..laidOutHeight = row.height
+        ..settle();
     }
     _laidOut = rows;
     _moving = rows.any((row) => row.onItsWay);
@@ -1722,12 +1746,13 @@ class _RenderGlideList extends RenderProxySliver
         draw(context, offset);
       }
     }
+    final list = child as RenderSliverMultiBoxAdaptor?;
+    final extent = constraints.remainingPaintExtent;
+    if (list != null) _paintGrounds(context, offset, list, extent);
     super.paint(context, offset);
     // The list draws only those it lays out on the screen; those laid out
     // past it that their glide draws on it, it draws over the rest.
-    final list = child as RenderSliverMultiBoxAdaptor?;
     if (list == null) return;
-    final extent = constraints.remainingPaintExtent;
     for (final row in _rows) {
       final laid = list.childMainAxisPosition(row);
       final height = row.size.height;
@@ -1740,5 +1765,28 @@ class _RenderGlideList extends RenderProxySliver
         );
       }
     }
+  }
+
+  @override
+  void groundMoved() => markNeedsPaint();
+
+  /// Paints what its rows stand on, once under them all: each part of it that a
+  /// row in sight that [HoldsGround.holdsStill] lays.
+  void _paintGrounds(
+    PaintingContext context,
+    Offset offset,
+    RenderSliverMultiBoxAdaptor list,
+    double extent,
+  ) {
+    final ground = RowsGround();
+    for (final row in _rows) {
+      if (!row.holdsStill || row.grounds.isEmpty) continue;
+      final at = list.childMainAxisPosition(row);
+      if (at >= extent || at + row.size.height <= 0) continue;
+      for (final each in row.grounds) {
+        each.lay(ground, offset + Offset(list.childCrossAxisPosition(row), at));
+      }
+    }
+    if (!ground.isEmpty) ground.paint(context.canvas);
   }
 }

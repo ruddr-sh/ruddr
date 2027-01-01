@@ -385,10 +385,39 @@ class PageLook {
     );
   }
 
+  /// What [row] stands on as [stood], that goes on into the rows about it: the box
+  /// of its code block, or its table, and the bar of each quote it's in; null for
+  /// a row of none.
+  RowPieces? piecesOf(PageRowDrawn row, PageStood stood) {
+    final part = row.part;
+    final bars = <BarPiece>[];
+    var inset = 0.0;
+    for (final holder in part.block.block.within) {
+      switch (holder) {
+        case MarkdownQuote(:final alert):
+          final (:head, :foot) = _endsOf(row, stood);
+          bars.add((
+            left: inset,
+            width: quoteBar,
+            top: part.joins ? 0 : math.max(0, head),
+            foot: part.joined ? 0 : math.max(0, foot),
+            color: alertTone(alert, palette) ?? palette.line2,
+          ));
+          inset += quoteIn;
+        case MarkdownItem():
+          inset += itemIn;
+      }
+    }
+    final card = _cardOf(row, stood);
+    return card == null && bars.isEmpty
+        ? null
+        : RowPieces(card: card, bars: bars);
+  }
+
   /// The part of the box of its code block, or its table, that [row] stands on
   /// as [stood], with the ground of a line of it that went or came; none for any
   /// other.
-  CardPiece? cardOf(PageRowDrawn row, PageStood stood) {
+  CardPiece? _cardOf(PageRowDrawn row, PageStood stood) {
     final card = stood.card;
     if (card == null) return null;
     final part = row.part;
@@ -1640,7 +1669,7 @@ class ReviewBlockRow extends HookWidget {
       look: look,
       across: across,
       form: form,
-      drawsCard: both,
+      laysGround: both,
       ends: [for (final end in ends) atRealSize(end)],
       onLink: onLink,
       // Its words are selected at rest, in one form.
@@ -1651,7 +1680,7 @@ class ReviewBlockRow extends HookWidget {
       zoom: look.zoom,
       gutter: look.gutter,
       block: (tall: tall, first: stood.first, line: stood.line),
-      card: both ? null : look.cardOf(row, stood),
+      pieces: both ? null : look.piecesOf(row, stood),
       onTap: onTap,
       onActivate: onActivate,
       onDown: onDown,
@@ -1776,12 +1805,12 @@ class PageBody extends HookWidget {
     this.under,
     this.heard,
     this.isHeard = true,
-    this.drawsCard = true,
+    this.laysGround = true,
   });
 
-  /// Whether it draws its part of the box of its code block, or its table; not
-  /// where what holds it does ([LinePaint.card]).
-  final bool drawsCard;
+  /// Whether it says what it stands on itself ([RowGrounds]); not where what holds
+  /// it does ([LinePaint.pieces]).
+  final bool laysGround;
 
   final PageRowDrawn row;
   final PageLook look;
@@ -1912,18 +1941,7 @@ class PageBody extends HookWidget {
     for (final (at, holder) in block.within.indexed) {
       final begins = at >= block.within.length - part.block.begins;
       switch (holder) {
-        case MarkdownQuote(:final alert):
-          marks.add(
-            Positioned(
-              left: inset,
-              top: part.joins ? 0 : math.max(0, head),
-              bottom: part.joined ? 0 : math.max(0, foot),
-              width: PageLook.quoteBar,
-              child: ColoredBox(
-                color: alertTone(alert, palette) ?? palette.line2,
-              ),
-            ),
-          );
+        case MarkdownQuote():
           inset += PageLook.quoteIn;
           if (part.block.alert case final kind?) {
             marks.add(
@@ -1956,21 +1974,21 @@ class PageBody extends HookWidget {
     Widget drawn(SelectionRegistrar? registrar) => Stack(
       clipBehavior: Clip.none,
       children: [
-        if (stood.card case (:final left, :final width)) ...[
-          if (drawsCard)
-            Positioned.fill(
-              child: CustomPaint(painter: _Card(look.cardOf(row, stood)!)),
-            ),
-          // The line under a table's row.
-          if (block is MarkdownRow && part.joined)
-            Positioned(
-              left: left + PageLook.tableBeside,
-              width: math.max(0, width - 2 * PageLook.tableBeside),
-              bottom: 0,
-              height: 1,
-              child: ColoredBox(color: palette.line),
-            ),
-        ],
+        if (laysGround)
+          if (look.piecesOf(row, stood) case final pieces?)
+            Positioned.fill(child: RowGrounds(pieces)),
+        // The line under a table's row.
+        if (stood.card case (
+          :final left,
+          :final width,
+        ) when block is MarkdownRow && part.joined)
+          Positioned(
+            left: left + PageLook.tableBeside,
+            width: math.max(0, width - 2 * PageLook.tableBeside),
+            bottom: 0,
+            height: 1,
+            child: ColoredBox(color: palette.line),
+          ),
         // What a list's mark, a task's box and an alert's name say is said of what
         // they're of.
         if (this.heard == null)
@@ -2191,19 +2209,4 @@ class PageBody extends HookWidget {
       ),
     );
   }
-}
-
-/// A row's part of a code block's box, or a table's, where nothing under the rows
-/// draws it whole.
-class _Card extends CustomPainter {
-  const _Card(this.piece);
-
-  final CardPiece piece;
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      (RowsGround()..layCard(piece, Offset.zero & size)).paint(canvas);
-
-  @override
-  bool shouldRepaint(_Card old) => old.piece != piece;
 }
