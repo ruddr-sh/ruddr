@@ -1,0 +1,23 @@
+### An issue a chat is on (S1027; [ChatOn]): one that a pull request of its
+### closes, one you gave it, one you linked, or one its agent opened.
+class: ChatIssue
+fields:
+  ### Its repository, as `owner/name`, and its number: its address.
+  repository: String
+  number: int
+  ### Null while nobody read it.
+  title: String?
+  ### Null while nobody read it.
+  open: bool?
+  ### The chat that's on it, this one before any other, as its row in Issues
+  ### shows it (IssueRow.agents); null for none.
+  onChatId: int?
+  ### Whether the chat's agent opened it.
+  openedHere: bool
+  ### Whether you linked it, and nothing else has the chat on it: what
+  ### `chat.unlink` takes off.
+  linked: bool
+  ### When the chat came to it.
+  at: DateTime
+  ### When it closed, whose day it stays for; null while it's open.
+  endedAt: DateTime?

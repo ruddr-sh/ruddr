@@ -153,6 +153,7 @@ final class _ReviewCards {
     if (told == _saidOf(row)) return;
     toldNow(pageId);
     _reviews._work.said(pageId);
+    _reviews._ons.moved();
     _keep(pageId);
   }
 

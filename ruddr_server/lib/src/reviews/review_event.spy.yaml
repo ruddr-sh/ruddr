@@ -24,13 +24,16 @@ fields:
   checksMove: ReviewChecksMove?
   ### How far its code came: a `coming` event's (S875).
   coming: ReviewComing?
-  ### The issues a PR closes (S980; Closes #N in its description), as its row
-  ### in Pull requests has them ([PullRequestRow.closes]), in the order it
-  ### names them: a snapshot's, as last known, and a `closes` event's, whole.
-  ### One not read yet isn't in it, and comes as it is. Null reads as none:
-  ### before its description is known, for a review of no PR, for a closed one,
-  ### and from a server before S980.
+  ### The issues a PR closes (S980), as GitHub lists them and as its row in
+  ### Pull requests has them ([PullRequestRow.closes]): a snapshot's, as last
+  ### known, and a `closes` event's, whole. One not read yet isn't in it, and
+  ### comes as it is. Null reads as none: before they're known, for a review of
+  ### no PR, for a closed one, and from a server before S980.
   closes: List<PullRequestIssue>?
+  ### Those of another repository that it closes (S1027), each with its
+  ### `repository`, as [closes] has its own: apart from them, as an app before
+  ### S1027 opens each of those in the review's project.
+  closesElsewhere: List<PullRequestIssue>?
   ### How its PR stands on GitHub (S1006): a snapshot's, as last known, a
   ### closed review's among them, and a `standing` event's, whole. Null before
   ### it's read, for a review of no PR, and from a server before S1006.

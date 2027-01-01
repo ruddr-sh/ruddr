@@ -36,6 +36,7 @@ import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/check_end.dart';
 import '../github/github_client.dart';
+import '../github/github_thing.dart';
 import '../github/github_words.dart';
 import '../github/notified.dart';
 import '../github/job_log.dart';
@@ -90,6 +91,7 @@ import 'ask_sent.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
+import '../transcripts/chat_addresses.dart';
 import '../transcripts/chat_work.dart';
 import '../threads/words_quoted.dart';
 import 'asked_questions.dart';
@@ -120,6 +122,7 @@ import '../whole_file.dart';
 import '../word_list.dart';
 
 part 'answers.dart';
+part 'chat_ons.dart';
 part 'clones_at_rest.dart';
 part 'forgets.dart';
 part 'head_folders.dart';
@@ -269,6 +272,14 @@ final class DecisionService implements YoursOwed {
   /// or null for a chat, all that changed there counts.
   Future<DateTime?> Function(int chatId)? chatBegan;
 
+  /// The pull requests and issues a chat's words name by their addresses (S1027;
+  /// TranscriptService.addresses). Set once the transcripts are; without it, a
+  /// chat's words name none.
+  Future<ChatAddresses> Function(int chatId)? chatAddresses;
+
+  /// A line that may name one came into chat [chatId] (S1027).
+  void chatNamed(int chatId) => reviews._ons.said(chatId);
+
   /// Delete, which forgets a chat (S101; ChatDeletes), as Undo of New
   /// reviewer deletes the chat it started (S567). Set once the deletes
   /// are, which need the decisions; without it, that chat stays.
@@ -276,8 +287,10 @@ final class DecisionService implements YoursOwed {
 
   /// Forgets the chats [chatIds], deleted (S101): the issues started in
   /// them are linked to none (S579), their rows told.
-  Future<void> forgetChats(List<int> chatIds) =>
-      reviews._issueLists.forgetChats(chatIds);
+  Future<void> forgetChats(List<int> chatIds) {
+    reviews._ons.forgetChats(chatIds);
+    return reviews._issueLists.forgetChats(chatIds);
+  }
 
   /// Forgets project [projectId], deleted (S837): its decisions, its pages
   /// and its reviews, their threads and pictures with them, and what it kept

@@ -146,15 +146,16 @@ final class GitHubStandIn {
       variables: (asked['variables']! as Map).cast(),
       root: {
         'repository': (Map<String, Object?> args) =>
-            _repositoryOf('/repos/${args['owner']}/${args['name']}'),
+            _repositoryOf('${args['owner']}/${args['name']}'),
       },
     );
     return {'data': data, if (errors.isNotEmpty) 'errors': errors};
   }
 
-  /// The repository whose JSON is [put] under [api], as GraphQL holds it;
-  /// null for one with none.
-  Map<String, Object?>? _repositoryOf(String api) {
+  /// [repository], by its full name, as GraphQL holds it, from its JSON that was
+  /// [put]; null for one with none.
+  Map<String, Object?>? _repositoryOf(String repository) {
+    final api = '/repos/$repository';
     if (!Directory('$folder/api$api').existsSync()) return null;
     Object? at(String path) => switch (File(_fileOf('$api/$path'))) {
       final file when file.existsSync() => jsonDecode(file.readAsStringSync()),
@@ -165,6 +166,7 @@ final class GitHubStandIn {
       _ => const [],
     };
     return graphqlRepository(
+      repository: repository,
       pulls: {
         for (final pull in at('pulls') as List<Object?>? ?? const [])
           if (pull case {'number': final int number})

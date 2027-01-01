@@ -1,0 +1,102 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "createTable",
+      "createTable": {
+        "__className__": "serverpod.TableDefinition",
+        "name": "chat_on_kept",
+        "dartName": "ChatOnKept",
+        "module": "ruddr",
+        "schema": "public",
+        "columns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "id",
+            "fieldName": "id",
+            "columnType": 6,
+            "isNullable": false,
+            "columnDefault": "serial",
+            "dartType": "int?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "chatId",
+            "fieldName": "chatId",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "told",
+            "fieldName": "told",
+            "columnType": 8,
+            "isNullable": false,
+            "dartType": "protocol:ChatOn"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "off",
+            "fieldName": "off",
+            "columnType": 8,
+            "isNullable": false,
+            "dartType": "Map<String,DateTime>"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "ended",
+            "fieldName": "ended",
+            "columnType": 8,
+            "isNullable": false,
+            "dartType": "Map<String,DateTime>"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "opened",
+            "fieldName": "opened",
+            "columnType": 8,
+            "isNullable": false,
+            "dartType": "Map<String,bool>"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "__className__": "serverpod.ForeignKeyDefinition",
+            "constraintName": "chat_on_kept_fk_0",
+            "columns": [
+              "chatId"
+            ],
+            "referenceTable": "chat",
+            "referenceTableSchema": "public",
+            "referenceColumns": [
+              "id"
+            ],
+            "onUpdate": 3,
+            "onDelete": 4
+          }
+        ],
+        "indexes": [
+          {
+            "__className__": "serverpod.IndexDefinition",
+            "indexName": "chat_on_kept_chat_idx",
+            "elements": [
+              {
+                "__className__": "serverpod.IndexElementDefinition",
+                "type": 0,
+                "definition": "chatId"
+              }
+            ],
+            "type": "btree",
+            "isUnique": true,
+            "isPrimary": false
+          }
+        ],
+        "managed": true
+      }
+    }
+  ],
+  "warnings": [],
+  "migrationApiVersion": 1
+}

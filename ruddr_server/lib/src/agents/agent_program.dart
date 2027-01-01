@@ -7,6 +7,7 @@ import 'model_part.dart';
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
@@ -384,6 +385,16 @@ abstract base class AgentProgram {
 
   /// What [line] of its transcript tells of its work (S130; workOf).
   LineWork? workOf(String line);
+
+  /// What [line] of its transcript says of the shell commands it ran (S1027;
+  /// chat_addresses.dart), each whole: none for any other line, and never what
+  /// one printed for an agent whose record holds none of it, as Grok's.
+  List<ShellSaid> shellSaidOn(String line);
+
+  /// When the turn that [line] of its transcript starts began (S1027), for an agent
+  /// whose record may name a command by one id at its start and by another, or none,
+  /// at its end ([shellSaidOn]); null for any other line, and for any other agent.
+  DateTime? turnStartOn(String line) => null;
 
   /// What [line] of its transcript tells of a request's tokens (S357;
   /// tokensOf): input, cache and output together, as its record gives

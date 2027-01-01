@@ -1,0 +1,18 @@
+### A unit of a team that hangs from the team's row in a project's work (S1027;
+### review.md, *A team's units hang from its row*): one with something to read.
+class: WorkUnit
+fields:
+  ### Its name, as `S131`, and its title.
+  name: String
+  title: String
+  ### The member who builds it; null for one whose chat is gone.
+  memberChatId: int?
+  ### Where it stands.
+  status: UnitStatus
+  ### While its checks run on GitHub, how many there are, and how many of them
+  ### still run; both null once they ended, and for a check on your computer,
+  ### which has no count.
+  checks: int?
+  runningChecks: int?
+  ### Why it waits on you; null for one that doesn't.
+  waits: WorkWaits?

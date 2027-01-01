@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show RunsOnEntry;
@@ -318,4 +319,72 @@ LineTokens? codexTokens(String line) {
     at: lineTimeOf(line),
     tokens: tokens,
   );
+}
+
+/// What a line of Codex's record says of the shell commands it ran (S1027;
+/// ShellSaid). A command's own record is written as it ends, whole, with what it
+/// printed, and names its session alone, never the call that began it. That call's
+/// answer names the session of one that runs on past it ([CodexAdapter.sessionOf]),
+/// which so is known from its start to its end; any other is known by its turn's
+/// start ([codexTurnStart]).
+List<ShellSaid> codexShellSaid(String line) {
+  final payload = jsonObject(line)?['payload'];
+  if (payload is! Map) return const [];
+  if (CodexAdapter.commandRecordOf(line) case (
+    :final command,
+    :final printed,
+    end: _,
+  )) {
+    final session = (payload['item'] as Map)['process_id'];
+    return [
+      (
+        call: session == null ? null : '$session',
+        command: command,
+        printed: printed,
+        goesOnAs: null,
+      ),
+    ];
+  }
+  return switch (payload) {
+    {
+      'type': 'function_call' || 'custom_tool_call',
+      'call_id': final String call,
+    } =>
+      [
+        (
+          call: call,
+          // As its script or its arguments write it, a new line among it.
+          command: '${payload['input'] ?? payload['arguments']}'.replaceAll(
+            r'\n',
+            '\n',
+          ),
+          printed: null,
+          goesOnAs: null,
+        ),
+      ],
+    {
+      'type': 'function_call_output' || 'custom_tool_call_output',
+      'call_id': final String call,
+    } =>
+      [
+        (
+          call: call,
+          command: null,
+          printed: null,
+          goesOnAs: CodexAdapter.sessionOf(payload['output']),
+        ),
+      ],
+    _ => const [],
+  };
+}
+
+/// When the turn that [line] of Codex's record starts began; null for any other
+/// line.
+DateTime? codexTurnStart(String line) {
+  if (!line.contains('"task_started"')) return null;
+  final json = jsonObject(line);
+  return switch (json?['payload']) {
+    {'type': 'task_started'} => entryTime(json!['timestamp']),
+    _ => null,
+  };
 }

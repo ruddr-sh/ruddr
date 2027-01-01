@@ -32,7 +32,9 @@ import 'pull_shapes.dart';
 /// `pr-<number>`, as the project's folder has it; GitHub
 /// lists its files as [listed], else each written file with its lines
 /// added; and its [timeline], its head's check [runs] and commit
-/// [statuses], and its [reviews], each in GitHub's shape.
+/// [statuses], and its [reviews], each in GitHub's shape. Issues are [linked] to it
+/// by hand on GitHub, each as `harbor-dev/harbor#5`, beside those its description
+/// closes (S1027).
 final class HarborPull {
   const HarborPull(
     this.number, {
@@ -54,6 +56,7 @@ final class HarborPull {
     this.runs = const [],
     this.statuses = const [],
     this.reviews = const [],
+    this.linked = const [],
   });
 
   final int number;
@@ -75,6 +78,7 @@ final class HarborPull {
   final List<Map<String, Object?>> runs;
   final List<Map<String, Object?>> statuses;
   final List<Map<String, Object?>> reviews;
+  final List<String> linked;
 }
 
 /// Project harbor, whose folder is a repository with GitHub's
@@ -167,25 +171,28 @@ final class HarborPulls {
       if (pull.into != 'main') {
         await pushTo(checkout, bare, onto, 'refs/heads/${pull.into}');
       }
-      listed[pull.number] = listedPullShape(
-        repository: repository,
-        number: pull.number,
-        title: pull.title,
-        author: pull.author,
-        association: pull.association,
-        headRepository: pull.fork ?? repository,
-        at: pull.at,
-        updated: updated,
-        draft: pull.draft,
-        requested: pull.requested,
-        teams: pull.teams,
-        body: pull.body,
-        head: head,
-        headRef: pull.branch ?? 'pr-${pull.number}',
-        base: pull.into == 'main' ? main : onto,
-        baseRef: pull.into,
-        cloneUrl: bare,
-      );
+      listed[pull.number] = {
+        'linked_issues': pull.linked,
+        ...listedPullShape(
+          repository: repository,
+          number: pull.number,
+          title: pull.title,
+          author: pull.author,
+          association: pull.association,
+          headRepository: pull.fork ?? repository,
+          at: pull.at,
+          updated: updated,
+          draft: pull.draft,
+          requested: pull.requested,
+          teams: pull.teams,
+          body: pull.body,
+          head: head,
+          headRef: pull.branch ?? 'pr-${pull.number}',
+          base: pull.into == 'main' ? main : onto,
+          baseRef: pull.into,
+          cloneUrl: bare,
+        ),
+      };
       final number = pull.number;
       github
         ..put('$api/pulls/$number', listed[number]!, modified: updated)
@@ -864,7 +871,8 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// on the clock [gitHubNow], the machine's unless given (S724); and its
 /// decisions, with no models, on [now] and with their rows written through
 /// [decisionSessions], as [DecisionWorld.start] takes them, running [git] when
-/// given, their teams' units told by [teamUnits], when given.
+/// given, their teams' units told by [teamUnits], when given, and with no models,
+/// in [home], when given, where a chat of no project works (S1027).
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -878,6 +886,7 @@ Future<HarborPulls> harborPulls(
   HeldGit? git,
   WithSession? decisionSessions,
   TeamUnits? teamUnits,
+  String? home,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -951,6 +960,7 @@ Future<HarborPulls> harborPulls(
         now: now,
         decisionSessions: decisionSessions,
         teamUnits: teamUnits,
+        home: home,
       );
   // Before the world's stop, which waits for the git under way.
   if (git != null) addTearDown(git.release);

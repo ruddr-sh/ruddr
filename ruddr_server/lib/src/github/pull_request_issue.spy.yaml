@@ -1,7 +1,11 @@
-### An issue a pull request closes (Closes #N in its body), as its badge's
-### card shows it (github-prs/p2 B; design page 98's lane-card).
+### An issue a pull request closes, as GitHub has it, as its badge's card
+### shows it (github-prs/p2 B; design page 98's lane-card).
 class: PullRequestIssue
 fields:
+  ### Its repository, as `owner/name`, where that's another than its pull
+  ### request's (S1027), as a docs repository's closes the code's; null for its
+  ### pull request's own, and from a server before S1027.
+  repository: String?
   number: int
   title: String
   ### Whether it's still open, else closed.

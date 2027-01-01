@@ -1,14 +1,17 @@
 import 'graphql_answers.dart';
 
-/// A repository's PRs, issues and commits as GitHub's GraphQL holds them
-/// (S720), from what the fake holds of them in REST's shapes, so both of its
-/// APIs answer of the same ones: [pulls], open or closed, and [issues], by
-/// their numbers; what [list] gives at a path under the repository, as
+/// The PRs, issues and commits of [repository], by its full name, as GitHub's
+/// GraphQL holds them (S720), from what the fake holds of them in REST's
+/// shapes, so both of its APIs answer of the same ones: [pulls], open or
+/// closed, and [issues], by their numbers; what [list] gives at a path under the repository, as
 /// `issues/7/timeline`; a head's check [runs] and commit [statuses]; and the
 /// commits of a [branch], by its full name, the newest first, each with its
 /// parents (S970). What GitHub lets you do there is [lets], and how each PR's
-/// review [threads] stand, by its number (S1006).
+/// review [threads] stand, by its number (S1006). [you] opened those whose author
+/// has that login, and a PR closes the issues that [issueOf] finds in any repository,
+/// this one's [issues] alone where it isn't given (S1027).
 Map<String, Object?> graphqlRepository({
+  required String repository,
   required Map<int, Map<String, Object?>> pulls,
   required Map<String, Object?>? Function(int number) issue,
   required List<Object?> Function(String path) list,
@@ -18,17 +21,22 @@ Map<String, Object?> graphqlRepository({
   branch,
   GitHubLets lets = const GitHubLets(),
   List<Map<String, Object?>> Function(int number)? threads,
+  String? you,
+  Map<String, Object?>? Function(String repository, int number)? issueOf,
 }) {
   final asked = <int, Map<String, Object?>>{
     for (final MapEntry(key: number, value: pull) in pulls.entries)
       number: graphqlPull(
         number,
         pull,
+        repository: repository,
         list: list,
         runs: runs,
         statuses: statuses,
         lets: lets,
         threads: () => threads?.call(number) ?? const [],
+        you: you,
+        issueOf: issueOf ?? (_, number) => issue(number),
       ),
   };
   final open = [
@@ -40,7 +48,8 @@ Map<String, Object?> graphqlRepository({
     'pullRequests': (Map<String, Object?> args) => connectionOf(open, args),
     'pullRequest': (Map<String, Object?> args) => asked[args['number']],
     'issueOrPullRequest': (Map<String, Object?> args) =>
-        asked[args['number']] ?? _issue(issue(args['number']! as int)),
+        asked[args['number']] ??
+        _issue(issue(args['number']! as int), you: you),
     'object': (Map<String, Object?> args) =>
         _commit(args['oid']! as String, runs: runs, statuses: statuses),
     'ref': (Map<String, Object?> args) =>
@@ -85,21 +94,26 @@ final class GitHubLets {
   final bool resolve;
 }
 
-/// PR [number] as GraphQL holds it, from its shape in REST, [pull], and what
+/// PR [number] of [repository] as GraphQL holds it, from its shape in REST,
+/// [pull], whose base may leave its repository's name out, and what
 /// [graphqlRepository] takes: its node's id is `PR_<number>`.
 Map<String, Object?> graphqlPull(
   int number,
   Map<String, Object?> pull, {
+  required String repository,
   required List<Object?> Function(String path) list,
   required List<Object?> Function(String head) runs,
   required List<Object?> Function(String head) statuses,
   required GitHubLets lets,
   required List<Map<String, Object?>> Function() threads,
+  String? you,
+  Map<String, Object?>? Function(String repository, int number)? issueOf,
 }) {
   final closed = pull['state'] == 'closed';
   final merged = pull['merged_at'] != null || pull['merged'] == true;
   final head = (pull['head']! as Map)['sha']! as String;
   final base = pull['base']! as Map<String, Object?>;
+  final its = (base['repo']! as Map)['full_name'] as String? ?? repository;
   final requests = [
     for (final user in pull['requested_reviewers'] as List? ?? const [])
       {
@@ -139,6 +153,19 @@ Map<String, Object?> graphqlPull(
     ],
     'reviewThreads': (Map<String, Object?> args) =>
         connectionOf(threads(), args),
+    'viewerDidAuthor': you != null && (pull['user'] as Map?)?['login'] == you,
+    'closingIssuesReferences': (Map<String, Object?> args) => connectionOf([
+      for (final (:repository, :number) in _closedBy(pull, of: its))
+        if (issueOf?.call(repository, number) case final issue?
+            when !issue.containsKey('pull_request'))
+          {
+            ..._issue(issue, you: you)!,
+            'repository': {
+              '__typename': 'Repository',
+              'nameWithOwner': repository,
+            },
+          },
+    ], args),
     'title': pull['title'],
     'body': pull['body'] ?? '',
     'isDraft': pull['draft'] ?? false,
@@ -158,7 +185,7 @@ Map<String, Object?> graphqlPull(
     'baseRefName': base['ref'],
     'baseRepository': {
       '__typename': 'Repository',
-      'nameWithOwner': (base['repo']! as Map)['full_name'],
+      'nameWithOwner': its,
       'url': (base['repo']! as Map)['clone_url'],
       'defaultBranchRef': {'__typename': 'Ref', 'name': 'main'},
     },
@@ -387,7 +414,41 @@ Map<String, Object?> _commit(
   };
 }
 
-Map<String, Object?>? _issue(Map<String, Object?>? issue) => issue == null
+/// The words GitHub reads in a PR's description as closing an issue.
+final _closing = RegExp(
+  r'\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+'
+  r'(?:(?:https?://github\.com/)?([\w.-]+)/([\w.-]+)(?:#|/issues/))?#?(\d+)\b',
+  caseSensitive: false,
+);
+
+/// The issues that [pull], a PR [of] that repository, closes, as GitHub has it:
+/// those its description says that it closes, where it goes into the default
+/// branch, and those linked by hand, its `linked_issues`, each as
+/// `owner/name#5`; each once.
+Set<({String repository, int number})> _closedBy(
+  Map<String, Object?> pull, {
+  required String of,
+}) {
+  final base = pull['base']! as Map<String, Object?>;
+  return {
+    if (base['ref'] == 'main')
+      for (final match in _closing.allMatches('${pull['body'] ?? ''}'))
+        // `#` comes before the number unless an issue's address names it.
+        if (match[1] != null || match[0]!.contains('#'))
+          (
+            repository: match[1] == null ? of : '${match[1]}/${match[2]}',
+            number: int.parse(match[3]!),
+          ),
+    for (final linked in pull['linked_issues'] as List? ?? const [])
+      if ('$linked'.split('#') case [final repository, final number])
+        (repository: repository, number: int.parse(number)),
+  };
+}
+
+Map<String, Object?>? _issue(
+  Map<String, Object?>? issue, {
+  required String? you,
+}) => issue == null
     ? null
     : {
         '__typename': issue.containsKey('pull_request')
@@ -397,6 +458,9 @@ Map<String, Object?>? _issue(Map<String, Object?>? issue) => issue == null
         'title': issue['title'],
         'state': '${issue['state']}'.toUpperCase(),
         'createdAt': issue['created_at'],
+        'closedAt': issue['closed_at'],
+        'viewerDidAuthor':
+            you != null && (issue['user'] as Map?)?['login'] == you,
         'comments': {
           '__typename': 'IssueCommentConnection',
           'totalCount': issue['comments'],

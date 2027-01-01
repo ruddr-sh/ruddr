@@ -188,8 +188,8 @@ abstract class PullCopy
 
   bool draft;
 
-  /// The issues of its repository its body closes (Closes #N), by number,
-  /// in the order it names them.
+  /// The issues of its repository that it closes, by number, as GitHub lists
+  /// them; as its body names them in one last read before S1027.
   List<int> closing;
 
   /// Those issues' cards, as last read, a PR among them with none.
@@ -923,8 +923,8 @@ class PullCopyTable extends _is.Table<int?> {
 
   late final _is.ColumnBool draft;
 
-  /// The issues of its repository its body closes (Closes #N), by number,
-  /// in the order it names them.
+  /// The issues of its repository that it closes, by number, as GitHub lists
+  /// them; as its body names them in one last read before S1027.
   late final _is.ColumnSerializable<List<int>> closing;
 
   /// Those issues' cards, as last read, a PR among them with none.

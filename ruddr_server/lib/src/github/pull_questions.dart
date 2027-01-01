@@ -27,6 +27,10 @@ const issueCardsAtOnce = 100;
 /// has its check runs read by REST.
 const suitesReadAtMost = 20;
 
+/// How many of the issues a PR closes are asked: GitHub links ten by hand, and a
+/// description seldom names as many.
+const _closingAtMost = 20;
+
 /// Someone asked for their review.
 const _reviewer = '''
 requestedReviewer {
@@ -91,7 +95,7 @@ query StandingPulls(\$owner: String!, \$name: String!, \$after: String) {
 }''';
 
 /// Every part of PRs [numbers], each under `p<number>` ([listedPullOf],
-/// [timelineOf], [filesListedOf], [countedChecksOf], [pendingIn]).
+/// [timelineOf], [closingOf], [filesListedOf], [countedChecksOf], [pendingIn]).
 String pullPartsQuery(Iterable<int> numbers) =>
     '''
 query PullParts(\$owner: String!, \$name: String!) {
@@ -109,6 +113,9 @@ fragment parts on PullRequest {
     nodes { author { __typename login } }
   }
   $_timeline
+  closingIssuesReferences(first: $_closingAtMost) {
+    nodes { number repository { nameWithOwner } }
+  }
   files(first: 100) {
     totalCount
     nodes { path additions deletions changeType }
@@ -131,33 +138,102 @@ ${_each(numbers, 'p', 'pullRequest', 'standing')}
 fragment standing on PullRequest { state updatedAt headRefOid ...checks }
 $_checks''';
 
-/// What the cards of the reviews of PRs [numbers] say of each (S1022), under
+/// What the cards of the reviews of PRs [cards] say of each (S1022), under
 /// `p<number>`: its last commit, when it last moved, whether it's a draft and
 /// the counts of its checks ([countedChecksOf]); and of those [timed], among
 /// them, what says whose move it is too ([timelineOf], [listedPullOf]).
-String pullCardsQuery(Iterable<int> numbers, {required Set<int> timed}) {
-  final still = numbers.where((number) => !timed.contains(number));
+///
+/// It carries what else shows of them (S1027): of those [bare], among [cards],
+/// which no open review tells of, their title, when they ended, and who opened
+/// them and when; of PRs [closing], in [cards] or not, the issues they close
+/// ([closingOf]), each with its card; and of [issues], each under `i<number>`, their
+/// cards, as [issueCardsQuery] has them, and whether you opened them.
+String pullCardsQuery(
+  Iterable<int> cards, {
+  required Set<int> timed,
+  Set<int> bare = const {},
+  Set<int> closing = const {},
+  Iterable<int> issues = const [],
+}) {
+  final carded = cards.toSet();
+  String partsOf(int number) => [
+    if (carded.contains(number)) timed.contains(number) ? 'timed' : 'card',
+    if (bare.contains(number)) 'bare',
+    if (closing.contains(number)) 'closing',
+  ].join(' ...');
   return '''
 query PullCards(\$owner: String!, \$name: String!) {
   repository(owner: \$owner, name: \$name) {
 ${[
-    _each(still, 'p', 'pullRequest', 'card'),
-    _each(timed, 'p', 'pullRequest', 'timed'),
-  ].where((each) => each.isNotEmpty).join('\n')}
+    for (final number in {...carded, ...closing}) _each([number], 'p', 'pullRequest', partsOf(number)),
+    if (issues.isNotEmpty) _each(issues, 'i', 'issueOrPullRequest', 'opened'),
+  ].join('\n')}
   }
 }
+${carded.isEmpty ? '' : '''
 fragment card on PullRequest {
   state updatedAt headRefOid isDraft ...checks
 }
-${timed.isEmpty ? '' : '''
+'''}${timed.isEmpty ? '' : '''
 fragment timed on PullRequest {
   ...card
   number author { __typename login avatarUrl }
   reviewRequests(first: 100) { nodes { $_reviewer } }
   $_timeline
 }
-'''}$_checks''';
+'''}${bare.isEmpty ? '' : '''
+fragment bare on PullRequest { title closedAt createdAt viewerDidAuthor }
+'''}${closing.isEmpty ? '' : '''
+fragment closing on PullRequest {
+  updatedAt
+  closingIssuesReferences(first: $_closingAtMost) {
+    nodes { ...issue repository { nameWithOwner } }
+  }
 }
+'''}${issues.isEmpty ? '' : '''
+fragment opened on Issue { ...issue viewerDidAuthor }
+'''}${issues.isEmpty && closing.isEmpty ? '' : '''
+fragment issue on Issue { $_issueCard }
+'''}${carded.isEmpty ? '' : _checks}''';
+}
+
+/// The issues that [pull] closes, as GitHub has it (S1027): those its description
+/// names, of a PR into the default branch, and those linked by hand in its
+/// Development, each by its [repository], as `owner/name`, and its [number], with
+/// its [card] where the question asked it ([issueIn]). Null where it didn't ask, or
+/// GitHub didn't give them.
+List<({String repository, int number, Map<String, Object?> card})>? closingOf(
+  Map<String, Object?> pull,
+) => switch (pull['closingIssuesReferences']) {
+  final Map<String, Object?> closing => [
+    for (final issue in _nodesOf(closing))
+      if (issue case {
+        'number': final int number,
+        'repository': {'nameWithOwner': final String repository},
+      })
+        (repository: repository, number: number, card: issue),
+  ],
+  _ => null,
+};
+
+/// Whether you opened [thing], a PR or an issue as [pullCardsQuery] gives one, and
+/// when it was opened (S1027); null where GitHub didn't say both.
+({bool byYou, DateTime at})? openingOf(Map<String, Object?> thing) =>
+    switch (thing) {
+      {'viewerDidAuthor': final bool byYou, 'createdAt': final String at} =>
+        switch (DateTime.tryParse(at)) {
+          final at? => (byYou: byYou, at: at.toUtc()),
+          null => null,
+        },
+      _ => null,
+    };
+
+/// When [thing], a PR or an issue as [pullCardsQuery] gives one, closed or
+/// merged; null for one that's open.
+DateTime? closedAtIn(Map<String, Object?> thing) => switch (thing['closedAt']) {
+  final String at => DateTime.tryParse(at)?.toUtc(),
+  _ => null,
+};
 
 /// The checks that failed of the commits [heads], and apart those cancelled
 /// (S897), as a run that ends at its first failure may cancel hundreds; each
@@ -197,11 +273,13 @@ query IssueCards(\$owner: String!, \$name: String!) {
 ${_each(numbers, 'i', 'issueOrPullRequest', 'card')}
   }
 }
-fragment card on Issue {
-  number title state createdAt
+fragment card on Issue { $_issueCard }''';
+
+/// What an issue's card says of it ([issueIn]).
+const _issueCard = '''
+number title state createdAt closedAt
   comments { totalCount }
-  labels(first: 100) { nodes { name } }
-}''';
+  labels(first: 100) { nodes { name } }''';
 
 /// The teams of organization `$owner` that `$you` is in, each with those
 /// above it, whose requests are its own too ([teamsIn]; S876): a point.

@@ -53,3 +53,16 @@ fields:
   ### How its review's pull request stands (S1022), as its card in the chat says
   ### it; null for a row of none.
   pull: ReviewPull?
+  ### The issues its pull request closes (S1027), as GitHub lists them, as
+  ### its row in Pull requests has them: empty for a row of none, and null from a
+  ### server before S1027 alone.
+  closes: List<PullRequestIssue>?
+  ### In a coordinator's chat, the member's whose pull request it is (S1027), by
+  ### one of its folders being on that branch; null for the chat's own, and for
+  ### any other row.
+  memberChatId: int?
+  ### A team's units with something to read (S1027), three at most, those that
+  ### wait on you first, then the one handed in last; and how many more there
+  ### are. Null for another row's.
+  unitRows: List<WorkUnit>?
+  moreUnits: int?

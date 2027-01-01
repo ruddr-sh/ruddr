@@ -1,0 +1,22 @@
+### What the server keeps of what a chat is on (S1027; [ChatOn]), so that a
+### restart opens its list as it stood, and what ended today stays for its day.
+class: ChatOnKept
+serverOnly: true
+table: chat_on_kept
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### What it was on, as last told.
+  told: ChatOn
+  ### When you took off each one you linked (×), by its address, as
+  ### `owner/name#5` in lower case: on it again once you link it after that.
+  off: Map<String, DateTime>
+  ### When each that ended did, by its address, as [off] has it: one whose day
+  ### is over is asked of GitHub no more, until you link it again.
+  ended: Map<String, DateTime>
+  ### Whether its agent opened each address that a call of its which opens some
+  ### printed, by that address: GitHub's answer, which is asked for once.
+  opened: Map<String, bool>
+indexes:
+  chat_on_kept_chat_idx:
+    fields: chatId
+    unique: true

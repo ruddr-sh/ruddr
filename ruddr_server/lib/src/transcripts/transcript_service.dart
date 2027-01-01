@@ -20,6 +20,7 @@ import '../timing/model_build.dart' show BuildTiming;
 import '../approvals/pending_approvals.dart' show summaryLine, whatLength;
 import 'adapter.dart';
 import 'answered.dart' show isAgentWords, isSaid;
+import 'chat_addresses.dart';
 import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
@@ -172,6 +173,7 @@ final class TranscriptService {
     ChatWorkReader? work,
     ChatTokensReader? tokens,
     ChatGoalReader? goals,
+    ChatAddressReader? addresses,
     MapKeeper? maps,
     this.readAside = readOnLoop,
     ReadAside? readPartsAside,
@@ -188,6 +190,7 @@ final class TranscriptService {
        _work = work ?? ChatWorkReader(),
        _tokens = tokens ?? ChatTokensReader(),
        _goals = goals ?? ChatGoalReader(),
+       _addresses = addresses ?? ChatAddressReader(),
        _keeper = maps ?? MapKeeper();
 
   final HcGateway gateway;
@@ -452,6 +455,10 @@ final class TranscriptService {
   /// where it says; in memory alone without one given.
   final ChatGoalReader _goals;
 
+  /// What each transcript named of GitHub's (S1027), kept where it says; in
+  /// memory alone without one given.
+  final ChatAddressReader _addresses;
+
   /// Where each chat's map is kept (S119), across restarts too.
   final MapKeeper _keeper;
 
@@ -585,14 +592,15 @@ final class TranscriptService {
     await kept;
   }
 
-  /// Keeps now what the chats' transcripts told of their links, work, tokens
-  /// and goals that isn't kept yet (S828): what's read after it is kept as
-  /// it's read.
+  /// Keeps now what the chats' transcripts told of their links, work, tokens,
+  /// goals and addresses that isn't kept yet (S828): what's read after it is
+  /// kept as it's read.
   Future<void> _keepReadings() => Future.wait([
     _links.close(),
     _work.close(),
     _tokens.close(),
     _goals.close(),
+    _addresses.close(),
   ]);
 
   /// The chat's transcripts, oldest first; the last is its newest.
@@ -801,6 +809,7 @@ final class TranscriptService {
       await _work.forget(chatId);
       await _tokens.forget(chatId);
       await _goals.forget(chatId);
+      await _addresses.forget(chatId);
       for (final tail in _tails.remove(chatId)?.toList() ?? <ChatTail>[]) {
         await tail.close();
       }
@@ -826,6 +835,23 @@ final class TranscriptService {
       chat.agentKind,
       [for (final transcript in transcripts) transcript.path],
       removed: row?.removedLinks,
+      agents: _agentsOf(chat, transcripts),
+      recorded: await _saidLinesOf(chatId),
+    );
+  }
+
+  /// The pull requests and issues chat [chatId]'s words name by their addresses
+  /// (S1027; [ChatAddresses]): those you linked, and those its agent opened, read
+  /// as its [links] are, with what was said that only its record holds. None for
+  /// a chat this server doesn't have.
+  Future<ChatAddresses> addresses(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return namesNothing;
+    final transcripts = await transcriptsOf(chatId);
+    return _addresses.read(
+      chatId,
+      chat.agentKind,
+      [for (final transcript in transcripts) transcript.path],
       agents: _agentsOf(chat, transcripts),
       recorded: await _saidLinesOf(chatId),
     );

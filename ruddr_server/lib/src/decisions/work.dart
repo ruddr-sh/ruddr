@@ -1,5 +1,10 @@
 part of 'decision_service.dart';
 
+/// Who may have written a PR (S1020; [_WorkRows.writersOf]): the branch it comes
+/// from, with its repository ([PullCopy.headBranch]), and whether you opened it, as
+/// your agents write to GitHub as you.
+typedef _Written = ({String? headBranch, bool isYours});
+
 /// A project's work, as Code's Work lists it (S130; review.md, Round 3): a
 /// row for each chat's work, each coordinator's team's, and each PR's or
 /// local branch's (S283) review a chat holds, each with its faces, its
@@ -22,7 +27,8 @@ part of 'decision_service.dart';
 /// its last read, or having worked in one that read didn't know (S736), as
 /// its chat or a member of its team changes, and as a unit of its team
 /// moves (S131). A team's row counts its units in flight and those landed
-/// today (S374), read again as your day turns ([_turnDay]).
+/// today (S374), read again as your day turns ([_turnDay]), and holds three of
+/// those with something to read (S1027; [_unitRowsOf]).
 ///
 /// A project's rows are kept from their first read, in memory and in the
 /// database ([WorkKept]; S159): a watch sends them at once, stale or none,
@@ -93,8 +99,15 @@ final class _WorkRows {
   /// read again (S171's lift of S159's).
   final _feed = ProjectFeed<WorkEvent>();
 
+  /// The branches on GitHub that the folder each member runs in may be
+  /// ([_headsAt]; S1027), by its chat: read as its project's work, or its
+  /// coordinator's chat, comes in front, and as it ends a turn. By that folder
+  /// alone, never its transcripts, which a team's first read would take whole.
+  final _memberHeads = <int, Set<String>>{};
+
   StreamSubscription<ChatChange>? _chats;
   StreamSubscription<int>? _turns;
+  StreamSubscription<int>? _lands;
 
   /// What reads the teams' rows again as your day turns ([_turnDay]), set
   /// by a team's row's read; null while none waits.
@@ -127,6 +140,7 @@ final class _WorkRows {
           // Its first watch since none: its rows are read again behind
           // what it sends.
           _readings[projectId] = _loaded(projectId)
+              .then((_) => _readMembers(projectId))
               .then((_) => _readAll(projectId))
               .catchError((Object error) {
                 _decisions._log.couldNot(
@@ -161,6 +175,7 @@ final class _WorkRows {
     _dayTurn?.cancel();
     await _chats?.cancel();
     await _turns?.cancel();
+    await _lands?.cancel();
     // Taken first: a read under way may follow or leave a folder as these
     // end, and a follow starting meanwhile stops its own ([_followKey]).
     final refs = [
@@ -202,6 +217,7 @@ final class _WorkRows {
         }
       }
     });
+    _lands = _decisions.teamUnits?.landMoves.listen(_landsMoved);
     _turns = agents.followWhole(agents.turnsEnded, (chatId) {
       final chat = agents.chat(chatId);
       final projectId = chat?.projectId;
@@ -223,6 +239,7 @@ final class _WorkRows {
   /// wrote there (S736; [ReviewService._workMovedSince]). A review's row
   /// moves with its review, which looks at its folders itself.
   Future<void> _turned(int projectId, Chat chat) async {
+    if (chat.coordinatorChatId != null) return _readMember(chat);
     final key = _keyOfChat(chat);
     // A team's row moves with its units and its folder (S131).
     if (key == null ||
@@ -295,8 +312,9 @@ final class _WorkRows {
         _keyOfReview(pageId) != null;
   }
 
-  /// What review [pageId]'s PR's card says of how it stands moved (S1022): its
-  /// row says it too, with nothing of it counted again.
+  /// What review [pageId]'s PR's card says of how it stands moved (S1022), or the
+  /// issues it closes did (S1027): its row says it too, with nothing of it counted
+  /// again.
   void said(int pageId) {
     final page = _reviews._pages._rows[pageId];
     final review = _reviews._rows[pageId];
@@ -304,14 +322,68 @@ final class _WorkRows {
     final rows = _rows[page.projectId];
     final row = rows?['pr:$pageId'];
     if (rows == null || row == null || !isWatched(page.projectId)) return;
-    final pull = _reviews._known.of(review);
-    if (jsonEncode(row.pull) == jsonEncode(pull)) return;
-    final now = rows[row.key] = row.copyWith(pull: pull);
-    _tell(
-      page.projectId,
-      WorkEvent(kind: WorkEventKind.changed, row: now),
+    final now = row.copyWith(
+      pull: _reviews._known.of(review),
+      closes: _closesOf(review, row),
+      memberChatId: _writerIn(page.projectId, row.chatId, review),
+    );
+    _toldAs(page.projectId, row, now);
+  }
+
+  /// Row [was] of project [projectId] is [now], read from what's known with
+  /// nothing of it counted again: it's told where that moved it.
+  void _toldAs(int projectId, WorkRow was, WorkRow now) {
+    if (jsonEncode(was) == jsonEncode(now)) return;
+    _rows[projectId]![was.key] = now;
+    _tell(projectId, WorkEvent(kind: WorkEventKind.changed, row: now));
+  }
+
+  /// The issues that [review]'s PR closes, as its row says them (S1027): as [was],
+  /// its row before, had them, until GitHub gives them, as its list's copy has those
+  /// of its own repository alone.
+  List<PullRequestIssue> _closesOf(Review review, WorkRow? was) {
+    final address = ReviewService._addressOf(review.url!)!;
+    final read = _reviews._closes.readOf(address);
+    final isWhole = _reviews._known.knownOf(address)?.closing != null;
+    return (isWhole ? read : was?.closes ?? read) ?? const [];
+  }
+
+  /// The lands of coordinator [chatId]'s units moved, as their checks do (S1027):
+  /// the units on its team's row say it, with nothing counted again.
+  void _landsMoved(int chatId) {
+    final projectId = _decisions.agents?.chat(chatId)?.projectId;
+    final row = _rows[projectId]?['team:$chatId'];
+    final teamUnits = _decisions.teamUnits;
+    final shown = row?.unitRows;
+    if (projectId == null ||
+        row == null ||
+        shown == null ||
+        teamUnits == null ||
+        !isWatched(projectId)) {
+      return;
+    }
+    final units = {
+      for (final unit in teamUnits.unitsOf(chatId)) unit.name: unit,
+    };
+    _toldAs(
+      projectId,
+      row,
+      row.copyWith(
+        unitRows: [
+          for (final each in shown)
+            switch (units[each.name]) {
+              final unit? => _checkedAs(each, teamUnits.checksOf(unit)),
+              null => each,
+            },
+        ],
+      ),
     );
   }
+
+  static WorkUnit _checkedAs(
+    WorkUnit unit,
+    ({int checks, int running})? checks,
+  ) => unit.copyWith(checks: checks?.checks, runningChecks: checks?.running);
 
   /// The key of the row of its project's work that review [pageId] is,
   /// as [_keysOf] lists them and [_chatRow] reads them (A188): a PR's
@@ -447,18 +519,134 @@ final class _WorkRows {
     return const [];
   }
 
-  /// The chats that wrote [pull], one of project [projectId]'s open PRs (S1020;
+  /// The chats that wrote [pull], an open PR in project [projectId] (S1020;
   /// github.md, *Issues*, *The list*): for one of yours, as your agents write to
   /// GitHub as you, each whose row here has a folder on the PR's branch, in the
   /// repository it comes from ([PullCopy.headBranch]). Somebody else's PR is none
   /// of theirs.
-  List<int> writersOf(int projectId, PullCopy pull) =>
-      pull.headBranch == null || pull.author != pull.readAs
-      ? const []
-      : [
-          for (final row in _rows[projectId]?.values ?? const <WorkRow>[])
-            if (row.heads?.contains(pull.headBranch) ?? false) row.chatId,
-        ];
+  List<int> writersOf(int projectId, _Written pull) => [
+    for (final row in _rows[projectId]?.values ?? const <WorkRow>[])
+      if (isWrittenOn(row.heads, pull)) row.chatId,
+  ];
+
+  /// Whether a chat whose folders may be the branches [heads] wrote [pull], by the
+  /// rule of [writersOf].
+  static bool isWrittenOn(Iterable<String>? heads, _Written pull) =>
+      pull.isYours &&
+      pull.headBranch != null &&
+      (heads?.contains(pull.headBranch) ?? false);
+
+  /// Who may have written [pull], as its list's copy has it.
+  static _Written writtenAs(PullCopy pull) => (
+    headBranch: pull.headBranch,
+    isYours: pull.author == pull.readAs,
+  );
+
+  /// Whose [pull] is, seen from chat [chatId], of project [projectId], by the rule of
+  /// [writersOf] (S1027): its [own], by [heads], the branches its folders may be on,
+  /// as its row there has them where none are given; or else a [member]'s of its team,
+  /// by the folder that one runs in.
+  ({bool own, int? member}) whoseOf(
+    int chatId,
+    int? projectId,
+    _Written pull, {
+    Iterable<String>? heads,
+  }) {
+    final own = heads == null
+        ? projectId != null && writersOf(projectId, pull).contains(chatId)
+        : isWrittenOn(heads, pull);
+    return (
+      own: own,
+      member: own
+          ? null
+          : _membersOf(
+              chatId,
+            ).where((id) => isWrittenOn(_memberHeads[id], pull)).firstOrNull,
+    );
+  }
+
+  /// The member whose the PR at [address] is, seen from its coordinator's chat
+  /// [chatId], by [whoseOf]: for the door, the chat's Work and the project's alike
+  /// (S1027). Who wrote it is as its project's list has it, or as its review's read
+  /// gave it, whichever there is. As it [was] said to be while neither is, and once it
+  /// ended with that member's folder off its branch.
+  int? memberOf(
+    int chatId,
+    int? projectId,
+    _PullAddress address, {
+    required int? was,
+    Iterable<String>? heads,
+  }) {
+    final known = _reviews._known.knownOf(address);
+    final copy = _reviews._lanes.copiesOf(address).firstOrNull;
+    final pull = copy == null ? known?.from : writtenAs(copy);
+    if (pull == null) return was;
+    return whoseOf(chatId, projectId, pull, heads: heads).member ??
+        (known?.over == null ? null : was);
+  }
+
+  /// The member of coordinator [chatId]'s team whose PR [review] is of, in
+  /// project [projectId] (S1027; [memberOf]); as its row said before, once it closed.
+  int? _writerIn(int projectId, int chatId, Review review) {
+    final was = _rows[projectId]?['pr:${review.pageId}']?.memberChatId;
+    if (review.closed != null) return was;
+    return memberOf(
+      chatId,
+      projectId,
+      ReviewService._addressOf(review.url!)!,
+      was: was,
+    );
+  }
+
+  /// Reads which branch the folder of each member of project [projectId]'s teams
+  /// is on ([_memberHeads]).
+  Future<void> _readMembers(int projectId) => _readTeam([
+    for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
+      if (chat.projectId == projectId &&
+          chat.coordinatorChatId != null &&
+          _reviews._stands(chat.id!))
+        chat.id!,
+  ]);
+
+  /// Reads which branch the folder of each of [members] is on.
+  Future<void> _readTeam(List<int> members) => Future.wait([
+    for (final id in members)
+      if (_decisions.agents?.chat(id) case final chat?) _readMember(chat),
+  ]);
+
+  /// Reads which branch the folder of member [chat] is on: where that moved, the
+  /// PRs of its coordinator's say whose each is again, and what the chats in front
+  /// are on is read.
+  Future<void> _readMember(Chat chat) async {
+    final Set<String> heads;
+    try {
+      heads = {...await _headsAt(chat.cwd)};
+    } on Object catch (error) {
+      _decisions._log.couldNot('read member ${chat.id}\'s branch', error);
+      return;
+    }
+    final before = _memberHeads[chat.id!] ?? const {};
+    _memberHeads[chat.id!] = heads;
+    if (before.length == heads.length && before.containsAll(heads)) return;
+    final rows = _rows[chat.projectId]?.values ?? const <WorkRow>[];
+    for (final row in [...rows]) {
+      if (row.kind == WorkRowKind.pr && row.chatId == chat.coordinatorChatId) {
+        said(row.pageId!);
+      }
+    }
+    _reviews._ons.moved();
+  }
+
+  /// The branches on GitHub that [folder]'s own may be ([_headsOf]): none for one
+  /// on no branch, or in no repository.
+  Future<List<String>> _headsAt(String folder) async {
+    final top = await _reviews._topOf(folder);
+    if (top == null) return const [];
+    final branch = await _reviews._git.branchOf(top);
+    return branch == null
+        ? const []
+        : _headsOf([(folder: top, branch: branch)]);
+  }
 
   /// The branches on GitHub that the folders of [rows] may be ([writersOf]).
   static Set<String> _headsIn(Iterable<WorkRow> rows) => {
@@ -475,10 +663,13 @@ final class _WorkRows {
   ];
 
   /// A row of project [projectId] was on the branches [before], and is on
-  /// [now]: the issues whose PR is on one it came to or left are told (S1020).
+  /// [now]: the issues whose PR is on one it came to or left are told (S1020), and
+  /// the chats in front what they're on (S1027).
   void _branchesMoved(int projectId, Set<String> before, Set<String> now) {
     final moved = {...before.difference(now), ...now.difference(before)};
-    if (moved.isNotEmpty) _reviews._issueLists.branchesMoved(projectId, moved);
+    if (moved.isEmpty) return;
+    _reviews._issueLists.branchesMoved(projectId, moved);
+    _reviews._ons.moved();
   }
 
   /// Tells [event] to the project's streams, and keeps its rows as they
@@ -509,7 +700,11 @@ final class _WorkRows {
         where: (t) => t.projectId.equals(projectId),
       ),
     );
-    return {for (final row in kept?.rows ?? const <WorkRow>[]) row.key: row};
+    return {
+      for (final row in kept?.rows ?? const <WorkRow>[])
+        // One kept before S1027 says none, till it's read.
+        row.key: row.closes == null ? row.copyWith(closes: const []) : row,
+    };
   }
 
   /// Writes project [projectId]'s rows to the database as they are now,
@@ -656,8 +851,17 @@ final class _WorkRows {
         ReviewService._awaitsCode(review)) {
       return null;
     }
+    final address = ReviewService._addressOf(review.url!)!;
+    await _reviews._closes.again(address);
+    // What nobody asked yet is asked at once, as a card that comes in front is.
+    if (review.closed == null &&
+        shows(pageId) &&
+        !_reviews._known.wasClosingAsked(address)) {
+      _reviews._known.cameInFront();
+    }
+    final key = 'pr:$pageId';
     return _rowOf(
-      key: 'pr:$pageId',
+      key: key,
       kind: WorkRowKind.pr,
       chatId: chatId,
       pageId: pageId,
@@ -672,6 +876,9 @@ final class _WorkRows {
       title: review.title,
       count: await _reviews._workCountOf(pageId),
       at: review.askedAt,
+    ).copyWith(
+      closes: _closesOf(review, _rows[projectId]?[key]),
+      memberChatId: _writerIn(projectId, chatId, review),
     );
   }
 
@@ -817,6 +1024,7 @@ final class _WorkRows {
       removed: removed,
       at: _lastWrite(work, [for (final folder in folders) folder.folder]),
       group: ReviewGroup.toReview,
+      closes: const [],
       heads: await _headsOf([
         for (final folder in folders)
           (folder: folder.folder, branch: folder.branch),
@@ -896,6 +1104,21 @@ final class _WorkRows {
     if (pageId != null && _reviews._pages._rows[pageId]?.droppedAt == null) {
       final review = _reviews._rows[pageId]!;
       final count = await _reviews._workCountOf(pageId);
+      final waiting = await _reviews._unitsWaitingIn(
+        _reviews._pages._rows[pageId]!,
+      );
+      final read = [
+        for (final unit
+            in _reviews._unitViews(pageId) ?? const <ReviewUnitView>[])
+          unit.name,
+      ];
+      final (:shown, :more) = _unitRowsOf(
+        chatId,
+        read.where(
+          (name) => count.leftIn.contains(name) || waiting.contains(name),
+        ),
+        waiting: waiting,
+      );
       _seenWork.remove(key);
       return _rowOf(
         key: key,
@@ -910,17 +1133,13 @@ final class _WorkRows {
             uncommitted: false,
           ),
         ],
-        units: [
-          for (final unit
-              in _reviews._unitViews(pageId) ?? const <ReviewUnitView>[])
-            unit.name,
-        ],
+        units: read,
         count: count,
         at: _latest([review.askedAt, done]),
         heads: await _headsOf([
           (folder: review.folder, branch: review.branch),
         ]),
-      );
+      ).copyWith(unitRows: shown, moreUnits: more);
     }
     // No review yet: what landed, and each unit's latest round, as its
     // review reads it. Its units' place (S134).
@@ -978,6 +1197,7 @@ final class _WorkRows {
         _decisions._log('${unit.name}\'s round can\'t be read: $error');
       }
     }
+    final (:shown, :more) = _unitRowsOf(chatId, names, waiting: const {});
     return WorkRow(
       key: key,
       kind: WorkRowKind.team,
@@ -997,9 +1217,62 @@ final class _WorkRows {
       removed: removed,
       at: done,
       group: files == 0 ? ReviewGroup.reviewed : ReviewGroup.toReview,
+      closes: const [],
+      unitRows: shown,
+      moreUnits: more,
       heads: await _headsOf([
         if (landed != null) (folder: top, branch: landed.branch),
       ]),
+    );
+  }
+
+  /// How many units hang from a team's row (review.md, *A team's units hang from
+  /// its row*): the rest are a number.
+  static const _unitsShown = 3;
+
+  /// Those of coordinator [chatId]'s units [named], which have something to read,
+  /// that hang from its team's row (S1027), and how many more there are: those
+  /// [waiting] on you first, then the one handed in last.
+  ({List<WorkUnit> shown, int more}) _unitRowsOf(
+    int chatId,
+    Iterable<String> named, {
+    required Set<String> waiting,
+  }) {
+    final teamUnits = _decisions.teamUnits;
+    final names = named.toSet();
+    final units = [
+      for (final unit in teamUnits?.unitsOf(chatId) ?? const <TeamUnit>[])
+        if (names.contains(unit.name)) unit,
+    ];
+    DateTime handedIn(TeamUnit unit) => unit.doneAt ?? unit.addedAt;
+    units.sort((a, b) {
+      final (first, second) = (
+        waiting.contains(a.name),
+        waiting.contains(b.name),
+      );
+      if (first != second) return first ? -1 : 1;
+      final byTime = handedIn(b).compareTo(handedIn(a));
+      return byTime != 0 ? byTime : b.id!.compareTo(a.id!);
+    });
+    final members = {
+      for (final chat in _decisions.agents?.membersOf(chatId) ?? const <Chat>[])
+        if (chat.deletedAt == null) ?chat.memberName: chat.id!,
+    };
+    return (
+      shown: [
+        for (final unit in units.take(_unitsShown))
+          _checkedAs(
+            WorkUnit(
+              name: unit.name,
+              title: unit.title,
+              memberChatId: members[unit.member],
+              status: unit.status,
+              waits: waiting.contains(unit.name) ? WorkWaits.answer : null,
+            ),
+            teamUnits!.checksOf(unit),
+          ),
+      ],
+      more: math.max(0, units.length - _unitsShown),
     );
   }
 
@@ -1085,6 +1358,7 @@ final class _WorkRows {
       closed: closed,
       heads: heads,
       pull: review == null ? null : _reviews._known.of(review),
+      closes: const [],
     );
   }
 

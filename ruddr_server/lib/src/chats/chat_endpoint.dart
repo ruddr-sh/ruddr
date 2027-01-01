@@ -152,6 +152,28 @@ class ChatEndpoint extends Endpoint {
         await RuddrServices.agents.removeLink(chatId, url);
       });
 
+  /// What chat [chatId] is on, on GitHub (S1027; review.md, *What a chat is
+  /// on*): first as it stands, empty for nothing, then whole each time any of it
+  /// moves. For the chat in front alone: while an app listens, its pull requests
+  /// are read as those of its cards are, in the same question. `notFound` for a
+  /// chat the server doesn't have.
+  Stream<ChatOn> watchOn(Session session, int chatId) =>
+      RuddrServices.reviews.chatOn(chatId);
+
+  /// × on pull request or issue [number] of [repository], as `owner/name`, that
+  /// you linked in chat [chatId] (S1027): the chat is on it no more, on every
+  /// device, until its address comes in a later message of yours. One it's on
+  /// some other way stays, and one it isn't on is no error. An agent's process
+  /// is refused (§20, Only the app speaks for you).
+  Future<void> unlink(
+    Session session,
+    int chatId,
+    String repository,
+    int number,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.unlink(chatId, repository, number);
+  });
+
   /// `resync` first, then live items, status and turns.
   Stream<ChatEvent> watch(Session session, int chatId) async* {
     yield* RuddrServices.chats.watch(chatId);

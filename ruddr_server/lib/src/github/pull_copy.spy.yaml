@@ -19,8 +19,8 @@ fields:
   avatarUrl: String
   association: String?
   draft: bool
-  ### The issues of its repository its body closes (Closes #N), by number,
-  ### in the order it names them.
+  ### The issues of its repository that it closes, by number, as GitHub lists
+  ### them; as its body names them in one last read before S1027.
   closing: List<int>
   ### Those issues' cards, as last read, a PR among them with none.
   closes: List<PullRequestIssue>

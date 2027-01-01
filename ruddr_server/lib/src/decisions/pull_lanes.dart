@@ -1201,8 +1201,8 @@ final class _PullLanes {
             if (_namesOne(countedChecksOf(pull))) ?_headOf(items[number]!),
         ]);
         final cards = await _cardsAsked(projectId, project, github, {
-          for (final item in items.values)
-            ...closedBy(item['body'] as String?, github.repository),
+          for (final pull in open.values)
+            ..._closingIn(pull, github.repository),
         });
         final read = <PullCopy>[];
         final pool = Pool(_loadsAtOnce);
@@ -1248,7 +1248,13 @@ final class _PullLanes {
                 if (!now.whole) all = false;
                 // What someone asked for since stands in it.
                 _reviews._known
-                  ..listed(now, asked: asked, checks: checks, move: move)
+                  ..listed(
+                    now,
+                    asked: asked,
+                    closing: closingOf(pull),
+                    checks: checks,
+                    move: move,
+                  )
                   ..putIn(now);
                 _tellRow(projectId, project, now);
                 _reviews._known.tell(_addressOf(github.repository, number));
@@ -1336,6 +1342,14 @@ final class _PullLanes {
     );
     return failures;
   }
+
+  /// The issues of [repository] itself, its own, that [pull] closes ([closingOf]), by
+  /// their numbers.
+  static List<int> _closingIn(Map<String, Object?> pull, String repository) => [
+    for (final issue in [...?closingOf(pull)])
+      if (issue.repository.toLowerCase() == repository.toLowerCase())
+        issue.number,
+  ];
 
   /// The cards of the issues [numbers], a question of them at a time: null
   /// for a PR's number, or one that's none's, and none for one GitHub
@@ -1667,8 +1681,10 @@ final class _PullLanes {
 
   /// You as [login] on GitHub, with the name and email git commits as in project
   /// [projectId]'s folder.
-  Future<PullYou> youAs(int projectId, String? login) async {
-    final project = await _decisions.projects?.project(projectId);
+  Future<PullYou> youAs(int? projectId, String? login) async {
+    final project = projectId == null
+        ? null
+        : await _decisions.projects?.project(projectId);
     final git = _reviews._git;
     return PullYou(
       login: login,
@@ -1857,7 +1873,7 @@ final class _PullLanes {
         failing: _namesOne(counts) ? failures[head] : null,
       );
     }, _ciOf);
-    final closing = closedBy(item['body'] as String?, repository);
+    final closing = _closingIn(pull, repository);
     if (!closing.every(cards.containsKey)) whole = false;
     final begun = pendingIn(pull, login: you.login);
     final now = PullCopy(
@@ -2470,6 +2486,7 @@ final class _PullLanes {
     if (event.row?.number ?? event.number case final number?) {
       _unpostedMoved(projectId, project, number);
       _reviews._issueLists.pullMoved(projectId, number);
+      _reviews._ons.moved();
     }
     _feed.tell(projectId, event);
   }

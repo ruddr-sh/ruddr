@@ -45,6 +45,12 @@ final class LandedUnits implements TeamUnits {
   Stream<TeamUnit> get changes => const Stream.empty();
 
   @override
+  ({int checks, int running})? checksOf(TeamUnit unit) => null;
+
+  @override
+  Stream<int> get landMoves => const Stream.empty();
+
+  @override
   String patchOf(TeamUnit unit, int round) =>
       throw UnsupportedError('no patches here');
 

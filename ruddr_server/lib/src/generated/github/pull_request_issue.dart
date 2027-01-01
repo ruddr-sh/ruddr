@@ -13,11 +13,12 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// An issue a pull request closes (Closes #N in its body), as its badge's
-/// card shows it (github-prs/p2 B; design page 98's lane-card).
+/// An issue a pull request closes, as GitHub has it, as its badge's card
+/// shows it (github-prs/p2 B; design page 98's lane-card).
 abstract class PullRequestIssue
     implements _is.SerializableModel, _is.ProtocolSerialization {
   PullRequestIssue._({
+    this.repository,
     required this.number,
     required this.title,
     required this.open,
@@ -27,6 +28,7 @@ abstract class PullRequestIssue
   });
 
   factory PullRequestIssue({
+    String? repository,
     required int number,
     required String title,
     required bool open,
@@ -37,6 +39,7 @@ abstract class PullRequestIssue
 
   factory PullRequestIssue.fromJson(Map<String, dynamic> jsonSerialization) {
     return PullRequestIssue(
+      repository: jsonSerialization['repository'] as String?,
       number: jsonSerialization['number'] as int,
       title: jsonSerialization['title'] as String,
       open: _is.BoolJsonExtension.fromJson(jsonSerialization['open']),
@@ -49,6 +52,11 @@ abstract class PullRequestIssue
       ),
     );
   }
+
+  /// Its repository, as `owner/name`, where that's another than its pull
+  /// request's (S1027), as a docs repository's closes the code's; null for its
+  /// pull request's own, and from a server before S1027.
+  String? repository;
 
   int number;
 
@@ -70,6 +78,7 @@ abstract class PullRequestIssue
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   PullRequestIssue copyWith({
+    String? repository,
     int? number,
     String? title,
     bool? open,
@@ -81,6 +90,7 @@ abstract class PullRequestIssue
   Map<String, dynamic> toJson() {
     return {
       '__className__': 'PullRequestIssue',
+      if (repository != null) 'repository': repository,
       'number': number,
       'title': title,
       'open': open,
@@ -94,6 +104,7 @@ abstract class PullRequestIssue
   Map<String, dynamic> toJsonForProtocol() {
     return {
       '__className__': 'PullRequestIssue',
+      if (repository != null) 'repository': repository,
       'number': number,
       'title': title,
       'open': open,
@@ -109,8 +120,11 @@ abstract class PullRequestIssue
   }
 }
 
+class _Undefined {}
+
 class _PullRequestIssueImpl extends PullRequestIssue {
   _PullRequestIssueImpl({
+    String? repository,
     required int number,
     required String title,
     required bool open,
@@ -118,6 +132,7 @@ class _PullRequestIssueImpl extends PullRequestIssue {
     required List<String> labels,
     required DateTime openedAt,
   }) : super._(
+         repository: repository,
          number: number,
          title: title,
          open: open,
@@ -131,6 +146,7 @@ class _PullRequestIssueImpl extends PullRequestIssue {
   @_is.useResult
   @override
   PullRequestIssue copyWith({
+    Object? repository = _Undefined,
     int? number,
     String? title,
     bool? open,
@@ -139,6 +155,7 @@ class _PullRequestIssueImpl extends PullRequestIssue {
     DateTime? openedAt,
   }) {
     return PullRequestIssue(
+      repository: repository is String? ? repository : this.repository,
       number: number ?? this.number,
       title: title ?? this.title,
       open: open ?? this.open,

@@ -440,6 +440,9 @@ final class ReviewService {
   /// What the reviews' cards say beside their code (S1022).
   late final _cardSays = _ReviewCards(this);
 
+  /// What each chat is on, on GitHub (S1027).
+  late final _ons = _ChatOns(this);
+
   /// A PR's review held by no chat, and its gives (S567).
   late final _gives = _ReviewGives(this);
 
@@ -888,6 +891,14 @@ final class ReviewService {
   /// goes.
   Stream<WorkEvent> work(int projectId) => _work.watch(projectId);
 
+  /// What chat [chatId] is on, on GitHub, as `chat.watchOn` streams it (S1027;
+  /// [_ChatOns]).
+  Stream<ChatOn> chatOn(int chatId) => _ons.watch(chatId);
+
+  /// × on what you linked in chat [chatId] (S1027; [_ChatOns.unlink]).
+  Future<void> unlink(int chatId, String repository, int number) =>
+      _ons.unlink(chatId, repository, number);
+
   /// Review [pageId] moved: its row of its project's work is read again
   /// (S130), and its page is told again once why it waits on you moved
   /// ([_waitsMoved]).
@@ -1111,6 +1122,7 @@ final class ReviewService {
     await _opened.close();
     await _closes.close();
     await _known.close();
+    await _ons.close();
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
@@ -2655,7 +2667,8 @@ final class ReviewService {
               snapshot.copyWith(
                 github: open ? _github.readOf(pageId) : null,
                 checks: open ? _checks.openedOf(pageId) : null,
-                closes: open ? _closes.readOf(pageId) : null,
+                closes: open ? _closes.ownOf(pageId) : null,
+                closesElsewhere: open ? _closes.elsewhereOf(pageId) : null,
                 standing: _acts.known(pageId),
               ),
             );
@@ -5982,8 +5995,10 @@ final class ReviewService {
 
   /// Chat [chatId]'s agent ended a turn (S130), as the chats' list tells it
   /// ([AgentService.turnsEnded]; S896), a command it left running or not: the
-  /// folders of the reviews it holds are looked at ([_look]).
+  /// folders of the reviews it holds are looked at ([_look]), and what it's on,
+  /// in front of a device, is read again (S1027).
   void _turned(int chatId) {
+    _ons.turned(chatId);
     for (final pageId in _rows.keys.toList()) {
       if (_pages._rows[pageId]?.holder == chatId) _look(pageId);
     }
@@ -8732,11 +8747,13 @@ final class ReviewService {
   }
 
   /// Review [pageId]'s page moved, its holder, its drop or its review's close
-  /// among that: what you haven't posted on its PR is read again (S709), and the
-  /// issues that PR closes are told who's on them (S1020).
+  /// among that: what you haven't posted on its PR is read again (S709), the
+  /// issues that PR closes are told who's on them (S1020), and the chats in front
+  /// what they're on (S1027).
   void _pageMoved(int pageId) {
     _unposted.pageMoved(pageId);
     _issueLists.reviewMoved(pageId);
+    _ons.moved();
   }
 
   /// Whether [chat] rests: paused, ended or archived, as its record has
@@ -10322,16 +10339,23 @@ final class ReviewService {
         added: size?.added ?? 0,
         removed: size?.removed ?? 0,
         left: false,
+        leftIn: const <String>{},
         waits: waits,
       );
     }
     if (_read[pageId] case final read?) {
       final size = _sizeOf(read.view.files);
+      final state = await _stateOf(pageId);
       return (
         files: size.files,
         added: size.added,
         removed: size.removed,
-        left: _isLeft(await _stateOf(pageId)),
+        left: _isLeft(state),
+        leftIn: {
+          for (final file in state.files)
+            if (file.group == ReviewGroup.toReview) file.key.split('/').first,
+          for (final commit in state.since) commit.split('@').first,
+        },
         waits: waits,
       );
     }
@@ -10343,7 +10367,9 @@ final class ReviewService {
       ))
         mark.change,
     };
-    var left = false;
+    // Each of a team's units is told apart (S1027).
+    final isTeams = row.source == ReviewSource.team;
+    final leftIn = <String>{};
     try {
       for (final source in _sourcesOf(pageId)) {
         if (!source.shown) continue;
@@ -10360,11 +10386,14 @@ final class ReviewService {
             ),
           ));
           if (file.changes.any((change) => !marked.contains(change.id))) {
-            left = true;
+            leftIn.add(source.key);
           }
         }
         final seen = _sourceNow(pageId, source.key)?.seenHead;
-        if (left || seen == null) continue;
+        if (seen == null ||
+            (isTeams ? leftIn.contains(source.key) : leftIn.isNotEmpty)) {
+          continue;
+        }
         var shas = [
           for (final commit in await _git.commits(
             source.folder,
@@ -10397,7 +10426,7 @@ final class ReviewService {
           ];
         }
         if ((await _git.notIn(source.folder, seen, shas)).isNotEmpty) {
-          left = true;
+          leftIn.add(source.key);
         }
       }
     } on ReviewGitException catch (error) {
@@ -10411,7 +10440,8 @@ final class ReviewService {
       files: files,
       added: added,
       removed: removed,
-      left: left,
+      left: leftIn.isNotEmpty,
+      leftIn: leftIn,
       waits: waits,
     );
   }
@@ -11145,6 +11175,20 @@ final class ReviewService {
     return since == null ? null : (why: WorkWaits.answer, since: since);
   }
 
+  /// The units of the team's review of [page] that wait on you (S1027), by their
+  /// names, which their files' paths start with: a note on lines of theirs holds
+  /// its agent's answer you haven't read.
+  Future<Set<String>> _unitsWaitingIn(Page page) async {
+    final thread = await _pages._threadOf(page);
+    final unread = PageService._unreadIn(thread, page).toSet();
+    final stands = standsIn(thread);
+    return {
+      for (final note in _notesIn(thread))
+        if (unread.contains(note.id) && (stands[note.id]?.agentsLast ?? false))
+          note.file.split('/').first,
+    };
+  }
+
   /// Why the review of [page] waits on you, as its page says it
   /// ([_waitsOf]; A188), while Work lists a row of it
   /// ([_WorkRows._keyOfReview]): a member's review, or a dropped one, waits
@@ -11579,6 +11623,10 @@ final class ReviewService {
         headRef: head['ref'] as String,
         baseRef: base['ref'] as String,
         baseSha: base['sha'] as String?,
+        headBranch: _PullLanes._headBranchOf(
+          '${address.owner}/${address.repository}',
+          pull,
+        ),
         cloneUrl: repository['clone_url'] as String,
         title: pull['title'] as String?,
         holds: switch (pull) {
@@ -12297,13 +12345,15 @@ typedef _Blamed = ({
 
 /// What Code's Work counts of a review (S159; [ReviewService._workCountOf]):
 /// its files and their lines added and removed, generated code's left out;
-/// whether a change is left to mark or a commit came since your review;
+/// whether a change is left to mark or a commit came since your review, and in
+/// which of its folders, or of a team's units, by their keys (S1027);
 /// and why it waits on you ([ReviewService._waitsOf]).
 typedef _WorkCount = ({
   int files,
   int added,
   int removed,
   bool left,
+  Set<String> leftIn,
   _Waits? waits,
 });
 
@@ -12328,7 +12378,9 @@ typedef _PullAddress = ({
   String url,
 });
 
-/// A PR as gh reads it, and whether it changed since gh's last read of it;
+/// A PR as gh reads it, and whether it changed since gh's last read of it; the
+/// branch it comes from with its repository, as a list's row has it
+/// ([PullCopy.headBranch]; S1027);
 /// how many commits it holds and files it changes, which its card draws
 /// before its code is in (S712), null where GitHub counts none; whether it's a
 /// draft, and the [people] and the [teams] whose review is asked for, which say
@@ -12344,6 +12396,7 @@ typedef _Pull = ({
   String headRef,
   String baseRef,
   String? baseSha,
+  String? headBranch,
   String cloneUrl,
   String? title,
   ({int commits, int files})? holds,

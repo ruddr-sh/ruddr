@@ -14,6 +14,7 @@ import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
 import '../shell_word.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -214,6 +215,9 @@ final class AntigravityProgram extends AgentProgram {
   /// ([antigravityWork]).
   @override
   LineWork? workOf(String line) => antigravityWork(line);
+
+  @override
+  List<ShellSaid> shellSaidOn(String line) => antigravityShellSaid(line);
 
   @override
   LineTokens? tokensOf(String line) => antigravityTokens(line);

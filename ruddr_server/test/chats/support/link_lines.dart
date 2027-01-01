@@ -19,13 +19,14 @@ String claudeToolUse(
 });
 
 /// Codex's command [command], ended, having printed [output], as its
-/// CommandExecution item tells it.
+/// CommandExecution item tells it, run as [session] when given.
 String codexCommand(
   String id,
   String command,
   String output,
-  DateTime at,
-) => jsonEncode({
+  DateTime at, {
+  String? session,
+}) => jsonEncode({
   'timestamp': at.toUtc().toIso8601String(),
   'type': 'event_msg',
   'payload': {
@@ -33,10 +34,42 @@ String codexCommand(
     'item': {
       'id': id,
       'type': 'CommandExecution',
+      'process_id': ?session,
       'command': command,
       'aggregated_output': output,
       'exit_code': 0,
     },
+  },
+});
+
+/// The start of a turn of Codex's, [at], as it writes it.
+String codexTurn(DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'event_msg',
+  'payload': {'type': 'task_started'},
+});
+
+/// The call [id] of Codex's model that runs [command], as it writes it: that names
+/// nothing of the command's own record ([codexCommand]).
+String codexCall(String id, String command, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'response_item',
+  'payload': {
+    'type': 'function_call',
+    'name': 'exec_command',
+    'arguments': jsonEncode({'cmd': command}),
+    'call_id': id,
+  },
+});
+
+/// Codex's answer to its model's call [id], whose command runs on as [session].
+String codexRunsOn(String id, String session, DateTime at) => jsonEncode({
+  'timestamp': at.toUtc().toIso8601String(),
+  'type': 'response_item',
+  'payload': {
+    'type': 'function_call_output',
+    'call_id': id,
+    'output': jsonEncode({'session_id': int.parse(session), 'output': ''}),
   },
 });
 

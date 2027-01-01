@@ -1,0 +1,10 @@
+### What a chat is on, on GitHub (S1027; review.md, *What a chat is on*): its
+### pull requests and its issues, as its Code door and its own Work show them,
+### each thing once, whichever ways it's on it. Whole each time any of it moves;
+### both lists are empty for a chat on nothing.
+class: ChatOn
+fields:
+  ### The one it came to last first.
+  pulls: List<ChatPull>
+  ### The issues none of [pulls] closes, the one it came to last first.
+  issues: List<ChatIssue>

@@ -5,6 +5,7 @@ import '../agents/taught_skills.dart';
 import '../generated/protocol.dart';
 import '../one_line.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -68,6 +69,36 @@ LineWork? claudeWork(String line) {
     ownFolder: false,
     at: lineTimeOf(line),
   );
+}
+
+/// What Claude Code's [line] says of the shell commands it ran (S1027;
+/// ShellSaid): a Bash call's, and what any call gave back, by the call's id.
+List<ShellSaid> claudeShellSaid(String line) {
+  if (!line.contains('"tool_use"') && !line.contains('"tool_result"')) {
+    return const [];
+  }
+  final message = jsonObject(line)?['message'];
+  final content = message is Map ? message['content'] : null;
+  return [
+    if (content is List)
+      for (final block in content.whereType<Map>())
+        ?switch (block) {
+          {
+            'type': 'tool_use',
+            'name': 'Bash',
+            'id': final String call,
+            'input': {'command': final String command},
+          } =>
+            (call: call, command: command, printed: null, goesOnAs: null),
+          {'type': 'tool_result', 'tool_use_id': final String call} => (
+            call: call,
+            command: null,
+            printed: ClaudeAdapter.resultText(block['content']),
+            goesOnAs: null,
+          ),
+          _ => null,
+        },
+  ];
 }
 
 /// What Claude's reply [line] tells of its request (S357): its input,

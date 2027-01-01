@@ -11,7 +11,7 @@ import '../support/refusals.dart';
 import '../support/sessions.dart';
 import 'support/graphql_pulls.dart' show GitHubLets;
 import 'support/harbor_pulls.dart';
-import 'support/pull_shapes.dart' show gitHubUser;
+import 'support/pull_shapes.dart' show gitHubUser, issueShape;
 
 /// What you do to a PR on GitHub from its row in its project's list (S1006;
 /// review.md, *A pull request's own actions stand where each shows*): made
@@ -648,6 +648,14 @@ void main() {
 
         setUp(() async {
           harbor = await harborPulls(sessionBuilder);
+          harbor.putRepoIssue(
+            issueShape(
+              repository: HarborPulls.repository,
+              number: 3,
+              title: 'Mend the pier',
+              at: opened,
+            ),
+          );
           await harbor.put([pier(body: 'Closes #3.')], updated: opened);
           held = harbor.holdGitHub();
           harbor.github.holdsOnly = (path) => path == '/graphql#IssueCards';

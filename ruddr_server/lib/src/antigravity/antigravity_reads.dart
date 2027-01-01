@@ -3,6 +3,7 @@ import '../generated/protocol.dart'
     show BackgroundRunKind, KeptScan, RunEnd, RunEnding, ScannedCommand;
 import '../one_line.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -78,6 +79,38 @@ LineWork? antigravityWork(String line) {
     ownFolder: false,
     at: entryTime(json['created_at']),
   );
+}
+
+/// What a step of an Antigravity conversation says of the shell commands it ran
+/// (S1027; ShellSaid): each `run_command` its model called, and what a call's own
+/// step gave back, by the id the two share ([AntigravityAdapter.callIdOf]).
+List<ShellSaid> antigravityShellSaid(String line) {
+  final json = jsonObject(line);
+  final step = json?['step_index'];
+  if (json == null || step is! int) return const [];
+  return switch (json['type']) {
+    'PLANNER_RESPONSE' => [
+      for (final (:index, :tool, :args) in AntigravityAdapter.callsOf(json))
+        if (args['CommandLine'] case final String command
+            when tool == 'run_command')
+          (
+            call: AntigravityAdapter.callIdOf(step + 1 + index),
+            command: command,
+            printed: null,
+            goesOnAs: null,
+          ),
+    ],
+    'GENERIC' => [
+      if (json['content'] case final String printed)
+        (
+          call: AntigravityAdapter.callIdOf(step),
+          command: null,
+          printed: printed,
+          goesOnAs: null,
+        ),
+    ],
+    _ => const [],
+  };
 }
 
 /// What a step of Antigravity's model (S259; AntigravityAdapter) tells of

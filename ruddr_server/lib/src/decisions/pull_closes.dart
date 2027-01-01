@@ -1,32 +1,42 @@
 part of 'decision_service.dart';
 
 /// What's known of an issue: its [card] as GitHub had it [at] a time, null for a
-/// PR's number, or one that's none's; and whether it [closed] since, as the copy
-/// of the open issues, read later, no longer holds it. That says nothing else of
-/// it, so [at] stays when its card was read.
-typedef _KnownIssue = ({DateTime at, PullRequestIssue? card, bool closed});
+/// PR's number, or one that's none's, and when it [closedAt], where that was
+/// asked; and whether it [closed] since, as the copy of the open issues, read
+/// later, no longer holds it. That says nothing else of it, so [at] stays when its
+/// card was read.
+typedef _KnownIssue = ({
+  DateTime at,
+  PullRequestIssue? card,
+  DateTime? closedAt,
+  bool closed,
+});
 
-/// The issues that the PRs under review close (S980; github.md, *Pull
-/// requests, Collaborators*), each as its badge in the PR's row shows it
-/// ([PullRequestRow.closes]), by the same rules ([closedBy],
-/// [_PullLanes._cardOf]).
+/// A PR or an issue by its repository, as `owner/name`, and its number.
+typedef _Address = ({String repository, int number});
+
+/// The issues that PRs close (S980; github.md, *Pull requests, Collaborators*),
+/// read in this one place for all that show them (S1027): a PR's review, its row in
+/// Code's Work, and the chats that are on it, with the issues they're on besides.
+/// Each has its badge as the PR's row shows it ([PullRequestRow.closes]), by the
+/// same rule ([_PullLanes._cardOf]), and its own repository, which may be another
+/// than the PR's.
 ///
-/// **Which they are** is what the PR's description says, as its review last
-/// read it ([_Pull.description]), so an edit of it moves them with the next
-/// read. Before one, as after a restart, or with GitHub out of reach, it's
-/// what the PR's row had ([PullCopy.closing]).
+/// **Which they are** is what GitHub says that the PR closes ([closingOf]), those
+/// linked by hand among them, as last read ([_KnownPull.closing]): nothing here reads
+/// a description for them. Before one read, as after a restart, or with GitHub out of
+/// reach, it's what the PR's row had ([PullCopy.closing]).
 ///
 /// **What each is now** is the latest of what's known of it ([_latestOf]): its
-/// card in the PR's row; the copy of the repository's open issues, which one
-/// that closes leaves; and what was asked here. The first two move while a
-/// device looks at the project's PRs or its issues, and each read of them
-/// tells the reviews what moved ([copyRead]), with no call to GitHub.
+/// card, as it came with its PR; the PR's row; and the copy of its repository's open
+/// issues, which one that closes leaves. The last two move while a device looks at
+/// the project's PRs or its issues, and each read of them tells what shows them what
+/// moved ([copyRead]), with no call to GitHub.
 ///
-/// **Asked here** ([_ask]) is what none of them says, or said no later than
-/// [_again] ago: as for a repository none of your projects has, or with no
-/// device on either list. It's one question about all of a review's issues, as
-/// a device opens the review and then every [_again] while one looks at it,
-/// whether GitHub answered the one before or not.
+/// **GitHub is asked** in the cards' question alone ([_KnownPulls]), each once for
+/// all that show it: for those of a PR that shows, with their cards, as it does and
+/// then every [_again], or as it moves ([_KnownPull.isClosingDue]); and for an issue
+/// that a chat in front is on by no PR ([due]).
 final class _PullCloses {
   _PullCloses(this._reviews);
 
@@ -38,16 +48,19 @@ final class _PullCloses {
   /// that says open some minutes late misleads nobody.
   static const _again = Duration(minutes: 5);
 
-  /// Each PR's review's issues, as last told, by its page's id.
-  final _held = <int, List<PullRequestIssue>>{};
+  /// The latest known of each issue, by its [gitHubKey]: what GitHub answered here
+  /// among it.
+  final _issues = <String, _KnownIssue>{};
 
-  /// The latest known of each review's issues, by their numbers, by its page's
-  /// id: what GitHub answered here among it.
-  final _known = <int, Map<int, _KnownIssue>>{};
+  /// When GitHub was last asked for each issue, answering or not, by its
+  /// [gitHubKey].
+  final _tried = <String, DateTime>{};
 
-  /// When GitHub was last asked for each of a review's issues, answering or
-  /// not, by their numbers, by its page's id.
-  final _tried = <int, Map<int, DateTime>>{};
+  /// Each PR's issues, as last read, as GitHub lists them, by the PR's [gitHubKey].
+  final _named = <String, List<_Address>>{};
+
+  /// Each PR's issues' badges, as last told, by the PR's [gitHubKey].
+  final _held = <String, List<PullRequestIssue>>{};
 
   /// Each review's reads, one after another, by its page's id.
   final _reads = KeyedSerial<int>('reads of the issues a PR closes');
@@ -55,125 +68,252 @@ final class _PullCloses {
   /// The reviews whose read waits to start, by their pages' ids.
   final _queued = <int>{};
 
-  /// The issues review [pageId]'s PR closes, as last known; null before any
-  /// were.
-  List<PullRequestIssue>? readOf(int pageId) => _held[pageId];
+  /// The issues the PR at [address] closes, as last known; null before any were.
+  List<PullRequestIssue>? readOf(_PullAddress address) =>
+      _held[_PullActs._keyOf(address)];
+
+  /// Those of review [pageId]'s PR's issues that are its own repository's, and
+  /// those of another ([ReviewEvent.closesElsewhere]); null before any were known.
+  List<PullRequestIssue>? ownOf(int pageId) => _ofReview(
+    pageId,
+  )?.where((issue) => issue.repository == null).toList();
+
+  List<PullRequestIssue>? elsewhereOf(int pageId) => _ofReview(
+    pageId,
+  )?.where((issue) => issue.repository != null).toList();
+
+  List<PullRequestIssue>? _ofReview(int pageId) =>
+      switch (_addressOf(_reviews._rows[pageId])) {
+        final address? => readOf(address),
+        null => null,
+      };
+
+  /// What's known now of issue [number] of [repository]; null for nothing.
+  _KnownIssue? issueOf(_Address issue) =>
+      _issues[gitHubKey(issue.repository, issue.number)];
+
+  /// Whether GitHub was asked for the issue of [key], or there's none to ask.
+  bool wasAsked(String key) =>
+      _decisions.github == null || _tried.containsKey(key);
 
   /// Takes what the server knows of review [pageId]'s issues, once, for its
   /// first snapshot, asking GitHub nothing. Never throws.
   Future<void> known(int pageId) async {
-    if (_held.containsKey(pageId)) return;
+    final address = _addressOf(_reviews._rows[pageId]);
+    if (address != null && readOf(address) == null) await again(address);
+  }
+
+  /// Takes what the server knows now of the issues that the PR at [address]
+  /// closes, asking GitHub nothing. Never throws.
+  Future<void> again(_PullAddress address) async {
+    if (_reviews._closed) return;
     try {
-      _keep(pageId, await _knownOf(pageId));
+      _keep(address, await _namedBy(address));
     } on Object catch (error) {
-      _decisions._log('review $pageId: the issues it closes not read: $error');
+      _decisions._log('${address.url}: the issues it closes not read: $error');
     }
   }
 
-  /// Reads the issues review [pageId]'s PR closes again, after the read under
-  /// way, once for all asked meanwhile, while a device looks at it: from what
-  /// the server knows, then from GitHub, what's due ([_ask]). One GitHub fails
-  /// to give now is said in the log. Never throws.
+  /// Takes what the server knows now of [issues], which a chat is on by no PR of
+  /// its, asking GitHub nothing. Those of [opened], by their [gitHubKey]s, were
+  /// open as the chat came to them: one of which nothing else is known closed, once
+  /// a copy was read that doesn't hold it.
+  Future<void> readAll(
+    Iterable<_Address> issues, {
+    required Set<String> opened,
+  }) async {
+    for (final MapEntry(key: repository, value: numbers) in _byRepository(
+      issues,
+    ).entries) {
+      final copy = await _reviews._issueLists.openIn(repository, numbers);
+      for (final number in numbers) {
+        final key = gitHubKey(repository, number);
+        final latest = _latestOf(
+          number,
+          _issues[key],
+          open: copy.open[number],
+          openAt: copy.at,
+        );
+        if (latest != null) {
+          _issues[key] = latest;
+        } else if (opened.contains(key) &&
+            copy.at.isAfter(_IssueLists._never)) {
+          _issues[key] = (
+            at: _IssueLists._never,
+            card: null,
+            closedAt: null,
+            closed: true,
+          );
+        }
+      }
+    }
+  }
+
+  /// Reads the issues review [pageId]'s PR closes, as a device comes to look at it,
+  /// once for all asked meanwhile: from what the server knows, then from GitHub, in
+  /// the cards' question, where they're due. Never throws.
   void read(int pageId) {
     if (_reviews._closed || !_queued.add(pageId)) return;
     unawaited(
       _reads.run(pageId, () async {
         _queued.remove(pageId);
-        if (!_reviews._checks._looksAt(pageId)) return;
-        try {
-          final known = await _knownOf(pageId);
-          _keep(pageId, known);
-          if (await _ask(pageId, known)) _keep(pageId, await _knownOf(pageId));
-        } on GitHubException catch (error) {
-          _decisions._log(
-            'review $pageId: the issues it closes not read now: $error',
-          );
-        } on Object catch (error) {
-          _decisions._log(
-            'review $pageId: the issues it closes not read: $error',
-          );
+        final address = _addressOf(_reviews._rows[pageId]);
+        if (address == null || !_reviews._checks._looksAt(pageId)) return;
+        await again(address);
+        if (_reviews._known.isClosingDue(address)) {
+          _reviews._known.cameInFront();
         }
       }),
     );
   }
 
   /// The copy of [repository], as `owner/name`, was read again, its PRs or its
-  /// issues: each review of a PR of it that a device looks at takes what moved.
+  /// issues: each PR shown, of it or closing an issue of it, takes what moved.
   void copyRead(String repository) {
-    for (final MapEntry(key: pageId, value: row) in [
-      ..._reviews._rows.entries,
-    ]) {
-      if (_reviews._checks._looksAt(pageId) &&
-          _repositoryOf(row)?.toLowerCase() == repository.toLowerCase()) {
-        read(pageId);
-      }
-    }
+    final its = repository.toLowerCase();
+    _shownAgain(
+      (address, named) =>
+          _repositoryOf(address).toLowerCase() == its ||
+          named.any((issue) => issue.repository.toLowerCase() == its),
+    );
+    _reviews._ons.moved();
   }
 
   /// The reads under way, waited for as the reviews close.
   Future<void> close() => _reads.idle;
 
-  /// The repository of [row]'s PR, as `owner/name`; null for a review of none.
-  static String? _repositoryOf(Review row) =>
-      switch (ReviewService._addressOf(row.url ?? '')) {
-        final address? => '${address.owner}/${address.repository}',
-        null => null,
-      };
+  // ---- What shows them.
 
-  /// What the server knows now of each issue that review [pageId]'s PR closes,
-  /// by its number, in the order its description names them, kept as the latest
-  /// known: null for one it knows nothing of. Null while it doesn't know which
-  /// they are, or for a review of no PR.
-  Future<Map<int, _KnownIssue?>?> _knownOf(int pageId) async {
-    final address = ReviewService._addressOf(
-      _reviews._rows[pageId]?.url ?? '',
-    );
-    if (address == null) return null;
-    final repository = '${address.owner}/${address.repository}';
-    final copy = await _reviews._issueLists.closedIn(
+  /// Whether the PR at [address] is before a device: by its review, its row in
+  /// Work, or a chat that's on it (S1027).
+  bool _isShown(_PullAddress address) =>
+      _reviews._ons.holds(address) ||
+      _reviewsAt(address).any(
+        (row) =>
+            _reviews._checks._looksAt(row.pageId) ||
+            _reviews._work.shows(row.pageId),
+      );
+
+  /// The reviews of the PR at [address], those closed among them, whose rows in
+  /// Work keep what it closes.
+  List<Review> _reviewsAt(_PullAddress address) => [
+    for (final row in _reviews._rows.values)
+      if (row.source == ReviewSource.pr &&
+          ReviewService._samePull(row.url, address))
+        row,
+  ];
+
+  /// Takes again what the server knows of each PR shown whose address, or whose
+  /// issues, [asked] says.
+  void _shownAgain(
+    bool Function(_PullAddress address, List<_Address> named) asked,
+  ) {
+    final shown = <String, _PullAddress>{};
+    for (final row in _reviews._rows.values) {
+      final address = _addressOf(row);
+      if (address == null) continue;
+      final key = _PullActs._keyOf(address);
+      if (shown.containsKey(key) || !asked(address, _named[key] ?? const [])) {
+        continue;
+      }
+      if (_isShown(address)) shown[key] = address;
+    }
+    for (final address in shown.values) {
+      unawaited(again(address));
+    }
+  }
+
+  // ---- What the server knows.
+
+  /// The PR of [row]; null for a review of none.
+  static _PullAddress? _addressOf(Review? row) =>
+      ReviewService._addressOf(row?.url ?? '');
+
+  static String _repositoryOf(_PullAddress address) =>
+      '${address.owner}/${address.repository}';
+
+  static Map<String, Set<int>> _byRepository(Iterable<_Address> issues) {
+    final numbers = <String, Set<int>>{};
+    for (final (:repository, :number) in issues) {
+      (numbers[repository.toLowerCase()] ??= {}).add(number);
+    }
+    return numbers;
+  }
+
+  /// The issues that the PR at [address] closes, as GitHub lists them, what the
+  /// server knows now of each kept as the latest. Null while
+  /// it doesn't know which they are.
+  Future<List<_Address>?> _namedBy(_PullAddress address) async {
+    final repository = _repositoryOf(address);
+    final (:pull, at: pullsAt) = await _reviews._issueLists.pullIn(
       repository,
       address.number,
-      named: switch (_reviews._github._pulls[pageId]) {
-        final pull? => closedBy(pull.description.body, repository),
-        null => null,
-      },
     );
-    if (copy == null) return null;
-    final known = _known[pageId] ??= {};
-    return {
-      for (final number in copy.closing)
-        number: switch (_latestOf(number, copy, known[number])) {
-          final latest? => known[number] = latest,
-          null => null,
-        },
-    };
+    final named =
+        _reviews._known.knownOf(address)?.closing ??
+        (pull == null
+            ? null
+            : [
+                for (final number in pull.closing)
+                  (repository: repository, number: number),
+              ]);
+    if (named == null) return null;
+    for (final MapEntry(key: of, value: numbers) in _byRepository(
+      named,
+    ).entries) {
+      final (:open, at: openAt) = await _reviews._issueLists.openIn(
+        of,
+        numbers,
+      );
+      for (final number in numbers) {
+        final key = gitHubKey(of, number);
+        final latest = _latestOf(
+          number,
+          _issues[key],
+          pull: of == repository.toLowerCase() ? pull : null,
+          pullsAt: pullsAt,
+          open: open[number],
+          openAt: openAt,
+        );
+        if (latest != null) _issues[key] = latest;
+      }
+    }
+    return named;
   }
 
   /// The latest of what's known of issue [number]: what was [before]; its card
-  /// in the PR's row in [copy]; and [copy]'s open issues, which hold it or, read
-  /// later than its card was, say that it closed. Null for nothing.
+  /// in the row of a PR that closes it, [pull], read at [pullsAt]; and its
+  /// repository's open issues, whose row it is, [open], or which, read later than
+  /// its card was, at [openAt], say that it closed. Null for nothing.
   static _KnownIssue? _latestOf(
     int number,
-    _ClosedIn copy,
-    _KnownIssue? before,
-  ) {
+    _KnownIssue? before, {
+    PullCopy? pull,
+    DateTime? pullsAt,
+    required IssueCopy? open,
+    required DateTime openAt,
+  }) {
     var known = before;
-    final (:pull, :pullsAt, :open, :issuesAt, closing: _) = copy;
     if (pull != null && pull.closing.contains(number)) {
       final card = pull.closes
           .where((each) => each.number == number)
           .firstOrNull;
       // A row read in part says nothing of the one it lacks.
       if ((card != null || pull.whole) &&
-          (known == null || !pullsAt.isBefore(known.at))) {
-        known = (at: pullsAt, card: card, closed: false);
+          (known == null || !pullsAt!.isBefore(known.at))) {
+        known = (
+          at: pullsAt!,
+          card: card,
+          closedAt: card?.open ?? true ? null : known?.closedAt,
+          closed: false,
+        );
       }
     }
-    final row = open[number];
-    if (row != null && (known == null || issuesAt.isAfter(known.at))) {
+    if (open != null && (known == null || openAt.isAfter(known.at))) {
       return (
-        at: issuesAt,
-        card: _PullLanes._cardOf(_CopiedIssue(row).asGitHub(row.repository)),
+        at: openAt,
+        card: _PullLanes._cardOf(_CopiedIssue(open).asGitHub(open.repository)),
+        closedAt: null,
         closed: false,
       );
     }
@@ -182,62 +322,116 @@ final class _PullCloses {
         : (
             at: known.at,
             card: known.card,
-            closed: row == null && issuesAt.isAfter(known.at),
+            closedAt: known.closedAt,
+            closed: open == null && openAt.isAfter(known.at),
           );
   }
 
-  /// Asks GitHub, in one question, for those of review [pageId]'s issues,
-  /// [known] so far, that it's due for: no card of them is of the last [_again],
-  /// and it wasn't asked for them in that time either. Whether it answered.
-  ///
-  /// Throws [GitHubException] as GitHub's client does.
-  Future<bool> _ask(int pageId, Map<int, _KnownIssue?>? known) async {
-    final github = _decisions.github;
-    final row = _reviews._rows[pageId];
-    if (github == null || row == null || known == null) return false;
-    final now = _decisions._now().toUtc();
-    final tried = _tried[pageId] ??= {};
-    bool isRecent(DateTime? at) =>
-        at != null && at.isAfter(now.subtract(_again));
-    final due = [
-      for (final MapEntry(key: number, value: issue) in known.entries)
-        if (!isRecent(issue?.at) && !isRecent(tried[number])) number,
-    ].take(issueCardsAtOnce).toList();
-    if (due.isEmpty) return false;
-    tried.addAll({for (final number in due) number: now});
-    final data = await _PullReads(
-      github,
-      _repositoryOf(row)!,
-      GitHubCalls(),
-    ).ask(issueCardsQuery(due));
-    final at = _decisions._now().toUtc();
-    for (final number in due) {
-      _known[pageId]![number] = (
-        at: at,
-        card: _PullLanes._cardOf(issueIn(foundIn(data, 'i$number'))),
-        closed: false,
+  /// Keeps [named] as the issues that the PR at [address] closes, and tells what
+  /// shows them once any of their badges moved. Nothing while it isn't known which
+  /// they are.
+  void _keep(_PullAddress address, List<_Address>? named) {
+    if (named == null) return;
+    final key = _PullActs._keyOf(address);
+    _named[key] = named;
+    final its = _repositoryOf(address).toLowerCase();
+    final now = [
+      for (final issue in named)
+        if (issueOf(issue) case (
+          :final card?,
+          :final closed,
+          at: _,
+          closedAt: _,
+        ))
+          card.copyWith(
+            open: card.open && !closed,
+            // As GitHub writes it, where an address may be in any case.
+            repository: issue.repository.toLowerCase() == its
+                ? null
+                : issue.repository,
+          ),
+    ];
+    final before = _held[key];
+    _held[key] = now;
+    if (before != null && _PullLanes._sameIssues(before, now)) return;
+    for (final row in _reviewsAt(address)) {
+      _reviews._work.said(row.pageId);
+      if (row.closed != null || before == null && now.isEmpty) continue;
+      _reviews._tell(
+        row.pageId,
+        ReviewEvent(
+          kind: ReviewEventKind.closes,
+          closes: ownOf(row.pageId),
+          closesElsewhere: elsewhereOf(row.pageId),
+        ),
       );
     }
-    return true;
+    _reviews._ons.moved();
   }
 
-  /// Keeps the cards of [known] as review [pageId]'s issues, and tells its
-  /// devices once any moved. Nothing while it isn't known which they are.
-  void _keep(int pageId, Map<int, _KnownIssue?>? known) {
-    if (known == null) return;
-    final now = [
-      for (final issue in known.values)
-        if (issue case (:final card?, :final closed, at: _))
-          closed ? card.copyWith(open: false) : card,
-    ];
-    final before = _held[pageId] ?? const [];
-    _held[pageId] = now;
-    if (_PullLanes._sameIssues(before, now) || _reviews._isClosed(pageId)) {
-      return;
-    }
-    _reviews._tell(
-      pageId,
-      ReviewEvent(kind: ReviewEventKind.closes, closes: now),
+  // ---- What GitHub is asked.
+
+  /// Whether nothing is known of any of [issues], and GitHub is to be asked for it,
+  /// as nobody did.
+  bool lacksAny(Iterable<_Address> issues) => issues.any((issue) {
+    final key = gitHubKey(issue.repository, issue.number);
+    return _issues[key]?.card == null &&
+        !wasAsked(key) &&
+        _isDue(key, _decisions._now());
+  });
+
+  /// Whether the issue of [key] is due to be asked as of [now]: what's known of it
+  /// is older than [_again], and it wasn't asked for in that time either.
+  bool _isDue(String key, DateTime now) {
+    bool isRecent(DateTime? at) =>
+        at != null && at.isAfter(now.subtract(_again));
+    return !isRecent(_issues[key]?.at) && !isRecent(_tried[key]);
+  }
+
+  /// The issues of [repository], in lower case, that the cards' question asks as
+  /// of [at] (S1027), by their numbers.
+  Set<int> due(String repository, {required DateTime at}) => {
+    for (final issue in _reviews._ons.issues)
+      if (issue.repository.toLowerCase() == repository &&
+          _isDue(gitHubKey(repository, issue.number), at))
+        issue.number,
+  };
+
+  /// Issue [number] of [repository] as GitHub gave it [at] a time; null in [issue]
+  /// for one it doesn't find, and for a PR's number.
+  void issueRead(
+    String repository,
+    int number,
+    Map<String, Object?>? issue, {
+    required DateTime at,
+  }) {
+    _issues[gitHubKey(repository, number)] = (
+      at: at.toUtc(),
+      card: _PullLanes._cardOf(issueIn(issue)),
+      closedAt: issue == null ? null : closedAtIn(issue),
+      closed: false,
     );
+  }
+
+  /// GitHub was asked for the issues [numbers] of [repository], in lower case, as
+  /// of [at], answering or not: what shows them takes them.
+  void askedFor(
+    String repository,
+    Set<int> numbers, {
+    required DateTime at,
+  }) {
+    if (numbers.isEmpty) return;
+    final keys = {
+      for (final number in numbers) gitHubKey(repository, number),
+    };
+    for (final key in keys) {
+      _tried[key] = at;
+    }
+    _shownAgain(
+      (_, named) => named.any(
+        (issue) => keys.contains(gitHubKey(issue.repository, issue.number)),
+      ),
+    );
+    _reviews._ons.moved();
   }
 }

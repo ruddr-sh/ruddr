@@ -1494,39 +1494,45 @@ final class _IssueLists {
     read: await _readRowOf(session, repository),
   );
 
-  /// What the copy of [repository], as `owner/name`, says of the issues its PR
-  /// [number] closes (S980): those [named] by its description, or those its row
-  /// had, for one whose description isn't known. Null for neither. When it was
-  /// read is read first, so nothing written meanwhile is dated later than it is.
-  Future<_ClosedIn?> closedIn(
+  /// The row of PR [number] of [repository], as `owner/name`, as its copy keeps
+  /// it, which says what it closes (S980), null for none; and when the copy's PRs
+  /// last matched GitHub, the epoch before a first read. That is read first, so
+  /// nothing written meanwhile is dated later than it is.
+  Future<({PullCopy? pull, DateTime at})> pullIn(
     String repository,
-    int number, {
-    required List<int>? named,
-  }) => _decisions.withSession((session) async {
+    int number,
+  ) => _decisions.withSession((session) async {
     final name = repository.toLowerCase();
     final read = await _readRowOf(session, name);
     final pull = await PullCopy.db.findFirstRow(
       session,
       where: (t) => t.repository.equals(name) & t.number.equals(number),
     );
-    final closing = named ?? pull?.closing;
-    if (closing == null) return null;
-    final open = closing.isEmpty
+    return (pull: pull, at: read?.pullsReadAt ?? _never);
+  });
+
+  /// Those of the issues [numbers] of [repository], as `owner/name`, that its copy
+  /// holds open (S980), by their numbers; and when it last matched GitHub, as
+  /// [pullIn] has the PRs'.
+  Future<({Map<int, IssueCopy> open, DateTime at})> openIn(
+    String repository,
+    Set<int> numbers,
+  ) => _decisions.withSession((session) async {
+    final name = repository.toLowerCase();
+    final read = await _readRowOf(session, name);
+    final open = numbers.isEmpty
         ? const <IssueCopy>[]
         : await IssueCopy.db.find(
             session,
-            where: (t) =>
-                t.repository.equals(name) & t.number.inSet(closing.toSet()),
+            where: (t) => t.repository.equals(name) & t.number.inSet(numbers),
           );
-    final never = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
     return (
-      closing: closing,
-      pull: pull,
-      pullsAt: read?.pullsReadAt ?? never,
       open: {for (final issue in open) issue.number: issue},
-      issuesAt: read?.readAt ?? never,
+      at: read?.readAt ?? _never,
     );
   });
+
+  static final _never = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
   /// Keeps [pulls], open PRs of one repository, as they stand when they're
   /// written, each in place of what the copy held of it.
@@ -1681,7 +1687,8 @@ final class _IssueLists {
       add(holder, IssueAgentHow.reviews, pull.number);
     }
     for (final pull in closers) {
-      for (final chatId in _reviews._work.writersOf(projectId, pull)) {
+      final written = _WorkRows.writtenAs(pull);
+      for (final chatId in _reviews._work.writersOf(projectId, written)) {
         add(chatId, IssueAgentHow.wrote, pull.number);
       }
     }
@@ -1690,6 +1697,26 @@ final class _IssueLists {
     }
     return on.values.toList()..sort((a, b) => b.chatId.compareTo(a.chatId));
   }
+
+  /// The chats on issue [number] of [repository] in project [projectId], as its
+  /// row there names them ([_agentsOn]), for what a chat is on (S1027).
+  List<IssueAgent> agentsOn(int projectId, String repository, int number) {
+    final name = repository.toLowerCase();
+    return _agentsOn(
+      projectId,
+      name,
+      number,
+      _closersIn(projectId, name)[number] ?? const [],
+    );
+  }
+
+  /// [repository], in lower case, as project [projectId]'s PRs name theirs, where
+  /// that's the one.
+  String nameOf(int projectId, String repository) =>
+      switch (_reviews._lanes._projects[projectId]?.repository) {
+        final name? when name.toLowerCase() == repository => name,
+        _ => repository,
+      };
 
   /// [issue]'s row in project [projectId]'s Issues view, by the PRs that close
   /// each issue there, [closers], read now where none are given.
@@ -2020,6 +2047,7 @@ final class _IssueLists {
     for (final chatId in {...chats}) {
       _decisions.chatIssuesMoved?.call(chatId);
     }
+    _reviews._ons.moved();
   }
 
   /// How a pull request from project [projectId]'s folder names [issue] to
@@ -2368,19 +2396,6 @@ query($owner: String!, $name: String!, $after: String) {
       a.length == b.length &&
       [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
 }
-
-/// What a repository's copy says of the issues a PR closes (S980): their
-/// numbers, in the order its description names them; the PR's row, null for
-/// none kept, and when the PRs last matched GitHub; and those of the issues that
-/// are open, by their numbers, and when the issues last did. Each time is the
-/// epoch before a first read.
-typedef _ClosedIn = ({
-  List<int> closing,
-  PullCopy? pull,
-  DateTime pullsAt,
-  Map<int, IssueCopy> open,
-  DateTime issuesAt,
-});
 
 /// A watched project's issues' rows as each of its watches holds them (S579),
 /// of [repository], in lower case: each in JSON, by which one that moved is
