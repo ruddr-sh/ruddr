@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/check_log.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/check_log_view.dart';
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
+import '../support/app.dart' show turnWheel;
 import '../support/chat_find.dart' show litIn;
 import '../support/check_logs.dart';
 import '../support/code_cursor.dart' show caretIn, dragWords;
@@ -863,7 +864,10 @@ void main() {
   group(
     "Given PR #212's failed check, whose last 20 lines come first, its log scrolled until the command it ran stands at its top,",
     () {
+      late FakeBackend backend;
       late ({double at, List<String> lines}) stood;
+
+      setUp(() => backend = CheckLogs.backend()..checkTail = 20);
 
       ({double at, List<String> lines}) stands(WidgetTester tester) => (
         at: tester.getTopLeft(stepRow(CheckLogs.command)).dy,
@@ -871,7 +875,7 @@ void main() {
       );
 
       Future<void> scrolled(WidgetTester tester) async {
-        await openLogOn(tester, CheckLogs.backend()..checkTail = 20);
+        await openLogOn(tester, backend);
         await scrollLog(tester, -10000);
         await scrollLog(
           tester,
@@ -892,6 +896,43 @@ void main() {
 
           expect(stands(tester).at, moreOrLessEquals(stood.at, epsilon: 1));
           expect(stands(tester).lines, stood.lines);
+        },
+      );
+
+      testWidgets(
+        'when the code is opened from the list, the check is clicked again and the wheel is turned before the lines there come, '
+        'then the log stays where the wheel took it as they do.',
+        (tester) async {
+          await scrolled(tester);
+          await openCodeFromList(tester);
+          final lines = Completer<void>();
+          backend.checkLinesHeld = lines.future;
+
+          await openLogAgain(tester);
+          final opened = firstLineRead(tester);
+          await turnWheel(tester, tester.getCenter(logCode), 400);
+          await letPageSettle(tester);
+          final reached = firstLineRead(tester);
+          lines.complete();
+          await letPageSettle(tester);
+
+          final (:line, :at) = firstLineRead(tester);
+          expect(
+            {
+              'scrolled': reached.line > opened.line,
+              'line': line,
+              'at': at,
+              'came': inLog(
+                lineTextReading(CheckLogs.tide(line)),
+              ).evaluate().isNotEmpty,
+            },
+            {
+              'scrolled': true,
+              'line': reached.line,
+              'at': moreOrLessEquals(reached.at, epsilon: 1),
+              'came': true,
+            },
+          );
         },
       );
 

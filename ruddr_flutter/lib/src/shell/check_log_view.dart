@@ -215,7 +215,8 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
   LogStood? _readFrom;
 
   /// Where it goes back to as it opens, while the line there is still to come: the
-  /// row that says it is held there, and lets go once it [came].
+  /// row that says it is held there, and lets go once it [came], or as you scroll
+  /// first ([holdCodeRow]).
   ({LogStood to, CodeRowHold hold, Completer<void> came})? _back;
 
   /// The lines that have been drawn, by their numbers, each with what it was
@@ -609,7 +610,8 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
     };
     _book.needs(
       {
-        ?_back?.to.line,
+        if (_back case (:final to, :final hold, came: _) when hold.held)
+          to.line,
         for (var at = first; at <= last; at++) ?numberAt(at),
         ?switch (_waits) {
           LogStep(:final number) => _stepOf(number)?.firstLine,

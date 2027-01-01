@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -322,6 +324,48 @@ void main() {
       await openLogOnPhone(tester, backend);
 
       expect(inLog(find.text('GitHub no longer has this log')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's failed check on the phone, whose last 20 lines come first, its log left scrolled up from them, "
+    'when it is tapped again and the log is dragged before the lines there come, '
+    'then the log stays where the drag took it as they do.',
+    (tester) async {
+      final backend = CheckLogs.backend()..checkTail = 20;
+      await openLogOnPhone(tester, backend);
+      await scrollLog(tester, -1500);
+      await goBack(tester);
+      await pressReviewKey(tester, 'Files');
+      final lines = Completer<void>();
+      backend.checkLinesHeld = lines.future;
+      await openChecks(tester);
+
+      await pressOn(tester, checkLine(CheckLogs.failed.name));
+      final opened = firstLineRead(tester);
+      await tester.drag(logCode, const Offset(0, -300));
+      await letPageSettle(tester);
+      final reached = firstLineRead(tester);
+      lines.complete();
+      await letPageSettle(tester);
+
+      final (:line, :at) = firstLineRead(tester);
+      expect(
+        {
+          'scrolled': reached.line > opened.line,
+          'line': line,
+          'at': at,
+          'came': inLog(
+            lineTextReading(CheckLogs.tide(line)),
+          ).evaluate().isNotEmpty,
+        },
+        {
+          'scrolled': true,
+          'line': reached.line,
+          'at': moreOrLessEquals(reached.at, epsilon: 1),
+          'came': true,
+        },
+      );
     },
   );
 
