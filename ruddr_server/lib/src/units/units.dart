@@ -687,19 +687,19 @@ final class Units implements OwedLines, TeamUnits {
   @override
   Stream<int> get owed => _owed.stream;
 
-  /// Reads the units, the lines not told yet, the implementers told
-  /// resting with nothing to start (S439), the lands not ended, and what
-  /// the last ones' runs were dealt (S733).
+  /// Reads the units neither landed nor dropped, the lines not told yet, the
+  /// implementers told resting with nothing to start (S439), and the lands
+  /// not ended, with the units over that one of these names. The rest comes
+  /// after ([whole]).
   Future<void> start() async {
     final (
       units,
       lines,
       idle,
       asking,
-      told,
+      parked,
       lands,
       stepping,
-      last,
     ) = await withSession((
       session,
     ) async {
@@ -712,60 +712,55 @@ final class Units implements OwedLines, TeamUnits {
       );
       // The few rows of each table it keeps, found by their indexes (S730).
       final idleIds = await _idsBy(session, _idleLines);
-      final toldIds = await _idsBy(session, _toldSteps);
+      final parkedIds = await _idsBy(session, _parkedSteps);
       final openIds = await _idsBy(session, _openLands);
       final steppingIds = await _idsBy(session, _steppingLands);
+      final lines = await UnitLine.db.find(
+        session,
+        where: (t) => t.toldAt.equals(null),
+        orderBy: (t) => t.id,
+      );
+      final lands = await UnitLand.db.find(
+        session,
+        where: (t) => t.id.inSet(openIds),
+        orderBy: (t) => t.id,
+      );
+      // Its after-steps to run or end, once landed (S227).
+      final stepping = await UnitLand.db.find(
+        session,
+        where: (t) =>
+            t.id.inSet(steppingIds) &
+            t.phase.equals(LandPhase.landed) &
+            t.stepsEndedAt.equals(null),
+        orderBy: (t) => t.id,
+      );
       return (
-        await TeamUnit.db.find(session, orderBy: (t) => t.id),
-        await UnitLine.db.find(
-          session,
-          where: (t) => t.toldAt.equals(null),
-          orderBy: (t) => t.id,
-        ),
+        await _openAndNamed(session, {
+          for (final line in lines) ?line.unitId,
+          for (final land in [...lands, ...stepping]) ...land.units,
+        }),
+        lines,
         await UnitLine.db.find(
           session,
           where: (t) => t.id.inSet(idleIds),
           orderBy: (t) => t.id,
         ),
         // What's kept of the steps, no other's words read (S723): the units
-        // whose last step asks, then what landed and what parked each.
+        // whose last step asks, then what parked each.
         await session.db.unsafeQuery(_askingLast),
         await UnitStep.db.find(
           session,
-          where: (t) => t.id.inSet(toldIds),
+          where: (t) => t.id.inSet(parkedIds),
           orderBy: (t) => t.id,
         ),
-        await UnitLand.db.find(
-          session,
-          where: (t) => t.id.inSet(openIds),
-          orderBy: (t) => t.id,
-        ),
-        // Its after-steps to run or end, once landed (S227).
-        await UnitLand.db.find(
-          session,
-          where: (t) =>
-              t.id.inSet(steppingIds) &
-              t.phase.equals(LandPhase.landed) &
-              t.stepsEndedAt.equals(null),
-          orderBy: (t) => t.id,
-        ),
-        await UnitLand.db.find(
-          session,
-          orderBy: (t) => t.id.desc(),
-          limit: _landsDealt,
-        ),
+        lands,
+        stepping,
       );
     });
+    _whole = null;
+    _isWhole = false;
     _jobsByParts.clear();
-    for (final land in last.reversed) {
-      // Its jobs are its own run's once that was read.
-      if (land.pullRequest case LandPullRequest(
-        :final jobs?,
-        going: _?,
-      )) {
-        _dealtTo(land, jobs);
-      }
-    }
+    _landedAs.clear();
     _open
       ..clear()
       ..addAll({for (final land in lands) land.key: land});
@@ -786,16 +781,8 @@ final class Units implements OwedLines, TeamUnits {
     _asking
       ..clear()
       ..addAll([for (final row in asking) row.first! as int]);
-    _landedAs
-      ..clear()
-      ..addAll({
-        for (final step in told)
-          if (step.kind == UnitStepKind.landed && step.text != null)
-            step.unitId: step.text!,
-      });
     final parkedBy = <int, String?>{
-      for (final step in told)
-        if (step.kind == UnitStepKind.parked) step.unitId: step.text,
+      for (final step in parked) step.unitId: step.text,
     };
     _atCoordinator
       ..clear()
@@ -804,6 +791,138 @@ final class Units implements OwedLines, TeamUnits {
           if (parkedBy[unit.id] == _parkedAtCoordinator) unit.id!,
       ]);
     await _settleFormerWakes();
+  }
+
+  /// What's over (S1040; startup.md, *What's over is read after what isn't*):
+  /// the units landed or dropped, the commit each landed as, and what the last
+  /// lands' runs were dealt (S733). It's read once the chats' list is out, or as
+  /// soon as something asks for it, which waits for this read alone, and one
+  /// asked for by its name for its own ([_shown]): before it, [_units] has the
+  /// units open, and those they, an open land or a line not told yet name
+  /// ([_openAndNamed]).
+  @override
+  Future<void> get whole => _whole ??= _readOver();
+  Future<void>? _whole;
+
+  /// Whether [whole] is read.
+  var _isWhole = false;
+
+  Future<void> _readOver() async {
+    final List<TeamUnit> over;
+    final List<List<Object?>> landed;
+    final Map<String, int> dealt;
+    try {
+      (over, landed, dealt) = await withSession(
+        (session) async => (
+          await TeamUnit.db.find(
+            session,
+            where: (t) => t.status.inSet(_overStatuses),
+            orderBy: (t) => t.id,
+          ),
+          await session.db.unsafeQuery(_landedSteps),
+          await _lastDealt(session),
+        ),
+      );
+    } on Object {
+      // Whoever asks next has it read again.
+      _whole = null;
+      rethrow;
+    }
+    _units.joined(over);
+    _landedAs.addAll({
+      for (final row in landed) row[0]! as int: row[1]! as String,
+    });
+    // What a run read meanwhile was dealt is newer.
+    _jobsByParts.addAll({...dealt, ..._jobsByParts});
+    _isWhole = true;
+  }
+
+  /// Team [teamId]'s unit named [name], its case aside, to be shown: read by
+  /// itself where those over aren't yet ([whole]). Throws as [_unitIn].
+  Future<TeamUnit> _shown(int teamId, String name) async {
+    if (!_isWhole && _named(teamId, name) == null) {
+      _units.joined([
+        ?await withSession(
+          (session) => TeamUnit.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.coordinatorChatId.equals(teamId) & t.name.ilike(name),
+          ),
+        ),
+      ]);
+    }
+    return _unitIn(teamId, name);
+  }
+
+  /// Done once [whole] is, asked again while the database refuses it, or once the
+  /// units close.
+  Future<void> _untilWhole() async {
+    while (!_closed) {
+      try {
+        return await whole;
+      } on Object catch (error) {
+        if (_closed) return;
+        _log('could not read the units that are over: $error');
+      }
+      final again = Completer<void>();
+      final timer = _timer(_wholeAgain, again.complete);
+      await Future.any([again.future, _closing.future]);
+      timer.cancel();
+    }
+  }
+
+  static const _wholeAgain = Duration(seconds: 10);
+
+  static const _overStatuses = {UnitStatus.landed, UnitStatus.dropped};
+
+  /// The units neither landed nor dropped, and those over that they're looked at
+  /// with: the ones [named] by an open land or a line, by their rows' ids, and
+  /// the ones an open unit starts after the land of, waits for or is built over,
+  /// as far as [_overChain] goes.
+  static Future<List<TeamUnit>> _openAndNamed(
+    Session session,
+    Set<int> named,
+  ) async {
+    final found = {
+      for (final unit in await TeamUnit.db.find(
+        session,
+        where: (t) => t.status.notInSet(_overStatuses) | t.id.inSet(named),
+      ))
+        unit.id!: unit,
+    };
+    String keyOf(int teamId, String name) => '$teamId ${name.toLowerCase()}';
+    final asked = <String>{
+      for (final unit in found.values) keyOf(unit.coordinatorChatId, unit.name),
+    };
+    var from = found.values.toList();
+    while (true) {
+      final wanted = <int, Set<String>>{};
+      for (final unit in from) {
+        for (final name in [
+          if (unit.status != UnitStatus.landed || UnitRows.isReport(unit))
+            ?unit.overUnit,
+          if (!UnitRows.isOver(unit)) ...[?unit.afterLand, ?unit.heldUntil],
+        ]) {
+          if (asked.add(keyOf(unit.coordinatorChatId, name))) {
+            (wanted[unit.coordinatorChatId] ??= {}).add(name);
+          }
+        }
+      }
+      if (wanted.isEmpty) break;
+      from = [
+        for (final MapEntry(key: teamId, value: names) in wanted.entries)
+          ...await TeamUnit.db.find(
+            session,
+            where: (t) =>
+                t.coordinatorChatId.equals(teamId) &
+                [
+                  for (final name in names) t.name.ilike(name),
+                ].reduce((a, b) => a | b),
+          ),
+      ];
+      found.addAll({for (final unit in from) unit.id!: unit});
+    }
+    return found.values.toList()..sort((a, b) => a.id!.compareTo(b.id!));
   }
 
   /// Reads, as the units start, the decisions each unit neither landed nor
@@ -920,16 +1039,20 @@ final class Units implements OwedLines, TeamUnits {
   /// member's rest is its record's as hc runs it. Nothing is written
   /// again: what a unit is and where it stands, its item included, came
   /// with its rows ([_write]). The lands a stop left open go on once the
-  /// rows are read.
-  Future<void> follow() async {
+  /// rows are read. None of it before [after], when given: a hand is a write,
+  /// which has what's over read first ([_locked]; S1040).
+  Future<void> follow({Future<void>? after}) async {
     try {
       await agents.loaded;
     } on Object {
       if (!_cleaned.isCompleted) _cleaned.complete();
       return;
     }
+    if (after != null) await after;
     if (_closed) return;
     unawaited(_followMembers());
+    await _untilWhole();
+    if (_closed) return;
     // What a deleted coordinator's lands left goes first, then the lands a
     // stop left open go on from where they stood (S164).
     await (_gone = _deleteGone());
@@ -1113,6 +1236,7 @@ final class Units implements OwedLines, TeamUnits {
     final done = dones.lastOrNull;
     final base = done?.base;
     if (done == null || base == null) return null;
+    await whole;
     final over = <({TeamUnit unit, int round, String? sha})>[];
     for (final named in done.over ?? const <String>[]) {
       // `<unit>:<round>`, then `:<sha256>` since S513.
@@ -1243,7 +1367,10 @@ final class Units implements OwedLines, TeamUnits {
   /// project and the parts it touches; null in a project with no parts.
   static String? _dealtBy(UnitLand land) => land.place.parts?.isEmpty ?? true
       ? null
-      : [land.place.project, ..._partsOf(land).toList()..sort()].join(' ');
+      : _dealtKey(land.place.project, _partsOf(land));
+
+  static String _dealtKey(String? project, Iterable<String> parts) =>
+      [project, ...parts.toList()..sort()].join(' ');
 
   /// Keeps how many [jobs] [land]'s run was dealt, for the lands after it
   /// ([_jobsByParts]). One that runs again may have been dealt none of its
@@ -1254,9 +1381,46 @@ final class Units implements OwedLines, TeamUnits {
     if (_dealtBy(land) case final key?) _jobsByParts[key] = jobs;
   }
 
-  /// How many of the last lands [_jobsByParts] is read from as the units
-  /// start: more than the sets of parts a day's lands touch.
+  /// How many of the last lands [_jobsByParts] is read from after a start: more
+  /// than the sets of parts a day's lands touch.
   static const _landsDealt = 100;
+
+  /// What the last [_landsDealt] lands' runs were dealt, as [_dealtTo] keeps it,
+  /// the newest of each set of parts: the few columns it goes by alone, as a
+  /// land's row holds its checks' logs (S1040; 5 MB of a hundred).
+  static Future<Map<String, int>> _lastDealt(Session session) async {
+    final t = UnitLand.t;
+    final (place, parts, run) = (
+      _columnOf(t.place),
+      _columnOf(t.parts),
+      _columnOf(t.pullRequest),
+    );
+    final rows = await session.db.unsafeQuery(
+      'SELECT json_extract($place, \'\$.project\'), '
+      'json_extract($place, \'\$.parts\'), $parts, '
+      'json_extract($run, \'\$.jobs\'), json_extract($run, \'\$.going\'), '
+      '${_columnOf(t.rechecks)} '
+      'FROM "${t.tableName}" ORDER BY ${_columnOf(t.id)} DESC '
+      'LIMIT $_landsDealt',
+    );
+    final dealt = <String, int>{};
+    for (final [project, own, touched, jobs, going, rechecks] in rows) {
+      // Its jobs are its own run's once that was read, and tell nothing of one
+      // that ran again ([_dealtTo]).
+      if (jobs is! int || going == null || rechecks != null) continue;
+      if (own is! String) continue;
+      final all = [
+        for (final part in jsonDecode(own) as List<Object?>)
+          (part! as Map<String, Object?>)['name']! as String,
+      ];
+      if (all.isEmpty) continue;
+      final parts = touched is String
+          ? (jsonDecode(touched) as List<Object?>).cast<String>()
+          : all;
+      dealt.putIfAbsent(_dealtKey(project as String?, parts), () => jobs);
+    }
+    return dealt;
+  }
 
   /// Where chat [caller]'s team runs its tests on GitHub (S679; [Tries]):
   /// its project's name, the folder its units land from, whose repository
@@ -1307,6 +1471,7 @@ final class Units implements OwedLines, TeamUnits {
   /// The unit of chat [caller]'s team whose review worktree, for its folder
   /// [home], has its top at [top]; null for any other folder.
   Future<TeamUnit?> _reviewedIn(Chat caller, String home, String top) async {
+    await whole;
     final name = ReviewWorktrees.reviewUnitOf(top.split('/').last);
     final unit = name == null ? null : _named(_teamOf(caller), name);
     return unit != null && top == await worktrees.pathOf(home, unit.name)
@@ -2750,7 +2915,7 @@ final class Units implements OwedLines, TeamUnits {
   /// chat; `notFound` for a unit the team hasn't.
   Future<String> show(String token, String unit, {bool notes = false}) async {
     final caller = await team.callerOf(token);
-    final shown = _unitIn(_teamOf(caller), unit);
+    final shown = await _shown(_teamOf(caller), unit);
     final steps = await withSession(
       (session) => UnitStep.db.find(
         session,
@@ -2824,6 +2989,7 @@ final class Units implements OwedLines, TeamUnits {
   Future<void> packOldPatches() async {
     final before = _now().subtract(PackedPatches.after);
     try {
+      await whole;
       final needed = {for (final unit in _basesOfOpen()) unit.id};
       final held = {
         for (final land in _open.values)
@@ -2917,7 +3083,7 @@ final class Units implements OwedLines, TeamUnits {
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a [since] it can't read, or one to come.
   Future<String> report(String token, String? since) async {
-    final caller = await team.callerOf(token);
+    final caller = await _caller(token);
     final teamId = _teamOf(caller);
     final now = _now();
     final from = reportSince(since, now, dateTimeOf: Wakes.dateTimeOf);
@@ -3401,7 +3567,7 @@ final class Units implements OwedLines, TeamUnits {
     String text, {
     bool repeats = false,
   }) async {
-    final caller = await team.callerOf(token);
+    final caller = await _caller(token);
     if (text.trim().isEmpty) {
       throw _invalid("give the findings: unit findings $unit <<'MD'");
     }
@@ -3539,7 +3705,7 @@ final class Units implements OwedLines, TeamUnits {
     String note = '',
     String? tests,
   }) async {
-    final caller = await team.callerOf(token);
+    final caller = await _caller(token);
     final kept = _passNote(note, unit);
     final reviewed = _reviewedBy(caller, unit);
     final teamId = reviewed.coordinatorChatId;
@@ -5608,6 +5774,7 @@ final class Units implements OwedLines, TeamUnits {
       if (!(entry.remade?.replaced.contains(version) ?? false)) continue;
       if (await addedBy(entry.patch, path) case final text?) return text;
     }
+    await whole;
     for (final base in _basesOfOpen()) {
       for (var round = base.round; round > 0; round--) {
         final patch = files.patchOf(base.coordinatorChatId, base.name, round);
@@ -8270,6 +8437,7 @@ final class Units implements OwedLines, TeamUnits {
   /// The teams' units by the repository their coordinator works in
   /// (S177), which holds their review worktrees and their lands'.
   Future<Map<String, List<TeamUnit>>> _unitsByRepository() async {
+    await whole;
     final units = <String, List<TeamUnit>>{};
     final teams = <int, List<TeamUnit>>{};
     for (final unit in _units.values) {
@@ -8498,8 +8666,8 @@ final class Units implements OwedLines, TeamUnits {
       "'${UnitStepKind.blocked.name}') AND s.\"id\" = "
       '(SELECT max("id") FROM "unit_step" WHERE "unitId" = s."unitId")';
 
-  /// The ids of the lines that told a member idle, of the steps that landed
-  /// or parked a unit, of the lands not ended and of those with after-steps
+  /// The ids of the lines that told a member idle, of the steps that parked a
+  /// unit, of the lands not ended and of those with after-steps
   /// begun, as the start finds each (S730). Each names its index: by what it
   /// knows of a table, SQLite reads the whole of it for these few, a land's
   /// row at tens of KB, which a start after the PC's own waits on the disk
@@ -8508,10 +8676,17 @@ final class Units implements OwedLines, TeamUnits {
       'SELECT "id" FROM "unit_line" INDEXED BY "unit_line_idle_idx" '
       'WHERE "idleChatId" IS NOT NULL';
 
-  static final _toldSteps =
+  static final _parkedSteps =
       'SELECT "id" FROM "unit_step" INDEXED BY "unit_step_kind_idx" '
-      "WHERE \"kind\" IN ('${UnitStepKind.landed.name}', "
-      "'${UnitStepKind.parked.name}')";
+      "WHERE \"kind\" = '${UnitStepKind.parked.name}'";
+
+  /// Each landed unit and what its landed step says, the later after the
+  /// earlier ([_landedAs]).
+  static final _landedSteps =
+      'SELECT "unitId", "text" FROM "unit_step" '
+      'INDEXED BY "unit_step_kind_idx" '
+      "WHERE \"kind\" = '${UnitStepKind.landed.name}' "
+      'AND "text" IS NOT NULL ORDER BY "id"';
 
   static final _openLands =
       'SELECT "id" FROM "unit_land" INDEXED BY "unit_land_phase_idx" '
@@ -15418,8 +15593,15 @@ final class Units implements OwedLines, TeamUnits {
 
   // Who and which.
 
-  Future<Chat> _coordinator(String token) async {
+  /// Who calls a verb, every unit it may name read by then ([whole]).
+  Future<Chat> _caller(String token) async {
     final caller = await team.callerOf(token);
+    await whole;
+    return caller;
+  }
+
+  Future<Chat> _coordinator(String token) async {
+    final caller = await _caller(token);
     if (caller.coordinatorChatId != null) {
       throw _invalid('only your coordinator does that');
     }
@@ -15427,7 +15609,7 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   Future<Chat> _member(String token) async {
-    final caller = await team.callerOf(token);
+    final caller = await _caller(token);
     if (caller.coordinatorChatId == null || caller.memberName == null) {
       throw _invalid('only a member of a team does that');
     }
@@ -16496,7 +16678,11 @@ final class Units implements OwedLines, TeamUnits {
         _dueFor(chatId).length < lines.length;
   }
 
-  Future<T> _locked<T>(Future<T> Function() write) => _writes.run(write);
+  /// Runs [write] within the units' lock, every unit read by then ([whole]).
+  Future<T> _locked<T>(Future<T> Function() write) => _writes.run(() async {
+    await whole;
+    return await write();
+  });
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);

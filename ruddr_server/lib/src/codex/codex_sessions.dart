@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../agents/outside_sessions.dart';
+import '../agents/session_folders.dart';
 import '../reads_aside.dart' show untilStop;
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/packed_transcript.dart';
@@ -117,14 +118,17 @@ final class CodexSessions extends SessionStore {
     await for (final entry in untilStop(
       directory.list(recursive: true, followLinks: false),
     )) {
-      if (entry is! File ||
-          !entry.uri.pathSegments.last.startsWith('rollout-')) {
-        continue;
-      }
-      final path = transcriptNamed(entry.path);
+      final path = _rolloutPathOf(entry);
       if (path != null && seen.add(path)) yield transcriptAt(path);
     }
   }
+
+  /// The path of the rollout [entry] of the sessions' folders is, packed away
+  /// or not; null for anything else.
+  static String? _rolloutPathOf(FileSystemEntity entry) =>
+      entry is File && entry.uri.pathSegments.last.startsWith('rollout-')
+      ? transcriptNamed(entry.path)
+      : null;
 
   /// The folder [rollout] ran in, as its first line, its `session_meta`,
   /// names it; null for one that doesn't read as a rollout, or can't be
@@ -153,10 +157,25 @@ final class CodexSessions extends SessionStore {
     return OutsideSessions.sessionIdPattern.hasMatch(id) ? id : null;
   }
 
-  Future<File?> _rolloutOf(String thread) async {
-    await for (final file in rolloutsIn(home)) {
-      if (_threadOf(file) == thread) return file;
-    }
-    return null;
+  /// Its rollouts by their threads, gone through once for every one sought
+  /// (S1040).
+  late final _folders = SessionFolders(
+    '$home/sessions',
+    sessionIn: _rolloutIn,
+    readAside: readAside,
+  );
+
+  /// The rollout [entry] is ([_rolloutPathOf]), and its thread.
+  static ({String session, String path})? _rolloutIn(FileSystemEntity entry) {
+    final path = _rolloutPathOf(entry);
+    if (path == null) return null;
+    final thread = _threadOf(File(path));
+    return thread == null ? null : (session: thread, path: path);
   }
+
+  Future<File?> _rolloutOf(String thread) async =>
+      switch (await _folders.of(thread)) {
+        [final path, ...] => transcriptAt(path),
+        _ => null,
+      };
 }

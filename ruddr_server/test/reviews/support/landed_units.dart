@@ -21,6 +21,9 @@ final class LandedUnits implements TeamUnits {
   final asked = <Set<String>>[];
 
   @override
+  Future<void> get whole async {}
+
+  @override
   bool handsNext(int chatId) => false;
 
   @override

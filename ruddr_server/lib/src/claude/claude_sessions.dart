@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/outside_sessions.dart';
+import '../agents/session_folders.dart';
 import '../generated/protocol.dart';
 import '../reads_aside.dart' show untilStop;
 import '../transcripts/adapter.dart' show jsonObject;
@@ -87,23 +88,46 @@ final class ClaudeSessions extends SessionStore {
   Future<File?> transcriptOf(String folder, String session) async =>
       File('$home/projects/${projectOf(folder)}/$session.jsonl');
 
-  /// [session]'s transcripts, in whichever of `projects/`'s directories.
-  Stream<File> _filesOf(String session) async* {
-    final projects = Directory('$home/projects');
-    if (!await projects.exists()) return;
-    await for (final entry in untilStop(projects.list(followLinks: false))) {
-      final file = File('${entry.path}/$session.jsonl');
-      if (entry is Directory && await file.exists()) yield file;
-    }
+  /// The transcripts right in each of `projects/`'s directories, by their
+  /// sessions, gone through once for every one sought (S1040).
+  late final _folders = SessionFolders(
+    '$home/projects',
+    sessionIn: _transcriptIn,
+    deep: false,
+    readAside: readAside,
+  );
+
+  static ({String session, String path})? _transcriptIn(
+    FileSystemEntity entry,
+  ) {
+    final name = entry.uri.pathSegments.last;
+    return name.endsWith(_lines)
+        ? (
+            session: name.substring(0, name.length - _lines.length),
+            path: entry.path,
+          )
+        : null;
   }
+
+  static const _lines = '.jsonl';
+
+  /// [session]'s transcripts, in whichever of `projects/`'s directories.
+  Future<List<File>> _filesOf(String session) async => [
+    for (final path in await _folders.of(session)) File(path),
+  ];
 
   /// In whichever of `projects/`'s directories holds it: the one written
   /// last, of two.
   @override
   Future<File?> fileOf(String session, {required String told}) async {
     ({File file, DateTime at})? newest;
-    await for (final file in _filesOf(session)) {
-      final at = await file.lastModified();
+    for (final file in await _filesOf(session)) {
+      final DateTime at;
+      try {
+        at = await file.lastModified();
+      } on PathNotFoundException {
+        continue;
+      }
       if (newest == null || at.isAfter(newest.at)) {
         newest = (file: file, at: at);
       }
@@ -115,7 +139,7 @@ final class ClaudeSessions extends SessionStore {
   /// directories holds it.
   @override
   Future<String?> folderOf(String session) async {
-    await for (final file in _filesOf(session)) {
+    for (final file in await _filesOf(session)) {
       await for (final line in OutsideSessions.headOf(file)) {
         if (jsonObject(line)?['cwd'] case final String cwd) return cwd;
       }

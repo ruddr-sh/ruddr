@@ -481,6 +481,7 @@ final class Nightlies {
         where: (t) => t.name.equals(run.project),
       ),
     );
+    await units.whole;
     return project == null
         ? const []
         : units.coordinatorsLandingOn(

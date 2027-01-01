@@ -788,6 +788,7 @@ final class FilesService {
   /// links followed, read as one of its coordinator's project; null for any
   /// other, or for a coordinator in none.
   Future<NamedFolder?> _reportsAt(String folder) async {
+    await teamUnits?.whole;
     for (final MapEntry(key: chatId, value: own)
         in (teamUnits?.reports ?? const <int, String>{}).entries) {
       if (_nameOf(folder) != _nameOf(own)) return null;
@@ -809,22 +810,26 @@ final class FilesService {
   /// (S794), as Files' picker lists them, folded with Ruddr's own under
   /// [main], each named by whose they are; none for one that's gone. A note on
   /// one's lines goes to its coordinator.
-  Future<List<FilesWorktree>> _reportsIn(int projectId, String main) async => [
-    for (final MapEntry(key: chatId, value: folder)
-        in (teamUnits?.reports ?? const <int, String>{}).entries)
-      if (agents.chat(chatId) case final chat?
-          when chat.projectId == projectId && await Directory(folder).exists())
-        FilesWorktree(
-          path: folder,
-          name: _nameOf(folder),
-          branch: agents.nameTold(chatId),
-          main: false,
-          kind: FilesWorktreeKind.ruddr,
-          within: main,
-          chats: const [],
-          answers: chatId,
-        ),
-  ];
+  Future<List<FilesWorktree>> _reportsIn(int projectId, String main) async {
+    await teamUnits?.whole;
+    return [
+      for (final MapEntry(key: chatId, value: folder)
+          in (teamUnits?.reports ?? const <int, String>{}).entries)
+        if (agents.chat(chatId) case final chat?
+            when chat.projectId == projectId &&
+                await Directory(folder).exists())
+          FilesWorktree(
+            path: folder,
+            name: _nameOf(folder),
+            branch: agents.nameTold(chatId),
+            main: false,
+            kind: FilesWorktreeKind.ruddr,
+            within: main,
+            chats: const [],
+            answers: chatId,
+          ),
+    ];
+  }
 
   /// The worktree the files in [folder], its top's or one in a project's
   /// folder in no repository, are read in, or a team's units' reports

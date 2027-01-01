@@ -4902,6 +4902,7 @@ final class ReviewService {
   /// threads on their lines, and resolve ([_findingsIn]). Its folder is followed as a chat's folders are
   /// ([_followFolders]): its branch, its default branch and its index.
   Future<void> _readTeam(int pageId, {Set<String>? told}) async {
+    await _decisions.teamUnits?.whole;
     var row = _rows[pageId]!;
     final page = _pages._rows[pageId]!;
     final sourcesBefore = _sourcesOf(pageId);
@@ -9268,6 +9269,9 @@ final class ReviewService {
     int pageId, {
     Map<String, _Part> keep = const {},
   }) async {
+    if (_rows[pageId]!.source == ReviewSource.team) {
+      await _decisions.teamUnits?.whole;
+    }
     final row = _rows[pageId]!;
     final sources = _shownOf(pageId);
     final files = <ReviewFile>[];

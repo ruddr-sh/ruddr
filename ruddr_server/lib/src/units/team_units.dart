@@ -4,6 +4,11 @@ import 'team_settings.dart' show LandGenerator;
 /// A coordinator's team's units as its review reads them (S131; review.md,
 /// Round 3): the units' own ([Units]).
 abstract interface class TeamUnits {
+  /// Done once every unit is read (S1040): a start reads those landed or dropped
+  /// after the rest, or as this is asked. [unitsOf] and [reports] tell them all
+  /// from then on; before it, those neither landed nor dropped.
+  Future<void> get whole;
+
   /// Coordinator [chatId]'s units, wherever they stand, in the order they
   /// were added.
   List<TeamUnit> unitsOf(int chatId);

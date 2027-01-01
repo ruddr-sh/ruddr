@@ -77,5 +77,54 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given a chat whose state holds "Plan" at its second line, "Built", and "Docs", done at its third, "Published", neither read yet, and a disk that lists none of their folders,',
+      () {
+        late StateWorld world;
+        late Teammate chat;
+        late HeldFolders folders;
+
+        setUp(() async {
+          world = await StateWorld.start(
+            sessionBuilder,
+            clock: DateTime.utc(2026, 12, 30, 19),
+          );
+          chat = await world.coordinatorOf('docs');
+          for (final (block, title, lines) in [
+            ('plan', 'Plan', ['Drafted', 'Built']),
+            ('docs', 'Docs', ['Outlined', 'Written']),
+          ]) {
+            for (final line in lines) {
+              await world.state.set(
+                chat.token,
+                block,
+                title: title,
+                markdown: line,
+              );
+            }
+          }
+          await world.state.done(chat.token, 'docs', 'Published');
+          final state = '${world.directory}/state/';
+          folders = HeldFolders(
+            (path) => path.startsWith(state),
+            records: false,
+          );
+          addTearDown(folders.open);
+        });
+
+        test(
+          'when it\'s read, '
+          'then each comes at its newest line, the disk still silent.',
+          () async {
+            final (:state, told: _) = await folders.run(
+              () => world.state.stateOf(chat.chatId),
+            );
+
+            expect(shownIn(state), ['Plan: Built', 'Docs: Published']);
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

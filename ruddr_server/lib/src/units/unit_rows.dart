@@ -16,7 +16,7 @@ typedef UnitMember = ({int teamId, String name});
 /// Every write of a unit's row goes through here, so none of these can come
 /// apart from the rows: there's nothing to rebuild.
 class UnitRows extends MapBase<int, TeamUnit> {
-  /// In the order they were added, their ids' own.
+  /// In the order they were added, their ids' own, [joined] or not.
   final _rows = <int, TeamUnit>{};
 
   /// Each name's units, by their team and that name, its case aside: one,
@@ -95,6 +95,23 @@ class UnitRows extends MapBase<int, TeamUnit> {
     final before = _rows[key];
     _rows[key] = value;
     _written(key, before, value);
+  }
+
+  /// Adds each of [units] that isn't here yet, those landed or dropped that a
+  /// start reads after the rest (S1040), each in its place by its id.
+  void joined(Iterable<TeamUnit> units) {
+    final came = [
+      for (final unit in units)
+        if (!_rows.containsKey(unit.id)) unit,
+    ];
+    if (came.isEmpty) return;
+    for (final unit in came) {
+      this[unit.id!] = unit;
+    }
+    final all = _rows.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    _rows
+      ..clear()
+      ..addEntries(all);
   }
 
   @override

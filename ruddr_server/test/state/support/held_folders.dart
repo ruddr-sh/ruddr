@@ -5,14 +5,21 @@ import 'dart:typed_data';
 
 /// Folders whose looks wait while a gate is shut (S349): what [run]
 /// starts finds out whether each folder [holds] takes is there only once
-/// [open] is called, or fails to once [fail] is, the others as they are. A
-/// block's state reads its versions after such a look at its folder.
+/// [open] is called, or fails to once [fail] is, the others as they are. So do
+/// the reads of the versions' records right in it, unless [records] is false:
+/// a block's state reads its newest by the version its row names (S1040), and
+/// others after a look at its folder.
 final class HeldFolders {
-  HeldFolders(this.holds);
+  HeldFolders(this.holds, {this.records = true});
 
   /// Whether a look at the folder at a path waits, asked as what [run]
   /// starts names it.
   final bool Function(String path) holds;
+
+  /// Whether the reads of its versions' records wait too.
+  final bool records;
+
+  static final _record = RegExp(r'^(.*)/v[0-9]+\.json$');
 
   final _reached = Completer<void>();
   final _gate = Completer<void>();
@@ -42,8 +49,46 @@ final class HeldFolders {
         final folder = outside.run(() => Directory(path));
         return holds(path) ? _HeldFolder(this, folder) : folder;
       },
+      createFile: (path) {
+        final file = outside.run(() => File(path));
+        final folder = records ? _record.firstMatch(path)?.group(1) : null;
+        return folder != null && outside.run(() => holds(folder))
+            ? _HeldRecord(this, file)
+            : file;
+      },
     );
   }
+
+  Future<void> _wait() {
+    if (!_reached.isCompleted) _reached.complete();
+    return _gate.future;
+  }
+}
+
+/// A version's record, whose read alone waits.
+final class _HeldRecord implements File {
+  _HeldRecord(this._held, this._file);
+
+  final HeldFolders _held;
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Directory get parent => _file.parent;
+
+  @override
+  Future<bool> exists() => _file.exists();
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) async {
+    await _held._wait();
+    return _file.readAsString(encoding: encoding);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _HeldFolder implements Directory {
@@ -57,8 +102,7 @@ final class _HeldFolder implements Directory {
 
   @override
   Future<bool> exists() async {
-    if (!_held._reached.isCompleted) _held._reached.complete();
-    await _held._gate.future;
+    await _held._wait();
     return _folder.exists();
   }
 
