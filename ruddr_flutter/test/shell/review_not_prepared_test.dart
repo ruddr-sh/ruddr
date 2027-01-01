@@ -28,7 +28,7 @@ import 'review_notes_test.dart' show newNote;
 import 'review_popups_test.dart' show ctrlClickOnly, modelSaid, pickerBackend;
 
 // A review whose packages wait for your word (S961; design page 147): a click
-// for a name's definition says that they aren't prepared, with Prepare, a pointer
+// for a name's definition says that code navigation is off, with Turn on, a pointer
 // that rests on one says nothing, and its code is as its grammars read it, what
 // their languages' servers read before gone too. In the code on the desktop: the
 // phone's asks for no definition (review.md, *The phone*).
@@ -51,12 +51,12 @@ List<String> _asked(FakeBackend backend) => [
     shown.substring('${ReviewPage.id.value} '.length),
 ];
 
-/// Whether the toast says that its packages aren't prepared, with Prepare.
-({bool says, bool prepare}) _toast() => (
+/// Whether the toast says that code navigation is off, with Turn on.
+({bool says, bool turnOn}) _toast() => (
   says: inMenuToast(
-    find.text("Its packages aren't prepared"),
+    find.text('Code navigation is off here'),
   ).evaluate().isNotEmpty,
-  prepare: inMenuToast(find.text('Prepare')).evaluate().isNotEmpty,
+  turnOn: inMenuToast(find.text('Turn on')).evaluate().isNotEmpty,
 );
 
 void main() {
@@ -76,13 +76,13 @@ void main() {
 
       testWidgets(
         'when model on line 42 is clicked with Ctrl held, '
-        "then a toast says that its packages aren't prepared, with Prepare, and neither a definition nor a note opens (A744).",
+        "then a toast says that code navigation is off, with Turn on, and neither a definition nor a note opens (A744).",
         (tester) async {
           await openPicker(tester, backend);
 
           await ctrlClickWord(tester, line42, 'model');
 
-          expect(_toast(), (says: true, prepare: true));
+          expect(_toast(), (says: true, turnOn: true));
           expect(
             (
               open: theDefinition.evaluate().length,
@@ -96,7 +96,7 @@ void main() {
 
       testWidgets(
         'when the pointer rests on model on line 42, and F12 is pressed, '
-        "then a toast says that its packages aren't prepared, with Prepare (A744).",
+        "then a toast says that code navigation is off, with Turn on (A744).",
         (tester) async {
           await openPicker(tester, backend);
           await tester.tap(codeLine(line42));
@@ -107,7 +107,7 @@ void main() {
           await tester.sendKeyEvent(LogicalKeyboardKey.f12);
           await letPageSettle(tester);
 
-          expect(_toast(), (says: true, prepare: true));
+          expect(_toast(), (says: true, turnOn: true));
         },
       );
 
@@ -127,13 +127,13 @@ void main() {
       });
 
       testWidgets(
-        'when model on line 42 is clicked with Ctrl held, and Prepare is clicked in the toast, '
+        'when model on line 42 is clicked with Ctrl held, and Turn on is clicked in the toast, '
         'then the server is told once, and the toast goes (A744).',
         (tester) async {
           await openPicker(tester, backend);
           await ctrlClickWord(tester, line42, 'model');
 
-          await tester.tap(inMenuToast(find.text('Prepare')));
+          await tester.tap(inMenuToast(find.text('Turn on')));
           await letPageSettle(tester);
 
           expect(backend.packagesPrepared, [ReviewPage.id]);
@@ -319,7 +319,7 @@ void main() {
 
       testWidgets(
         'when model on line 42 is clicked with Ctrl held, they come to wait for your word before its definition comes, and it comes, '
-        "then none stands open, and a toast says that its packages aren't prepared, with Prepare (A744).",
+        "then none stands open, and a toast says that code navigation is off, with Turn on (A744).",
         (tester) async {
           final held = Completer<void>();
           backend.reviewLanguageHeld[modelAt] = held.future;
@@ -331,21 +331,21 @@ void main() {
           held.complete();
           await letPageSettle(tester);
 
-          expect(_toast(), (says: true, prepare: true));
+          expect(_toast(), (says: true, turnOn: true));
           expect(theDefinition, findsNothing);
         },
       );
 
       testWidgets(
         'when model on line 42 is clicked with Ctrl held, and the server refuses its definition before it tells that they wait for your word, '
-        "then none stands open, and a toast says that its packages aren't prepared, with Prepare (A744).",
+        "then none stands open, and a toast says that code navigation is off, with Turn on (A744).",
         (tester) async {
           backend.reviewsUnprepared.add(ReviewPage.id);
           await openPicker(tester, backend);
 
           await ctrlClickWord(tester, line42, 'model');
 
-          expect(_toast(), (says: true, prepare: true));
+          expect(_toast(), (says: true, turnOn: true));
           expect(theDefinition, findsNothing);
         },
       );

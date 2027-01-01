@@ -209,7 +209,7 @@ void main() {
 
     testWidgets(
       "when its files are in, one of its packages couldn't be prepared, and its line is tapped, "
-      'then its tip says why (L725).',
+      'then its tip says which names open, which package it is, and why (L768).',
       (tester) async {
         final review = ComingReview();
         await startOnHarborPhone(tester, review.backend);
@@ -223,10 +223,13 @@ void main() {
           );
         await waitOutMotion(tester);
 
-        await tester.tap(find.text("harbor_cli couldn't be prepared"));
+        await tester.tap(find.text('Code navigation is partial'));
         await waitOutMotion(tester);
 
-        expect(tipSays(tester), ['No version of rope fits.']);
+        expect(tipSays(tester), [
+          "Names of the same package open. Those of other packages don't.",
+          'harbor_cli: No version of rope fits.',
+        ]);
       },
     );
 
@@ -255,7 +258,7 @@ void main() {
 
     testWidgets(
       'when its files are in, its packages wait for your word, and their line is tapped, '
-      'then its tip says what preparing runs, and what waits for it.',
+      'then its tip says what turning it on gives, and what it runs.',
       (tester) async {
         final review = ComingReview();
         await startOnHarborPhone(tester, review.backend);
@@ -265,17 +268,17 @@ void main() {
           ..tells(coming: packagesWait);
         await waitOutMotion(tester);
 
-        await tester.tap(find.text('Packages not prepared'));
+        await tester.tap(find.text('Code navigation is off'));
         await waitOutMotion(tester);
 
         expect(tipSays(tester), [
-          'Preparing runs code this pull request brings, on your PC. Until then a name shows no card and opens no definition.',
+          "Turn it on to see a name's card and open its definition. It needs this pull request's packages, and getting them can run its code on your PC.",
         ]);
       },
     );
 
     testWidgets(
-      'when its files are in, its packages wait for your word, and Prepare is tapped, '
+      'when its files are in, its packages wait for your word, and Turn on is tapped, '
       'then its server is told once.',
       (tester) async {
         final review = ComingReview();
@@ -286,7 +289,7 @@ void main() {
           ..tells(coming: packagesWait);
         await waitOutMotion(tester);
 
-        await tester.tap(packagesPrepare);
+        await tester.tap(packagesTurnOn);
         await waitOutMotion(tester);
 
         expect(review.backend.packagesPrepared, [HarborAsk.page]);

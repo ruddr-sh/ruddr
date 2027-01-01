@@ -327,7 +327,7 @@ void main() {
     await waitOutMotion(tester);
 
     final said = announced(tester).last;
-    expect(said.words, endsWith('Packages not prepared'));
+    expect(said.words, endsWith('Code navigation is off'));
     expect(said.atOnce, isFalse);
   }, variant: onWindows);
 }

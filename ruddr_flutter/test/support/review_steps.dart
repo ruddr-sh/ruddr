@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -228,16 +229,30 @@ String? packagesSay(WidgetTester tester) => tester
     .nonNulls
     .firstOrNull;
 
+/// What that line draws cut short, in its width or its height: nothing where it
+/// reads whole.
+List<String> packagesCut(WidgetTester tester) => [
+  for (final words in tester.renderObjectList<RenderParagraph>(
+    find.descendant(
+      of: find.byType(ReviewPackagesLine),
+      matching: find.byType(RichText),
+    ),
+  ))
+    if (words.didExceedMaxLines ||
+        words.size.height < words.getMaxIntrinsicHeight(words.size.width))
+      words.text.toPlainText(),
+];
+
 /// Try again, at the end of that line.
 Finder get packagesAgain => find.descendant(
   of: find.byType(ReviewPackagesLine),
   matching: find.text('Try again'),
 );
 
-/// Prepare, at the end of that line while they wait for your word.
-Finder get packagesPrepare => find.descendant(
+/// Turn on, at the end of that line while they wait for your word.
+Finder get packagesTurnOn => find.descendant(
   of: find.byType(ReviewPackagesLine),
-  matching: find.text('Prepare'),
+  matching: find.text('Turn on'),
 );
 
 /// The lines the tip on show says; none while there's none.

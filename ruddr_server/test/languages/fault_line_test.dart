@@ -123,7 +123,7 @@ So, because server_test depends on both mast any and anchor any, version solving
   test(
     'Given a package that needs a later Dart, '
     'when its line is told, '
-    'then it says the version it requires.',
+    'then it says the version it asks for and the one Ruddr uses (L768).',
     () {
       final line = told('''
 The current Dart SDK version is 3.12.2.
@@ -131,7 +131,86 @@ The current Dart SDK version is 3.12.2.
 Because server_test requires SDK version ^9.5.0, version solving failed.
 ''');
 
-      expect(line, 'server_test requires SDK version ^9.5.0.');
+      expect(
+        line,
+        'server_test asks for Dart ^9.5.0, and Ruddr uses 3.12.2.',
+      );
+    },
+  );
+
+  test(
+    'Given a package that needs a later Dart, for which pub suggests one, '
+    'when its line is told after you tried again, '
+    'then it says the version it asks for and the one Ruddr uses, and none of the advice (L768).',
+    () {
+      final line = toldAgain('''
+The current Dart SDK version is 3.12.2.
+
+Because harbor_workspace requires SDK version ^3.13.3, version solving failed.
+
+
+You can try the following suggestion to make the pubspec resolve:
+* Try using the Dart SDK version: 3.14.4. See https://dart.dev/get-dart.
+''');
+
+      expect(
+        line,
+        'harbor_workspace asks for Dart ^3.13.3, and Ruddr uses 3.12.2.',
+      );
+    },
+  );
+
+  test(
+    'Given a package that needs a later Flutter, below a version it names, '
+    'when its line is told, '
+    'then it says the versions it asks for and the one Ruddr uses (L768).',
+    () {
+      final line = told('''
+The current Flutter SDK version is 3.44.4.
+
+Because harbor_app requires Flutter SDK version >=9.0.0 <10.0.0, version solving failed.
+''');
+
+      expect(
+        line,
+        'harbor_app asks for Flutter >=9.0.0 <10.0.0, and Ruddr uses 3.44.4.',
+      );
+    },
+  );
+
+  test(
+    'Given a package whose dependency needs a later Dart, '
+    'when its line is told, '
+    'then it says which dependency, the version it asks for and the one Ruddr uses (L768).',
+    () {
+      final line = told('''
+The current Dart SDK version is 3.12.2.
+
+Because harbor_cli depends on rope from path which requires SDK version ^9.5.0, version solving failed.
+''');
+
+      expect(
+        line,
+        'harbor_cli depends on rope from path which asks for Dart ^9.5.0, and Ruddr uses 3.12.2.',
+      );
+    },
+  );
+
+  test(
+    'Given a package that needs a later Dart, by steps that pub sums up, '
+    'when its line is told, '
+    'then it says the conclusion as pub does.',
+    () {
+      final line = told('''
+The current Dart SDK version is 3.12.2.
+
+Because every version of rope requires SDK version ^9.5.0 and harbor_cli depends on rope any, version solving failed.
+''');
+
+      expect(
+        line,
+        'every version of rope requires SDK version ^9.5.0 and harbor_cli depends on rope any.',
+      );
     },
   );
 

@@ -226,10 +226,33 @@ final class Languages {
       arguments: ['pub', 'get', '--offline'],
       againArguments: ['pub', 'get'],
       isMember: inWorkspace,
-      faults: [..._pubMissing, ..._pubFaults],
-      againFaults: _pubFaults,
+      faults: [..._pubAsksNewer, ..._pubMissing, ..._pubFaults],
+      againFaults: [..._pubAsksNewer, ..._pubFaults],
     ),
   );
+
+  /// The Dart or the Flutter that a package asks for, where the one Ruddr
+  /// prepares it with, which pub names some lines before, isn't one of those
+  /// (L768): no download brings another.
+  static const List<Fault> _pubAsksNewer = [
+    (
+      line:
+          r'^The current Dart SDK version is (\S+)\.$(?:\n.*)*?\n'
+          r'(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+) requires SDK version '
+          '$_versions, version solving failed\\.\$',
+      told: r'$2 asks for Dart $3, and Ruddr uses $1',
+    ),
+    (
+      line:
+          r'^The current Flutter SDK version is (\S+)\.$(?:\n.*)*?\n'
+          r'(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+) requires Flutter SDK version '
+          '$_versions, version solving failed\\.\$',
+      told: r'$2 asks for Flutter $3, and Ruddr uses $1',
+    ),
+  ];
+
+  /// The versions a pubspec.yaml asks for, as `^3.13.3` or `>=3.13.0 <4.0.0`.
+  static const _versions = r'([\^<>=]*\d\S*(?: [<>]=?\S+)?)';
 
   /// What `dart pub get --offline` lacks that a download may bring, as
   /// `Because server_test depends on serverpod 4.2.0 which doesn't match any
@@ -245,7 +268,8 @@ final class Languages {
           r"^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+) which doesn't exist \(could not find package \S+ in cache\), version solving failed\.$",
       told: r"$1, which isn't on this PC",
     ),
-    // One that needs another Dart or Flutter needs no download.
+    // One that needs another Dart or Flutter, told otherwise than
+    // [_pubAsksNewer] reads, needs no download.
     (
       line:
           r'^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+ requires .*SDK.*), version solving failed\.$',

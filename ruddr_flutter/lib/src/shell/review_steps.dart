@@ -12,6 +12,7 @@ import '../model/review.dart';
 import '../model/review_arrival.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart' show TextSize;
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
 import '../widgets/cross_fade.dart';
@@ -548,7 +549,7 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
             packages: whyNoFolder != null
                 ? noFolderLabel
                 : failed.isNotEmpty
-                ? packagesFailedLabel(failed, of: steps.last.of)
+                ? navigationPartialLabel
                 : null,
           ) ??
           was?.said,
@@ -641,7 +642,7 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
 }
 
 /// Whether review [page]'s packages wait for your word (S961): its names have no
-/// card, no definition and no places until you say Prepare.
+/// card, no definition and no places until you turn code navigation on.
 final reviewWaitsProvider = Provider.autoDispose.family<bool, PageId>(
   (ref, page) => ref.watch(
     reviewArrivalProvider(
@@ -710,64 +711,71 @@ String stepFailedLabel(ReviewStep step, Object? error) =>
         ? "GitHub didn't send its code."
         : "Its files couldn't be read.");
 
-/// That a review's packages wait for your word (S961; design page 147).
-const notPreparedLabel = 'Packages not prepared';
+/// That a review's packages wait for your word (S961; design page 147): what you
+/// go without meanwhile, not what Ruddr hasn't done (L768).
+const notPreparedLabel = 'Code navigation is off';
 
-/// What Prepare runs, and what waits for it, as the tip of their line says it.
+/// What Turn on gives, and what it runs, as the tip of their line says it.
 const _notPreparedWhy =
-    'Preparing runs code this pull request brings, on your PC. Until then a '
-    'name shows no card and opens no definition.';
+    "Turn it on to see a name's card and open its definition. It needs this "
+    "pull request's packages, and getting them can run its code on your PC.";
 
 void _preparePackages(Backend backend, PageId page) => unawaited(
   quietly(backend.preparePackages(page), 'while preparing packages'),
 );
 
-/// Says that review [page]'s packages aren't prepared, as you ask what only
-/// they give, with Prepare (design page 147).
+/// Says that code navigation is off in review [page], as you ask what only its
+/// packages give, with Turn on (design page 147).
 void sayNotPrepared(WidgetRef ref, PageId page) {
   // The review may have closed by the time you press it.
   final backend = ref.read(backendProvider);
   ref
       .read(menuToastProvider.notifier)
       .show(
-        "Its packages aren't prepared",
+        'Code navigation is off here',
         action: (
-          label: _prepareLabel,
+          label: _turnOnLabel,
           onTap: () => _preparePackages(backend, page),
         ),
       );
 }
 
-const _prepareLabel = 'Prepare';
+const _turnOnLabel = 'Turn on';
 
 /// That the folder a review's packages are prepared in couldn't be made.
 const noFolderLabel = "Its folder couldn't be made";
 
-/// That the packages [failed], by their folders' paths, couldn't be prepared,
-/// among [of] of them.
-String packagesFailedLabel(List<String> failed, {required int? of}) =>
-    switch (failed) {
-      [final only] when only.isEmpty => "Its package couldn't be prepared",
-      [final only] => "${only.split('/').last} couldn't be prepared",
-      _ => [
-        '${failed.length}',
-        if (of != null) 'of $of',
-        "packages couldn't be prepared",
-      ].join(' '),
-    };
+/// That some of a review's packages couldn't be prepared: which names open
+/// without them is its tip's ([packagesWhyLabel]; L768).
+const navigationPartialLabel = 'Code navigation is partial';
 
-/// Why the packages [failed] couldn't be prepared, as the tip of their line
-/// says it, by [why] of each: one's reason alone, as its line names it, else
-/// a line each, [_mostWhys] of them, and how many more.
-String packagesWhyLabel(List<String> failed, Map<String, String> why) {
+/// Which names open where the packages [failed], among [of] of them, couldn't
+/// be prepared, then why they couldn't, as the tip of their line says it, by
+/// [why] of each: a line each, led by its folder, [_mostWhys] of them, and how
+/// many more. One alone is led by its folder unless its reason begins with that
+/// name, or the review has no other package. A server that doesn't say why has
+/// the first alone.
+String packagesWhyLabel(
+  List<String> failed,
+  Map<String, String> why, {
+  required int? of,
+}) {
   final told = [
     for (final package in failed)
-      if (why[package] case final why?) (package, why),
+      if (why[package] case final why?)
+        (
+          package.isEmpty ? 'The package at its top' : package.split('/').last,
+          why,
+        ),
   ];
-  if (told case [(_, final why)]) return why;
   return [
-    for (final (package, why) in told.take(_mostWhys))
-      '${package.isEmpty ? 'The package at its top' : package.split('/').last}: $why',
+    "Names of the same package open. Those of other packages don't.",
+    if (told case [
+      (final name, final why),
+    ] when of == 1 || why.startsWith(RegExp('${RegExp.escape(name)}\\b')))
+      why
+    else
+      for (final (name, why) in told.take(_mostWhys)) '$name: $why',
     if (told.length > _mostWhys) 'and ${told.length - _mostWhys} more',
   ].join('\n');
 }
@@ -1205,11 +1213,12 @@ class _StepMark extends StatelessWidget {
 
 /// How the packages of a review that's in go on behind it (design page 138's
 /// `.pkg`), one line at its list's foot, which leaves as they end: how many
-/// are prepared, and since when. One that couldn't be is told in its place,
-/// why in its tip, with Try again, which prepares those that failed alone
-/// (L725); with neither from a server that doesn't say why. Their folder that
+/// are prepared, and since when. Where some couldn't be, it says that code
+/// navigation is partial (L768), which names open and why in its tip, with Try
+/// again, which prepares those that failed alone (L725); with neither why nor
+/// Try again from a server that doesn't say why. Their folder that
 /// couldn't be made is told as one of them is (S933). Those that wait for your
-/// word say so, with Prepare (design page 147; S961).
+/// word say that code navigation is off, with Turn on (design page 147; S961).
 class ReviewPackagesLine extends HookConsumerWidget {
   const ReviewPackagesLine({super.key, required this.page});
 
@@ -1243,12 +1252,17 @@ class ReviewPackagesLine extends HookConsumerWidget {
     final broke = noFolder != null || failed.isNotEmpty;
     final waits = steps.waitsFor != null;
     stood.value = goes || broke || waits;
-    final why =
-        noFolder ??
-        (failed.any(steps.whyFailed.containsKey)
-            ? packagesWhyLabel(failed, steps.whyFailed)
-            : null);
+    final saysWhy = noFolder != null || failed.any(steps.whyFailed.containsKey);
     final small = TextStyle(fontSize: 12.5, color: palette.ink2);
+    // Whole on two lines where the list is too narrow for one beside the
+    // button, as at its least: its height holds two of the text's own size
+    // (L768).
+    Widget says(String words) => Text(
+      words,
+      maxLines: TextSize.larger(context) ? 1 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: small.copyWith(height: 1.25),
+    );
     final Widget? line = goes
         ? Row(
             key: const ValueKey(ReviewStepStands.going),
@@ -1301,22 +1315,14 @@ class ReviewPackagesLine extends HookConsumerWidget {
                         lead: palette.line2,
                         turning: false,
                       ),
-                      Expanded(
-                        child: Text(
-                          notPreparedLabel,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: small,
-                        ),
-                      ),
+                      Expanded(child: says(notPreparedLabel)),
                     ],
                   ),
                 ),
               ),
               TryAgainWords(
                 style: small,
-                label: _prepareLabel,
+                label: _turnOnLabel,
                 onTap: ref
                     .read(reviewStepsProvider(page).notifier)
                     .preparePackages,
@@ -1331,14 +1337,15 @@ class ReviewPackagesLine extends HookConsumerWidget {
               Expanded(
                 child: Tip(
                   tip:
-                      why ??
-                      (failed.length == 1
-                          ? 'Its cards are read without it'
-                          : 'Their cards are read without them'),
+                      noFolder ??
+                      packagesWhyLabel(
+                        failed,
+                        steps.whyFailed,
+                        of: packages.of,
+                      ),
                   above: true,
-                  onPhone: why == null,
-                  onPhoneTap: why != null,
-                  widest: why == null ? null : FootWords.widestTip,
+                  onPhoneTap: true,
+                  widest: FootWords.widestTip,
                   child: Row(
                     spacing: 9,
                     children: [
@@ -1348,21 +1355,17 @@ class ReviewPackagesLine extends HookConsumerWidget {
                         mark: Glyphs.close,
                       ),
                       Expanded(
-                        child: Text(
+                        child: says(
                           noFolder != null
                               ? noFolderLabel
-                              : packagesFailedLabel(failed, of: packages.of),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: small,
+                              : navigationPartialLabel,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              if (why != null)
+              if (saysWhy)
                 TryAgainWords(
                   style: small,
                   onTap: ref

@@ -47,6 +47,14 @@ const _wide = Size(1920, 1000);
 FakeFrame _beside() =>
     FakeFrame(sideWidths: const SideWidths(panel: besidePanel));
 
+/// The same panel, its review's list at its least.
+FakeFrame _besideAtLeast() => FakeFrame(
+  sideWidths: const SideWidths(
+    panel: besidePanel,
+    reviewList: SideWidths.railLeast,
+  ),
+);
+
 /// harbor_cli, which couldn't be prepared, and why.
 const _ropeMissing = {'packages/harbor_cli': 'No version of rope fits.'};
 
@@ -584,7 +592,7 @@ void main() {
 
       testWidgets(
         "when its files are in, and one of its packages couldn't be prepared, "
-        "then the line at its list's foot names it (A662).",
+        "then the line at its list's foot says that code navigation is partial (L768).",
         (tester) async {
           final review = ComingReview();
           await startOnHarbor(
@@ -607,13 +615,13 @@ void main() {
           );
           await waitOutMotion(tester);
 
-          expect(packagesSay(tester), "harbor_cli couldn't be prepared");
+          expect(packagesSay(tester), 'Code navigation is partial');
         },
       );
 
       testWidgets(
         "when its files are in, one of its packages couldn't be prepared, and the pointer rests on its line, "
-        'then its tip says why (L725).',
+        'then its tip says which names open, and why (L768).',
         (tester) async {
           final review = ComingReview();
           await startOnHarbor(
@@ -633,17 +641,102 @@ void main() {
             );
           await waitOutMotion(tester);
 
-          await restOn(tester, find.text("harbor_cli couldn't be prepared"));
+          await restOn(tester, find.text('Code navigation is partial'));
 
           expect(tipSays(tester), [
+            "Names of the same package open. Those of other packages don't.",
             "harbor_cli depends on rope 4.2.0, which doesn't match any versions on this PC.",
           ]);
         },
       );
 
       testWidgets(
+        "when its files are in, its list stands at its least and one of its packages couldn't be prepared, "
+        "then the line at the list's foot reads whole, and Try again after it (L768).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _besideAtLeast(),
+          );
+          await openComing(tester);
+
+          review
+            ..comes()
+            ..tells(coming: packagesFailed(_ropeMissing));
+          await waitOutMotion(tester);
+
+          expect(packagesSay(tester), 'Code navigation is partial');
+          expect(packagesCut(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        "when its files are in, its packages are on their way, and they end with one that couldn't be prepared, "
+        'then a screen reader is told that code navigation is partial (L768).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesAt(3));
+          await after(tester, const Duration(seconds: 1));
+
+          review.tells(coming: packagesFailed(_ropeMissing));
+          await letCome(tester);
+
+          expect(
+            stepsSaid(tester),
+            'Packages done. Code navigation is partial',
+          );
+        },
+      );
+
+      testWidgets(
+        "when its files are in, its one package couldn't be prepared, and the pointer rests on its line, "
+        'then its tip says which names open, and why alone (L768).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: const ReviewComing(
+                ReviewComingStep.ready,
+                prepared: 1,
+                packages: 1,
+                failed: [''],
+                whyFailed: {'': 'No version of rope fits.'},
+              ),
+            );
+          await waitOutMotion(tester);
+
+          await restOn(tester, find.text('Code navigation is partial'));
+
+          expect(tipSays(tester), [
+            "Names of the same package open. Those of other packages don't.",
+            'No version of rope fits.',
+          ]);
+        },
+      );
+
+      testWidgets(
         "when its files are in, seven of its packages couldn't be prepared, and the pointer rests on their line, "
-        'then its tip says why of five, a line each, and that there are two more (L725).',
+        'then its tip says which names open, why of five, a line each, and that there are two more (L768).',
         (tester) async {
           final review = ComingReview();
           await startOnHarbor(
@@ -658,7 +751,8 @@ void main() {
             ..tells(
               coming: packagesFailed({
                 'packages/anchor': 'It took longer than 2 minutes.',
-                'packages/bow': 'bow requires SDK version ^9.0.0.',
+                'packages/bow':
+                    'bow asks for Dart ^9.0.0, and Ruddr uses 3.12.2.',
                 'packages/cleat': 'No version of rope fits.',
                 'packages/dock': 'No version of rope fits.',
                 'packages/eddy': 'No version of rope fits.',
@@ -668,14 +762,12 @@ void main() {
             );
           await waitOutMotion(tester);
 
-          await restOn(
-            tester,
-            find.text("7 of 7 packages couldn't be prepared"),
-          );
+          await restOn(tester, find.text('Code navigation is partial'));
 
           expect(tipSays(tester), [
+            "Names of the same package open. Those of other packages don't.",
             'anchor: It took longer than 2 minutes.',
-            'bow: bow requires SDK version ^9.0.0.',
+            'bow: bow asks for Dart ^9.0.0, and Ruddr uses 3.12.2.',
             'cleat: No version of rope fits.',
             'dock: No version of rope fits.',
             'eddy: No version of rope fits.',
@@ -705,7 +797,7 @@ void main() {
           await waitOutMotion(tester);
 
           expect(review.backend.packagesAskedAgain, [HarborAsk.page]);
-          expect(packagesSay(tester), "harbor_cli couldn't be prepared");
+          expect(packagesSay(tester), 'Code navigation is partial');
         },
       );
 
@@ -802,14 +894,14 @@ void main() {
               says: packagesSay(tester),
               again: packagesAgain.hitTestable().evaluate().length,
             ),
-            (says: "harbor_cli couldn't be prepared", again: 1),
+            (says: 'Code navigation is partial', again: 1),
           );
         },
       );
 
       testWidgets(
         "when an older server names one of its packages that couldn't be prepared, and the pointer rests on its line, "
-        'then its tip says how its cards are read, with no Try again (L725).',
+        'then its tip says which names open, with no Try again (L768).',
         (tester) async {
           final review = ComingReview();
           await startOnHarbor(
@@ -831,9 +923,11 @@ void main() {
             );
           await waitOutMotion(tester);
 
-          await restOn(tester, find.text("harbor_cli couldn't be prepared"));
+          await restOn(tester, find.text('Code navigation is partial'));
 
-          expect(tipSays(tester), ['Its cards are read without it']);
+          expect(tipSays(tester), [
+            "Names of the same package open. Those of other packages don't.",
+          ]);
           expect(packagesAgain, findsNothing);
         },
       );
@@ -964,36 +1058,60 @@ void main() {
         },
       );
 
-      testWidgets('when its files come and its packages wait for your word, '
-          "then the line at its list's foot says so, with Prepare.", (
-        tester,
-      ) async {
-        final review = ComingReview();
-        await startOnHarbor(
-          tester,
-          review.backend,
-          window: _wide,
-          frame: _beside(),
-        );
-        await openComing(tester);
+      testWidgets(
+        'when its files come and its packages wait for your word, '
+        "then the line at its list's foot says that code navigation is off, with Turn on.",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
 
-        review
-          ..comes()
-          ..tells(coming: packagesWait);
-        await waitOutMotion(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesWait);
+          await waitOutMotion(tester);
 
-        expect(
-          (
-            says: packagesSay(tester),
-            prepare: packagesPrepare.hitTestable().evaluate().length,
-          ),
-          (says: 'Packages not prepared', prepare: 1),
-        );
-      });
+          expect(
+            (
+              says: packagesSay(tester),
+              turnOn: packagesTurnOn.hitTestable().evaluate().length,
+            ),
+            (says: 'Code navigation is off', turnOn: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its list stands at its least and its packages wait for your word, '
+        "then the line at the list's foot reads whole, and Turn on after it (L768).",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _besideAtLeast(),
+          );
+          await openComing(tester);
+
+          review
+            ..comes()
+            ..tells(coming: packagesWait);
+          await waitOutMotion(tester);
+
+          expect(packagesSay(tester), 'Code navigation is off');
+          expect(packagesCut(tester), isEmpty);
+        },
+      );
 
       testWidgets(
         'when its packages wait for your word, and the pointer rests on their line, '
-        'then its tip says what preparing runs, and what waits for it.',
+        'then its tip says what turning it on gives, and what it runs.',
         (tester) async {
           final review = ComingReview();
           await startOnHarbor(
@@ -1008,16 +1126,16 @@ void main() {
             ..tells(coming: packagesWait);
           await waitOutMotion(tester);
 
-          await restOn(tester, find.text('Packages not prepared'));
+          await restOn(tester, find.text('Code navigation is off'));
 
           expect(tipSays(tester), [
-            'Preparing runs code this pull request brings, on your PC. Until then a name shows no card and opens no definition.',
+            "Turn it on to see a name's card and open its definition. It needs this pull request's packages, and getting them can run its code on your PC.",
           ]);
         },
       );
 
       testWidgets(
-        'when its packages wait for your word, and Prepare is clicked, '
+        'when its packages wait for your word, and Turn on is clicked, '
         'then its server is told once, and the line stays until it answers.',
         (tester) async {
           final review = ComingReview();
@@ -1033,11 +1151,11 @@ void main() {
             ..tells(coming: packagesWait);
           await waitOutMotion(tester);
 
-          await tester.tap(packagesPrepare);
+          await tester.tap(packagesTurnOn);
           await waitOutMotion(tester);
 
           expect(review.backend.packagesPrepared, [HarborAsk.page]);
-          expect(packagesSay(tester), 'Packages not prepared');
+          expect(packagesSay(tester), 'Code navigation is off');
         },
       );
 
@@ -1100,7 +1218,7 @@ void main() {
 
           expect(
             (prepared: prepared, since: packagesSay(tester)),
-            (prepared: null, since: 'Packages not prepared'),
+            (prepared: null, since: 'Code navigation is off'),
           );
         },
       );
@@ -1121,7 +1239,7 @@ void main() {
           ..tells(coming: packagesWait);
         await waitOutMotion(tester);
 
-        expect(stepsSaid(tester), endsWith('Packages not prepared'));
+        expect(stepsSaid(tester), endsWith('Code navigation is off'));
       });
 
       testWidgets(
@@ -1149,7 +1267,7 @@ void main() {
 
           expect(
             (files, stepsSaid(tester)),
-            ('Files done', 'Packages not prepared'),
+            ('Files done', 'Code navigation is off'),
           );
         },
       );
@@ -1179,7 +1297,7 @@ void main() {
 
           expect(
             (waits, stepsSaid(tester)),
-            ('Code done', 'Files done. Packages not prepared'),
+            ('Code done', 'Files done. Code navigation is off'),
           );
         },
       );
@@ -1216,8 +1334,8 @@ void main() {
           expect(
             (told, stepsSaid(tester)),
             (
-              'Files done. Packages not prepared',
-              'Files done. Packages not prepared',
+              'Files done. Code navigation is off',
+              'Files done. Code navigation is off',
             ),
           );
         },
@@ -1828,7 +1946,7 @@ void main() {
             says: packagesSay(tester),
             again: packagesAgain.hitTestable().evaluate().length,
           ),
-          (says: "harbor_cli couldn't be prepared", again: 1),
+          (says: 'Code navigation is partial', again: 1),
         );
       },
     );

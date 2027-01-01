@@ -34,6 +34,7 @@ Future<ComingReview> _opened(
   required Size window,
   required Brightness theme,
   double panel = SideWidths.drawnPanel,
+  double list = SideWidths.drawnReviewList,
 }) async {
   setSystemBrightness(tester, theme);
   final review = ComingReview();
@@ -41,7 +42,9 @@ Future<ComingReview> _opened(
     tester,
     review.backend,
     window: window,
-    frame: FakeFrame(sideWidths: SideWidths(panel: panel)),
+    frame: FakeFrame(
+      sideWidths: SideWidths(panel: panel, reviewList: list),
+    ),
   );
   await openComing(tester);
   return review;
@@ -271,6 +274,7 @@ void main() {
       tester,
       window: _wide,
       panel: besidePanel,
+      list: SideWidths.railLeast,
       theme: Brightness.light,
     );
     review
@@ -284,7 +288,7 @@ void main() {
       );
     await waitOutMotion(tester);
     await waitOutMotion(tester);
-    await restOn(tester, find.textContaining("couldn't be prepared"));
+    await restOn(tester, find.text('Code navigation is partial'));
 
     final size = await captureWindow(tester, 'review-packages-one.light');
 
@@ -298,6 +302,7 @@ void main() {
       tester,
       window: _wide,
       panel: besidePanel,
+      list: SideWidths.railLeast,
       theme: Brightness.dark,
     );
     review
@@ -306,7 +311,7 @@ void main() {
       ..tells(
         coming: packagesFailed(const {
           'packages/anchor': 'It took longer than 2 minutes.',
-          'packages/bow': 'bow requires SDK version ^9.0.0.',
+          'packages/bow': 'bow asks for Dart ^9.0.0, and Ruddr uses 3.12.2.',
           'packages/cleat': 'cleat depends on both rope ^1.0.0 and mast any.',
           'packages/dock': 'dock depends on both rope ^1.0.0 and mast any.',
           'packages/eddy': 'eddy depends on both rope ^1.0.0 and mast any.',
@@ -316,7 +321,7 @@ void main() {
       );
     await waitOutMotion(tester);
     await waitOutMotion(tester);
-    await restOn(tester, find.textContaining("couldn't be prepared"));
+    await restOn(tester, find.text('Code navigation is partial'));
 
     final size = await captureWindow(tester, 'review-packages-several.dark');
 

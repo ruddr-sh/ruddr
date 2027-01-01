@@ -17,7 +17,7 @@ import 'review_popups_test.dart' show pickerBackend;
 
 // A review whose packages wait for your word, captured (A744; design page 147's
 // `#code-a`), for the coordinator to hold to the page: its line at the list's
-// foot with its tip, beside the conversation, and the toast of a click for a
+// foot with its tip, beside the conversation, the list at its least, and the toast of a click for a
 // name's definition meanwhile.
 
 /// The page's window, the list beside the conversation.
@@ -32,7 +32,12 @@ Future<void> _waiting(WidgetTester tester, Brightness theme) async {
     tester,
     review.backend,
     window: _wide,
-    frame: FakeFrame(sideWidths: const SideWidths(panel: besidePanel)),
+    frame: FakeFrame(
+      sideWidths: const SideWidths(
+        panel: besidePanel,
+        reviewList: SideWidths.railLeast,
+      ),
+    ),
   );
   await openComing(tester);
   review
@@ -41,7 +46,7 @@ Future<void> _waiting(WidgetTester tester, Brightness theme) async {
     ..tells(coming: packagesWait);
   await waitOutMotion(tester);
   await waitOutMotion(tester);
-  await restOn(tester, find.text('Packages not prepared'));
+  await restOn(tester, find.text('Code navigation is off'));
 }
 
 /// The picker's review in [theme], its packages waiting, a name of it clicked

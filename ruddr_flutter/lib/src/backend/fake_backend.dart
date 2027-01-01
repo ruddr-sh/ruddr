@@ -10536,7 +10536,7 @@ class FakeBackend implements Backend {
   /// for your word, whether it told so yet ([ReviewComing.waitsFor]) or not.
   final reviewsUnprepared = <PageId>{};
 
-  /// The reviews whose code waited for your word that you said Prepare on, in
+  /// The reviews whose code waited for your word that you turned on, in
   /// order; how they go is told by [tellReviewArrival].
   final packagesPrepared = <PageId>[];
 
