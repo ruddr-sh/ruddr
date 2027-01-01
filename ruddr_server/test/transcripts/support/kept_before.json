@@ -1,5 +1,5 @@
 {
-  "version": "3585863493",
+  "version": "3027769e17",
   "kept": [
     {
       "what": "scan",
@@ -19,21 +19,39 @@
             "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
             "command": "Read one note",
             "code": false,
-            "since": "2026-12-29T18:06:35.652Z"
+            "since": "2026-12-29T18:06:35.652Z",
+            "subagent": true,
+            "agentType": "general-purpose"
           },
           {
             "__className__": "ScannedCommand",
+            "call": "toolu_016pevASV9mJ2hiueU8pvogt",
             "task": "aa6c4256a683a5907",
             "command": "Count the notes",
             "code": false,
-            "since": "2026-12-29T18:06:32.957Z"
+            "since": "2026-12-29T18:06:32.957Z",
+            "subagent": true,
+            "agentType": "general-purpose",
+            "model": "claude-haiku-5-5"
           },
           {
             "__className__": "ScannedCommand",
             "task": "bt7ayjr6x",
             "command": "Tick three times",
             "code": false,
-            "since": "2026-12-29T18:06:34.280Z"
+            "since": "2026-12-29T18:06:34.280Z",
+            "subagent": false
+          },
+          {
+            "__className__": "ScannedCommand",
+            "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
+            "command": "Read one note",
+            "code": false,
+            "since": "2026-12-29T18:06:35.652Z",
+            "subagent": true,
+            "agentType": "general-purpose",
+            "waited": true,
+            "counted": false
           }
         ],
         "stopping": [],
@@ -41,6 +59,43 @@
         "skills": [],
         "told": [],
         "place": 0,
+        "ran": {
+          "__className__": "ScannedRuns",
+          "readTo": 9957,
+          "mark": 1422872016,
+          "runs": [
+            {
+              "__className__": "ScannedRun",
+              "id": "aa6c4256a683a5907",
+              "call": "toolu_016pevASV9mJ2hiueU8pvogt",
+              "subagent": true,
+              "words": "Count the notes",
+              "code": false,
+              "since": "2026-12-29T18:06:32.957Z",
+              "agentType": "general-purpose"
+            },
+            {
+              "__className__": "ScannedRun",
+              "id": "bt7ayjr6x",
+              "call": "toolu_01FE221DAUFNte9KKEGntLt5",
+              "subagent": false,
+              "words": "Tick three times",
+              "code": false,
+              "since": "2026-12-29T18:06:34.280Z",
+              "command": "for i in 1 2 3; do echo tick $i; sleep 8; done",
+              "printsTo": "/tmp/claude-1000/-work-notes/1128411a-ee4d-45cd-bc12-f223abb75d9b/tasks/bt7ayjr6x.output"
+            },
+            {
+              "__className__": "ScannedRun",
+              "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
+              "subagent": true,
+              "words": "Read one note",
+              "code": false,
+              "since": "2026-12-29T18:06:35.652Z",
+              "agentType": "general-purpose"
+            }
+          ]
+        },
         "at": "2026-12-29T00:00:00.000Z"
       }
     },
@@ -62,21 +117,40 @@
             "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
             "command": "Read one note",
             "code": false,
-            "since": "2026-12-29T18:06:35.652Z"
+            "since": "2026-12-29T18:06:35.652Z",
+            "subagent": true,
+            "agentType": "general-purpose"
           },
           {
             "__className__": "ScannedCommand",
             "call": "toolu_01QUWNPSp8s2ScgjNPzHxNY9",
             "command": "Stop me",
             "code": false,
-            "since": "2026-12-29T18:07:17.863Z"
+            "since": "2026-12-29T18:07:17.863Z",
+            "subagent": true,
+            "agentType": "general-purpose"
           },
           {
             "__className__": "ScannedCommand",
+            "call": "toolu_01WEiN1eZ7YEtkQA8jyJpjPo",
             "task": "a6b6ba63772297b88",
             "command": "Wait a long while",
             "code": false,
-            "since": "2026-12-29T18:07:16.368Z"
+            "since": "2026-12-29T18:07:16.368Z",
+            "subagent": true,
+            "agentType": "general-purpose",
+            "model": "claude-haiku-5-5"
+          },
+          {
+            "__className__": "ScannedCommand",
+            "call": "toolu_01QUWNPSp8s2ScgjNPzHxNY9",
+            "command": "Stop me",
+            "code": false,
+            "since": "2026-12-29T18:07:17.863Z",
+            "subagent": true,
+            "agentType": "general-purpose",
+            "waited": true,
+            "counted": false
           }
         ],
         "stopping": [],
@@ -84,6 +158,83 @@
         "skills": [],
         "told": [],
         "place": 0,
+        "ran": {
+          "__className__": "ScannedRuns",
+          "readTo": 22548,
+          "mark": 3498057187,
+          "runs": [
+            {
+              "__className__": "ScannedRun",
+              "id": "aa6c4256a683a5907",
+              "call": "toolu_016pevASV9mJ2hiueU8pvogt",
+              "subagent": true,
+              "words": "Count the notes",
+              "code": false,
+              "since": "2026-12-29T18:06:32.957Z",
+              "agentType": "general-purpose",
+              "end": {
+                "__className__": "RunEnd",
+                "how": "done",
+                "at": "2026-12-29T18:06:55.782Z"
+              },
+              "tokens": 14734,
+              "tookMs": 22742
+            },
+            {
+              "__className__": "ScannedRun",
+              "id": "bt7ayjr6x",
+              "call": "toolu_01FE221DAUFNte9KKEGntLt5",
+              "subagent": false,
+              "words": "Tick three times",
+              "code": false,
+              "since": "2026-12-29T18:06:34.280Z",
+              "command": "for i in 1 2 3; do echo tick $i; sleep 8; done",
+              "printsTo": "/tmp/claude-1000/-work-notes/1128411a-ee4d-45cd-bc12-f223abb75d9b/tasks/bt7ayjr6x.output",
+              "end": {
+                "__className__": "RunEnd",
+                "how": "done",
+                "at": "2026-12-29T18:06:58.574Z",
+                "exitCode": 0
+              }
+            },
+            {
+              "__className__": "ScannedRun",
+              "id": "a05810039ea15bd36",
+              "call": "toolu_01T5zEGQTwAr1ST1Y9zgTXwh",
+              "subagent": true,
+              "words": "Read one note",
+              "code": false,
+              "since": "2026-12-29T18:06:35.652Z",
+              "agentType": "general-purpose",
+              "end": {
+                "__className__": "RunEnd",
+                "how": "done",
+                "at": "2026-12-29T18:06:37.736Z"
+              },
+              "tokens": 15424,
+              "tookMs": 2065
+            },
+            {
+              "__className__": "ScannedRun",
+              "id": "a6b6ba63772297b88",
+              "call": "toolu_01WEiN1eZ7YEtkQA8jyJpjPo",
+              "subagent": true,
+              "words": "Wait a long while",
+              "code": false,
+              "since": "2026-12-29T18:07:16.368Z",
+              "agentType": "general-purpose"
+            },
+            {
+              "__className__": "ScannedRun",
+              "call": "toolu_01QUWNPSp8s2ScgjNPzHxNY9",
+              "subagent": true,
+              "words": "Stop me",
+              "code": false,
+              "since": "2026-12-29T18:07:17.863Z",
+              "agentType": "general-purpose"
+            }
+          ]
+        },
         "at": "2026-12-29T00:00:00.000Z"
       }
     },
@@ -120,6 +271,17 @@
             "callAt": 3716,
             "passed": true,
             "late": false
+          },
+          {
+            "__className__": "ScannedCommand",
+            "call": "call_7f3f992bcaae46439d08390db02f1ce4",
+            "task": "01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3",
+            "command": "count_txt",
+            "code": false,
+            "since": "2026-12-29T18:07:14.806Z",
+            "callAt": 0,
+            "subagent": true,
+            "model": "gpt-6-luna"
           }
         ],
         "pending": {
@@ -145,6 +307,23 @@
         "cells": {},
         "ended": {},
         "scriptEnds": {},
+        "ran": {
+          "__className__": "ScannedRuns",
+          "readTo": 5162,
+          "mark": 486162579,
+          "runs": [
+            {
+              "__className__": "ScannedRun",
+              "id": "01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3",
+              "call": "call_7f3f992bcaae46439d08390db02f1ce4",
+              "subagent": true,
+              "words": "count_txt",
+              "code": false,
+              "since": "2026-12-29T18:07:14.806Z",
+              "model": "gpt-6-luna"
+            }
+          ]
+        },
         "at": "2026-12-29T00:00:00.000Z"
       }
     },
@@ -167,7 +346,8 @@
             "task": "448783",
             "command": "sleep 40; echo delta",
             "code": true,
-            "since": "2026-12-14T05:13:04.304Z"
+            "since": "2026-12-14T05:13:04.304Z",
+            "subagent": false
           }
         ],
         "wakes": [],
@@ -195,6 +375,22 @@
             "since": "2026-12-26T05:38:00.000Z"
           }
         ],
+        "ran": {
+          "__className__": "ScannedRuns",
+          "readTo": 580,
+          "mark": 2160120133,
+          "runs": [
+            {
+              "__className__": "ScannedRun",
+              "id": "c1/task-1",
+              "subagent": false,
+              "words": "sleep 25; echo done",
+              "code": true,
+              "since": "2026-12-26T05:38:00.000Z",
+              "printsTo": "/home/you/.gemini/c1/task-1.log"
+            }
+          ]
+        },
         "at": "2026-12-29T00:00:00.000Z"
       }
     },

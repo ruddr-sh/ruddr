@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 /// The last migration of the version an update goes back to: the one that
 /// runs as this one goes in. It moves on with each part that's installed.
-const _versionBefore = '20261230023747737';
+const _versionBefore = '20261230121844780';
 
 /// An update that fails goes back to the version before it, on your data as
 /// this one left it (S862). That version's selects name each column of its
