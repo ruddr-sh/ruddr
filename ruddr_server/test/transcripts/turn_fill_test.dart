@@ -36,6 +36,8 @@ void main() {
       item(ChatItemKind.assistantText, id, minute, text: 'Done.');
   ChatItem call(String id, int minute) =>
       item(ChatItemKind.toolCall, id, minute);
+  ChatItem compaction(String id, int minute) =>
+      item(ChatItemKind.compaction, id, minute);
 
   /// [items], each read with the page cursor [page].
   List<Held> readWith(String page, List<ChatItem> items) => [
@@ -365,6 +367,164 @@ void main() {
       ['y1', 'rest:c16', 'c7', 'c8', 'c9', 'c10'],
     );
   });
+
+  group(
+    'Given your message, ten calls, a compaction, ten calls more and the reply, read with page p2, under a turn of yours read with page p3, more history above them, all above a turn of yours,',
+    () {
+      late List<Held> above;
+
+      setUp(() {
+        above = [
+          ...readWith('p3', [yours('y0', 0), words('w0', 1)]),
+          ...readWith('p2', [
+            yours('y1', 2),
+            for (var n = 1; n <= 10; n++) call('c$n', 2 + n),
+            compaction('k1', 13),
+            for (var n = 11; n <= 20; n++) call('c$n', 3 + n),
+            words('w1', 24),
+          ]),
+        ];
+      });
+
+      Filled filledFor(double height) => fillAbove(
+        above: above,
+        lead: endedTurnOfYours,
+        before: 'p4',
+        turn: [yours('y2', 30)],
+        turnBefore: 'p1',
+        view: viewOf(height),
+      );
+
+      test(
+        'when a view 70 high is filled, '
+        'then the run across the compaction takes one row of it: it holds your message above it, and one piece more (S1032).',
+        () {
+          expect(idsOf(filledFor(70)).first, 'w0');
+        },
+      );
+
+      test(
+        'when a view 70 high is filled, '
+        'then the calls on each side of the compaction are a rest and the last four of them, the compaction between them.',
+        () {
+          expect(
+            [
+              for (final held in filledFor(70).held)
+                '${held.item.id}${held.item.wholeLength ?? ''}',
+            ],
+            [
+              'w0',
+              'y1',
+              'rest:c16',
+              'c7',
+              'c8',
+              'c9',
+              'c10',
+              'k1',
+              'rest:c116',
+              'c17',
+              'c18',
+              'c19',
+              'c20',
+              'w1',
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a view 40 high is filled, the run its top, '
+        'then it is held from above the compaction, never from the calls after it alone (S1032).',
+        () {
+          expect(idsOf(filledFor(40)).take(6), [
+            'c7',
+            'c8',
+            'c9',
+            'c10',
+            'k1',
+            'rest:c11',
+          ]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a compaction, two calls, the reply and a turn of yours, more history above them, and a view 40 high, '
+    'when it is filled, '
+    'then it asks for the page above, which the compaction\'s run may go on in (S1032).',
+    () {
+      final filled = fillAbove(
+        above: readWith('p2', [
+          compaction('k1', 1),
+          call('c1', 2),
+          call('c2', 3),
+          words('w1', 4),
+        ]),
+        lead: endedTurnOfYours,
+        before: 'p3',
+        turn: [yours('y2', 20)],
+        turnBefore: 'p1',
+        view: viewOf(40),
+      );
+
+      expect(filled.filled, isFalse);
+    },
+  );
+
+  test(
+    'Given six calls, the reply and a turn of yours, no run open as they begin, more history above them, and a view 40 high, '
+    'when it is filled, '
+    'then it asks for the page above, whose compaction the calls may follow (S1032).',
+    () {
+      final filled = fillAbove(
+        above: readWith('p2', [
+          for (var n = 1; n <= 6; n++) call('c$n', n),
+          words('w1', 7),
+        ]),
+        lead: ChatPageLead(
+          yours: true,
+          turnEnded: false,
+          yourCalls: [],
+          runAt: 0,
+        ),
+        before: 'p3',
+        turn: [yours('y2', 20)],
+        turnBefore: 'p1',
+        view: viewOf(40),
+      );
+
+      expect(filled.filled, isFalse);
+    },
+  );
+
+  test(
+    'Given six calls of a run that ten more began above them, the reply and a turn of yours, more history above them, and a view 40 high, '
+    'when it is filled, '
+    'then it holds the last four of them and the reply, and reads no page above.',
+    () {
+      final filled = fillAbove(
+        above: readWith('p2', [
+          for (var n = 11; n <= 16; n++) call('c$n', n),
+          words('w1', 17),
+        ]),
+        lead: ChatPageLead(
+          yours: true,
+          turnEnded: false,
+          yourCalls: [],
+          runId: 'c1',
+          runAt: 10,
+        ),
+        before: 'p3',
+        turn: [yours('y2', 20)],
+        turnBefore: 'p1',
+        view: viewOf(40),
+      );
+
+      expect(filled.filled, isTrue);
+      expect(idsOf(filled), ['c13', 'c14', 'c15', 'c16', 'w1']);
+    },
+  );
 
   test(
     "Given a phone's view 700 high and a desktop's 1300 high, whose lines are longer, "

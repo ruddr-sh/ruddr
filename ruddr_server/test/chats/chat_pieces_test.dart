@@ -610,6 +610,46 @@ void main() {
         );
       },
     );
+    test(
+      'Given a coordinator whose record holds your message "Run the batch.", the agent\'s calls b1 to b40, its record compacted after every fifth but the last, its reply "Done.", then your message "Ship it." and its reply "Shipped.", its map read, '
+      'when a device that told no view scrolls up by pieces from "Ship it." to the chat\'s start, '
+      'then the first page holds the run whole, with its seven compactions, and the next your message before it (S1032).',
+      () async {
+        final world = await worldOf(minItems: 2, window: 512);
+        final chat = await world.chatWith('app', [
+          claudePrompt('p1', 'Run the batch.', at(0)),
+          for (var part = 0; part < 8; part++) ...[
+            ...calls(5 * part + 1, 5 * part + 5, start: at(1 + 11 * part)),
+            if (part < 7)
+              claudeCompaction(
+                'k$part',
+                at(11 + 11 * part),
+                trigger: 'auto',
+                before: 150000,
+                after: 20000,
+              ),
+          ],
+          claudeReply('r1', 'Done.', at(90), tokens: 1000),
+          claudePrompt('p2', 'Ship it.', at(100)),
+          claudeReply('r2', 'Shipped.', at(110), tokens: 1000),
+        ], last: 'Shipped.');
+        await world.chats.transcripts.map(chat.chatId);
+        final turn = await world.chats.transcripts.turn(chat.chatId);
+
+        final pages = await scrollUp(world, chat.chatId, turn.turn.before);
+
+        expect(
+          [
+            for (final page in pages)
+              page.items
+                  .where((item) => item.kind == ChatItemKind.compaction)
+                  .length,
+          ],
+          [7, 0],
+        );
+      },
+    );
+
     group(
       'Given a coordinator whose record holds your message "Run the batch." and the agent\'s twelve calls of Bash, each with its output, its decision parser/p1 opened before them, '
       'and your note "Pratt, please" on it recorded after the eighth call\'s output, before the ninth call, then its reply "Done.", your messages "Ship it." and "Confirm delivery." each with its reply, read in pages of two items, and its map read,',

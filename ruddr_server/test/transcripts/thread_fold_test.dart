@@ -214,7 +214,7 @@ void main() {
   test(
     'Given your message, a thinking, a call and its result, a compaction, then the agent\'s reply, '
     'when they are folded, '
-    'then the thinking and the result draw nothing, the call is a run, and the compaction a line alone between two bubbles.',
+    'then the thinking and the result draw nothing, and the call and the compaction are one run between two bubbles (S1032).',
     () {
       final counts = countsOf([
         item(ChatItemKind.userText, 'p1', 0),
@@ -225,7 +225,169 @@ void main() {
         item(ChatItemKind.assistantText, 'r1', 5, messageId: 'msg_1'),
       ]);
 
-      expect(counts, (2, 1, 1));
+      expect(counts, (2, 1, 0));
+    },
+  );
+
+  test(
+    'Given two compactions among three calls, '
+    'when they are folded, '
+    'then all five are one run (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.toolCall, 'c1', 0, toolCallId: 'ls'),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.toolCall, 'c2', 2, toolCallId: 'send'),
+        item(ChatItemKind.compaction, 'k2', 3),
+        item(ChatItemKind.toolCall, 'c3', 4, toolCallId: 'status'),
+      ]);
+
+      expect(counts, (0, 1, 0));
+    },
+  );
+
+  test(
+    'Given your message, two compactions in a row and a call, '
+    'when they are folded, '
+    'then the three are one run after your message (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.compaction, 'k2', 2),
+        item(ChatItemKind.toolCall, 'c1', 3, toolCallId: 'ls'),
+      ]);
+
+      expect(counts, (1, 1, 0));
+    },
+  );
+
+  test(
+    'Given a compaction at rest between the agent\'s reply and your message, '
+    'when they are folded, '
+    'then it is a run of its own between two bubbles (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.assistantText, 'r1', 0, messageId: 'msg_1'),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.userText, 'p1', 2),
+      ]);
+
+      expect(counts, (2, 1, 0));
+    },
+  );
+
+  test(
+    'Given the agent\'s reply, then a compaction at rest, another agent\'s mail and the agent\'s words, '
+    'when they are folded, '
+    'then the reply is the only bubble, and the rest one run: the compaction starts no turn (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.assistantText, 'r1', 0, messageId: 'msg_1'),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.fromAgent, 'm1', 2),
+        item(ChatItemKind.assistantText, 'r2', 3, messageId: 'msg_2'),
+      ]);
+
+      expect(counts, (1, 1, 0));
+    },
+  );
+
+  test(
+    'Given your message, a call and a compaction, then another agent\'s mail and the agent\'s words, '
+    'when they are folded, '
+    'then the words are a bubble: the compaction ends no turn of yours (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'ls'),
+        item(ChatItemKind.compaction, 'k1', 2),
+        item(ChatItemKind.fromAgent, 'm1', 3),
+        item(ChatItemKind.assistantText, 'r1', 4, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (2, 1, 0));
+    },
+  );
+
+  test(
+    'Given a call, the chat\'s move to another agent, a compaction and a call, '
+    'when they are folded, '
+    'then the move stands alone, and the compaction is in the run after it (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.toolCall, 'c1', 0, toolCallId: 'ls'),
+        item(ChatItemKind.switchedAgent, 'move', 1),
+        item(ChatItemKind.compaction, 'k1', 2),
+        item(ChatItemKind.toolCall, 'c2', 3, toolCallId: 'send'),
+      ]);
+
+      expect(counts, (0, 2, 1));
+    },
+  );
+
+  test(
+    'Given the agent\'s reply and a compaction at rest that resumes it, then Ruddr\'s resume and a call, '
+    'when they are folded, '
+    'then the three are one run (S1032).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.assistantText, 'r1', 0, messageId: 'msg_1'),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.notice, 'resume', 2).copyWith(ruddrResume: true),
+        item(ChatItemKind.toolCall, 'c1', 3, toolCallId: 'ls'),
+      ]);
+
+      expect(counts, (1, 1, 0));
+    },
+  );
+
+  test(
+    'Given a call cut short and a compaction that resumes its agent, then Ruddr\'s resume and a call, '
+    'when they are folded, '
+    'then the resume starts a run of its own after the cut one (A165).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.toolCall, 'c1', 0, toolCallId: 'cut'),
+        item(ChatItemKind.compaction, 'k1', 1),
+        item(ChatItemKind.notice, 'resume', 2).copyWith(ruddrResume: true),
+        item(ChatItemKind.toolCall, 'c2', 3, toolCallId: 'ls'),
+      ]);
+
+      expect(counts, (0, 2, 0));
+    },
+  );
+
+  group(
+    'Given a fold that took the agent\'s reply and a compaction at rest,',
+    () {
+      late ThreadFold fold;
+
+      setUp(() {
+        fold = ThreadFold()
+          ..takeAll([
+            item(ChatItemKind.assistantText, 'r1', 0, messageId: 'msg_1'),
+            item(ChatItemKind.compaction, 'k1', 1),
+          ]);
+      });
+
+      test(
+        'when it is cut, kept and read back, and Ruddr\'s resume comes, '
+        'then it joins the compaction\'s run before the cut: the next stretch starts nothing (S1032).',
+        () {
+          fold.cut();
+          final kept = ThreadFold.fromJson(fold.toJson())!
+            ..take(
+              item(ChatItemKind.notice, 'resume', 2).copyWith(
+                ruddrResume: true,
+              ),
+            );
+
+          final next = kept.cut();
+
+          expect((next.messages, next.runs, next.lines), (0, 0, 0));
+        },
+      );
     },
   );
 
