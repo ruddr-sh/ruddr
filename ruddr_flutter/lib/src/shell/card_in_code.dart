@@ -381,7 +381,7 @@ class RenderHeadInSight extends RenderBox
     tall = headTall + _rest.size.height;
     if (tall != was) _layout.blocksMoved();
     size = constraints.constrain(Size(constraints.maxWidth, tall));
-    _own = null;
+    _own = _ownWords = null;
   }
 
   @override
@@ -458,6 +458,7 @@ class RenderHeadInSight extends RenderBox
 
   /// Its blocks as last laid out, down itself, read once for each time it is.
   List<StillStood>? _own;
+  Map<Object, List<StillStood>>? _ownWords;
 
   /// How far down its row it starts now, under the room over the card: read anew
   /// each time, as what stands over it in the row, GitHub's card over your
@@ -473,14 +474,23 @@ class RenderHeadInSight extends RenderBox
   }
 
   @override
-  List<StillStood> get stands {
-    final own = _own ??= _blocksIn();
+  List<StillStood> get stands => _downRow(_own ??= _blocksIn(), top);
+
+  @override
+  Map<Object, List<StillStood>> get wordsStand {
+    final own = _ownWords ??= words;
+    if (own.isEmpty) return const {};
     final down = top;
-    return [
-      for (final (:id, :top, :foot, :leaves) in own)
-        (id: id, top: down + top, foot: down + foot, leaves: leaves),
-    ];
+    return {
+      for (final MapEntry(key: id, value: words) in own.entries)
+        id: _downRow(words, down),
+    };
   }
+
+  static List<StillStood> _downRow(List<StillStood> own, double down) => [
+    for (final (:id, :top, :foot, :leaves) in own)
+      (id: id, top: down + top, foot: down + foot, leaves: leaves),
+  ];
 
   List<StillStood> _blocksIn() {
     final held = blocks;

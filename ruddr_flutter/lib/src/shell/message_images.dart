@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/pictures.dart' show isSvg;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -27,6 +28,7 @@ import '../widgets/glyph.dart';
 import '../widgets/ios_back_edge.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/svg_picture.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/touch_target.dart';
@@ -928,11 +930,14 @@ class _WholeImageState extends ConsumerState<WholeImage>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.memory(
-                shown.picture.bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-              ),
+              if (isSvg(shown.picture.bytes))
+                SvgDrawn(shown.picture.bytes)
+              else
+                Image.memory(
+                  shown.picture.bytes,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
               if (comes != null) ComingPicture(of: comes, bytes: came?.bytes),
             ],
           ),

@@ -12,6 +12,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/count_label.dart';
 import '../model/file_names.dart';
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
+import '../model/picture.dart' show InGitHubWords;
 import '../model/project.dart' show ProjectId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
@@ -349,6 +350,7 @@ class ReviewConversation extends HookConsumerWidget {
             ValueKey(keys[at]),
             SaidOnGitHub(
               repository: review.repository,
+              at: InGitHubWords.at(item.talk.url),
               child: FoldsOf(
                 comment: (review.page, keys[at]),
                 child: ReviewTalkItem(
@@ -844,9 +846,13 @@ class _ThreadsSaid extends StatelessWidget {
     return SuggestedLines(
       text: lines?.text,
       grammar: lines?.grammar,
-      child: FoldsOf(
-        comment: FoldsOf.onLines(review.page, comment.id),
-        child: _TalkWords(DecisionText(comment.body.trim())),
+      child: SaidOnGitHub(
+        repository: review.repository,
+        at: InGitHubWords.at(comment.url),
+        child: FoldsOf(
+          comment: FoldsOf.onLines(review.page, comment.id),
+          child: _TalkWords(DecisionText(comment.body.trim())),
+        ),
       ),
     );
   }

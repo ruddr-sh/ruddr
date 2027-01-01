@@ -18,6 +18,7 @@ import '../backend/backend.dart' show agentProvider, chatsProvider;
 import '../model/agents.dart';
 import '../model/code_grammar.dart' show CodeGrammar, grammarOf, grammarOfFence;
 import '../model/named_file.dart';
+import '../model/picture.dart' show InGitHubWords;
 import '../model/project.dart';
 import '../model/review.dart' show CodeTokens;
 import '../model/shortcuts.dart';
@@ -28,6 +29,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/key_cap.dart';
+import '../widgets/still_list.dart' show StillItem;
 import '../widgets/table_columns.dart' show SharedColumnWidth;
 import '../widgets/whole_pixels.dart';
 import '../widgets/wide_block.dart';
@@ -38,6 +40,7 @@ import 'code_lines.dart';
 import 'diagram.dart';
 import 'found_words.dart' show foundMarked;
 import 'glance_pane.dart' show GlanceHere, GlancePane;
+import 'github_picture.dart';
 import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked, openNumberLinked;
 import 'live_pages.dart';
@@ -448,15 +451,24 @@ void openOutside(WidgetRef ref, Uri url) {
 /// null where it isn't known (A770): each issue and pull request they name by
 /// its number, `#12` or `owner/name#12`, is a link, as GitHub draws them, and
 /// a link opens what it is ([openNumberLinked]). Their tags are drawn as GitHub
-/// draws them, never shown (L772).
+/// draws them, never shown (L772). Their pictures are read from them where they are
+/// there, [at], and stand in their places (A813).
 class SaidOnGitHub extends InheritedWidget {
   const SaidOnGitHub({
     super.key,
     required this.repository,
+    this.at,
     required super.child,
   });
 
   final String? repository;
+
+  /// The page there that has these words; null for words on none yet, or on several.
+  final InGitHubWords? at;
+
+  /// Where the words at [context] are there; null for words that aren't yet.
+  static InGitHubWords? placeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SaidOnGitHub>()?.at;
 
   /// The repository the words at [context] were said in; null for words said
   /// elsewhere.
@@ -474,7 +486,7 @@ class SaidOnGitHub extends InheritedWidget {
 
   @override
   bool updateShouldNotify(SaidOnGitHub oldWidget) =>
-      oldWidget.repository != repository;
+      oldWidget.repository != repository || oldWidget.at != at;
 }
 
 /// Plain [text] said on GitHub, as a commit's message, whose numbers are links
@@ -612,7 +624,8 @@ typedef DrawnCell = Widget Function(TextStyle style);
 /// Words said on GitHub ([SaidOnGitHub]) show none of their tags (L772;
 /// github.md, *GitHub's words*): each is drawn as the Markdown that says the
 /// same, words raised and lowered, a key as Ruddr's own ([KeyCap]), and what
-/// folds as a fold ([MessageFold]). A table of its own is drawn by [table], when
+/// folds as a fold ([MessageFold]). A picture stands in its place ([GitHubPicture];
+/// A813). A table of its own is drawn by [table], when
 /// given.
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(
@@ -692,6 +705,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     SaidIn?,
     String?,
     bool,
+    InGitHubWords?,
   )?
   _drawnFrom;
 
@@ -710,6 +724,11 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   /// What these words' folds are known by, where they're no comment's.
   final _foldsOwn = Object();
+
+  /// Whether a picture of GitHub's is drawn among them, and how many blocks are
+  /// drawn so far: each then holds its place as one comes over it ([StillItem]).
+  var _pictured = false;
+  var _held = 0;
 
   @override
   void dispose() {
@@ -784,6 +803,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       widget.said,
       SaidOnGitHub.of(context),
       SaidOnGitHub.around(context),
+      SaidOnGitHub.placeOf(context),
     );
     final said = widget.said;
     if (_drawnFrom != from) {
@@ -810,7 +830,8 @@ class _MessageTextState extends ConsumerState<MessageText>
     if (_blocks == null || !mapEquals(named, _named)) {
       _forgetLinks();
       _named = named;
-      _folds = 0;
+      _folds = _held = 0;
+      _pictured = false;
       _blocks = _draw(text, palette, ratio, from.$13);
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
@@ -864,10 +885,11 @@ class _MessageTextState extends ConsumerState<MessageText>
       if (widget.table case final draws? when block.top) {
         final cells = _cellsOf(block.table, (nodes, style) {
           final size = style.fontSize ?? FontSizes.m;
-          return markdown(
+          final cell = markdown(
             sheet.copyWith(p: style),
             size * _CodeSpan._size / FontSizes.m,
           ).build([md.Element('p', nodes)]).single;
+          return _pictured ? _still(cell) : cell;
         });
         return draws(cells.head, cells.rows);
       }
@@ -876,7 +898,13 @@ class _MessageTextState extends ConsumerState<MessageText>
           BorderSide(color: palette.line),
           ratio: ratio,
         ),
-        child: markdown().build([block.table]).single,
+        child: switch (markdown().build([block.table]).single) {
+          // The package clips it to its border's corners.
+          ClipRRect(:final borderRadius, child: final Table table)
+              when _pictured =>
+            ClipRRect(borderRadius: borderRadius, child: _stillCells(table)),
+          final table => table,
+        },
       );
       return block.top
           ? _onPageWhole(
@@ -940,6 +968,7 @@ class _MessageTextState extends ConsumerState<MessageText>
           fills: !onPage,
         ),
         _ImageMark.tag: _ImageMark(),
+        _PictureMark.tag: _PictureMark(_drawnFrom!.$17),
         _BlockMark.tag: _BlockMark(diagram: diagram, table: table, fold: fold),
         _FoldInCell.tag: _FoldInCell(
           (block) => fold(block, own ?? sheet.copyWith(p: sheet.tableBody)),
@@ -993,14 +1022,81 @@ class _MessageTextState extends ConsumerState<MessageText>
                 ),
               ),
             _ when tag == 'pre' => _onPageWhole(block),
+            _ when _pictured && tag == 'p' && _isAmongIn(node) => _loosened(
+              block,
+            ),
             _ => block,
           });
         }
       }
-      return blocks;
+      if (!_pictured) return blocks;
+      return [for (final block in blocks) _stillIn(block)];
     };
     return blocksOf(_shown(_parsed, top: true));
   }
+
+  /// [block], as the package draws it, where a picture stands among the message's
+  /// words: what's read in it is each a block that a list holds still, so that one
+  /// that comes over what you read moves none of it (A813). A quote's blocks and a
+  /// list's are each their own, however deep, and so is a table's cell
+  /// ([_stillCells]).
+  Widget _stillIn(Widget block) => switch (block) {
+    SizedBox(child: null) => block,
+    Column(:final children) => Column(
+      mainAxisSize: block.mainAxisSize,
+      crossAxisAlignment: block.crossAxisAlignment,
+      children: [for (final child in children) _stillIn(child)],
+    ),
+    // A quote, in from its bar.
+    DecoratedBox(
+      :final decoration,
+      child: Padding(:final padding, child: final Column held),
+    ) =>
+      DecoratedBox(
+        decoration: decoration,
+        child: Padding(padding: padding, child: _stillIn(held)),
+      ),
+    // A list's item, by its mark.
+    Row(
+      children: [final mark, Flexible(:final fit, child: final Column held)],
+    ) =>
+      Row(
+        mainAxisSize: block.mainAxisSize,
+        crossAxisAlignment: block.crossAxisAlignment,
+        textBaseline: block.textBaseline,
+        children: [
+          mark,
+          Flexible(fit: fit, child: _stillIn(held)),
+        ],
+      ),
+    _ => _still(block),
+  };
+
+  /// [table], what each of its cells holds a block of its own.
+  Widget _stillCells(Table table) => Table(
+    defaultColumnWidth: table.defaultColumnWidth,
+    defaultVerticalAlignment: table.defaultVerticalAlignment,
+    border: table.border,
+    children: [
+      for (final row in table.children)
+        TableRow(
+          decoration: row.decoration,
+          children: [
+            for (final cell in row.children)
+              switch (cell) {
+                TableCell(:final child) => TableCell(
+                  verticalAlignment: cell.verticalAlignment,
+                  child: _still(child),
+                ),
+                _ => _still(cell),
+              },
+          ],
+        ),
+    ],
+  );
+
+  Widget _still(Widget read) =>
+      StillItem(id: (_foldsOwn, _held++), ofWords: true, child: read);
 
   /// [block] on the page as wide as what it holds, out to a whole pixel, so
   /// its edge draws crisp; in a bubble, as wide as the bubble.
@@ -1147,6 +1243,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     bool top = false,
     bool line = false,
     bool cell = false,
+    bool among = false,
   }) => [
     for (final (at, node) in nodes.indexed)
       ...switch (node) {
@@ -1188,11 +1285,27 @@ class _MessageTextState extends ConsumerState<MessageText>
         md.Element(tag: 'a') when !opensLink(node.attributes['href']) => _shown(
           node.children ?? const [],
           link: link,
+          among: among,
         ),
         md.Element(tag: 'a') => [
           _copy(
             node,
-            _shown(node.children ?? const [], link: node.attributes['href']),
+            _shown(
+              node.children ?? const [],
+              link: node.attributes['href'],
+              among: among,
+            ),
+          ),
+        ],
+        md.Element(tag: 'img', :final attributes) when _drawnFrom!.$16 => [
+          _pictureOf(
+            PictureWritten.of(
+              attributes,
+              dark: attributes[darkAttribute],
+              light: attributes[lightAttribute],
+              link: link,
+            ),
+            among: among,
           ),
         ],
         md.Element(tag: 'img') => [md.Text(node.attributes['alt'] ?? '')],
@@ -1213,10 +1326,20 @@ class _MessageTextState extends ConsumerState<MessageText>
           md.Element(_CodeSpan.tag, node.children)
             ..attributes.addAll({'href': ?link}),
         ],
-        // A picture with no words of its own leaves no line for them.
         md.Element(tag: 'p', :final children?)
-            when _drawnFrom!.$16 && children.every(_saysNothing) =>
-          const [],
+            when _drawnFrom!.$16 && children.any(_holdsPicture) =>
+          [
+            for (final part in _picturesApart(children))
+              _copy(
+                node,
+                _shown(
+                  part,
+                  link: link,
+                  line: true,
+                  among: top && !part.every(_isPictures),
+                ),
+              ),
+          ],
         md.Element(children: final children?) => [
           _copy(
             node,
@@ -1225,6 +1348,7 @@ class _MessageTextState extends ConsumerState<MessageText>
               link: link,
               line: const {'p', 'li', 'td', 'th'}.contains(node.tag),
               cell: const {'td', 'th'}.contains(node.tag),
+              among: among,
             ),
           ),
         ],
@@ -1232,15 +1356,115 @@ class _MessageTextState extends ConsumerState<MessageText>
       },
   ];
 
+  _PictureNode _pictureOf(PictureWritten written, {required bool among}) {
+    _pictured = true;
+    return _PictureNode(written, among: among);
+  }
+
   static bool _isFold(List<md.Node> nodes, int at) =>
       at >= 0 &&
       at < nodes.length &&
       (nodes[at] is md.Element && (nodes[at] as md.Element).tag == foldTag);
 
   static bool _saysNothing(md.Node node) => switch (node) {
-    md.Element(tag: 'img') => (node.attributes['alt'] ?? '').trim().isEmpty,
+    _PictureNode() => false,
+    md.Element(:final children?) => children.every(_saysNothing),
     _ => node.textContent.trim().isEmpty,
   };
+
+  /// Whether [node] is a picture, or a link of one.
+  static bool _holdsPicture(md.Node node) => switch (node) {
+    md.Element(tag: 'img') => true,
+    md.Element(tag: 'a', :final children?) => children.any(_holdsPicture),
+    _ => false,
+  };
+
+  static bool _isRoom(md.Node node) =>
+      node is md.Text && node.text.trim().isEmpty;
+
+  static bool _isPictures(md.Node node) => _holdsPicture(node) || _isRoom(node);
+
+  /// Whether [node], a paragraph, has a picture among its words.
+  static bool _isAmongIn(md.Node node) => switch (node) {
+    _PictureNode(:final among) => among,
+    md.Element(:final children?) => children.any(_isAmongIn),
+    _ => false,
+  };
+
+  /// [block], a paragraph's, its lines as tall as what stands in them, as a picture
+  /// among its words: the package holds each to its type's height.
+  static Widget _loosened(Widget block) => switch (block) {
+    Text(:final textSpan?) => Text.rich(
+      textSpan,
+      key: block.key,
+      textAlign: block.textAlign,
+      textScaler: block.textScaler,
+    ),
+    Wrap(:final children) => Wrap(
+      alignment: block.alignment,
+      crossAxisAlignment: block.crossAxisAlignment,
+      children: [for (final child in children) _loosened(child)],
+    ),
+    Column(:final children) => Column(
+      mainAxisSize: block.mainAxisSize,
+      crossAxisAlignment: block.crossAxisAlignment,
+      children: [for (final child in children) _loosened(child)],
+    ),
+    _ => block,
+  };
+
+  /// [nodes], a paragraph's words, in as many as stand apart: those of each line
+  /// that's pictures alone, and those between them.
+  static List<List<md.Node>> _picturesApart(List<md.Node> nodes) {
+    final parts = <List<md.Node>>[];
+    var words = <md.Node>[];
+    var line = <md.Node>[];
+    void ends() {
+      if (words.any((node) => !_isRoom(node))) parts.add(words);
+      words = [];
+    }
+
+    void breaks(md.Node? mark) {
+      final pictures = line.any(_holdsPicture) && line.every(_isPictures);
+      if (pictures) {
+        ends();
+        parts.add(line);
+      } else {
+        // The break before it goes with a picture's line over it.
+        words.addAll([...line, ?mark]);
+      }
+      line = [];
+    }
+
+    for (final node in nodes) {
+      switch (node) {
+        case md.Element(tag: 'br'):
+          breaks(node);
+        case md.Text(:final text) when text.contains('\n'):
+          final lines = text.split('\n');
+          for (final (at, said) in lines.indexed) {
+            if (said.isNotEmpty) line.add(md.Text(said));
+            if (at < lines.length - 1) breaks(md.Text('\n'));
+          }
+        case _:
+          line.add(node);
+      }
+    }
+    breaks(null);
+    ends();
+    return [for (final part in parts) _withNoBreakAtItsEnd(part)];
+  }
+
+  static List<md.Node> _withNoBreakAtItsEnd(List<md.Node> nodes) {
+    var to = nodes.length;
+    while (to > 0 &&
+        (_isRoom(nodes[to - 1]) ||
+            nodes[to - 1] is md.Element &&
+                (nodes[to - 1] as md.Element).tag == 'br')) {
+      to--;
+    }
+    return nodes.sublist(0, to);
+  }
 
   /// Whether the one [at] in [nodes], a block's own words, has its line to
   /// itself.
@@ -1820,6 +2044,46 @@ class _ImageMark extends MarkdownElementBuilder {
       ],
     ),
   );
+}
+
+/// A picture in words said on GitHub, where Markdown put it (A813): [among] a
+/// paragraph's words, in their line, or beside them, a thing of its own.
+class _PictureNode extends md.Element {
+  _PictureNode(this.written, {required this.among})
+    : super.empty(_PictureMark.tag);
+
+  final PictureWritten written;
+  final bool among;
+}
+
+/// A picture in words said on GitHub [at] a page there, among them
+/// ([GitHubPicture]).
+class _PictureMark extends MarkdownElementBuilder {
+  _PictureMark(this.at);
+
+  /// The tag the bubble gives one.
+  static const tag = 'github-picture';
+
+  final InGitHubWords? at;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final _PictureNode(:written, :among) = element as _PictureNode;
+    final picture = GitHubPicture(written: written, at: at);
+    if (!among) return picture;
+    return Text.rich(
+      TextSpan(
+        children: [
+          AmongWords(alignment: PlaceholderAlignment.middle, child: picture),
+        ],
+      ),
+    );
+  }
 }
 
 /// A mention in a message's words, as its chip ([MentionChip]), on

@@ -118,12 +118,19 @@ class DevicePictures {
     _next(() => File('${folder.path}/$name').setLastModified(now));
   }
 
-  /// Keeps [picture], [id]'s, as read for [room], or whole with none.
-  void keep(String id, Picture picture, {PictureRoom? room}) {
+  /// Keeps [picture], [id]'s, as read for [room], or whole with none; in memory
+  /// alone where it doesn't [rests] here, as one that may be another at its
+  /// address on GitHub by the next start (A813).
+  void keep(
+    String id,
+    Picture picture, {
+    PictureRoom? room,
+    bool rests = true,
+  }) {
     final name = _nameOf(id, room);
     _hold(name, picture);
     final folder = this.folder;
-    if (folder == null) return;
+    if (folder == null || !rests) return;
     final now = _clock.now();
     _next(() async {
       await folder.create(recursive: true);

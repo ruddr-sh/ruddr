@@ -1676,7 +1676,12 @@ List<CardEntry> _gitHubCommentsOf(
     (now) =>
         stampLabelsChange([for (final comment in comments) comment.at], now),
   );
-  CardEntry entry(int id, ThreadNote note, {required bool yours}) => CardEntry(
+  CardEntry entry(
+    int id,
+    ThreadNote note, {
+    required bool yours,
+    required String? url,
+  }) => CardEntry(
     KeyedSubtree(
       key: switch (posts[id]?.sent) {
         final sent? => _postedKeyOf(sent),
@@ -1688,6 +1693,7 @@ List<CardEntry> _gitHubCommentsOf(
     // As a line too, folded or open.
     around: (drawn) => SaidOnGitHub(
       repository: repository,
+      at: InGitHubWords.at(url),
       child: FoldsOf(comment: FoldsOf.onLines(page, id), child: drawn),
     ),
     // Yours there asks too, and anyone's after it answers.
@@ -1703,6 +1709,7 @@ List<CardEntry> _gitHubCommentsOf(
       entry(
         comment.id,
         yours: of?.isYou(comment.who) ?? false,
+        url: comment.url,
         ThreadNote(
           chat: chat,
           bubble: Bubble([

@@ -1646,7 +1646,7 @@ void main() {
         tester,
         'cache',
         text: inIssue(find.textContaining('its log', findRichText: true)),
-        after: 2,
+        after: 1,
       );
 
       await sendInMargin(tester, 'Why here?');

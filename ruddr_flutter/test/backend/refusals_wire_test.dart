@@ -6,7 +6,8 @@ import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart' show ChatThreadId;
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/picture.dart' show InChat;
+import 'package:ruddr_flutter/src/model/picture.dart'
+    show InChat, InGitHubWords;
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 
 import '../support/local_servers.dart';
@@ -150,6 +151,32 @@ void main() {
       _refused('This picture is no longer there.', passes: false),
     );
   });
+
+  test(
+    "Given a server that GitHub didn't send a picture of an issue's to, "
+    'when the app reads it, '
+    'then it fails with the server\'s reason, which trying again may change (A813).',
+    () async {
+      final (:api, backend: _) = await _refusing(
+        '/pictureBytes/github',
+        wire.AgentException(
+          kind: wire.AgentErrorKind.failed,
+          message: 'GitHub gave no picture: 502',
+          says: "GitHub didn't send this picture.",
+        ),
+      );
+
+      final read = api.readGitHubPicture(
+        'https://github.com/user-attachments/assets/chart',
+        InGitHubWords.at('https://github.com/harbor-dev/harbor/issues/6150')!,
+      );
+
+      await expectLater(
+        read,
+        _refused("GitHub didn't send this picture.", passes: true),
+      );
+    },
+  );
 
   test('Given a server that has no thread 4 any more, '
       'when the app reads its older messages, '

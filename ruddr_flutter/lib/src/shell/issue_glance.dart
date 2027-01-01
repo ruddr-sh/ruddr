@@ -16,6 +16,7 @@ import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatDraft, ChatId;
 import '../model/count_label.dart';
 import '../model/page.dart' show AgentPage, PageId;
+import '../model/picture.dart' show InGitHubWords;
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart' show ReviewBox;
@@ -45,6 +46,7 @@ import '../widgets/popover.dart';
 import '../widgets/reported.dart';
 import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/shown_fade.dart';
+import '../widgets/still_list.dart' show StillRow;
 import 'ask_agent.dart' show AskSheet, FirstNoteOn, StartIssueSheet;
 import 'composer.dart';
 import 'composer_images.dart' show noImagesOnGitHub;
@@ -1345,33 +1347,43 @@ class IssueTalk extends ConsumerWidget {
         comment,
         OnTalkLine(
           line: OnTalkLine.lineAt(at, said.length),
-          child: TalkCard(
-            face: GitHubFace(login: comment.login, url: comment.avatarUrl),
-            who: comment.login,
-            yours: issue.isYou(comment.login),
-            did: at == 0 ? openedLabel : commentedLabel,
-            at: comment.at,
-            now: now,
-            tag: switch (comment.tag) {
-              final tag? => tag[0].toUpperCase() + tag.substring(1),
-              null => null,
-            },
-            body: FoldsOf(
-              comment: (
-                project,
-                repository,
-                issue.number,
-                issueSaidKeyOf(issue, comment),
-              ),
-              child: switch (wordsOf) {
-                final wordsOf? => wordsOf(
-                  comment,
-                  DecisionText(comment.body.trim()),
-                ),
-                null => DecisionText(comment.body.trim()),
+          child: StillRow(
+            child: TalkCard(
+              face: GitHubFace(login: comment.login, url: comment.avatarUrl),
+              who: comment.login,
+              yours: issue.isYou(comment.login),
+              did: at == 0 ? openedLabel : commentedLabel,
+              at: comment.at,
+              now: now,
+              tag: switch (comment.tag) {
+                final tag? => tag[0].toUpperCase() + tag.substring(1),
+                null => null,
               },
+              body: SaidOnGitHub(
+                repository: repository,
+                at: InGitHubWords.at(
+                  at == 0
+                      ? issue.url
+                      : '${issue.url}#issuecomment-${comment.id}',
+                ),
+                child: FoldsOf(
+                  comment: (
+                    project,
+                    repository,
+                    issue.number,
+                    issueSaidKeyOf(issue, comment),
+                  ),
+                  child: switch (wordsOf) {
+                    final wordsOf? => wordsOf(
+                      comment,
+                      DecisionText(comment.body.trim()),
+                    ),
+                    null => DecisionText(comment.body.trim()),
+                  },
+                ),
+              ),
+              blank: comment.body.trim().isEmpty,
             ),
-            blank: comment.body.trim().isEmpty,
           ),
         ),
       ),

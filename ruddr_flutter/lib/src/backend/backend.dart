@@ -203,6 +203,10 @@ abstract interface class Backend {
   /// [YourMessage.images] and a note's name it: large enough to cover
   /// [room], or whole with none. At once where this device holds it, and
   /// read from the server only where it doesn't have it (A585).
+  ///
+  /// One in words on GitHub ([InGitHubWords]) is named by its address, as they have it,
+  /// and fits inside [room] (A813). It throws a [Refused] for one that can't come,
+  /// which [Refused.passes] where trying again may change it.
   FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room});
 
   /// The pictures this device has, yours and the small ones the server draws

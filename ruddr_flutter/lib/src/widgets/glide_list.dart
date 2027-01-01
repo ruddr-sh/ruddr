@@ -1270,7 +1270,7 @@ class _RenderGlideList extends RenderProxySliver
     final down = at + (laidOutIn(row, still) ?? 0);
     final stays = _reading.stays(
       [
-        for (final block in still.blocks)
+        for (final block in still.reads)
           (
             what: (row.id, block.id),
             top: down + block.top,

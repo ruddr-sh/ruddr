@@ -57,6 +57,14 @@ typedef CodeCursorRoom = ({Object id, double room, double lead});
 /// its height; and at which of its wraps its lines stood then, [wrapped].
 typedef CodeLanding = ({Object row, double share, int wrapped});
 
+/// A thread's [card] open under its lines as it stood: its [blocks], and what the
+/// [words] of each are in, by its id ([CodeCard.wordsStand]).
+typedef CardStood = ({
+  CodeCard card,
+  List<StillStood> blocks,
+  Map<Object, List<StillStood>> words,
+});
+
 /// The code's rows as its view last laid them out ([CodeRowsSliver]): all
 /// of them, [rows], and of those it laid out, in order, the index [at]
 /// among them, and where each stood down the code, its [top]
@@ -69,7 +77,7 @@ typedef CodeLanding = ({Object row, double share, int wrapped});
 typedef CodeStood = ({
   List<CodeRow> rows,
   List<({int at, double top, double tall})> laid,
-  Map<int, ({CodeCard card, List<StillStood> blocks})> cards,
+  Map<int, CardStood> cards,
   double start,
   double pixels,
   double view,
@@ -96,6 +104,11 @@ abstract interface class CodeCard {
   /// Its blocks, each where it stands down its row, from the first down, its
   /// box last ([boxOf]), as they were last laid out.
   List<StillStood> get stands;
+
+  /// What the words of a block are in, by the block's id, each where it stands
+  /// down its row ([StillItem.ofWords]): in a comment longer than the view, it's
+  /// one of these that you read (A813).
+  Map<Object, List<StillStood>> get wordsStand;
 
   /// The block your cursor is in, its box or a draft you edit in its place;
   /// null for none of it.
@@ -147,6 +160,11 @@ class CodeCards implements CodeCard {
 
   @override
   List<StillStood> get stands => [for (final card in cards) ...card.stands];
+
+  @override
+  Map<Object, List<StillStood>> get wordsStand => {
+    for (final card in cards) ...card.wordsStand,
+  };
 
   @override
   Object? get written => _first((card) => card.written);
@@ -596,14 +614,8 @@ class CodeLayout extends ChangeNotifier {
               foot: top + tall - down,
               leaves: cameAtTop || _leaves(rows, at),
             ),
-            if (cards[at] case (card: _, :final blocks) when !_folds(rows, at))
-              for (final block in blocks)
-                (
-                  what: (row: rows[at].id, block: block.id),
-                  top: top + block.top - down,
-                  foot: top + block.foot - down,
-                  leaves: block.leaves,
-                ),
+            if (cards[at] case final card? when !_folds(rows, at))
+              ..._readOf(card, rows[at].id, top - down, view: view),
           ],
       ],
       from: keptOver,
@@ -624,6 +636,30 @@ class CodeLayout extends ChangeNotifier {
     };
     final at = laid.where((each) => rows[each.at].id == row).firstOrNull?.at;
     return at == null ? null : (at: at, block: block);
+  }
+
+  /// What's read of [card], as row [row] showed it [at] down the view, [view]
+  /// tall, by the row's id and the block's or what its words are in ([readOf]).
+  Iterable<StillPlace<Object>> _readOf(
+    CardStood card,
+    Object row,
+    double at, {
+    required double view,
+  }) sync* {
+    StillPlace<Object> placed(StillStood each) => (
+      what: (row: row, block: each.id),
+      top: at + each.top,
+      foot: at + each.foot,
+      leaves: each.leaves,
+    );
+    for (final block in card.blocks) {
+      yield* readOf(
+        placed(block),
+        [...?card.words[block.id]?.map(placed)],
+        from: keptOver,
+        to: view,
+      );
+    }
   }
 
   /// The line a new note's box opens under ([CodeThread]), its index among
@@ -652,16 +688,20 @@ class CodeLayout extends ChangeNotifier {
   /// rows as they [stood]: it stays before all else, what you write in too, so
   /// that what you pressed is still under the pointer (A722). Null for none.
   ({int at, Object block})? _openedAt(CodeStood stood) {
-    for (final MapEntry(key: at, value: (:card, :blocks))
-        in stood.cards.entries) {
-      final opened = card.opened;
+    for (final MapEntry(key: at, value: stands) in stood.cards.entries) {
+      final opened = stands.card.opened;
       if (opened == null || _folds(stood.rows, at)) continue;
-      if (blocks.any((each) => each.id == opened)) {
-        return (at: at, block: opened);
-      }
+      if (_stoodIn(stands, opened) != null) return (at: at, block: opened);
     }
     return null;
   }
+
+  /// Block [id] of [card], or what words of one are in, as it stood; null for
+  /// neither.
+  static StillStood? _stoodIn(CardStood card, Object id) => [
+    ...card.blocks,
+    ...card.words.values.expand((words) => words),
+  ].where((each) => each.id == id).firstOrNull;
 
   /// What you write in, in sight as the rows [stood], the view [down] them: a
   /// thread's index among them, and its card's box, or the draft of it you
@@ -669,10 +709,12 @@ class CodeLayout extends ChangeNotifier {
   /// pointer rests (A708). Null for none.
   ({int at, Object block})? _writtenAt(CodeStood stood, double down) {
     for (final (:at, :top, tall: _) in stood.laid) {
-      final (:card, :blocks) = stood.cards[at] ?? (card: null, blocks: null);
-      final written = card?.written;
+      final card = stood.cards[at];
+      final written = card?.card.written;
       if (written == null || _folds(stood.rows, at)) continue;
-      final block = blocks!.where((each) => each.id == written).firstOrNull;
+      final block = card!.blocks
+          .where((each) => each.id == written)
+          .firstOrNull;
       final inSight =
           block != null &&
           top + block.foot - down > keptOver &&
@@ -709,14 +751,22 @@ class CodeLayout extends ChangeNotifier {
       if (down < top || down >= top + tall) continue;
       final row = stood.rows[at].id;
       final within = down - top;
-      if (stood.cards[at] case (
-        :final card,
-        :final blocks,
-      ) when within >= card.headFoot && !_folds(stood.rows, at)) {
-        for (final block in blocks) {
-          if (within >= block.top && within < block.foot) {
-            return (row: row, block: block.id);
-          }
+      if (stood.cards[at] case final card?
+          when within >= card.card.headFoot && !_folds(stood.rows, at)) {
+        final read = _readOf(card, row, on.dy - within, view: stood.view);
+        for (final (:what, :top, :foot, :leaves) in read) {
+          if (on.dy < top || on.dy >= foot) continue;
+          final ofWords = card.blocks.every(
+            (each) => what != (row: row, block: each.id),
+          );
+          return leaves && ofWords ? null : what;
+        }
+        // Between a block's words, or on the line of a picture on its way: what
+        // stays is one of those in sight.
+        if (card.blocks.any(
+          (each) => within >= each.top && within < each.foot,
+        )) {
+          return null;
         }
       }
       return row;
@@ -1779,8 +1829,7 @@ class CodeLayout extends ChangeNotifier {
         laid: [if (there) (at: at, top: offsetOf(at), tall: heightAt(at))],
         cards: {
           if (there)
-            if (_openAt(at) case final card?)
-              at: (card: card, blocks: card.stands),
+            if (_openAt(at) case final card?) at: _standsNow(card),
         },
         start: startsAt,
         pixels: pixels + by,
@@ -1791,6 +1840,9 @@ class CodeLayout extends ChangeNotifier {
     }
     return by;
   }
+
+  static CardStood _standsNow(CodeCard card) =>
+      (card: card, blocks: card.stands, words: card.wordsStand);
 
   /// How far row [at] of the rows as they [stood] moved since, the view
   /// [pixels] down its scroll, and its index now ([staysBy]).
@@ -1818,9 +1870,25 @@ class CodeLayout extends ChangeNotifier {
     final before = stood.cards[at]?.blocks;
     final index = indexOf(stood.rows[at].id);
     if (block == null || before == null || index == null) return null;
-    final now = _openAt(index)?.stands;
+    final card = _openAt(index);
+    if (card == null) return null;
+    final row = stood.laid.firstWhere((each) => each.at == at);
+    for (final MapEntry(key: of, value: words)
+        in stood.cards[at]!.words.entries) {
+      final was = words.where((each) => each.id == block).firstOrNull;
+      if (was == null) continue;
+      final now = card.wordsStand[of]
+          ?.where((each) => each.id == block)
+          .firstOrNull;
+      // Its words written anew, in fewer: the block they're of.
+      if (now == null) return _blockBy(stood, at, of);
+      _stayed = true;
+      reading.keeps((row: _rows[index].id, block: block));
+      return (by: offsetOf(index) + now.top - row.top - was.top, at: index);
+    }
+    final now = card.stands;
     final was = before.indexWhere((each) => each.id == block);
-    if (now == null || was < 0) return null;
+    if (was < 0) return null;
     ({Object id, double top})? stands;
     if (now.where((each) => each.id == block).firstOrNull case final still?) {
       stands = (id: block, top: still.top);
@@ -1835,7 +1903,6 @@ class CodeLayout extends ChangeNotifier {
     }
     if (stands == null) return null;
     _stayed = true;
-    final row = stood.laid.firstWhere((each) => each.at == at);
     final by = offsetOf(index) + stands.top - row.top - before[was].top;
     reading.keeps((row: _rows[index].id, block: stands.id));
     return (by: by, at: index);
@@ -2892,7 +2959,7 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
         for (var child = firstChild; child != null; child = childAfter(child))
           if (indexOf(child) < rows.length)
             if (layout._openAt(indexOf(child)) case final card?)
-              indexOf(child): (card: card, blocks: card.stands),
+              indexOf(child): CodeLayout._standsNow(card),
       },
       start: layout.startsAt,
       pixels: _pixels ?? 0,
