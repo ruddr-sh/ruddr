@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart' show TextSelection;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
 import '../shell/files_markdown_test.dart' show cardOf;
 import '../support/app.dart' show showChat;
@@ -9,7 +10,8 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_typing.dart';
 import '../support/semantics.dart';
-import 'files_markdown_go_test.dart' show notedBackend, readme, readmeNote;
+import 'files_markdown_go_test.dart'
+    show notedBackend, readme, readmeNote, readmeParagraph, sessionsEnd;
 import 'files_test.dart' show inFileSheet, showFilesOnPhone;
 import 'page_notes_test.dart' show inSheet;
 
@@ -28,6 +30,12 @@ Future<void> _openNoted(WidgetTester tester) async {
   await showChat(tester, PagesPage.chat.id);
   await openPageIn(tester);
 }
+
+/// All that a screen reader hears with [words] in it.
+List<String> _heardWith(String words) => [
+  for (final label in screenReaderLabels())
+    if (label.contains(words)) label,
+];
 
 void main() {
   readsSemantics();
@@ -90,6 +98,34 @@ void main() {
       await letPageSettle(tester);
 
       expect(inFileSheet(cardOf(readmeNote)), findsOne);
+    },
+  );
+
+  group(
+    "Given kestrel's Files on the phone holding README.md, a Markdown file,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = notedBackend(readme, readmeNote));
+
+      testWidgets('when it opens as its page, '
+          'then its second paragraph is heard once.', (tester) async {
+        await showFilesOnPhone(tester, backend, web: FakePageWeb());
+
+        await openInTree(tester, ['README.md']);
+        await letPageSettle(tester);
+
+        expect(_heardWith(readmeParagraph.first), hasLength(1));
+      });
+
+      testWidgets('when it opens at its line 81, in its lines, '
+          'then that line is heard once.', (tester) async {
+        await showFilesOnPhone(tester, backend, web: FakePageWeb());
+
+        await openFileInFilesAt(tester, 'README.md', 81);
+
+        expect(_heardWith(sessionsEnd), hasLength(1));
+      });
     },
   );
 

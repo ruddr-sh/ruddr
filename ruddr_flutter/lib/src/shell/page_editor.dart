@@ -130,7 +130,8 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
 /// view does (motion.md, *Another view fades in*), the Markdown going
 /// forward, from below, and the page coming back, from above; the one that
 /// goes only fades. The page stands under the Markdown all along, its view
-/// as its life keeps it.
+/// as its life keeps it, but a screen reader hears the Markdown alone, which
+/// covers it.
 class PageOrMarkdown extends StatefulWidget {
   const PageOrMarkdown({
     super.key,
@@ -212,7 +213,13 @@ class _PageOrMarkdownState extends State<PageOrMarkdown>
       children: [
         FadeTransition(
           opacity: _backCurved,
-          child: SlideTransition(position: _backDown, child: widget.page),
+          child: SlideTransition(
+            position: _backDown,
+            child: ExcludeSemantics(
+              excluding: text != null,
+              child: widget.page,
+            ),
+          ),
         ),
         ViewSwap(
           rise: text != null ? viewRise : -viewRise,
