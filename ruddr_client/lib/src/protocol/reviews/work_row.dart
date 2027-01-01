@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_group.dart' as _ida7mh3n;
+import '../reviews/review_pull.dart' as _i9hlgdri;
 import '../reviews/work_folder.dart' as _il8ungrm;
 import '../reviews/work_row_kind.dart' as _ir59cfv2;
 import '../reviews/work_waits.dart' as _i1bp5t7n;
@@ -41,6 +42,7 @@ abstract class WorkRow
     required this.group,
     this.waits,
     this.closed,
+    this.pull,
   });
 
   factory WorkRow({
@@ -61,6 +63,7 @@ abstract class WorkRow
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    _i9hlgdri.ReviewPull? pull,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -102,6 +105,11 @@ abstract class WorkRow
           : _ih3kk91s.ReviewClose.fromJson(
               (jsonSerialization['closed'] as String),
             ),
+      pull: jsonSerialization['pull'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i9hlgdri.ReviewPull>(
+              jsonSerialization['pull'],
+            ),
     );
   }
 
@@ -141,7 +149,8 @@ abstract class WorkRow
   /// A PR's title.
   String? title;
 
-  /// How many files it changes, and their lines added and removed.
+  /// How many files it changes, and their lines added and removed: of a review
+  /// that closed, those it had as it did (S1022).
   int files;
 
   int added;
@@ -164,6 +173,10 @@ abstract class WorkRow
   /// notes on it; null for one open.
   _ih3kk91s.ReviewClose? closed;
 
+  /// How its review's pull request stands (S1022), as its card in the chat says
+  /// it; null for a row of none.
+  _i9hlgdri.ReviewPull? pull;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -185,6 +198,7 @@ abstract class WorkRow
     _ida7mh3n.ReviewGroup? group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -207,6 +221,7 @@ abstract class WorkRow
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
+      if (pull != null) 'pull': pull?.toJson(),
     };
   }
 
@@ -231,6 +246,7 @@ abstract class WorkRow
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
+      if (pull != null) 'pull': pull?.toJsonForProtocol(),
     };
   }
 
@@ -241,6 +257,11 @@ abstract class WorkRow
 }
 
 class _Undefined {}
+
+class _UndefinedWorkRow$pull extends _isc.UndefinedSentinel
+    implements _i9hlgdri.ReviewPull {
+  const _UndefinedWorkRow$pull();
+}
 
 class _WorkRowImpl extends WorkRow {
   _WorkRowImpl({
@@ -261,6 +282,7 @@ class _WorkRowImpl extends WorkRow {
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
+    _i9hlgdri.ReviewPull? pull,
   }) : super._(
          key: key,
          kind: kind,
@@ -279,6 +301,7 @@ class _WorkRowImpl extends WorkRow {
          group: group,
          waits: waits,
          closed: closed,
+         pull: pull,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -303,6 +326,7 @@ class _WorkRowImpl extends WorkRow {
     _ida7mh3n.ReviewGroup? group,
     Object? waits = _Undefined,
     Object? closed = _Undefined,
+    _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -322,6 +346,7 @@ class _WorkRowImpl extends WorkRow {
       group: group ?? this.group,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       closed: closed is _ih3kk91s.ReviewClose? ? closed : this.closed,
+      pull: pull is _isc.UndefinedSentinel ? this.pull?.copyWith() : pull,
     );
   }
 }

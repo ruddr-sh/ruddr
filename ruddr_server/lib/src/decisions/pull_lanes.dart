@@ -27,7 +27,8 @@ part of 'decision_service.dart';
 /// - **CI** moves with no sign of it, so the heads that stand still are asked
 ///   by turns, a question of them a reading ([_ciDue]), each head once as
 ///   the view opens. One whose review a device looks at isn't: its review
-///   reads it, and tells its row, so the two count alike ([checksRead]).
+///   reads it. Nor is one the reviews' cards just asked. Whoever reads a head's
+///   checks, its row, its review and its card count them alike ([_KnownPulls]).
 /// - **The issues it closes** ([closedBy]) are read as it's read, then taken
 ///   from what moved.
 ///
@@ -176,6 +177,13 @@ final class _PullLanes {
   final _rereading = <int>{};
 
   var _closed = false;
+
+  /// What a question about project [projectId]'s PRs, [project]'s, is asked for
+  /// ([_askEach]).
+  _Asker _askerOf(int projectId, _ProjectPulls project) => (
+    whose: 'project $projectId\'s PRs',
+    goesOn: () => !_closed && _holds(projectId, project),
+  );
 
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them:
   /// a snapshot of the rows its repository's copy holds, at once, then each
@@ -781,8 +789,10 @@ final class _PullLanes {
           ..ignores.addAll({
             for (final ignore in ignores) ignore.number: ignore.ignoredAt,
           });
-    // Your reviews begun there, as the copy keeps them (S709).
     for (final pull in project.pulls.values) {
+      // As its review or its card read it before its list opened (S1022).
+      _reviews._known.putIn(pull);
+      // Your reviews begun there, as the copy keeps them (S709).
       if (pull.reviewPending) _unpostedMoved(projectId, project, pull.number);
     }
     return project;
@@ -1092,12 +1102,11 @@ final class _PullLanes {
   /// GitHub refuses, as one too large for it is, is asked again of half as
   /// many, so one thing it can't give keeps no other; that one alone is left
   /// out, and three in a row end it, as GitHub fails them all. None is asked
-  /// once project [projectId]'s PRs aren't [project]'s, its repository moved.
+  /// once [asker] doesn't go on, as a project whose repository moved.
   ///
   /// Throws [GitHubException] once GitHub is out of reach.
   Future<bool> _askEach<T>(
-    int projectId,
-    _ProjectPulls project,
+    _Asker asker,
     _PullReads github,
     List<T> things, {
     required int atOnce,
@@ -1109,7 +1118,7 @@ final class _PullLanes {
     var size = atOnce;
     var refused = 0;
     for (var at = 0; at < things.length;) {
-      if (_closed || !_holds(projectId, project)) return false;
+      if (!asker.goesOn()) return false;
       final some = things.skip(at).take(size).toList();
       final Map<String, Object?> data;
       try {
@@ -1117,8 +1126,7 @@ final class _PullLanes {
       } on GitHubException catch (error) {
         if (error.failure != GitHubFailure.refused) rethrow;
         _decisions._log(
-          'project $projectId\'s PRs: a question about ${some.length} '
-          'refused: $error',
+          '${asker.whose}: a question about ${some.length} refused: $error',
         );
         if (some.length > 1) {
           size = some.length ~/ 2;
@@ -1149,9 +1157,9 @@ final class _PullLanes {
     PullYou you,
   ) {
     var asked = 0;
+    final asker = _askerOf(projectId, project);
     return _askEach(
-      projectId,
-      project,
+      asker,
       github,
       due,
       atOnce: pullPartsAtOnce,
@@ -1188,7 +1196,7 @@ final class _PullLanes {
             number: listedPullOf(pull),
         };
         await _fetch(github.repository, [...items.values]);
-        final failures = await _failuresOf(projectId, project, github, [
+        final failures = await _failuresOf(asker, github, [
           for (final MapEntry(key: number, value: pull) in open.entries)
             if (_namesOne(countedChecksOf(pull))) ?_headOf(items[number]!),
         ]);
@@ -1203,7 +1211,7 @@ final class _PullLanes {
             pool.withResource(() async {
               if (!_holds(projectId, project)) return;
               try {
-                final now = await _pullOf(
+                final (pull: now, :checks, :move) = await _pullOf(
                   github,
                   items[number]!,
                   pull,
@@ -1238,7 +1246,12 @@ final class _PullLanes {
                   ..asked(number);
                 read.add(now);
                 if (!now.whole) all = false;
+                // What someone asked for since stands in it.
+                _reviews._known
+                  ..listed(now, asked: asked, checks: checks, move: move)
+                  ..putIn(now);
                 _tellRow(projectId, project, now);
+                _reviews._known.tell(_addressOf(github.repository, number));
               } on GitHubException catch (error) {
                 if (error.failure != GitHubFailure.refused) rethrow;
                 all = false;
@@ -1298,15 +1311,13 @@ final class _PullLanes {
   ///
   /// Throws [GitHubException] once GitHub is out of reach.
   Future<Map<String, String?>> _failuresOf(
-    int projectId,
-    _ProjectPulls project,
+    _Asker asker,
     _PullReads github,
     List<String> heads,
   ) async {
     final failures = <String, String?>{};
     await _askEach(
-      projectId,
-      project,
+      asker,
       github,
       {...heads}.toList(),
       atOnce: firstFailuresAtOnce,
@@ -1339,8 +1350,7 @@ final class _PullLanes {
   ) async {
     final cards = <int, PullRequestIssue?>{};
     await _askEach(
-      projectId,
-      project,
+      _askerOf(projectId, project),
       github,
       numbers.toList(),
       atOnce: issueCardsAtOnce,
@@ -1412,9 +1422,9 @@ final class _PullLanes {
   }) async {
     int? count;
     var asked = 0;
+    final asker = _askerOf(projectId, project);
     await _askEach(
-      projectId,
-      project,
+      asker,
       github,
       _ciDue(project, read: read, opening: opening),
       atOnce: pullChecksAtOnce,
@@ -1425,6 +1435,7 @@ final class _PullLanes {
       take: (some, data) async {
         count = openCountIn(data) ?? count;
         final closed = <int>{};
+        final still = <PullCopy>[];
         final moved = <PullCopy, CountedChecks>{};
         for (final number in some) {
           project.asked(number);
@@ -1449,37 +1460,59 @@ final class _PullLanes {
             if (counts != _countsOf(pull) ||
                 (_namesOne(counts) && pull.failingCheck == null)) {
               moved[pull] = counts;
+            } else {
+              still.add(pull);
             }
           }
         }
         await _close(projectId, project, closed);
-        final failures = await _failuresOf(projectId, project, github, [
+        final failures = await _failuresOf(asker, github, [
           for (final MapEntry(key: pull, value: counts) in moved.entries)
             if (_namesOne(counts)) pull.head,
         ]);
-        await _took(projectId, project, [
-          for (final MapEntry(key: pull, value: counts) in moved.entries)
-            // Its review may have read it meanwhile, and one whose failure
-            // GitHub didn't give stands as it was: its next turn asks it.
-            if (!_reviews._checks.looksAtHead(github.repository, pull.head) &&
-                (!_namesOne(counts) || failures.containsKey(pull.head)))
-              pull
-                ..checks = counts.checks
-                ..doneChecks = counts.done
-                ..failedChecks = counts.failed
-                ..cancelledChecks = counts.cancelled
-                ..failingCheck = _namesOne(counts) ? failures[pull.head] : null,
-        ]);
+        // Whether they're known so from now on: not, where its review or its
+        // card asked for them since.
+        bool takes(PullCopy pull, PullChecks checks) =>
+            _reviews._known.checksRead(
+              _addressOf(github.repository, pull.number),
+              pull.head,
+              checks,
+              asked: asked,
+            );
+        final took = <PullCopy>[
+          for (final pull in still)
+            if (takes(pull, _ciOf(pull))) pull,
+        ];
+        final told = <PullCopy>[];
+        for (final MapEntry(key: pull, value: counts) in moved.entries) {
+          // One whose failure GitHub didn't give stands as it was: its next
+          // turn asks it.
+          if (_namesOne(counts) && !failures.containsKey(pull.head)) continue;
+          final checks = (
+            checks: counts.checks,
+            done: counts.done,
+            failed: counts.failed,
+            cancelled: counts.cancelled,
+            failing: _namesOne(counts) ? failures[pull.head] : null,
+          );
+          if (!takes(pull, checks)) continue;
+          _takeChecks(pull, checks);
+          told.add(pull);
+        }
+        await _took(projectId, project, told);
+        for (final pull in [...took, ...told]) {
+          _reviews._known.tell(_addressOf(github.repository, pull.number));
+        }
         return true;
       },
     );
     return count;
   }
 
-  /// The PRs of [project] whose head's CI a reading asks, those just [read]
-  /// and those whose review reads it left out: each as the view is
-  /// [opening], else a question of them, those whose checks run or that
-  /// moved within [_justMoved] first, up to half of it, then those asked
+  /// The PRs of [project] whose head's CI a reading asks, those just [read],
+  /// those whose review reads it and those their card just asked left out: each
+  /// as the view is [opening], else a question of them, those whose checks run
+  /// or that moved within [_justMoved] first, up to half of it, then those asked
   /// longest ago.
   List<int> _ciDue(
     _ProjectPulls project, {
@@ -1491,7 +1524,11 @@ final class _PullLanes {
     final still = <int>[];
     for (final pull in project.pulls.values) {
       if (read.contains(pull.number) ||
-          _reviews._checks.looksAtHead(project.repository, pull.head)) {
+          _reviews._checks.looksAtHead(project.repository, pull.head) ||
+          _reviews._known.justAsked(
+            _addressOf(project.repository, pull.number),
+            pull.head,
+          )) {
         continue;
       }
       final moves =
@@ -1548,6 +1585,7 @@ final class _PullLanes {
       project
         ..behind.remove(number)
         ..turns.remove(number);
+      _reviews._known.left(_addressOf(repository, number));
       _tell(
         projectId,
         project,
@@ -1624,12 +1662,18 @@ final class _PullLanes {
       );
       login = project.you ?? project.copiedYou;
     }
-    final folder = (await _decisions.projects!.project(projectId)).folder;
+    return youAs(projectId, login);
+  }
+
+  /// You as [login] on GitHub, with the name and email git commits as in project
+  /// [projectId]'s folder.
+  Future<PullYou> youAs(int projectId, String? login) async {
+    final project = await _decisions.projects?.project(projectId);
     final git = _reviews._git;
     return PullYou(
       login: login,
-      names: [?await git.userName(folder)],
-      emails: [?await git.userEmail(folder)],
+      names: [if (project != null) ?await git.userName(project.folder)],
+      emails: [if (project != null) ?await git.userEmail(project.folder)],
     );
   }
 
@@ -1693,9 +1737,12 @@ final class _PullLanes {
   /// to the list, it waits for a read that gives each part, but for the
   /// issues', whose cards come as they read.
   ///
+  /// With it come its checks and whose move it is once it's no draft, as they
+  /// were read now, null for one that wasn't.
+  ///
   /// Throws [GitHubException] as GitHub's client does, for a part of a PR
   /// none held, and for each once GitHub is out of reach.
-  Future<PullCopy> _pullOf(
+  Future<({PullCopy pull, PullChecks? checks, PullMove? move})> _pullOf(
     _PullReads github,
     Map<String, Object?> item,
     Map<String, Object?> pull,
@@ -1713,6 +1760,8 @@ final class _PullLanes {
       _ => 'ghost',
     };
     var whole = true;
+    PullMove? moveNow;
+    PullChecks? checksNow;
     Future<T> part<T>(
       String what,
       Future<T> Function() read,
@@ -1750,22 +1799,19 @@ final class _PullLanes {
         final events = eventsOf(timeline);
         final back = bringsBackIn(events, login: you.login);
         final standing = standsBy(timeline);
+        final move = moveNow = moveOf(
+          author: author,
+          events: events,
+          you: you,
+          requested: _peopleAsked(item),
+          teams: _teamsAsked(item),
+          head: head,
+          draft: false,
+        );
         return (
-          move: moveOf(
-            author: author,
-            events: events,
-            you: you,
-            requested: [
-              for (final reviewer in item['requested_reviewers'] as List? ?? [])
-                if (reviewer case {'login': final String login}) login,
-            ],
-            teams: [
-              for (final team in item['requested_teams'] as List? ?? [])
-                if (team case {'slug': final String slug}) slug,
-            ],
-            head: head,
-            draft: standing.state == PullRequestState.draft,
-          ),
+          move: standing.state == PullRequestState.draft
+              ? onNobody(move)
+              : move,
           backAt: back.at,
           teamsAsked: back.teams,
           standing: standing,
@@ -1792,6 +1838,7 @@ final class _PullLanes {
       );
     }, (held) => (load: _loadOn(held), withGit: held.countedByGit));
     final ci = await part('CI', () async {
+      // Known so by its own read.
       if (_reviews._checks.looksAtHead(repository, head)) {
         return _checksOf(github, head);
       }
@@ -1802,7 +1849,7 @@ final class _PullLanes {
           'which check failed first wasn\'t given',
         );
       }
-      return (
+      return checksNow = (
         checks: counts.checks,
         done: counts.done,
         failed: counts.failed,
@@ -1813,7 +1860,7 @@ final class _PullLanes {
     final closing = closedBy(item['body'] as String?, repository);
     if (!closing.every(cards.containsKey)) whole = false;
     final begun = pendingIn(pull, login: you.login);
-    return PullCopy(
+    final now = PullCopy(
       repository: repository.toLowerCase(),
       number: number,
       title: item['title'] as String? ?? '',
@@ -1856,6 +1903,7 @@ final class _PullLanes {
       rules: _rules,
       headBranch: _headBranchOf(repository, item),
     );
+    return (pull: now, checks: checksNow, move: moveNow);
   }
 
   /// The branch that PR [item] of [repository] comes from, in its own repository
@@ -1888,6 +1936,18 @@ final class _PullLanes {
     return _OnGitHub.branchOn(from == of ? repository : from, branch);
   }
 
+  /// The logins whose review of [pull], as REST gives it, is asked for, and the
+  /// slugs of the teams.
+  static List<String> _peopleAsked(Map<String, Object?> pull) => [
+    for (final reviewer in pull['requested_reviewers'] as List? ?? const [])
+      if (reviewer case {'login': final String login}) login,
+  ];
+
+  static List<String> _teamsAsked(Map<String, Object?> pull) => [
+    for (final team in pull['requested_teams'] as List? ?? const [])
+      if (team case {'slug': final String slug}) slug,
+  ];
+
   /// [pull]'s tag, load and CI, as last read, in the shapes their rules
   /// give them.
   static PullMove _moveOn(PullCopy pull) => (
@@ -1908,6 +1968,14 @@ final class _PullLanes {
     done: pull.doneChecks,
     failed: pull.failedChecks,
     cancelled: pull.cancelledChecks ?? 0,
+  );
+
+  /// [checks] but for the name of the one it names.
+  static CountedChecks _countsIn(PullChecks checks) => (
+    checks: checks.checks,
+    done: checks.done,
+    failed: checks.failed,
+    cancelled: checks.cancelled,
   );
 
   /// Whether a row whose checks count so names one of them: the first that
@@ -2266,6 +2334,8 @@ final class _PullLanes {
         pull
           ..draft = standing.state == PullRequestState.draft
           ..standing = standing;
+        // A draft is on nobody.
+        _reviews._known.putIn(pull);
         _tellRow(projectId, project, pull);
         _keepMoved(projectId, project, pull);
       }
@@ -2285,24 +2355,34 @@ final class _PullLanes {
     ];
   }
 
-  /// The checks of [head], a PR's in [repository], were read for its
-  /// review (S698; [_PullChecks.read]): the PR's row, in each project of
-  /// its repository, takes [checks] as its own read of them would, and is
-  /// told again on every device when they moved, so a row and its review
-  /// count alike, and its copy keeps them.
-  void checksRead(String repository, String head, PullChecks checks) {
-    for (final MapEntry(key: projectId, value: project) in _projects.entries) {
-      if (project.repository.toLowerCase() != repository.toLowerCase()) {
-        continue;
-      }
-      for (final pull in project.pulls.values) {
-        if (pull.head != head || _ciOf(pull) == checks) continue;
-        _takeChecks(pull, checks);
-        _tellRow(projectId, project, pull);
-        _keepMoved(projectId, project, pull);
-      }
+  /// What's known of the PR at [address] moved, or may have (S1022;
+  /// [_KnownPulls]): its row, in each project of its repository, takes its
+  /// checks and whose move it is, and is told again on every device where they
+  /// moved, so a row, its review and its card count alike, and its copy keeps
+  /// them.
+  void knownMoved(_PullAddress address) {
+    for (final (projectId, project) in _of(address)) {
+      final pull = project.pulls[address.number];
+      if (pull == null || !_reviews._known.putIn(pull)) continue;
+      _tellRow(projectId, project, pull);
+      _keepMoved(projectId, project, pull);
     }
   }
+
+  /// The copies held of the PR at [address], each part of which read well.
+  List<PullCopy> copiesOf(_PullAddress address) => [
+    for (final (_, project) in _of(address))
+      if (project.pulls[address.number] case final pull? when pull.whole) pull,
+  ];
+
+  /// Whether a device has a list that holds the PR at [address] open, its
+  /// project's PRs or its Issues, which reads it.
+  bool reads(_PullAddress address) => _of(address).any((each) {
+    final (projectId, project) = each;
+    return project.pulls.containsKey(address.number) &&
+        (_watchers.containsKey(projectId) ||
+            _reviews._issueLists._watchers.containsKey(projectId));
+  });
 
   /// Keeps [pull], one of project [projectId]'s held in [project] that
   /// moved with no read of the list, in its repository's copy, after the
@@ -2399,6 +2479,10 @@ final class _PullLanes {
   bool _holds(int projectId, _ProjectPulls project) =>
       identical(_projects[projectId], project);
 }
+
+/// What asks GitHub about many PRs ([_PullLanes._askEach]): [whose] they are, as
+/// the log says it, and whether it [goesOn].
+typedef _Asker = ({String whose, bool Function() goesOn});
 
 /// A PR's review load, as its row counts it ([loadOf]).
 typedef _PullLoad = ({

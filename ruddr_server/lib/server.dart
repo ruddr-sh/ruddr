@@ -1638,6 +1638,10 @@ Future<Serverpod> _start(
   decisions.chatIssuesMoved = chatList.issuesMoved;
   // An issue's reply an agent drafted names its chat (S591).
   decisions.chatName = chatList.shownNameOf;
+  // The cards of the PRs in the chats the devices show are kept up from GitHub
+  // (S1022).
+  decisions.chatsShown = () => chatList.startReads.shown;
+  chatList.startReads.showed = decisions.chatShown;
   // Every chat but an archived one keeps its current turn (S151): as the
   // server starts, each one's and its map are built in the background, for
   // its model (S154).

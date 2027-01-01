@@ -17,6 +17,30 @@ void main() {
   const middle = 2;
   const newest = 3;
 
+  test(
+    'Given the start\'s reads told as a device shows a chat, and a device\'s stream of its own, '
+    'when one device shows a chat, a stream opens on another, and a third is told on a stream\'s order alone, '
+    'then the first two are told, each with the chats shown by then (S1022).',
+    () {
+      final reads = StartReads(activityOf: (_) => null);
+      addTearDown(reads.close);
+      final told = <List<int>>[];
+      reads.showed = () => told.add([...reads.shown]);
+      final device = reads.alike(device: 3);
+      addTearDown(device.close);
+
+      reads
+        ..show(leastRecent, device: 1)
+        ..opensOn(middle, device: 2);
+      device.show(newest, device: 3);
+
+      expect(told, [
+        [leastRecent],
+        [leastRecent, middle],
+      ]);
+    },
+  );
+
   group(
     'Given the reads of three chats asked, two at a time, the least recently active chat shown, its read held,',
     () {

@@ -1,0 +1,22 @@
+### How a review's pull request stands on GitHub, as the review's card in the
+### chat and its row in Work say it (S1022; review.md, *A PR's card in the chat
+### says how it stands*). One that merged or closed has its [state] alone.
+class: ReviewPull
+fields:
+  state: PullRequestState
+  ### The checks of its last commit: how many there are, how many of them still
+  ### run, and how many failed or were cancelled. All null while they aren't
+  ### known, as a new commit's until they're read; none there are is 0.
+  checks: int?
+  runningChecks: int?
+  failedChecks: int?
+  cancelledChecks: int?
+  ### The first that failed, else the first cancelled, by its name.
+  failingCheck: String?
+  ### Whose move it is, in the words of the pull requests' list, as `Waiting on
+  ### nielsen-k`; null while it isn't known.
+  move: String?
+  ### Whether it's yours.
+  onYou: bool
+  ### Whether [move] says that it's approved.
+  approved: bool

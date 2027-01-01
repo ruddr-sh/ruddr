@@ -1,6 +1,6 @@
 ### What a review's card draws of it (S154): its view's head and counts,
 ### read with no open of it, so neither its open time nor its language
-### servers move.
+### servers move. A closed review's says what it held as it closed (S1022).
 class: ChatReview
 fields:
   source: ReviewSource
@@ -15,3 +15,12 @@ fields:
   files: int
   units: int
   commits: int
+  ### How much it changes, as its row in Work counts it (S1022): [files] counts
+  ### generated ones too. Null until its code is read, and for one that closed
+  ### before S1022.
+  size: ReviewSize?
+  ### Where its row in Work stands (S1022): Waiting on you, To review or
+  ### Reviewed; null while it isn't known.
+  group: ReviewGroup?
+  ### How its pull request stands (S1022); null for a review of none.
+  pull: ReviewPull?

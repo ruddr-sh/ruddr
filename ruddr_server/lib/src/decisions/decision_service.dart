@@ -126,6 +126,7 @@ part 'head_folders.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
 part 'issue_pages.dart';
+part 'known_pulls.dart';
 part 'note_reads.dart';
 part 'on_github.dart';
 part 'opened_checks.dart';
@@ -135,6 +136,7 @@ part 'pull_checks.dart';
 part 'pull_closes.dart';
 part 'pull_github.dart';
 part 'pull_lanes.dart';
+part 'review_cards.dart';
 part 'review_gives.dart';
 part 'reviews.dart';
 part 'start_reads.dart';
@@ -326,6 +328,15 @@ final class DecisionService implements YoursOwed {
   /// issue's reply is (S591). Null until the server sets it, and for a chat
   /// it doesn't have.
   String? Function(int chatId)? chatName;
+
+  /// The chats the devices show now, as the server's start sets it
+  /// (StartReads.shown): the cards of the PRs in them are kept up from GitHub
+  /// (S1022). Null for none known.
+  Iterable<int> Function()? chatsShown;
+
+  /// A device shows a chat it didn't: its cards say how their PRs stand now
+  /// (S1022).
+  void chatShown() => reviews._known.cameInFront();
 
   /// The agents your notes and answers are typed into, and whose chats
   /// are told their decisions' and pages' events for you (S89, S211;

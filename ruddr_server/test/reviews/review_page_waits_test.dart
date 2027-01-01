@@ -44,6 +44,31 @@ void main() {
       return (page.waits, page.waitsSince?.toUtc());
     }
 
+    /// The decisions of a server of its own on [world]'s rows, started as the
+    /// server starts: before its agents read their chats, its hc out of reach,
+    /// and what follows git not set off yet.
+    Future<DecisionService> startedAsServer(DecisionWorld world) async {
+      final gateway = HcGateway(socketPath: '${world.directory}/offline.sock');
+      final agents = AgentService(
+        gateway: gateway,
+        hooksDirectory: '${world.directory}/hooks',
+        withSession: <T>(action) => action(sessionBuilder.build()),
+      );
+      addTearDown(gateway.stop);
+      addTearDown(agents.close);
+      final decisions = DecisionService(
+        directory: world.directory,
+        withSession: <T>(action) => action(sessionBuilder.build()),
+        team: world.chats.team,
+        agents: agents,
+        environment: scratchGit,
+      );
+      addTearDown(decisions.close);
+      await decisions.start();
+      await agents.start();
+      return decisions;
+    }
+
     group(
       "Given a coordinator on the branch \"picker\", one commit beyond main, whose review you opened at 10:00 holding your notes \"Why a picker?\" on lib/picker.dart's line 1 and \"Why three lines?\" on its line 2, its agent's answers to them at 10:05 and 10:10, which you haven't read, "
       'and the app following the pages,',
@@ -353,36 +378,83 @@ void main() {
           'when the server starts again, its decisions before its agents read their chats, as it starts, '
           "then the app's first row of its page waits on you as its agent asked, since 10:00.",
           () async {
-            // A server of its own, started as the server starts, its hc
-            // out of reach.
-            final gateway = HcGateway(
-              socketPath: '${world.directory}/offline.sock',
+            final decisions = await startedAsServer(world);
+            final first = await untilDone(
+              decisions.pages.watch().first,
+              'the app\'s first row of each page',
             );
-            final agents = AgentService(
-              gateway: gateway,
-              hooksDirectory: '${world.directory}/hooks',
-              withSession: <T>(action) => action(sessionBuilder.build()),
-            );
-            addTearDown(gateway.stop);
-            addTearDown(agents.close);
-            final decisions = DecisionService(
-              directory: world.directory,
-              withSession: <T>(action) => action(sessionBuilder.build()),
-              team: world.chats.team,
-              agents: agents,
-              environment: scratchGit,
-            );
-            addTearDown(decisions.close);
-            await decisions.start();
-            await agents.start();
-
-            final first = await decisions.pages.watch().first;
 
             final page = first.pages!.singleWhere((page) => page.id == pageId);
             expect(
               (page.waits, page.waitsSince?.toUtc()),
               (WorkWaits.ask, DateTime.utc(2026, 11, 15, 10)),
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator on the branch "picker", one commit beyond main, whose agent ran `ruddr review open`, its review opened by you since, its file unmarked, and its card kept as it was before that, waiting on you, as a stop between the two leaves it, '
+      'and the server stopped,',
+      () {
+        late DecisionWorld world;
+        late int pageId;
+
+        /// The review's row as the database has it.
+        Future<Review> kept() async => (await Review.db.findFirstRow(
+          sessionBuilder.build(),
+          where: (t) => t.pageId.equals(pageId),
+        ))!;
+
+        setUp(() async {
+          world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
+          final repository = await gitRepository(name: 'app');
+          await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          final coordinator = await world.coordinatorInRepository(repository);
+          await world.reviews.openFor(coordinator.token, null);
+          pageId = (await world.pageRowsOf(coordinator)).single.id!;
+          await world.reviews.opened(pageId);
+          await until(
+            () async => (await kept()).card?.group == ReviewGroup.toReview,
+            what: 'the card kept as it stands',
+          );
+          await world.decisions.close();
+          final row = await kept();
+          await Review.db.updateRow(
+            sessionBuilder.build(),
+            row.copyWith(
+              card: row.card!.copyWith(group: ReviewGroup.waitingOnYou),
+            ),
+            columns: (t) => [t.card],
+          );
+        });
+
+        test(
+          'when the server starts again, its decisions before its agents read their chats, and sets off what follows git once each page was summed with them, '
+          'then the review\'s card comes to stand under To review.',
+          () async {
+            final decisions = await startedAsServer(world);
+            await untilDone(
+              decisions.pages.watch().first,
+              'each page summed with the chats read',
+            );
+            await decisions.follow();
+            Future<ReviewGroup?> stands() async =>
+                (await decisions.reviews.cardOf(pageId))?.group;
+            await until(
+              () async => await stands() != ReviewGroup.waitingOnYou,
+              what: 'the card to wait on you no longer',
+            );
+            final group = await stands();
+
+            expect(group, ReviewGroup.toReview);
           },
         );
       },

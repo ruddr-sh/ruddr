@@ -134,6 +134,8 @@ final class _WorkRows {
                   error,
                 );
               });
+          // Its PRs' rows say how each stands now (S1022).
+          _reviews._known.cameInFront();
         }
         reading = _readings[projectId]!;
         rows = await _loaded(projectId);
@@ -278,6 +280,36 @@ final class _WorkRows {
     _queue(
       projectId,
       chat == null ? 'chat:$chatId' : _keyOfChat(chat) ?? 'chat:$chatId',
+    );
+  }
+
+  /// Whether a device has project [projectId]'s work open.
+  bool isWatched(int projectId) => _watchers.containsKey(projectId);
+
+  /// Whether a device has open the work that lists review [pageId]'s row
+  /// (S1022).
+  bool shows(int pageId) {
+    final page = _reviews._pages._rows[pageId];
+    return page != null &&
+        isWatched(page.projectId) &&
+        _keyOfReview(pageId) != null;
+  }
+
+  /// What review [pageId]'s PR's card says of how it stands moved (S1022): its
+  /// row says it too, with nothing of it counted again.
+  void said(int pageId) {
+    final page = _reviews._pages._rows[pageId];
+    final review = _reviews._rows[pageId];
+    if (page == null || review == null) return;
+    final rows = _rows[page.projectId];
+    final row = rows?['pr:$pageId'];
+    if (rows == null || row == null || !isWatched(page.projectId)) return;
+    final pull = _reviews._known.of(review);
+    if (jsonEncode(row.pull) == jsonEncode(pull)) return;
+    final now = rows[row.key] = row.copyWith(pull: pull);
+    _tell(
+      page.projectId,
+      WorkEvent(kind: WorkEventKind.changed, row: now),
     );
   }
 
@@ -1027,15 +1059,14 @@ final class _WorkRows {
     required DateTime? at,
     List<String>? heads,
   }) {
-    final closed = _reviews._rows[pageId]?.closed;
+    final review = _reviews._rows[pageId];
+    final closed = review?.closed;
     final waits = count.waits?.why;
-    final group = closed != null
-        ? ReviewGroup.reviewed
-        : waits != null
-        ? ReviewGroup.waitingOnYou
-        : count.left
-        ? ReviewGroup.toReview
-        : ReviewGroup.reviewed;
+    final group = _ReviewCards.standsAs(
+      closed: closed != null,
+      waits: waits != null,
+      left: count.left,
+    );
     return WorkRow(
       key: key,
       kind: kind,
@@ -1053,6 +1084,7 @@ final class _WorkRows {
       waits: waits,
       closed: closed,
       heads: heads,
+      pull: review == null ? null : _reviews._known.of(review),
     );
   }
 

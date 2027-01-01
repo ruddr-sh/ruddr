@@ -483,6 +483,10 @@ final class DecisionWorld {
     chats.list.issuesOf = decisions.reviews.issuesOfChat;
     chats.list.givenOf = decisions.reviews.givenTo;
     decisions.chatIssuesMoved = chats.list.issuesMoved;
+    // The cards of the PRs in the chats the devices show are kept up from
+    // GitHub, as `run` wires it (S1022).
+    decisions.chatsShown = () => chats.list.startReads.shown;
+    chats.list.startReads.showed = decisions.chatShown;
     await decisions.start();
     addTearDown(() => _stop(decisions));
     // What follows git, which `run` sets off once its list is ready (S545).
