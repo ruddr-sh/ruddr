@@ -4,7 +4,7 @@ import 'dart:io';
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
-import '../reads_aside.dart' show CouldNot;
+import '../reads_aside.dart' show CouldNot, ReadsOver;
 import '../serial.dart';
 import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart';
@@ -207,6 +207,10 @@ abstract base class _Watch<T extends Object> {
   var _isDueNow = false;
   var _isOver = false;
 
+  /// Why it couldn't tell as it tried last, logged once however often it tries;
+  /// null once it could.
+  String? _couldNot;
+
   Stream<T> get told => _out.stream;
 
   Future<void> _begin() async {
@@ -273,19 +277,28 @@ abstract base class _Watch<T extends Object> {
           if (_isOver) return;
           try {
             await _tell();
+            _couldNot = null;
           } on Object catch (error, stack) {
             if (_isOver) return;
-            views._log.couldNot('tell what chat $chatId runs', error);
-            if (error is! AgentException) return;
-            _out.addError(error, stack);
-            await _close();
+            if ('$error' != _couldNot) {
+              _couldNot = '$error';
+              views._log.couldNot('tell what chat $chatId runs', error);
+            }
+            if (error is AgentException) {
+              _out.addError(error, stack);
+              await _close();
+            } else if (error is! ReadsOver) {
+              // Nothing says as what it couldn't read can be again (S1035).
+              _moved();
+            }
           }
         }),
       );
     });
   }
 
-  /// Tells it as it stands.
+  /// Tells it as it stands. Whatever it throws but an [AgentException], it's
+  /// asked again once [BackgroundViews.every] passed.
   Future<void> _tell();
 
   /// Lets go of what it follows.
@@ -597,7 +610,20 @@ final class _CommandWatch extends _Watch<CommandPrinted> {
                 how: command == null ? RunEnding.unknown : RunEnding.restart,
               )
             : null);
-    final printed = await _printed(command, record, isOver: end != null);
+    ({String text, int from, RunRecord record}) printed;
+    (Object, StackTrace)? couldNot;
+    try {
+      printed = await _printed(command, record, isOver: end != null);
+    } on FileSystemException catch (error, stack) {
+      if (end == null) rethrow;
+      // Its end is told all the same, with what was read of it before (S1035).
+      couldNot = (error, stack);
+      printed = (
+        text: _last?.printed ?? '',
+        from: _last?.from ?? 0,
+        record: _last?.record ?? RunRecord.unread,
+      );
+    }
     final told = run ?? command?.run;
     final whole = command?.ran?.command ?? record?.command;
     final now = CommandPrinted(
@@ -615,6 +641,9 @@ final class _CommandWatch extends _Watch<CommandPrinted> {
     if ('$now' != '$_last') {
       _last = now;
       _add(now);
+    }
+    if (couldNot case (final error, final stack)?) {
+      Error.throwWithStackTrace(error, stack);
     }
     // Nothing says as its file grows, or is back.
     if (end == null &&

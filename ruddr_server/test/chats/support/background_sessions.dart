@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/chats/background_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -26,17 +27,43 @@ Future<AgentView> withSession(
 }
 
 /// What an app sees of what runs beside [world]'s chats' turns, told as soon as
-/// it moves.
-BackgroundViews viewsOf(ChatWorld world) {
+/// it moves; what they log goes to [log].
+BackgroundViews viewsOf(ChatWorld world, {List<String>? log}) {
   final views = BackgroundViews(
     agents: world.agents,
     list: world.list,
     transcripts: world.transcripts,
     every: const Duration(milliseconds: 20),
+    log: log?.add,
   );
   addTearDown(views.close);
   return views;
 }
+
+/// Sets the mode of the file at [path] to [mode], as `chmod` takes it.
+Future<void> setMode(String path, String mode) async {
+  final set = await Process.run('chmod', [mode, path]);
+  if (set.exitCode != 0) throw StateError('chmod $mode $path: ${set.stderr}');
+}
+
+/// Lets nobody read [file] any more, then prints [text] on in it, as a command
+/// that holds its file open does.
+Future<void> printUnread(File file, String text) async {
+  final held = await file.open(mode: FileMode.append);
+  try {
+    await setMode(file.path, '000');
+    await held.writeString(text);
+  } finally {
+    await held.close();
+  }
+}
+
+/// Waits until a view that logs to [log] tried to tell what it shows, and
+/// couldn't read it.
+Future<void> untilUnread(List<String> log) => until(
+  () => log.any((line) => line.startsWith('could not tell what chat')),
+  what: 'a read that fails',
+);
 
 /// What [stream] told so far, heard until the test ends.
 final class Heard<T> {
