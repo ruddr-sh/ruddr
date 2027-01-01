@@ -2,8 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/pull_standing.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
-    show ReviewClose, ReviewGroup;
+    show PullChecks, ReviewClose, ReviewGroup;
 import 'package:ruddr_flutter/src/model/work.dart';
 
 import '../support/fake_api.dart';
@@ -136,6 +137,99 @@ void main() {
         expect(
           (row.group, row.waits),
           (ReviewGroup.waitingOnYou, WorkWaits.answer),
+        );
+      },
+    );
+
+    test(
+      "when its snapshot comes with Design pages' reviews of #212, whose checks and whose move it is are known, of #213, where neither is yet, and of #214, with nothing of its PR, "
+      "then the app has each PR's state, and its checks and whose move it is where they're known.",
+      () async {
+        api.workStreams[kestrel]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'pr:7',
+                kind: wire.WorkRowKind.pr,
+                chatId: 3,
+                pageId: 7,
+                faces: [3],
+                folders: [],
+                units: [],
+                title: 'Pick a model from the list',
+                files: 9,
+                added: 412,
+                removed: 96,
+                group: wire.ReviewGroup.toReview,
+                pull: wire.ReviewPull(
+                  state: wire.PullRequestState.open,
+                  checks: 48,
+                  runningChecks: 2,
+                  failedChecks: 3,
+                  cancelledChecks: 1,
+                  failingCheck: 'build (safari)',
+                  move: 'Changes requested',
+                  onYou: true,
+                  approved: false,
+                ),
+              ),
+              wire.WorkRow(
+                key: 'pr:8',
+                kind: wire.WorkRowKind.pr,
+                chatId: 3,
+                pageId: 8,
+                faces: [3],
+                folders: [],
+                units: [],
+                title: 'Pick a model from the list',
+                files: 9,
+                added: 412,
+                removed: 96,
+                group: wire.ReviewGroup.toReview,
+                pull: wire.ReviewPull(
+                  state: wire.PullRequestState.draft,
+                  onYou: false,
+                  approved: false,
+                ),
+              ),
+              wire.WorkRow(
+                key: 'pr:9',
+                kind: wire.WorkRowKind.pr,
+                chatId: 3,
+                pageId: 9,
+                faces: [3],
+                folders: [],
+                units: [],
+                title: 'Pick a model from the list',
+                files: 9,
+                added: 412,
+                removed: 96,
+                group: wire.ReviewGroup.toReview,
+              ),
+            ],
+          ),
+        );
+        final rows = (await work.next).rows;
+
+        expect(
+          [for (final row in rows) row.pull],
+          const [
+            ReviewPull(
+              state: PullState.open,
+              checks: PullChecks(
+                checks: 48,
+                runningChecks: 2,
+                failedChecks: 3,
+                cancelledChecks: 1,
+                failingCheck: 'build (safari)',
+              ),
+              move: 'Changes requested',
+              yourMove: true,
+            ),
+            ReviewPull(state: PullState.draft),
+            null,
+          ],
         );
       },
     );
@@ -385,7 +479,7 @@ void main() {
 
     test(
       'when its snapshot holds a local branch\'s review, '
-      'then the app has it as a chat\'s work, its repository\'s folder and its branch.',
+      'then the app has it as a branch\'s, its chat\'s, with its repository\'s folder and its branch.',
       () async {
         api.workStreams[kestrel]!.last.add(
           wire.WorkEvent(
@@ -416,7 +510,7 @@ void main() {
         final rows = (await work.next).rows;
 
         expect(rowsOf(rows), [
-          'branch:44, chat, chat 31, page 44, faces 31, basalt pebble-sync, 3 +120 -8, toReview',
+          'branch:44, branch, chat 31, page 44, faces 31, basalt pebble-sync, 3 +120 -8, toReview',
         ]);
       },
     );

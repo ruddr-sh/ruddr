@@ -23,7 +23,7 @@ import '../support/motion.dart' show midMotion, motionLimit, moving, opacityOf;
 import '../support/pages.dart' show openPageIn;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_asks.dart';
-import '../support/pull_checks.dart' show PullChecks, checkLine;
+import '../support/pull_checks.dart' show MadeChecks, checkLine;
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
@@ -1402,7 +1402,7 @@ void main() {
         'when your note on it is opened in its conversation while its code comes, a check of its is clicked, and its files come, '
         "then the check's log stays on show (A662).",
         (tester) async {
-          final checks = PullChecks.of([CheckLogs.failed]);
+          final checks = MadeChecks.of([CheckLogs.failed]);
           final review = ComingReview(
             backend:
                 HarborAsk.backend(

@@ -20,10 +20,10 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startWithReview(tester, PullChecks.backend(PullChecks.drawn));
+      await startWithReview(tester, MadeChecks.backend(MadeChecks.drawn));
       await openReviewExpanded(tester);
       await openChecksAlone(tester);
-      await restOn(tester, checkLine(PullChecks.failedName));
+      await restOn(tester, checkLine(MadeChecks.failedName));
 
       final size = await captureWindow(tester, 'review-checks.light');
 
@@ -37,10 +37,10 @@ void main() {
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startWithReview(tester, PullChecks.backend(PullChecks.drawn));
+      await startWithReview(tester, MadeChecks.backend(MadeChecks.drawn));
       await openReviewExpanded(tester);
       await openChecksAlone(tester);
-      await restOn(tester, checkLine(PullChecks.failedName));
+      await restOn(tester, checkLine(MadeChecks.failedName));
 
       final size = await captureWindow(tester, 'review-checks.dark');
 
@@ -56,7 +56,7 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(
         tester,
-        PullChecks.backend(PullChecks.withCancelled),
+        MadeChecks.backend(MadeChecks.withCancelled),
       );
       await openReviewExpanded(tester);
       await openChecksAlone(tester);
@@ -75,7 +75,7 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(
         tester,
-        PullChecks.backend(PullChecks.withCancelled),
+        MadeChecks.backend(MadeChecks.withCancelled),
       );
       await openReviewExpanded(tester);
       await openChecksAlone(tester);

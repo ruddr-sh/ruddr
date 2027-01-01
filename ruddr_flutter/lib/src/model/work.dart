@@ -3,6 +3,7 @@ import 'package:ruddr_client/standing.dart' show workWaitsOnYou;
 
 import 'chat.dart';
 import 'page.dart';
+import 'pull_standing.dart' show ReviewPull;
 import 'review.dart';
 
 // A project's work as its Code lists it (A115; S130; review.md, *Round 3:
@@ -19,6 +20,9 @@ enum WorkKind {
 
   /// A PR's review a chat holds.
   pr,
+
+  /// A local branch's review a chat holds (S283).
+  branch,
 }
 
 /// Why a row of a project's work waits on you (S131): its agent asked you
@@ -77,6 +81,7 @@ class WorkRow {
     this.waits,
     this.landed = false,
     this.closed,
+    this.pull,
   });
 
   /// What keys it in the stream: `chat:<id>`, `team:<coordinator>` or
@@ -129,6 +134,10 @@ class WorkRow {
   /// null for one open.
   final ReviewClose? closed;
 
+  /// Its pull request, as its review's card says it (S1022): null for a row of
+  /// none, before GitHub is read, and from a server before S1022.
+  final ReviewPull? pull;
+
   /// Whether it waits on you (review.md, *A Code door on each chat*: "its
   /// reviews that wait on you"): under Waiting on you, or, its review
   /// closed, under Reviewed with a thread for you (S291), as its dot and
@@ -158,7 +167,8 @@ class WorkRow {
       other.group == group &&
       other.waits == waits &&
       other.landed == landed &&
-      other.closed == closed;
+      other.closed == closed &&
+      other.pull == pull;
 
   @override
   int get hashCode => Object.hash(
@@ -180,6 +190,7 @@ class WorkRow {
     waits,
     landed,
     closed,
+    pull,
   );
 }
 

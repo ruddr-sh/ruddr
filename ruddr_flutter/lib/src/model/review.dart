@@ -1379,6 +1379,9 @@ abstract interface class ReviewHead {
   bool get ofTeam;
 }
 
+/// How many files a review changes, and the lines they add and remove.
+typedef ReviewSize = ({int files, int added, int removed});
+
 /// A review's head as a chat's model holds it for its card (S154), read
 /// without opening the review.
 @immutable
@@ -1393,6 +1396,9 @@ class ChatReview implements ReviewHead {
     this.fileCount = 0,
     this.unitCount = 0,
     this.commitCount = 0,
+    this.size,
+    this.group,
+    this.pull,
   });
 
   /// What a card draws of [review], as the server's model of a chat holds it.
@@ -1427,6 +1433,20 @@ class ChatReview implements ReviewHead {
   final int unitCount;
   @override
   final int commitCount;
+
+  /// How much it changes, its generated files left out, as its row in Work says
+  /// it (S1022), which stands as it was once it closed; null before its code is
+  /// read, and from a server before S1022.
+  final ReviewSize? size;
+
+  /// The group its row stands in in Work (S1022), so that its card and its row
+  /// never disagree on whether you've read its changes; null from a server that
+  /// says none.
+  final ReviewGroup? group;
+
+  /// Its pull request; null for a review of none, before GitHub is read, and
+  /// from a server before S1022.
+  final ReviewPull? pull;
 
   @override
   bool get ofWork => source == ReviewSource.branch && folderCount > 0;

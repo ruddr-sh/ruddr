@@ -417,7 +417,7 @@ void main() {
 
       expect(
         (
-          row: find.text('basalt · pebble-sync').evaluate().length,
+          row: find.textContaining('basalt · pebble-sync').evaluate().length,
           why: faceSays(
             "kestrel isn't a git repository, so Work has no changes to show",
           ).evaluate().length,

@@ -244,6 +244,20 @@ abstract final class CodeWork {
     group: ReviewGroup.toReview,
   );
 
+  /// Brief's work, committed on [branch] of kestrel, with no review yet.
+  static WorkRow briefOn(String branch) => WorkRow(
+    key: briefWork.key,
+    kind: WorkKind.chat,
+    chat: brief.id,
+    faces: briefWork.faces,
+    folders: [WorkFolder(name: 'kestrel', branch: branch)],
+    files: briefWork.files,
+    added: briefWork.added,
+    removed: briefWork.removed,
+    at: briefWork.at,
+    group: ReviewGroup.toReview,
+  );
+
   /// app-implementer-2's work, nothing left beyond main.
   static final implementer2Work = WorkRow(
     key: 'chat:33',
@@ -271,6 +285,32 @@ abstract final class CodeWork {
     removed: 2,
     at: DateTime(2026, 11, 19, 15, 30),
     group: ReviewGroup.toReview,
+  );
+
+  /// Design pages' review of kestrel's branch [branch], with no PR, of four
+  /// files, to review unless [group] says else, its agent last writing at 13:42;
+  /// closed as [closed] says, when given, with no file as an older server left
+  /// one, and with what isn't [committed] yet.
+  static WorkRow branchReview(
+    String branch, {
+    bool committed = true,
+    ReviewGroup group = ReviewGroup.toReview,
+    ReviewClose? closed,
+  }) => WorkRow(
+    key: 'branch:78',
+    kind: WorkKind.branch,
+    chat: designPages.id,
+    page: const PageId(78),
+    faces: [designPages.id],
+    folders: [
+      WorkFolder(name: 'kestrel', branch: branch, uncommitted: !committed),
+    ],
+    files: closed == null ? 4 : 0,
+    added: closed == null ? 96 : 0,
+    removed: closed == null ? 8 : 0,
+    at: DateTime(2026, 11, 19, 13, 42),
+    group: group,
+    closed: closed,
   );
 
   /// Design pages' review of PR #77, "Picker keeps its place", from

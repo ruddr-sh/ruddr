@@ -2278,7 +2278,8 @@ List<LineRun> reviewTitleRunsOf(ReviewHead review) => switch (review) {
 /// `4 units in flight · 61 files` (S131), generated code's files left out
 /// (S160), and one narrowed to a unit its name and files, as
 /// `A225 · 18 files` (A297); else its head and how many commits, as
-/// `74271bd · 15 commits`.
+/// `74271bd · 15 commits`, or its head alone where it counts none, as one a
+/// server before S1022 emptied as it closed does.
 String reviewHeadOf(ReviewHead review) {
   // One narrowed to a unit (A297; page 72's #unit-c): its name and files.
   if (review case Review(scope: final unit?)) {
@@ -2293,7 +2294,10 @@ String reviewHeadOf(ReviewHead review) {
     return '${foldersLabel(review.folderCount)} · '
         '${countLabel(review.fileCount, 'file')}';
   }
-  return '${shortSha(review.head)} · ${countLabel(review.commitCount, 'commit')}';
+  return [
+    shortSha(review.head),
+    if (review.commitCount > 0) countLabel(review.commitCount, 'commit'),
+  ].join(' · ');
 }
 
 /// [reviewHeadOf] [review] as its bar says it: a local branch's with how

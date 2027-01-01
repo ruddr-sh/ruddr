@@ -1262,10 +1262,12 @@ class FakeBackend implements Backend {
             decision.topic == page.topic)
           decision.id,
     ],
-    review: switch (_reviews[page.id]) {
-      final review? when page.review => ChatReview.of(review),
-      _ => null,
-    },
+    review:
+        _reviewCards[page.id] ??
+        switch (_reviews[page.id]) {
+          final review? when page.review => ChatReview.of(review),
+          _ => null,
+        },
   );
 
   /// What the history above each chat's turn that fills the devices' view
@@ -1961,6 +1963,7 @@ class FakeBackend implements Backend {
       _pageChanges.stream.listen((_) => tellEveryHeld()),
       _pageViewChanges.stream.listen((_) => tellEveryHeld()),
       _reviewChanges.stream.listen((_) => tellEveryHeld()),
+      _reviewCardChanges.stream.listen((_) => tellEveryHeld()),
       _stateChanges.stream.listen((change) {
         if (tells(change.$1)) {
           tell(ChatStateChanged(change.$1, change.$2));
@@ -13185,6 +13188,19 @@ class FakeBackend implements Backend {
       for (final row in rows) row.author == login ? row.inLane(lane) : row,
     ]);
     _pullsChanged(project);
+  }
+
+  /// What each review's card says where [tellReviewCard] told it, by its page:
+  /// any other says what its review does, with nothing of its PR, as from a
+  /// server before S1022.
+  final _reviewCards = <PageId, ChatReview>{};
+  final _reviewCardChanges = StreamController<PageId>.broadcast();
+
+  /// Tells the chat that holds review [page] what its card says now, as the
+  /// server does once something the card draws moved (S1022).
+  void tellReviewCard(PageId page, ChatReview card) {
+    _reviewCards[page] = card;
+    _reviewCardChanges.add(page);
   }
 
   /// Tells each watch of [review] as it is now, as the server tells a new

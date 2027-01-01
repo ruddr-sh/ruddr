@@ -18,7 +18,7 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openReviewOnPhone(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewOnPhone(tester, MadeChecks.backend(MadeChecks.drawn));
 
       final size = await captureWindow(
         tester,
@@ -35,7 +35,7 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openReviewOnPhone(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewOnPhone(tester, MadeChecks.backend(MadeChecks.drawn));
 
       final size = await captureWindow(tester, 'review-checks-phone-list.dark');
 
@@ -49,7 +49,7 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openReviewOnPhone(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewOnPhone(tester, MadeChecks.backend(MadeChecks.drawn));
       await openChecks(tester);
 
       final size = await captureWindow(tester, 'review-checks-phone.light');
@@ -64,7 +64,7 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openReviewOnPhone(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewOnPhone(tester, MadeChecks.backend(MadeChecks.drawn));
       await openChecks(tester);
 
       final size = await captureWindow(tester, 'review-checks-phone.dark');

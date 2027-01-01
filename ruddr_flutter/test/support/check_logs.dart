@@ -254,7 +254,7 @@ abstract final class CheckLogs {
   /// PR #212 on a server that reads logs, with [checks], one failed and Analyze
   /// passed unless given, the failed one's log kept, its base passing.
   static FakeBackend backend([ReviewChecks? checks]) =>
-      PullChecks.backend(checks ?? PullChecks.of([failed, analyze]))
+      MadeChecks.backend(checks ?? MadeChecks.of([failed, analyze]))
         ..setCheck(readOf(failed), lines: lines)
         ..checkFilesGiven.addAll({
           changedPath: changedPath,
@@ -278,7 +278,7 @@ abstract final class CheckLogs {
 
   /// Thirty checks: twelve of the integration tests' fifteen failed, both of the
   /// charts', and the rest passed.
-  static final many = PullChecks.of([
+  static final many = MadeChecks.of([
     for (var n = 1; n <= 12; n++) _station(n),
     for (var n = 13; n <= 15; n++)
       row(

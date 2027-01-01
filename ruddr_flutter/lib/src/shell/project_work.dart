@@ -19,7 +19,7 @@ import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
-import '../widgets/middle_cut.dart' show EndCut, lineWidthOf, spanWidthOf;
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
@@ -32,6 +32,8 @@ import 'list_spots.dart';
 import 'message_text.dart' show titleSpansOf;
 import 'on_its_way.dart';
 import 'pages_state.dart' show agentPageProvider;
+import 'pull_actions.dart' show PullMarkSize, PullStateSaid;
+import 'review_pull_says.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
 import 'trail.dart';
@@ -177,63 +179,58 @@ class CodeSwitch extends ConsumerWidget {
 
 /// Why a row of the work waits on you, as its line says it
 /// ([workWordsOf]), and a chat's row's card its review (A188): its agent
-/// asks you to check its work, or answered your note; on the [phone],
-/// shorter.
-String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
-  WorkWaits.ask => phone ? 'asks you to check' : 'asks you to check its work',
+/// asks you to check its work, or answered your note.
+String workWaitsWords(WorkWaits waits) => switch (waits) {
+  WorkWaits.ask => 'asks you to check its work',
   WorkWaits.answer => 'answered your note',
 };
 
-/// What a row of the work says (round 3 of design page 4, `.wr .l1`): what it
-/// leads with, its [lead], then [what] it is and where it [stands].
+/// What a row of the work says in words (round 3 of design page 4; design page
+/// 158): what it leads with, its [lead], and [what] that is, beside it; then, on
+/// its last line, [whose] it is and where it [stands].
 ///
-/// It leads with its chat's name, and says what it is: a chat's its agent,
-/// [agent] by its name, as Claude; a team's that it is one, with how many
-/// of its units are in flight and how many landed today (S374;
-/// [teamCountsOf]), else, from a server before S374, how many units it
-/// has once it has any, or that its units landed once every one has; then
-/// that its chat ended, as its own row says ([hasEnded]).
+/// A chat's own work and a team's lead with the chat's name, and say what they
+/// are: a chat's its agent, [agent] by its name, as Claude; a team's that it is
+/// one, with how many of its units are in flight and how many landed today
+/// (S374; [teamCountsOf]), else, from a server before S374, how many units it
+/// has once it has any, or that its units landed once every one has; then that
+/// its chat ended, as its own row says ([hasEnded]).
 ///
-/// A PR's review leads with its PR's title instead, so that two of one chat
-/// read apart, and says whose it is, or nothing [inChat], that chat's own
-/// Code, where every row is its (L758).
+/// A PR's review leads with its PR's title, and a branch's with the branch, so
+/// that two of one chat read apart (L758), and each says whose it is, or
+/// nothing [inChat], that chat's own Code, where every row is its.
 ///
-/// Where it stands: how its review closed, merged or closed, once it did
-/// (S291; review.md, *A PR's review closes with its PR*), and why it waits on
-/// you, while it does: its agent asks you to check its work, or answered your
-/// note. On the [phone], a chat's or a team's row that waits says where it
-/// stands alone, and any row its why shorter. Its row cuts the others short,
-/// never where it stands.
-({List<LineRun> lead, List<LineRun> what, String stands}) workWordsOf(
-  WorkRow row,
-  Chat chat,
-  String agent, {
-  bool phone = false,
-  bool inChat = false,
-}) {
-  final waits = switch (row.waits) {
-    final waits? => workWaitsWords(waits, phone: phone),
-    null => null,
-  };
-  final stands = [?row.closed?.name, ?waits].join(' · ');
-  final name = LineRun(chat.name);
-  final ended = [if (hasEnded(chat)) const LineRun(' · ended')];
-  if (_titleOf(row) case final title?) {
+/// Where it stands: how its review closed, merged or closed, once it did (S291;
+/// review.md, *A PR's review closes with its PR*), unless its PR's state says it
+/// already; and why it waits on you, while it does.
+({
+  List<LineRun> lead,
+  List<LineRun> what,
+  List<LineRun> whose,
+  List<String> stands,
+})
+workWordsOf(WorkRow row, Chat chat, String agent, {bool inChat = false}) {
+  final stands = [
+    if (row.pull == null) ?row.closed?.name,
+    if (row.waits case final waits?) workWaitsWords(waits),
+  ];
+  final name = [
+    LineRun(chat.name),
+    if (hasEnded(chat)) const LineRun(' · ended'),
+  ];
+  if (_leadOf(row) case final lead?) {
     return (
-      lead: titleRunsOf(title),
-      what: inChat ? const [] : [name, ...ended],
+      lead: lead,
+      what: const [],
+      whose: inChat ? const [] : name,
       stands: stands,
     );
   }
-  if (phone && waits != null) {
-    return (lead: [name], what: const [], stands: stands);
-  }
   final units = row.units.length;
   return (
-    lead: [name],
+    lead: [name.first],
     what: [
       LineRun(switch (row.kind) {
-        WorkKind.chat || WorkKind.pr => agent,
         WorkKind.team when row.landed => 'a team · its units landed',
         WorkKind.team when row.inFlight != null => teamCountsOf(
           inFlight: row.inFlight!,
@@ -241,16 +238,24 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
         ),
         WorkKind.team when units == 0 => 'a team',
         WorkKind.team => 'a team · ${countLabel(units, 'unit')}',
+        WorkKind.chat || WorkKind.pr || WorkKind.branch => agent,
       }),
-      ...ended,
+      ...name.skip(1),
     ],
+    whose: const [],
     stands: stands,
   );
 }
 
-/// The title [row] leads with, its PR's (L758); null for a chat's or a
-/// team's.
-String? _titleOf(WorkRow row) => row.kind == WorkKind.pr ? row.title : null;
+/// What [row] leads with in its chat's name's place: a PR's title (L758), or a
+/// branch's name; null for a chat's or a team's, and for one that says neither.
+List<LineRun>? _leadOf(WorkRow row) => switch (row) {
+  WorkRow(kind: WorkKind.pr, :final title?) => titleRunsOf(title),
+  WorkRow(kind: WorkKind.branch, folders: [final folder, ...]) => [
+    LineRun(folder.branch),
+  ],
+  _ => null,
+};
 
 /// What a team's row says it is (round 3 of design page 4, `.wr .l1`):
 /// "a team", then how many of its units are in flight, [inFlight], and how
@@ -264,13 +269,6 @@ String teamCountsOf({required int inFlight, required int landedToday}) {
   return ['a team', if (counts.isNotEmpty) counts.join(', ')].join(' · ');
 }
 
-/// [folder] as its chip names it: its name and branch, or that what it
-/// holds isn't committed yet; a PR's, which is [named] by its repository and
-/// number (L752), by those in its folder's place.
-String workFolderLabel(WorkFolder folder, {String? named}) => folder.uncommitted
-    ? '${folder.name} · not committed'
-    : '${named ?? folder.name} · ${folder.branch}';
-
 /// Whether [row], of the chat named [name], holds what Find looks for: in
 /// its chat's name, a folder's name or branch, a unit, what its PR is [named]
 /// by, or its PR's title, as it's drawn or as it was typed ([titleTextsOf]).
@@ -283,22 +281,47 @@ bool workFinds(String find, WorkRow row, String name, {String? named}) =>
       if (row.title case final title?) ...titleTextsOf(title),
     ]);
 
+/// The groups Code's Work lists, in their order: those every list has, and,
+/// before what you're done with, the pull requests you've read that are still
+/// open, so that you see their checks end and their approval come (A796;
+/// review-card/p2; design page 158).
+enum WorkGroup {
+  waitingOnYou('Waiting on you'),
+  toReview('To review'),
+  openPulls('Open pull requests'),
+  reviewed('Reviewed');
+
+  const WorkGroup(this.label);
+
+  /// Its heading's words.
+  final String label;
+
+  /// Where [row] stands: where the server says, but for one you've read whose
+  /// pull request is open.
+  static WorkGroup of(WorkRow row) => switch (row.group) {
+    ReviewGroup.waitingOnYou => waitingOnYou,
+    ReviewGroup.reviewed when row.pull?.state.over == false => openPulls,
+    ReviewGroup.reviewed => reviewed,
+    ReviewGroup.toReview || ReviewGroup.generated => toReview,
+  };
+}
+
 /// The rows of a project's work by their group, each the latest first and
 /// those of no time last, and only those whose chat the window has, by its
 /// name in [names]; Find reads what [pulls] names a PR's by too.
-Map<ReviewGroup, List<WorkRow>> workByGroup(
+Map<WorkGroup, List<WorkRow>> workByGroup(
   List<WorkRow> rows,
   Map<ChatId, String> names, {
   Map<PageId, String> pulls = const {},
   String find = '',
 }) {
-  final groups = <ReviewGroup, List<WorkRow>>{};
+  final groups = <WorkGroup, List<WorkRow>>{};
   for (final row in rows) {
     final name = names[row.chat];
     if (name == null || !workFinds(find, row, name, named: pulls[row.page])) {
       continue;
     }
-    (groups[row.group] ??= []).add(row);
+    (groups[WorkGroup.of(row)] ??= []).add(row);
   }
   for (final group in groups.values) {
     group.sort((a, b) {
@@ -341,9 +364,9 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
     chats.value?.where((chat) => chat.id == id).firstOrNull;
 
 /// Code's Work (round 3 of design page 4, `.wl`): Find first, by a row's
-/// chat, folder or unit, then the three groups every list has, Waiting on
-/// you, To review and Reviewed, each under its heading with how many it
-/// holds, while it holds any, Reviewed folded until a click opens it. While
+/// chat, folder or unit, then its groups ([WorkGroup]), Waiting on you, To
+/// review, Open pull requests and Reviewed, each under its heading with how
+/// many it holds, while it holds any, Reviewed folded until a click opens it. While
 /// Find looks, what it finds, every group open on it, and a group left
 /// with none folding away. A row that comes to stand in another group
 /// glides there (motion.md, *Lists*). A row opens its review
@@ -540,10 +563,10 @@ class ProjectWork extends HookConsumerWidget {
                       ? spots.projectRowsOf(project.id, CodeShows.work)
                       : spots.rowsOf(chat, CodeShows.work),
                   children: [
-                    for (final group in ReviewGroup.values)
+                    for (final group in WorkGroup.values)
                       if (groups[group] case final shown?
                           when shown.isNotEmpty) ...[
-                        if (group == ReviewGroup.reviewed)
+                        if (group == WorkGroup.reviewed)
                           FoldingSection(
                             key: ValueKey(group),
                             name: group.label,
@@ -560,7 +583,7 @@ class ProjectWork extends HookConsumerWidget {
                             key: ValueKey(group),
                             padding: heading,
                           ),
-                        if (group != ReviewGroup.reviewed ||
+                        if (group != WorkGroup.reviewed ||
                             finding ||
                             reviewedOpen.value)
                           for (final row in shown)
@@ -577,7 +600,7 @@ class ProjectWork extends HookConsumerWidget {
                                     row.chat,
                                     page: row.page,
                                     expand: chat == null,
-                                    waiting: group == ReviewGroup.waitingOnYou,
+                                    waiting: group == WorkGroup.waitingOnYou,
                                     from: PlaceHere.of(context, ref),
                                   ),
                             ),
@@ -635,17 +658,12 @@ class WorkFind extends ConsumerWidget {
   }
 }
 
-/// A row of a project's work (`.wr`): its faces, a team's coordinator's
-/// with a member's; its chat's name, or its PR's title, what it is and where
-/// it stands ([workWordsOf]), cut short before where it stands, which always
-/// shows, those of a PR's under its title on the phone and where the title
-/// doesn't stand whole beside them; its folders as chips, a branch's or one
-/// not committed, after a team's units;
-/// and at its end, but on the phone, how many files it changes with their
-/// lines added and removed, and its time. One waiting on you carries the
-/// dot at its start, and so does one whose review closed with a thread for
-/// you, under Reviewed (S291). A click opens its review. It reads its chat
-/// and the chats of its faces, two at the most, each alone.
+/// A row of a project's work (`.wr`; design page 158's `.wkr.nw`): its faces, a
+/// team's coordinator's with a member's, and what it says ([_RowWords]). One
+/// waiting on you carries the dot at its start, and so does one whose review
+/// closed with a thread for you, under Reviewed (S291). A click opens its
+/// review. It reads its chat and the chats of its faces, two at the most, each
+/// alone.
 class WorkRowTile extends ConsumerWidget {
   const WorkRowTile({
     super.key,
@@ -659,7 +677,7 @@ class WorkRowTile extends ConsumerWidget {
   final DateTime now;
 
   /// Whether it stands in its chat's own Code, which says the chat's name for
-  /// no PR.
+  /// no PR, and for no branch.
   final bool inChat;
   final VoidCallback onTap;
 
@@ -674,23 +692,10 @@ class WorkRowTile extends ConsumerWidget {
       for (final face in row.faces.take(2))
         ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, face))),
     ];
-    final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final padding = phone
         ? const EdgeInsets.all(10)
         : const EdgeInsets.symmetric(horizontal: 12, vertical: 10);
-    final at = row.at;
-    final named = _pullNamed(ref, row);
-    final chips = [
-      for (final unit in row.units) WorkChip(label: unit, mono: false),
-      for (final folder in row.folders)
-        WorkChip(
-          glyph: folder.uncommitted ? Glyphs.folder : Glyphs.branch,
-          label: workFolderLabel(folder, named: named),
-          outlined: folder.uncommitted,
-        ),
-    ];
-    final detail = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return MergeSemantics(
       child: ListRowGround(
         padding: padding,
@@ -706,166 +711,21 @@ class WorkRowTile extends ConsumerWidget {
                 ),
                 SizedBox(width: phone ? 12 : 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      // What it leads with takes the room it needs, cut short
-                      // at the row's, less what it leaves the others; what
-                      // it is takes what's left, cut short before where it
-                      // stands, which always shows (A202).
-                      LayoutBuilder(
-                        builder: (context, room) {
-                          final words = workWordsOf(
-                            row,
-                            chat,
-                            ref.watch(agentProvider(chat.kind)).name,
-                            phone: phone,
-                            inChat: inChat,
-                          );
-                          final titled = _titleOf(row) != null;
-                          final detail = TextStyle(
-                            fontSize: FontSizes.s,
-                            color: palette.ink3,
-                          );
-                          final kept = words.stands.isEmpty
-                              ? ''
-                              : words.what.isEmpty
-                              ? words.stands
-                              : ' · ${words.stands}';
-                          final what = titleSpansOf(
-                            words.what,
-                            palette: palette,
-                            fontSize: FontSizes.s,
-                          );
-                          final leadStyle = TextStyle(
-                            fontSize: phone ? 15 : 14,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          );
-                          final leadSpan = TextSpan(
-                            children: titleSpansOf(
-                              words.lead,
-                              palette: palette,
-                              fontSize: leadStyle.fontSize!,
-                            ),
-                          );
-                          final lead = Text.rich(
-                            leadSpan,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: leadStyle,
-                          );
-                          final whatLine = Text.rich(
-                            TextSpan(children: what),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: detail,
-                          );
-                          final rest = kept.isEmpty
-                              ? WholeLine(child: whatLine)
-                              : EndCut.spans(what, kept: kept, style: detail);
-                          final more = what.isNotEmpty || kept.isNotEmpty;
-                          // What it is, and where it stands, take a line
-                          // each under its name where the phone's text is
-                          // larger, which leaves them none beside it (A496).
-                          final apart =
-                              kept.isNotEmpty && TextSize.larger(context);
-                          // A PR's title has a line to itself, whose it is and
-                          // where it stands under it, on the phone, and where
-                          // it doesn't stand whole beside them (L758).
-                          final over =
-                              titled &&
-                              more &&
-                              (phone ||
-                                  spanWidthOf(
-                                            context,
-                                            leadSpan,
-                                            style: leadStyle,
-                                          ) +
-                                          8 +
-                                          spanWidthOf(
-                                            context,
-                                            TextSpan(
-                                              children: [
-                                                ...what,
-                                                TextSpan(text: kept),
-                                              ],
-                                            ),
-                                            style: detail,
-                                          ) >
-                                      room.maxWidth);
-                          if (apart || over) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                lead,
-                                if (apart) ...[
-                                  if (what.isNotEmpty) whatLine,
-                                  Text(words.stands, style: detail),
-                                ] else
-                                  rest,
-                              ],
-                            );
-                          }
-                          // Where it stands, after the least of what it is.
-                          final keeps = kept.isEmpty
-                              ? 0.0
-                              : 8 +
-                                    lineWidthOf(
-                                      context,
-                                      what.isEmpty ? kept : '…$kept',
-                                      style: detail,
-                                    );
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: math.max(0, room.maxWidth - keeps),
-                                ),
-                                child: lead,
-                              ),
-                              if (more)
-                                Flexible(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(left: 8),
-                                    child: rest,
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                      if (chips.isNotEmpty)
-                        Wrap(spacing: 6, runSpacing: 6, children: chips),
-                    ],
+                  child: _RowWords(
+                    row: row,
+                    words: workWordsOf(
+                      row,
+                      chat,
+                      ref.watch(agentProvider(chat.kind)).name,
+                      inChat: inChat,
+                    ),
+                    named: _pullNamed(ref, row),
+                    time: switch (row.at) {
+                      final at? => whenLabel(at, now, hours),
+                      null => null,
+                    },
                   ),
                 ),
-                if (!phone) ...[
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    spacing: 5,
-                    children: [
-                      ChangedLines(
-                        files: row.files,
-                        added: row.added,
-                        removed: row.removed,
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 12,
-                          color: palette.ink3,
-                        ),
-                      ),
-                      if (at != null)
-                        Text(whenLabel(at, now, hours), style: detail),
-                    ],
-                  ),
-                ],
               ],
             ),
             if (row.waitsOnYou)
@@ -878,6 +738,282 @@ class WorkRowTile extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What a row of the work says, on the same lines whatever it is (A796;
+/// review.md, *Its row in Work says the same*; design page 158):
+///
+/// - **What it leads with** ([workWordsOf]), and a PR's state at the line's end.
+/// - **What it changes:** a PR's by what it's [named], as `harbor#479`, its checks
+///   and its size; any other's by its folder, then its branch, unless it leads
+///   with it, or that it isn't committed, and its size. Several folders take a
+///   line each, the size on the last, in all. Its [time] ends the first. On the
+///   phone, it says no size. Only a branch is cut short here: a PR's checks take
+///   a second line where they need it.
+/// - **Its last line,** where there's something for it: its chat's name, for one
+///   that leads with a title or a branch, out of that chat's own Code; whose
+///   move its PR is, in the gold pill only while it's yours; where it stands;
+///   and a team's units, as chips. None of it is cut short: it goes on to a line
+///   under it where it has no room.
+class _RowWords extends StatelessWidget {
+  const _RowWords({
+    required this.row,
+    required this.words,
+    required this.named,
+    required this.time,
+  });
+
+  final WorkRow row;
+  final ({
+    List<LineRun> lead,
+    List<LineRun> what,
+    List<LineRun> whose,
+    List<String> stands,
+  })
+  words;
+  final String? named;
+  final String? time;
+
+  /// How tall its last line is, its pill's, the pill there or not.
+  static const _lastLine = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final facts = _facts(context);
+    final last = _last(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _first(context),
+        const SizedBox(height: 2),
+        for (final (index, line) in facts.indexed)
+          if (time case final time? when index == 0)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: 8,
+              children: [
+                Expanded(child: line),
+                Text(
+                  time,
+                  style: TextStyle(
+                    fontSize: FontSizes.xs,
+                    color: Palette.of(context).ink3,
+                  ),
+                ),
+              ],
+            )
+          else
+            line,
+        if (last != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: TextSize.box(context, _lastLine),
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                heightFactor: 1,
+                child: last,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// [span] on one line, cut at its end.
+  static Widget _line(InlineSpan span, TextStyle style) => Text.rich(
+    span,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
+
+  Widget _first(BuildContext context) {
+    final palette = Palette.of(context);
+    final size = FormFactor.of(context) == FormFactor.phone ? 15.0 : 14.0;
+    final lead = _line(
+      TextSpan(
+        children: titleSpansOf(words.lead, palette: palette, fontSize: size),
+      ),
+      TextStyle(
+        fontSize: size,
+        fontWeight: FontWeight.w600,
+        color: palette.ink,
+      ),
+    );
+    if (words.what.isEmpty) {
+      return Row(
+        spacing: 8,
+        children: [
+          Expanded(child: lead),
+          if (row.pull case final pull?)
+            PullStateSaid(pull.state, size: PullMarkSize.onCard),
+        ],
+      );
+    }
+    // What it leads with takes the room it needs; what it is takes what's left.
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room.maxWidth),
+            child: lead,
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: WholeLine(
+                child: _line(
+                  TextSpan(
+                    children: titleSpansOf(
+                      words.what,
+                      palette: palette,
+                      fontSize: FontSizes.s,
+                    ),
+                  ),
+                  TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _facts(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final style = reviewFactsStyle(palette);
+    final size = (files: row.files, added: row.added, removed: row.removed);
+    TextSpan bold(String words) => TextSpan(
+      text: words,
+      style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
+    );
+    // Whole, on a second line where one has no room for it. A PR whose page the
+    // window has yet to read goes by its repository alone till then.
+    if (named ?? (row.pull == null ? null : row.folders.firstOrNull?.name)
+        case final named?) {
+      return [
+        Text.rich(
+          dotted([
+            bold(named),
+            ...reviewFactsOf(
+              palette,
+              pull: row.pull,
+              size: phone ? null : size,
+            ),
+          ]),
+          style: style,
+        ),
+      ];
+    }
+    final changes = phone
+        ? const <InlineSpan>[]
+        : reviewFactsOf(palette, pull: null, size: size);
+    // One whose review closed says no count that it lost as it did.
+    final said = changes.isEmpty && !phone && row.closed == null
+        ? const [TextSpan(text: 'no changes')]
+        : changes;
+    if (row.folders.isEmpty) return [Text.rich(dotted(said), style: style)];
+    // A branch is cut short, but where the phone's text is larger.
+    final larger = TextSize.larger(context);
+    return [
+      for (final (index, folder) in row.folders.indexed)
+        if ([
+              bold(folder.name),
+              if (folder.uncommitted)
+                const TextSpan(text: ' · not committed')
+              else if (row.kind != WorkKind.branch) ...[
+                const TextSpan(text: ' · '),
+                TextSpan(
+                  text: folder.branch,
+                  style: const TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: FontSizes.xs,
+                  ),
+                ),
+              ],
+            ]
+            case final where)
+          if (index == row.folders.length - 1 && said.isNotEmpty)
+            // Its size stands whole, its branch cut before it.
+            EndCut.before(
+              TextSpan(
+                children: [
+                  const TextSpan(text: ' · '),
+                  ...said,
+                  if (index > 0 && row.files > 0)
+                    const TextSpan(text: ' in all'),
+                ],
+              ),
+              where,
+              style: style,
+            )
+          else
+            Text.rich(
+              TextSpan(children: where),
+              maxLines: larger ? null : 1,
+              overflow: larger ? null : TextOverflow.ellipsis,
+              style: style,
+            ),
+    ];
+  }
+
+  Widget? _last(BuildContext context) {
+    final palette = Palette.of(context);
+    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final whose = titleSpansOf(
+      words.whose,
+      palette: palette,
+      fontSize: FontSizes.s,
+    );
+    final pull = row.pull;
+    final move = pull?.move;
+    final yours = pull != null && move != null && pull.yourMove;
+    final said = [if (move != null && !yours) move, ...words.stands];
+    if (yours || row.units.isNotEmpty) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (whose.isNotEmpty)
+            Text.rich(TextSpan(children: whose), style: style),
+          if (yours) PullMovePill(pull: pull, move: move),
+          if (said.isNotEmpty) Text(said.join(' · '), style: style),
+          for (final unit in row.units) WorkChip(label: unit, mono: false),
+        ],
+      );
+    }
+    if (whose.isEmpty) {
+      return said.isEmpty ? null : Text(said.join(' · '), style: style);
+    }
+    // A line each where the phone's text is larger, which leaves them none
+    // beside each other (A496).
+    if (TextSize.larger(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(TextSpan(children: whose), style: style),
+          for (final each in said) Text(each, style: style),
+        ],
+      );
+    }
+    return Text.rich(
+      dotted([
+        TextSpan(children: whose),
+        for (final each in said) TextSpan(text: each),
+      ]),
+      style: style,
     );
   }
 }
@@ -924,12 +1060,10 @@ class WorkFaces extends StatelessWidget {
   }
 }
 
-/// A chip of a row of the work (`.fd`): a folder's, in mono under its
-/// glyph, on the raised hover's ground, or [outlined] for one not
-/// committed; or a unit's, by its code in the face's type. One wider than
-/// its row cuts its label short. [inLine], it stands in a line of words, as
-/// an issue's badge after a pull request's author does (design page 98's
-/// `.isb`; A381).
+/// A chip (`.fd`): of a row of the work, a unit's, by its code in the face's
+/// type, on the raised hover's ground; one wider than its row cuts its label
+/// short. [inLine], it stands in a line of words, as an issue's badge after a
+/// pull request's author does (design page 98's `.isb`; A381).
 class WorkChip extends StatelessWidget {
   const WorkChip({
     super.key,

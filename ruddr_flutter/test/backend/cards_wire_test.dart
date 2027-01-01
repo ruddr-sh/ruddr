@@ -6,6 +6,8 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/project_kept.dart';
+import 'package:ruddr_flutter/src/model/pull_standing.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
@@ -29,6 +31,32 @@ wire.DecisionEntry p9NoteCard() => wire.DecisionEntry(
 /// [entry] as its card reads it: none of its words.
 wire.PageEntry cardOf(wire.PageEntry entry) =>
     entry.copyWith(element: null, words: null, text: null);
+
+/// The card of the review of #212, of 9 files in 5 commits.
+wire.ChatReview _pickerCard({
+  wire.ReviewSize? size,
+  wire.ReviewGroup? group,
+  wire.ReviewPull? pull,
+}) => wire.ChatReview(
+  source: wire.ReviewSource.pr,
+  title: 'Pick a model from the list',
+  branch: 'picker',
+  baseBranch: 'main',
+  head: 'a41c9e2b1a09f8e7d6c5b4a39281706555443322',
+  folders: 0,
+  files: 9,
+  units: 0,
+  commits: 5,
+  size: size,
+  group: group,
+  pull: pull,
+);
+
+/// The one review's card that moved among [changes].
+ChatReview _reviewMovedIn(List<ChatModelChange> changes) => [
+  for (final change in changes)
+    if (change case ChatPageMoved(:final move)) move.review! as ChatReview,
+].single;
 
 void main() {
   group('Given the app over the server,', () {
@@ -152,6 +180,75 @@ void main() {
             ),
           ],
         );
+      },
+    );
+
+    test(
+      "when the server tells that the card of Design pages' review of #212 moved, its PR approved, its changes read, "
+      'then the app hears its size, its group in Work and how its PR stands.',
+      () async {
+        api.modelStreams.last.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.pageMoved,
+            chatId: 3,
+            pageMove: wire.ChatPageMove(
+              pageId: 7,
+              entries: [],
+              review: _pickerCard(
+                size: wire.ReviewSize(files: 9, added: 412, removed: 96),
+                group: wire.ReviewGroup.reviewed,
+                pull: wire.ReviewPull(
+                  state: wire.PullRequestState.open,
+                  checks: 48,
+                  runningChecks: 0,
+                  failedChecks: 0,
+                  cancelledChecks: 0,
+                  move: 'Approved · tvaldez',
+                  onYou: false,
+                  approved: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        final card = _reviewMovedIn(changes);
+        expect(
+          (card.size, card.group, card.pull),
+          (
+            (files: 9, added: 412, removed: 96),
+            ReviewGroup.reviewed,
+            const ReviewPull(
+              state: PullState.open,
+              checks: PullChecks(checks: 48),
+              move: 'Approved · tvaldez',
+              approved: true,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      "when a server that knows nothing of a card's PR tells that the card of Design pages' review of #212 moved, "
+      'then the app hears no size, no group in Work and nothing of its PR.',
+      () async {
+        api.modelStreams.last.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.pageMoved,
+            chatId: 3,
+            pageMove: wire.ChatPageMove(
+              pageId: 7,
+              entries: [],
+              review: _pickerCard(),
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        final card = _reviewMovedIn(changes);
+        expect((card.size, card.group, card.pull), (null, null, null));
       },
     );
   });

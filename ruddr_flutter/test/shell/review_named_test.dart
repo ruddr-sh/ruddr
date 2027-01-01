@@ -7,8 +7,7 @@ import 'package:ruddr_flutter/src/model/state.dart' show UnitStatus;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
-import 'package:ruddr_flutter/src/shell/project_work.dart'
-    show WorkChip, WorkFind;
+import 'package:ruddr_flutter/src/shell/project_work.dart' show WorkFind;
 
 import '../support/answered.dart' show chipsOf;
 import '../support/card_comes.dart' show openDesignPages;
@@ -17,6 +16,7 @@ import '../support/github_titles.dart' show runsDrawn;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_named.dart';
+import 'project_code_test.dart' show workListed;
 
 // A review says which it is wherever it stands beside others (L752): two PRs
 // of two repositories, of one branch name and one title, read apart by their
@@ -27,10 +27,10 @@ import '../support/review_named.dart';
 Finder _onBar(String words) =>
     find.descendant(of: find.byType(PageBar), matching: find.text(words));
 
-/// What the chip of each row of the chat's Code says.
-List<String> _chipsOfCode(WidgetTester tester) => [
-  for (final chip in tester.widgetList<WorkChip>(find.byType(WorkChip)))
-    chip.label,
+/// What each row of the chat's Code says of its review under its title.
+List<String> _saidInCode(WidgetTester tester) => [
+  for (final row in workListed(tester))
+    if (row.split(' / ') case [_, final said, ...]) said,
 ];
 
 /// The line of [row]'s close, as its PR's merge at [url] tells it.
@@ -82,17 +82,17 @@ void main() {
 
       testWidgets(
         'when its Code is opened, '
-        'then the row of each names it by its repository and number, before its branch.',
+        'then the row of each names it by its repository and number, before its size.',
         (tester) async {
           await openDesignPages(tester, backend);
 
           await goThrough(tester, PanelKind.code);
 
           expect(
-            _chipsOfCode(tester),
+            _saidInCode(tester),
             unorderedEquals([
-              'harbor#481 · docs/safari-wasm',
-              'harbor_docs#73 · docs/safari-wasm',
+              'harbor#481 · 1 file +12 −3',
+              'harbor_docs#73 · 1 file +12 −3',
             ]),
           );
         },
@@ -112,7 +112,7 @@ void main() {
         );
         await letPageSettle(tester);
 
-        expect(_chipsOfCode(tester), ['harbor_docs#73 · docs/safari-wasm']);
+        expect(_saidInCode(tester), ['harbor_docs#73 · 1 file +12 −3']);
       });
 
       testWidgets("when harbor_docs#73's review opens given the window, "

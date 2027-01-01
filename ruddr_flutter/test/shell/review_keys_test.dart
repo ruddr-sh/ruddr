@@ -291,8 +291,8 @@ void main() {
           final files = treeShown(tester);
 
           backend.tellReview(
-            PullChecks.reviewOf(
-              PullChecks.of([
+            MadeChecks.reviewOf(
+              MadeChecks.of([
                 CheckLogs.analyze,
                 CheckLogs.row(
                   CheckLogs.failed.id,
@@ -325,7 +325,7 @@ void main() {
 
           backend.tellReview(
             PullReview.atThird().withChecks(
-              PullChecks.of(const [], head: ReviewPage.third),
+              MadeChecks.of(const [], head: ReviewPage.third),
             ),
           );
           await letPageSettle(tester);
@@ -353,7 +353,7 @@ void main() {
           await openChecks(tester);
           backend.tellReview(
             PullReview.atThird().withChecks(
-              PullChecks.of(const [], head: ReviewPage.third),
+              MadeChecks.of(const [], head: ReviewPage.third),
             ),
           );
           await letPageSettle(tester);
@@ -361,7 +361,7 @@ void main() {
 
           backend.tellReview(
             PullReview.atThird().withChecks(
-              PullChecks.of([CheckLogs.running], head: ReviewPage.third),
+              MadeChecks.of([CheckLogs.running], head: ReviewPage.third),
             ),
           );
           await letPageSettle(tester);
@@ -378,7 +378,7 @@ void main() {
           await openChecks(tester);
           backend.tellReview(
             PullReview.atThird().withChecks(
-              PullChecks.of(const [], head: ReviewPage.third),
+              MadeChecks.of(const [], head: ReviewPage.third),
             ),
           );
           await letPageSettle(tester);
@@ -387,7 +387,7 @@ void main() {
 
           backend.tellReview(
             PullReview.atThird().withChecks(
-              PullChecks.of([CheckLogs.running], head: ReviewPage.third),
+              MadeChecks.of([CheckLogs.running], head: ReviewPage.third),
             ),
           );
           await letPageSettle(tester);
@@ -461,7 +461,7 @@ void main() {
     (tester) async {
       await startWithReview(
         tester,
-        CheckLogs.backend(PullChecks.of([CheckLogs.analyze])),
+        CheckLogs.backend(MadeChecks.of([CheckLogs.analyze])),
       );
       await openReviewExpanded(tester);
 
@@ -571,7 +571,7 @@ void main() {
 
           backend.tellReview(
             KeysReview.reviewOf().withChecks(
-              PullChecks.of([KeysReview.failed], head: KeysReview.checks.head),
+              MadeChecks.of([KeysReview.failed], head: KeysReview.checks.head),
             ),
           );
           await letPageSettle(tester);

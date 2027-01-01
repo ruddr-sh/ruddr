@@ -147,7 +147,7 @@ void main() {
   testWidgets("Given PR #212's review given the window, "
       'when its Checks are opened, '
       "then its bar still holds GitHub's door.", (tester) async {
-    await startWithReview(tester, PullChecks.backend(PullChecks.drawn));
+    await startWithReview(tester, MadeChecks.backend(MadeChecks.drawn));
     await openReviewExpanded(tester);
 
     await openChecks(tester);

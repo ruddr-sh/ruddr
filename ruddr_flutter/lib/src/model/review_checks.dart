@@ -24,6 +24,48 @@ abstract interface class CheckCounts {
   String? get failingCheck;
 }
 
+/// A PR's checks by their counts alone, as its review's card in the chat and its
+/// row in Work are told them (S1022), with none of the checks themselves.
+@immutable
+class PullChecks implements CheckCounts {
+  const PullChecks({
+    required this.checks,
+    this.runningChecks = 0,
+    this.failedChecks = 0,
+    this.cancelledChecks = 0,
+    this.failingCheck,
+  });
+
+  @override
+  final int checks;
+  @override
+  final int runningChecks;
+  @override
+  final int failedChecks;
+  @override
+  final int cancelledChecks;
+  @override
+  final String? failingCheck;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PullChecks &&
+      other.checks == checks &&
+      other.runningChecks == runningChecks &&
+      other.failedChecks == failedChecks &&
+      other.cancelledChecks == cancelledChecks &&
+      other.failingCheck == failingCheck;
+
+  @override
+  int get hashCode => Object.hash(
+    checks,
+    runningChecks,
+    failedChecks,
+    cancelledChecks,
+    failingCheck,
+  );
+}
+
 /// Whether any of a PR's checks failed or was cancelled, which GitHub counts
 /// together as not successful (S897).
 extension CheckCountsEnd on CheckCounts {

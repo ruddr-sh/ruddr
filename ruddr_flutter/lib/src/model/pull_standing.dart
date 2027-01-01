@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'page.dart' show PageId;
 import 'project.dart' show ProjectId;
 import 'pull_request.dart' show sameLogin;
+import 'review_checks.dart' show PullChecks;
 import 'review_github.dart' show ReviewTalkState;
 
 // How a pull request stands on GitHub, who's in its review, and what you can
@@ -125,6 +126,43 @@ class PullStanding {
     Object.hashAll(reviewers),
     login,
   );
+}
+
+/// A review's pull request as the review's card in its chat and its row in Work
+/// say it (review-card/p1 A; S1022): its [state]; its last commit's [checks],
+/// null while they aren't known, as after a push; and whose [move] it is, in the
+/// words of *Pull requests*, null while that isn't. Once it's merged or closed,
+/// its state alone.
+@immutable
+class ReviewPull {
+  const ReviewPull({
+    required this.state,
+    this.checks,
+    this.move,
+    this.yourMove = false,
+    this.approved = false,
+  });
+
+  final PullState state;
+  final PullChecks? checks;
+  final String? move;
+
+  /// Whether the move is yours, and whether what [move] says is that it's
+  /// approved.
+  final bool yourMove;
+  final bool approved;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewPull &&
+      other.state == state &&
+      other.checks == checks &&
+      other.move == move &&
+      other.yourMove == yourMove &&
+      other.approved == approved;
+
+  @override
+  int get hashCode => Object.hash(state, checks, move, yourMove, approved);
 }
 
 /// Someone in a pull request's review: a person, a bot or a team, by its

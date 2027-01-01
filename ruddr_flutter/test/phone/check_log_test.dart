@@ -189,8 +189,8 @@ void main() {
           CheckLogs.pathStart,
         );
         backend.tellReview(
-          PullChecks.reviewOf(
-            PullChecks.of([
+          MadeChecks.reviewOf(
+            MadeChecks.of([
               CheckLogs.row('job/9', 'Analyze', ReviewChecksState.passed),
             ], head: ReviewPage.third),
           ),
@@ -331,7 +331,7 @@ void main() {
     tester,
   ) async {
     final backend = CheckLogs.backend(
-      PullChecks.of([CheckLogs.running, CheckLogs.analyze]),
+      MadeChecks.of([CheckLogs.running, CheckLogs.analyze]),
     )..setCheck(CheckLogs.runs);
 
     await openLogOnPhone(tester, backend, name: CheckLogs.running.name);
@@ -444,16 +444,16 @@ void main() {
     'when the one that failed is tapped, '
     'then their list stays, with no log over it.',
     (tester) async {
-      final backend = PullChecks.backend(PullChecks.drawn);
+      final backend = MadeChecks.backend(MadeChecks.drawn);
       await openReviewOnPhone(tester, backend);
       await openChecks(tester);
 
-      await pressOn(tester, checkLine(PullChecks.failedName));
+      await pressOn(tester, checkLine(MadeChecks.failedName));
 
       expect(
         {
           'log': checkLog.evaluate().length,
-          'row': checkLine(PullChecks.failedName).evaluate().length,
+          'row': checkLine(MadeChecks.failedName).evaluate().length,
         },
         {'log': 0, 'row': 1},
       );

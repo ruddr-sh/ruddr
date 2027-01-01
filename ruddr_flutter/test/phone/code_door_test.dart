@@ -73,7 +73,8 @@ void main() {
         ),
         (
           screen: 1,
-          work: 'TO REVIEW 1 | Brief / Claude / kestrel · not committed',
+          work:
+              'TO REVIEW 1 | Brief / Claude / kestrel · not committed / 14:20',
         ),
       );
     });
@@ -240,7 +241,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Picker keeps its place / rocket-sled · picker',
+            'Picker keeps its place / rocket-sled · picker / 15:10',
           ]);
         },
       );
@@ -263,7 +264,7 @@ void main() {
 
           expect(workListed(tester), [
             'TO REVIEW 1',
-            'Design pages / Claude / kestrel-pages · pages',
+            'Design pages / Claude / kestrel-pages · pages / 15:30',
           ]);
         },
       );

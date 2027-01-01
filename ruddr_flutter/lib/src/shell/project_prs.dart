@@ -45,7 +45,7 @@ import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
 import 'page_pane.dart' show BarBadge;
 import 'phone_line.dart' show PanelHereOf;
 import 'project_work.dart' show WorkChip;
-import 'pull_actions.dart' show PullRowMenu, PullStateMark;
+import 'pull_actions.dart' show PullMarkSize, PullRowMenu, PullStateMark;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
 
@@ -852,8 +852,9 @@ class PullRequestTile extends HookConsumerWidget {
 
   /// Its state right after its title: a draft's alone, every other one here
   /// being open (A787).
-  Widget? get _mark =>
-      row.draft ? const PullStateMark(PullState.draft, inRow: true) : null;
+  Widget? get _mark => row.draft
+      ? const PullStateMark(PullState.draft, size: PullMarkSize.inRow)
+      : null;
 
   /// Its menu, as it was [asked] for ([PullRowMenu]).
   Widget _menuOf(
@@ -1699,8 +1700,10 @@ class MoveTag extends StatelessWidget {
 /// are done while they run and none has failed (A385), or No checks over
 /// none ran. On one [line], the phone's, it says how many failed or were
 /// cancelled, or are done while they run, else that they passed or that there are none
-/// (github.md, *Pull requests on the phone*), as its review's list does.
-({String? mark, String words, String under, String line}) checksOf(
+/// (github.md, *Pull requests on the phone*), as its review's list does. Where
+/// no column says that they're checks, what it [said] does, as on a review's
+/// card (review-card/p1 A).
+({String? mark, String words, String under, String line, String said}) checksOf(
   CheckCounts row,
 ) {
   final CheckCounts(:checks, :failedChecks, :cancelledChecks, :runningChecks) =
@@ -1711,10 +1714,11 @@ class MoveTag extends StatelessWidget {
       words: 'No checks',
       under: 'none have run',
       line: 'No checks',
+      said: 'No checks',
     );
   }
   if (row.notSuccessful) {
-    final counts = switch ((failedChecks, cancelledChecks)) {
+    String counts(String checks) => switch ((failedChecks, cancelledChecks)) {
       (0, _) => '$cancelledChecks of $checks cancelled',
       (_, 0) => '$failedChecks of $checks failed',
       _ => '$failedChecks of $checks failed, $cancelledChecks cancelled',
@@ -1722,19 +1726,28 @@ class MoveTag extends StatelessWidget {
     return (
       mark: '✕',
       words: row.failingCheck ?? '',
-      under: counts,
-      line: counts,
+      under: counts('$checks'),
+      line: counts('$checks'),
+      said: counts(countLabel(checks, 'check')),
     );
   }
   if (runningChecks > 0) {
-    final done = '${checks - runningChecks} of $checks done';
-    return (mark: null, words: 'Running', under: done, line: done);
+    final ended = checks - runningChecks;
+    final done = '$ended of $checks done';
+    return (
+      mark: null,
+      words: 'Running',
+      under: done,
+      line: done,
+      said: '$ended of ${countLabel(checks, 'check')} done',
+    );
   }
   return (
     mark: '✓',
     words: 'Passed',
     under: countLabel(checks, 'check'),
     line: 'Passed',
+    said: '${countLabel(checks, 'check')} passed',
   );
 }
 
@@ -1784,7 +1797,7 @@ class _Checks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (:words, :under, mark: _, line: _) = checksOf(row);
+    final (:words, :under, mark: _, line: _, said: _) = checksOf(row);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
