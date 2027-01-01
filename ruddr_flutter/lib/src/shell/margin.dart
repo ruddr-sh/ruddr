@@ -1353,8 +1353,9 @@ class YourNote extends StatelessWidget {
 /// An agent's words in a margin's card (design page 9's `.rep`, design page
 /// 11's `.nt-a`): [chat]'s face, its name, or [name] when given, then
 /// [detail], when given, and when, [at], over [child] beside it, a dot
-/// before it while [unread]. Its message's Copy stands after its name,
-/// when and [mark], which [stamp], its frame's key, keys.
+/// before it while [unread], in the room under its face ([UnreadLead]). Its
+/// message's Copy stands after its name, when and [mark], which [stamp], its
+/// frame's key, keys.
 class AgentNote extends HookConsumerWidget {
   const AgentNote({
     super.key,

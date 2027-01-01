@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../theme/palette.dart';
-import 'fold.dart';
+import '../theme/text_size.dart';
+import 'shown_fade.dart';
 
 /// The dot that marks a reply you haven't read (design page 9's `.new`):
 /// small and round, in the accent, read out as what it marks.
@@ -32,9 +33,13 @@ class UnreadDot extends StatelessWidget {
 }
 
 /// [child], words in the type [DefaultTextStyle] gives, led by an
-/// [UnreadDot] level with their first line while [unread] (design page 9's
-/// `.rep p .new`), which folds away once they no longer are; as wide as it
-/// is given.
+/// [UnreadDot] level with their first line, however large the phone's text,
+/// while [unread] (design page 9's
+/// `.rep p .new`), which fades out once they no longer are. It stands before
+/// them, in room that what holds them keeps free beside them, at least the
+/// dot's and its gap's, as [AgentNote] does under its face: they are as wide
+/// with it as without it, so that no line of theirs changes as it comes or
+/// goes (A798).
 class UnreadLead extends StatefulWidget {
   const UnreadLead({super.key, required this.unread, required this.child});
 
@@ -47,7 +52,7 @@ class UnreadLead extends StatefulWidget {
 
 class _UnreadLeadState extends State<UnreadLead> {
   /// Whether a dot led them yet: they keep its place in the tree from then
-  /// on, for it to leave by.
+  /// on, for it to fade out in.
   var _led = false;
 
   @override
@@ -55,24 +60,26 @@ class _UnreadLeadState extends State<UnreadLead> {
     _led |= widget.unread;
     if (!_led) return widget.child;
     final style = DefaultTextStyle.of(context).style;
-    final line = (style.fontSize ?? 14) * (style.height ?? 1.2);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final line = TextSize.line(
+      context,
+      style.fontSize ?? 14,
+      height: style.height ?? 1.2,
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      // As wide and as tall as they are alone.
+      fit: StackFit.passthrough,
       children: [
-        Fold(
-          axis: Axis.horizontal,
-          fades: true,
-          child: !widget.unread
-              ? null
-              : Padding(
-                  padding: EdgeInsets.only(
-                    top: math.max(0, (line - UnreadDot.size) / 2),
-                    right: UnreadDot.gap,
-                  ),
-                  child: const UnreadDot(),
-                ),
+        widget.child,
+        PositionedDirectional(
+          start: -(UnreadDot.size + UnreadDot.gap),
+          top: math.max(0, (line - UnreadDot.size) / 2),
+          child: ShownFade(
+            shown: widget.unread,
+            rest: const SizedBox.shrink(),
+            child: const UnreadDot(),
+          ),
         ),
-        Expanded(child: widget.child),
       ],
     );
   }
