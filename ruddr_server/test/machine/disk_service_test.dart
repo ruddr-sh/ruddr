@@ -21,6 +21,7 @@ import '../antigravity/support/antigravity_summaries.dart';
 import '../grok/support/grok_records.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart' show gitInit;
+import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/packed.dart';
 import 'support/disk_folders.dart';
 import 'support/machine_world.dart' show gib;
@@ -488,37 +489,51 @@ void main() {
     },
   );
 
-  test(
-    'Given the project sled, a folder in no repository, and Codex\'s rollout of 512 KiB that ran in it, packed away, '
-    'when the disk is measured, '
-    'then Codex\'s sessions are what the packed file takes.',
-    () async {
-      final root = await scratchFolder('disk-packed');
-      final folder = '$root/sled';
-      await Directory(folder).create();
-      final path = rolloutAt(
-        '$root/codex',
-        id: '019a0000-0000-7000-8000-000000000010',
-        folder: folder,
-        bytes: 512 * kib,
-      );
-      await packsAway(path);
-      final service = DiskService(
-        projects: () async => [(id: 1, folder: folder)],
-        dataFolder: '$root/ruddr-data',
-        machine: machineWith,
-        inVm: false,
-        keeps: [CodexKeeps(home: '$root/codex')],
-        sizeOf: apparentSize,
-        diskUsed: () async => 100 * gib,
-      );
-      addTearDown(service.close);
-      await service.measure();
+  group(
+    'Given the project sled, a folder in no repository, and Codex\'s rollout of 512 KiB that ran in it, packed away,',
+    () {
+      late String path;
+      late DiskService service;
 
-      expect(
-        service.reading!.projects.single.codexSessions,
-        File('$path.zst').lengthSync(),
-      );
+      setUpAll(() async {
+        final root = await scratchFolder('disk-packed');
+        final folder = '$root/sled';
+        await Directory(folder).create();
+        path = rolloutAt(
+          '$root/codex',
+          id: '019a0000-0000-7000-8000-000000000010',
+          folder: folder,
+          bytes: 512 * kib,
+        );
+        await packsAway(path);
+        service = DiskService(
+          projects: () async => [(id: 1, folder: folder)],
+          dataFolder: '$root/ruddr-data',
+          machine: machineWith,
+          inVm: false,
+          keeps: [CodexKeeps(home: '$root/codex')],
+          sizeOf: apparentSize,
+          diskUsed: () async => 100 * gib,
+        );
+        addTearDown(service.close);
+      });
+
+      group('when the disk is measured,', () {
+        final reads = CountedReads(only: (path) => path.endsWith('.zst'));
+
+        setUpAll(() => reads.run(service.measure));
+
+        test('then Codex\'s sessions are what the packed file takes.', () {
+          expect(
+            service.reading!.projects.single.codexSessions,
+            File('$path.zst').lengthSync(),
+          );
+        });
+
+        test('then the server\'s own loop unpacks none of it.', () {
+          expect(reads.opened, isEmpty);
+        });
+      });
     },
   );
 

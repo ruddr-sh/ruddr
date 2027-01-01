@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadsOver;
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
@@ -20,6 +21,7 @@ import '../chats/support/compaction_world.dart'
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/cut_reads.dart';
 import 'support/fixtures.dart';
 
 void main() {
@@ -157,6 +159,71 @@ void main() {
           expect(threads.moves, [
             (chatId: chat.id!, from: before, to: after),
           ]);
+        },
+      );
+
+      group(
+        'Given a chat\'s row of a session whose file was taken from the folder "work" to a worktree\'s since,',
+        () {
+          const session = '11111111-1004-4111-8111-111111111111';
+          late String home;
+          late FakeHcCore core;
+          late Chat chat;
+
+          setUp(() async {
+            home = (await scratchFolder()).path;
+            final file = File('$home/projects/-work-worktree/$session.jsonl');
+            await file.create(recursive: true);
+            core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            chat = await chatIn('t1');
+            await ChatTranscript.db.insertRow(
+              sessionBuilder.build(),
+              ChatTranscript(
+                chatId: chat.id!,
+                sessionId: session,
+                path: '$home/projects/-work/$session.jsonl',
+                source: 'startup',
+                at: DateTime.utc(2026, 12, 30, 13),
+              ),
+            );
+          });
+
+          group(
+            'when its transcripts are read as the server stops, and by the next server,',
+            () {
+              late Object? ended;
+              late List<ChatTranscript> next;
+
+              setUp(() async {
+                final stopping = await started(core, [chat], home: home);
+                ended = await withReadsCut(
+                  () => stopping
+                      .transcriptsOf(chat.id!)
+                      .then<Object?>(
+                        (rows) => rows,
+                        onError: (Object error) => error,
+                      ),
+                );
+                final server = await started(core, [chat], home: home);
+                next = await server.transcriptsOf(chat.id!);
+              });
+
+              test('then the first read ends as no more is read.', () {
+                expect(ended, isA<ReadsOver>());
+              });
+
+              test('then the next names its file in the worktree\'s.', () {
+                expect(rowsOf(next), [
+                  (
+                    session,
+                    '$home/projects/-work-worktree/$session.jsonl',
+                    'startup',
+                  ),
+                ]);
+              });
+            },
+          );
         },
       );
 

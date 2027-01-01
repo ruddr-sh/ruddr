@@ -4,6 +4,7 @@ import 'dart:math';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
 import '../machine/usage_reading.dart';
+import '../reads_aside.dart' show ReadsOver, readUntilStop;
 import '../server_clock.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import '../transcripts/file_tail.dart';
@@ -183,6 +184,10 @@ abstract final class CodexUsage {
   }
 }
 
+/// One of Codex's rollouts, by its path as it was written; the stat of the file
+/// that holds it, and whether that's a packed one ([fileHolding]).
+typedef _Rollout = ({String path, FileStat stat, bool packed});
+
 /// Codex's windows from its rollouts under [folder], `$CODEX_HOME/sessions`
 /// (S194): the newest `token_count` of the newest rollout, any session's,
 /// as the window is the account's, or one of the app's Codex agents'
@@ -238,12 +243,16 @@ final class CodexRollouts implements UsageFiles {
     try {
       final newest = await _newestRollout(transcripts);
       if (newest == null) return null;
-      final (path, stat) = newest;
+      final (:path, :stat, :packed) = newest;
       // Looked at already, as it is: nothing to read again, though what
       // its lines told was more than its read could hold.
       final seen = (path: path, size: stat.size, written: stat.modified);
       if (seen == _seen) return null;
       _seen = seen;
+      // Packed away, as each is once Codex went a week without writing it: its
+      // agent adds nothing to it there, and it's unpacked to be read, which the
+      // loop never does (S1004).
+      if (packed) return await readUntilStop(() => _ofPacked(path));
       final budget = ReadBudget(_scan);
       final lines = await FileTail.linesOf(path, budget: budget);
       if (lines == null) return null;
@@ -260,13 +269,25 @@ final class CodexRollouts implements UsageFiles {
     } on FileSystemException catch (error) {
       _log('could not read Codex\'s rollouts: ${error.message}');
       return null;
+    } on ReadsOver {
+      return null;
     }
   }
 
-  /// The most recently written rollout's path, with its stat, of those it
-  /// knows, the app's Codex agents' [transcripts] among them, and of its day
-  /// folders where they're listed again ([_listsAgain]).
-  Future<(String, FileStat)?> _newestRollout(List<String> transcripts) async {
+  /// The newest `token_count` of the packed rollout at [path], as [read] reads
+  /// another rollout's.
+  static Future<UsageReading?> _ofPacked(String path) async {
+    final budget = ReadBudget(_scan);
+    final lines = await FileTail.linesOf(path, budget: budget);
+    return lines == null
+        ? null
+        : await _lastReading(transcriptAt(path), lines.to, budget);
+  }
+
+  /// The most recently written rollout ([_newestOf]) of those it knows, the
+  /// app's Codex agents' [transcripts] among them, and of its day folders where
+  /// they're listed again ([_listsAgain]).
+  Future<_Rollout?> _newestRollout(List<String> transcripts) async {
     var newest = await _newestOf({
       ...transcripts,
       ?_newestRead,
@@ -276,10 +297,10 @@ final class CodexRollouts implements UsageFiles {
     if (newest == null || _listsAgain(now, transcripts)) {
       final listed = await _newestOf(await _rollouts(Directory(folder)));
       _listed = (at: now, transcripts: {...transcripts});
-      _newestListed = listed?.$1;
+      _newestListed = listed?.path;
       newest = _newerOf(newest, listed);
     }
-    _newestRead = newest?.$1;
+    _newestRead = newest?.path;
     return newest;
   }
 
@@ -294,23 +315,28 @@ final class CodexRollouts implements UsageFiles {
           !then.containsAll(transcripts),
   };
 
-  /// The most recently written of the rollouts at [paths], with its stat; null
-  /// for none there.
-  static Future<(String, FileStat)?> _newestOf(Iterable<String> paths) async {
-    (String, FileStat)? newest;
+  /// The most recently written of the rollouts at [paths]; null for none there.
+  /// A packed one by its own file, unopened: how long it is unpacked only its
+  /// start tells.
+  static Future<_Rollout?> _newestOf(Iterable<String> paths) async {
+    _Rollout? newest;
     for (final path in paths) {
-      final stat = await transcriptAt(path).stat();
+      final file = await fileHolding(path);
+      final stat = await file.stat();
       if (stat.type != FileSystemEntityType.file) continue;
-      newest = _newerOf(newest, (path, stat));
+      newest = _newerOf(
+        newest,
+        (path: path, stat: stat, packed: file.path != path),
+      );
     }
     return newest;
   }
 
   /// The one written later, [a] where both were at once.
-  static (String, FileStat)? _newerOf(
-    (String, FileStat)? a,
-    (String, FileStat)? b,
-  ) => a == null || (b != null && b.$2.modified.isAfter(a.$2.modified)) ? b : a;
+  static _Rollout? _newerOf(_Rollout? a, _Rollout? b) =>
+      a == null || (b != null && b.stat.modified.isAfter(a.stat.modified))
+      ? b
+      : a;
 
   /// The rollouts of the newest week of day folders (`sessions/YYYY/MM/DD/`)
   /// under [root], by their paths: a session keeps writing to the folder of

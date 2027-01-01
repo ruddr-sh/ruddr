@@ -6384,7 +6384,7 @@ final class TranscriptService {
         .catchError((
           Object error,
         ) {
-          _log('could not record chat $chatId\'s transcripts: $error');
+          _log.couldNot('record chat $chatId\'s transcripts', error);
         });
     _pending[chatId] = next;
     unawaited(

@@ -8,6 +8,7 @@ import '../generated/protocol.dart';
 import '../git_folder.dart';
 import '../process_tree.dart';
 import '../projects/agent_keeps.dart';
+import '../reads_aside.dart' show ReadsOver;
 import '../reviews/review_git.dart';
 import '../server_clock.dart';
 import '../starts/limits.dart';
@@ -321,7 +322,7 @@ final class DiskService {
       );
       _reading = reading;
     } catch (error) {
-      _log('measuring the disk failed: $error');
+      if (error is! ReadsOver) _log('measuring the disk failed: $error');
     }
   }
 
