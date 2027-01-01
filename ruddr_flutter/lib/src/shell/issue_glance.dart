@@ -2533,7 +2533,8 @@ String _drawnOnGitHub(WidgetRef ref, ProjectId project, String words) =>
 /// Unposted opens it, whose row shows a line of it alone, of its
 /// own [repository], where it's known, whichever the project reads now
 /// (github.md, *Post shows what leaves*), as Post review's is ([PostSheet];
-/// A725): read again as it opens, the reply's words, as its thread draws them;
+/// A725): read again as it opens, the reply's words, as GitHub will draw them,
+/// as Preview does ([SaidOnGitHub]; L778);
 /// then who it's sent as, and Post reply, which sends it once
 /// ([Backend.postIssueReply]) and closes it once GitHub has it, and the box
 /// your reply came from to its line ([IssueBoxSide.posted]). One refused, or lost on its way, stays open, saying why in GitHub's words,
@@ -2595,7 +2596,11 @@ class PostReplySheet extends ConsumerWidget {
               height: 1.45,
               color: palette.ink,
             ),
-            child: DecisionText(sheet.words),
+            child: SaidOnGitHub(
+              repository:
+                  repository ?? ref.watch(projectGitHubProvider(project)),
+              child: DecisionText(sheet.words),
+            ),
           ),
         ),
       ],

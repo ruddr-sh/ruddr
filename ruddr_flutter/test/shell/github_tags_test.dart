@@ -12,6 +12,7 @@ import '../support/drafts_in_place.dart' show replyDraftedReading;
 import '../support/fixtures.dart';
 import '../support/github_tags.dart';
 import '../support/issue_threads.dart';
+import '../support/issues.dart' show startOnIssues;
 import '../support/motion.dart';
 import '../support/pages.dart'
     show letPageOpen, letPageSettle, siteWeb, startWithPage;
@@ -25,6 +26,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart' show readsSemantics;
 import '../support/shortcuts.dart' show typeIn;
 import '../support/thread_cards.dart' show writeIn;
+import '../support/unposted.dart';
 import '../support/way_back.dart' show desktopShows;
 import 'github_words_test.dart' show preview;
 import 'review_github_comment_test.dart' show switchTo;
@@ -36,7 +38,7 @@ import 'review_outdated_test.dart' show showThreads;
 // design page 162's table): each is drawn as the Markdown that says the same, in
 // an issue, at a glance too, a pull request's Conversation and a comment on a
 // line. So are your words and your agent's for GitHub before they go, in Preview
-// and as a draft. What folds on GitHub folds here, and stays as you left it. An
+// and as a draft, and in the card that asks before a reply goes. What folds on GitHub folds here, and stays as you left it. An
 // agent's words, and yours to one, keep their tags. How the words are read is ruddr_client's
 // github_tags_test; the phone's are test/phone's.
 
@@ -900,6 +902,29 @@ void main() {
             contains('https://github.com/acme/rocket-sled/issues/9'),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given your reply to #5921 under Unposted, saying that <kbd>Esc</kbd> returns, "
+    'when its Post reply… is clicked, '
+    'then the card that asks draws the key, as GitHub will (L778).',
+    (tester) async {
+      final backend = HarborUnposted.backend();
+      await backend.replyToIssue(
+        MadeUp.harbor.id,
+        5921,
+        'Here <kbd>Esc</kbd> returns.',
+      );
+      await startOnIssues(tester, backend);
+      await chooseTab(tester, 'Unposted');
+
+      await clickInHover(tester, 5921, 'Post reply…');
+
+      expect(
+        readIn(tester, find.byType(PostReplySheet)),
+        allOf(contains('Here  returns.\nEsc'), isNot(contains('<'))),
       );
     },
   );

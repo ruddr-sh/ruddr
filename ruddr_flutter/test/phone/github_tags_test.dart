@@ -1,25 +1,31 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/issue_glance.dart' show PostReplySheet;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxPreview, PendingReply, PreviewToggle;
 
 import '../support/drafts_in_place.dart' show replyDraftedReading;
+import '../support/fixtures.dart';
 import '../support/github_tags.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/phone_issues.dart';
+import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart' show inIssue;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart' show conversation, openConversation;
 import '../support/reviews.dart' show openReviewOnPhone;
 import '../support/semantics.dart' show readsSemantics;
 import '../support/thread_cards.dart' show writeIn;
+import '../support/unposted.dart';
+import 'project_unposted_test.dart' show pressUnpostedLong;
 import 'review_github_comment_test.dart' show openSheetOn;
 import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 
 // GitHub's words with none of their tags on the phone (L772; github.md,
 // *GitHub's words*; design page 162's `#phone`): the desktop's own pieces, in
 // the phone's width, on an issue's screen, in a pull request's Conversation, and
-// in a thread's sheet, whose Preview and draft read as GitHub will show them.
+// in a thread's sheet, whose Preview and draft read as GitHub will show them, as
+// does the sheet that asks before a reply goes.
 
 void main() {
   readsSemantics();
@@ -169,6 +175,31 @@ void main() {
 
       expect(
         readIn(tester, find.byType(PendingReply)),
+        allOf(contains('Here  returns.\nEsc'), isNot(contains('<'))),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given your reply to #5921 under Unposted on the phone, saying that <kbd>Esc</kbd> returns, "
+    "when Post reply… is tapped in its row's menu, "
+    'then the sheet that asks draws the key, as GitHub will (L778).',
+    (tester) async {
+      final backend = HarborUnposted.backend();
+      await backend.replyToIssue(
+        MadeUp.harbor.id,
+        5921,
+        'Here <kbd>Esc</kbd> returns.',
+      );
+      await startOnIssuesPhone(tester, backend);
+      await chooseTab(tester, 'Unposted');
+
+      await pressUnpostedLong(tester, 5921);
+      await tester.tap(find.text('Post reply…'));
+      await waitOutMotion(tester);
+
+      expect(
+        readIn(tester, find.byType(PostReplySheet)),
         allOf(contains('Here  returns.\nEsc'), isNot(contains('<'))),
       );
     },
