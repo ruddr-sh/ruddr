@@ -1897,6 +1897,8 @@ final class Bubble extends ThreadEntry {
 /// notes and answers on a decision and for its patches, and the words it
 /// writes in a turn you didn't start, but those to you ([AgentMessage.toYou];
 /// quiet.md, *Only your words and the agent's replies to them are bubbles*).
+/// A compaction among them is a step like any other (chat.md, *A compaction is
+/// a step of its run*), and one at rest, with no run beside it, a run of one.
 final class Run extends ThreadEntry {
   const Run(this.lines);
 
@@ -1909,21 +1911,16 @@ final class Run extends ThreadEntry {
     (count, line) => count + (line is RunRest ? line.count : 1),
   );
 
+  /// The line it rests in, folded: its last that is no compaction, while it has
+  /// one.
+  ThreadItem get lead =>
+      lines.lastWhere((line) => line is! Compaction, orElse: () => lines.last);
+
   @override
   List<ThreadItem> get items => lines;
 }
 
-/// A compaction, which stands alone so that it never folds out of sight.
-final class CompactionLine extends ThreadEntry {
-  const CompactionLine(this.item);
-
-  final Compaction item;
-
-  @override
-  List<ThreadItem> get items => [item];
-}
-
-/// An agent's pause or resume, which stands alone, as a compaction does.
+/// An agent's pause or resume, which stands alone.
 final class PauseLine extends ThreadEntry {
   const PauseLine(this.item);
 
@@ -2392,12 +2389,12 @@ const _sameMoment = Duration(milliseconds: 250);
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
 /// lines between them runs, a message from another agent and the lines for
-/// your notes and answers on a decision and for its patches among them, and
-/// each compaction, pause, Allow?, stop and decision card a piece of its
-/// own, a decision's card whether its decision settled or not (decisions.md,
-/// *The agent settles*). Your queued
-/// messages, and those the server keeps, wait at the end, as the agent's
-/// queue does, and so does one on its way behind them, where it will land.
+/// your notes and answers on a decision and for its patches among them, a
+/// compaction too (A797), and each pause, Allow?, stop and decision card a
+/// piece of its own, a decision's card whether its decision settled or not
+/// (decisions.md, *The agent settles*). Your queued messages, and those the
+/// server keeps, wait at the end, as the agent's queue does, and so does one
+/// on its way behind them, where it will land.
 /// While the agent is [working], what it does now ends the rest,
 /// above them: a [NowLine]. A thinking is never a line of the history: it
 /// shows only on that line, while it is the agent's latest step (chat.md,
@@ -2511,9 +2508,11 @@ List<ThreadEntry> entriesOf(
   // How many entries came before the latest ask that draws nothing: what
   // comes right after it is none of the run, or the words, before it.
   int? askedAt;
+  // Each run here grows in place, so that a long one, its compactions no
+  // longer parting it, copies none of its lines (A797).
   void addLine(ThreadItem item) {
     if (entries.lastOrNull case final Run last when entries.length != askedAt) {
-      entries.last = Run([...last.lines, item]);
+      last.lines.add(item);
     } else {
       entries.add(Run([item]));
     }
@@ -2557,8 +2556,6 @@ List<ThreadEntry> entriesOf(
       case AgentMessage():
         entries.add(Bubble([item]));
         turnEnded = true;
-      case Compaction():
-        entries.add(CompactionLine(item));
       case Pause():
         entries.add(PauseLine(item));
       case RunsOnChange():
@@ -2621,10 +2618,15 @@ List<ThreadEntry> entriesOf(
       // It starts a run of its own: it's the first line of the work it
       // goes on with, which folds into it, never a line of the run before
       // it, as the answer to a limit's question (A165; the limits page's
-      // `#desk`, pin 8).
+      // `#desk`, pin 8). A compaction at rest before it, as the one that
+      // resumes it, is no such work, and it joins that one's line (A797).
       case Notice(live: false, resume: true):
         turnEnded = false;
-        entries.add(Run([item]));
+        if (last case Run(lead: Compaction())) {
+          addLine(item);
+        } else {
+          entries.add(Run([item]));
+        }
       // What a subagent was asked stands by itself: the steps it took fold under
       // it, never over it.
       case FromAgent() when answersMail:
@@ -2645,12 +2647,14 @@ List<ThreadEntry> entriesOf(
         turnEnded = false;
         if (item is! QuietStart) addLine(item);
       // A change the agent made on your ask is a line of its run, from the
-      // server's records, which neither starts a turn nor goes on with one.
+      // server's records, which neither starts a turn nor goes on with one, and
+      // so is a compaction, whether it came within a turn or at rest.
       case Notice() ||
           TooLarge() ||
           DecisionLine() ||
           PageLine() ||
-          HouseChange():
+          HouseChange() ||
+          Compaction():
         addLine(item);
       // A run's rest (A170): its lines, and the turns standing after them
       // as it says.

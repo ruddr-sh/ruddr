@@ -9,6 +9,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/clock.dart';
 import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/background_opened.dart' show CallRun, RunEnding;
@@ -39,6 +40,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
 import 'chat_draws.dart';
 import 'chat_models.dart';
+import 'context_donut.dart' show compactionWords;
 import 'decision_card.dart';
 import 'decisions_state.dart' show sidePanelProvider;
 import 'page_card.dart';
@@ -69,7 +71,8 @@ import 'time.dart'
         stampLabel,
         stampLabelChanges,
         tryLabel,
-        tryLabelChanges;
+        tryLabelChanges,
+        useTime;
 import '../widgets/tip.dart';
 import 'trail.dart' show PlaceHere;
 import 'written_by.dart';
@@ -78,15 +81,15 @@ import 'written_by.dart';
 const openLines = 4;
 
 /// A run of information lines (shell.md, *Information lines pass by*). It
-/// rests collapsed into its last line, which opens it, each time its chat
-/// opens ([ChatVisit]; A396). Open, it shows its
-/// last four, with ⋯ above for the rest, and how many they are, which shows
-/// them all; and it closes again from its lines, what they opened folding
-/// away. While its lines arrive, it lies folded into the live line under
-/// it, which alone says what the agent does: a click on that line opens it
-/// ([toggle]) and folds it back. Open, it stays open as they arrive and
-/// after they stop, until you fold it (chat.md, *The live run opens too*);
-/// folded, it rests in its last line once they stop.
+/// rests collapsed into its last line, or its last that is no compaction
+/// ([Run.lead]), which opens it, each time its chat opens ([ChatVisit];
+/// A396). Open, it shows its last four, with ⋯ above for the rest, and how
+/// many they are, which shows them all; and it closes again from its lines,
+/// what they opened folding away. While its lines arrive, it lies folded into
+/// the live line under it, which alone says what the agent does: a click on
+/// that line opens it ([toggle]) and folds it back. Open, it stays open as
+/// they arrive and after they stop, until you fold it (chat.md, *The live run
+/// opens too*); folded, it rests in that line once they stop.
 class InfoRun extends StatefulWidget {
   const InfoRun({
     super.key,
@@ -299,7 +302,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
       room -= takes;
     }
     final shown = switch ((expanded, _all)) {
-      (false, _) => [(lines.last, 1)],
+      (false, _) => [(widget.run.lead, 1)],
       (true, true) => [for (final line in lines) (line, null)],
       (true, false) => open,
     };
@@ -1065,6 +1068,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         resting: widget.resting,
       ),
       ToolCall() => _callLine(item),
+      Compaction() => _compactionLine(item),
       // A goal's or a loop's step, by its own icon (design page 96, rules
       // 4 to 8), its run's chevron where it rests.
       Notice(:final goal?) when !widget.live => _goalLine(item, goal),
@@ -1582,6 +1586,24 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     );
   }
 
+  /// A compaction's line, [item] (chat.md, *A compaction is a step of its
+  /// run*): Compact now's icon, or its run's chevron where it rests, then when
+  /// and why it ran and what it freed ([compactionWords]), no louder than a
+  /// call's own words, its time following the clock as a message's does.
+  Widget _compactionLine(Compaction item) => HookConsumer(
+    builder: (context, ref, _) {
+      final now = useTime(
+        ref.watch(clockProvider),
+        (now) => stampLabelChanges(item.at, now),
+      );
+      return InfoLineRow(
+        glyph: widget.resting ? Glyphs.chevronRight : Glyphs.compact,
+        what: '',
+        detail: InfoDetail.plain(compactionWords(item, now, Hours.of(context))),
+      );
+    },
+  );
+
   /// A line of a goal's or a loop's, [notice], telling its step [goal]
   /// (design page 96, rules 4 to 8; goals.md, *The thread tells each
   /// step*): a check not met, "Not met yet" and Claude's reason; a firing,
@@ -1655,7 +1677,6 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Notice(resume: true) => Glyphs.goOn,
     Thinking() => Glyphs.note,
     Artifact() => Glyphs.web,
-    Compaction() => Glyphs.compact,
     StateChange() => Glyphs.state,
     _ => Glyphs.alert,
   };
@@ -1668,7 +1689,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     Notice(:final text) => text,
     TooLarge() => 'Too large to show',
     Artifact(:final title) => title,
-    Compaction() => 'Compacted',
+    // [_compactionLine] draws its line, by when it ran.
+    Compaction() => '',
     // [_fromLine] draws its line, by the sender as the app knows it.
     FromAgent(:final name, :final terminal) => 'From ${name ?? terminal}',
     // [_teamLine] draws its line, by the member as its team names it.

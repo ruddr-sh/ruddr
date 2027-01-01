@@ -1600,7 +1600,7 @@ void main() {
 
   testWidgets('Given a compaction you asked for between two messages, '
       'when the chat opens, '
-      'then a marker between their bubbles says you compacted at 13:00.', (
+      'then a line between their bubbles says you compacted at 13:00.', (
     tester,
   ) async {
     await pumpApp(
@@ -1630,7 +1630,7 @@ void main() {
 
   testWidgets('Given a compaction at the full window, '
       'when the chat opens, '
-      'then its marker says the window filled at 13:00.', (tester) async {
+      'then its line says the window filled at 13:00.', (tester) async {
     await pumpApp(
       tester,
       backend: FakeBackend(
@@ -1650,42 +1650,6 @@ void main() {
     await showChat(tester, ChatState.search.id);
 
     expect(inThread('13:00 · Compacted as the window filled'), findsOneWidget);
-  });
-
-  testWidgets('Given calls, a compaction and more calls the agent finished, '
-      'when the chat opens, '
-      'then the compaction marker shows between the two resting runs.', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(
-        chats: ChatState.atRest,
-        threads: {
-          ChatState.search.id: [
-            bash('ls', 'cmdr agent ls'),
-            bash('start', 'cmdr agent start prototyper'),
-            Compaction(id: 'compact', at: DateTime(2026, 11, 6, 14, 13)),
-            bash('send', 'cmdr agent send prototyper'),
-            bash('status', 'cmdr agent status prototyper'),
-          ],
-        },
-      ),
-    );
-
-    await showChat(tester, ChatState.search.id);
-
-    final line = tester.getRect(inThread('14:13 · Compacted'));
-    expect(
-      line.top,
-      greaterThan(
-        tester.getRect(inThread('cmdr agent start prototyper')).bottom,
-      ),
-    );
-    expect(
-      line.bottom,
-      lessThan(tester.getRect(inThread('cmdr agent status prototyper')).top),
-    );
   });
 
   group('Given a thread of 200 messages read 10 a page,', () {

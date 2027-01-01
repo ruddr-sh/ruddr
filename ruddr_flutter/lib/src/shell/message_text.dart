@@ -1230,7 +1230,7 @@ void _drawFoot(Canvas canvas, Rect row, BorderSide line, double ratio) {
   // As thick as the whole pixels of the screen it covers, one at least.
   final thick = math.max(1, (line.width * ratio).floorToDouble()) / ratio;
   // Not smoothed, so the rasterizer fills whole pixels of the screen in the
-  // line's full colour wherever the table sits, as the compaction marker
+  // line's full colour wherever the table sits, as a marker across the chat
   // draws its lines: the table's place moves with the scroll.
   canvas.drawRect(
     Rect.fromLTRB(row.left, row.bottom - thick, row.right, row.bottom),

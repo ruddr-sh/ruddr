@@ -124,7 +124,7 @@ void main() {
 
   test(
     'Given a compaction the idle rule ran at 15:20 from 212,000 tokens to 31,200, and the clock at 16:00 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 15:20 · Compacted after 50 min idle · 212k → 31k.',
     () {
       final idle = Compaction(
@@ -147,7 +147,7 @@ void main() {
 
   test(
     'Given a compaction of unknown cause the day before the clock, from 212,000 tokens to 31,200, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads Yesterday · Compacted · 212k → 31k.',
     () {
       final unknown = Compaction(
@@ -169,7 +169,7 @@ void main() {
 
   test(
     'Given a compaction you asked for at 15:20, with no context known before or after, and the clock at 16:00 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 15:20 · Compacted by you, with nothing after.',
     () {
       final yours = Compaction(
@@ -190,7 +190,7 @@ void main() {
 
   test(
     'Given a compaction its coordinator asked for at 15:20 with the focus "keep the plan", from 212,000 tokens to 31,200, and the clock at 16:00 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 15:20 · Compacted by the coordinator · “keep the plan” · 212k → 31k.',
     () {
       final asked = Compaction(
@@ -217,7 +217,7 @@ void main() {
 
   test(
     'Given a compaction its coordinator asked for at 15:20 with a focus of two lines, 74 characters in all, and the clock at 16:00 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then the focus reads on one line, cut with … at 60 characters.',
     () {
       final asked = Compaction(
@@ -245,7 +245,7 @@ void main() {
 
   test(
     'Given a compaction its coordinator asked for at 15:20 with no focus, and the clock at 16:00 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 15:20 · Compacted by the coordinator, with no quotes.',
     () {
       final asked = Compaction(
@@ -266,7 +266,7 @@ void main() {
 
   test(
     'Given a compaction for a pick not seen within its limit, at 16:20, and the clock at 16:30 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 16:20 · Compaction to change model not seen.',
     () {
       final notSeen = Compaction(
@@ -288,7 +288,7 @@ void main() {
 
   test(
     'Given a compaction its coordinator asked for with the focus "keep the plan", not seen within its limit, at 16:20, and the clock at 16:30 that day, '
-    'when its marker says it, '
+    'when its line says it, '
     'then it reads 16:20 · Compaction by the coordinator not seen, with no focus and no figures.',
     () {
       final notSeen = Compaction(
