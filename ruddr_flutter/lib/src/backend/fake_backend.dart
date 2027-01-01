@@ -40,7 +40,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
-import 'package:ruddr_client/asks.dart' show issueAsk;
+import 'package:ruddr_client/asks.dart' show issueAsks;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/find_words.dart' show FindWords, foldWords;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
@@ -10102,7 +10102,7 @@ class FakeBackend implements Backend {
     return given;
   });
 
-  /// Each reviewer Start reviewer started, by its review and its chat.
+  /// Each chat Ask an agent's sheet started, by its review and its chat.
   final reviewersStarted = <(PageId, ChatId)>[];
 
   @override
@@ -12036,7 +12036,7 @@ class FakeBackend implements Backend {
   ) {
     final sent = _threads[chat]?.whereType<YourMessage>().lastOrNull;
     if (sent == null) return;
-    if (ask.trim() == issueAsk(number)) {
+    if (issueAsks(number).contains(ask.trim())) {
       return write(chat, [YourAsk(id: sent.id, at: sent.at)]);
     }
     write(chat, [

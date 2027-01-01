@@ -646,7 +646,7 @@ void main() {
   );
 
   group(
-    "Given Ask an agent's sheet open on the row of harbor's PR #5602, lib/greeting.dart in harbor, and a new reviewer on Codex, which lists skill-creator,",
+    "Given Ask an agent's sheet open on the row of harbor's PR #5602, lib/greeting.dart in harbor, and a reviewer to start on Codex, which lists skill-creator,",
     () {
       late FakeBackend backend;
 
@@ -698,12 +698,13 @@ void main() {
       });
 
       testWidgets(
-        r"when New reviewer's card is opened, $skill written in the box and Enter pressed, "
+        r"when New chat's card is opened, Reviewer picked in it, $skill written in the box and Enter pressed, "
         'then the skill is picked and no reviewer starts.',
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
 
           await typeIn(tester, askField, r'$skill');
           await pressIn(tester, LogicalKeyboardKey.enter);
@@ -714,12 +715,13 @@ void main() {
       );
 
       testWidgets(
-        "when New reviewer's card is opened, #greet written in the box, and Escape then Enter pressed, "
+        "when New chat's card is opened, Reviewer picked in it, #greet written in the box, and Escape then Enter pressed, "
         'then the reviewer starts.',
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
 
           await typeIn(tester, askField, '#greet');
           await pressIn(tester, LogicalKeyboardKey.escape);

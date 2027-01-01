@@ -988,7 +988,7 @@ void main() {
   group("Given Ask an agent's sheet open on the phone,", () {
     testWidgets(
       'when you write ten lines in its box on a phone 412 wide and 915 tall, over a keyboard 300 px tall and then with it down, '
-      'then its box and its New reviewer stay whole in sight.',
+      'then its box and its New chat stay whole in sight.',
       (tester) async {
         final box = await openAsk(tester);
 
@@ -1005,7 +1005,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone 360 wide and 640 tall, over a keyboard 260 px tall and then with it down, '
-      'then its box and its New reviewer stay whole in sight.',
+      'then its box and its New chat stay whole in sight.',
       (tester) async {
         final box = await openAsk(tester);
 
@@ -1022,7 +1022,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone on its side, 915 wide and 412 tall, over a keyboard 200 px tall and then with it down, '
-      'then its box and its New reviewer stay whole in sight.',
+      'then its box and its New chat stay whole in sight.',
       (tester) async {
         final box = await openAsk(tester);
 
@@ -1039,7 +1039,7 @@ void main() {
 
     testWidgets(
       'when you turn the phone on its side as you write ten lines in its box, with its keyboard up and as that goes and comes back, '
-      'then its box and its New reviewer stay whole in sight.',
+      'then its box and its New chat stay whole in sight.',
       (tester) async {
         final box = await openAsk(tester);
 

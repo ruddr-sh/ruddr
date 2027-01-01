@@ -1206,7 +1206,7 @@ void main() {
           () {
             const asItCame =
                 'Work on #6: read it and its comments, then show me your plan '
-                'before you change anything.';
+                'before implementing.';
             late Teammate coordinator;
 
             setUp(() async {
@@ -1244,6 +1244,46 @@ void main() {
                 'Issue #6 · Paint the hull',
               );
             });
+          },
+        );
+
+        group(
+          'and harbor\'s coordinator, '
+          'when an app from before A806 gives #6 to it with the words its box came with,',
+          () {
+            const asItCame =
+                'Work on #6: read it and its comments, then show me your plan '
+                'before you change anything.';
+            late Teammate coordinator;
+
+            setUp(() async {
+              coordinator = await harbor.world.coordinatorInRepository(
+                harbor.checkout,
+              );
+              await harbor.watchIssues();
+              await harbor.world.reviews.giveIssueTo(
+                harbor.projectId,
+                6,
+                coordinator.chatId,
+                asItCame,
+              );
+            });
+
+            test(
+              'then its agent gets one message, none of it yours: the ask, #6 with its title and address, that its pull request closes it, and its post (S900; A806).',
+              () async {
+                expect(
+                  await harbor.world.nextWatch(coordinator),
+                  [
+                    asItCame,
+                    '#6 · Paint the hull\n'
+                        'https://github.com/$repository/issues/6\n'
+                        'Its pull request says Closes #6.',
+                    'Red below the waterline.',
+                  ].join(typedBlank),
+                );
+              },
+            );
           },
         );
 

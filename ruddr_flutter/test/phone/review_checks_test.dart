@@ -364,13 +364,13 @@ void main() {
       );
 
       testWidgets(
-        'when Ask an agent is tapped on the check that failed, New reviewer is tapped and Start reviewer is tapped, '
-        'then a new chat starts from the ask and holds the review.',
+        'when Ask an agent is tapped on the check that failed, New chat is tapped and Start chat is tapped, '
+        'then a new chat with no role starts from the ask and holds the review (A806).',
         (tester) async {
           await askAbout(tester, MadeChecks.failedName);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
 
-          await clickInSheet(tester, 'Start reviewer');
+          await clickInSheet(tester, 'Start chat');
 
           final (page, chat) = backend.reviewersStarted.single;
           expect(
@@ -380,6 +380,7 @@ void main() {
                   .firstWhere((each) => each.id == HarborAsk.page)
                   .chat,
               ask: backend.launched.single.$3,
+              role: backend.launched.single.$5,
             ),
             (
               page: HarborAsk.page,
@@ -387,6 +388,7 @@ void main() {
               ask:
                   'App tests · 3 of 4 failed on #5602: find why.\n\n'
                   'https://github.com/harbor-dev/harbor/pull/5602',
+              role: null,
             ),
           );
         },

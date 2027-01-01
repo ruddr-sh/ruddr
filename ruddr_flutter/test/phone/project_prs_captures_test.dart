@@ -169,14 +169,14 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs on the phone, in the light theme, "
-    "when you ask from #5602's row and tap New reviewer and the screen is captured, "
+    "when you ask from #5602's row and tap New chat and the screen is captured, "
     "then the capture is the size of the phone's screen (A472).",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'phone-prs-reviewer.light');
 
@@ -186,14 +186,14 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs on the phone, in the dark theme, "
-    "when you ask from #5602's row and tap New reviewer and the screen is captured, "
+    "when you ask from #5602's row and tap New chat and the screen is captured, "
     "then the capture is the size of the phone's screen (A472).",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
       await pressRowLong(tester, 5602);
       await tapInRowMenu(tester, 'Ask an agent');
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       final size = await captureWindow(tester, 'phone-prs-reviewer.dark');
 

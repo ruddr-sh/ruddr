@@ -28,6 +28,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
+import '../widgets/tip.dart';
 import '../widgets/zoom.dart' show inShortWindow;
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
@@ -56,8 +57,8 @@ import 'time.dart';
 
 // Ask an agent (github.md, *Pull requests, Collaborators*; design page 98
 // v8; A392): a PR's review, yours alone until an agent joins, given to one
-// of the project's chats or to a new reviewer, from its row in the lane or
-// from its head, and you stay where you were.
+// of the project's chats or to a new one, from its row in the lane or from
+// its head, and you stay where you were.
 
 /// What Ask an agent's box starts from for the review of PR [number]
 /// (github.md, *The box holds the ask*).
@@ -91,20 +92,13 @@ class AskAbout {
 /// for its change whole, or [about] a part of it.
 typedef AskKey = ({PageId page, int? number, AskAbout? about});
 
-/// The role New reviewer starts in (github.md, *New reviewer opens its
-/// picker in place*).
-const reviewerRole = 'reviewer';
-
 /// A new chat's draft in an ask's sheet (A392; A400): in the project the
-/// ask is of, once that's known ([projectOf]), and its folder, in [role],
-/// on the agent, the model and the effort its file names until you pick
-/// others, which its card picks on as a new chat's does ([NewChatPicks]).
-/// It goes with the sheet. Its [start] starts the chat the ask goes to
-/// ([launched]).
+/// ask is of, once that's known ([projectOf]), and its folder, and begun as
+/// New chat begins (github.md, *It starts with No role*; A806), its card
+/// picking its role, its agent, its model and its effort as a new chat's does
+/// ([NewChatPicks]). It goes with the sheet. Its [start] starts the chat the
+/// ask goes to ([launched]).
 abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
-  /// The role it starts in.
-  String get role;
-
   /// What its new chat's draft is known by.
   Object get draftKey;
 
@@ -174,15 +168,13 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
       project: project,
       folder: project.folder,
       at: ref.read(clockProvider).now(),
-      role: role,
-      roleChosen: true,
     );
   }
 
   /// Its Start, in the sheet whose box is known by [box]: a new chat in its
   /// project, on the card's picks, [ask] its first message as the server
   /// makes it. Pressed while the roles are read, it starts once they are,
-  /// on what its role names, and once the server has [first]. Whether it
+  /// on what a role you picked names, and once the server has [first]. Whether it
   /// started one. Its answer lost, the same ask on the same picks starts none
   /// again ([PostsOnce.press]; S591).
   Future<bool> start(
@@ -192,7 +184,7 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   }) async {
     if (state == null) return false;
     final posts = ref.read(postsOnceProvider);
-    // On the role's agent, model and effort, once its roles are read.
+    // On its role's agent, model and effort, once its roles are read.
     await _rolesRead;
     if (!ref.mounted) return false;
     final draft = state;
@@ -216,7 +208,7 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   }
 
   /// Gives it the roles it can take in its project, as the server has
-  /// them, its own bringing its agent, model and effort; without them its
+  /// them, one you picked bringing its agent, model and effort; without them its
   /// Role offers what a new chat's does then (A345).
   Future<void> _readRoles(Project project) async {
     final List<Role> roles;
@@ -236,27 +228,24 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   }
 }
 
-/// New reviewer's draft in Ask an agent's sheet for a review (A392), in the
-/// review's project, in the reviewer's role ([AskDraft]).
-final reviewerDraftProvider = NotifierProvider.autoDispose
-    .family<ReviewerDraft, NewChat?, AskKey>(ReviewerDraft.new);
+/// New chat's draft in Ask an agent's sheet for a review (A392), in the
+/// review's project ([AskDraft]).
+final reviewChatDraftProvider = NotifierProvider.autoDispose
+    .family<ReviewChatDraft, NewChat?, AskKey>(ReviewChatDraft.new);
 
-class ReviewerDraft extends AskDraft {
-  ReviewerDraft(this.key);
+class ReviewChatDraft extends AskDraft {
+  ReviewChatDraft(this.key);
 
   final AskKey key;
 
   @override
-  String get role => reviewerRole;
-
-  @override
-  Object get draftKey => (#reviewer, key.page.value);
+  Object get draftKey => (#reviewChat, key.page.value);
 
   @override
   ProjectId? projectOf() =>
       ref.watch(agentPageProvider(key.page).select((row) => row?.project));
 
-  /// Start reviewer: a new chat named after the PR, the review going to it
+  /// Its Start: a new chat named after the PR, the review going to it
   /// (S567). One about a check leaves the review the ask it had (A488).
   @override
   Future<void> launched(
@@ -497,18 +486,21 @@ KeptBox askDraftOf(PageId page, [AskAbout? about]) => PlaceBox(
 /// the PRs' own sheet*): Send to an agent's sheet ([SendNoteSheet]), its
 /// head, [title] by [glyph], its box above its rows, the ask its words
 /// ([words]), the line after your notes under them while some go
-/// ([notesOn]); then its New chat,
-/// [newLabel], then the project's chats ([ChatsToSendTo]). Ask an agent's
-/// for a PR's review (A392) and Start's for an issue (A400) are this one.
+/// ([notesOn]); then its New chat, then the project's chats
+/// ([ChatsToSendTo]). Ask an agent's for a PR's review (A392) and Start's for
+/// an issue (A400) are this one.
+///
+/// Its New chat has no role until you pick one, which its row and its Start
+/// then name, "New reviewer" and "Start reviewer" (A806).
 ///
 /// Its New chat opens its picker in place, a new chat's card under its name
 /// with no border of its own ([NewChatCard], [draftOf]), its ⌃ folding it
 /// back; the project's chats step aside while it's open (n37). Escape folds
 /// it first, then closes the sheet; Enter in the box starts the chat while
-/// it's open, as [startLabel] does.
+/// it's open, as its Start does.
 ///
-/// A click on a chat gives it the ask ([give]), and [startLabel] starts a
-/// new chat on the card's picks ([AskDraft.start]): either way, the one
+/// A click on a chat gives it the ask ([give]), and its Start starts a new
+/// chat on the card's picks ([AskDraft.start]): either way, the one
 /// ask on its way, the sheet closes and you stay where you were, [sent]
 /// naming where it went, as its toast does. One the server refuses says why
 /// under the box, the sheet open; one that goes elsewhere is reported too.
@@ -525,8 +517,6 @@ class AskSheet extends HookConsumerWidget {
     required this.draftKey,
     required this.words,
     required this.notesOn,
-    required this.newLabel,
-    required this.startLabel,
     required this.draftOf,
     required this.project,
     this.only,
@@ -550,10 +540,6 @@ class AskSheet extends HookConsumerWidget {
   /// ([notesLineProvider]; A675), or stands there, muted, where the server
   /// takes none of yours.
   final PageId? notesOn;
-
-  /// Its New chat's name, and its Start's.
-  final String newLabel;
-  final String startLabel;
 
   /// Its New chat's draft.
   final NotifierProvider<AskDraft, NewChat?> draftOf;
@@ -606,6 +592,9 @@ class AskSheet extends HookConsumerWidget {
     final notesOn = this.notesOn;
     final line = notesOn == null ? null : ref.watch(notesLineProvider(notesOn));
     final draft = ref.watch(draftOf);
+    // What its New chat's row and its Start call it: by the role that stands
+    // picked, or a chat with none.
+    final called = draft?.role ?? 'chat';
     final agents = ref.watch(agentsProvider).value;
     // For the agent that gets the ask: its New chat's while its card is
     // open, as a new chat's box lists them, else the one chat's it offers;
@@ -714,7 +703,7 @@ class AskSheet extends HookConsumerWidget {
       found: (
         row: Mentionable(
           chat: (draft ?? _placeholder).chat,
-          mention: Mention(NewChat.id, newLabel),
+          mention: Mention(NewChat.id, 'New $called'),
           about: '',
           // The agent it starts on, folded; ⌃ open, which folds it.
           stands: newOpen.value
@@ -905,10 +894,8 @@ class AskSheet extends HookConsumerWidget {
                                         teams: false,
                                         whenCounts: false,
                                         outlined: false,
-                                        action: Button(
-                                          label: startLabel,
-                                          small: true,
-                                          look: ButtonLook.primary,
+                                        action: _StartChat(
+                                          label: 'Start $called',
                                           onPressed: asking.value
                                               ? null
                                               : start,
@@ -961,11 +948,10 @@ class AskSheet extends HookConsumerWidget {
 /// Ask an agent's sheet for review [page], of PR [number] ([AskSheet]): its
 /// ask starts from [reviewAskOf] and stays with the review
 /// ([ReviewState.ask]), and so does the line under it, there while your notes
-/// go with it ([notesLineProvider]); New reviewer starts a chat in the
-/// reviewer's role; a chat's click gives
-/// it the review, and the toast names where it went, with Undo
-/// ([NoteToast.reviewSent]). A review a chat holds offers that chat alone,
-/// with no New reviewer, as the server gives it no other (S567's
+/// go with it ([notesLineProvider]); New chat starts one named after the PR; a
+/// chat's click gives it the review, and the toast names where it went, with
+/// Undo ([NoteToast.reviewSent]). A review a chat holds offers that chat alone,
+/// with no New chat, as the server gives it no other (S567's
 /// `openPull`), and its toast has no Undo: the review was that chat's before
 /// you asked.
 ///
@@ -1077,9 +1063,7 @@ class _AskSheetBody extends HookConsumerWidget {
       draftKey: box,
       words: ReviewAskWords(askKey),
       notesOn: notes > 0 ? page : null,
-      newLabel: 'New reviewer',
-      startLabel: 'Start reviewer',
-      draftOf: reviewerDraftProvider(askKey),
+      draftOf: reviewChatDraftProvider(askKey),
       project: row?.project,
       only: row?.chat,
       started: switch (row?.title) {
@@ -1368,8 +1352,8 @@ class _AskOpening extends StatelessWidget {
   }
 }
 
-/// New reviewer's face (page 98's `.av.nr`): + in a ring of the line, in
-/// an avatar's place.
+/// New chat's face (page 98's `.av.nr`): + in a ring of the line, in an
+/// avatar's place.
 class _NewFace extends StatelessWidget {
   const _NewFace();
 
@@ -1390,6 +1374,31 @@ class _NewFace extends StatelessWidget {
   }
 }
 
+/// An ask's sheet's Start, [label] naming the role it starts in: one longer
+/// than its card's foot leaves it ends in …, and stands whole in its tip.
+class _StartChat extends StatelessWidget {
+  const _StartChat({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final button = Button(
+        label: label,
+        small: true,
+        look: ButtonLook.primary,
+        cuts: true,
+        onPressed: onPressed,
+      );
+      return Button.widthOf(context, label, small: true) <= room.maxWidth
+          ? button
+          : Tip(tip: label, onPhone: true, child: button);
+    },
+  );
+}
+
 /// The draft an ask's New chat's row names while its own is on its way: a
 /// new chat in the ask's project, which its row never starts.
 final _placeholder = NewChat(
@@ -1400,22 +1409,21 @@ final _placeholder = NewChat(
 );
 
 // ---- Start, on an issue's row (A400; github.md, *Start opens the PRs' own
-// sheet*; design page 106, The list's `start`): Ask an agent's sheet, its
-// own ask, and New coordinator.
+// sheet*; design page 106, The list's `start`): Ask an agent's sheet, with an
+// ask of its own.
 
 /// What Start's box starts from for issue [number] (github.md, *Start
 /// opens the PRs' own sheet*).
 String issueAskOf(int number) => asks.issueAsk(number);
-
-/// The role New coordinator starts in.
-const coordinatorRole = 'coordinator';
 
 /// What Start's box for project [key].$1's issue [key].$2 is known by.
 KeptBox issueAskDraft((ProjectId, int) key) =>
     PlaceBox(DraftPlace.project(key.$1, 'start:${key.$2}'));
 
 /// What Start's box holds for project [key].$1's issue [key].$2: what you
-/// wrote there ([issueAskDraft]), else what it starts from ([issueAskOf]).
+/// wrote there ([issueAskDraft]), else what it starts from ([issueAskOf]). One
+/// kept with the words it started from before is none you wrote
+/// ([asks.issueAsks]).
 final issueAskProvider =
     NotifierProvider.family<IssueAsk, String, (ProjectId, int)>(IssueAsk.new);
 
@@ -1425,11 +1433,14 @@ class IssueAsk extends Notifier<String> {
   final (ProjectId, int) key;
 
   @override
-  String build() =>
-      ref.watch(
-        composerDraftsProvider.select((all) => all[issueAskDraft(key)]),
-      ) ??
-      issueAskOf(key.$2);
+  String build() {
+    final kept = ref.watch(
+      composerDraftsProvider.select((all) => all[issueAskDraft(key)]),
+    );
+    return kept == null || asks.issueAsks(key.$2).contains(kept)
+        ? issueAskOf(key.$2)
+        : kept;
+  }
 
   /// You wrote [text] in the box.
   void write(String text) => ref
@@ -1462,27 +1473,24 @@ class IssueAskWords implements BoxWords {
   int get hashCode => key.hashCode;
 }
 
-/// New coordinator's draft in Start's sheet for project [key].$1's issue
-/// [key].$2, in the coordinator's role ([AskDraft]).
-final coordinatorDraftProvider = NotifierProvider.autoDispose
-    .family<CoordinatorDraft, NewChat?, (ProjectId, int)>(CoordinatorDraft.new);
+/// New chat's draft in Start's sheet for project [key].$1's issue [key].$2
+/// ([AskDraft]).
+final issueChatDraftProvider = NotifierProvider.autoDispose
+    .family<IssueChatDraft, NewChat?, (ProjectId, int)>(IssueChatDraft.new);
 
-class CoordinatorDraft extends AskDraft {
-  CoordinatorDraft(this.key);
+class IssueChatDraft extends AskDraft {
+  IssueChatDraft(this.key);
 
   final (ProjectId, int) key;
 
   @override
-  String get role => coordinatorRole;
-
-  @override
-  Object get draftKey => (#coordinator, key.$1.value, key.$2);
+  Object get draftKey => (#issueChat, key.$1.value, key.$2);
 
   @override
   ProjectId? projectOf() => key.$1;
 
-  /// Start coordinator: a new chat named after the issue, the issue linked
-  /// to it (S579).
+  /// Its Start: a new chat named after the issue, the issue linked to it
+  /// (S579).
   @override
   Future<void> launched(
     AgentKind kind,
@@ -1555,11 +1563,10 @@ IssueFirstNote _with(IssueFirstNote note, List<MessageChip> chips) => (
   drafts: note.drafts,
 );
 
-/// New coordinator's draft in Start's sheet as it asks who answers your
-/// first note, [key].$3, on project [key].$1's issue [key].$2 ([AskDraft];
-/// A429): the
-/// coordinator starts on the issue's own ask with the note in it, the note
-/// kept with the chat in one step (S591).
+/// New chat's draft in Start's sheet as it asks who answers your first note,
+/// [key].$3, on project [key].$1's issue [key].$2 ([AskDraft]; A429): the chat
+/// starts on the issue's own ask with the note in it, the note kept with it in
+/// one step (S591).
 final firstNoteDraftProvider = NotifierProvider.autoDispose
     .family<FirstNoteDraft, NewChat?, (ProjectId, int, FirstNoteOn)>(
       FirstNoteDraft.new,
@@ -1569,9 +1576,6 @@ class FirstNoteDraft extends AskDraft {
   FirstNoteDraft(this.key);
 
   final (ProjectId, int, FirstNoteOn) key;
-
-  @override
-  String get role => coordinatorRole;
 
   @override
   Object get draftKey => (#firstNote, key.$1.value, key.$2);
@@ -1629,14 +1633,13 @@ final _firstNotePageProvider = FutureProvider.autoDispose
 /// Start's sheet for project [project]'s issue [number], titled [title]
 /// ([AskSheet]): its ask starts from [issueAskOf], yours to change, and the
 /// line after your notes that go with it stands under it, kept with the
-/// issue ([notesLineProvider]); New
-/// coordinator starts a chat named after the issue; a chat's click gives
-/// it the issue; and the toast names where it went, with Undo
+/// issue ([notesLineProvider]); New chat starts one named after the issue; a
+/// chat's click gives it the issue; and the toast names where it went, with Undo
 /// ([NoteToast.issueSent]). Nothing is written on GitHub. With [first], it
 /// asks who answers your first note on the issue (A429): its box is the
 /// note's own, a chat's click gives it the issue with the note
-/// ([Backend.noteToIssue]), and New coordinator starts on the issue's ask
-/// with the note in it ([FirstNoteDraft]). Closed with none chosen, the
+/// ([Backend.noteToIssue]), and New chat starts on the issue's ask with the
+/// note in it ([FirstNoteDraft]). Closed with none chosen, the
 /// note's words stand where you wrote them, as you last had them; once it
 /// goes, they leave there.
 class StartIssueSheet extends ConsumerWidget {
@@ -1687,10 +1690,8 @@ class StartIssueSheet extends ConsumerWidget {
       draftKey: first == null ? issueAskDraft(key) : first.draft,
       words: first == null ? IssueAskWords(key) : DraftWords(first.draft),
       notesOn: notesGo ? page!.id : null,
-      newLabel: 'New coordinator',
-      startLabel: 'Start coordinator',
       draftOf: first == null
-          ? coordinatorDraftProvider(key)
+          ? issueChatDraftProvider(key)
           : firstNoteDraftProvider((project, number, first)),
       project: project,
       started: startedNameOf(title),

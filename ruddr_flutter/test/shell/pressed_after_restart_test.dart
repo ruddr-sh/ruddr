@@ -165,23 +165,23 @@ void main() {
   );
 
   testWidgets(
-    "Given the ask as it stands on harbor's PR #5602, New reviewer started on it, its answer on its way as Ruddr closed, "
-    'when Ruddr starts again, and Start reviewer is clicked once more, '
-    'then one reviewer started.',
+    "Given the ask as it stands on harbor's PR #5602, New chat started on it, its answer on its way as Ruddr closed, "
+    'when Ruddr starts again, and Start chat is clicked once more, '
+    'then one chat started.',
     (tester) async {
       final server = harborOnStudioPc();
       final ruddr = Asks(server);
       await ruddr.opensAsk(tester);
       server.sendsWait.add(Completer<void>().future);
-      await clickInSheet(tester, 'New reviewer');
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'New chat');
+      await clickInSheet(tester, 'Start chat');
       await tester.pump(const Duration(seconds: 2));
       await ruddr.quits(tester);
 
       await ruddr.opensAsk(tester);
       final words = askHolds(tester).words;
-      await clickInSheet(tester, 'New reviewer');
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'New chat');
+      await clickInSheet(tester, 'Start chat');
 
       expect(
         (

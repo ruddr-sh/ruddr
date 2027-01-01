@@ -416,7 +416,7 @@ void main() {
   );
 
   group(
-    "Given Ask an agent's sheet open on the row of harbor's PR #5602, lib/greeting.dart in harbor, Docs pass on Claude Code, which lists test, and a new reviewer on Codex, which lists test and skill-creator,",
+    "Given Ask an agent's sheet open on the row of harbor's PR #5602, lib/greeting.dart in harbor, Docs pass on Claude Code, which lists test, and a reviewer to start on Codex, which lists test and skill-creator,",
     () {
       late FakeBackend backend;
 
@@ -453,12 +453,13 @@ void main() {
       );
 
       testWidgets(
-        "when New reviewer's card is opened, skill-creator picked in the box, and Start reviewer clicked, "
+        "when New chat's card is opened, Reviewer picked in it, skill-creator picked in the box, and Start reviewer clicked, "
         "then the reviewer starts with the pick, and its thread draws it as its chip.",
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
 
           await typeIn(tester, askField, '');
           await pickIn(tester, askField, r'Review with $skill');
@@ -489,7 +490,8 @@ void main() {
         (tester) async {
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
           await typeIn(tester, askField, '');
           await pickIn(tester, askField, r'Review with $skill');
           await clickInSheet(tester, 'New reviewer');
@@ -513,7 +515,8 @@ void main() {
           backend.shortcuts = {};
           await startOnHarbor(tester, backend);
           await askFromRow(tester, 5602);
-          await clickInSheet(tester, 'New reviewer');
+          await clickInSheet(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Reviewer');
           await typeIn(tester, askField, '');
           await pickIn(tester, askField, r'Review with $test');
           await clickInSheet(tester, 'New reviewer');
@@ -540,7 +543,7 @@ void main() {
   );
 
   group(
-    "Given harbor's issue #6150 opened, no chat working on it, lib/greeting.dart in harbor, and Docs pass and a new coordinator on Claude Code, which lists simplify,",
+    "Given harbor's issue #6150 opened, no chat working on it, lib/greeting.dart in harbor, and Docs pass and a new chat on Claude Code, which lists simplify,",
     () {
       late FakeBackend backend;
 
@@ -577,16 +580,16 @@ void main() {
       );
 
       testWidgets(
-        "when New coordinator's card is opened in Start, simplify picked in the box, and Start coordinator clicked, "
-        'then the coordinator starts with the pick, and its thread draws it as its chip.',
+        "when New chat's card is opened in Start, simplify picked in the box, and Start chat clicked, "
+        'then the new chat starts with the pick, and its thread draws it as its chip.',
         (tester) async {
           await openLocalDatabase(tester, backend);
           await clickStartInHead(tester);
-          await clickInStart(tester, 'New coordinator');
+          await clickInStart(tester, 'New chat');
 
           await typeIn(tester, startField, '');
           await pickIn(tester, startField, r'Plan with $simp');
-          await clickInStart(tester, 'Start coordinator');
+          await clickInStart(tester, 'Start chat');
           final started = backend.issueCoordinatorsStarted.single.$3;
           backend.shortcuts = {started: ShortcutsPage.claudeLists};
           await showChat(tester, started);
@@ -634,7 +637,7 @@ void main() {
       );
 
       testWidgets(
-        'when the file is picked in a note in its box, the note sent, a new coordinator started to answer it, and the note opened in Threads, '
+        'when the file is picked in a note in its box, the note sent, a new chat started to answer it, and the note opened in Threads, '
         "then the note goes with the pick, and the issue's thread draws it as its chip.",
         (tester) async {
           await openLocalDatabase(tester, backend);
@@ -642,8 +645,8 @@ void main() {
 
           await pickIn(tester, boxField, 'See #greet');
           await pressIn(tester, LogicalKeyboardKey.enter);
-          await clickInStart(tester, 'New coordinator');
-          await clickInStart(tester, 'Start coordinator');
+          await clickInStart(tester, 'New chat');
+          await clickInStart(tester, 'Start chat');
           await tester.tap(threadsInHead);
           await settle(tester);
           await tester.tap(noteCardOn(IssueBox.onLabel));

@@ -6,7 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
-import 'package:ruddr_client/asks.dart' show checkAsks, issueAsk, reviewAsk;
+import 'package:ruddr_client/asks.dart' show checkAsks, issueAsks, reviewAsk;
 import 'package:ruddr_client/github_lines.dart';
 import 'package:ruddr_client/message_words.dart'
     show startedNameOf, titleTextsOf;
@@ -5940,6 +5940,14 @@ final class DecisionService implements YoursOwed {
       "It was already sent, so it can't be deleted.";
   static const _sentUneditable =
       "It was already sent, so it can't be edited. Reply instead.";
+
+  /// Refuses to start an agent in project [projectId], which has no folder,
+  /// as one being deleted has none.
+  static AgentException _noFolder(int projectId) => refusal(
+    AgentErrorKind.invalid,
+    'project $projectId has no folder to start an agent in',
+    says: 'This project has no folder, so no agent can start in it.',
+  );
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);

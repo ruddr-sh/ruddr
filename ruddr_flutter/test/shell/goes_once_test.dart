@@ -587,19 +587,19 @@ void main() {
     );
 
     testWidgets(
-      'when Start reviewer is clicked, its answer lost, and again once the server took it, '
-      'then one reviewer starts.',
+      'when Start chat is clicked, its answer lost, and again once the server took it, '
+      'then one chat starts.',
       (tester) async {
         final takes = loseNextAnswer(backend);
         await startOnHarbor(tester, backend);
         await askFromRow(tester, HarborAsk.pull.number);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
         tester.takeException();
         takes.complete();
         await deliver(tester);
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
 
         expect(
           (started: backend.reviewersStarted.length, sends: sends(backend)),
@@ -609,22 +609,22 @@ void main() {
     );
 
     testWidgets(
-      'when Start reviewer is clicked, its answer lost, and again with Read only the tide parser. in the box, '
-      'then two reviewers start.',
+      'when Start chat is clicked, its answer lost, and again with Read only the tide parser. in the box, '
+      'then two chats start.',
       (tester) async {
         final takes = loseNextAnswer(backend);
         await startOnHarbor(tester, backend);
         await askFromRow(tester, HarborAsk.pull.number);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
         tester.takeException();
         await tester.enterText(
           inAskSheet(find.byType(EditableText)),
           'Read only the tide parser.',
         );
         await tester.pump();
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
         takes.complete();
         await deliver(tester);
 
@@ -636,13 +636,14 @@ void main() {
     );
 
     testWidgets(
-      'when Start reviewer is clicked, its answer lost, and again with sol picked on its card, '
+      'when Reviewer is picked and Start reviewer clicked, its answer lost, and again with sol picked on its card, '
       'then one reviewer starts on what its role names, and one on sol.',
       (tester) async {
         final takes = loseNextAnswer(backend);
         await startOnHarbor(tester, backend);
         await askFromRow(tester, HarborAsk.pull.number);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
 
         await clickInSheet(tester, 'Start reviewer');
         tester.takeException();

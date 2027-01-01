@@ -6,6 +6,11 @@ library;
 
 const _review = ': read its change, then leave your notes on its lines.';
 const _issue =
+    ': read it and its comments, then show me your plan before implementing.';
+
+/// [_issue]'s words before A806, which an app from before still sends, and a
+/// draft kept since then can hold.
+const _issueBefore =
     ': read it and its comments, then show me your plan before you change '
     'anything.';
 const _failed = ': find why.';
@@ -20,6 +25,13 @@ String reviewAsk(int? number) =>
 
 /// What Start's box comes with for issue [number].
 String issueAsk(int number) => 'Work on #$number$_issue';
+
+/// Every ask Start's box has come with for issue [number], [issueAsk] first:
+/// one left as any of them is none of yours.
+List<String> issueAsks(int number) => [
+  issueAsk(number),
+  'Work on #$number$_issueBefore',
+];
 
 /// What Ask an agent's box comes with for check [name] of PR [number], which
 /// failed.

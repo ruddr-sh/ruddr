@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/widgets.dart' show EditableText, Offset;
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart' show EditableText, Offset, RichText;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -20,7 +21,7 @@ import '../support/app.dart' show showChat;
 import '../support/begun.dart' show heldIn;
 import '../support/fixtures.dart';
 import '../support/images.dart' show imageOf, searchScreen;
-import '../support/keys.dart' show findTip;
+import '../support/keys.dart' show findTip, tipSays;
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/pull_asks.dart';
@@ -29,11 +30,11 @@ import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/pull_reviews.dart' show conversation, inConversation;
 import '../support/reviews.dart'
     show codeLine, inReviewList, pressReviewKey, showReviewList;
-import '../support/threads.dart' show iconNamed;
+import '../support/threads.dart' show iconNamed, restOn;
 import 'review_beside_test.dart' show testLine, testRow;
 
 // A PR's row opens its review, yours alone until Ask an agent gives it to
-// one of the project's chats or a new reviewer, and you stay where you
+// one of the project's chats or a new chat, and you stay where you
 // were (github-prs/p3 A; github.md, *Pull requests, Collaborators*; page
 // 98 v8; A392).
 
@@ -57,8 +58,18 @@ List<String> sheetRows(WidgetTester tester, List<String> names) {
   return [for (final (name, _) in shown) name];
 }
 
-/// The rows a sheet can list: New reviewer, then harbor's chats.
-const _rows = ['New reviewer', 'Docs pass', 'Release notes'];
+/// The rows a sheet can list: New chat, then harbor's chats.
+const _rows = ['New chat', 'Docs pass', 'Release notes'];
+
+/// What a new chat's row and its button can read in it, by the role picked.
+const _namesOf = [
+  'New chat',
+  'New reviewer',
+  'New coordinator',
+  'Start chat',
+  'Start reviewer',
+  'Start coordinator',
+];
 
 /// The name of the chat the list draws at its top.
 String topRow(WidgetTester tester) => tester
@@ -85,14 +96,14 @@ void main() {
 
   testWidgets(
     "Given Ask an agent's sheet open from PR #4882's row, halfway down its lane, "
-    'when New reviewer is clicked, '
+    'when New chat is clicked, '
     "then the sheet's foot stays where it stood.",
     (tester) async {
       await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 4882));
       await askFromRow(tester, 4882);
       final stood = tester.getRect(askSheet).bottom;
 
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
       expect(tester.getRect(askSheet).bottom, moreOrLessEquals(stood));
     },
@@ -240,14 +251,14 @@ void main() {
 
     testWidgets(
       "when Ask an agent on PR #5602's row is clicked, "
-      "then its sheet lists New reviewer, then harbor's chats as the rail lists them, Docs pass and Release notes (A392).",
+      "then its sheet lists New chat, then harbor's chats as the rail lists them, Docs pass and Release notes (A392).",
       (tester) async {
         await startOnHarbor(tester, backend);
 
         await askFromRow(tester, 5602);
 
         expect(sheetRows(tester, _rows), [
-          'New reviewer',
+          'New chat',
           'Docs pass',
           'Release notes',
         ]);
@@ -256,7 +267,7 @@ void main() {
 
     testWidgets(
       "when PR #5602's row is clicked and Ask an agent in its review's head is clicked, "
-      "then its sheet lists New reviewer, then harbor's chats, Docs pass and Release notes (A392).",
+      "then its sheet lists New chat, then harbor's chats, Docs pass and Release notes (A392).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await openPullFromRow(tester, 5602);
@@ -264,7 +275,7 @@ void main() {
         await askFromReview(tester);
 
         expect(sheetRows(tester, _rows), [
-          'New reviewer',
+          'New chat',
           'Docs pass',
           'Release notes',
         ]);
@@ -469,66 +480,64 @@ void main() {
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked and New reviewer is clicked, "
-      "then its card opens in the sheet in the reviewer's role, harbor's chats stepping aside (A392).",
+      "when Ask an agent on PR #5602's row is clicked and New chat is clicked, "
+      "then its card opens in the sheet with No role, harbor's chats stepping aside (A392; A806).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
 
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         expect(
           {
-            'role': inAskSheet(find.text('Reviewer')).evaluate().length,
-            'start': inAskSheet(find.text('Start reviewer')).evaluate().length,
+            'role': inAskSheet(find.text('Add a role')).evaluate().length,
+            'start': inAskSheet(find.text('Start chat')).evaluate().length,
             'rows': sheetRows(tester, _rows),
           },
           {
             'role': 1,
             'start': 1,
-            'rows': ['New reviewer'],
+            'rows': ['New chat'],
           },
         );
       },
     );
 
     testWidgets("when Ask an agent on PR #5602's row is clicked, "
-        "then one line parts New reviewer from harbor's chats.", (
-      tester,
-    ) async {
+        "then one line parts New chat from harbor's chats.", (tester) async {
       await startOnHarbor(tester, backend);
 
       await askFromRow(tester, 5602);
 
-      expect(sheetLinesUnder(tester, 'New reviewer'), 1);
+      expect(sheetLinesUnder(tester, 'New chat'), 1);
     });
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked and New reviewer is clicked, "
-      'then no line stands under Start reviewer (github-prs/p5 n35).',
+      "when Ask an agent on PR #5602's row is clicked and New chat is clicked, "
+      'then no line stands under Start chat (github-prs/p5 n35).',
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
 
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        expect(sheetLinesUnder(tester, 'Start reviewer'), 0);
+        expect(sheetLinesUnder(tester, 'Start chat'), 0);
       },
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and clicked again, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and clicked again, "
       "then the line comes back with harbor's chats.",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         expect(
           {
-            'lines': sheetLinesUnder(tester, 'New reviewer'),
+            'lines': sheetLinesUnder(tester, 'New chat'),
             'rows': sheetRows(tester, _rows),
           },
           {'lines': 1, 'rows': _rows},
@@ -537,59 +546,59 @@ void main() {
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and its ⌃ is clicked, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and its ⌃ is clicked, "
       "then its card folds, and harbor's chats come back (A392).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         expect(
           {
-            'start': inAskSheet(find.text('Start reviewer')).evaluate().length,
+            'start': inAskSheet(find.text('Start chat')).evaluate().length,
             'rows': sheetRows(tester, _rows),
           },
           {
             'start': 0,
-            'rows': ['New reviewer', 'Docs pass', 'Release notes'],
+            'rows': ['New chat', 'Docs pass', 'Release notes'],
           },
         );
       },
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Esc is pressed, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Esc is pressed, "
       "then its card folds, the sheet staying open with harbor's chats (A392).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
 
         expect(
           {
-            'start': inAskSheet(find.text('Start reviewer')).evaluate().length,
+            'start': inAskSheet(find.text('Start chat')).evaluate().length,
             'rows': sheetRows(tester, _rows),
           },
           {
             'start': 0,
-            'rows': ['New reviewer', 'Docs pass', 'Release notes'],
+            'rows': ['New chat', 'Docs pass', 'Release notes'],
           },
         );
       },
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Esc is pressed twice, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Esc is pressed twice, "
       'then the sheet closes (A392).',
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await settle(tester);
@@ -601,14 +610,14 @@ void main() {
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked, "
-      "then a chat starts in harbor in the reviewer's role, the ask and PR #5602's address its first message, and you stay on the lane (A392).",
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Start chat is clicked, "
+      "then a chat starts in harbor with no role, the ask and PR #5602's address its first message, and you stay on the lane (A392; A806).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
 
         final started = backend.launched.lastOrNull;
         expect(
@@ -621,7 +630,7 @@ void main() {
           (
             folder: MadeUp.harbor.folder,
             task: '$_ask\n\n$_url',
-            role: 'reviewer',
+            role: null,
             lane: 1,
           ),
         );
@@ -629,12 +638,13 @@ void main() {
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked, sol is clicked in its card, on Codex · terra · high by itself, and Start reviewer is clicked, "
-      'then the reviewer starts on sol · high, as its card shows it.',
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer and then sol are picked in its card, the role on Codex · terra · high, and Start reviewer is clicked, "
+      'then the new chat starts on sol · high, as its card shows it.',
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
         await clickInSheet(tester, 'sol');
 
         await clickInSheet(tester, 'Start reviewer');
@@ -644,26 +654,26 @@ void main() {
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Start chat is clicked, "
       "then the new chat, named after PR #5602, tops your list (A392).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'Start chat');
 
         expect(topRow(tester), HarborAsk.pull.title);
       },
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Enter is pressed in its box, "
-      "then a chat starts in the reviewer's role, the ask and PR #5602's address its first message (A392).",
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Enter is pressed in its box, "
+      "then a chat starts with no role, the ask and PR #5602's address its first message (A392; A806).",
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
+        await clickInSheet(tester, 'New chat');
 
         await tester.showKeyboard(inAskSheet(find.byType(EditableText)));
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -672,19 +682,171 @@ void main() {
         final started = backend.launched.lastOrNull;
         expect(
           (task: started?.$3, role: started?.$5),
-          (task: '$_ask\n\n$_url', role: 'reviewer'),
+          (task: '$_ask\n\n$_url', role: null),
         );
       },
     );
 
     testWidgets(
-      "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked, Start reviewer is clicked and Undo on its toast is clicked, "
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Reviewer is picked in its card, "
+      'then its row reads New reviewer and its button Start reviewer (A806).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        expect(sheetRows(tester, _namesOf), ['New reviewer', 'Start reviewer']);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer is picked in its card and No role after it, "
+      'then its row reads New chat and its button Start chat (A806).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        await pickRoleInAsk(tester, 'No role');
+
+        expect(sheetRows(tester, _namesOf), ['New chat', 'Start chat']);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer is picked in its card and Coordinator after it, "
+      'then its row reads New coordinator and its button Start coordinator (A806).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        expect(sheetRows(tester, _namesOf), [
+          'New coordinator',
+          'Start coordinator',
+        ]);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer is picked in its card and Coordinator after it, whose file names Claude on Opus · max, and Start coordinator is clicked, "
+      'then a chat starts as a coordinator, on Claude, Opus · max (A806).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+        await pickRoleInAsk(tester, 'Coordinator');
+
+        await clickInSheet(tester, 'Start coordinator');
+
+        expect(startedOn(backend, backend.reviewersStarted.single.$2), (
+          role: 'coordinator',
+          agent: AgentKind.claude,
+          runsOn: 'Opus · max',
+        ));
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer is picked in its card, whose file names Codex on sol · xhigh, and Start reviewer is clicked, "
+      'then a chat starts in that role, on Codex, sol · xhigh (A806).',
+      (tester) async {
+        backend.roleFiles = const [
+          Role(
+            name: 'reviewer',
+            agent: AgentKind.codex,
+            model: 'sol',
+            effort: 'xhigh',
+          ),
+        ];
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+
+        await clickInSheet(tester, 'Start reviewer');
+
+        expect(startedOn(backend, backend.reviewersStarted.single.$2), (
+          role: 'reviewer',
+          agent: AgentKind.codex,
+          runsOn: 'sol · xhigh',
+        ));
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Reviewer is picked in its card, whose file names Codex on sol · xhigh, and No role after it, and Start chat is clicked, "
+      "then a chat starts with no role, still on Codex, on its own terra · high, as New chat's does (A806).",
+      (tester) async {
+        backend.roleFiles = const [
+          Role(
+            name: 'reviewer',
+            agent: AgentKind.codex,
+            model: 'sol',
+            effort: 'xhigh',
+          ),
+        ];
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+        await pickRoleInAsk(tester, 'Reviewer');
+        await pickRoleInAsk(tester, 'No role');
+
+        await clickInSheet(tester, 'Start chat');
+
+        expect(startedOn(backend, backend.reviewersStarted.single.$2), (
+          role: null,
+          agent: AgentKind.codex,
+          runsOn: 'terra · high',
+        ));
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, a role with a name longer than its button has room for is picked, and the pointer rests on the button, "
+      'then the button is cut inside the sheet, and its tip says the name whole (A806).',
+      (tester) async {
+        const name = 'keeper-of-the-tide-tables-and-the-moorings-of-harbor';
+        backend.roleFiles = const [Role(name: name, agent: AgentKind.claude)];
+        await startOnHarbor(tester, backend);
+        await askFromRow(tester, 5602);
+        await clickInSheet(tester, 'New chat');
+
+        await pickRoleInAsk(tester, Role.labelOf(name));
+        final start = inAskSheet(find.text('Start $name'));
+
+        await restOn(tester, start);
+
+        final sheet = tester.getRect(askSheet);
+        final button = tester.getRect(inAskSheet(findTip('Start $name')));
+        expect(tipSays(start, 'Start $name'), findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                find.descendant(of: start, matching: find.byType(RichText)),
+              )
+              .didExceedMaxLines,
+          isTrue,
+        );
+        expect(sheet.expandToInclude(button), sheet);
+      },
+    );
+
+    testWidgets(
+      "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Start chat is clicked and Undo on its toast is clicked, "
       'then the new chat is stopped and gone, and the review is no chat\'s again (A392).',
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
-        await clickInSheet(tester, 'New reviewer');
-        await clickInSheet(tester, 'Start reviewer');
+        await clickInSheet(tester, 'New chat');
+        await clickInSheet(tester, 'Start chat');
         final started = backend.reviewersStarted.single.$2;
 
         await tester.tap(find.text('Undo'));
@@ -810,7 +972,7 @@ void main() {
   testWidgets(
     "Given harbor's PRs, PR #5602's review held by Docs pass, on the desktop, "
     "when Ask an agent on PR #5602's row is clicked, "
-    'then its sheet offers Docs pass alone, with no New reviewer, as the server gives the review to no other chat.',
+    'then its sheet offers Docs pass alone, with no New chat, as the server gives the review to no other chat.',
     (tester) async {
       final backend = HarborAsk.backend(heldBy: MadeUp.docsPass.id);
       await startOnHarbor(tester, backend);
@@ -1118,8 +1280,8 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review opening before the list of pages holds it, on the desktop, "
-    "when Ask an agent on PR #5602's row is clicked, the list then holds the review and New reviewer is clicked, "
-    'then Start reviewer stands in the sheet (A392).',
+    "when Ask an agent on PR #5602's row is clicked, the list then holds the review and New chat is clicked, "
+    'then Start chat stands in the sheet (A392).',
     (tester) async {
       final backend = HarborAsk.backend()..pullOpensUnlisted = true;
       await startOnHarbor(tester, backend);
@@ -1127,26 +1289,27 @@ void main() {
 
       backend.agentPages = [...backend.agentPages, HarborAsk.row];
       await settle(tester);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
-      expect(inAskSheet(find.text('Start reviewer')), findsOneWidget);
+      expect(inAskSheet(find.text('Start chat')), findsOneWidget);
     },
   );
 
   testWidgets(
-    "Given harbor's PRs, PR #5602's review yet to open, the Reviewer role on Codex, its roles slow to read, on the desktop, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked before the roles are read, "
-    'then the reviewer starts on Codex once they are (A392).',
+    "Given harbor's PRs, PR #5602's review yet to open, the Coordinator role on Codex, its roles slow to read, on the desktop, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked, Coordinator is picked and Start coordinator is clicked before the roles are read, "
+    'then the new chat starts on Codex once they are (A392).',
     (tester) async {
       final roles = Completer<void>();
       final backend = HarborAsk.backend()
-        ..roleFiles = const [Role(name: 'reviewer', agent: AgentKind.codex)];
+        ..roleFiles = const [Role(name: 'coordinator', agent: AgentKind.codex)];
       await startOnHarbor(tester, backend);
       backend.rolesWait.add(roles.future);
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
+      await pickRoleInAsk(tester, 'Coordinator');
 
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'Start coordinator');
       roles.complete();
       await settle(tester);
 
@@ -1221,15 +1384,15 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602 titled \"Parse `tides` once\", its review yet to open, on the desktop, "
-    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked, "
+    "when Ask an agent on PR #5602's row is clicked, New chat is clicked and Start chat is clicked, "
     'then the new chat in your list and the toast both say Parse tides once, without the backticks.',
     (tester) async {
       final backend = HarborAsk.backend(title: 'Parse `tides` once');
       await startOnHarbor(tester, backend);
       await askFromRow(tester, 5602);
-      await clickInSheet(tester, 'New reviewer');
+      await clickInSheet(tester, 'New chat');
 
-      await clickInSheet(tester, 'Start reviewer');
+      await clickInSheet(tester, 'Start chat');
 
       expect(
         (

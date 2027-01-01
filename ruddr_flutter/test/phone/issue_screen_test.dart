@@ -503,6 +503,31 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when you turn the box to Note, write, tap Send note, and tap New chat and Start chat in its Start, '
+      'then a chat with no role starts with the note (A429; A806).',
+      (tester) async {
+        await openLocalDatabaseOnPhone(tester, backend);
+        await openBox(tester);
+        await tapInBox(tester, BoxSwitch.noteLabel);
+        await tester.enterText(boxWords, 'Which berth hits it?');
+        await tester.pump();
+        await tapInBox(tester, IssueBox.sendNoteLabel);
+        await waitOutMotion(tester);
+        await clickInStart(tester, 'New chat');
+
+        await clickInStart(tester, 'Start chat');
+
+        expect(
+          (
+            note: backend.issueStartNotes.single.$3.words,
+            role: backend.launched.single.$5,
+          ),
+          (note: 'Which berth hits it?', role: null),
+        );
+      },
+    );
+
     testWidgets('when you tap Threads with none on it, '
         "then the sheet says how to note its words.", (tester) async {
       await openLocalDatabaseOnPhone(tester, backend);

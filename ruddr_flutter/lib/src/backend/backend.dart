@@ -1452,7 +1452,7 @@ abstract interface class Backend {
     DraftPlace? box,
   });
 
-  /// New reviewer's Start reviewer (S567): a new chat in the review's
+  /// Start in Ask an agent's sheet (S567): a new chat in the review's
   /// project, named after its PR, its agent started on [kind] in [role],
   /// on [model] and [effort] as [launch] takes them, the message
   /// [giveReview] sends, made from [ask] and its [chips], its first, its avatar
@@ -1525,7 +1525,7 @@ abstract interface class Backend {
     DraftPlace? box,
   });
 
-  /// Start on New coordinator: a new chat in the project, named after the
+  /// Start on a new chat: one in the project, named after the
   /// issue, its agent started on [kind] in [role], on [model] and [effort]
   /// as [launch] takes them, the message [giveIssue] sends, made from
   /// [ask] and its [chips], its first, its avatar drawn from [seed]; the

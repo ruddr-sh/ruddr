@@ -1071,7 +1071,7 @@ class MentionRow extends StatelessWidget {
   /// reviewer's ⌃ while its card is open (A392).
   final Widget? trailing;
 
-  /// What stands in its avatar's place, as New reviewer's + (A392); its
+  /// What stands in its avatar's place, as an ask's New chat's + (A392); its
   /// chat's avatar unless given.
   final Widget? face;
 

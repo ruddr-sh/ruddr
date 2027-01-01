@@ -8,12 +8,13 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart' show PullRequestLane;
-import 'package:ruddr_flutter/src/model/role.dart' show Role;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart'
-    show StartIssueSheet, issueAskOf;
+    show StartIssueSheet, issueAskDraft, issueAskOf;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show ChatNameWithIssues;
+import 'package:ruddr_flutter/src/shell/composer.dart'
+    show composerDraftsProvider;
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
@@ -29,7 +30,8 @@ import '../support/links.dart';
 import '../support/long_lists.dart';
 import '../support/project_terminals.dart'
     show projectViewNamed, viewReading, viewsRead, waitOutMotion;
-import '../support/pull_asks.dart' show HarborAsk, pullReview;
+import '../support/pull_asks.dart'
+    show HarborAsk, pickRoleInAsk, pullReview, startedOn;
 import '../support/issues.dart';
 import '../support/motion.dart';
 import '../support/pull_requests.dart'
@@ -53,6 +55,20 @@ int? newCount(WidgetTester tester) => tester
       ),
     )
     .count;
+
+/// What a new chat's row and its button read in Start's sheet, of what they can
+/// by the role picked.
+List<String> _namesInStart() => [
+  for (final name in [
+    'New chat',
+    'New coordinator',
+    'New reviewer',
+    'Start chat',
+    'Start coordinator',
+    'Start reviewer',
+  ])
+    if (inStartSheet(find.text(name)).evaluate().isNotEmpty) name,
+];
 
 void main() {
   testWidgets("Given forty of harbor's issues in Community, "
@@ -1159,18 +1175,18 @@ void main() {
         return openStart(tester, HarborIssues.cliFlag.number);
       }
 
-      /// Starts a new coordinator on #6021 from its Start's sheet, and
-      /// gives the mouse resting on its row.
-      Future<TestGesture> startCoordinator(WidgetTester tester) async {
+      /// Starts a new chat on #6021 from its Start's sheet, and gives the
+      /// mouse resting on its row.
+      Future<TestGesture> startNewChat(WidgetTester tester) async {
         final mouse = await openStartOn6021(tester);
-        await clickInStart(tester, 'New coordinator');
-        await clickInStart(tester, 'Start coordinator');
+        await clickInStart(tester, 'New chat');
+        await clickInStart(tester, 'Start chat');
         return mouse;
       }
 
       testWidgets(
         'when its Start is clicked, '
-        "then its sheet holds #6021's ask, then New coordinator, then harbor's chats.",
+        "then its sheet holds #6021's ask, then New chat, then harbor's chats.",
         (tester) async {
           await openStartOn6021(tester);
 
@@ -1179,15 +1195,13 @@ void main() {
               ask: inStartSheet(
                 find.text(issueAskOf(6021), findRichText: true),
               ).evaluate().length,
-              coordinator: inStartSheet(
-                find.text('New coordinator'),
-              ).evaluate().length,
+              newChat: inStartSheet(find.text('New chat')).evaluate().length,
               docsPass: inStartSheet(find.text('Docs pass')).evaluate().length,
               releaseNotes: inStartSheet(
                 find.text('Release notes'),
               ).evaluate().length,
             ),
-            (ask: 1, coordinator: 1, docsPass: 1, releaseNotes: 1),
+            (ask: 1, newChat: 1, docsPass: 1, releaseNotes: 1),
           );
         },
       );
@@ -1212,10 +1226,10 @@ void main() {
       );
 
       testWidgets(
-        'when its Start, New coordinator and Start coordinator are clicked, '
-        "then a coordinator starts in harbor on #6021, its ask its first message's start.",
+        'when its Start, New chat and Start chat are clicked, '
+        "then a chat with no role starts in harbor on #6021, its ask its first message's start (A806).",
         (tester) async {
-          await startCoordinator(tester);
+          await startNewChat(tester);
 
           expect(
             (
@@ -1225,34 +1239,160 @@ void main() {
                   (project, number),
               ].singleOrNull,
               task: backend.launched.last.$3.startsWith(issueAskOf(6021)),
+              role: backend.launched.last.$5,
             ),
-            (started: (MadeUp.harbor.id, 6021), task: true),
+            (started: (MadeUp.harbor.id, 6021), task: true, role: null),
+          );
+        },
+      );
+
+      testWidgets('when its Start is clicked, '
+          'then its box asks for a plan before implementing (A806).', (
+        tester,
+      ) async {
+        await openStartOn6021(tester);
+
+        expect(
+          inStartSheet(
+            find.text(
+              'Work on #6021: read it and its comments, then show me your plan before implementing.',
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when its Start is clicked, its box kept with the words it came with before A806, '
+        'then it holds the words it comes with now (A806).',
+        (tester) async {
+          await startOnIssues(tester, backend);
+          await showIssueTab(tester, IssueTab.yours);
+          containerOf(tester)
+              .read(composerDraftsProvider.notifier)
+              .write(
+                issueAskDraft((MadeUp.harbor.id, 6021)),
+                'Work on #6021: read it and its comments, then show me your plan '
+                'before you change anything.',
+              );
+
+          await openStart(tester, HarborIssues.cliFlag.number);
+
+          expect(
+            inStartSheet(find.text(issueAskOf(6021), findRichText: true)),
+            findsOneWidget,
           );
         },
       );
 
       testWidgets(
-        'when its Start and New coordinator are clicked, its role naming neither model nor effort and Claude on Opus · high by itself, then Sonnet in its card and Start coordinator, '
-        'then the coordinator starts on Sonnet · high, as its card shows it.',
+        'when its Start and New chat are clicked and Coordinator is picked in its card, '
+        'then its row reads New coordinator and its button Start coordinator (A806).',
         (tester) async {
-          backend.roleFiles = const [
-            Role(name: Role.coordinator, agent: AgentKind.claude),
-          ];
           await openStartOn6021(tester);
-          await clickInStart(tester, 'New coordinator');
-          await clickInStart(tester, 'Sonnet');
+          await clickInStart(tester, 'New chat');
+
+          await pickRoleInAsk(tester, 'Coordinator');
+
+          expect(_namesInStart(), ['New coordinator', 'Start coordinator']);
+        },
+      );
+
+      testWidgets(
+        'when its Start and New chat are clicked, Coordinator is picked in its card and No role after it, '
+        'then its row reads New chat and its button Start chat (A806).',
+        (tester) async {
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Coordinator');
+
+          await pickRoleInAsk(tester, 'No role');
+
+          expect(_namesInStart(), ['New chat', 'Start chat']);
+        },
+      );
+
+      testWidgets(
+        'when its Start and New chat are clicked, Coordinator is picked in its card and Reviewer after it, '
+        'then its row reads New reviewer and its button Start reviewer (A806).',
+        (tester) async {
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Coordinator');
+
+          await pickRoleInAsk(tester, 'Reviewer');
+
+          expect(_namesInStart(), ['New reviewer', 'Start reviewer']);
+        },
+      );
+
+      testWidgets(
+        'when its Start and New chat are clicked, Coordinator is picked in its card, whose file names Claude on Opus · max, and No role after it, and Start chat is clicked, '
+        'then a chat with no role starts on #6021, still on Claude, on its own Opus · high (A806).',
+        (tester) async {
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Coordinator');
+          await pickRoleInAsk(tester, 'No role');
+
+          await clickInStart(tester, 'Start chat');
+
+          final (_, issue, chat) = backend.issueCoordinatorsStarted.single;
+          expect(
+            (issue, startedOn(backend, chat)),
+            (
+              6021,
+              (role: null, agent: AgentKind.claude, runsOn: 'Opus · high'),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Start and New chat are clicked, Coordinator is picked in its card, whose file names Claude on Opus · max, and Start coordinator is clicked, '
+        'then a coordinator starts on #6021, on Claude, Opus · max (A806).',
+        (tester) async {
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New chat');
+          await pickRoleInAsk(tester, 'Coordinator');
 
           await clickInStart(tester, 'Start coordinator');
+
+          final (_, issue, chat) = backend.issueCoordinatorsStarted.single;
+          expect(
+            (issue, startedOn(backend, chat)),
+            (
+              6021,
+              (
+                role: 'coordinator',
+                agent: AgentKind.claude,
+                runsOn: 'Opus · max',
+              ),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Start and New chat are clicked, Claude on Opus · high by itself, then Sonnet in its card and Start chat, '
+        'then the new chat starts on Sonnet · high, as its card shows it.',
+        (tester) async {
+          await openStartOn6021(tester);
+          await clickInStart(tester, 'New chat');
+          await clickInStart(tester, 'Sonnet');
+
+          await clickInStart(tester, 'Start chat');
 
           expect(backend.launchedOn, [('Sonnet', 'high')]);
         },
       );
 
       testWidgets(
-        'when its Start, New coordinator and Start coordinator are clicked, '
+        'when its Start, New chat and Start chat are clicked, '
         "then you stay on the list, #6021's row naming the chat after the issue, without its title's backticks.",
         (tester) async {
-          await startCoordinator(tester);
+          await startNewChat(tester);
 
           // The row's title is drawn with its code spans, as rich text;
           // the chat's name, in its Work, is plain.
@@ -1273,50 +1413,48 @@ void main() {
         },
       );
 
-      testWidgets(
-        'when its Start, New coordinator and Start coordinator are clicked, '
-        "then the toast says where it went, by the chat's name, with Undo.",
-        (tester) async {
-          await startCoordinator(tester);
+      testWidgets('when its Start, New chat and Start chat are clicked, '
+          "then the toast says where it went, by the chat's name, with Undo.", (
+        tester,
+      ) async {
+        await startNewChat(tester);
 
-          expect(
-            (
-              head: find
-                  .text('Sent to The CLI forgets --berth on restart')
-                  .evaluate()
-                  .length,
-              undo: find.text('Undo').evaluate().length,
-            ),
-            (head: 1, undo: 1),
-          );
-        },
-      );
+        expect(
+          (
+            head: find
+                .text('Sent to The CLI forgets --berth on restart')
+                .evaluate()
+                .length,
+            undo: find.text('Undo').evaluate().length,
+          ),
+          (head: 1, undo: 1),
+        );
+      });
 
-      testWidgets(
-        "when a coordinator is started on it and the toast's Undo clicked, "
-        "then the coordinator goes, and #6021's hover holds Start again.",
-        (tester) async {
-          final mouse = await startCoordinator(tester);
+      testWidgets("when a chat is started on it and the toast's Undo clicked, "
+          "then that chat goes, and #6021's hover holds Start again.", (
+        tester,
+      ) async {
+        final mouse = await startNewChat(tester);
 
-          await tester.tap(find.text('Undo'));
-          await settle(tester);
-          await mouse.moveTo(
-            tester.getCenter(issueRow(6021)) + const Offset(2, 0),
-          );
-          await settle(tester);
+        await tester.tap(find.text('Undo'));
+        await settle(tester);
+        await mouse.moveTo(
+          tester.getCenter(issueRow(6021)) + const Offset(2, 0),
+        );
+        await settle(tester);
 
-          expect(
-            (
-              taken: backend.issuesTakenBack.singleOrNull,
-              start: inIssueRow(
-                6021,
-                find.text(StartIssueSheet.head),
-              ).evaluate().length,
-            ),
-            (taken: (MadeUp.harbor.id, 6021), start: 1),
-          );
-        },
-      );
+        expect(
+          (
+            taken: backend.issuesTakenBack.singleOrNull,
+            start: inIssueRow(
+              6021,
+              find.text(StartIssueSheet.head),
+            ).evaluate().length,
+          ),
+          (taken: (MadeUp.harbor.id, 6021), start: 1),
+        );
+      });
 
       testWidgets(
         'when Release notes is given it by its Start, and Release notes opened, '
