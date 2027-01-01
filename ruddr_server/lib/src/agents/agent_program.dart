@@ -396,6 +396,11 @@ abstract base class AgentProgram {
   /// at its end ([shellSaidOn]); null for any other line, and for any other agent.
   DateTime? turnStartOn(String line) => null;
 
+  /// What a line that [turnStartOn] tells anything of holds, as written: a cheap
+  /// test, for a search of its transcript's own bytes (S1050). Null for an agent
+  /// whose lines tell none.
+  String? get turnStartMark => null;
+
   /// What [line] of its transcript tells of a request's tokens (S357;
   /// tokensOf): input, cache and output together, as its record gives
   /// them.

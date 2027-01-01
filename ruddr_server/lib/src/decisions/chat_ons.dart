@@ -40,7 +40,8 @@ part of 'decision_service.dart';
 /// **Only a chat in front of a device is read,** and any move of what it rests on
 /// reads it again ([moved]), from memory but for a few rows of the issues' copy.
 /// It's told where that changed, whole, and kept ([ChatOnKept]), so that a
-/// restart opens it as it stood.
+/// restart opens it as it stood. Its words are read beside the rest ([_readWords]):
+/// those of a long record take a while the first time (S1050).
 final class _ChatOns {
   _ChatOns(this._reviews);
 
@@ -57,6 +58,10 @@ final class _ChatOns {
   /// Each one's reads, one after another, and those that wait to start.
   final _reads = KeyedSerial<int>('what the chats are on');
   final _queued = <int>{};
+
+  /// The reads of each one's words, one after another, and those that wait to start.
+  final _wordReads = KeyedSerial<int>('what the chats\' words name');
+  final _wordsQueued = <int>{};
 
   /// How far GitHub's clock and this computer's may be apart.
   static const _clocks = Duration(minutes: 2);
@@ -108,7 +113,7 @@ final class _ChatOns {
   }
 
   /// Reads chat [chatId], which came in front, as [front]: as it was kept, with
-  /// what's known since, at once; then its words, its folders and GitHub behind
+  /// what's known since, at once; then its folders, its words and GitHub behind
   /// it.
   Future<void> _begin(int chatId, _Front front) => _reads.run(chatId, () async {
     final kept = await _decisions.withSession(
@@ -161,7 +166,7 @@ final class _ChatOns {
   }
 
   /// Reads chat [chatId]'s list again, once for all asked meanwhile, with its
-  /// [words] and its folders where they may have moved.
+  /// folders, and then its [words], where they may have moved.
   void _readAgain(int chatId, {bool words = false}) {
     final front = _fronts[chatId];
     if (_reviews._closed || front == null) return;
@@ -188,22 +193,22 @@ final class _ChatOns {
     if (words) {
       front.wordsDue = false;
       try {
-        front.named =
-            await _decisions.chatAddresses?.call(chatId) ?? namesNothing;
-      } on Object catch (error) {
-        _decisions._log.couldNot('read what chat $chatId names', error);
-      }
-      try {
         await _readBranches(chatId, front);
       } on Object catch (error) {
         _decisions._log.couldNot('read chat $chatId\'s branches', error);
       }
     }
     final (told, ended) = (jsonEncode(front.told), '${front.ended}');
+    final was = {...front.pulls.keys, ...front.issues.keys};
     final now = await _listOf(chatId, front);
-    // What it's on now that nobody read is asked at once, as a card that comes in
-    // front is.
-    if (words || _lacksAny(front)) _reviews._known.cameInFront();
+    // What it's on now that it wasn't, or that nobody read, is asked at once, as a
+    // card that comes in front is.
+    if (words ||
+        !was.containsAll(front.pulls.keys) ||
+        !was.containsAll(front.issues.keys) ||
+        _lacksAny(front)) {
+      _reviews._known.cameInFront();
+    }
     final moved = jsonEncode(now) != told;
     front.told = now;
     if (moved) _feed.tell(chatId, now);
@@ -211,6 +216,28 @@ final class _ChatOns {
       front.isAnswered = false;
       await _keep(chatId, front);
     }
+    if (words) _readWords(chatId);
+  }
+
+  /// Reads what chat [chatId]'s words name, once for all asked meanwhile, beside the
+  /// reads of its list, which is read again with them: what its branches are on is
+  /// told before, and × answers meanwhile (S1050).
+  void _readWords(int chatId) {
+    if (!_wordsQueued.add(chatId)) return;
+    unawaited(
+      _wordReads.run(chatId, () async {
+        _wordsQueued.remove(chatId);
+        final front = _fronts[chatId];
+        if (_reviews._closed || front == null) return;
+        try {
+          front.named =
+              await _decisions.chatAddresses?.call(chatId) ?? namesNothing;
+          _readAgain(chatId);
+        } on Object catch (error) {
+          _decisions._log.couldNot('read what chat $chatId names', error);
+        }
+      }),
+    );
   }
 
   /// Whether GitHub was never asked for one of what [front]'s chat is on, or may be.
@@ -962,6 +989,7 @@ final class _ChatOns {
   Future<void> close() async {
     _dayTurn?.cancel();
     await _reads.idle;
+    await _wordReads.idle;
     await _feed.close();
   }
 }

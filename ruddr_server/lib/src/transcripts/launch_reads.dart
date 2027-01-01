@@ -706,85 +706,175 @@ abstract base class TranscriptScan {
   void tookOver(TranscriptScan before, String path) {}
 
   /// Reads the whole lines of [bytes], which start at [offset], and moves
-  /// [offset] past the last of them.
-  void take(Uint8List bytes) {
-    var start = 0;
-    while (true) {
-      final end = bytes.indexOf(0x0a, start);
-      if (end < 0) break;
+  /// [offset] past the last of them: those before [whole], where the last one
+  /// ends, when it's known.
+  void take(Uint8List bytes, [int? whole]) {
+    final to = whole ?? wholeIn(bytes, 0, bytes.length);
+    takeLines(
+      bytes,
+      to,
       // Each line's, as the one before it may have it look for another.
-      if (needles.inBytes(bytes, start, end)) {
+      (bytes, from, to) => needles.firstIn(bytes, from, to),
+      (start, end) {
         lineAt = offset + start;
-        read(
-          utf8.decode(
-            Uint8List.sublistView(bytes, start, end),
-            allowMalformed: true,
-          ),
-        );
-      }
-      start = end + 1;
-    }
-    place.pass(bytes, start);
+        read(lineIn(bytes, start, end));
+      },
+    );
+    place.pass(bytes, to);
   }
 
   /// This scan once it has read the transcript at [path] from [offset] up
-  /// to [end], a megabyte at a time.
+  /// to [end].
   TranscriptScan readTo(String path, int end) {
-    final raf = transcriptAt(path).openSync();
-    try {
-      raf.setPositionSync(offset);
-      // The bytes read past [offset]: a line not ended yet.
-      final pending = BytesBuilder(copy: false);
-      var position = offset;
-      while (position < end) {
-        final chunk = raf.readSync(min(1024 * 1024, end - position));
-        if (chunk.isEmpty) break;
-        position += chunk.length;
-        pending.add(chunk);
-        // A line longer than a chunk waits for its end.
-        if (chunk.lastIndexOf(0x0a) < 0) continue;
-        final bytes = pending.takeBytes();
-        final from = offset;
-        take(bytes);
-        pending.add(Uint8List.sublistView(bytes, offset - from));
+    readLines(path, offset, end, take);
+    return this;
+  }
+}
+
+/// Where in `bytes[from, to)`, whole lines, the next line that may tell its reader
+/// anything holds what says so; -1 for none.
+typedef LineFinder = int Function(Uint8List bytes, int from, int to);
+
+/// The line at `bytes[start, end)`, as text.
+String lineIn(Uint8List bytes, int start, int end) => utf8.decode(
+  Uint8List.sublistView(bytes, start, end),
+  allowMalformed: true,
+);
+
+/// Where the last line that ends in `bytes[from, to)` ends, just past its newline;
+/// [from] where none does.
+int wholeIn(Uint8List bytes, int from, int to) {
+  var end = to;
+  while (end > from && bytes[end - 1] != 0x0a) {
+    end--;
+  }
+  return end;
+}
+
+/// Gives [take] where each line of `bytes[0, to)`, whole lines, that [find] finds
+/// starts and ends, in order, [find] asked for each once the one before it was taken:
+/// the others are passed over with no look at where they end (S1050).
+void takeLines(
+  Uint8List bytes,
+  int to,
+  LineFinder find,
+  void Function(int start, int end) take,
+) {
+  var from = 0;
+  while (from < to) {
+    final at = find(bytes, from, to);
+    if (at < 0) return;
+    final end = bytes.indexOf(0x0a, at);
+    take(wholeIn(bytes, from, at), end);
+    from = end + 1;
+  }
+}
+
+/// Reads the transcript at [path] from [from], a line's start, up to [to], a megabyte
+/// at a time, or more for longer lines; with [part], until it has read that many bytes,
+/// a line's end among them. Each time, [take] is given the whole lines read past those
+/// before, `bytes[0, to)`. Returns where the last it took ends.
+///
+/// The bytes are one list, read into again each time, so [take] keeps none: a new one
+/// for each megabyte costs as much as the search through it. Three quarters of a long
+/// record may be lines of 100 KB and more, so each byte is looked at once for where
+/// its line ends, and no more (platform-implementer's samples, 2026-12-31).
+int readLines(
+  String path,
+  int from,
+  int to,
+  void Function(Uint8List bytes, int to) take, {
+  int? part,
+}) {
+  final raf = transcriptAt(path).openSync();
+  try {
+    raf.setPositionSync(from);
+    var bytes = Uint8List(1024 * 1024);
+    // How much of a line not ended yet it holds, at its start, read up to [position].
+    var held = 0;
+    var position = from;
+    while (position < to &&
+        (part == null || position - from < part || position - held == from)) {
+      if (2 * held > bytes.length) {
+        bytes = Uint8List(2 * bytes.length)..setRange(0, held, bytes);
       }
-      return this;
-    } finally {
-      raf.closeSync();
+      final read = raf.readIntoSync(
+        bytes,
+        held,
+        min(bytes.length, held + to - position),
+      );
+      if (read == 0) break;
+      position += read;
+      final end = held + read;
+      final whole = wholeIn(bytes, held, end);
+      if (whole == held) {
+        // It ends further on.
+        held = end;
+        continue;
+      }
+      take(bytes, whole);
+      bytes.setRange(0, end - whole, bytes, whole);
+      held = end - whole;
     }
+    return position - held;
+  } finally {
+    raf.closeSync();
   }
 }
 
 /// The ASCII texts a reader looks for in a line, as bytes: a line's UTF-8
 /// holds one exactly when its text does.
+///
+/// It looks at one byte in as many as the shortest of them has, but where that byte
+/// may be part of one (S1050; Horspool's search, for several): a record of
+/// gigabytes is looked through some three times as fast as byte by byte.
 final class ScanNeedles {
   ScanNeedles(List<String> texts)
     : _needles = [for (final text in texts) ascii.encode(text)] {
+    _shortest = _needles.map((needle) => needle.length).reduce(min);
+    _skips = Uint32List(256)..fillRange(0, 256, _shortest);
     for (final needle in _needles) {
-      _first[needle.first] = 1;
+      for (var i = 0; i < _shortest; i++) {
+        _skips[needle[i]] = min(_skips[needle[i]], _shortest - 1 - i);
+      }
     }
   }
 
   final List<Uint8List> _needles;
+  late final int _shortest;
 
-  /// Whether a byte is one of the needles' first.
-  final _first = Uint8List(256);
+  /// How far past a byte the first [_shortest] bytes of a needle may end, by that
+  /// byte: 0 for one that they may end with.
+  late final Uint32List _skips;
 
   /// Whether `bytes[from, to)` holds one of the needles.
-  bool inBytes(Uint8List bytes, int from, int to) {
-    for (var i = from; i < to; i++) {
-      final byte = bytes[i];
-      if (_first[byte] == 0) continue;
+  bool inBytes(Uint8List bytes, int from, int to) =>
+      firstIn(bytes, from, to) >= 0;
+
+  /// Where the first of the needles that `bytes[from, to)` holds starts; -1 for
+  /// none.
+  int firstIn(Uint8List bytes, int from, int to) {
+    final skips = _skips;
+    final last = _shortest - 1;
+    var i = from + last;
+    while (i < to) {
+      final skip = skips[bytes[i]];
+      if (skip > 0) {
+        i += skip;
+        continue;
+      }
+      final at = i - last;
       for (final needle in _needles) {
-        if (needle[0] != byte || i + needle.length > to) continue;
-        var j = 1;
-        while (j < needle.length && bytes[i + j] == needle[j]) {
+        if (at + needle.length > to) continue;
+        var j = 0;
+        while (j < needle.length && bytes[at + j] == needle[j]) {
           j++;
         }
-        if (j == needle.length) return true;
+        if (j == needle.length) return at;
       }
+      i++;
     }
-    return false;
+    return -1;
   }
 }
 

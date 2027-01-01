@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
@@ -6,6 +8,7 @@ import '../github/github_thing.dart';
 import 'adapter.dart';
 import 'chat_links.dart' show linksInMessage;
 import 'entry.dart';
+import 'launch_reads.dart' show LineFinder, ScanNeedles;
 import 'transcript_readings.dart';
 
 // The pull requests and issues a chat's own words name by their addresses
@@ -59,7 +62,7 @@ final class _Named implements TranscriptReading {
 
   /// What takes the lines of a [kind] agent's transcript into [named]. Few
   /// lines hold an address of GitHub's or may open one: the others aren't
-  /// parsed, so a long record is read about as fast as the disk gives it.
+  /// parsed, nor made text in a long read ([finderOf]).
   static LineTaker takerOf(_Named named, AgentKind kind) {
     final adapter = adapterFor(kind, wholeToolText: true);
     final program = programOf(kind);
@@ -83,6 +86,95 @@ final class _Named implements TranscriptReading {
       }
       program?.shellSaidOn(line).forEach(named.ran);
     };
+  }
+
+  /// What finds the lines that [takerOf]'s may take anything from, by their bytes
+  /// (S1050): the start of a turn, an answer to a call under way, and those with an
+  /// address of a pull request or an issue, or with the words that open one. Those
+  /// two are looked at more closely than that taker does, as most lines with
+  /// `github.com/` or `create` in them are parsed for nothing.
+  static LineFinder finderOf(_Named named, AgentKind kind) {
+    final marks = [_site, _create, ?programOf(kind)?.turnStartMark];
+    final needles = ScanNeedles(marks);
+    final orAnswer = ScanNeedles([...marks, 'call_output']);
+    return (bytes, from, to) {
+      final looksFor = named._calls.isEmpty ? needles : orAnswer;
+      var at = looksFor.firstIn(bytes, from, to);
+      while (at >= 0 &&
+          (_isAt(bytes, at, _site) && !_mayNameOne(bytes, at, to) ||
+              _isAt(bytes, at, _create) && !_mayOpenOne(bytes, at))) {
+        at = looksFor.firstIn(bytes, at + 1, to);
+      }
+      return at;
+    };
+  }
+
+  static const _site = 'github.com/';
+  static const _create = 'create';
+
+  /// Whether [bytes] holds [text], ASCII in lower case, at [at], in either case.
+  static bool _isAt(Uint8List bytes, int at, String text) {
+    if (at < 0 || at + text.length > bytes.length) return false;
+    for (var i = 0; i < text.length; i++) {
+      if (bytes[at + i] | 0x20 != text.codeUnitAt(i)) return false;
+    }
+    return true;
+  }
+
+  /// Whether the address with [_site] at [at] of [bytes] may be a pull request's or
+  /// an issue's ([gitHubThingAt]): it says so before a space or a quote ends it, past
+  /// its owner's name and its repository's, of 39 letters and of 100 at most. A line
+  /// may be megabytes of addresses with neither.
+  static bool _mayNameOne(Uint8List bytes, int at, int to) {
+    final end = min(to, at + 1024);
+    for (var i = at + _site.length; i < end; i++) {
+      final byte = bytes[i];
+      if (byte <= 0x20 || byte == 0x22) return false;
+      if (byte == 0x2f &&
+          (_isAt(bytes, i, '/pull/') || _isAt(bytes, i, '/issues/'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Whether the [_create] at [at] of [bytes] may be a command's that opens one
+  /// ([_opens]): its two words before it are those.
+  static bool _mayOpenOne(Uint8List bytes, int at) {
+    final noun = _apartBefore(bytes, at);
+    if (noun == at) return false;
+    final from = _isAt(bytes, noun - 5, 'issue')
+        ? noun - 5
+        : _isAt(bytes, noun - 2, 'pr')
+        ? noun - 2
+        : null;
+    if (from == null) return false;
+    final gh = _apartBefore(bytes, from);
+    return gh < from && _isAt(bytes, gh - 2, 'gh');
+  }
+
+  /// Where what stands before [at] in [bytes] that no word holds starts, as a line
+  /// may write what a shell takes for a space: itself, any other sign, or an escape,
+  /// as `\n`, `\\n` or `\u00a0`. [at] where a word comes right before it.
+  static int _apartBefore(Uint8List bytes, int at) {
+    bool isEscaped(int letter) => letter > 0 && bytes[letter - 1] == 0x5c;
+    var start = at;
+    while (start > 0) {
+      final byte = bytes[start - 1];
+      final letter = byte | 0x20;
+      if (!(byte >= 0x30 && byte <= 0x39 || letter >= 0x61 && letter <= 0x7a)) {
+        start--;
+      } else if (isEscaped(start - 1)) {
+        start -= 2;
+      } else if (start > 5 &&
+          bytes[start - 5] == 0x75 &&
+          isEscaped(start - 5)) {
+        start -= 6;
+      } else {
+        break;
+      }
+    }
+    return start;
   }
 
   /// The rule it's read by: one kept under another is read anew.
@@ -296,6 +388,7 @@ final class _Named implements TranscriptReading {
 final class ChatAddressReader {
   ChatAddressReader({
     String? directory,
+    int part = TranscriptReadings.aPart,
     Duration? keepAfter,
     void Function(String message)? log,
   }) : _readings = TranscriptReadings(
@@ -303,6 +396,8 @@ final class ChatAddressReader {
          fresh: (_) => _Named(),
          fromJson: _Named.fromJson,
          takerOf: _Named.takerOf,
+         finderOf: _Named.finderOf,
+         part: part,
          directory: directory,
          keepAfter: keepAfter,
          keeps: (named) => named.keeps(),

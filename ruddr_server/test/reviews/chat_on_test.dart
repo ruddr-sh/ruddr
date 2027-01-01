@@ -453,6 +453,145 @@ void main() {
     );
 
     group(
+      'Given your open PR #11 "Dredge it", from the branch that a chat\'s folder is on, and harbor\'s open issue #7 "Mend the pier", which you linked in that chat, whose record is long to read,',
+      () {
+        late HarborPulls harbor;
+        late Teammate chat;
+        late Completer<void> isRead;
+
+        setUp(() async {
+          harbor = await harborOn();
+          await harbor.put([
+            yours(11, 'Dredge it', at: december(2)),
+          ], updated: december(2));
+          putIssue(harbor, 7, 'Mend the pier', at: december(1));
+          await harbor.readOnce();
+          (:chat, record: _) = await chatWith(harbor, [
+            claudePrompt(
+              'links',
+              'https://github.com/harbor-dev/harbor/issues/7',
+              december(4),
+            ),
+          ], session: 's1050-long');
+          isRead = longToRead(harbor.world);
+        });
+
+        test(
+          'when a device shows the chat, that record still being read, '
+          'then it is on #11 already.',
+          () async {
+            final told = await followingOn(harbor.world, chat.chatId);
+            await untilOn(told, pulls: [11]);
+
+            expect(linesOn(told.last), ['#11 Dredge it · open · leads']);
+          },
+        );
+
+        test(
+          'when a device shows the chat, and that record is read, '
+          'then it is on both.',
+          () async {
+            final told = await followingOn(harbor.world, chat.chatId);
+            await untilOn(told, pulls: [11]);
+            isRead.complete();
+            await untilOn(told, pulls: [11], issues: [7]);
+
+            expect(linesOn(told.last), [
+              '#11 Dredge it · open · leads',
+              '#7 Mend the pier · open · linked by you',
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a chat on harbor\'s open issue #7 "Mend the pier", which you linked and a device showed on it, whose record is long to read since, with the address of #8 "Oil the crane" in it,',
+      () {
+        late HarborPulls harbor;
+        late Teammate chat;
+        late Completer<void> isRead;
+
+        setUp(() async {
+          harbor = await harborOn();
+          putIssue(harbor, 7, 'Mend the pier', at: december(1));
+          putIssue(harbor, 8, 'Oil the crane', at: december(2));
+          final String record;
+          (:chat, :record) = await chatWith(harbor, [
+            claudePrompt(
+              'links',
+              'https://github.com/harbor-dev/harbor/issues/7',
+              december(4),
+            ),
+          ], session: 's1050-off');
+          final before = <ChatOn>[];
+          final watching = harbor.world.reviews
+              .chatOn(chat.chatId)
+              .listen(before.add);
+          addTearDown(watching.cancel);
+          await until(
+            () => before.lastOrNull?.issues.isNotEmpty ?? false,
+            what: '#7 on the chat',
+          );
+          await watching.cancel();
+          isRead = longToRead(harbor.world);
+          await appendLines(record, [
+            claudePrompt(
+              'links-another',
+              'https://github.com/harbor-dev/harbor/issues/8',
+              december(5),
+            ),
+          ]);
+        });
+
+        /// What a device that shows the chat is told, #7 taken off it at once
+        /// (mechanics only).
+        Future<List<ChatOn>> takenOff() async {
+          final told = await followingOn(harbor.world, chat.chatId);
+          await untilDone(
+            harbor.world.reviews.unlink(
+              chat.chatId,
+              HarborPulls.repository,
+              7,
+            ),
+            '#7 to be taken off',
+          );
+          return told;
+        }
+
+        test(
+          'when a device shows the chat, and you take #7 off it with that record still being read, '
+          'then it was on #7, and is on nothing.',
+          () async {
+            final told = await takenOff();
+
+            expect(
+              [linesOn(told.first), linesOn(told.last)],
+              [
+                ['#7 Mend the pier · open · linked by you'],
+                isEmpty,
+              ],
+            );
+          },
+        );
+
+        test(
+          'when a device shows the chat, you take #7 off it, and that record is read after, '
+          'then it is on #8 alone.',
+          () async {
+            final told = await takenOff();
+            isRead.complete();
+            await untilOn(told, issues: [8]);
+
+            expect(linesOn(told.last), [
+              '#8 Oil the crane · open · linked by you',
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
       'Given a chat of no project in which you linked harbor\'s open issue #7 "Mend the pier" and tove\'s open PR #12 "Moor the ferry",',
       () {
         late HarborPulls harbor;

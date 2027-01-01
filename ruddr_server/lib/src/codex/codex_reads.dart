@@ -241,8 +241,8 @@ final class _CommandScan extends TranscriptScan {
   ScanNeedles get needles => _needles;
 
   @override
-  void take(Uint8List bytes) {
-    super.take(bytes);
+  void take(Uint8List bytes, [int? whole]) {
+    super.take(bytes, whole);
     if (offset > _ledger.readTo) _ledger.readTo = offset;
   }
 
@@ -349,10 +349,13 @@ List<ShellSaid> codexShellSaid(String line) {
   };
 }
 
+/// What the line of Codex's record that starts a turn holds.
+const codexTurnStarts = '"task_started"';
+
 /// When the turn that [line] of Codex's record starts began; null for any other
 /// line.
 DateTime? codexTurnStart(String line) {
-  if (!line.contains('"task_started"')) return null;
+  if (!line.contains(codexTurnStarts)) return null;
   final json = jsonObject(line);
   return switch (json?['payload']) {
     {'type': 'task_started'} => entryTime(json!['timestamp']),
