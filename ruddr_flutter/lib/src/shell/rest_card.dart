@@ -42,6 +42,9 @@ class RestCard extends StatelessWidget {
   /// that (look.md, *Corners*).
   static const side = 8.0;
 
+  /// How thick its line is, which its rows' room holds, as a menu's does.
+  static const _line = 1.0;
+
   /// The room between two rows.
   static const gap = 2.0;
 
@@ -53,10 +56,16 @@ class RestCard extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       width: width,
-      padding: const EdgeInsets.fromLTRB(side, 10, side, 8),
+      padding: const EdgeInsets.fromLTRB(
+        side - _line,
+        10 - _line,
+        side - _line,
+        8 - _line,
+      ),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.float),
+        border: PixelBorder.allOf(context, color: palette.line, width: _line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: DefaultTextStyle.merge(

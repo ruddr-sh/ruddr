@@ -853,8 +853,10 @@ class MentionList extends StatefulWidget {
   /// How tall it grows at the most before it scrolls.
   static const _tallest = 320.0;
 
-  /// The room around its rows, inside its edge.
+  /// The room around its rows, inside its edge, which its line is part of, as
+  /// a menu's is.
   static const room = 6.0;
+  static const _line = 1.0;
 
   /// Its rows' corners: its own less how far in they stand (look.md,
   /// *Corners*).
@@ -966,10 +968,15 @@ class _MentionListState extends State<MentionList> {
     return Container(
       width: widget.width,
       constraints: const BoxConstraints(maxHeight: MentionList._tallest),
-      padding: const EdgeInsets.all(MentionList.room),
+      padding: const EdgeInsets.all(MentionList.room - MentionList._line),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.float),
+        border: PixelBorder.allOf(
+          context,
+          color: palette.line,
+          width: MentionList._line,
+        ),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       // No bar stands at either end of it, so it draws no line there: its
