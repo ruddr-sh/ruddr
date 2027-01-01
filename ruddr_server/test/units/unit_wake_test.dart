@@ -1009,7 +1009,7 @@ $projects''');
         },
       );
       group(
-        'Given a coordinator at work on the wake it asked for in the turn your "Tell me once the implementer rests." began, none left to come,',
+        'Given a coordinator at work on the wake it asked for in the turn your "Tell me once the reviewer rests." began, none left to come,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -1018,29 +1018,30 @@ $projects''');
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
             await world.firstTurnEnds(coordinator);
-            final implementer = await world.member(
+            // A reviewer's rest types no line but the wake's (S439).
+            final reviewer = await world.member(
               coordinator,
-              'implementer',
-              name: 'server-implementer',
+              'reviewer',
+              name: 'server-reviewer',
             );
-            await world.status(implementer, 'working');
+            await world.status(reviewer, 'working');
             final asked = await world.wakes.rest(
               coordinator.token,
-              'server-implementer',
+              'server-reviewer',
             );
             final now = DateTime.now();
             await world.recordedLines(coordinator, [
-              claudePrompt('p1', 'Tell me once the implementer rests.', now),
+              claudePrompt('p1', 'Tell me once the reviewer rests.', now),
               claudeCommandCall(
                 'c1',
-                'ruddr wake rest server-implementer',
+                'ruddr wake rest server-reviewer',
                 now,
               ),
               claudeCommandEnded('c1', asked, now),
               claudeTurnEnd('e1', now),
             ]);
-            await world.status(implementer, 'idle');
-            await world.endTurn(implementer);
+            await world.status(reviewer, 'idle');
+            await world.endTurn(reviewer);
             await world.watchWith(coordinator, 'wake w');
             await world.takeTyped(coordinator);
             await world.status(coordinator, 'working');
