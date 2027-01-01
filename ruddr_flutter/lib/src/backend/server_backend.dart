@@ -24,6 +24,7 @@ import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_on.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/feedback.dart';
@@ -3957,6 +3958,22 @@ final class ServerBackend implements Backend {
       _watched(() => _api.watchSubagents(chat.value))
           .handleError((Object _) {}, test: (error) => error is ServerLacks)
           .map(subagentsNowOf);
+
+  @override
+  Stream<ChatOn> watchOn(ChatId chat) =>
+      _watched(() => _api.watchOn(chat.value))
+          .map(chatOnOf)
+          .transform(
+            StreamTransformer.fromHandlers(
+              handleError: (error, stack, sink) => error is ServerLacks
+                  ? sink.add(ChatOn.nothing)
+                  : sink.addError(error, stack),
+            ),
+          );
+
+  @override
+  Future<void> unlink(ChatId chat, String repository, int number) =>
+      _api.unlink(chat.value, repository, number);
 
   @override
   Stream<SubagentRunChange> watchSubagentRun(ChatId chat, String id) =>

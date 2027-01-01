@@ -22,6 +22,7 @@ abstract final class TwoPulls {
   }) => (
     WorkRow(
       key: 'pr:$number',
+      closes: const [],
       kind: WorkKind.pr,
       chat: CodeWork.designPages.id,
       page: PageId(number),

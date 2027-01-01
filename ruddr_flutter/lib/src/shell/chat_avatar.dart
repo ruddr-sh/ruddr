@@ -108,6 +108,7 @@ class ChatAvatar extends HookConsumerWidget {
     this.ring,
     this.moving,
     this.quiet,
+    this.bare = false,
   });
 
   final Chat chat;
@@ -139,6 +140,9 @@ class ChatAvatar extends HookConsumerWidget {
   /// The ground it sits on (app.css's `--ring`).
   final Color? ring;
 
+  /// As [Avatar.bare].
+  final bool bare;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(
@@ -154,6 +158,7 @@ class ChatAvatar extends HookConsumerWidget {
       waits: waits,
       agentMark: agentMark,
       ring: ring,
+      bare: bare,
     );
   }
 }
@@ -192,6 +197,7 @@ class FaceOf extends HookConsumerWidget {
     required this.size,
     this.ring,
     this.moving,
+    this.bare = false,
     this.orElse = const SizedBox.shrink(),
   });
 
@@ -201,6 +207,9 @@ class FaceOf extends HookConsumerWidget {
   /// As [ChatAvatar]'s.
   final Color? ring;
   final bool? moving;
+
+  /// As [Avatar.bare].
+  final bool bare;
   final Widget orElse;
 
   @override
@@ -212,6 +221,7 @@ class FaceOf extends HookConsumerWidget {
           quiet: ref.watch(chatQuietProvider(chat)),
           moving: moving,
           ring: ring,
+          bare: bare,
         ),
         null => orElse,
       };
@@ -230,6 +240,7 @@ class ChatFace extends ConsumerWidget {
     this.waits = false,
     this.agentMark,
     this.ring,
+    this.bare = false,
   });
 
   final ChatFaceDraws draws;
@@ -242,6 +253,9 @@ class ChatFace extends ConsumerWidget {
   final bool waits;
   final bool? agentMark;
   final Color? ring;
+
+  /// As [Avatar.bare].
+  final bool bare;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -257,6 +271,7 @@ class ChatFace extends ConsumerWidget {
           working: moving ?? draws.works,
           quiet: quiet,
           ring: ring,
+          bare: bare,
           dim: draws.rests,
         ),
       ),

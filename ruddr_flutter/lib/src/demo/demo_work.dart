@@ -272,6 +272,7 @@ final class DemoWork {
           ? ReviewGroup.reviewed
           : ReviewGroup.toReview,
       waits: unread ? WorkWaits.answer : null,
+      closes: const [],
     );
   }
 

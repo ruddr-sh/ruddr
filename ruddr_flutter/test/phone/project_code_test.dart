@@ -15,7 +15,7 @@ import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/widgets/count_pill.dart' show CountPill;
 
 import '../shell/project_code_test.dart'
-    show dotsOn, heldOnce, openReviewed, workListed, workRow;
+    show dotsOn, heldOnce, openReviewed, workListed, workName, workRow;
 import '../shell/projects_rail_test.dart' show projectView;
 import '../support/calls.dart' show containerOf;
 import '../support/github_titles.dart' show lineOf, titleIn;
@@ -88,7 +88,7 @@ void main() {
           'WAITING ON YOU 1',
           'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed / asks you to check its work',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / kestrel · projects / now / A110 / S125 / S128 / L167',
+          'Design pages / a team · 4 units / kestrel · projects / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
           'Brief / Claude / kestrel · not committed / 14:20',
           'REVIEWED 1',
         ]);
@@ -102,7 +102,7 @@ void main() {
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
-        await tester.tap(workRow('Design pages'));
+        await tester.tap(workName('Design pages'));
         await letPageSettle(tester);
 
         expect(
@@ -124,7 +124,7 @@ void main() {
         await startOnKestrelPhone(tester, backend);
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
-        await tester.tap(workRow('Design pages'));
+        await tester.tap(workName('Design pages'));
         await letPageSettle(tester);
 
         await tester.binding.handlePopRoute();
@@ -195,6 +195,7 @@ void main() {
           work: [
             WorkRow(
               key: 'chat:9',
+              closes: const [],
               kind: WorkKind.chat,
               chat: CodeWork.brief.id,
               faces: [CodeWork.brief.id],
@@ -317,7 +318,7 @@ void main() {
       await tester.tap(projectView('Code'));
       await letPageSettle(tester);
 
-      await tester.tap(workRow('Design pages'));
+      await tester.tap(workName('Design pages'));
       await letPageSettle(tester);
       await tester.pump(const Duration(milliseconds: 600));
 
@@ -354,7 +355,7 @@ void main() {
         await tester.tap(projectView('Code'));
         await letPageSettle(tester);
 
-        await tester.tap(workRow('Design pages'));
+        await tester.tap(workName('Design pages'));
         await letPageSettle(tester);
 
         expect(
@@ -375,7 +376,7 @@ void main() {
           await startOnKestrelPhone(tester, backend);
           await tester.tap(projectView('Code'));
           await letPageSettle(tester);
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workName('Design pages'));
           await letPageSettle(tester);
 
           backend.reviewFailure = null;

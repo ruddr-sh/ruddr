@@ -134,6 +134,7 @@ abstract final class TwinReviews {
           if (row.reviewRepository case final repository?)
             WorkRow(
               key: 'pr:${row.id.value}',
+              closes: const [],
               kind: WorkKind.pr,
               chat: chat.id,
               page: row.id,

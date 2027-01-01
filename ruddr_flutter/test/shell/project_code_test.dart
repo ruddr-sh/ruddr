@@ -84,6 +84,11 @@ Finder workRow(String name) => find.ancestor(
   matching: find.byType(WorkRowTile),
 );
 
+/// The name that leads the row of the work of the chat named [name], clear of what
+/// hangs from the row, which a click opens by itself.
+Finder workName(String name) =>
+    find.descendant(of: codeWork, matching: find.text(name));
+
 /// How many dots the row of the work of the chat named [name] carries.
 int dotsOn(String name) => find
     .descendant(of: workRow(name), matching: find.byType(UnreadDot))
@@ -261,7 +266,7 @@ void main() {
           'WAITING ON YOU 1',
           'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
           'TO REVIEW 2',
-          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
           'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
           'REVIEWED 1',
         ]);
@@ -338,7 +343,7 @@ void main() {
             'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 15:41 / answered your note',
             'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
             'TO REVIEW 1',
-            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
             'REVIEWED 1',
           ]);
         },
@@ -380,7 +385,7 @@ void main() {
 
           expect(
             workListed(tester)[3],
-            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / 15:42 / A110 / S125 / S128 / L167',
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / 15:42 / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
           );
         },
       );
@@ -438,7 +443,7 @@ void main() {
 
           expect(workListed(tester).skip(4), [
             'REVIEWED 2',
-            'Design pages / a team · its units landed / kestrel · projects · no changes / now / A110 / S125 / S128 / L167',
+            'Design pages / a team · its units landed / kestrel · projects · no changes / now',
             'app-implementer-2 / Claude · ended / kestrel-app2 · app2 · no changes / Nov 17',
           ]);
         },
@@ -484,7 +489,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+          'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
         ]);
       });
 
@@ -495,7 +500,7 @@ void main() {
         await startOnKestrel(tester, backend);
         await openCode(tester);
 
-        await tester.tap(workRow('Design pages'));
+        await tester.tap(workName('Design pages'));
         await letPageSettle(tester);
 
         final container = containerOf(tester);
@@ -521,7 +526,7 @@ void main() {
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCode(tester);
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workName('Design pages'));
           await letPageSettle(tester);
 
           await tester.tap(inReview(find.byType(BackButtonGhost)));
@@ -545,7 +550,7 @@ void main() {
         (tester) async {
           await startOnKestrel(tester, backend);
           await openCode(tester);
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workName('Design pages'));
           await letPageSettle(tester);
 
           await tester.tap(inReview(find.byType(BackButtonGhost)));
@@ -683,7 +688,7 @@ void main() {
             'WAITING ON YOU 1',
             'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
             'TO REVIEW 2',
-            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+            'Design pages / a team · 4 units / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
             'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
             'REVIEWED 1',
           ],
@@ -779,7 +784,7 @@ void main() {
 
       await tester.tap(workRow('Brief'));
       await tester.pump();
-      await tester.tap(workRow('Design pages'));
+      await tester.tap(workName('Design pages'));
       await letPageSettle(tester);
       opens.complete();
       await letPageSettle(tester);
@@ -1249,7 +1254,7 @@ void main() {
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 4 units in flight, 3 landed today / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+        'Design pages / a team · 4 units in flight, 3 landed today / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
       ]);
     },
   );
@@ -1272,7 +1277,7 @@ void main() {
       await openCode(tester);
 
       expect(workListed(tester).where((row) => row.startsWith('Design pages')), [
-        'Design pages / a team · 1 unit in flight / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+        'Design pages / a team · 1 unit in flight / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
       ]);
     },
   );

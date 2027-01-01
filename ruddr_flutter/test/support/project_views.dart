@@ -48,6 +48,7 @@ FakeBackend harborWaiting({
     backend.tellWork(MadeUp.harbor.id, [
       WorkRow(
         key: 'chat:${MadeUp.docsPass.id.value}',
+        closes: const [],
         kind: WorkKind.chat,
         chat: MadeUp.docsPass.id,
         faces: [MadeUp.docsPass.id],

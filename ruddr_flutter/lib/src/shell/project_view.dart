@@ -27,6 +27,7 @@ import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hang_line.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/scrolled_in.dart';
 import '../widgets/sentence_input.dart';
@@ -1982,87 +1983,6 @@ class TreeRowFrame extends HookWidget {
         // A row, whose menu is said of it from outside.
         : TouchTarget(apart: false, child: Semantics(button: true, child: row));
   }
-}
-
-/// The line a member's row hangs from: down from above it, then along to
-/// it, with a rounded corner, in the Overview's tree and in Bring in's list.
-/// Where it has a [ratio], on whole pixels of the screen, as [PixelBorder]
-/// draws a box's sides and corners.
-class HangLine extends CustomPainter {
-  const HangLine({required this.color, required this.ratio});
-
-  final Color color;
-
-  /// The screen's pixels a point, where its line lands on whole pixels of
-  /// the screen (lineRatioOf).
-  final double? ratio;
-
-  /// How far its elbow bends: a line's curve, no box's corner.
-  static const _bend = 4.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (ratio case final ratio?) {
-      _paintOnPixels(canvas, size, ratio);
-      return;
-    }
-    const bend = _bend;
-    final path = Path()
-      ..moveTo(.5, 0)
-      ..lineTo(.5, size.height - bend)
-      ..arcToPoint(
-        Offset(.5 + bend, size.height - .5),
-        radius: const Radius.circular(bend),
-        clockwise: false,
-      )
-      ..lineTo(size.width, size.height - .5);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
-  }
-
-  /// Down and along not smoothed, a whole pixel of a screen that draws
-  /// [ratio] pixels a point thick, so that the rasterizer fills whole pixels
-  /// in the line's full colour, and the corner smoothed between them, within
-  /// its own square.
-  void _paintOnPixels(Canvas canvas, Size size, double ratio) {
-    final thick = math.max(1, ratio.floorToDouble()) / ratio;
-    final sharp = Paint()
-      ..color = color
-      ..isAntiAlias = false;
-    canvas
-      ..drawRect(Rect.fromLTRB(0, 0, thick, size.height - _bend), sharp)
-      ..drawRect(
-        Rect.fromLTRB(_bend, size.height - thick, size.width, size.height),
-        sharp,
-      );
-    final corner = Rect.fromLTRB(0, size.height - _bend, _bend, size.height);
-    canvas
-      ..save()
-      ..clipRect(corner, doAntiAlias: false)
-      ..drawPath(
-        Path()
-          ..moveTo(thick / 2, corner.top)
-          ..arcToPoint(
-            Offset(corner.right, size.height - thick / 2),
-            radius: Radius.circular(_bend - thick / 2),
-            clockwise: false,
-          ),
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = thick,
-      )
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(HangLine oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.ratio != ratio;
 }
 
 /// The notes [notes] shows while its Find looks for [find] (shell.md, *One

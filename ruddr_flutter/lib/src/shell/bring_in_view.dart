@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/hang_line.dart';
 import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';

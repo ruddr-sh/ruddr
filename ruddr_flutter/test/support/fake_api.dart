@@ -1546,6 +1546,20 @@ class FakeApi implements ServerApi {
     return _streamOf('chat.watchSubagents', told.stream);
   }
 
+  /// Each watch of what a chat is on, by the chat, in order (S1027).
+  final onWatched = <int, List<StreamController<wire.ChatOn>>>{};
+
+  @override
+  Stream<wire.ChatOn> watchOn(int chatId) {
+    final told = StreamController<wire.ChatOn>();
+    (onWatched[chatId] ??= []).add(told);
+    return _streamOf('chat.watchOn', told.stream);
+  }
+
+  @override
+  Future<void> unlink(int chatId, String repository, int number) async =>
+      calls.add(['unlink', chatId, repository, number]);
+
   @override
   Stream<wire.SubagentEvent> watchSubagent(int chatId, String id) {
     final told = StreamController<wire.SubagentEvent>();

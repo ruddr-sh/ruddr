@@ -101,10 +101,10 @@ final pullPeopleProvider = FutureProvider.autoDispose
 
 /// How a state's chip is drawn: its glyph, its ink and its ground, in GitHub's
 /// own colours (page 156's `.stc`).
-({GlyphData glyph, Color ink, Color ground}) _lookOf(
-  PullState state,
-  Palette palette,
-) {
+typedef GitHubStateLook = ({GlyphData glyph, Color ink, Color ground});
+
+/// How a pull request's [state] is drawn.
+GitHubStateLook pullLookOf(PullState state, Palette palette) {
   Color over(Color colour, double share) =>
       Color.lerp(palette.page, colour, share)!;
   return switch (state) {
@@ -130,6 +130,15 @@ final pullPeopleProvider = FutureProvider.autoDispose
     ),
   };
 }
+
+/// How an issue's state is drawn, [open] or closed, by the glyph every issue has.
+GitHubStateLook issueLookOf(Palette palette, {required bool open}) => (
+  glyph: Glyphs.issue,
+  ink: open ? palette.positive : palette.ink2,
+  ground: open
+      ? Color.lerp(palette.page, palette.positive, .15)!
+      : palette.hoverRaised,
+);
 
 /// How large a pull request's state is drawn where it stands: its [height], its
 /// [side], its [glyph], and its words' size, [type].
@@ -176,12 +185,6 @@ class PullStateMark extends StatelessWidget {
   /// How far its hover's ground has come in over its own.
   final double lit;
 
-  static const _gap = 5.0;
-  static const _chevron = 10.0;
-
-  static TextStyle _wordsAt(PullMarkSize size) =>
-      TextStyle(fontSize: size.type, fontWeight: FontWeight.w500, height: 1);
-
   /// How wide [state]'s stands under [context] at the head of its review,
   /// whole.
   static double widthOf(
@@ -192,16 +195,49 @@ class PullStateMark extends StatelessWidget {
     const size = PullMarkSize.inHead;
     return (2 * size.side +
             size.glyph +
-            _gap +
-            lineWidthOf(context, state.label, style: _wordsAt(size)) +
-            (opens ? _gap + _chevron : 0))
+            _StateChip.gap +
+            lineWidthOf(context, state.label, style: _StateChip.wordsAt(size)) +
+            (opens ? _StateChip.gap + _StateChip.chevron : 0))
         .ceilToDouble();
   }
 
   @override
+  Widget build(BuildContext context) => _StateChip(
+    look: pullLookOf(state, Palette.of(context)),
+    label: state.label,
+    size: size,
+    lit: lit,
+    opens: opens,
+  );
+}
+
+/// The chip of a pull request's state, or an issue's: its [look]'s glyph and its
+/// [label] on its ground, as [PullStateMark] says of [lit] and [opens].
+class _StateChip extends StatelessWidget {
+  const _StateChip({
+    required this.look,
+    required this.label,
+    required this.size,
+    this.lit = 0,
+    this.opens = false,
+  });
+
+  final GitHubStateLook look;
+  final String label;
+  final PullMarkSize size;
+  final double lit;
+  final bool opens;
+
+  static const gap = 5.0;
+  static const chevron = 10.0;
+
+  static TextStyle wordsAt(PullMarkSize size) =>
+      TextStyle(fontSize: size.type, fontWeight: FontWeight.w500, height: 1);
+
+  @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (:glyph, :ink, :ground) = _lookOf(state, palette);
+    final (:glyph, :ink, :ground) = look;
     return Container(
       height: TextSize.box(context, size.height),
       padding: EdgeInsets.symmetric(horizontal: size.side),
@@ -213,19 +249,19 @@ class PullStateMark extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: _gap,
+        spacing: gap,
         children: [
           Glyph(glyph, size: size.glyph, color: ink),
           Text(
-            state.label,
+            label,
             maxLines: 1,
             softWrap: false,
-            style: _wordsAt(size).copyWith(color: ink),
+            style: wordsAt(size).copyWith(color: ink),
           ),
           if (opens)
             Glyph(
               Glyphs.chevronDown,
-              size: _chevron,
+              size: chevron,
               color: ink.withValues(alpha: ink.a * .8),
             ),
         ],
@@ -234,11 +270,11 @@ class PullStateMark extends StatelessWidget {
   }
 }
 
-/// How a pull request's [state] is read aloud.
-String _saidOf(PullState state) => 'Its state on GitHub: ${state.label}';
+/// How a state is read aloud, by its [label].
+String _saidOf(String label) => 'Its state on GitHub: $label';
 
-/// What a pull request's state is drawn as, [child], by its [key]: as the key
-/// changes, one crosses into the next, its room gliding with it (motion.md,
+/// What a pull request's state, or an issue's, is drawn as, [child], by its [key]:
+/// as the key changes, one crosses into the next, its room gliding with it (motion.md,
 /// *The rule*).
 class _StateCrosses extends StatelessWidget {
   const _StateCrosses({required this.child});
@@ -268,11 +304,36 @@ class PullStateSaid extends StatelessWidget {
   Widget build(BuildContext context) => _StateCrosses(
     child: Semantics(
       key: ValueKey(state),
-      label: _saidOf(state),
+      label: _saidOf(state.label),
       excludeSemantics: true,
       child: PullStateMark(state, size: size),
     ),
   );
+}
+
+/// Whether an issue is [open] or closed, as its row in Work says it at its title's
+/// end (design page 161), as [PullStateSaid] says a pull request's.
+class IssueStateSaid extends StatelessWidget {
+  const IssueStateSaid({super.key, required this.open});
+
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = open ? 'Open' : 'Closed';
+    return _StateCrosses(
+      child: Semantics(
+        key: ValueKey(open),
+        label: _saidOf(label),
+        excludeSemantics: true,
+        child: _StateChip(
+          look: issueLookOf(Palette.of(context), open: open),
+          label: label,
+          size: PullMarkSize.onCard,
+        ),
+      ),
+    );
+  }
 }
 
 /// The state of pull request [number], which [on] says, as its chip after its
@@ -310,7 +371,7 @@ class PullStateChip extends HookConsumerWidget {
               child: Control(
                 key: ValueKey(state),
                 says: ControlSays.label,
-                label: _saidOf(state),
+                label: _saidOf(state.label),
                 expanded: open.value,
                 on: open.value,
                 onTap: toggle,

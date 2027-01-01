@@ -60,7 +60,7 @@ void main() {
           'WAITING ON YOU 1',
           'Optimizer / Claude / kestrel-optimizer · measure-tokens / 15:40 / kestrel · not committed · 4 files +219 −1 in all / asks you to check its work',
           'TO REVIEW 4',
-          'Design pages / a team · 3 units in flight, 2 landed today / kestrel · projects · 61 files +3.1k −240 / now / A110 / S125 / S128 / L167',
+          'Design pages / a team · 3 units in flight, 2 landed today / kestrel · projects · 61 files +3.1k −240 / now / A110  Cards / in review / S125  Roles / passed / S128  Clocks / fixing its findings / 1 more unit',
           'Design pages / Claude / kestrel-pages · pages · 3 files +40 −2 / 15:30',
           'Brief / Claude / kestrel · not committed · 2 files +14 −3 / 14:20',
           'feat/tide-alarms / kestrel · 4 files +96 −8 / 13:42 / Design pages',

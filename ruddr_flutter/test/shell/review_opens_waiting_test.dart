@@ -14,7 +14,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/work_fixtures.dart';
-import 'project_code_test.dart' show openCode, workRow;
+import 'project_code_test.dart' show openCode, workName;
 import 'review_beside_test.dart' show testRow;
 import 'review_outdated_test.dart' show card;
 import 'review_waiting_file_test.dart'
@@ -263,7 +263,7 @@ void main() {
       await startOnKestrel(tester, backend);
       await openCode(tester);
 
-      await tester.tap(workRow('Design pages'));
+      await tester.tap(workName('Design pages'));
       await letPageSettle(tester);
       await letPageSettle(tester);
 

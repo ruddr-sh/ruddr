@@ -74,6 +74,7 @@ class SaidPull {
 
   WorkRow get row => WorkRow(
     key: 'pr:$number',
+    closes: const [],
     kind: WorkKind.pr,
     chat: CodeWork.designPages.id,
     page: page,

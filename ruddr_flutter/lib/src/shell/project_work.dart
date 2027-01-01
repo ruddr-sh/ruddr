@@ -2,44 +2,54 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart'
     show LineRun, titleRunsOf, titleTextsOf;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_on.dart';
 import '../model/count_label.dart';
 import '../model/page.dart' show PageId;
 import '../model/project.dart';
+import '../model/pull_standing.dart' show PullState;
 import '../model/review.dart';
+import '../model/state.dart' show UnitStatus;
 import '../model/work.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/chips.dart';
+import '../widgets/end_actions.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
+import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
+import 'ask_agent.dart' show AskRowMenu;
 import 'chat_avatar.dart';
 import 'chat_menu.dart' show ChatActions, chatActionsProvider;
+import 'chat_on.dart';
 import 'find_field.dart';
 import 'glance_pane.dart' show GlanceHere, GlancePane;
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'list_spots.dart';
-import 'message_text.dart' show titleSpansOf;
+import 'message_text.dart' show gitHubTitleSpans, titleSpansOf;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
 import 'pages_state.dart' show agentPageProvider;
-import 'pull_actions.dart' show PullMarkSize, PullStateSaid;
+import 'pull_actions.dart' show IssueStateSaid, PullMarkSize, PullStateSaid;
 import 'review_pull_says.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
 import 'trail.dart';
+import 'work_mark.dart';
 
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round
 // 3 of design page 4, `#d-code`): its Work, the work to review in the
@@ -91,6 +101,19 @@ final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
 /// Whose work a Work lists: a project's, or narrowed to one chat's, in its
 /// Code door.
 typedef WorkOf = (ProjectId project, ChatId? chat);
+
+/// The rows of [of]'s Work, as they stand: its project's, or those of one chat's
+/// own Code, with what the chat is on that none of them is ([workOf]).
+List<WorkRow> _rowsOf(WidgetRef ref, WorkOf of) {
+  final (project, chat) = of;
+  final rows =
+      ref.watch(projectWorkProvider(project)).value?.rows ?? const <WorkRow>[];
+  if (chat == null) return rows;
+  return workOf(chat, [
+    for (final row in rows)
+      if (row.chat == chat) row,
+  ], ref.watch(chatOnProvider(chat)).value ?? ChatOn.nothing);
+}
 
 /// What the Find of a Work looks for, project [WorkOf]'s or one chat's in
 /// it, while it shows: each its own, so that a chat's never narrows its
@@ -203,6 +226,12 @@ String workWaitsWords(WorkWaits waits) => switch (waits) {
 /// that two of one chat read apart (L758), and each says whose it is, or
 /// nothing [inChat], that chat's own Code, where every row is its.
 ///
+/// One of a chat's own Code that no review names ([WorkRow.onGitHub]) leads with
+/// its title, or with its name on GitHub while nobody has read that.
+///
+/// A member's pull request, in its coordinator's chat, says whose it is by the
+/// member's name, [member], after the chat's out of that chat's own Code.
+///
 /// Where it stands: how its review closed, merged or closed, once it did (S291;
 /// review.md, *A PR's review closes with its PR*), unless its PR's state says it
 /// already; and why it waits on you, while it does.
@@ -212,7 +241,13 @@ String workWaitsWords(WorkWaits waits) => switch (waits) {
   List<LineRun> whose,
   List<String> stands,
 })
-workWordsOf(WorkRow row, Chat chat, String agent, {bool inChat = false}) {
+workWordsOf(
+  WorkRow row,
+  Chat chat,
+  String agent, {
+  bool inChat = false,
+  String? member,
+}) {
   final stands = [
     if (row.pull == null) ?row.closed?.name,
     if (row.waits case final waits?) workWaitsWords(waits),
@@ -225,7 +260,10 @@ workWordsOf(WorkRow row, Chat chat, String agent, {bool inChat = false}) {
     return (
       lead: lead,
       what: const [],
-      whose: inChat ? const [] : name,
+      whose: [
+        if (!inChat) ...name,
+        if (member != null) LineRun(inChat ? member : ' · $member'),
+      ],
       stands: stands,
     );
   }
@@ -241,7 +279,10 @@ workWordsOf(WorkRow row, Chat chat, String agent, {bool inChat = false}) {
         ),
         WorkKind.team when units == 0 => 'a team',
         WorkKind.team => 'a team · ${countLabel(units, 'unit')}',
-        WorkKind.chat || WorkKind.pr || WorkKind.branch => agent,
+        WorkKind.chat ||
+        WorkKind.pr ||
+        WorkKind.branch ||
+        WorkKind.issue => agent,
       }),
       ...name.skip(1),
     ],
@@ -253,6 +294,8 @@ workWordsOf(WorkRow row, Chat chat, String agent, {bool inChat = false}) {
 /// What [row] leads with in its chat's name's place: a PR's title (L758), or a
 /// branch's name; null for a chat's or a team's, and for one that says neither.
 List<LineRun>? _leadOf(WorkRow row) => switch (row) {
+  WorkRow(:final onGitHub?, title: null) => [LineRun(onGitHub)],
+  WorkRow(onGitHub: _?, :final title?) => titleRunsOf(title),
   WorkRow(kind: WorkKind.pr, :final title?) => titleRunsOf(title),
   WorkRow(kind: WorkKind.branch, folders: [final folder, ...]) => [
     LineRun(folder.branch),
@@ -274,24 +317,33 @@ String teamCountsOf({required int inFlight, required int landedToday}) {
 
 /// Whether [row], of the chat named [name], holds what Find looks for: in
 /// its chat's name, a folder's name or branch, a unit, what its PR is [named]
-/// by, or its PR's title, as it's drawn or as it was typed ([titleTextsOf]).
+/// by, or its PR's title, as it's drawn or as it was typed ([titleTextsOf]); in an
+/// issue it closes, by its number or its title; or in a unit's title.
 bool workFinds(String find, WorkRow row, String name, {String? named}) =>
     findsIn(find, [
       name,
       ?named,
       for (final folder in row.folders) ...[folder.name, folder.branch],
       ...row.units,
+      for (final unit in row.unitRows) unit.title,
       if (row.title case final title?) ...titleTextsOf(title),
+      for (final issue in row.closes ?? const <WorkIssue>[]) ...[
+        issue.named,
+        if (issue.title case final title?) ...titleTextsOf(title),
+      ],
     ]);
 
 /// The groups Code's Work lists, in their order: those every list has, and,
 /// before what you're done with, the pull requests you've read that are still
 /// open, so that you see their checks end and their approval come (A796;
-/// review-card/p2; design page 158).
+/// review-card/p2; design page 158); then, in a chat's own Code, the issues it's
+/// on that none of its pull requests closes (A800; beside-chat/p2 D; design page
+/// 161).
 enum WorkGroup {
   waitingOnYou('Waiting on you'),
   toReview('To review'),
   openPulls('Open pull requests'),
+  openIssues('Open issues'),
   reviewed('Reviewed');
 
   const WorkGroup(this.label);
@@ -300,9 +352,12 @@ enum WorkGroup {
   final String label;
 
   /// Where [row] stands: where the server says, but for one you've read whose
-  /// pull request is open.
+  /// pull request is open, and for an issue, until it's closed.
   static WorkGroup of(WorkRow row) => switch (row.group) {
     ReviewGroup.waitingOnYou => waitingOnYou,
+    // One nobody has read yet is taken for open.
+    _ when row.issueOn != null => row.issueOn!.ended ? reviewed : openIssues,
+    _ when row.pullOn != null => row.pullOn!.ended ? reviewed : openPulls,
     ReviewGroup.reviewed when row.pull?.state.over == false => openPulls,
     ReviewGroup.reviewed => reviewed,
     ReviewGroup.toReview || ReviewGroup.generated => toReview,
@@ -321,7 +376,8 @@ Map<WorkGroup, List<WorkRow>> workByGroup(
   final groups = <WorkGroup, List<WorkRow>>{};
   for (final row in rows) {
     final name = names[row.chat];
-    if (name == null || !workFinds(find, row, name, named: pulls[row.page])) {
+    if (name == null ||
+        !workFinds(find, row, name, named: row.onGitHub ?? pulls[row.page])) {
       continue;
     }
     (groups[WorkGroup.of(row)] ??= []).add(row);
@@ -354,6 +410,7 @@ Map<PageId, String> workPulls(WidgetRef ref, List<WorkRow> rows) => {
 
 /// What names [row]'s review, a PR's; null for any other.
 String? _pullNamed(WidgetRef ref, WorkRow row) => switch (row) {
+  WorkRow(:final onGitHub?) => onGitHub,
   WorkRow(kind: WorkKind.pr, :final page?) => ref.watch(
     agentPageProvider(
       page,
@@ -385,10 +442,11 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// Find standing over it where it stands over the rows (github.md, *A view
 /// that holds nothing says so with its face at rest*; L550), until the first
 /// comes; Find finding nothing among rows keeps its own words. Narrowed to
-/// [chat], it is that chat's work in its Code door (A156): its rows alone,
-/// under its own Find, as every list has (navigation.md, *Doors, menus and
-/// keys*, rule 4; doors/p2 A), without the switch, which the door has, a row
-/// opening its review in the door.
+/// [chat], it is that chat's work in its Code door (A156): its rows alone, with
+/// what the chat is on that none of them is ([workOf]; A800), under its own
+/// Find, as every list has (navigation.md, *Doors, menus and keys*, rule 4;
+/// doors/p2 A), without the switch, which the door has, a row opening its review
+/// in the door.
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project, this.chat});
 
@@ -397,35 +455,6 @@ class ProjectWork extends HookConsumerWidget {
 
   /// How wide its rows keep, given the window (`.wl > *`).
   static const reading = 900.0;
-
-  /// Opens [row], as a click on it asks: its review, or a pull request's page
-  /// on GitHub at a glance, with Shift held (live.md, *A Glance*; A808).
-  static void _open(
-    BuildContext context,
-    WidgetRef ref,
-    WorkRow row, {
-    required bool expand,
-    required bool waiting,
-  }) {
-    final chats = ref.read(chatActionsProvider);
-    final from = PlaceHere.of(context, ref);
-    void review() => chats.reviewWork(
-      row.chat,
-      page: row.page,
-      expand: expand,
-      waiting: waiting,
-      from: from,
-    );
-    final here = row.kind == WorkKind.pr
-        ? GlancePane.asked(context, ref)
-        : null;
-    if ((here, row.page) case (final here?, final page?)) {
-      final chat = ref.read(openChatIdProvider);
-      unawaited(_glance(chats, here, page, chat: chat, orElse: review));
-    } else {
-      review();
-    }
-  }
 
   /// Opens the page on GitHub of the pull request [page] reviews at a glance,
   /// [here], once its review says its address, which its row doesn't, its tab
@@ -450,10 +479,7 @@ class ProjectWork extends HookConsumerWidget {
     final read = ref.watch(projectWorkProvider(project.id));
     final work = read.value;
     final chat = this.chat;
-    final rows = [
-      for (final row in work?.rows ?? const <WorkRow>[])
-        if (chat == null || row.chat == chat) row,
-    ];
+    final rows = _rowsOf(ref, (project.id, chat));
     // Nothing yet, and its reading not ended (S159): no empty list before
     // the server knows, but page 26's face in its place. Once it ended with
     // none, a folder in no repository has no changes to show, which its
@@ -641,15 +667,18 @@ class ProjectWork extends HookConsumerWidget {
                               row: row,
                               now: now,
                               inChat: chat != null,
-                              // Under Waiting on you, it opens at what
-                              // waits (A230).
-                              onTap: () => _open(
+                              onTap: () => _opens(
                                 context,
                                 ref,
                                 row,
-                                expand: chat == null,
+                                // Under Waiting on you, it opens at what
+                                // waits (A230).
                                 waiting: group == WorkGroup.waitingOnYou,
                               ),
+                              onIssue: (index) =>
+                                  _opensIssue(context, ref, row, index),
+                              onUnit: (unit) =>
+                                  _opens(context, ref, row, unit: unit.name),
                             ),
                       ],
                   ],
@@ -660,6 +689,57 @@ class ProjectWork extends HookConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Opens [row], clicked: its review, at what waits on you while it's
+  /// [waiting], or a team's at its [unit]'s own changes; else the pull request or
+  /// the issue it is of those its chat is on. With Shift held, a pull request's page
+  /// on GitHub at a glance (live.md, *A Glance*; A808).
+  void _opens(
+    BuildContext context,
+    WidgetRef ref,
+    WorkRow row, {
+    bool waiting = false,
+    String? unit,
+  }) {
+    if (row.pullOn case final pull?) {
+      return openPullOn(context, ref, row.chat, pull);
+    }
+    if (row.issueOn case final issue?) return openIssueOn(context, ref, issue);
+    final chats = ref.read(chatActionsProvider);
+    final from = PlaceHere.of(context, ref);
+    void review() => chats.reviewWork(
+      row.chat,
+      page: row.page,
+      expand: chat == null,
+      waiting: waiting,
+      unit: unit,
+      from: from,
+    );
+    final here = row.kind == WorkKind.pr
+        ? GlancePane.asked(context, ref)
+        : null;
+    if ((here, row.page) case (final here?, final page?)) {
+      final open = ref.read(openChatIdProvider);
+      unawaited(_glance(chats, here, page, chat: open, orElse: review));
+    } else {
+      review();
+    }
+  }
+
+  /// Opens the [index]th of the issues [row]'s pull request closes, clicked.
+  void _opensIssue(
+    BuildContext context,
+    WidgetRef ref,
+    WorkRow row,
+    int index,
+  ) {
+    final issue = row.closes![index];
+    // Its pull request's own can be another than the project's, whose chat only
+    // reviews it.
+    if (issue.repository ?? row.repository case final repository?) {
+      openIssueOf(context, ref, repository, issue.number);
+    }
   }
 }
 
@@ -677,14 +757,7 @@ class WorkFind extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final WorkOf of = (project, chat);
     final find = ref.watch(workFindProvider(of));
-    final rows = find.trim().isEmpty
-        ? null
-        : [
-            for (final row
-                in ref.watch(projectWorkProvider(project)).value?.rows ??
-                    const <WorkRow>[])
-              if (chat == null || row.chat == chat) row,
-          ];
+    final rows = find.trim().isEmpty ? null : _rowsOf(ref, of);
     final found = rows == null
         ? null
         : workByGroup(
@@ -705,19 +778,31 @@ class WorkFind extends ConsumerWidget {
   }
 }
 
-/// A row of a project's work (`.wr`; design page 158's `.wkr.nw`): its faces, a
-/// team's coordinator's with a member's, and what it says ([_RowWords]). One
-/// waiting on you carries the dot at its start, and so does one whose review
-/// closed with a thread for you, under Reviewed (S291). A click opens its
-/// review. It reads its chat and the chats of its faces, two at the most, each
-/// alone.
-class WorkRowTile extends ConsumerWidget {
+/// What takes a link you gave a chat off it, its × ([ChatActions.takeOff]).
+const takeOffLabel = 'Take it off this chat';
+
+/// A row of a project's work (`.wr`; design page 158's `.wkr.nw` and page 161's
+/// `.wkr.rgd`): one mark, of the agent whose it is, in the ring of its checks, with
+/// what it is at its corner ([WorkMark]), or a team's two faces ([TeamMark]); what
+/// it says ([_RowWords]); and under them, by the mark's bent line, the issues its
+/// pull request closes, or a team's units, each of which a click on it opens
+/// ([onIssue], [onUnit]). One waiting on you carries the dot at its start, and so
+/// does one whose review closed with a thread for you, under Reviewed (S291). A
+/// click opens its review. One you linked has × on a hover, over its time, and on
+/// the phone on a long press.
+///
+/// It reads its chat, and the chats of its faces, a team's two at the most, each
+/// alone. From a server before S1027, which tells none of what the mark says, its
+/// faces lead it as they did ([WorkRow.ledByMark]).
+class WorkRowTile extends HookConsumerWidget {
   const WorkRowTile({
     super.key,
     required this.row,
     required this.now,
     this.inChat = false,
     required this.onTap,
+    this.onIssue,
+    this.onUnit,
   });
 
   final WorkRow row;
@@ -728,66 +813,298 @@ class WorkRowTile extends ConsumerWidget {
   final bool inChat;
   final VoidCallback onTap;
 
+  /// Opens one of the issues its pull request closes, by its place among them.
+  final ValueChanged<int>? onIssue;
+  final ValueChanged<WorkUnit>? onUnit;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hours = Hours.of(context);
     final chat = ref.watch(
       chatsProvider.select((chats) => _chatOf(chats, row.chat)),
     );
+    final hovered = useState(false);
     if (chat == null) return const SizedBox.shrink();
-    final faces = [
-      for (final face in row.faces.take(2))
-        ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, face))),
-    ];
     final phone = FormFactor.of(context) == FormFactor.phone;
     final padding = phone
         ? const EdgeInsets.all(10)
         : const EdgeInsets.symmetric(horizontal: 12, vertical: 10);
-    return MergeSemantics(
-      child: ListRowGround(
-        padding: padding,
-        onTap: onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Row(
-              children: [
-                SizedBox(
-                  width: phone ? 40 : 52,
-                  child: WorkFaces(chats: faces, size: phone ? 28 : 32),
-                ),
-                SizedBox(width: phone ? 12 : 14),
-                Expanded(
-                  child: _RowWords(
-                    row: row,
-                    words: workWordsOf(
-                      row,
-                      chat,
-                      ref.watch(agentProvider(chat.kind)).name,
-                      inChat: inChat,
-                    ),
-                    named: _pullNamed(ref, row),
-                    time: switch (row.at) {
-                      final at? => whenLabel(at, now, hours),
-                      null => null,
-                    },
-                  ),
+    String? nameOf(ChatId? of) => of == null
+        ? null
+        : ref.watch(chatsProvider.select((chats) => _chatOf(chats, of)?.name));
+    final takesOff = switch ((row.pullOn, row.issueOn)) {
+      _ when !row.linked => null,
+      (ChatPull(:final repository, :final number), _) ||
+      (null, ChatIssue(:final repository, :final number)) =>
+        (WidgetRef ref) =>
+            ref.read(chatActionsProvider).takeOff(row.chat, repository, number),
+      _ => null,
+    };
+    final words = _RowWords(
+      row: row,
+      words: workWordsOf(
+        row,
+        chat,
+        ref.watch(agentProvider(chat.kind)).name,
+        inChat: inChat,
+        member: nameOf(row.member),
+      ),
+      named: _pullNamed(ref, row),
+      onIt: nameOf(row.issueOn?.onIt),
+      time: switch (row.at) {
+        final at? => whenLabel(at, now, hours),
+        null => null,
+      },
+      // Over its time, which its hover covers.
+      ends: takesOff == null || phone
+          ? null
+          : (line) => EndActions(
+              shown: hovered.value,
+              ground: _groundIn(context),
+              past: 5,
+              actions: [
+                IconButtonGhost(
+                  glyph: Glyphs.x,
+                  label: takeOffLabel,
+                  firstClickOnly: true,
+                  onPressed: () => takesOff(ref),
                 ),
               ],
+              child: line,
             ),
-            if (row.waitsOnYou)
-              Positioned(
-                left: -padding.left - 2,
-                top: 0,
-                bottom: 0,
-                child: const Center(child: UnreadDot()),
-              ),
-          ],
-        ),
+    );
+    final Widget content;
+    if (row.ledByMark) {
+      content = _marked(context, ref, chat, words, phone: phone);
+    } else {
+      final faces = _facesIn(ref);
+      content = Row(
+        children: [
+          SizedBox(
+            width: phone ? 40 : 52,
+            child: WorkFaces(chats: faces, size: phone ? 28 : 32),
+          ),
+          SizedBox(width: phone ? 12 : 14),
+          Expanded(child: words),
+        ],
+      );
+    }
+    final middle = row.ledByMark ? WorkMarkSize.middleOf(phone: phone) : null;
+    final ground = ListRowGround(
+      padding: padding,
+      onHover: takesOff == null ? null : (over) => hovered.value = over,
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          content,
+          if (row.waitsOnYou)
+            Positioned(
+              left: -padding.left - 2,
+              top: 0,
+              bottom: middle == null ? 0 : null,
+              height: middle == null ? null : 2 * middle,
+              child: const Center(child: UnreadDot()),
+            ),
+        ],
       ),
+    );
+    if (!row.ledByMark) return MergeSemantics(child: ground);
+    // What hangs from it, and ×, are heard by themselves.
+    return Semantics(
+      container: true,
+      child: takesOff == null
+          ? ground
+          : RightClickMenu(
+              menu: (context, ref, asked) => AskRowMenu(
+                openOn: asked,
+                title: row.onGitHub!,
+                under: TextSpan(
+                  children: gitHubTitleSpans(
+                    row.title ?? '',
+                    palette: Palette.of(context),
+                    fontSize: SheetTitle.underSize,
+                  ),
+                ),
+                items: [
+                  (
+                    glyph: Glyphs.x,
+                    label: takeOffLabel,
+                    onTap: () => takesOff(ref),
+                  ),
+                ],
+              ),
+              child: ground,
+            ),
+    );
+  }
+
+  /// What it stands on: the panel's surface beside its chat, else the page.
+  Color _groundIn(BuildContext context) {
+    final palette = Palette.of(context);
+    return inChat && FormFactor.of(context) == FormFactor.desktop
+        ? palette.surface
+        : palette.page;
+  }
+
+  /// The chats of its first two faces, which the window has.
+  List<Chat> _facesIn(WidgetRef ref) => [
+    for (final face in row.faces.take(2))
+      ?ref.watch(chatsProvider.select((chats) => _chatOf(chats, face))),
+  ];
+
+  Widget _marked(
+    BuildContext context,
+    WidgetRef ref,
+    Chat chat,
+    Widget words, {
+    required bool phone,
+  }) {
+    final size = phone ? WorkMarkSize.onPhone : WorkMarkSize.inPanel;
+    final ground = _groundIn(context);
+    final isA = _isOf(row);
+    // Whose it is, where none of its words say it; then what, but for what the
+    // rest of it says, as a folder not committed.
+    final says = [
+      if (inChat &&
+          row.member == null &&
+          _leadOf(row) != null &&
+          row.issueOn == null)
+        chat.name,
+      ?switch (row.kind) {
+        WorkKind.pr => 'pull request',
+        WorkKind.issue => 'issue',
+        _ when isA == WorkIs.branch => 'branch',
+        _ => null,
+      },
+    ].join(', ');
+    return MarkedRow(
+      size: size,
+      mark: row.kind == WorkKind.team && row.faces.length > 1
+          ? TeamMark(
+              faces: _facesIn(ref),
+              isA: isA,
+              size: size,
+              ground: ground,
+              says: says,
+            )
+          : WorkMark(
+              face: row.by,
+              checks: row.pull?.checks,
+              isA: isA,
+              size: size,
+              ground: ground,
+              says: says,
+            ),
+      words: words,
+      under: [
+        for (final (index, issue) in row.closes!.indexed)
+          HangsUnder.issue(
+            key: ValueKey((issue.repository, issue.number)),
+            repository: issue.repository,
+            number: issue.number,
+            title: issue.title,
+            open: issue.open,
+            size: phone ? 13 : FontSizes.s,
+            onTap: onIssue == null ? null : () => onIssue!(index),
+          ),
+        for (final (index, unit) in row.unitRows.indexed)
+          HangsUnder(
+            key: ValueKey(unit.name),
+            leads: WorkMark(
+              face: unit.member,
+              checks: unit.checks,
+              isA: null,
+              size: WorkMarkSize.ofUnit,
+              ground: ground,
+              says: switch (unit.member) {
+                final member? => ref.watch(
+                  chatsProvider.select((chats) => _chatOf(chats, member)?.name),
+                ),
+                null => null,
+              },
+            ),
+            leadRoom: WorkMarkSize.ofUnit.words,
+            words: (palette, ink) => [
+              TextSpan(
+                text: '${unit.name}  ',
+                style: TextStyle(
+                  fontWeight: FontWeight.w500,
+                  color: palette.ink,
+                ),
+              ),
+              TextSpan(
+                text: unit.title,
+                style: TextStyle(color: ink),
+              ),
+            ],
+            end: unitStandsWords(unit),
+            over: index == 0 ? 8 : 4,
+            line: 22,
+            size: phone ? 13 : FontSizes.s,
+            onTap: onUnit == null ? null : () => onUnit!(unit),
+          ),
+        if (row.moreUnits > 0)
+          HangsUnder(
+            key: const ValueKey(#more),
+            words: (palette, _) => [
+              TextSpan(
+                text: countLabel(row.moreUnits, 'more unit'),
+                style: TextStyle(color: palette.ink3),
+              ),
+            ],
+            over: 4,
+            line: 22,
+            size: phone ? 13 : FontSizes.s,
+          ),
+      ],
     );
   }
 }
+
+/// What [row] is, at its mark's corner: its pull request by its state, a branch,
+/// a folder not committed where all its work is in such ones, or an issue; null
+/// for one that says none, as a chat's with no folder.
+WorkIs? _isOf(WorkRow row) => switch (row) {
+  WorkRow(kind: WorkKind.pr, :final pull, :final closed) => WorkIs.pull(
+    pull?.state ??
+        switch (closed) {
+          ReviewClose.merged => PullState.merged,
+          ReviewClose.closed => PullState.closed,
+          null => null,
+        },
+  ),
+  WorkRow(kind: WorkKind.issue, :final issueOn) => WorkIs.issue(
+    open: (issueOn?.ended ?? false) ? false : issueOn?.open,
+  ),
+  WorkRow(kind: WorkKind.branch) => WorkIs.branch,
+  WorkRow(folders: []) => null,
+  WorkRow(:final folders) =>
+    folders.every((folder) => folder.uncommitted)
+        ? WorkIs.folder
+        : WorkIs.branch,
+};
+
+/// Where [unit] stands, as the line it hangs by says it: its checks while they
+/// run, else why it waits on you, else where its work is.
+String unitStandsWords(WorkUnit unit) => switch (unit) {
+  WorkUnit(checks: PullChecks(:final checks, :final runningChecks))
+      when checks > 0 =>
+    '${checks - runningChecks} of ${countLabel(checks, 'check')}',
+  WorkUnit(:final waits?) => workWaitsWords(waits),
+  WorkUnit(:final status) => switch (status) {
+    UnitStatus.queued => 'up next',
+    UnitStatus.working => 'working',
+    UnitStatus.review => 'in review',
+    UnitStatus.fixing => 'fixing its findings',
+    UnitStatus.passed => 'passed',
+    UnitStatus.parked => 'parked',
+    UnitStatus.held => 'held',
+    UnitStatus.landed => 'landed',
+    UnitStatus.dropped => 'dropped',
+    UnitStatus.other => '',
+  },
+};
 
 /// What a row of the work says, on the same lines whatever it is (A796;
 /// review.md, *Its row in Work says the same*; design page 158):
@@ -802,14 +1119,20 @@ class WorkRowTile extends ConsumerWidget {
 /// - **Its last line,** where there's something for it: its chat's name, for one
 ///   that leads with a title or a branch, out of that chat's own Code; whose
 ///   move its PR is, in the gold pill only while it's yours; where it stands;
-///   and a team's units, as chips. None of it is cut short: it goes on to a line
-///   under it where it has no room.
+///   and a team's units, as chips, from a server before S1027, whose units hang
+///   from no row. None of it is cut short: it goes on to a line under it where it
+///   has no room.
+///
+/// An issue's says its number, the agent that's [onIt], by its name, or that it was
+/// opened here, and when, with its state at its title's end (A800).
 class _RowWords extends StatelessWidget {
   const _RowWords({
     required this.row,
     required this.words,
     required this.named,
+    this.onIt,
     required this.time,
+    this.ends,
   });
 
   final WorkRow row;
@@ -821,7 +1144,12 @@ class _RowWords extends StatelessWidget {
   })
   words;
   final String? named;
+  final String? onIt;
   final String? time;
+
+  /// What stands over the end of the line with its [time], the line given, as the ×
+  /// that its hover brings there.
+  final Widget Function(Widget line)? ends;
 
   /// How tall its last line is, its pill's, the pill there or not.
   static const _lastLine = 22.0;
@@ -830,6 +1158,7 @@ class _RowWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final facts = _facts(context);
     final last = _last(context);
+    final ends = this.ends ?? (line) => line;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -837,20 +1166,22 @@ class _RowWords extends StatelessWidget {
         const SizedBox(height: 2),
         for (final (index, line) in facts.indexed)
           if (time case final time? when index == 0)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              spacing: 8,
-              children: [
-                Expanded(child: line),
-                Text(
-                  time,
-                  style: TextStyle(
-                    fontSize: FontSizes.xs,
-                    color: Palette.of(context).ink3,
+            ends(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 8,
+                children: [
+                  Expanded(child: line),
+                  Text(
+                    time,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: Palette.of(context).ink3,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             )
           else
             line,
@@ -900,7 +1231,9 @@ class _RowWords extends StatelessWidget {
         children: [
           Expanded(child: lead),
           if (row.pull case final pull?)
-            PullStateSaid(pull.state, size: PullMarkSize.onCard),
+            PullStateSaid(pull.state, size: PullMarkSize.onCard)
+          else if (row.issueOn?.open case final open?)
+            IssueStateSaid(open: open),
         ],
       );
     }
@@ -945,6 +1278,26 @@ class _RowWords extends StatelessWidget {
       text: words,
       style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
     );
+    if (row.issueOn case final issue?) {
+      return [
+        Text.rich(
+          dotted([
+            // One that nobody has read yet leads with its number.
+            if (row.title != null) bold(named!),
+            if (onIt case final onIt?)
+              TextSpan(
+                children: [
+                  const TextSpan(text: 'with '),
+                  bold(onIt),
+                ],
+              )
+            else if (issue.openedHere)
+              const TextSpan(text: 'opened here'),
+          ]),
+          style: style,
+        ),
+      ];
+    }
     // Whole, on a second line where one has no room for it. A PR whose page the
     // window has yet to read goes by its repository alone till then.
     if (named ?? (row.pull == null ? null : row.folders.firstOrNull?.name)
@@ -952,7 +1305,7 @@ class _RowWords extends StatelessWidget {
       return [
         Text.rich(
           dotted([
-            bold(named),
+            if (row.onGitHub == null || row.title != null) bold(named),
             ...reviewFactsOf(
               palette,
               pull: row.pull,
@@ -1027,7 +1380,8 @@ class _RowWords extends StatelessWidget {
     final move = pull?.move;
     final yours = pull != null && move != null && pull.yourMove;
     final said = [if (move != null && !yours) move, ...words.stands];
-    if (yours || row.units.isNotEmpty) {
+    final units = row.ledByMark ? const <String>[] : row.units;
+    if (yours || units.isNotEmpty) {
       return Wrap(
         spacing: 8,
         runSpacing: 4,
@@ -1037,7 +1391,7 @@ class _RowWords extends StatelessWidget {
             Text.rich(TextSpan(children: whose), style: style),
           if (yours) PullMovePill(pull: pull, move: move),
           if (said.isNotEmpty) Text(said.join(' · '), style: style),
-          for (final unit in row.units) WorkChip(label: unit, mono: false),
+          for (final unit in units) WorkChip(label: unit, mono: false),
         ],
       );
     }
@@ -1068,36 +1422,52 @@ class _RowWords extends StatelessWidget {
 /// A row's faces (`.faces`): the first chat's, and the second's after it,
 /// the second over the first, ringed by the page.
 class WorkFaces extends StatelessWidget {
-  const WorkFaces({super.key, required this.chats, required this.size});
+  const WorkFaces({
+    super.key,
+    required this.chats,
+    required this.size,
+    this.shift = 18,
+    this.ground,
+    this.bare = false,
+  });
 
   final List<Chat> chats;
   final double size;
 
   /// How much of the first the second leaves showing.
-  static const _shift = 18.0;
+  final double shift;
+
+  /// What they stand on: the page unless given.
+  final Color? ground;
+
+  /// As [ChatAvatar.bare].
+  final bool bare;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    Widget faceOf(Chat chat) =>
+        ChatAvatar(chat: chat, size: size, dot: false, bare: bare);
     return SizedBox(
+      width: chats.length > 1 ? shift + size : size,
       height: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           for (final (index, chat) in chats.take(2).indexed)
             Positioned(
-              left: index * _shift - (index == 0 ? 0 : 2),
+              left: index * shift - (index == 0 ? 0 : 2),
               top: index == 0 ? 0 : -2,
               child: index == 0
-                  ? ChatAvatar(chat: chat, size: size, dot: false)
+                  ? faceOf(chat)
                   : DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: palette.page,
+                        color: ground ?? palette.page,
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(2),
-                        child: ChatAvatar(chat: chat, size: size, dot: false),
+                        child: faceOf(chat),
                       ),
                     ),
             ),

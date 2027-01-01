@@ -29,7 +29,7 @@ import '../support/routines_fixtures.dart';
 import '../support/semantics.dart';
 import '../support/way_back.dart';
 import '../support/work_fixtures.dart';
-import '../shell/project_code_test.dart' show workRow;
+import '../shell/project_code_test.dart' show workName;
 import 'decision_passing_test.dart' show openFromNotification;
 import 'team_test.dart' show openTeamSheet;
 
@@ -261,7 +261,7 @@ void main() {
     await startOnKestrelPhone(tester, CodeWork.backend());
     await showProject(tester, Projects.kestrel.id, page: ProjectPage.code);
     await letPageSettle(tester);
-    await tester.tap(workRow('Design pages'));
+    await tester.tap(workName('Design pages'));
     await letPageSettle(tester);
 
     final way = await backToHome(tester);

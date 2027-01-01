@@ -388,6 +388,13 @@ abstract interface class ServerApi {
   /// them, as [findInChat] tells a chat's.
   Stream<wire.ChatFound> findSubagent(int chatId, String id, String words);
 
+  /// `chat.watchOn(chatId)`: what it's on, on GitHub, whole each time any of it
+  /// moves (S1027).
+  Stream<wire.ChatOn> watchOn(int chatId);
+
+  /// `chat.unlink(chatId, repository, number)` (S1027).
+  Future<void> unlink(int chatId, String repository, int number);
+
   /// `chat.watchCommand(chatId, id)`: a command its agent left running, with the
   /// end of what it printed, until it ended (S976).
   Stream<wire.CommandPrinted> watchCommand(int chatId, String id);
@@ -3353,6 +3360,14 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.SubagentEvent> watchSubagent(int chatId, String id) =>
       _watched(() => streams.chat.watchSubagent(chatId, id));
+
+  @override
+  Stream<wire.ChatOn> watchOn(int chatId) =>
+      _watched(() => streams.chat.watchOn(chatId));
+
+  @override
+  Future<void> unlink(int chatId, String repository, int number) =>
+      client.chat.unlink(chatId, repository, number);
 
   @override
   Future<wire.ChatPage> subagentPage(int chatId, String id, {String? before}) =>

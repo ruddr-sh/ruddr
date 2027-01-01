@@ -5,10 +5,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/files.dart' show FilesEntry;
 import '../theme/palette.dart';
+import '../widgets/hang_line.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart' show lineRatioOf;
 import 'list_groups.dart' show ListRowGround;
-import 'project_view.dart' show HangLine;
 
 // A tree of paths as the review's first design draws it (review.md, *Files*;
 // round 4's `.tr` and `.tgd`, the owner's n30 and n41): the review's files and

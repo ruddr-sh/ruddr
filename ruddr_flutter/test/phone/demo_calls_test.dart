@@ -208,6 +208,7 @@ const asTheFakeDoes = {
   'watchRoutines',
   'watchRoutinesWith',
   'links',
+  'watchOn',
   'removeLink',
   'artifactPicture',
   'watchFound',
@@ -257,6 +258,7 @@ const asTheFakeDoes = {
   // of their folders is gone; it has no routine, no subscription and no context
   // to compact, and its band stands where your PC's figures, its agents and its
   // account would.
+  'unlink',
   'folderFits',
   'pointProjectAt',
   'setRoutineActive',

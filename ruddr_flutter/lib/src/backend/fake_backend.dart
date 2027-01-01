@@ -70,6 +70,7 @@ import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_on.dart';
 import '../model/chat_order.dart' show placeOf, threadLineOf;
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
@@ -4309,6 +4310,59 @@ class FakeBackend implements Backend {
       return moves.cancel();
     };
   });
+
+  /// What each chat is on, on GitHub; none for a chat on nothing ([tellOn]).
+  final _on = <ChatId, ChatOn>{};
+  final _onMoved = StreamController<ChatId>.broadcast();
+
+  /// How many watch what each chat is on now.
+  final watchingOn = <ChatId, int>{};
+
+  /// What was taken off what a chat is on, in order ([unlink]).
+  final unlinked = <(ChatId, String, int)>[];
+
+  /// Has chat [chat] be on [on], and tells who watches it.
+  void tellOn(ChatId chat, ChatOn on) {
+    _on[chat] = on;
+    _onMoved.add(chat);
+  }
+
+  @override
+  Stream<ChatOn> watchOn(ChatId chat) => Stream.multi((listener) {
+    watchingOn.update(chat, (n) => n + 1, ifAbsent: () => 1);
+    void tell() => listener.add(_on[chat] ?? ChatOn.nothing);
+
+    tell();
+    final moves = _onMoved.stream
+        .where((moved) => moved == chat)
+        .listen((_) => tell());
+    listener.onCancel = () {
+      watchingOn.update(chat, (n) => n - 1);
+      return moves.cancel();
+    };
+  });
+
+  @override
+  Future<void> unlink(ChatId chat, String repository, int number) async {
+    unlinked.add((chat, repository, number));
+    final on = _on[chat];
+    if (on == null) return;
+    bool isIt(String its, int numbered) =>
+        its == repository && numbered == number;
+    tellOn(
+      chat,
+      ChatOn(
+        pulls: [
+          for (final pull in on.pulls)
+            if (!(pull.linked && isIt(pull.repository, pull.number))) pull,
+        ],
+        issues: [
+          for (final issue in on.issues)
+            if (!(issue.linked && isIt(issue.repository, issue.number))) issue,
+        ],
+      ),
+    );
+  }
 
   /// The runs of the chats' subagents, each as it stands: what it says of itself
   /// and its items, the oldest first ([tellRun], [sayInRun]).

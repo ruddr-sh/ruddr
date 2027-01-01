@@ -50,6 +50,7 @@ class Avatar extends StatelessWidget {
     this.dimTo = faded,
     this.ball,
     this.dotApart = false,
+    this.bare = false,
   });
 
   final String seed;
@@ -70,6 +71,10 @@ class Avatar extends StatelessWidget {
   /// Whether what stacks it draws its dot ([AvatarDot]), over the avatar
   /// that reaches over this one.
   final bool dotApart;
+
+  /// Whether it wears no ring of its own, a working one's or a quiet one's, as
+  /// in the ring of its pull request's checks: there it only moves, or stands.
+  final bool bare;
 
   /// Whether its agent works. It moves, or wears a still ring under reduced
   /// motion, while the window isn't focused or nobody touches it
@@ -274,7 +279,7 @@ class _AvatarLoopsState extends State<_AvatarLoops> {
     clipBehavior: Clip.none,
     fit: StackFit.expand,
     children: [
-      if (_avatar.working && !_avatar.quiet)
+      if (_avatar.working && !_avatar.quiet && !_avatar.bare)
         // Working where nothing may move, or while the window isn't in
         // use: a ring of the ground, then one of ink (app.css,
         // reduced motion), which comes and goes as a small change of
@@ -343,7 +348,7 @@ class _AvatarLoopsState extends State<_AvatarLoops> {
                   look: _look,
                   round: Motion.of(context).look,
                   moves: moves,
-                  quiet: _avatar.quiet,
+                  quiet: _avatar.quiet && !_avatar.bare,
                   ink: palette.ink3,
                 ),
                 reach: _AvatarPainter.reach,

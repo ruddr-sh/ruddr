@@ -24,7 +24,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor;
-import 'project_code_test.dart' show openCode, workRow;
+import 'project_code_test.dart' show openCode, workName, workRow;
 import 'reopen_view_test.dart' show clickReopen;
 import 'review_code_test.dart' show lensHeads;
 
@@ -71,7 +71,7 @@ void main() {
       (tester) async {
         await startIt(tester);
         await openCode(tester);
-        await tester.tap(workRow('Design pages'));
+        await tester.tap(workName('Design pages'));
         await letPageSettle(tester);
 
         await reopenIt(tester);
@@ -186,7 +186,7 @@ void main() {
             overrides: runningBuild('b1', install: install),
           );
           await openCode(tester);
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workName('Design pages'));
           await letPageSettle(tester);
           await tester.tap(sinceLens);
           await letPageSettle(tester);
