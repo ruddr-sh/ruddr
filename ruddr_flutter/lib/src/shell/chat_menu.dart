@@ -62,8 +62,10 @@ import 'decisions_state.dart'
         sidePanelsProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
+import 'pages_state.dart' show agentPageProvider;
 import 'pause.dart';
 import 'project_acts.dart' show bringingBack;
+import 'project_prs.dart' show projectPullRequestsProvider;
 import 'menu_toast.dart';
 import 'new_chat.dart' show NewChat, chatKeysProvider, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
@@ -908,7 +910,7 @@ class ChatActions {
   /// why in the menu's toast. One that stands there, or is on its way, stays
   /// as it is, as a page does as its row is clicked again.
   void reviewPull(ProjectId project, int number, {Place? from}) {
-    if (_pullStands(number)) return;
+    if (_pullStands(project, number)) return;
     _reviewIn(
       null,
       from: from,
@@ -921,10 +923,23 @@ class ChatActions {
     );
   }
 
-  /// Whether the review of PR [number] of the project whose lists show stands
-  /// in the panel beside them, or is on its way there.
-  bool _pullStands(int number) =>
-      _ref.read(sidePanelProvider).pullShown == number;
+  /// Whether the review of project [project]'s PR [number] stands in the panel,
+  /// or is on its way there.
+  bool _pullStands(ProjectId project, int number) => _ref
+      .read(sidePanelProvider)
+      .showsPull(project, number, owner: _ref.read(panelOwnerProvider));
+
+  /// Whether project [project] has an open pull request [number], as its list
+  /// says once it's read; not where it can't be read, or isn't in time
+  /// ([_until]).
+  Future<bool> pullIsOpen(ProjectId project, int number) async {
+    var open = false;
+    await _until(projectPullRequestsProvider(project), (told) {
+      open = told.rows.any((pull) => pull.number == number);
+      return open || told.read;
+    });
+    return open;
+  }
 
   /// A row of what you haven't posted on pull request [number] (A398): opens
   /// [page], the review that holds it, as [reviewPull] opens one, one
@@ -932,7 +947,11 @@ class ChatActions {
   /// Post's card there (A725), opens it at [note]'s thread, or takes the one
   /// that stands there to it.
   void reviewPage(PageId page, int number, {String? note}) {
-    if (_pullStands(number)) {
+    final project = _ref.read(agentPageProvider(page))?.project;
+    final stands = project == null
+        ? _ref.read(sidePanelProvider).pullShown == number
+        : _pullStands(project, number);
+    if (stands) {
       if (note != null) {
         _ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
       }

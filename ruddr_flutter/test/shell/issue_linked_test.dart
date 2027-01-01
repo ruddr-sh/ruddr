@@ -363,8 +363,8 @@ void main() {
 
   testWidgets(
     "Given harbor's #6021 beside Release notes, its post by quayside linking harbor's #6150, "
-    'when the link is clicked, '
-    'then it opens as a web page, as any link in an issue does (A753).',
+    'when the link is clicked and ‹ in the bar of the issue it opens, '
+    'then #6021 stands there again (A770).',
     (tester) async {
       final backend =
           backendGiven(HarborIssues.cliFlag, worksOn: HarborAsk.releaseNotes.id)
@@ -393,7 +393,16 @@ void main() {
 
       await _clickLink(tester, 'the berth issue');
 
-      expect(desktopShows(tester), '$_berths beside Release notes');
+      final opened = desktopShows(tester);
+      await clickInIssueBar(tester, 'Back to #6021');
+
+      expect(
+        (opened: opened, back: desktopShows(tester)),
+        (
+          opened: '#6150 beside Release notes',
+          back: '#6021 beside Release notes',
+        ),
+      );
     },
   );
 }

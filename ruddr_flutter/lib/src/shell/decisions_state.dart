@@ -47,7 +47,8 @@ import 'files_state.dart'
         filesPlaceProvider,
         FilesOf,
         FilesPlace;
-import 'issue_view.dart' show IssueOpened, issueOpenedProvider;
+import 'issue_view.dart'
+    show IssueOpened, IssueStood, issueInPlace, issueOpenedProvider;
 import 'kept_boxes.dart';
 import 'keys_place.dart' show keysPlaceProvider;
 import 'kept_follow.dart';
@@ -433,16 +434,18 @@ class IssueHeld {
     required this.repository,
     required this.shows,
     required this.threads,
+    this.under = const [],
   });
 
   /// Issue [number] opening at what [shows] names: at a note, its thread open
-  /// beside it.
+  /// beside it; its talk where it [stood], where it stands already.
   IssueHeld.at(
     ProjectId project,
     int number, {
     required String? repository,
     required PageShows shows,
     bool threads = false,
+    IssueStood? stood,
   }) : this._(
          project,
          opened: IssueOpened(
@@ -452,6 +455,7 @@ class IssueHeld {
              PageNoteShows(:final note) => note,
              _ => null,
            },
+           stood: stood,
          ),
          repository: repository,
          shows: shows,
@@ -467,6 +471,11 @@ class IssueHeld {
   final PageShows shows;
   final bool threads;
 
+  /// The issues whose words led to it, one to the next, the last the one it was
+  /// opened from (A770): each stands as you left it, for ‹ to come back to, as
+  /// the files names opened over others do ([CodeHeld.named]).
+  final List<IssueHeld> under;
+
   int get number => opened.number;
 
   /// The place it is, which the trail knows it by.
@@ -479,6 +488,29 @@ class IssueHeld {
     repository: repository,
     shows: shows,
     threads: threads,
+    under: under,
+  );
+
+  /// It opened from the words of [issue], which stands under it with those
+  /// under that: a place stands once, so none of them is this one.
+  IssueHeld over(IssueHeld issue) => _with([
+    for (final each in [...issue.under, issue._with(const [])])
+      if (each.place != place) each,
+  ]);
+
+  /// The one under it as it goes, those that led to that still under it; null
+  /// for one that no issue's words led to.
+  IssueHeld? get uncovered => under.isEmpty
+      ? null
+      : under.last._with(under.sublist(0, under.length - 1));
+
+  IssueHeld _with(List<IssueHeld> under) => IssueHeld._(
+    project,
+    opened: opened,
+    repository: repository,
+    shows: shows,
+    threads: threads,
+    under: under,
   );
 
   @override
@@ -488,10 +520,18 @@ class IssueHeld {
       other.opened == opened &&
       other.repository == repository &&
       other.shows == shows &&
-      other.threads == threads;
+      other.threads == threads &&
+      listEquals(other.under, under);
 
   @override
-  int get hashCode => Object.hash(project, opened, repository, shows, threads);
+  int get hashCode => Object.hash(
+    project,
+    opened,
+    repository,
+    shows,
+    threads,
+    Object.hashAll(under),
+  );
 }
 
 /// What Code holds in a side panel (A156; review.md, *Round 4*, Where a
@@ -510,6 +550,7 @@ class CodeHeld {
     this.shows = CodeShows.work,
     this.review,
     this.pull,
+    this.pullOf,
     this.reviewShows = const PageList(),
     this.reviewGoes = 0,
     this.reviewThreads = false,
@@ -537,6 +578,10 @@ class CodeHeld {
   /// The number of the PR [review] is of, as the row of its project's lists
   /// that opened it named it; null for a review opened anywhere else.
   final int? pull;
+
+  /// The project whose PR [pull] is; null for the one whose view it stands
+  /// beside (A770).
+  final ProjectId? pullOf;
   final PageShows reviewShows;
   final int reviewGoes;
   final bool reviewThreads;
@@ -549,6 +594,9 @@ class CodeHeld {
       : reviewing != null
       ? reviewing!.pull
       : pull;
+
+  /// The project [pullShown] is of, as [pullOf] says it.
+  ProjectId? get pullShownOf => reviewing != null ? reviewing!.project : pullOf;
 
   /// Whether it holds something: a chat's code, a review, one on its way, or
   /// a file a name opened.
@@ -567,6 +615,7 @@ class CodeHeld {
     shows: shows ?? this.shows,
     review: review,
     pull: pull,
+    pullOf: pullOf,
     reviewShows: reviewShows ?? this.reviewShows,
     reviewGoes: reviewGoes,
     reviewThreads: reviewThreads ?? this.reviewThreads,
@@ -579,19 +628,27 @@ class CodeHeld {
 
   /// It holding [review], what [shows] names beside it, the review on its
   /// way it held gone; still given the window a chat's door gave it, and of
-  /// the PR it was, while it's the one it was. [ofPull] is the PR's number
-  /// whose row opened it.
-  CodeHeld _reviewing(PageId review, {required PageShows shows, int? ofPull}) =>
-      CodeHeld(
-        of: of,
-        shows: this.shows,
-        review: review,
-        pull: ofPull ?? (review == this.review ? pull : null),
-        reviewShows: shows,
-        reviewGoes: reviewGoes + 1,
-        reviewThreads: shows is! PageList,
-        from: review == this.review ? from : null,
-      );
+  /// the PR it was, while it's the one it was. [asked] is its opening, by the
+  /// row or the number of its PR.
+  CodeHeld _reviewing(
+    PageId review, {
+    required PageShows shows,
+    ReviewAsked? asked,
+  }) {
+    final same = review == this.review;
+    final named = asked?.pull != null;
+    return CodeHeld(
+      of: of,
+      shows: this.shows,
+      review: review,
+      pull: named ? asked!.pull : (same ? pull : null),
+      pullOf: named ? asked!.project : (same ? pullOf : null),
+      reviewShows: shows,
+      reviewGoes: reviewGoes + 1,
+      reviewThreads: shows is! PageList,
+      from: same ? from : null,
+    );
+  }
 
   /// It holding [of]'s code, its work or its files, in place of the review
   /// and the files names opened it held.
@@ -620,6 +677,7 @@ class CodeHeld {
       other.shows == shows &&
       other.review == review &&
       other.pull == pull &&
+      other.pullOf == pullOf &&
       other.from == from &&
       listEquals(other.named, named) &&
       other.reviewShows == reviewShows &&
@@ -633,6 +691,7 @@ class CodeHeld {
     shows,
     review,
     pull,
+    pullOf,
     reviewShows,
     reviewGoes,
     reviewThreads,
@@ -1108,6 +1167,18 @@ class SidePanel {
   /// ([CodeHeld.pullShown]; A659); null for anything else.
   int? get pullShown => shows == PanelKind.code ? code.pullShown : null;
 
+  /// Whether it shows, or is reading, the review of project [project]'s PR
+  /// [number], beside [owner]'s view: another project's can be numbered the
+  /// same (A770).
+  bool showsPull(ProjectId project, int number, {required Object? owner}) =>
+      pullShown == number &&
+      project ==
+          (code.pullShownOf ??
+              switch (owner) {
+                (final ProjectId id, ProjectPage _) => id,
+                _ => project,
+              });
+
   /// The kind that shows: Find while it holds it; else the one gone to,
   /// while it has something, else another that has: Pages, Decisions,
   /// Threads, Code, Terminals, Routines, In the background, then an issue.
@@ -1196,7 +1267,8 @@ class SidePanel {
   ChatId? get decisionsShown =>
       shows == PanelKind.decisions ? decisionsOf : null;
 
-  /// The things it holds, one of a kind, each open from a place of its own
+  /// The things it holds, one of a kind, but the files names opened and the
+  /// issues whose words led to one another, each open from a place of its own
   /// ([trailProvider]); a review by its page.
   Set<Place> get things => {
     if (decision case final id?) (PlaceKind.decision, id),
@@ -1208,7 +1280,10 @@ class SidePanel {
     for (final files in code.named) (PlaceKind.file, files),
     if (routines?.name case final name?) (PlaceKind.routine, name),
     ...?background?.places,
-    ?issue?.place,
+    if (issue case final held?) ...[
+      held.place,
+      for (final under in held.under) under.place,
+    ],
   };
 
   /// The one of its [things] that shows; null while a list, a chat's threads or
@@ -2031,17 +2106,23 @@ _Issue? _issueOf(AgentPage page) => switch (page.issue) {
 
 /// Issue [of] as [owner]'s panel ([panelOwnerProvider]) holds it, beside its
 /// chat, at the thread of the note [shows] names (A752; github.md, *An issue,
-/// opened*). Null where none holds it: with no chat to stand beside, in the
-/// phone's frame, whose issue is a screen, for a project not read yet, and for
-/// an issue of another repository than its project reads now
-/// ([_openIssueOver]).
+/// opened*), or, opened [from] what a project's view's panel holds, as a pull
+/// request's review, in that one's place (A770). Null where none holds it:
+/// with no chat to stand beside, nor anything of the panel's to stand in place
+/// of, in the phone's frame, whose issue is a screen, for a project not read
+/// yet, and for an issue of another repository than its project reads now
+/// ([_openIssueOver]). Where it's the one [shown] there already, its talk stands
+/// where it does.
 IssueHeld? _besideChat(
   Ref ref,
   Object? owner,
   _Issue of, {
   required PageShows shows,
+  Place? from,
+  IssueHeld? shown,
 }) {
-  if (owner is! ChatId || ref.read(phoneFrameProvider).stands) return null;
+  final beside = owner is ChatId || from != null && from != areaOf(owner);
+  if (!beside || ref.read(phoneFrameProvider).stands) return null;
   final project = ref
       .read(projectsProvider)
       .value
@@ -2054,6 +2135,12 @@ IssueHeld? _besideChat(
     of.issue,
     repository: reads,
     shows: shows is PageNoteShows ? shows : const PageList(),
+    stood: switch (shown) {
+      IssueHeld(:final project, :final number, :final opened)
+          when project == of.project && number == of.issue =>
+        opened.stood,
+      _ => null,
+    },
   );
 }
 
@@ -2092,16 +2179,39 @@ void _openIssueOver(
     final ChatId chat => (chat: chat, rail: ref.read(railProvider)),
     _ => null,
   };
+  // One stands in its list's place, whose words name this one: ‹ goes back to
+  // it, in its own project's view, whichever this one is of (A770).
+  final standing = issueInPlace(ref.read, owner);
+  final here = standing?.project == project ? standing!.issue : null;
+  final held = ref.read(issueOpenedProvider(project));
+  // As it stands now, before it goes to this one's project.
+  final rail = ref.read(railProvider);
   ref.opening(() {
-    ref
-        .read(railProvider.notifier)
-        .openProjectPage(project, ProjectPage.issues);
+    if (here == null) {
+      ref
+          .read(railProvider.notifier)
+          .openProjectPage(project, ProjectPage.issues);
+    }
     ref
         .read(issueOpenedProvider(project).notifier)
         .open(
           number,
-          from: ProjectPage.issues,
+          from: here?.from ?? ProjectPage.issues,
           card: card,
+          words: standing == null || here != null
+              ? null
+              : (
+                  project: standing.project,
+                  number: standing.issue.number,
+                  rail: rail,
+                ),
+          under: switch (here) {
+            // Opened again, as on a note of its own, it goes back where it did.
+            final here? when here.number == number => here.under,
+            final here? => here,
+            null => standing == null ? null : held,
+          },
+          stood: here?.number == number ? here!.stood : null,
           note: switch (shows) {
             PageNoteShows(:final note) => note,
             _ => null,
@@ -2467,7 +2577,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// note's line, an answer's chip and a link (A751): beside the chat, docked
   /// unless the panel has the window already ([_besideChat]; A752), at the
   /// thread of the note [shows] names, or at your place. It goes back to where
-  /// it was opened [from], as a page does ([openPage]). On the phone, and with
+  /// it was opened [from], as a page does ([openPage]), one opened from another
+  /// issue's words to that issue, which stands under it ([IssueHeld.under]). On
+  /// the phone, and with
   /// no chat to stand beside, it opens over what shows ([_openIssueOver]).
   void openIssue(
     ProjectId project,
@@ -2482,11 +2594,29 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   );
 
   void _goesToIssue(_Issue of, {required PageShows shows, Place? from}) {
-    final beside = _besideChat(ref, _owner, of, shows: shows);
+    final beside = _besideChat(
+      ref,
+      _owner,
+      of,
+      shows: shows,
+      from: from,
+      shown: state.issueShown,
+    );
     if (beside == null) return _openIssueOver(ref, _owner, of, shows: shows);
     ref.opening(() {
-      _opens(beside.place, from);
-      _panel = _inFront()._showing(kind: PanelKind.issue, issue: beside);
+      final under = state.issue;
+      final words = under != null && from == under.place;
+      if (words) {
+        ref
+            .read(trailProvider.notifier)
+            .fronts(_owner, beside.place, Opened(from!));
+      } else {
+        _opens(beside.place, from);
+      }
+      _panel = _inFront()._showing(
+        kind: PanelKind.issue,
+        issue: words ? beside.over(under) : beside,
+      );
     });
   }
 
@@ -3490,7 +3620,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         code: shown.code._reviewing(
           page,
           shows: note == null ? const PageList() : PageNoteShows(note),
-          ofPull: shown.code.reviewing?.pull,
+          asked: shown.code.reviewing,
         ),
       ),
       null => shown._showing(code: shown.code._with(reviewing: null)),
@@ -3681,7 +3811,7 @@ extension _Changes on SidePanel {
       ),
     ),
     PanelKind.background => _showing(background: null),
-    PanelKind.issue => _showing(issue: null),
+    PanelKind.issue => _showing(issue: issue?.uncovered),
     PanelKind.threads || PanelKind.terminals || PanelKind.find => this,
   };
 

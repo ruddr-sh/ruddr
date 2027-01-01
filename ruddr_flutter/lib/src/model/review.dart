@@ -10,6 +10,7 @@ import 'file_names.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
+import 'pull_request.dart' show PullRequestIssue;
 import 'pull_standing.dart';
 import 'review_checks.dart';
 import 'review_github.dart';
@@ -1465,6 +1466,7 @@ class Review implements ReviewHead {
     this.github,
     this.checks,
     this.pullStanding,
+    this.closes,
     this.closed,
     this.scope,
   }) : listed = listed ?? files;
@@ -1499,6 +1501,12 @@ class Review implements ReviewHead {
   /// what GitHub lets you do to it, a closed review's too; none before it's
   /// read, for a review of no PR, and from a server that doesn't say.
   final PullStanding? pullStanding;
+
+  /// The issues a PR closes (A770), in the order its description names them,
+  /// as its row in Pull requests has them; null for none, as before its
+  /// description is read, for a review of no PR, and from a server that
+  /// doesn't tell them.
+  final List<PullRequestIssue>? closes;
 
   /// Why the lines of each of its files whose reading failed couldn't be
   /// read (S224), by its path; and each commit's lens's, by its key: each
@@ -1699,6 +1707,7 @@ class Review implements ReviewHead {
     ReviewGitHub? github,
     ReviewChecks? checks,
     PullStanding? pullStanding,
+    List<PullRequestIssue>? closes,
   }) => Review(
     page: page,
     source: source,
@@ -1726,6 +1735,7 @@ class Review implements ReviewHead {
     github: github ?? this.github,
     checks: checks ?? this.checks,
     pullStanding: pullStanding ?? this.pullStanding,
+    closes: closes ?? this.closes,
     closed: closed,
     scope: scope,
   );
@@ -2069,6 +2079,21 @@ class Review implements ReviewHead {
   /// it (S698); as it is before they're told whole.
   Review withChecksMoved(ReviewChecksMove move) =>
       withChecks(checks?.moved(move));
+
+  /// It with the issues its PR [closes] whole, as a snapshot or a `closes`
+  /// event tells them (S980); as it is for null, as a new head's event
+  /// carries none.
+  Review withCloses(List<PullRequestIssue>? closes) =>
+      closes == null || listEquals(closes, this.closes)
+      ? this
+      : _with(closes: closes);
+
+  /// The repository on GitHub it's a pull request of, as `owner/name`, by its
+  /// address; null for a review of none.
+  String? get repository => switch (Uri.tryParse(url ?? '')?.pathSegments) {
+    [final owner, final name, 'pull', _, ...] => '$owner/$name',
+    _ => null,
+  };
 
   /// Whether it is a PR's, whose own parts Conversation and Post review
   /// show (S258).
@@ -2476,6 +2501,7 @@ class Review implements ReviewHead {
       other.github == github &&
       other.checks == checks &&
       other.pullStanding == pullStanding &&
+      listEquals(other.closes, closes) &&
       other.closed == closed &&
       other.scope == scope;
 
@@ -2503,7 +2529,15 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    Object.hash(written, github, checks, pullStanding, closed, scope),
+    Object.hash(
+      written,
+      github,
+      checks,
+      pullStanding,
+      closes == null ? null : Object.hashAll(closes!),
+      closed,
+      scope,
+    ),
   );
 }
 

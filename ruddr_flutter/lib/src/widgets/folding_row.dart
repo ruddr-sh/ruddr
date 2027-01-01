@@ -39,7 +39,7 @@ class FoldingRow extends MultiChildRenderObjectWidget {
   const FoldingRow({
     super.key,
     required this.folds,
-    this.spacing = 8,
+    this.spacing = gap,
     this.moreStands = false,
     this.onFolds,
     required super.children,
@@ -47,6 +47,9 @@ class FoldingRow extends MultiChildRenderObjectWidget {
 
   final RowFolds folds;
   final double spacing;
+
+  /// The room between them, unless given.
+  static const gap = 8.0;
   final ValueChanged<Set<int>>? onFolds;
 
   /// Whether its more stands whatever folds into it from the row.

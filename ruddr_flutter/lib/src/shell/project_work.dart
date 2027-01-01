@@ -956,6 +956,28 @@ class WorkChip extends StatelessWidget {
   /// the page's ground.
   final bool inLine;
 
+  /// The type of its label [inLine], in mono.
+  static const _lineType = TextStyle(
+    fontFamily: Fonts.mono,
+    fontSize: FontSizes.xs,
+    fontWeight: FontWeight.w500,
+    height: 1,
+  );
+
+  /// How wide one saying [label] stands [inLine], outlined, in [context]'s
+  /// type, its [glyph] before it, out to a whole point.
+  static double inLineWidthOf(
+    BuildContext context,
+    String label, {
+    bool glyph = true,
+  }) =>
+      (lineWidthOf(context, label, style: _lineType) +
+              2 +
+              5 +
+              (glyph ? 11 + 3 : 0) +
+              4)
+          .ceilToDouble();
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);

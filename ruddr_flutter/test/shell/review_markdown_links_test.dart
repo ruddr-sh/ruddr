@@ -4,9 +4,12 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart'
+    show ReviewCommit, ReviewSource;
 
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
+import 'package:ruddr_flutter/src/shell/message_text.dart' show GitHubPlainText;
 
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show inMenuToast;
@@ -337,7 +340,24 @@ void main() {
   testWidgets(
     "Given kestrel's review given the window, kestrel on GitHub at tide-dev/kestrel, docs/backups.md linking its #12, "
     'when the link is clicked, '
-    'then the issue opens as a site, as any link of a file you review (A753).',
+    "then the issue opens in the review's place (A770).",
+    (tester) async {
+      final backend = markdownReview(_linking('$kestrelsIssue'))
+        ..projects = [kestrelOnGitHub]
+        ..tellIssue(kestrelOnGitHub.id, kestrelsTwelve);
+      await startWithReview(tester, backend, size: wideWindow);
+      await openReviewExpanded(tester);
+
+      await tapOnPage(tester, 'the guide');
+
+      expect(_siteAndIssue(tester), (web: null, issue: 12));
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, kestrel on GitHub at tide-dev/kestrel, docs/backups.md linking its #12, which is none of its issues nor of its open pull requests, "
+    'when the link is clicked, '
+    'then its page on GitHub opens as a site (A770).',
     (tester) async {
       final backend = markdownReview(_linking('$kestrelsIssue'))
         ..projects = [kestrelOnGitHub];
@@ -347,6 +367,39 @@ void main() {
       await tapOnPage(tester, 'the guide');
 
       expect(_siteAndIssue(tester), (web: '$kestrelsIssue', issue: null));
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, kestrel on GitHub at tide-dev/kestrel, docs/backups.md linking its #12 and its own heading After, on a server slow to say what #12 is, "
+    "when #12's link is clicked, then the heading's, and the server answers, "
+    'then the review stands there, no issue over it (A770).',
+    (tester) async {
+      final answers = Completer<void>();
+      final backend =
+          markdownReview((
+              path: BackupsPage.path,
+              from: null,
+              was: '# Backups\n',
+              now:
+                  '# Backups\n\nRead [the issue]($kestrelsIssue), then [the rest](#after).\n\n'
+                  '## After\n\nStop the server.\n',
+            ))
+            ..projects = [kestrelOnGitHub]
+            ..tellIssue(kestrelOnGitHub.id, kestrelsTwelve)
+            ..issueOpensAfter = answers.future;
+      await startWithReview(tester, backend, size: wideWindow);
+      await openReviewExpanded(tester);
+
+      await tapOnPage(tester, 'the issue');
+      await tapOnPage(tester, 'the rest');
+      answers.complete();
+      await letPageSettle(tester);
+
+      expect(
+        (shows: _siteAndIssue(tester), asked: backend.issuesOpened.length),
+        (shows: (web: null, issue: null), asked: 1),
+      );
     },
   );
 
@@ -393,11 +446,14 @@ void main() {
   testWidgets(
     "Given History given the window, kestrel on GitHub at tide-dev/kestrel, the review's second commit writing docs/backups.md, which links its #12, "
     'when docs/backups.md is clicked in its files and then the link, '
-    'then the issue opens as a site, as any link of a file you review (A753).',
+    "then the issue opens in the review's place (A770).",
     (tester) async {
-      final backend = historyOfBackups(
-        '# Backups\n\nRead [the guide]($kestrelsIssue) first.\n',
-      )..projects = [kestrelOnGitHub];
+      final backend =
+          historyOfBackups(
+              '# Backups\n\nRead [the guide]($kestrelsIssue) first.\n',
+            )
+            ..projects = [kestrelOnGitHub]
+            ..tellIssue(kestrelOnGitHub.id, kestrelsTwelve);
       await openHistoryExpanded(tester, backend);
       await tester.tap(historyFileRow(BackupsPage.path));
       await letPageSettle(tester);
@@ -405,7 +461,7 @@ void main() {
       await tapOnPage(tester, 'the guide');
       await letPageSettle(tester);
 
-      expect(_siteAndIssue(tester), (web: '$kestrelsIssue', issue: null));
+      expect(_siteAndIssue(tester), (web: null, issue: 12));
     },
   );
 
@@ -721,6 +777,46 @@ void main() {
       await letPageSettle(tester);
 
       expect(pageBlock('Before you start').hitTestable().evaluate().length, 1);
+    },
+  );
+
+  testWidgets(
+    "Given History given the window, kestrel's pull request on GitHub, its one commit saying no more than fix: Close #12 at night, "
+    'when #12 is clicked in it, '
+    "then the issue opens in the review's place (A770).",
+    (tester) async {
+      final backend =
+          ReviewPage.backend(
+              review: ReviewPage.reviewOf(
+                source: ReviewSource.pr,
+                url: 'https://github.com/tide-dev/kestrel/pull/31',
+                title: 'Close the copies at night',
+                commits: [
+                  ReviewCommit(
+                    sha: ReviewPage.second,
+                    subject: 'fix: Close #12 at night',
+                    author: 'app-implementer',
+                    at: DateTime(2026, 11, 6, 13, 30),
+                    files: const [ReviewPage.picker],
+                    changes: const ['c1'],
+                    parents: const [ReviewPage.base],
+                  ),
+                ],
+              ),
+            )
+            ..projects = [kestrelOnGitHub]
+            ..tellIssue(kestrelOnGitHub.id, kestrelsTwelve);
+      await openHistoryExpanded(tester, backend);
+
+      await tester.tapOnText(
+        find.textRange.ofSubstring(
+          '#12',
+          descendentOf: find.byType(GitHubPlainText),
+        ),
+      );
+      await letPageSettle(tester);
+
+      expect(_siteAndIssue(tester), (web: null, issue: 12));
     },
   );
 }

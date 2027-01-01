@@ -1609,6 +1609,9 @@ List<CardEntry> _gitHubCommentsOf(
   final of = ref.watch(
     reviewShownProvider(page).select((review) => review.value?.github),
   );
+  final repository = ref.watch(
+    reviewShownProvider(page).select((review) => review.value?.repository),
+  );
   final now = useTime(
     ref.watch(clockProvider),
     (now) =>
@@ -1620,7 +1623,7 @@ List<CardEntry> _gitHubCommentsOf(
         final sent? => _postedKeyOf(sent),
         null => ValueKey(('github', id)),
       },
-      child: note,
+      child: SaidOnGitHub(repository: repository, child: note),
     ),
     note: note,
     // Yours there asks too, and anyone's after it answers.

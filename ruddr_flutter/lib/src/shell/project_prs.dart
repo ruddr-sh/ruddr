@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -41,6 +42,7 @@ import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
+import 'page_pane.dart' show BarBadge;
 import 'phone_line.dart' show PanelHereOf;
 import 'project_work.dart' show WorkChip;
 import 'pull_actions.dart' show PullRowMenu, PullStateMark;
@@ -566,7 +568,7 @@ class _Lane extends HookConsumerWidget {
             again: readAgain,
           );
     // The PR whose review stands beside the lane, its row marked (A659).
-    final shown = ref.pullBeside();
+    final shown = ref.pullBeside(project.id);
     final padding = GitHubList.paddingOf(context);
     // Its pinned rows stand first ([laneRows]).
     final pinned = rows.where((row) => row.pin != null).length;
@@ -1291,24 +1293,69 @@ class PinnedMark extends StatelessWidget {
 /// opens the issue at a glance over its lane, grown from where it was
 /// clicked (github-prs/p4 A; [IssueGlanceOver]), its card closing. On the
 /// phone a tap opens it on its own screen (A473; [IssueOpenedShown.open]).
+///
+/// In the bar of the pull request's review, [onOpen] opens it, in the
+/// review's place, or at a glance over it with Shift held (A770).
 class IssueBadge extends ConsumerStatefulWidget {
   const IssueBadge({
     super.key,
     required this.issue,
-    required this.pull,
+    this.pull,
     required this.now,
+    this.onOpen,
   });
 
   final PullRequestIssue issue;
 
-  /// The pull request that closes it, which its glance names.
-  final PullRequest pull;
+  /// The pull request that closes it, which its glance names; null where the
+  /// list of them says it ([pullClosingProvider]).
+  final PullRequest? pull;
 
   final DateTime now;
+
+  /// Opens it from where it was clicked, or at a glance; null in a lane, which
+  /// opens it itself.
+  final IssueOpens? onOpen;
+
+  /// How wide it stands in [context]'s type.
+  static double widthOf(BuildContext context, PullRequestIssue issue) =>
+      WorkChip.inLineWidthOf(context, _labelOf(issue));
+
+  static String _labelOf(PullRequestIssue issue) => '#${issue.number}';
 
   @override
   ConsumerState<IssueBadge> createState() => _IssueBadgeState();
 }
+
+/// The issues a pull request [closes] as they stand in its review's bar, after
+/// its title (A770), each its row's badge ([IssueBadge]), and with no room for
+/// it a row of the bar's ⋯, its number and its title; opened as [onOpen] says
+/// of each, none while that's null.
+List<BarBadge> closesBadgesOf(
+  BuildContext context,
+  List<PullRequestIssue>? closes, {
+  required DateTime now,
+  required IssueOpens Function(PullRequestIssue issue)? onOpen,
+}) => [
+  for (final issue in closes ?? const <PullRequestIssue>[])
+    (
+      width: IssueBadge.widthOf(context, issue),
+      badge: IssueBadge(issue: issue, now: now, onOpen: onOpen?.call(issue)),
+      row: (close) => MenuItem(
+        glyph: Glyphs.issue,
+        label: '${IssueBadge._labelOf(issue)} ${issue.title}',
+        onTap: onOpen == null
+            ? null
+            : () {
+                close();
+                onOpen(issue)(Offset.zero, glance: false);
+              },
+      ),
+    ),
+];
+
+/// Opens an issue from where it was clicked, [at], or [glance]s at it there.
+typedef IssueOpens = void Function(Offset at, {required bool glance});
 
 class _IssueBadgeState extends ConsumerState<IssueBadge> {
   /// How much touch it takes on the phone, less than a control's least: its
@@ -1321,9 +1368,15 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
   /// Where it's being clicked, for its issue to grow from.
   Offset? _clicked;
 
-  /// Opens its issue at a glance from [at], in the lane it stands in; none
-  /// outside a lane.
+  /// Opens its issue from [at], as [IssueBadge.onOpen] says, or at a glance in
+  /// the lane it stands in; none outside both.
   void Function(Offset at)? get _opens {
+    if (widget.onOpen case final onOpen?) {
+      return (at) {
+        _closeCard?.call();
+        onOpen(at, glance: HardwareKeyboard.instance.isShiftPressed);
+      };
+    }
     final project = IssueGlanceScope.of(context);
     if (project == null) return null;
     return (at) {
@@ -1339,7 +1392,7 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
     final palette = Palette.of(context);
     final issue = widget.issue;
     final chip = WorkChip(
-      label: '#${issue.number}',
+      label: IssueBadge._labelOf(issue),
       glyph: Glyphs.issue,
       glyphInk: issue.open ? palette.positive : palette.ink3,
       outlined: true,
@@ -1347,19 +1400,21 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
     );
     if (FormFactor.of(context) == FormFactor.phone) {
       final project = IssueGlanceScope.of(context);
-      return project == null
+      final onTap = switch ((widget.onOpen, project)) {
+        (final onOpen?, _) => () => onOpen(Offset.zero, glance: false),
+        (null, final project?) =>
+          () => ref
+              .read(issueOpenedProvider(project).notifier)
+              .open(
+                issue.number,
+                from: ProjectPage.pullRequests,
+                pull: widget.pull,
+              ),
+        _ => null,
+      };
+      return onTap == null
           ? chip
-          : Control(
-              least: _touch,
-              onTap: () => ref
-                  .read(issueOpenedProvider(project).notifier)
-                  .open(
-                    issue.number,
-                    from: ProjectPage.pullRequests,
-                    pull: widget.pull,
-                  ),
-              child: chip,
-            );
+          : Control(least: _touch, onTap: onTap, child: chip);
     }
     final opens = _opens;
     Widget clicks(Widget child) => opens == null
@@ -1391,7 +1446,12 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
       panel: (context, close) {
         _closeCard = close;
         return clicks(
-          IssueCard(issue: issue, now: widget.now, opens: opens != null),
+          IssueCard(
+            issue: issue,
+            now: widget.now,
+            opens: opens != null,
+            inPlace: widget.onOpen != null,
+          ),
         );
       },
     );
@@ -1408,14 +1468,20 @@ class IssueCard extends StatelessWidget {
     required this.issue,
     required this.now,
     this.opens = false,
+    this.inPlace = false,
   });
 
   final PullRequestIssue issue;
   final DateTime now;
   final bool opens;
 
+  /// Whether the click opens it in the place of what its badge stands on,
+  /// Shift+click at a glance (A770).
+  final bool inPlace;
+
   /// What its foot says where a click opens it (page 98's `.ic-f`).
   static const opensLabel = 'A click opens it at a glance';
+  static const opensInPlaceLabel = 'Shift+click opens it at a glance';
 
   /// Its width, as the page draws it.
   static const width = 340.0;
@@ -1505,7 +1571,7 @@ class IssueCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: _under),
                 child: Text(
-                  opensLabel,
+                  inPlace ? opensInPlaceLabel : opensLabel,
                   style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
                 ),
               ),

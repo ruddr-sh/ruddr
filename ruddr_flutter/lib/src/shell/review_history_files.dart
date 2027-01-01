@@ -1455,6 +1455,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               commits: [if (isOpen) commit],
               child: _PageCommit(
                 commit: commit,
+                repository: widget.review.repository,
                 standing: standing,
                 changes: standings.countedOf(commit),
                 lacked: review.state.notOnGitHub.contains(commit.key),
@@ -1478,6 +1479,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               more = _CommitMore(
                 key: ValueKey(('more', stays)),
                 commit: commit,
+                repository: widget.review.repository,
                 standing: standing,
                 last: last,
                 onReview: widget.onReview,
@@ -2180,12 +2182,17 @@ class _CommitMore extends StatelessWidget {
   const _CommitMore({
     super.key,
     required this.commit,
+    required this.repository,
     required this.standing,
     required this.last,
     required this.onReview,
   });
 
   final ReviewCommit commit;
+
+  /// The repository its message's numbers are of ([SaidOnGitHub]); none for a
+  /// review of no pull request.
+  final String? repository;
   final ({HistoryMarkKind mark, int? left}) standing;
   final bool last;
   final ValueChanged<String> onReview;
@@ -2209,12 +2216,15 @@ class _CommitMore extends StatelessWidget {
         spacing: 10,
         children: [
           if (body.isNotEmpty)
-            Text(
-              body,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.45,
-                color: palette.ink3,
+            SaidOnGitHub(
+              repository: repository,
+              child: GitHubPlainText(
+                body,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  height: 1.45,
+                  color: palette.ink3,
+                ),
               ),
             ),
           if (commit.changes?.isNotEmpty ?? true)

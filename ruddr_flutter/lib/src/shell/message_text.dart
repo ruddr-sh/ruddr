@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/github_alerts.dart';
@@ -35,7 +36,7 @@ import 'code_lines.dart';
 import 'diagram.dart';
 import 'found_words.dart' show foundMarked;
 import 'image_marks.dart';
-import 'issue_view.dart' show openIssueLinked;
+import 'issue_view.dart' show openIssueLinked, openNumberLinked;
 import 'live_pages.dart';
 import 'mentions.dart';
 import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
@@ -346,8 +347,12 @@ final launchLinkProvider =
 /// open unless given, by the one door both have (live.md, *A link on a page*;
 /// A727): an issue of the chat's own project as that issue, beside the chat,
 /// and on its own screen on the phone ([openIssueLinked]), else a live page
-/// ([openWebPage]).
+/// ([openWebPage]). One in words said on GitHub ([SaidOnGitHub]), as what it
+/// is in any of your projects ([openNumberLinked]; A770).
 void openLinked(BuildContext context, WidgetRef ref, Uri link, {ChatId? from}) {
+  if (SaidOnGitHub.holds(context)) {
+    return unawaited(openNumberLinked(context, ref, link));
+  }
   if (openIssueLinked(context, ref, link, from: from)) return;
   openWebPage(context, ref, link, from: from);
 }
@@ -401,6 +406,117 @@ void openWebPage(
   from: from ?? ref.read(openChatIdProvider),
   place: PlaceHere.of(context, ref),
 );
+
+/// The words under it were said on GitHub, in [repository], as `owner/name`,
+/// null where it isn't known (A770): each issue and pull request they name by
+/// its number, `#12` or `owner/name#12`, is a link, as GitHub draws them, and
+/// a link opens what it is ([openNumberLinked]).
+class SaidOnGitHub extends InheritedWidget {
+  const SaidOnGitHub({
+    super.key,
+    required this.repository,
+    required super.child,
+  });
+
+  final String? repository;
+
+  /// The repository the words at [context] were said in; null for words said
+  /// elsewhere.
+  static String? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SaidOnGitHub>()?.repository;
+
+  /// Whether what stands at [context] was said on GitHub, as a press on it
+  /// finds it.
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SaidOnGitHub>() != null;
+
+  @override
+  bool updateShouldNotify(SaidOnGitHub oldWidget) =>
+      oldWidget.repository != repository;
+}
+
+/// Plain [text] said on GitHub, as a commit's message, whose numbers are links
+/// as a comment's are ([SaidOnGitHub]; [gitHubNumbersIn]); on one [line] alone,
+/// as its subject is, cut at its end with ….
+class GitHubPlainText extends HookConsumerWidget {
+  const GitHubPlainText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.line = false,
+  });
+
+  final String text;
+  final TextStyle style;
+  final bool line;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = SaidOnGitHub.of(context);
+    final numbers = useMemoized(
+      () => [
+        if (repository != null)
+          for (final (:start, :end, :link) in gitHubNumbersIn(text, repository))
+            (
+              start: start,
+              end: end,
+              press: TapGestureRecognizer()
+                ..onTap = () => openLinked(context, ref, link),
+            ),
+      ],
+      [text, repository],
+    );
+    useEffect(
+      () => () {
+        for (final number in numbers) {
+          number.press.dispose();
+        }
+      },
+      [numbers],
+    );
+    final maxLines = line ? 1 : null;
+    final overflow = line ? TextOverflow.ellipsis : null;
+    if (numbers.isEmpty) {
+      return Text(
+        text,
+        style: style,
+        maxLines: maxLines,
+        softWrap: !line,
+        overflow: overflow,
+      );
+    }
+    final palette = Palette.of(context);
+    final spans = <TextSpan>[];
+    var from = 0;
+    for (final (:start, :end, :press) in numbers) {
+      spans
+        ..add(TextSpan(text: text.substring(from, start)))
+        ..add(
+          TextSpan(
+            text: text.substring(start, end),
+            style: TextStyle(
+              decoration: TextDecoration.underline,
+              decorationColor: palette.accent,
+            ),
+            recognizer: press,
+          ),
+        );
+      from = end;
+    }
+    return Text.rich(
+      TextSpan(
+        children: [
+          ...spans,
+          TextSpan(text: text.substring(from)),
+        ],
+      ),
+      style: style,
+      maxLines: maxLines,
+      softWrap: !line,
+      overflow: overflow,
+    );
+  }
+}
 
 /// What your words to [agent] draw back as the chips you picked (A175): its
 /// marks, and the skills and the commands [lists], what its box listed,
@@ -517,6 +633,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     String?,
     ({String? text, String? grammar}),
     SaidIn?,
+    String?,
   )?
   _drawnFrom;
 
@@ -601,6 +718,7 @@ class _MessageTextState extends ConsumerState<MessageText>
         null => (text: null, grammar: null),
       },
       widget.said,
+      SaidOnGitHub.of(context),
     );
     final said = widget.said;
     if (_drawnFrom != from) {
@@ -611,6 +729,7 @@ class _MessageTextState extends ConsumerState<MessageText>
         targets: targets,
         images: widget.images,
         picks: _picksOf(agent, lists),
+        repository: from.$15,
       );
       _names = said == null ? const {} : _namesIn(_parsed);
       _drawnFrom = from;

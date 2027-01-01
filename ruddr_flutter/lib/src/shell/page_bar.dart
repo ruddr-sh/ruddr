@@ -46,6 +46,8 @@ class PageBar extends StatelessWidget {
     this.onShownList,
     this.onGitHub,
     this.post,
+    this.postWidth = 0,
+    this.badges = const [],
     this.comes = false,
     this.state,
   });
@@ -59,6 +61,11 @@ class PageBar extends StatelessWidget {
   /// *Pull requests*): GitHub's door, before Note; null for a bar with none.
   final VoidCallback? onGitHub;
 
+  /// What stands whole after its title, which gives way to them, as the issues
+  /// a PR's review closes (A770): as many as its room holds with its tools in
+  /// ⋯, the first first, and the rest there, a row each.
+  final List<BarBadge> badges;
+
   /// Whether it's a PR's review whose page isn't known yet (design page 138,
   /// *At the click*): its switch, Ask an agent and Note stand in their
   /// places, faded, and take no click until it is.
@@ -68,8 +75,10 @@ class PageBar extends StatelessWidget {
   final String backTip;
 
   /// What stands last on it, as a PR's review's Post review (S258;
-  /// review.md, *Its head*); none for none.
+  /// review.md, *Its head*), and how wide it stands, or will, 0 for nothing;
+  /// none for none.
   final Widget? post;
+  final double postWidth;
 
   /// A review's list button at its start, after ‹, over the list it shows
   /// or hides (n54; round 4's rule 18), on while [listShown]; null for a
@@ -150,6 +159,48 @@ class PageBar extends StatelessWidget {
     final gap = expanded ? 10.0 : 8.0;
     final waits = expanded ? null : this.waits;
     final lens = this.lens;
+    final button = IconButtonGhost.sideOf(small: true);
+    // A review's ‹, its list's button and the start of its title
+    // always stand (A513), what stands beside them giving way.
+    final titleLeast = onShownList == null
+        ? 0.0
+        : (onBack == null ? 0 : button + gap) +
+              button +
+              gap +
+              _PageNamed.leastOf(context, title) +
+              switch (state) {
+                final state? => gap + state.width,
+                null => 0,
+              };
+    final changesLeast =
+        (waits == null ? 0 : CommitWaits.least) +
+        (waits == null || lens == null ? 0 : _ReviewNews.gap) +
+        lensLeast;
+    // How wide the first [count] of its badges stand, the room before each
+    // with them.
+    double badgesOf(int count) => count == 0
+        ? 0
+        : badges
+              .take(count)
+              .fold(
+                gap - BarBadges.gap,
+                (width, badge) => width + BarBadges.gap + badge.width,
+              );
+    int standing(double room) {
+      final rest =
+          room -
+          titleLeast -
+          gap -
+          (changesLeast > 0 ? changesLeast + gap : 0) -
+          (postWidth == 0 ? 0 : postWidth + FoldingRow.gap) -
+          button;
+      var count = badges.length;
+      while (count > 0 && badgesOf(count) > rest) {
+        count--;
+      }
+      return count;
+    }
+
     return PanelBar(
       height: 44,
       child: Container(
@@ -176,99 +227,190 @@ class PageBar extends StatelessWidget {
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
-          child: CustomMultiChildLayout(
-            // A review's ‹, its list's button and the start of its title
-            // always stand (A513), what stands beside them giving way.
-            delegate: BarLayout(
-              gap: gap,
-              titleLeast: onShownList == null
-                  ? 0
-                  : (onBack == null
-                            ? 0
-                            : IconButtonGhost.sideOf(small: true) + gap) +
-                        IconButtonGhost.sideOf(small: true) +
-                        gap +
-                        _PageNamed.leastOf(context, title) +
-                        switch (state) {
-                          final state? => gap + state.width,
-                          null => 0,
-                        },
-              changesLeast:
-                  (waits == null ? 0 : CommitWaits.least) +
-                  (waits == null || lens == null ? 0 : _ReviewNews.gap) +
-                  lensLeast,
+          child: _InRoom(
+            // With no badge, nothing in it stands by its room.
+            by: badges.isEmpty ? null : standing,
+            builder: (context, stand) => CustomMultiChildLayout(
+              delegate: BarLayout(
+                gap: gap,
+                titleLeast: titleLeast + badgesOf(stand),
+                changesLeast: changesLeast,
+              ),
+              children: [
+                // What the page is takes the room the rest leaves, its file
+                // cut short first, then its title; its version whole.
+                LayoutId(
+                  id: BarPart.title,
+                  child: CutRow(
+                    spacing: gap,
+                    children: [
+                      // Its tip says where it goes (navigation.md, *‹ goes up
+                      // one level*; A79, L115).
+                      if (onBack != null)
+                        BackButtonGhost(label: backTip, onPressed: onBack)
+                      else if (onShownList == null)
+                        Glyph(Glyphs.web, size: 14, color: palette.ink3),
+                      if (onShownList case final onShownList?)
+                        ListToggle(
+                          label: 'The list: Files, Threads and Commits',
+                          shown: listShown,
+                          onPressed: onShownList,
+                        ),
+                      Flexible(
+                        child: _PageNamed(
+                          page: page,
+                          title: title,
+                          chatName: chatName,
+                          chatFolder: chatFolder,
+                          detail: detail,
+                          waits: expanded ? this.waits : null,
+                          state: state,
+                          expanded: expanded,
+                          shown: shown,
+                          onTitle: onTitle,
+                        ),
+                      ),
+                      if (stand > 0)
+                        BarBadges([
+                          for (final badge in badges.take(stand)) badge.badge,
+                        ]),
+                    ],
+                  ),
+                ),
+                if (waits != null || lens != null)
+                  LayoutId(
+                    id: BarPart.changes,
+                    child: _ReviewNews(waits: waits, lens: lens),
+                  )
+                else if (canSee && changes > 0)
+                  LayoutId(
+                    id: BarPart.changes,
+                    child: BarNews(_sinceYouLooked(changes)),
+                  ),
+                LayoutId(
+                  id: BarPart.buttons,
+                  child: _PageButtons(
+                    page: page,
+                    expanded: expanded,
+                    canSee: canSee,
+                    onSeen: onSeen,
+                    toSend: toSend,
+                    threads: threads,
+                    listOpen: listOpen,
+                    onList: onList,
+                    noting: noting,
+                    onNoting: onNoting,
+                    onGitHub: onGitHub,
+                    post: post,
+                    comes: comes,
+                    headFolds: stand == badges.length
+                        ? null
+                        : (close) => [
+                            for (final badge in badges.skip(stand))
+                              badge.row(close),
+                          ],
+                  ),
+                ),
+              ],
             ),
-            children: [
-              // What the page is takes the room the rest leaves, its file
-              // cut short first, then its title; its version whole.
-              LayoutId(
-                id: BarPart.title,
-                child: CutRow(
-                  spacing: gap,
-                  children: [
-                    // Its tip says where it goes (navigation.md, *‹ goes up
-                    // one level*; A79, L115).
-                    if (onBack != null)
-                      BackButtonGhost(label: backTip, onPressed: onBack)
-                    else if (onShownList == null)
-                      Glyph(Glyphs.web, size: 14, color: palette.ink3),
-                    if (onShownList case final onShownList?)
-                      ListToggle(
-                        label: 'The list: Files, Threads and Commits',
-                        shown: listShown,
-                        onPressed: onShownList,
-                      ),
-                    Flexible(
-                      child: _PageNamed(
-                        page: page,
-                        title: title,
-                        chatName: chatName,
-                        chatFolder: chatFolder,
-                        detail: detail,
-                        waits: expanded ? this.waits : null,
-                        state: state,
-                        expanded: expanded,
-                        shown: shown,
-                        onTitle: onTitle,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (waits != null || lens != null)
-                LayoutId(
-                  id: BarPart.changes,
-                  child: _ReviewNews(waits: waits, lens: lens),
-                )
-              else if (canSee && changes > 0)
-                LayoutId(
-                  id: BarPart.changes,
-                  child: BarNews(_sinceYouLooked(changes)),
-                ),
-              LayoutId(
-                id: BarPart.buttons,
-                child: _PageButtons(
-                  page: page,
-                  expanded: expanded,
-                  canSee: canSee,
-                  onSeen: onSeen,
-                  toSend: toSend,
-                  threads: threads,
-                  listOpen: listOpen,
-                  onList: onList,
-                  noting: noting,
-                  onNoting: onNoting,
-                  onGitHub: onGitHub,
-                  post: post,
-                  comes: comes,
-                ),
-              ),
-            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// What stands whole after a bar's title (A770): the [badge], how wide it is,
+/// and the row it is in the bar's ⋯ where there's no room for it, given what
+/// closes the menu.
+typedef BarBadge = ({
+  double width,
+  Widget badge,
+  Widget Function(VoidCallback close) row,
+});
+
+/// [badges] side by side after a bar's title ([BarBadge]).
+class BarBadges extends StatelessWidget {
+  const BarBadges(this.badges, {super.key});
+
+  final List<Widget> badges;
+
+  /// The room between them, as in a pull request's row.
+  static const gap = 4.0;
+
+  @override
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, spacing: gap, children: badges);
+}
+
+/// How many more badges there are than the phone's head has room for, "+2", after
+/// those that stand (A770): a tap lists [rest], those that don't, in the phone's
+/// sheet, each the row it is in the desktop bar's ⋯.
+class MoreBadges extends StatelessWidget {
+  const MoreBadges(this.rest, {super.key});
+
+  final List<BarBadge> rest;
+
+  /// How wide it stands with [count] more.
+  static double widthOf(BuildContext context, int count) =>
+      WorkChip.inLineWidthOf(context, _labelOf(count), glyph: false);
+
+  static String _labelOf(int count) => '+$count';
+
+  /// How many of [badges] stand in [room], with this after them where they
+  /// don't all: one at the least, whatever room there is, so that the head
+  /// always names one.
+  static int standIn(BuildContext context, double room, List<BarBadge> badges) {
+    double wide(int count) =>
+        badges.take(count).fold(0.0, (wide, badge) => wide + badge.width) +
+        (count - 1) * BarBadges.gap;
+    if (wide(badges.length) <= room) return badges.length;
+    var stand = math.max(1, badges.length - 1);
+    while (stand > 1 &&
+        wide(stand) + BarBadges.gap + widthOf(context, badges.length - stand) >
+            room) {
+      stand--;
+    }
+    return stand;
+  }
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    toEnd: true,
+    anchor: (context, toggle) => Control(
+      least: _touch,
+      label: countLabel(rest.length, 'more issue'),
+      words: ControlWords.apart,
+      onTap: toggle,
+      child: WorkChip(
+        label: _labelOf(rest.length),
+        outlined: true,
+        inLine: true,
+      ),
+    ),
+    panel: (context, close) =>
+        MenuPanel(children: [for (final badge in rest) badge.row(close)]),
+  );
+
+  /// How much touch it takes, as a badge beside it does.
+  static const _touch = 32.0;
+}
+
+/// Builds [builder] with what [by] says of the width it has; with 0, whatever
+/// that is, where nothing is by it.
+class _InRoom extends StatelessWidget {
+  const _InRoom({required this.by, required this.builder});
+
+  final int Function(double width)? by;
+  final Widget Function(BuildContext context, int stand) builder;
+
+  @override
+  Widget build(BuildContext context) => switch (by) {
+    final by? => LayoutBuilder(
+      builder: (context, room) => builder(context, by(room.maxWidth)),
+    ),
+    null => builder(context, 0),
+  };
 }
 
 /// What a page is, as its bar and the panel's head name it (design page
@@ -320,13 +462,17 @@ class _PageNamed extends StatelessWidget {
 
   /// How wide the start of a review's [title] stands, cut at its end, or
   /// the whole of a shorter one: what its bar keeps for it.
-  static double leastOf(BuildContext context, List<LineRun>? title) {
+  static double leastOf(
+    BuildContext context,
+    List<LineRun>? title, {
+    double? fontSize,
+  }) {
     final words = title?.map((run) => run.words).join().characters;
     if (words == null || words.isEmpty) return 0;
     return lineWidthOf(
       context,
       words.length <= _kept ? '$words' : '${words.take(_kept)}…',
-      style: PageHeadTitle._titleType,
+      style: PageHeadTitle._titleType.copyWith(fontSize: fontSize),
     ).ceilToDouble();
   }
 
@@ -1926,6 +2072,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.waits,
     this.onBack,
     this.stays = false,
+    this.badges = const [],
     this.actions = const [],
     this.noting = false,
     this.onNoting,
@@ -1966,6 +2113,11 @@ class PagePhoneBar extends ConsumerWidget {
 
   /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
   final List<Widget> actions;
+
+  /// What stands whole after its title, which gives way to them, as the issues
+  /// a PR's review closes (A770): the first of them its room holds, then how
+  /// many more there are, which lists them ([MoreBadges]).
+  final List<BarBadge> badges;
 
   /// What its title does: go back to the chat, at the message that brought
   /// the page.
@@ -2127,6 +2279,28 @@ class PagePhoneBar extends ConsumerWidget {
           lead,
           Flexible(child: titled),
         ],
+      );
+    }
+    if (badges.isNotEmpty) {
+      const gap = 8.0;
+      final words = titled;
+      titled = _InRoom(
+        by: (room) => MoreBadges.standIn(
+          context,
+          room - gap - _PageNamed.leastOf(context, runs, fontSize: _titleSize),
+          badges,
+        ),
+        builder: (context, stand) => Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [
+            Flexible(child: words),
+            BarBadges([
+              for (final badge in badges.take(stand)) badge.badge,
+              if (stand < badges.length) MoreBadges([...badges.skip(stand)]),
+            ]),
+          ],
+        ),
       );
     }
     final tools = [

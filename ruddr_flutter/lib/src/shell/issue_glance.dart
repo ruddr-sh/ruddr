@@ -54,7 +54,8 @@ import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show MentionsFor;
-import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'message_text.dart'
+    show SaidOnGitHub, gitHubTitleSpans, launchLinkProvider;
 import 'notes_state.dart' show noteToastProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
@@ -159,6 +160,7 @@ final class IssueAtGlance {
     required this.pull,
     this.at,
     this.fromIssues = false,
+    this.review,
     this.leaves = false,
   });
 
@@ -176,6 +178,10 @@ final class IssueAtGlance {
   /// whose going takes it with it; else the PRs' view's.
   final bool fromIssues;
 
+  /// The review whose bar's badge opened it, which alone shows it, over
+  /// itself (A770); null for a view's.
+  final PageId? review;
+
   /// Whether it folds away, ✕, Esc or a click outside having closed it.
   final bool leaves;
 
@@ -185,6 +191,7 @@ final class IssueAtGlance {
     pull: pull,
     at: at,
     fromIssues: fromIssues,
+    review: review,
     leaves: true,
   );
 }
@@ -215,18 +222,20 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
   }
 
   /// Opens [issue], from the badge or card of [pull] where one opened it,
-  /// grown from [at], over the Issues view where it's [fromIssues], else
-  /// over the PRs'.
+  /// grown from [at], over the Issues view where it's [fromIssues], over the
+  /// [review] whose badge it was, else over the PRs'.
   void open(
     int issue,
     PullRequest? pull, {
     Offset? at,
     bool fromIssues = false,
+    PageId? review,
   }) => state = IssueAtGlance(
     issue: issue,
     pull: pull,
     at: at,
     fromIssues: fromIssues,
+    review: review,
   );
 
   /// The Issues view went: a glance it opened goes with it, at once.
@@ -284,6 +293,8 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
     super.key,
     required this.project,
     this.fromIssues = false,
+    this.review,
+    this.onPlace,
   });
 
   final ProjectId project;
@@ -291,6 +302,12 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
   /// Whether it stands over the Issues view, which shows the glances its
   /// rows open alone; else over the PRs' lanes, which show theirs.
   final bool fromIssues;
+
+  /// The review it stands over, which shows those its bar's badges open alone,
+  /// and what ⤢ does there: gives the issue the review's place, [onPlace]
+  /// (A770).
+  final PageId? review;
+  final void Function(int number, {String? note})? onPlace;
 
   /// What it is, to a screen reader.
   static const label = 'The issue at a glance';
@@ -369,14 +386,22 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   /// ⤢: the issue at a glance, [shown], takes its list's place, opened,
   /// the Issues view's or the PRs' lanes', as it stands over either; on the
   /// thread of your [note] where Open, by the box that sent it, asks for it.
-  void _inPlace(IssueAtGlance shown, {String? note}) => ref
-      .read(issueOpenedProvider(widget.project).notifier)
-      .open(
-        shown.issue,
-        from: shown.fromIssues ? ProjectPage.issues : ProjectPage.pullRequests,
-        pull: shown.pull,
-        note: note,
-      );
+  void _inPlace(IssueAtGlance shown, {String? note}) {
+    if (widget.onPlace case final onPlace?) {
+      _glance.gone();
+      return onPlace(shown.issue, note: note);
+    }
+    ref
+        .read(issueOpenedProvider(widget.project).notifier)
+        .open(
+          shown.issue,
+          from: shown.fromIssues
+              ? ProjectPage.issues
+              : ProjectPage.pullRequests,
+          pull: shown.pull,
+          note: note,
+        );
+  }
 
   @override
   void didChangeDependencies() {
@@ -392,7 +417,10 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   /// as it leaves, and goes once it has.
   void _follow(IssueAtGlance? asked, {bool building = false}) {
     // Another view's glance isn't this one's to show.
-    final next = asked?.fromIssues == widget.fromIssues ? asked : null;
+    final next =
+        asked?.fromIssues == widget.fromIssues && asked?.review == widget.review
+        ? asked
+        : null;
     final was = _shown;
     void put(void Function() change) =>
         building || !mounted ? change() : setState(change);
@@ -1250,6 +1278,7 @@ class IssueTalk extends ConsumerWidget {
     this.opensAtFoot = false,
     this.wordsOf,
     this.rows,
+    this.spot,
     this.under,
   });
 
@@ -1260,6 +1289,10 @@ class IssueTalk extends ConsumerWidget {
 
   /// Goes to one of what the issue says ([goTo]); none for null.
   final GlideRows? rows;
+
+  /// Where it stood as you last left it, for it to open there again, by its
+  /// [rows] ([FollowsFoot.spot]); none for null.
+  final FootSpot? spot;
 
   /// The room under its end, as while the phone's sheet stands over it;
   /// none for null.
@@ -1357,22 +1390,17 @@ class IssueTalk extends ConsumerWidget {
     ];
     // Laid out as they scroll into view, as every long list is: an issue
     // can hold many comments.
-    return FollowsFoot.slivers(
+    final repository = ref.watch(projectGitHubProvider(project));
+    final talk = FollowsFoot.slivers(
       // What says since when it stands is none of what came in it.
       entries: entries.length - (since == null ? 0 : 1),
-      sends: sendsFrom(
-        ref,
-        issueReplyBoxOf(
-          project,
-          ref.watch(projectGitHubProvider(project)),
-          issue.number,
-        ),
-      ),
+      sends: sendsFrom(ref, issueReplyBoxOf(project, repository, issue.number)),
       calls: {
         for (final comment in issue.comments) issueSaidKeyOf(issue, comment),
       },
       said: {if (reply != null) ('reply', reply.at)},
       opensAtFoot: opensAtFoot,
+      spot: spot,
       slivers: [
         SliverCentredColumn(
           padding: padding,
@@ -1391,6 +1419,7 @@ class IssueTalk extends ConsumerWidget {
         if (under case final under?) SliverToBoxAdapter(child: under),
       ],
     );
+    return SaidOnGitHub(repository: repository, child: talk);
   }
 }
 

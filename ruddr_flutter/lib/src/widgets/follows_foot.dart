@@ -101,13 +101,13 @@ class FollowsFoot extends StatefulWidget {
     this.sends,
     this.padding,
     this.opensAtFoot = false,
+    this.spot,
     this.toFoot,
     this.onToFoot,
     this.onAway,
     this.controller,
     required List<Widget> this.slivers,
   }) : child = null,
-       spot = null,
        thread = null,
        yours = const {};
 

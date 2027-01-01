@@ -73,7 +73,7 @@ import 'begun_notes.dart';
 import 'card_in_code.dart' show CardCarried, CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
-import '../widgets/control.dart' show Control;
+import '../widgets/control.dart' show Control, ControlWords;
 import '../widgets/count_pill.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/escape_order.dart';
@@ -163,6 +163,7 @@ import 'list_beside.dart';
 import 'list_groups.dart' show Standing;
 import 'pages_elsewhere.dart';
 import 'pages_state.dart';
+import 'project_work.dart' show WorkChip;
 import 'queue_link.dart';
 import 'review_code.dart'
     show CodeLines, ReviewPeekLine, kindColourOf, offGitHub;

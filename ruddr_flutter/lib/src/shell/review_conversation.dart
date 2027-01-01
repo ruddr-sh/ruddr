@@ -55,7 +55,7 @@ import 'issue_glance.dart'
         pullAnswersProvider,
         useIssueReplyEdit;
 import 'issue_phone.dart' show IssueFoot, PullFoot;
-import 'message_text.dart' show SuggestedLines, suggestionFence;
+import 'message_text.dart' show SaidOnGitHub, SuggestedLines, suggestionFence;
 import 'page_pane.dart'
     show
         GitHubThreadTick,
@@ -341,15 +341,18 @@ class ReviewConversation extends HookConsumerWidget {
         for (final (at, item) in talk.indexed)
           fading(
             ValueKey(keys[at]),
-            ReviewTalkItem(
-              item: item,
-              review: review,
-              onThread: onThread,
-              onAnswer: (id) => unawaited(goToAnswer(id)),
-              answerOf: answerOf,
-              ringed: ringed.value,
-              // Its part of the one line its items stand on.
-              line: OnTalkLine.lineAt(at, talk.length),
+            SaidOnGitHub(
+              repository: review.repository,
+              child: ReviewTalkItem(
+                item: item,
+                review: review,
+                onThread: onThread,
+                onAnswer: (id) => unawaited(goToAnswer(id)),
+                answerOf: answerOf,
+                ringed: ringed.value,
+                // Its part of the one line its items stand on.
+                line: OnTalkLine.lineAt(at, talk.length),
+              ),
             ),
           ),
         if ((pull, written, reply) case (
@@ -359,15 +362,24 @@ class ReviewConversation extends HookConsumerWidget {
         ))
           fading(
             const ValueKey('reply'),
-            IssueReplyCard(
-              project: pull.project,
-              issue: written,
-              reply: reply,
-              pull: pull,
+            SaidOnGitHub(
+              repository: pull.repository,
+              child: IssueReplyCard(
+                project: pull.project,
+                issue: written,
+                reply: reply,
+                pull: pull,
+              ),
             ),
           ),
         if (yours)
-          fading(const ValueKey('yours'), YourReviewCard(review: review)),
+          fading(
+            const ValueKey('yours'),
+            SaidOnGitHub(
+              repository: review.repository,
+              child: YourReviewCard(review: review),
+            ),
+          ),
       ],
     ];
     // What came in it since it was first read, with what you wrote for it, which

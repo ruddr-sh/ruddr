@@ -155,7 +155,7 @@ class UnpostedList extends HookConsumerWidget {
     );
     final finding = find.trim().isNotEmpty;
     // The PR whose review stands beside the list, its row marked (A659).
-    final shown = ref.pullBeside();
+    final shown = ref.pullBeside(project.id);
     return GitHubList(
       project: project,
       tab: kind,

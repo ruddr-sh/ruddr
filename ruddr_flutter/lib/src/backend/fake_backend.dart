@@ -12687,6 +12687,10 @@ class FakeBackend implements Backend {
   AgentPage? _pageNamed(PageId id) =>
       _pages.where((each) => each.id == id).firstOrNull ?? _issuePages[id];
 
+  /// What opening an issue's page waits for, when set, as a slow server's
+  /// does.
+  Future<void>? issueOpensAfter;
+
   /// Opens the issue as the server's `issues.open` does (S591): its page as
   /// it stands, else a new one, of version 1 alone, its notes going at
   /// once, held by the chat the issue is linked to, none while it's linked
@@ -12694,6 +12698,7 @@ class FakeBackend implements Backend {
   @override
   Future<AgentPage> openIssue(ProjectId project, int number) async {
     issuesOpened.add((project, number));
+    await issueOpensAfter;
     return _issuePageOf(project, number);
   }
 
