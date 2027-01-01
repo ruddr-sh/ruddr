@@ -52,7 +52,8 @@ typedef PageVersion = ({int version, String file});
 /// alone draws, as its picture going once it paints, its view alone
 /// hears.
 abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
-  PageLife(this._make, {S? first}) : _surface = first ?? _make();
+  PageLife(this._make, {S? first, this._onceStill})
+    : _surface = first ?? _make();
 
   /// Makes a view, as it's made with its first, unless it's given that, and, for
   /// an agent's page, with each version it loads beside the one shown.
@@ -64,6 +65,14 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 
   var _paused = false;
   var _disposed = false;
+
+  /// Does what it's given once no chat is on its way in over another, which its
+  /// views' falling asleep and waking would hold up; null for a page that does
+  /// both at once.
+  final void Function(VoidCallback what)? _onceStill;
+
+  /// Whether its views have yet to do as [pause] or [resume] last said.
+  var _isDue = false;
 
   /// What the window drew of the view as it left the screen, for when it's
   /// built again, and what stands in its place then, until it paints.
@@ -131,20 +140,59 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   }
 
   /// Suspends it while it's out of sight (WebView2's TrySuspend), each of
-  /// its views.
+  /// its views: once the chat that comes in its chat's place has faded in
+  /// (motion.md, *Opening a chat*; A815). It lets go of your keys at once.
   void pause() {
+    if (_paused) return;
     _paused = true;
+    _rests();
+    if (!_isDue) return;
     for (final (view, _) in _views) {
-      view.pause();
+      view.leaveKeys();
     }
   }
 
-  /// Wakes it as it shows again, or warms, each of its views.
+  /// Wakes it as it shows again, or warms, each of its views: once its chat has
+  /// faded in, or as you first reach for it ([wake]).
   void resume() {
+    if (!_paused) return;
     _paused = false;
+    _rests();
+  }
+
+  /// Has its views sleep or wake once the chats are still, once for all it's
+  /// told until then: at once for the app's own drawing, which does neither.
+  void _rests() {
+    if (_isDue) return;
+    final onceStill = _onceStill;
+    if (onceStill == null || _surface is DrawnSurface) return _restsNow();
+    _isDue = true;
+    onceStill(() {
+      if (_isDue) _restsNow();
+    });
+  }
+
+  void _restsNow() {
+    _isDue = false;
+    if (_disposed) return;
     for (final (view, _) in _views) {
-      view.resume();
+      _paused ? view.pause() : view.resume();
     }
+    if (_picture case final shot? when !_paused) _standsUntilDrawn(shot);
+  }
+
+  /// Its view, for what you do on its page now, by a click, the wheel or a key: one
+  /// that still sleeps, its chat fading in, wakes at once, before the page hears of
+  /// it (A815). What the app itself asks of it waits for it to wake.
+  S wake() {
+    if (_isDue && !_paused) _restsNow();
+    return _surface;
+  }
+
+  /// The window lets go of the view's build, [shown]: one that has yet to sleep
+  /// does now, while its view still hears.
+  void _unbuilds(_LifeViewState shown) {
+    if (_isDue && _paused && identical(shown, _shownIn)) _restsNow();
   }
 
   /// The scheme its views draw their pages in, the app's theme's, as its
@@ -212,6 +260,11 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
     if (_surface.standsAsLeft) return shot.dispose();
     _picture?.dispose();
     _picture = shot;
+    // One that has yet to wake paints nothing before ([_restsNow]).
+    if (!_isDue) _standsUntilDrawn(shot);
+  }
+
+  void _standsUntilDrawn(WindowShot shot) {
     unawaited(
       _surface.drawn(within: const Duration(seconds: 1)).whenComplete(() {
         if (!identical(_picture, shot)) return;
@@ -277,12 +330,14 @@ class AgentPageLife extends PageLife<PageSurface> {
     PageWeb web, {
     PageTexts? texts,
     PageEditKept? kept,
+    void Function(VoidCallback what)? onceStill,
     bool markdown = false,
   }) : this.at(
          web,
          web.pageRoot(page),
          texts: texts,
          kept: kept,
+         onceStill: onceStill,
          markdown: markdown,
        );
 
@@ -300,6 +355,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     this._versionOf,
     this._texts,
     this._kept,
+    super.onceStill,
     bool markdown = false,
   }) : _markdown = markdown,
        super(
@@ -1244,6 +1300,7 @@ class AgentPageLife extends PageLife<PageSurface> {
 
   /// Turns Note on or off.
   Future<void> setNoting(bool on) async {
+    wake();
     _noting = on;
     if (!_disposed) notifyListeners();
     await _putOnEach((view) => view.noting(on));
@@ -1412,6 +1469,7 @@ class _LaidFirst {
 class SiteLife extends PageLife<SiteSurface> {
   SiteLife(
     super.make, {
+    super.onceStill,
     required void Function(SiteAt at) onAt,
     required void Function(SiteKey key) onKey,
     required void Function(SiteLink link) onLink,
@@ -1443,7 +1501,7 @@ class SiteLife extends PageLife<SiteSurface> {
   /// Loads the address its page couldn't reach again, as you try again.
   void again() {
     if (_failure case LoadFailed(:final url)) {
-      unawaited(surface.load(url).catchError((Object _) {}));
+      unawaited(wake().load(url).catchError((Object _) {}));
     }
   }
 
@@ -1596,6 +1654,12 @@ class _LifeViewState extends State<_LifeView> {
   }
 
   @override
+  void deactivate() {
+    widget.life._unbuilds(this);
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     final life = widget.life;
     _awayOf?.removeListener(_awayMoved);
@@ -1660,6 +1724,14 @@ class _LifeViewState extends State<_LifeView> {
           KeyedSubtree(
             key: const ValueKey('over'),
             child: Stack(fit: StackFit.expand, children: widget.over),
+          ),
+          // Over all of it, so that a page still asleep wakes before its view
+          // hears of the press, or of the wheel ([PageLife.wake]).
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => life.wake(),
+            onPointerPanZoomStart: (_) => life.wake(),
+            onPointerSignal: (_) => life.wake(),
           ),
         ],
       ),

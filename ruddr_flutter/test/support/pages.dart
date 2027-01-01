@@ -136,9 +136,12 @@ class FakePageSurface implements PageSurface {
   /// as the window takes it, and as far as it scrolls.
   double drawnAt = 0;
 
-  /// Whether it is suspended, and how many times it woke.
+  /// Whether it is suspended, how many times it was and woke, and how many times it
+  /// gave the app back its keys.
   var paused = false;
+  var sleeps = 0;
   var resumes = 0;
+  var keysLeft = 0;
 
   /// How tall the page is, scrolled whole, in its own pixels; none for one
   /// that tells no height.
@@ -284,13 +287,25 @@ class FakePageSurface implements PageSurface {
   /// reads the pointer.
   final presses = <Offset>[];
 
+  /// How many turns of the wheel it had, and how many of those and of its presses
+  /// came while it was suspended, which its page never hears.
+  var turns = 0;
+  var heardAsleep = 0;
+
   /// As a page's window does, a new size has it tell where its elements
   /// are.
   @override
   Widget build(BuildContext context) => _FakeView(
     surface: this,
     child: Listener(
-      onPointerDown: (event) => presses.add(event.localPosition),
+      onPointerDown: (event) {
+        presses.add(event.localPosition);
+        if (paused) heardAsleep++;
+      },
+      onPointerSignal: (_) {
+        turns++;
+        if (paused) heardAsleep++;
+      },
       child: _drawn(),
     ),
   );
@@ -540,7 +555,13 @@ class FakePageSurface implements PageSurface {
   Future<void> scheme(Brightness brightness) async => schemes.add(brightness);
 
   @override
-  void pause() => paused = true;
+  void pause() {
+    if (!paused) sleeps++;
+    paused = true;
+  }
+
+  @override
+  void leaveKeys() => keysLeft++;
 
   @override
   void resume() {
@@ -729,7 +750,16 @@ class FakeSiteSurface implements SiteSurface {
   var reloads = 0;
   var disposed = false;
   var paused = false;
+  var sleeps = 0;
   var resumes = 0;
+  var keysLeft = 0;
+
+  /// How many times it was asked to go back or on, or to load again, while it was
+  /// suspended.
+  var askedAsleep = 0;
+  void _asked() {
+    if (paused) askedAsleep++;
+  }
 
   /// Has the page go to [url], titled [title], as its own links take it.
   void go(Uri url, {String title = ''}) {
@@ -785,7 +815,13 @@ class FakeSiteSurface implements SiteSurface {
   Future<void> scheme(Brightness brightness) async => schemes.add(brightness);
 
   @override
-  void pause() => paused = true;
+  void pause() {
+    if (!paused) sleeps++;
+    paused = true;
+  }
+
+  @override
+  void leaveKeys() => keysLeft++;
 
   @override
   void resume() {
@@ -842,6 +878,7 @@ class FakeSiteSurface implements SiteSurface {
 
   @override
   Future<void> back() async {
+    _asked();
     if (_at <= 0) return;
     _at--;
     scheduleMicrotask(_tell);
@@ -849,13 +886,17 @@ class FakeSiteSurface implements SiteSurface {
 
   @override
   Future<void> forward() async {
+    _asked();
     if (_at >= _history.length - 1) return;
     _at++;
     scheduleMicrotask(_tell);
   }
 
   @override
-  Future<void> reload() async => reloads++;
+  Future<void> reload() async {
+    _asked();
+    reloads++;
+  }
 
   @override
   void dispose() {

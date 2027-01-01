@@ -305,3 +305,11 @@ again as they came back (A812).
     view is let go (`disposeKeepAlive`). A press and a wheel's turn also say
     where the pointer is, where a page came under one at rest, which sends no
     move.
+
+Then Ruddr had a page sleep only once its chat had faded out, since hiding it
+holds the window's thread for some milliseconds (A815).
+
+23. **A page gives back your keys before it sleeps.** `pause` takes them too, but
+    comes a fade later, in which what you typed would go to the page you left.
+    The app asks for them alone as you leave (`leaveKeys`, by
+    `WebViewKeys.leave`), and the page sleeps once its chat is out of sight.

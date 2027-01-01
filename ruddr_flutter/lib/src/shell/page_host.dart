@@ -179,7 +179,7 @@ final class PageHost {
   /// margin: gliding as the card does, at once under reduced [motion]
   /// (motion.md).
   void level(double by, Motion motion) => quietly(
-    life.surface.scrollDown(by, glides: motion.medium != Duration.zero),
+    life.wake().scrollDown(by, glides: motion.medium != Duration.zero),
     'while levelling a page with its thread',
   );
 
@@ -213,35 +213,39 @@ class PageBeside extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PageMarginScroll(
-    scroll: host.scroll,
-    atPage: atPage,
-    onScrollTo: (y) => quietly(
-      host.life.surface.scrollTo(y),
-      'while scrolling a page from its scrollbar',
-    ),
-    onScrollDown: (by, {required glides}) => quietly(
-      host.life.surface.scrollDown(by, glides: glides),
-      'while scrolling a page from its margin',
-    ),
-    onFlick: (by, {required speed}) => quietly(
-      host.life.surface.flyOn(by, speed: speed),
-      'while flying a page on from its margin',
-    ),
-    onTouch: () => quietly(
-      host.life.surface.land(),
-      'while standing a page from its margin',
-    ),
-    // The page's own wheel, at its edge beside the margin, level with the
-    // pointer (L371).
-    onWheel: (by, {required y}) => quietly(
-      host.life.surface.wheel(
-        Offset(0, by),
-        at: Offset(math.max(0, math.min(marginLeft, pageWidth) - 1), y),
-        ratio: View.of(context).devicePixelRatio,
+  Widget build(BuildContext context) => Listener(
+    // A press on one of its cards takes the page to what it's on.
+    onPointerDown: (_) => host.life.wake(),
+    child: PageMarginScroll(
+      scroll: host.scroll,
+      atPage: atPage,
+      onScrollTo: (y) => quietly(
+        host.life.wake().scrollTo(y),
+        'while scrolling a page from its scrollbar',
       ),
-      "while turning a page's wheel from its margin",
+      onScrollDown: (by, {required glides}) => quietly(
+        host.life.wake().scrollDown(by, glides: glides),
+        'while scrolling a page from its margin',
+      ),
+      onFlick: (by, {required speed}) => quietly(
+        host.life.wake().flyOn(by, speed: speed),
+        'while flying a page on from its margin',
+      ),
+      onTouch: () => quietly(
+        host.life.wake().land(),
+        'while standing a page from its margin',
+      ),
+      // The page's own wheel, at its edge beside the margin, level with the
+      // pointer (L371).
+      onWheel: (by, {required y}) => quietly(
+        host.life.wake().wheel(
+          Offset(0, by),
+          at: Offset(math.max(0, math.min(marginLeft, pageWidth) - 1), y),
+          ratio: View.of(context).devicePixelRatio,
+        ),
+        "while turning a page's wheel from its margin",
+      ),
+      child: child,
     ),
-    child: child,
   );
 }

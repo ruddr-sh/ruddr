@@ -25,6 +25,7 @@ import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_pla
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
     show
         WebViewFrames,
+        WebViewKeys,
         WebViewSendKey,
         WebViewWheel,
         WindowsInAppWebViewPlatform;
@@ -850,6 +851,11 @@ abstract class WebSurface {
   /// Wakes the page as it shows again, or warms, from where [pause] left
   /// it.
   void resume();
+
+  /// Gives the app back the keys its page has, as its chat goes while the page is
+  /// still awake: on WebView2, whose window has them apart from the app's own.
+  /// Asleep, it has none (A562).
+  void leaveKeys();
 
   /// Has its page draw in [brightness]'s scheme, the app's theme's, as its
   /// `prefers-color-scheme` reads it, rather than the system's
@@ -2234,6 +2240,11 @@ class _WebSurface implements PageSurface {
     if (_view case final view? when _built > 0) _WebSite._quietly(view.resume);
   }
 
+  @override
+  void leaveKeys() {
+    if (_view case final view? when _built > 0) _leaveKeys(view);
+  }
+
   void _letGo() {
     if (_view case final view?) {
       _WebSite._quietly(() => view.disposeKeepAlive(_keepAlive));
@@ -2841,6 +2852,12 @@ Future<void> nextOf(Stream<void> frames, {required Duration within}) {
   return next.future;
 }
 
+/// Has [view] give the app back the keys its page has ([WebSurface.leaveKeys]).
+void _leaveKeys(PlatformInAppWebViewController view) {
+  if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
+  _WebSite._quietly(() => WebViewKeys.leave(view.getViewId()));
+}
+
 /// Whether the platform's views stand as they left ([WebSurface.standsAsLeft]).
 bool get _standsAsLeft => switch (InAppWebViewPlatform.instance) {
   WindowsInAppWebViewPlatform() ||
@@ -3312,6 +3329,11 @@ class _WebSite implements SiteSurface {
     if (!_paused) return;
     _paused = false;
     if (_view case final view? when _built > 0) _quietly(view.resume);
+  }
+
+  @override
+  void leaveKeys() {
+    if (_view case final view? when _built > 0) _leaveKeys(view);
   }
 
   /// Its scheme as it was last asked, on its way to its view, which a load

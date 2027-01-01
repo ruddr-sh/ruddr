@@ -253,6 +253,8 @@ namespace flutter_inappwebview_plugin
     void resume() const;
     // Ruddr (A562)
     void setTakesKeys(bool takes) const;
+    // Ruddr (A815)
+    void leaveKeys() const;
     void getCertificate(const std::function<void(const std::optional<std::unique_ptr<SslCertificate>>)> completionHandler) const;
 
     std::string pageFrameId() const

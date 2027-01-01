@@ -12,7 +12,8 @@ import '../model/chat.dart';
 import '../model/chat_model.dart' show ChatModel;
 import '../widgets/out_of_sight.dart' show Airing;
 import 'chat_models.dart' show chatModelsProvider;
-import 'decisions_state.dart' show PanelKind, SidePanel, sidePanelsProvider;
+import 'decisions_state.dart'
+    show PanelKind, SidePanel, panelOwnerProvider, sidePanelsProvider;
 import 'in_turn.dart';
 import 'last_acted.dart' show ActedIn;
 import 'panel_reads.dart' show panelReadsProvider;
@@ -40,6 +41,14 @@ final chatPlacesProvider = Provider<ChatPlaces>((ref) {
     ..onDispose(places._dispose);
   return places;
 });
+
+/// Does [what] once no chat is on its way in over another
+/// ([ChatPlaces.onceStill]): at once where the window keeps no places, as on the
+/// phone.
+void onceChatsAreStill(Ref ref, VoidCallback what) =>
+    ref.read(chatPlacesProvider.exists)
+    ? ref.read(chatPlacesProvider).onceStill(what)
+    : what();
 
 /// A chat's place in the window: its view in the chat area, and its panel and its
 /// Threads' lane beside it.
@@ -214,10 +223,40 @@ class ChatPlaces {
   /// Whether what came in the place of the one before it is still fading in.
   var _moving = false;
 
+  /// What waits for the chats to be still ([onceStill]).
+  final _onceStill = <VoidCallback>[];
+
+  /// Does [what] once no chat is on its way in over another: now, or right after the
+  /// last frame of the last one's fade, or of the only frame it takes with motion
+  /// reduced. What holds the window's own thread, as a page's falling asleep does,
+  /// so makes no frame of a fade late (A815).
+  void onceStill(VoidCallback what) {
+    final turns = _views && _ref.read(panelOwnerProvider) != _viewed;
+    if (!turns && !_moving) return what();
+    _onceStill.add(what);
+    // The window may turn in its next frame, or go back before it does.
+    _doesOnceStill();
+  }
+
+  void _doesOnceStill() {
+    if (_onceStill.isEmpty) return;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (_moving) return;
+        final due = [..._onceStill];
+        _onceStill.clear();
+        for (final each in due) {
+          each();
+        }
+      })
+      ..ensureVisualUpdate();
+  }
+
   /// What came last stands whole in sight, its fade over: what moves in it moves
   /// again, from the next frame on, as what was built in it meanwhile hears so.
   void settles() {
     _moving = false;
+    _doesOnceStill();
     _waits();
     final place = of(_viewed);
     place?._followsNone();
@@ -411,6 +450,9 @@ class ChatPlaces {
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointed);
     HardwareKeyboard.instance.removeHandler(_keyed);
     went.dispose();
+    // No fade of its own is to come.
+    _moving = false;
+    _doesOnceStill();
   }
 }
 
