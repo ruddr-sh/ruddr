@@ -5,11 +5,13 @@ import '../said_duration.dart' show limitWords;
 // a URL signs in as.
 
 /// How a line of a tool's errors that concludes what's wrong reads, a pattern,
-/// and what's [told] of it, `$1` its first group and so on.
+/// and what's [told] of it, `$1` its first group and so on. One that needs what
+/// a line before it says too spans both, `\n` between two lines, each with no
+/// spaces at its ends and none of them empty.
 typedef Fault = ({String line, String told});
 
-/// What the first of [faults] that a line of [said], a tool's errors, reads as
-/// tells of it, else the first line with words of its own.
+/// What the first of [faults] that [said], a tool's errors, reads as tells of
+/// it, else the first line with words of its own.
 String faultLineOf(String said, List<Fault> faults) {
   final lines = [
     for (final line
@@ -24,9 +26,9 @@ String faultLineOf(String said, List<Fault> faults) {
           when words.isNotEmpty && !_stack.hasMatch(words))
         words,
   ];
+  final whole = lines.join('\n');
   for (final fault in faults) {
-    final reads = RegExp(fault.line);
-    final match = lines.map(reads.firstMatch).nonNulls.firstOrNull;
+    final match = RegExp(fault.line, multiLine: true).firstMatch(whole);
     if (match == null) continue;
     return _lineOf(
       fault.told.replaceAllMapped(

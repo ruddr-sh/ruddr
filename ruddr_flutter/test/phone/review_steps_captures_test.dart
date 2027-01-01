@@ -98,7 +98,7 @@ void main() {
         ..comes();
       await waitOutMotion(tester);
       await waitOutMotion(tester);
-      await tester.tap(find.text('Packages not prepared'));
+      await tester.tap(find.text('Code navigation is off'));
       await waitOutMotion(tester);
 
       final size = await captureWindow(
@@ -121,13 +121,61 @@ void main() {
         ..comes();
       await waitOutMotion(tester);
       await waitOutMotion(tester);
-      await tester.tap(find.text('Packages not prepared'));
+      await tester.tap(find.text('Code navigation is off'));
       await waitOutMotion(tester);
 
       final size = await captureWindow(
         tester,
         'review-not-prepared-phone.dark',
       );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone in the light theme, "
+    "when PR #5602's files come, one of its packages couldn't be prepared, their line is tapped and the window is captured, "
+    'then the capture is the size of a phone drawing (L768).',
+    (tester) async {
+      final review = await _talking(tester, Brightness.light);
+      review
+        ..tells(
+          coming: packagesFailed(const {
+            'packages/harbor_cli': 'No version of rope fits.',
+          }),
+        )
+        ..comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+      await tester.tap(find.text('Code navigation is partial'));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'review-partial-phone.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone in the dark theme, "
+    "when PR #5602's files come, one of its packages couldn't be prepared, their line is tapped and the window is captured, "
+    'then the capture is the size of a phone drawing (L768).',
+    (tester) async {
+      final review = await _talking(tester, Brightness.dark);
+      review
+        ..tells(
+          coming: packagesFailed(const {
+            'packages/harbor_cli': 'No version of rope fits.',
+          }),
+        )
+        ..comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+      await tester.tap(find.text('Code navigation is partial'));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'review-partial-phone.dark');
 
       expect(size, phoneDrawing);
     },

@@ -2081,7 +2081,7 @@ abstract interface class Backend {
   /// ([watchReviewArrival]).
   Future<void> preparePackagesAgain(PageId page);
 
-  /// Prepare, on review [page] whose code waits for your word
+  /// Turn on, on review [page] whose code waits for your word
   /// ([ReviewComing.waitsFor]; S961's `reviews.prepare`): its packages are
   /// prepared, and its code read as any other's, its pull request's later
   /// commits too. How it goes comes as the rest did ([watchReviewArrival]).

@@ -168,7 +168,7 @@ void main() {
       },
     );
 
-    test('when you say Prepare, '
+    test('when you turn its code navigation on, '
         'then the server is told once, of that review (S961).', () async {
       await backend.preparePackages(const PageId(reviewPage));
 
