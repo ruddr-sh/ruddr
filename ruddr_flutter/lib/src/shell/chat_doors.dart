@@ -8,10 +8,13 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/chat_on.dart';
+import '../model/review_checks.dart' show CheckCounts;
 import '../model/work.dart' show WorkRow;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/checks_ring.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
@@ -21,6 +24,8 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
+import 'chat_on.dart' show chatOnProvider;
+import 'chat_on_frame.dart' show ChatOnRest, firstOnSaid;
 import 'chat_pages.dart'
     show chatOwnPagesToldProvider, chatPagesWaitingProvider;
 import 'chat_terminals.dart'
@@ -36,7 +41,7 @@ import 'list_groups.dart';
 import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
-import 'project_work.dart' show projectWorkProvider;
+import 'project_work.dart' show CodeShows, projectWorkProvider;
 import 'in_background.dart' show BackgroundSheet;
 import 'routines.dart' show RoutinesSheet;
 import 'window_keys.dart' show Keys;
@@ -64,7 +69,8 @@ import 'window_keys.dart' show Keys;
 /// model brings its threads, as its row tells them, so a chat opened before its
 /// model came has the door from its first frame, as Pages has it from the row's
 /// artifacts (S377). Code, its rows of its project's work waiting on you, as
-/// Code's Work lists them, once it has a row there (A156). Terminals, once the
+/// Code's Work lists them, once it has a row there (A156), or once it's on a
+/// pull request or an issue on GitHub ([ChatOn]; A801). Terminals, once the
 /// chat has terminals of yours, its own or its team's: 1 while one printed
 /// since you last looked at it, which its door's dot says, else 0 (A257;
 /// terminal.md, *A chat's own terminals*). Routines, once the chat has one, on
@@ -131,17 +137,24 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
                 ?.projectId,
           ),
         );
-        if (project == null) return null;
-        return ref.watch(
-          projectWorkProvider(project).select((work) {
-            int? waiting;
-            for (final row in work.value?.rows ?? const <WorkRow>[]) {
-              if (row.chat != chat) continue;
-              waiting = (waiting ?? 0) + (row.waitsOnYou ? 1 : 0);
-            }
-            return waiting;
-          }),
+        // A chat in no project has no work there.
+        final waiting = project == null
+            ? null
+            : ref.watch(
+                projectWorkProvider(project).select((work) {
+                  int? waiting;
+                  for (final row in work.value?.rows ?? const <WorkRow>[]) {
+                    if (row.chat != chat) continue;
+                    waiting = (waiting ?? 0) + (row.waitsOnYou ? 1 : 0);
+                  }
+                  return waiting;
+                }),
+              );
+        // What it's on with no work of its own, as an issue it opened.
+        final on = ref.watch(
+          chatOnProvider(chat).select((on) => !(on.value?.isEmpty ?? true)),
         );
+        return waiting ?? (on ? 0 : null);
       case PanelKind.terminals:
         // One it starts opens it (A519).
         final none = ref.watch(startingTerminalProvider(chat)) == null
@@ -192,12 +205,13 @@ final _doorToldProvider = Provider.autoDispose
               decisionsProvider.select((decisions) => decisions.hasValue),
             ),
             PanelKind.code =>
-              project == null ||
-                  ref.watch(
-                    projectWorkProvider(
-                      project,
-                    ).select((work) => work.hasValue),
-                  ),
+              (project == null ||
+                      ref.watch(
+                        projectWorkProvider(
+                          project,
+                        ).select((work) => work.hasValue),
+                      )) &&
+                  ref.watch(chatOnProvider(chat).select((on) => on.hasValue)),
             PanelKind.terminals => ref.watch(
               chatTerminalsProvider(chat).select((listed) => listed.hasValue),
             ),
@@ -261,6 +275,10 @@ class DoorsTold extends StatelessWidget {
 /// on the [phone] alike, at each one's sizes (newchat/p1 A; design page 70,
 /// section 2; phone.md, *A chat's head, in two rows*; L436).
 ///
+/// Code's wears the ring of the checks of the pull request that leads what its
+/// chat is on ([ChatOn.leads]), around its icon, and on the desktop a rest on it
+/// lists all that ([ChatOnRest]; A801).
+///
 /// Terminals' door says with a dot, not a count, that one printed while
 /// hidden. On the phone it raises the chat's terminals as a sheet from the
 /// foot ([TerminalsSheet]), and Routines' its routines ([RoutinesSheet]), as
@@ -294,28 +312,50 @@ class ChatDoor extends HookConsumerWidget {
       return _SheetDoor(
         chat: chat,
         kind: kind,
-        door: (onTap) => _door(context, ref, hovered, within, onTap),
+        door: (onTap) => _door(hovered, within, onTap),
       );
     }
-    return _door(
-      context,
-      ref,
-      hovered,
-      within,
-      () => ref.read(sidePanelProvider.notifier).door(chat, kind),
+    void goes() => ref.read(sidePanelProvider.notifier).door(chat, kind);
+    if (kind != PanelKind.code) return _door(hovered, within, goes);
+    final leads = ref.watch(
+      chatOnProvider(chat).select((on) => on.value?.leads),
+    );
+    final first = firstOnSaid(ref, chat);
+    if (phone) return _door(hovered, within, goes, leads: leads, first: first);
+    return ChatOnRest(
+      chat: chat,
+      onMore: () => ref
+          .read(sidePanelProvider.notifier)
+          .listCode(chat, shows: CodeShows.work),
+      door: (away, {required lists}) => _door(
+        hovered,
+        within,
+        () {
+          away();
+          goes();
+        },
+        leads: leads,
+        first: first,
+        tipped: !lists,
+      ),
     );
   }
 
+  /// The door, which a click takes through [onTap]: Code's with the pull request
+  /// that [leads] what its chat is on, saying the [first] of all that
+  /// ([firstOnSaid]), and with no tip while its list stands under it, unless
+  /// [tipped].
   Widget _door(
-    BuildContext context,
-    WidgetRef ref,
     ValueNotifier<bool> hovered,
     bool within,
-    VoidCallback onTap,
-  ) {
+    VoidCallback onTap, {
+    ChatPull? leads,
+    String? first,
+    bool tipped = true,
+  }) {
     return TouchTarget(
       child: Tip(
-        tip: kind.label,
+        tip: tipped ? kind.label : '',
         keys: switch (kind) {
           PanelKind.pages => Keys.pages,
           PanelKind.decisions => Keys.decisions,
@@ -333,13 +373,16 @@ class ChatDoor extends HookConsumerWidget {
         child: Semantics(
           button: true,
           selected: within,
-          label: switch (waiting) {
-            0 => kind.label,
-            _ when kind == PanelKind.terminals =>
-              '${kind.label}, one printed while hidden',
-            1 => '${kind.label}, 1 waits on you',
-            _ => '${kind.label}, $waiting wait on you',
-          },
+          label: [
+            switch (waiting) {
+              0 => kind.label,
+              _ when kind == PanelKind.terminals =>
+                '${kind.label}, one printed while hidden',
+              1 => '${kind.label}, 1 waits on you',
+              _ => '${kind.label}, $waiting wait on you',
+            },
+            ?first,
+          ].join('. '),
           onTap: onTap,
           excludeSemantics: true,
           child: MouseRegion(
@@ -355,6 +398,7 @@ class ChatDoor extends HookConsumerWidget {
                   builder: (context, inside, _) => DoorFace(
                     kind: kind,
                     waiting: waiting,
+                    checks: leads?.pull?.checks,
                     ground: ground,
                     inside: inside,
                     phone: phone,
@@ -462,14 +506,16 @@ const _widestCount = 9;
 /// What a door draws: [kind]'s icon with how many of what it holds wait on
 /// you, [waiting], on a badge at its corner, none while none does, the
 /// same room either way (newchat/p1 A), on the desktop and on the [phone]
-/// alike, each at its own sizes ([_IconDoor]; L436). Its ground rises by
-/// [ground], and its ink deepens by [inside], for the door you are in.
+/// alike, each at its own sizes ([_IconDoor]; L436). Code's icon stands in the
+/// ring of its [checks], if it has any, in the same room too (A801). Its ground
+/// rises by [ground], and its ink deepens by [inside], for the door you are in.
 /// [DoorFace.widest] is the one the head measures its doors by.
 class DoorFace extends StatelessWidget {
   const DoorFace({
     super.key,
     required this.kind,
     required this.waiting,
+    this.checks,
     this.ground = 0,
     this.inside = 0,
     this.phone = false,
@@ -479,11 +525,13 @@ class DoorFace extends StatelessWidget {
   /// measures its doors (A131): never drawn.
   const DoorFace.widest({super.key, required this.kind, this.phone = false})
     : waiting = _widestCount,
+      checks = null,
       ground = 0,
       inside = 0;
 
   final PanelKind kind;
   final int waiting;
+  final CheckCounts? checks;
   final double ground;
   final double inside;
   final bool phone;
@@ -511,6 +559,8 @@ class DoorFace extends StatelessWidget {
       ink: Color.lerp(palette.ink2, palette.ink, inside)!,
       ground: ground,
       waiting: waiting,
+      rings: kind == PanelKind.code,
+      checks: checks,
       dot: dot,
     );
   }
@@ -523,6 +573,7 @@ class DoorIconLook {
     required this.width,
     required this.height,
     required this.glyph,
+    required this.checks,
     required this.badge,
     required this.ring,
     required this.top,
@@ -533,6 +584,7 @@ class DoorIconLook {
     width: 34,
     height: 36,
     glyph: 18,
+    checks: 30,
     badge: 15,
     ring: 1.5,
     top: 3,
@@ -544,6 +596,7 @@ class DoorIconLook {
     width: 28,
     height: 28,
     glyph: 14,
+    checks: 28,
     badge: 16,
     ring: 2,
     top: -3,
@@ -553,6 +606,13 @@ class DoorIconLook {
   final double width;
   final double height;
   final double glyph;
+
+  /// How far across the ring of its checks is, around its glyph, inside the
+  /// door.
+  final double checks;
+
+  /// How wide that ring is (page 161's `.cdr circle`).
+  static const checksStroke = 2.0;
 
   /// How tall its badge stands, inside its ring.
   final double badge;
@@ -575,6 +635,8 @@ class _IconDoor extends StatelessWidget {
     required this.ink,
     required this.ground,
     required this.waiting,
+    this.rings = false,
+    this.checks,
     this.dot = false,
   });
 
@@ -583,6 +645,8 @@ class _IconDoor extends StatelessWidget {
   final Color ink;
   final double ground;
   final int waiting;
+  final bool rings;
+  final CheckCounts? checks;
   final bool dot;
 
   @override
@@ -600,6 +664,8 @@ class _IconDoor extends StatelessWidget {
         glyph: glyph,
         ink: ink,
         waiting: waiting,
+        rings: rings,
+        checks: checks,
         dot: dot,
       ),
     );
@@ -613,6 +679,10 @@ class _IconDoor extends StatelessWidget {
 /// goes (newchat/p1 A). A chat's doors draw it, and a project's views (L737),
 /// on the phone and the desktop alike, each at its [look]'s sizes.
 ///
+/// One that [rings] has the ring of its [checks], a pull request's, around its
+/// glyph, under the badge ([ChecksRing]): none for none, in the same room
+/// (A801).
+///
 /// With [dot], a dot inside its icon's corner says it in place of the
 /// badge, as Terminals' does (A257).
 class DoorIcon extends StatelessWidget {
@@ -622,6 +692,8 @@ class DoorIcon extends StatelessWidget {
     required this.glyph,
     required this.ink,
     required this.waiting,
+    this.rings = false,
+    this.checks,
     this.dot = false,
   });
 
@@ -629,6 +701,8 @@ class DoorIcon extends StatelessWidget {
   final GlyphData glyph;
   final Color ink;
   final int waiting;
+  final bool rings;
+  final CheckCounts? checks;
   final bool dot;
 
   /// How far inside the door's top right corner its dot stands
@@ -642,6 +716,7 @@ class DoorIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final ring = look.ring;
+    final icon = Glyph(glyph, size: look.glyph, color: ink);
     return SizedBox(
       width: look.width,
       height: look.height,
@@ -649,7 +724,14 @@ class DoorIcon extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Center(
-            child: Glyph(glyph, size: look.glyph, color: ink),
+            child: rings
+                ? ChecksRing(
+                    checks: checks,
+                    across: look.checks,
+                    stroke: DoorIconLook.checksStroke,
+                    child: icon,
+                  )
+                : icon,
           ),
           if (dot)
             Positioned(

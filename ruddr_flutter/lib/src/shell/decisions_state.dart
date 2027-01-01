@@ -2952,12 +2952,13 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   });
 
   /// Shows [chat]'s code under Code, its work or its files as you left
-  /// them, docked beside the chat, in place of the review it held (A156).
-  void listCode(ChatId chat) => ref.opening(
+  /// them, or the one of them that [shows] says, docked beside the chat, in place
+  /// of the review it held (A156).
+  void listCode(ChatId chat, {CodeShows? shows}) => ref.opening(
     () => _panel = _inFront()._showing(
       kind: PanelKind.code,
       expanded: false,
-      code: state.code._listing(chat),
+      code: state.code._listing(chat)._with(shows: shows),
     ),
   );
 

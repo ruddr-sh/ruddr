@@ -203,7 +203,9 @@ Widget _codeView(
 /// Code's Files reads them, its own ([FilesOf]): the worktree the chat
 /// works in, its file and folders where the door left them, the
 /// project's Files untouched; or the file a name in the chat's words
-/// opened, [named], over either, of whichever project holds it (A529).
+/// opened, [named], over either, of whichever project holds it (A529). A chat in no
+/// project has no files to read, so its Code is its Work alone, what it's on on
+/// GitHub, with no switch over it (A801).
 class ChatCode extends HookConsumerWidget {
   const ChatCode({
     super.key,
@@ -219,14 +221,15 @@ class ChatCode extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wasNamed = usePrevious(named != null) ?? false;
-    final of = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value
-            ?.where((each) => each.id == chat)
-            .firstOrNull
-            ?.projectId,
-      ),
+    final (of, inNoProject) = ref.watch(
+      chatsProvider.select((chats) {
+        final row = chats.value?.where((each) => each.id == chat).firstOrNull;
+        return (row?.projectId, row != null && row.projectId == null);
+      }),
     );
+    if (named == null && inNoProject) {
+      return ProjectWork(project: null, chat: chat);
+    }
     final id = named?.project ?? of;
     final project = id == null
         ? null

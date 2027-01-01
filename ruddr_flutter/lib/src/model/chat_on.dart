@@ -22,6 +22,25 @@ class ChatOn {
 
   bool get isEmpty => pulls.isEmpty && issues.isEmpty;
 
+  /// Its pull requests that go on, those that wait on you first, then its open
+  /// issues, its pull requests that are over, and its closed issues: the order all
+  /// of it is read in.
+  Iterable<ChatPull> get pullsGoingOn => [
+    ...pulls.where((pull) => !pull.ended && pull.waitsOnYou),
+    ...pulls.where((pull) => !pull.ended && !pull.waitsOnYou),
+  ];
+  Iterable<ChatIssue> get issuesOpen => issues.where((issue) => !issue.ended);
+  Iterable<ChatPull> get pullsOver => pulls.where((pull) => pull.ended);
+  Iterable<ChatIssue> get issuesOver => issues.where((issue) => issue.ended);
+
+  /// The first of it in that order, a pull request or an issue; neither for none.
+  (ChatPull?, ChatIssue?) get first {
+    if (pullsGoingOn.firstOrNull case final pull?) return (pull, null);
+    if (issuesOpen.firstOrNull case final issue?) return (null, issue);
+    if (pullsOver.firstOrNull case final pull?) return (pull, null);
+    return (null, issuesOver.firstOrNull);
+  }
+
   /// The one whose checks its Code door wears: the first that waits on you, else
   /// the first that's open or a draft, as the server says; null for none.
   ChatPull? get leads => pulls.where((pull) => pull.leads).firstOrNull;
