@@ -1574,6 +1574,18 @@ class _LifeViewState extends State<_LifeView> {
         key: _stage,
         fit: StackFit.expand,
         children: [
+          // Its page's own ground, which shows where the panel grew and its
+          // view hasn't drawn yet (motion.md, *Side panel*; L765); the
+          // pane's, behind it, for a page with none.
+          IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: life._surface.ground,
+              builder: (_, ground, _) => switch (ground) {
+                final ground? => ColoredBox(color: ground),
+                null => const SizedBox.expand(),
+              },
+            ),
+          ),
           // Each by its view, wrapped alike, so that a view loading beside
           // the one shown, and then taking its place, keeps its build, and
           // the window its platform view (patches/c1).

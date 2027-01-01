@@ -311,6 +311,10 @@ class FakePageSurface implements PageSurface {
     },
   );
 
+  /// What its page last told of its ground ([WebSurface.ground]).
+  @override
+  final ValueNotifier<Color?> ground = ValueNotifier(null);
+
   @override
   Stream<PageEvent> get events => _events.stream;
 
@@ -787,6 +791,10 @@ class FakeSiteSurface implements SiteSurface {
       );
     },
   );
+
+  /// What was last read of its page's ground ([WebSurface.ground]).
+  @override
+  final ValueNotifier<Color?> ground = ValueNotifier(null);
 
   @override
   Stream<SiteAt> get events => _events.stream;

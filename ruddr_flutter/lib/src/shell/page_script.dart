@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 
 import '../model/phone_platform.dart' show isPhone;
 import '../theme/motion.dart';
-import 'page_web.dart' show handedKeys;
+import 'page_web.dart' show handedKeys, pageGround;
 import '../widgets/primary_key.dart';
 
 /// The app's script on an agent's page (decisions.md, *A page in the app*;
@@ -75,6 +75,11 @@ import '../widgets/primary_key.dart';
 ///   design pages mark them.
 /// - **Its title:** `ruddrTitle` with the document's own title, empty for
 ///   none, once the document's head is in and again as it changes (L286).
+/// - **Its ground** (L765): `ruddrGround` with the one colour its document
+///   paints behind all it holds, null for none ([pageGround]), as the page is
+///   ready and once it has loaded, and again as it changes theme: with the
+///   app's, or by its own root's or body's attributes, as a switch of its own
+///   writes them.
 /// - **A box with the cursor** (L355): `ruddrBox`, whether one of the
 ///   page's fields has the cursor, an input you write in, a textarea or
 ///   what's editable, once the page is ready and again as the focus moves,
@@ -120,7 +125,7 @@ import '../widgets/primary_key.dart';
 /// what a note says comes from the page, not from a proven click.
 String get pageScript =>
     '$_script(${jsonEncode(_times)}, ${jsonEncode(_primary)}, '
-    '${jsonEncode(_presses)}, $_windows);\n'
+    '${jsonEncode(_presses)}, $_windows, $pageGround);\n'
     '${handedKeys(head: false, links: true, stays: true)}';
 
 /// How the script tells a finger held down where the web view doesn't, as
@@ -168,9 +173,10 @@ final _times = {
   'fade': Motion.full.short.inMilliseconds,
 };
 
-/// [pageScript] as a function of [_times], [_primary] and [_presses].
+/// [pageScript] as a function of [_times], [_primary], [_presses], [_windows]
+/// and [pageGround].
 const _script = r'''
-((times, primary, presses, windows) => {
+((times, primary, presses, windows, ground) => {
   if (window.__ruddr) return;
   const send = (name, data) => {
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
@@ -1444,6 +1450,7 @@ const _script = r'''
     state.ready = true;
     send('ruddrReady', { address: location.hash, name: nameOf(location.hash), path: location.pathname });
     tellTitle();
+    tellGround();
     tellBox();
   });
 
@@ -1460,6 +1467,30 @@ const _script = r'''
     send('ruddrTitle', { title });
   }
   addEventListener('DOMContentLoaded', tellTitle);
+
+  // ---- Its ground (L765): the one colour it paints behind all it holds,
+  // told as it's in, and once it changes theme.
+
+  let toldGround = null;
+  let grounds = 0;
+  async function tellGround(turned = false) {
+    if (!state.ready || document.readyState === 'loading') return;
+    const asked = ++grounds;
+    const is = await ground(turned);
+    const says = JSON.stringify(is);
+    if (asked !== grounds || says === toldGround) return;
+    toldGround = says;
+    send('ruddrGround', { ground: is });
+  }
+  addEventListener('DOMContentLoaded', () => {
+    tellGround();
+    const themed = new MutationObserver(() => tellGround(true));
+    for (const each of [document.documentElement, document.body]) {
+      if (each) themed.observe(each, { attributes: true });
+    }
+  });
+  addEventListener('load', () => tellGround());
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => tellGround(true));
 
   // ---- A box with the cursor (L355): one of the page's fields, told as
   // the focus moves, once it has moved, so that Ctrl+Enter stays the

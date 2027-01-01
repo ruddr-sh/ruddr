@@ -78,6 +78,10 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   PagePictures? get pictures => _pictures;
   PagePictures? _pictures;
 
+  /// None: the app draws it, as wide as its pane in the same frame.
+  @override
+  final ValueListenable<Color?> ground = ValueNotifier(null);
+
   final _events = StreamController<PageEvent>.broadcast();
   @override
   Stream<PageEvent> get events => _events.stream;
