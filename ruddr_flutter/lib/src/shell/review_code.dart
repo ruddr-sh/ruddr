@@ -38,6 +38,7 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/middle_cut.dart' show StartCut;
 import '../widgets/reported.dart';
+import '../widgets/rows_ground.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
@@ -5595,15 +5596,8 @@ class _ReviewCodeState extends State<ReviewCode>
         whole: _standsWhole(row),
         over: _foldsIntoDivider(row) ? codeFoldHeight : 0,
         // Its lines fade in where its still bars stood; its head stands.
-        child: switch (comesWithLines(row)
-            ? widget.riseOf?.call(row.file.path)
-            : null) {
-          final rise? => FadeTransition(
-            opacity: rise,
-            child: _drawnRow(row, taken, palette),
-          ),
-          null => _drawnRow(row, taken, palette),
-        },
+        rise: comesWithLines(row) ? widget.riseOf?.call(row.file.path) : null,
+        child: _drawnRow(row, taken, palette),
       ),
     };
     CodeLineCache.keep(_built, row.id, (drawn: drawn, widget: built));
@@ -7790,6 +7784,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.plussed = false,
     this.over = 0,
     this.block,
+    this.card,
     this.selects = false,
     this.onTap,
     this.onDown,
@@ -7800,6 +7795,10 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.letsThrough = false,
     this.gestures,
   });
+
+  /// The part of a code block's box, or a table's, that its words stand on; none
+  /// for any other's.
+  final CardPiece? card;
 
   /// How a block of a page stands in it, in place of a line's rows: how
   /// [LineBlock.tall], its one text as tall as it; and its first line, which
@@ -7927,6 +7926,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     plussed: plussed,
     over: over,
     block: block,
+    card: card,
     selects: selects,
     onTap: onTap,
     onDown: onDown,
@@ -7947,6 +7947,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..plussed = plussed
         ..over = over
         ..block = block
+        ..card = card
         ..selects = selects
         ..onTap = onTap
         ..onDown = onDown
@@ -8159,6 +8160,10 @@ class CodeGutter {
 /// fade whole ([faded]). It draws itself at its size on the screen
 /// ([LinePaint.zoom]), what it draws of the cursor too, and
 /// takes the presses and the pointer on it, for a screen reader's as well.
+///
+/// Its ground, and the box of a code block or a table under its words, are its
+/// list's to draw while it stands still in one, once for all the rows that stand
+/// on them ([RowsGround]); its own as it moves, and out of a list.
 class RenderCodeLine extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _LineSlot>,
@@ -8190,6 +8195,7 @@ class RenderCodeLine extends RenderBox
     this._plussed = false,
     this._over = 0,
     this._block,
+    this._card,
     this.selects = false,
     this.onTap,
     this.onDown,
@@ -8236,21 +8242,130 @@ class RenderCodeLine extends RenderBox
   set ground(Color? value) {
     if (value == _ground) return;
     _ground = value;
-    markNeedsPaint();
+    _groundMoved();
   }
 
   bool _fadesGround;
   set fadesGround(bool value) {
     if (value == _fadesGround) return;
     _fadesGround = value;
-    markNeedsPaint();
+    _groundMoved();
   }
 
   Color? _band;
   set band(Color? value) {
     if (value == _band) return;
     _band = value;
+    _groundMoved();
+  }
+
+  CardPiece? _card;
+  set card(CardPiece? value) {
+    if (value == _card) return;
+    _card = value;
+    _groundMoved();
+  }
+
+  /// The list of rows it stands in, and the row of it; null out of one, and in
+  /// what fades within its row, as a peek's lines, which takes its ground along.
+  RenderCodeRowsSliver? _list;
+  RenderCodeRowBox? _row;
+
+  /// Whether its list draws what's under it, as the list last laid its rows out:
+  /// while it stands as tall as its row, and none before it reaches over it.
+  bool _isLaid = false;
+  bool get isLaid => _isLaid;
+  set isLaid(bool value) {
+    if (value == _isLaid) return;
+    _isLaid = value;
+    _groundMoved();
+  }
+
+  void _findList() {
+    final fades = <Animation<double>>[];
+    for (RenderObject? up = parent; up != null; up = up.parent) {
+      if (up is RenderAnimatedOpacityMixin) fades.add(up.opacity);
+      if (up is RenderCodeRowBox) {
+        final rise = up.rise;
+        if (fades.any((each) => !identical(each, rise))) return;
+        _row = up;
+      }
+      if (up is! RenderCodeRowsSliver) continue;
+      if (_row case final row? when _stands == 0) {
+        row.line = this;
+        _list = up;
+        _isLaid = true;
+        up.markNeedsPaint();
+      }
+      return;
+    }
+  }
+
+  void _leaveList() {
+    if (_row case final row? when row.line == this) row.line = null;
+    if (_list case final list? when list.attached) list.markNeedsPaint();
+    _row = null;
+    _list = null;
+    _isLaid = false;
+  }
+
+  /// What it stands on changed, which it draws or its list does.
+  void _groundMoved() {
     markNeedsPaint();
+    _list?.markNeedsPaint();
+  }
+
+  /// Its row fades in, and what its list draws for it with it.
+  void rowRose() => _list?.markNeedsPaint();
+
+  /// How tall it stands, in its row's own measure.
+  double get tall => _own.height * _zoom;
+
+  /// Lays what's under it on [ground], its row at [row].
+  void layGround(RowsGround ground, Rect row) {
+    if (!_isLaid) return;
+    var from = 0.0;
+    var corners = BorderRadius.zero;
+    for (RenderObject up = this; up != _row; up = up.parent!) {
+      if (up.parentData case BoxParentData(:final offset)) from += offset.dx;
+      if (up case RenderClipRRect(:final borderRadius)) {
+        corners = borderRadius.resolve(TextDirection.ltr);
+      }
+    }
+    final at = Rect.fromLTWH(row.left + from, row.top, size.width, row.height);
+    final light = _light.value;
+    final whole = wholeOpacityOf(_faded, _fading) * _row!.risen;
+    if (_groundAt(light, _accepted.value) case final color?) {
+      ground.lay(
+        at,
+        whole < 1 ? color.withValues(alpha: color.a * whole) : color,
+        corners: corners,
+      );
+    }
+    if (_card case final card?) {
+      _layCard(card, ground, at, opacity: light * whole);
+    }
+  }
+
+  void _layCard(
+    CardPiece card,
+    RowsGround ground,
+    Rect at, {
+    double? zoom,
+    double opacity = 1,
+  }) {
+    final by = zoom ?? _zoom;
+    ground.layCard(
+      card,
+      Rect.fromLTRB(
+        at.left + _gutter.textStart * by,
+        at.top,
+        at.right,
+        at.bottom,
+      ),
+      zoom: by,
+      opacity: opacity,
+    );
   }
 
   Animation<double> _accepted;
@@ -8286,7 +8401,7 @@ class RenderCodeLine extends RenderBox
       _wasLayered = layered;
       markNeedsCompositingBitsUpdate();
     }
-    markNeedsPaint();
+    _groundMoved();
   }
 
   /// Its ground with its text's [light], its diff's fading with it, gone
@@ -8579,10 +8694,12 @@ class RenderCodeLine extends RenderBox
     _light.addListener(_moved);
     _accepted.addListener(_moved);
     _fading.addListener(_moved);
+    _findList();
   }
 
   @override
   void detach() {
+    _leaveList();
     _light.removeListener(_moved);
     _accepted.removeListener(_moved);
     _fading.removeListener(_moved);
@@ -8770,7 +8887,7 @@ class RenderCodeLine extends RenderBox
   void _paintLine(PaintingContext context, Offset offset) {
     final light = _light.value;
     final accepted = _accepted.value;
-    if (_groundAt(light, accepted) case final ground?) {
+    if (_groundAt(light, accepted) case final ground? when !_isLaid) {
       if (_stands > 0) {
         _paintStood(context.canvas, offset, ground);
       } else {
@@ -8919,6 +9036,11 @@ class RenderCodeLine extends RenderBox
   /// Its text, which its light fades, with what it draws of the cursor under
   /// and over each of its rows.
   void _paintText(PaintingContext context, Offset offset) {
+    if (_card case final card? when !_isLaid) {
+      final ground = RowsGround();
+      _layCard(card, ground, offset & _own, zoom: 1);
+      ground.paint(context.canvas);
+    }
     for (final (row, text) in _rows.indexed) {
       final at = offset + (text.parentData! as _LineSlot).offset;
       final paragraph = _marks.isEmpty ? null : _paragraphIn(text);
@@ -11059,15 +11181,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     whole: _standsWhole(row),
     over: _foldsIntoDivider(row) ? widget.layout.metrics.fold : 0,
     // Its lines fade in where its still bars stood; its head stands.
-    child: switch (comesWithLines(row)
-        ? widget.riseOf?.call(row.file.path)
-        : null) {
-      final rise? => FadeTransition(
-        opacity: rise,
-        child: _drawnRow(row, column, palette),
-      ),
-      null => _drawnRow(row, column, palette),
-    },
+    rise: comesWithLines(row) ? widget.riseOf?.call(row.file.path) : null,
+    child: _drawnRow(row, column, palette),
   );
 
   /// A column of the code's type at [scaler] (`1ch`), which its lines wrap

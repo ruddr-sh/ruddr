@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/rows_ground.dart' show RowsGround;
 
 import 'pages.dart' show letPageSettle;
 import 'descendant.dart';
@@ -123,10 +124,14 @@ List<({RenderParagraph paragraph, int from, int to})> _textRowsOf(
   ];
 }
 
-/// What [line] paints by [member], as a canvas records it: where each call
-/// draws, from the line's own corner in the window's points, and its paint.
+/// What [line] paints by [member], as a canvas records it, after what its list
+/// paints under it for it (A802): where each call draws, from the line's own
+/// corner in the window's points, and its paint.
 List<({Rect rect, Paint paint})> paintsOf(RenderCodeLine line, Symbol member) {
   final canvas = TestRecordingCanvas();
+  final laid = RowsGround();
+  line.layGround(laid, Offset.zero & line.size);
+  laid.paint(canvas);
   line.paint(TestRecordingPaintingContext(canvas), Offset.zero);
   var drawn = Matrix4.identity();
   final saved = <Matrix4>[];
@@ -335,23 +340,14 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
     ),
   );
   final piece = descendant(of: row, matching: find.byType(LinePaint));
-  final line = tester.renderObject<RenderBox>(piece);
-  // It draws in its own pixels, as large as it stands on the screen.
-  final own = line.size / tester.widget<LinePaint>(piece).zoom;
+  final line = tester.renderObject<RenderCodeLine>(piece);
+  final own = line.size;
   bool same(double one, double other) =>
       (one - other).abs() < precisionErrorTolerance;
   final edge = Palette.of(tester.element(row)).codeInks.cursorEdge;
-  final canvas = TestRecordingCanvas();
-  final context = TestRecordingPaintingContext(canvas);
-  line.paint(context, Offset.zero);
-  context.dispose();
   final rects = [
-    for (final call in canvas.invocations)
-      if (call.invocation.memberName == #drawRect)
-        (
-          rect: call.invocation.positionalArguments.first as Rect,
-          colour: (call.invocation.positionalArguments[1] as Paint).color,
-        ),
+    for (final (:rect, :paint) in paintsOf(line, #drawRect))
+      (rect: rect, colour: paint.color),
   ];
   return (
     edges: rects
