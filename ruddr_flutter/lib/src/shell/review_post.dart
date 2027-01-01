@@ -1658,6 +1658,7 @@ class _PostLine extends HookWidget {
                   Text(why, style: small.copyWith(color: palette.negative)),
                 MessageLine(
                   item.body,
+                  onGitHub: true,
                   lead: item.reply ? 'Reply · ' : '',
                   leadStyle: TextStyle(color: palette.ink3),
                   maxLines: 2,

@@ -2867,6 +2867,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           grammar: grammar,
           child: WordsForGitHub(
             project: comment ? project : null,
+            repository: !comment
+                ? null
+                : ref.watch(
+                    reviewShownProvider(
+                      page,
+                    ).select((review) => review.value?.repository),
+                  ),
             child: Actions(
               actions: {
                 UndoTextIntent: HistoryStep<UndoTextIntent>(

@@ -1,0 +1,86 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart';
+import '../support/github_tags.dart';
+import '../support/issue_threads.dart';
+import '../support/motion.dart';
+import '../support/pull_requests.dart' show inIssue;
+import '../support/system.dart';
+
+// GitHub's words with none of their tags captured (L772; design page 162's
+// first state, `a`, and `log`, by its own words, its pictures as theirs until
+// A813), harbor's #6150 at the page's 1280 × 800, light and dark, for the
+// coordinator to hold to the page. The phone's are test/phone's.
+
+/// Opens #6150 as page 162 draws it.
+Future<void> openTideChart(WidgetTester tester) => openLocalDatabase(
+  tester,
+  backendOfIssue(tideChartPost, comments: const [tideChartComment]),
+);
+
+/// Opens the fold its log is in.
+Future<void> openLog(WidgetTester tester) async {
+  await tester.tap(inIssue(find.text('What the log says', findRichText: true)));
+  await settle(tester);
+}
+
+void main() {
+  testWidgets(
+    'Given #6150 in the words of design page 162, and the light theme, '
+    'when it opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openTideChart(tester);
+
+      final size = await captureWindow(tester, 'github-tags');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given #6150 in the words of design page 162, and the dark theme, '
+    'when it opens and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openTideChart(tester);
+
+      final size = await captureWindow(tester, 'github-tags.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given #6150 open in the words of design page 162, and the light theme, '
+    'when its log is opened and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openTideChart(tester);
+      await openLog(tester);
+
+      final size = await captureWindow(tester, 'github-tags-log');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given #6150 open in the words of design page 162, and the dark theme, '
+    'when its log is opened and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openTideChart(tester);
+      await openLog(tester);
+
+      final size = await captureWindow(tester, 'github-tags-log.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+}

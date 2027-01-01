@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'package:markdown/markdown.dart' as md;
 
 import 'github_alerts.dart';
+import 'github_tags.dart';
 
 /// A chat's id: the server's chat row (SPEC §6).
 extension type const ChatId(int value) {}
@@ -328,19 +329,23 @@ const _at = 0x40;
 /// A quote that is one of GitHub's alerts says which ([alertOf]; A714). Words
 /// said on GitHub in [repository], as `owner/name`, have each number they
 /// name, `#12` or `owner/name#12`, as a link to it, as GitHub draws them
-/// ([_GitHubNumber]; A770).
+/// ([_GitHubNumber]; A770). With [onGitHub], they were said there, wherever that
+/// is, and each tag of GitHub's in them is what it makes ([tagsDrawn]; L772); an
+/// agent's, and yours to one, keep theirs as written.
 List<md.Node> parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
   int images = 0,
   AgentPicks? picks,
   String? repository,
+  bool onGitHub = false,
 }) => _parse(
   text,
   targets: targets,
   images: images,
   picks: picks,
   repository: repository,
+  onGitHub: onGitHub,
 );
 
 /// [text] parsed as [parseMessage] has it; read as a line's words
@@ -361,14 +366,17 @@ List<md.Node> _parse(
   bool chips = false,
   AgentPicks? picks,
   String? repository,
+  bool onGitHub = false,
 }) {
-  final List<md.Node> nodes;
+  final tags = onGitHub && text.contains('<');
+  List<md.Node> nodes;
   try {
     nodes = md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
-      blockSyntaxes: [AlertSyntax()],
+      blockSyntaxes: [AlertSyntax(), if (tags) const TagBlockSyntax()],
       inlineSyntaxes: [
+        if (tags) TagSyntax(),
         ImageWordsSyntax(),
         NearAddressSyntax(),
         if (line) _MentionAsName(),
@@ -382,6 +390,20 @@ List<md.Node> _parse(
         if (repository != null) _GitHubNumber(repository),
       ],
     ).parseLines(const LineSplitter().convert(text));
+    if (tags) {
+      // A block of HTML's words aren't Markdown: GitHub finds its numbers alone
+      // in them.
+      final plain = md.Document(
+        extensionSet: md.ExtensionSet.none,
+        encodeHtml: false,
+        withDefaultInlineSyntaxes: false,
+        inlineSyntaxes: [
+          md.DecodeHtmlSyntax(),
+          if (repository != null) _GitHubNumber(repository),
+        ],
+      );
+      nodes = tagsDrawn(nodes, read: plain.parseInline);
+    }
   } on Error {
     return [md.Element.text('p', text)];
   }
@@ -923,19 +945,33 @@ class _MentionAsName extends md.InlineSyntax {
 
 /// The first line of a message's words as its Markdown reads them, with no
 /// marks: those its line draws ([lineRunsOf]), each chat [chats] lists
-/// written by its number `@name`.
-String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
-    lineRunsOf(text, first: true, chats: chats).map((run) => run.words).join();
+/// written by its number `@name`, and none of the tags of words said
+/// [onGitHub].
+String firstLineOf(
+  String text, {
+  ChatNames chats = ChatNames.none,
+  bool onGitHub = false,
+}) => lineRunsOf(
+  text,
+  first: true,
+  chats: chats,
+  onGitHub: onGitHub,
+).map((run) => run.words).join();
 
 /// A message's words as its bubble reads them, with no marks, every
 /// block's, a block a line, as its lines read them where they show them
 /// all ([lineRunsOf]), or as a table's cell's where [inline]: what a Find
 /// looks in for the words you see (A295), whatever marks they're written
-/// with.
-String messageWordsOf(String text, {bool inline = false}) => lineRunsOf(
+/// with, and whatever tags, for words said [onGitHub].
+String messageWordsOf(
+  String text, {
+  bool inline = false,
+  bool onGitHub = false,
+}) => lineRunsOf(
   text,
   first: false,
   inline: inline,
+  onGitHub: onGitHub,
 ).map((run) => run.words).join();
 
 /// The runs of an issue's or a pull request's [title], as GitHub reads one:
@@ -996,6 +1032,10 @@ List<String> titleTextsOf(String title) => [titleWordsOf(title), title];
 /// tool's summary is: only its chats by their numbers are read, by the same
 /// syntax.
 ///
+/// Words said [onGitHub] show none of their tags ([tagsDrawn]; L772): what folds
+/// reads by its name, then what it holds. Those of a cell, [inline], stand as
+/// written.
+///
 /// Each text keeps its runs once read: a long message is read once, however
 /// often its row is drawn. Words that write no chat by its number read
 /// alike whatever [chats] lists.
@@ -1006,22 +1046,31 @@ List<LineRun> lineRunsOf(
   ChatNames chats = ChatNames.none,
   bool chips = false,
   bool written = false,
+  bool onGitHub = false,
 }) {
   final named = chats.isEmpty || !chatNumbers.hasMatch(text)
       ? ChatNames.none
       : chats;
   if (written && named.isEmpty) return [LineRun(text)];
-  final key = (text, first, inline, named, chips, written);
+  final tags = onGitHub && text.contains('<');
+  final key = (text, first, inline, named, chips, written, tags);
   if (_read.remove(key) case final runs?) return _read[key] = runs;
   if (_read.length == _readMost) _read.remove(_read.keys.first);
   return _read[key] = written
       ? _readWritten(text, chats: named)
       : inline
       ? _readCell(text, first: first, chats: named, chips: chips)
-      : _readLines(text, first: first, chats: named, chips: chips);
+      : _readLines(
+          text,
+          first: first,
+          chats: named,
+          chips: chips,
+          onGitHub: tags,
+        );
 }
 
-final _read = <(String, bool, bool, ChatNames, bool, bool), List<LineRun>>{};
+final _read =
+    <(String, bool, bool, ChatNames, bool, bool, bool), List<LineRun>>{};
 
 /// The runs of [text] as written, each chat [chats] lists by its number its
 /// chip's, read by the syntax a message reads them with ([_ChatByNumber])
@@ -1080,6 +1129,7 @@ List<LineRun> _readLines(
   required bool first,
   required ChatNames chats,
   bool chips = false,
+  bool onGitHub = false,
 }) {
   final lines = <List<LineRun>>[];
   // What the next line leads with on lines of their own: its list item's
@@ -1123,8 +1173,17 @@ List<LineRun> _readLines(
     close();
   }
 
-  visit(_parse(text, chats: chats, line: true, chips: chips));
+  final read = _parse(
+    text,
+    chats: chats,
+    line: true,
+    chips: chips,
+    onGitHub: onGitHub,
+  );
+  visit(read);
   if (lines.isEmpty) {
+    // A comment alone, as an issue template's, says nothing.
+    if (onGitHub && read.isEmpty) return const [LineRun('')];
     final written = text.trim();
     return [LineRun(first ? written.split('\n').first.trim() : written)];
   }
@@ -1318,4 +1377,6 @@ const _blocks = {
   'th',
   'td',
   'section',
+  foldTag,
+  summaryTag,
 };

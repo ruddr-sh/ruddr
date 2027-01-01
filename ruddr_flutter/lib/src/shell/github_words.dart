@@ -30,24 +30,33 @@ final _picked = RegExp('#"?/');
 /// one is drawn as GitHub gets it, by its path in its project, in its chip,
 /// in Preview and on its way alike, so that nothing changes as you press
 /// Post. With no [project], as on a box's Note side, they're drawn as
-/// anywhere.
+/// anywhere. Where they go to another [repository] than the project's, as to a pull
+/// request's, Preview's numbers are of that one (L772).
 class WordsForGitHub extends InheritedTheme {
   const WordsForGitHub({
     super.key,
     required this.project,
+    this.repository,
     required super.child,
   });
 
   final ProjectId? project;
 
+  /// As `owner/name`; null for the project's own.
+  final String? repository;
+
   @override
   Widget wrap(BuildContext context, Widget child) =>
-      WordsForGitHub(project: project, child: child);
+      WordsForGitHub(project: project, repository: repository, child: child);
 
   /// The project whose repository the words at [context] go to; null for
   /// words that stay here.
   static ProjectId? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WordsForGitHub>()?.project;
+
+  /// The repository they go to, where it's said apart from the project's.
+  static String? repositoryOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WordsForGitHub>()?.repository;
 
   /// [words] as they're drawn at [context]: as GitHub gets them where they
   /// go there, else as they are. Null until the server said, for words it
@@ -61,7 +70,7 @@ class WordsForGitHub extends InheritedTheme {
 
   @override
   bool updateShouldNotify(WordsForGitHub oldWidget) =>
-      oldWidget.project != project;
+      oldWidget.project != project || oldWidget.repository != repository;
 }
 
 /// Your home folder on the server's computer, in each way its paths are

@@ -315,6 +315,9 @@ mixin StillBlocks on RenderBox {
   /// That block, by its id; null while you open and fold nothing.
   Object? get opened => _opened?.id;
 
+  /// Whose press that is, the last one's.
+  _StillOpensState? _openedBy;
+
   /// The room over what it holds.
   double get _roomOver => 0;
 
@@ -409,6 +412,13 @@ class RenderStillRow extends RenderProxyBox with StillBlocks {
   /// The block that stays where it stands through the layout it is about to
   /// make, by its id, as its list says; null for none.
   Object? stays;
+
+  /// Whether a press of yours opens or folds something of its own, in none of
+  /// its blocks, while that moves ([StillOpens]).
+  bool get opensOver => _opensOver.isNotEmpty;
+
+  /// Whose presses those are, each until what it moves rests.
+  final _opensOver = <_StillOpensState>{};
 
   StillRowHost? _host;
 
@@ -928,6 +938,9 @@ final class StillCards {
   /// its line, in its card, while that moves ([StillOpens]).
   PartIn? _pressed;
 
+  /// Whose press that is, the last one's.
+  _StillOpensState? _pressedBy;
+
   /// Whether it moves as any list does, until you open one or scroll it: as
   /// it comes, its cards still reading what they hold and its scroll going
   /// where you left it; as it lists something else; or as the open one
@@ -1327,7 +1340,10 @@ class StillItem extends SingleChildRenderObjectWidget {
 /// [moves], that block stays where it stands, and its scroll follows no foot
 /// for it, neither a thread's own nor the code's (threads.md, *A long thread,
 /// at a glance*; A722), nor a chat's list for the card it's in
-/// ([SliverStillList]), which that block stays in by the same rule.
+/// ([SliverStillList]), which that block stays in by the same rule. In a list
+/// that holds what's in sight ([GlideList.holdsSight]), as an issue's, it's the
+/// row it's in that stays, or its block of a [StillRow]'s, and its scroll follows
+/// no foot either (L772).
 ///
 /// It's told by [opens], at the press; what the press opens moves from the
 /// frame that builds it, as this does.
@@ -1357,21 +1373,28 @@ class _StillOpensState extends State<StillOpens>
   /// that still; null in none.
   ({StillCards still, PartIn part})? _card;
 
+  /// The row of a list it's in, where it's in none of its blocks, and the scroll
+  /// of that list; null in none.
+  RenderStillRow? _row;
+  WheelGlidePosition? _position;
+
   /// Whether a press opened something since this was last built.
   var _pressed = false;
 
   void _opens() {
-    for (
-      RenderObject? at = context.findRenderObject();
-      at != null && at is! StillBlocks;
-      at = at.parent
-    ) {
+    RenderObject? at = context.findRenderObject();
+    for (; at != null && at is! StillBlocks; at = at.parent) {
       if (at is! _RenderStillItem || at._holder == null) continue;
-      at._holder!._opened = _item = at;
+      if (at._holder is RenderStillRow) _holdsScroll();
+      at._holder!
+        .._opened = _item = at
+        .._openedBy = this;
       for (RenderObject? over = at._holder; over != null; over = over.parent) {
         if (over case _RenderStillItem(:final _still?, :final id)) {
           final part = (card: id, part: at);
-          _still._pressed = part;
+          _still
+            .._pressed = part
+            .._pressedBy = this;
           _card = (still: _still, part: part);
           break;
         }
@@ -1379,17 +1402,31 @@ class _StillOpensState extends State<StillOpens>
       setState(() => _pressed = true);
       return;
     }
+    if (at case final RenderStillRow row) _row = row.._opensOver.add(this);
+    if (at == null || at is RenderStillRow) _holdsScroll();
+    setState(() => _pressed = true);
   }
 
-  static void _rests(
-    _RenderStillItem? item,
-    ({StillCards still, PartIn part})? card,
-  ) {
-    if (item?._holder case final holder? when holder._opened == item) {
-      holder._opened = null;
+  void _holdsScroll() {
+    if (Scrollable.maybeOf(context)?.position
+        case final WheelGlidePosition position) {
+      _position = position..opens(this);
     }
-    if (card != null && card.still._pressed == card.part) {
-      card.still._pressed = null;
+  }
+
+  /// The row and the scroll it's in follow what comes again, once no other press
+  /// moves anything there.
+  void _letsGo(RenderStillRow? row, WheelGlidePosition? position) {
+    row?._opensOver.remove(this);
+    position?.opened(this);
+  }
+
+  void _rests(_RenderStillItem? item, ({StillCards still, PartIn part})? card) {
+    if (item?._holder case final holder? when holder._openedBy == this) {
+      holder._opened = holder._openedBy = null;
+    }
+    if (card != null && card.still._pressedBy == this) {
+      card.still._pressed = card.still._pressedBy = null;
     }
   }
 
@@ -1397,15 +1434,19 @@ class _StillOpensState extends State<StillOpens>
       AnimationController(vsync: this)..addStatusListener((status) {
         if (!status.isCompleted) return;
         // Once the frame it came to rest in is laid out.
-        final (item, card) = (_item, _card);
-        _item = _card = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _rests(item, card));
+        final (item, card, row, position) = (_item, _card, _row, _position);
+        _item = _card = _row = _position = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _rests(item, card);
+          _letsGo(row, position);
+        });
       });
 
   @override
   void dispose() {
     // What a press opened may leave before it has moved.
     _rests(_item, _card);
+    _letsGo(_row, _position);
     _moving?.dispose();
     super.dispose();
   }
@@ -1474,7 +1515,7 @@ class _RenderStillItem extends RenderProxyBox {
   @override
   void detach() {
     _holder?._items.remove(this);
-    if (_holder?._opened == this) _holder?._opened = null;
+    if (_holder?._opened == this) _holder?._opened = _holder?._openedBy = null;
     _holder = null;
     _within?._holds--;
     _within = null;

@@ -9,6 +9,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/github_alerts.dart';
+import 'package:ruddr_client/github_tags.dart';
 import 'package:ruddr_client/message_words.dart';
 import 'package:ruddr_client/word_edits.dart' show EditSide;
 import 'package:url_launcher/url_launcher.dart';
@@ -26,6 +27,7 @@ import '../theme/highlight.dart' show changedWordsGround, codeLinesOf, codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
+import '../widgets/key_cap.dart';
 import '../widgets/table_columns.dart' show SharedColumnWidth;
 import '../widgets/whole_pixels.dart';
 import '../widgets/wide_block.dart';
@@ -40,6 +42,7 @@ import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked, openNumberLinked;
 import 'live_pages.dart';
 import 'mentions.dart';
+import 'message_fold.dart';
 import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
 import 'open_chat.dart';
 import 'page_web.dart' show LinkWay, SiteLink;
@@ -75,6 +78,9 @@ export 'package:ruddr_client/message_words.dart'
 /// Its words read [written] are as written, Markdown's marks too, as a
 /// tool's summary is: only its chats by their numbers are read, by the
 /// same syntax.
+///
+/// Those said [onGitHub], or among what was said there ([SaidOnGitHub]), show
+/// none of their tags (L772).
 class MessageLine extends StatelessWidget {
   const MessageLine(
     this.text, {
@@ -91,6 +97,7 @@ class MessageLine extends StatelessWidget {
     this.chats = ChatNames.none,
     this.chips = false,
     this.written = false,
+    this.onGitHub = false,
     this.find = '',
   });
 
@@ -113,6 +120,8 @@ class MessageLine extends StatelessWidget {
 
   /// Whether its words are as written, Markdown left unread.
   final bool written;
+
+  final bool onGitHub;
 
   /// What a Find looks for, marked where it stands in its words
   /// ([foundMarked]); none in a line with [chips].
@@ -141,6 +150,7 @@ class MessageLine extends StatelessWidget {
       chats: chats,
       chips: chips,
       written: written,
+      onGitHub: onGitHub || SaidOnGitHub.around(context),
     );
     return Text.rich(
       TextSpan(
@@ -193,7 +203,7 @@ class MessageLine extends StatelessWidget {
 /// [text]'s words as [MessageLine] draws them, in a type of [fontSize]: its
 /// [first] line alone, or else all its blocks', a block a line; read as a
 /// table's cell where [inline]; each chat [chats] lists written by its
-/// number `@name`.
+/// number `@name`; with none of the tags of words said [onGitHub].
 List<TextSpan> messageLineSpans(
   String text, {
   required Palette palette,
@@ -201,27 +211,23 @@ List<TextSpan> messageLineSpans(
   bool first = true,
   bool inline = false,
   ChatNames chats = ChatNames.none,
+  bool onGitHub = false,
 }) => [
   for (final run in lineRunsOf(
     text,
     first: first,
     inline: inline,
     chats: chats,
+    onGitHub: onGitHub,
   ))
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 
-/// [markdown] with each block of HTML in it blank, every other character
-/// where it stood: a bubble draws none of one, as an issue template's
-/// comment, or an image's tag on a line of its own. The parser the bubble
-/// reads with says which lines those are. One inside a list's item or a
-/// quote, and a tag among a paragraph's words, is drawn as written, and
-/// stays.
-///
-/// The marker of each of GitHub's alerts in it is that alert's name, as it's
-/// drawn over its words (A714), its `[!NOTE]` as long as before.
-String withoutHtmlBlocks(String markdown) {
-  if (!markdown.contains('<') && !markdown.contains('[!')) return markdown;
+/// [markdown] with the marker of each of GitHub's alerts in it as that alert's
+/// name, as it's drawn over its words (A714), its `[!NOTE]` as long as before:
+/// every other character stands where it stood.
+String withAlertsNamed(String markdown) {
+  if (!markdown.contains('[!')) return markdown;
   final starts = <int>[];
   final lines = <md.Line>[];
   var from = 0;
@@ -232,44 +238,26 @@ String withoutHtmlBlocks(String markdown) {
   }
   starts.add(from);
   lines.add(md.Line(markdown.substring(from)));
-  final html = _HtmlBlocks();
   final alerts = _Alerts();
   md.BlockParser(
     lines,
     md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
-      blockSyntaxes: [html, alerts],
+      blockSyntaxes: [alerts],
       encodeHtml: false,
     ),
   ).parseLines();
   final units = [...markdown.codeUnits];
   for (final (at, line) in lines.indexed) {
-    final start = starts[at];
     if (alerts.taken[line] case final kind?) {
-      final marker = start + line.content.indexOf('[');
+      final marker = starts[at] + line.content.indexOf('[');
       units.setAll(marker, '  ${kind.label} '.codeUnits);
     }
-    if (!html.taken.contains(line)) continue;
-    units.fillRange(start, start + line.content.length, _space);
   }
   return String.fromCharCodes(units);
 }
 
 final _lineEnds = RegExp(r'\r\n|\n|\r');
-const _space = 0x20;
-
-/// The blocks of HTML a bubble's parser reads, noting the lines of each it
-/// draws nothing of: those in no other block.
-class _HtmlBlocks extends md.HtmlBlockSyntax {
-  final taken = Set<md.Line>.identity();
-
-  @override
-  List<md.Line> parseChildLines(md.BlockParser parser) {
-    final lines = super.parseChildLines(parser);
-    if (parser.parentSyntax == null) taken.addAll(lines);
-    return lines;
-  }
-}
 
 /// GitHub's alerts as a bubble's parser reads them, noting the line of each
 /// one's marker.
@@ -459,7 +447,8 @@ void openOutside(WidgetRef ref, Uri url) {
 /// The words under it were said on GitHub, in [repository], as `owner/name`,
 /// null where it isn't known (A770): each issue and pull request they name by
 /// its number, `#12` or `owner/name#12`, is a link, as GitHub draws them, and
-/// a link opens what it is ([openNumberLinked]).
+/// a link opens what it is ([openNumberLinked]). Their tags are drawn as GitHub
+/// draws them, never shown (L772).
 class SaidOnGitHub extends InheritedWidget {
   const SaidOnGitHub({
     super.key,
@@ -473,6 +462,10 @@ class SaidOnGitHub extends InheritedWidget {
   /// elsewhere.
   static String? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SaidOnGitHub>()?.repository;
+
+  /// Whether the words at [context] were said on GitHub, as they're drawn.
+  static bool around(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SaidOnGitHub>() != null;
 
   /// Whether what stands at [context] was said on GitHub, as a press on it
   /// finds it.
@@ -582,6 +575,9 @@ AgentPicks? _picksOf(AgentDescriptor? agent, ChatShortcuts? lists) =>
       null => null,
     };
 
+/// A table's cell, drawn in [style].
+typedef DrawnCell = Widget Function(TextStyle style);
+
 /// A message's words as its bubble draws them (shell.md, *Formatted
 /// messages*): its Markdown, in the bubble's own type, which
 /// [DefaultTextStyle] gives, through flutter_markdown_plus. Lists, quotes,
@@ -612,6 +608,12 @@ AgentPicks? _picksOf(AgentDescriptor? agent, ChatShortcuts? lists) =>
 /// link, as its chip, which opens it beside the chat ([NamedFileChip];
 /// A529): at once for one the server told of before, else once it tells;
 /// what no chat says, as an issue's body, draws none.
+///
+/// Words said on GitHub ([SaidOnGitHub]) show none of their tags (L772;
+/// github.md, *GitHub's words*): each is drawn as the Markdown that says the
+/// same, words raised and lowered, a key as Ruddr's own ([KeyCap]), and what
+/// folds as a fold ([MessageFold]). A table of its own is drawn by [table], when
+/// given.
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(
     this.text, {
@@ -621,9 +623,15 @@ class MessageText extends ConsumerStatefulWidget {
     this.picks = false,
     this.said,
     this.codeGrammar,
+    this.table,
   });
 
   final String text;
+
+  /// Draws a table that stands on its own, each of its cells drawn in the style
+  /// it's asked for; as a message's for null.
+  final Widget Function(List<DrawnCell> head, List<List<DrawnCell>> rows)?
+  table;
 
   /// The chat that said it, and when; null for what none did.
   final SaidIn? said;
@@ -683,6 +691,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     ({String? text, String? grammar}),
     SaidIn?,
     String?,
+    bool,
   )?
   _drawnFrom;
 
@@ -695,6 +704,12 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// The project whose worktrees a file's chip shows its path inside, as
   /// it was drawn.
   ProjectId? _project;
+
+  /// How many of its folds are drawn so far, each known by its place among them.
+  var _folds = 0;
+
+  /// What these words' folds are known by, where they're no comment's.
+  final _foldsOwn = Object();
 
   @override
   void dispose() {
@@ -768,6 +783,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       },
       widget.said,
       SaidOnGitHub.of(context),
+      SaidOnGitHub.around(context),
     );
     final said = widget.said;
     if (_drawnFrom != from) {
@@ -779,6 +795,7 @@ class _MessageTextState extends ConsumerState<MessageText>
         images: widget.images,
         picks: _picksOf(agent, lists),
         repository: from.$15,
+        onGitHub: from.$16,
       );
       _names = said == null ? const {} : _namesIn(_parsed);
       _drawnFrom = from;
@@ -793,6 +810,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     if (_blocks == null || !mapEquals(named, _named)) {
       _forgetLinks();
       _named = named;
+      _folds = 0;
       _blocks = _draw(text, palette, ratio, from.$13);
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
@@ -823,7 +841,12 @@ class _MessageTextState extends ConsumerState<MessageText>
     final sheet = _sheet(text, palette, ratio);
     // A builder builds one run of blocks at a time: a diagram's code, drawn
     // only once it can't be read, takes one of its own.
-    late final MarkdownBuilder Function([MarkdownStyleSheet? own]) markdown;
+    late final MarkdownBuilder Function([
+      MarkdownStyleSheet? own,
+      double codeSize,
+    ])
+    markdown;
+    late final List<Widget> Function(List<md.Node> nodes) blocksOf;
     // A mermaid block, wherever it is, as its diagram, or as the code block
     // it is where it can't be read.
     Widget diagram(_DiagramBlock block) => Diagram(
@@ -838,6 +861,16 @@ class _MessageTextState extends ConsumerState<MessageText>
     // scrolls sideways past its longest words ([SharedColumnWidth]). On the
     // page, one of the message's own stands on its surface.
     Widget table(_TableBlock block) {
+      if (widget.table case final draws? when block.top) {
+        final cells = _cellsOf(block.table, (nodes, style) {
+          final size = style.fontSize ?? FontSizes.m;
+          return markdown(
+            sheet.copyWith(p: style),
+            size * _CodeSpan._size / FontSizes.m,
+          ).build([md.Element('p', nodes)]).single;
+        });
+        return draws(cells.head, cells.rows);
+      }
       final drawn = CustomPaint(
         foregroundPainter: _LastFoot(
           BorderSide(color: palette.line),
@@ -855,7 +888,24 @@ class _MessageTextState extends ConsumerState<MessageText>
           : WideBlock(child: drawn);
     }
 
-    markdown = ([own]) => MarkdownBuilder(
+    // Its name in a line of its own, and the blocks it holds drawn once, as it
+    // first opens. In a table's cell, in the cell's type.
+    Widget fold(_FoldBlock block, [MarkdownStyleSheet? own]) => MessageFold(
+      own: _foldsOwn,
+      at: block.at,
+      open: block.open,
+      gap: MessageText.blockGap,
+      name: markdown(own).build([md.Element('p', block.name)]).single,
+      holds: () => block.drawn ??= Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: onPage
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
+        children: blocksOf(block.held),
+      ),
+    );
+
+    markdown = ([own, codeSize = _CodeSpan._size]) => MarkdownBuilder(
       delegate: this,
       selectable: false,
       styleSheet: own ?? sheet,
@@ -867,7 +917,16 @@ class _MessageTextState extends ConsumerState<MessageText>
       checkboxBuilder: null,
       bulletBuilder: _bullet,
       builders: {
-        _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
+        _CodeSpan.tag: _CodeSpan(
+          palette,
+          (link) => createLink('', link, ''),
+          size: codeSize,
+        ),
+        _SmallWords.tag: _SmallWords(
+          palette,
+          (link) => createLink('', link, ''),
+        ),
+        _KeyMark.tag: _KeyMark(),
         _NameMark.tag: _NameMark(
           // In your bubble, on the page's ground, as your own picks.
           ground: onPage ? null : palette.page,
@@ -881,7 +940,10 @@ class _MessageTextState extends ConsumerState<MessageText>
           fills: !onPage,
         ),
         _ImageMark.tag: _ImageMark(),
-        _BlockMark.tag: _BlockMark(diagram: diagram, table: table),
+        _BlockMark.tag: _BlockMark(diagram: diagram, table: table, fold: fold),
+        _FoldInCell.tag: _FoldInCell(
+          (block) => fold(block, own ?? sheet.copyWith(p: sheet.tableBody)),
+        ),
         _MentionMark.tag: _MentionMark(
           // In your bubble, on the page's ground (design page 16's
           // `.msg.me .bubble .mn`).
@@ -899,42 +961,45 @@ class _MessageTextState extends ConsumerState<MessageText>
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
       softLineBreak: true,
     );
-    final builder = markdown();
     // Each block on its own, so that blocks sit a gap apart while a list's
     // items sit closer.
-    final blocks = <Widget>[];
-    for (final node in _shown(_parsed, top: true)) {
-      final tag = node is md.Element ? node.tag : null;
-      final drawn = switch (alertTone(alertOf(node), palette)) {
-        final tone? => markdown(
-          sheet.copyWith(blockquoteDecoration: _quoteBar(tone)),
-        ),
-        null => builder,
-      };
-      for (final block in drawn.build([node])) {
-        if (blocks.isNotEmpty) {
-          blocks.add(const SizedBox(height: MessageText.blockGap));
-        }
-        blocks.add(switch (node) {
-          // A suggestion as the change it makes to its thread's lines
-          // (review.md, *Round 6*'s *A note's card*).
-          md.Element(tag: 'pre') when _fenceOf(node) == suggestionFence =>
-            _onPageWhole(
-              SuggestedChange(
-                was: suggested.text,
-                now: node.textContent.replaceFirst(RegExp(r'\n$'), ''),
-                grammar: suggested.grammar,
-                style: _CodeSpan.block(
-                  text,
-                ).copyWith(color: palette.codeInks.ink),
+    blocksOf = (nodes) {
+      final builder = markdown();
+      final blocks = <Widget>[];
+      for (final node in nodes) {
+        final tag = node is md.Element ? node.tag : null;
+        final drawn = switch (alertTone(alertOf(node), palette)) {
+          final tone? => markdown(
+            sheet.copyWith(blockquoteDecoration: _quoteBar(tone)),
+          ),
+          null => builder,
+        };
+        for (final block in drawn.build([node])) {
+          if (blocks.isNotEmpty) {
+            blocks.add(const SizedBox(height: MessageText.blockGap));
+          }
+          blocks.add(switch (node) {
+            // A suggestion as the change it makes to its thread's lines
+            // (review.md, *Round 6*'s *A note's card*).
+            md.Element(tag: 'pre') when _fenceOf(node) == suggestionFence =>
+              _onPageWhole(
+                SuggestedChange(
+                  was: suggested.text,
+                  now: node.textContent.replaceFirst(RegExp(r'\n$'), ''),
+                  grammar: suggested.grammar,
+                  style: _CodeSpan.block(
+                    text,
+                  ).copyWith(color: palette.codeInks.ink),
+                ),
               ),
-            ),
-          _ when tag == 'pre' => _onPageWhole(block),
-          _ => block,
-        });
+            _ when tag == 'pre' => _onPageWhole(block),
+            _ => block,
+          });
+        }
       }
-    }
-    return blocks;
+      return blocks;
+    };
+    return blocksOf(_shown(_parsed, top: true));
   }
 
   /// [block] on the page as wide as what it holds, out to a whole pixel, so
@@ -1073,14 +1138,49 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// the message or in a list or a quote, as its diagram's (decisions.md,
   /// *Embeds*; A346), a table in either place as its own (scroll.md, *What's
   /// wider than its room*), and one of GitHub's alerts with its name over its
-  /// words (A714).
+  /// words (A714). What GitHub's words fold, their keys, and those they raise or
+  /// lower are each an element of its own too (L772): the ones that have a [line]
+  /// to themselves are small on it.
   List<md.Node> _shown(
     List<md.Node> nodes, {
     String? link,
     bool top = false,
+    bool line = false,
+    bool cell = false,
   }) => [
-    for (final node in nodes)
+    for (final (at, node) in nodes.indexed)
       ...switch (node) {
+        md.Element(tag: foldTag, children: [final name, ...final held]) => [
+          _FoldBlock(
+            at: _folds++,
+            open: node.attributes.containsKey(openAttribute),
+            name: _shown(
+              (name as md.Element).children ?? const [],
+              link: link,
+              line: true,
+            ),
+            held: _shown(held, link: link, top: true),
+            inCell: cell,
+          ),
+        ],
+        // It stands on a line of its own, with no break to it.
+        md.Element(tag: 'br')
+            when cell && (_isFold(nodes, at - 1) || _isFold(nodes, at + 1)) =>
+          const [],
+        md.Element(tag: keyTag) => [
+          md.Element.text(_KeyMark.tag, node.textContent),
+        ],
+        md.Element(tag: raisedTag || loweredTag, :final children?)
+            when _drawnFrom!.$16 =>
+          _small(
+            _shown(children, link: link),
+            line && _aloneOnLine(nodes, at)
+                ? _Stands.alone
+                : node.tag == raisedTag
+                ? _Stands.raised
+                : _Stands.lowered,
+            link: link,
+          ),
         md.Element() when link == null && _named.containsKey(_nameIn(node)) => [
           md.Element.text(_NameMark.tag, node.textContent)
             ..attributes[_NameMark.words] = _nameIn(node)!,
@@ -1113,12 +1213,111 @@ class _MessageTextState extends ConsumerState<MessageText>
           md.Element(_CodeSpan.tag, node.children)
             ..attributes.addAll({'href': ?link}),
         ],
+        // A picture with no words of its own leaves no line for them.
+        md.Element(tag: 'p', :final children?)
+            when _drawnFrom!.$16 && children.every(_saysNothing) =>
+          const [],
         md.Element(children: final children?) => [
-          _copy(node, _shown(children, link: link)),
+          _copy(
+            node,
+            _shown(
+              children,
+              link: link,
+              line: const {'p', 'li', 'td', 'th'}.contains(node.tag),
+              cell: const {'td', 'th'}.contains(node.tag),
+            ),
+          ),
         ],
         _ => [node],
       },
   ];
+
+  static bool _isFold(List<md.Node> nodes, int at) =>
+      at >= 0 &&
+      at < nodes.length &&
+      (nodes[at] is md.Element && (nodes[at] as md.Element).tag == foldTag);
+
+  static bool _saysNothing(md.Node node) => switch (node) {
+    md.Element(tag: 'img') => (node.attributes['alt'] ?? '').trim().isEmpty,
+    _ => node.textContent.trim().isEmpty,
+  };
+
+  /// Whether the one [at] in [nodes], a block's own words, has its line to
+  /// itself.
+  static bool _aloneOnLine(List<md.Node> nodes, int at) {
+    bool breaks(md.Node node) => node is md.Element && node.tag == 'br';
+    return (at == 0 ||
+            breaks(nodes[at - 1]) ||
+            nodes[at - 1] is md.Text &&
+                _endsLine.hasMatch(nodes[at - 1].textContent)) &&
+        (at == nodes.length - 1 ||
+            breaks(nodes[at + 1]) ||
+            nodes[at + 1] is md.Text &&
+                _startsLine.hasMatch(nodes[at + 1].textContent));
+  }
+
+  static final _endsLine = RegExp(r'\n *$');
+  static final _startsLine = RegExp(r'^ *\n');
+
+  /// [nodes] with their words small, where they [stands]: raised or lowered, a
+  /// word at a time, so that their line breaks between them.
+  List<md.Node> _small(List<md.Node> nodes, _Stands stands, {String? link}) => [
+    for (final node in nodes)
+      ...switch (node) {
+        md.Text(:final text) => [
+          for (final part
+              in stands == _Stands.alone
+                  ? [text]
+                  : _wordOrRoom.allMatches(text).map((match) => match[0]!))
+            part.trim().isEmpty
+                ? md.Text(part)
+                : md.Element.text(_SmallWords.tag, part, {
+                    _SmallWords.stands: stands.name,
+                    'href': ?link,
+                  }),
+        ],
+        md.Element(:final tag, :final children?)
+            when tag != _CodeSpan.tag &&
+                tag != _KeyMark.tag &&
+                tag != _SmallWords.tag =>
+          [
+            _copy(
+              node,
+              _small(
+                children,
+                stands,
+                link: tag == 'a' ? node.attributes['href'] : link,
+              ),
+            ),
+          ],
+        _ => [node],
+      },
+  ];
+
+  static final _wordOrRoom = RegExp(r'\s+|\S+');
+
+  /// [table]'s cells as [MessageText.table] asks for them, each drawn by [draw]
+  /// in the style it's given.
+  static ({List<DrawnCell> head, List<List<DrawnCell>> rows}) _cellsOf(
+    md.Element table,
+    Widget Function(List<md.Node> nodes, TextStyle style) draw,
+  ) {
+    List<List<DrawnCell>> rowsOf(String part) => [
+      for (final each in table.children!.cast<md.Element>())
+        if (each.tag == part)
+          for (final row in each.children!.cast<md.Element>())
+            [
+              for (final cell in row.children!.cast<md.Element>())
+                (style) => _saysNothing(cell)
+                    ? const SizedBox.shrink()
+                    : draw(cell.children!, style),
+            ],
+    ];
+    return (
+      head: rowsOf('thead').firstOrNull ?? const [],
+      rows: rowsOf('tbody'),
+    );
+  }
 
   /// The words of [nodes] that may name a file ([_nameIn]), but in a link
   /// to the web, which opens that.
@@ -1413,7 +1612,7 @@ class _CodeLines extends MarkdownElementBuilder {
 /// box of their own, laid out apart, wrapped inside itself over the words
 /// after it.
 class _CodeSpan extends MarkdownElementBuilder {
-  _CodeSpan(this.palette, this.linkTo);
+  _CodeSpan(this.palette, this.linkTo, {required this.size});
 
   /// The tag the bubble gives a code span, apart from a code block's.
   static const tag = 'code-span';
@@ -1422,6 +1621,7 @@ class _CodeSpan extends MarkdownElementBuilder {
 
   /// What opens [link] when its words are tapped.
   final GestureRecognizer Function(String link) linkTo;
+  final double size;
 
   /// A code block's lines (`.bubble pre code`), on [text], the bubble's type.
   static TextStyle block(TextStyle text) => text.copyWith(
@@ -1455,7 +1655,7 @@ class _CodeSpan extends MarkdownElementBuilder {
           inherit: false,
           fontFamily: Fonts.code,
           fontFamilyFallback: Fonts.fallback,
-          fontSize: _size,
+          fontSize: size,
           color: palette.code,
           decoration: parentStyle?.decoration,
           decorationColor: parentStyle?.decorationColor,
@@ -1463,6 +1663,99 @@ class _CodeSpan extends MarkdownElementBuilder {
       ),
     );
   }
+}
+
+/// Where GitHub's small words, its `sup` and `sub`, stand: raised or lowered
+/// among the others, or, with a line to themselves, on it.
+enum _Stands { raised, lowered, alone }
+
+/// GitHub's small words (design page 162's `.gws`, `.gwu` and `.gwsl`), which
+/// open their link when a link holds them.
+class _SmallWords extends MarkdownElementBuilder {
+  _SmallWords(this.palette, this.linkTo);
+
+  /// The tag the bubble gives them, and what on it says where they stand
+  /// ([_Stands]).
+  static const tag = 'small-words', stands = 'stands';
+
+  final Palette palette;
+
+  /// What opens [link] when its words are tapped.
+  final GestureRecognizer Function(String link) linkTo;
+
+  /// Their size, a share of that of the words around them.
+  static const _among = .76, _alone = .8;
+
+  /// How far they're raised and lowered, a share of their own size.
+  static const _raised = .42, _lowered = .22;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final link = element.attributes['href'];
+    final around = parentStyle ?? const TextStyle();
+    final size = around.fontSize ?? FontSizes.m;
+    final stands = _Stands.values.byName(
+      element.attributes[_SmallWords.stands]!,
+    );
+    final words = TextSpan(
+      text: element.textContent,
+      recognizer: link == null ? null : linkTo(link),
+      style: around.copyWith(
+        fontSize: size * (stands == _Stands.alone ? _alone : _among),
+        color: stands == _Stands.alone ? palette.ink2 : null,
+      ),
+    );
+    final up = switch (stands) {
+      _Stands.raised => _raised,
+      _Stands.lowered => -_lowered,
+      _Stands.alone => null,
+    };
+    return Text.rich(
+      up == null
+          ? words
+          : TextSpan(
+              children: [
+                AmongWords(
+                  alignment: PlaceholderAlignment.baseline,
+                  baseline: TextBaseline.alphabetic,
+                  // Moved once laid out, so that its line stands no taller.
+                  child: Transform.translate(
+                    offset: Offset(0, -up * size * _among),
+                    child: Text.rich(words),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// A key in GitHub's words, its `kbd`, as Ruddr's own ([KeyCap]).
+class _KeyMark extends MarkdownElementBuilder {
+  /// The tag the bubble gives a key.
+  static const tag = 'key';
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        AmongWords(
+          alignment: PlaceholderAlignment.middle,
+          child: KeyCap(element.textContent),
+        ),
+      ],
+    ),
+  );
 }
 
 /// A file named in words [said] in a chat, as its chip on [ground]
@@ -1633,6 +1926,26 @@ class _TableBlock extends md.Element {
   final bool top;
 }
 
+/// What folds in GitHub's words, their `details` (L772): the words of its [name],
+/// the blocks it [held], and which of the message's folds it is, [at].
+class _FoldBlock extends md.Element {
+  _FoldBlock({
+    required this.at,
+    required this.open,
+    required this.name,
+    required this.held,
+    required bool inCell,
+  }) : super.empty(inCell ? _FoldInCell.tag : _BlockMark.tag);
+
+  final int at;
+  final bool open;
+  final List<md.Node> name;
+  final List<md.Node> held;
+
+  /// What it holds, once drawn.
+  Widget? drawn;
+}
+
 /// The line over an alert's words, its [kind]'s name (A714).
 class _AlertName extends md.Element {
   _AlertName(this.kind) : super.empty(_BlockMark.tag);
@@ -1641,13 +1954,14 @@ class _AlertName extends md.Element {
 }
 
 /// A mermaid block, wherever Markdown puts it, drawn by [diagram] ([Diagram]),
-/// a table by [table] ([WideBlock]), and an alert's name ([AlertHead]); any
+/// a table by [table] ([WideBlock]), what folds by [fold] ([MessageFold]), and an
+/// alert's name ([AlertHead]); any
 /// other element of its tag, as a footnotes' section, as the package draws it.
 class _BlockMark extends MarkdownElementBuilder {
-  _BlockMark({required this.diagram, required this.table});
+  _BlockMark({required this.diagram, required this.table, required this.fold});
 
-  /// The tag of a mermaid block ([_DiagramBlock]), of a table ([_TableBlock])
-  /// and of an alert's name ([_AlertName]): one the package draws as a block
+  /// The tag of a mermaid block ([_DiagramBlock]), of a table ([_TableBlock]),
+  /// of what folds ([_FoldBlock]) and of an alert's name ([_AlertName]): one the package draws as a block
   /// of its own already, with nothing around it, so that no builder
   /// of the app's says it draws a block. The package adds the tag of each
   /// builder that does to its one list of block tags each time it builds
@@ -1657,6 +1971,7 @@ class _BlockMark extends MarkdownElementBuilder {
 
   final Widget Function(_DiagramBlock block) diagram;
   final Widget Function(_TableBlock block) table;
+  final Widget Function(_FoldBlock block) fold;
 
   @override
   Widget? visitElementAfterWithContext(
@@ -1667,9 +1982,28 @@ class _BlockMark extends MarkdownElementBuilder {
   ) => switch (element) {
     final _DiagramBlock block => diagram(block),
     final _TableBlock block => table(block),
+    final _FoldBlock block => fold(block),
     _AlertName(:final kind) => AlertHead(kind),
     _ => null,
   };
+}
+
+/// What folds in a table's cell, on a line of its own among the cell's words, as
+/// [fold] draws it.
+class _FoldInCell extends MarkdownElementBuilder {
+  _FoldInCell(this.fold);
+
+  static const tag = 'fold-in-cell';
+
+  final Widget Function(_FoldBlock block) fold;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) => SizedBox(width: double.infinity, child: fold(element as _FoldBlock));
 }
 
 /// The fence a suggestion's block goes by, as GitHub reads it

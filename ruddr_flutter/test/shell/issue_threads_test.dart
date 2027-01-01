@@ -1687,7 +1687,7 @@ void main() {
   );
 
   testWidgets(
-    "Given harbor's #6150 with Release notes on it, quayside's comment holding a tag among its words that says cache too, drawn as written, "
+    "Given harbor's #6150 with Release notes on it, quayside's comment holding a tag among its words that says cache too, which shows nothing (L772), "
     'when a note on its last cache is sent, '
     "then the server takes it on that one, where the comment's Markdown has it.",
     (tester) async {
@@ -1699,7 +1699,7 @@ void main() {
         tester,
         'cache',
         text: inIssue(find.textContaining('is cold', findRichText: true)),
-        after: 2,
+        after: 1,
       );
 
       await sendInMargin(tester, 'Why here?');

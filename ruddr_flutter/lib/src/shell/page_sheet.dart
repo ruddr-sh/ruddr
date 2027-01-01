@@ -1463,6 +1463,13 @@ class _NoteField extends ConsumerWidget {
     );
     return WordsForGitHub(
       project: onGitHub ? project : null,
+      repository: !onGitHub
+          ? null
+          : ref.watch(
+              reviewShownProvider(
+                page,
+              ).select((review) => review.value?.repository),
+            ),
       child: MessageBox(
         draft: key,
         look: BoxLook.card.carriedIn(

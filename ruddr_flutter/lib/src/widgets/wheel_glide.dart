@@ -458,6 +458,16 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   bool? get stoodAtFoot => _stoodAtFoot;
   bool? _stoodAtFoot;
 
+  /// Whether a press of yours opens or folds something in what it shows, while
+  /// that moves: a foot is followed for what comes, never for what you open
+  /// (L772).
+  bool get opensYours => _openingYours.isNotEmpty;
+  final _openingYours = <Object>{};
+
+  /// What [by] opens or folds in it moves from here, until it has [opened].
+  void opens(Object by) => _openingYours.add(by);
+  void opened(Object by) => _openingYours.remove(by);
+
   /// What it shows, as it's laid out, moves it [by] as much as what you read
   /// moved, having stood [atFoot] or not before: where it stands from here
   /// tells nothing of that.
