@@ -11,6 +11,8 @@ import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart'
     show NavigationActionPolicy, UserScriptInjectionTime;
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
+import 'package:flutter_inappwebview_windows/src/in_app_webview/custom_platform_view.dart'
+    show CustomPlatformView;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_life.dart';
@@ -29,19 +31,22 @@ import 'package:ruddr_flutter/src/widgets/zoom.dart';
 /// ([calls]) and what it ran in the page ([scripts]). WebView2 refuses the
 /// first [refusals] environments it's asked for, as it does while another
 /// run holds their folder with other settings (S415), and the first
-/// [viewRefusals] views.
+/// [viewRefusals] views. Each view stands once [making] ends, at once unless given,
+/// and the app lets go of some by the ids that keep them ([letGo]).
 class WebViewChannels {
   WebViewChannels({
     required this.wheelLines,
     this.page,
     this.refusals = 0,
     this.viewRefusals = 0,
+    this.making,
   });
 
   final FutureOr<int> wheelLines;
 
   final int refusals;
   final int viewRefusals;
+  final Future<void> Function()? making;
 
   /// The page's answer to what the view runs in it: the result as the
   /// plugin passes it back, `{"value": …, "error": …}` in JSON.
@@ -51,6 +56,13 @@ class WebViewChannels {
   static const id = 7;
 
   final made = <Map<Object?, Object?>>[];
+  final letGo = <Object?>[];
+
+  /// The ids that keep the views that stand: made, and not let go since.
+  List<Object?> get standing => [
+    for (final view in made)
+      if (!letGo.contains(view['keepAliveId'])) view['keepAliveId'],
+  ];
   final calls = <MethodCall>[];
   final scripts = <MethodCall>[];
 
@@ -93,6 +105,9 @@ class WebViewChannels {
     }
 
     messenger.setMockMethodCallHandler(_manager, (call) async {
+      if (call.method == 'disposeKeepAlive') {
+        letGo.add((call.arguments as Map<Object?, Object?>)['keepAliveId']);
+      }
       if (call.method != 'createInAppWebView') return null;
       final made = call.arguments as Map<Object?, Object?>;
       this.made.add(made);
@@ -112,6 +127,7 @@ class WebViewChannels {
         messenger.setMockMethodCallHandler(channel, inPage);
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       }
+      await making?.call();
       return id;
     });
     messenger.setMockMethodCallHandler(_environment, (call) async {
@@ -1018,6 +1034,19 @@ Future<void> showSurface(WidgetTester tester, WebSurface surface) async {
     await tester.pump();
   }
 }
+
+/// The ids that keep the views the window builds on WebView2 in what [places] finds, in
+/// sight or out of it ([WebViewChannels.standing]).
+Set<Object?> viewsIn(WidgetTester tester, Finder places) => {
+  for (final view in tester.widgetList<CustomPlatformView>(
+    find.descendant(
+      of: places,
+      matching: find.byType(CustomPlatformView, skipOffstage: false),
+      skipOffstage: false,
+    ),
+  ))
+    (view.creationParams as Map<Object?, Object?>)['keepAliveId'],
+};
 
 /// A page served at [url], whichever version of it is asked for.
 class _ServedAt implements PageRoot {

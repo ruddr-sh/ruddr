@@ -2201,6 +2201,7 @@ class _WebSurface implements PageSurface {
   void _createdAgain(PlatformInAppWebViewController controller) {
     final again = _view != null;
     _view = controller;
+    if (_disposed) return _stoodLate();
     _listen(controller);
     if (!_standing.isCompleted) _standing.complete();
     if (!again) return;
@@ -2249,6 +2250,13 @@ class _WebSurface implements PageSurface {
     if (_view case final view?) {
       _WebSite._quietly(() => view.disposeKeepAlive(_keepAlive));
     }
+  }
+
+  /// Its view stands once its page is gone: it loads nothing, nobody hears it, and
+  /// it goes, or as its build does, where the window has yet to take that away
+  /// ([_builtNow]; A816).
+  void _stoodLate() {
+    if (_built == 0) _letGo();
   }
 
   /// Its page didn't load: a load waiting for its script fails, and it
@@ -3066,6 +3074,7 @@ class _WebSite implements SiteSurface {
   void _createdAgain(PlatformInAppWebViewController controller) {
     final again = _created.isCompleted;
     _view = controller;
+    if (_disposed) return _stoodLate();
     controller.addJavaScriptHandler(
       handlerName: siteKeysHandler,
       callback: (arguments) {
@@ -3352,7 +3361,8 @@ class _WebSite implements SiteSurface {
     return schemed;
   }
 
-  /// Its view goes once no build of it is in the window.
+  /// Its view goes once no build of it is in the window, and one still being
+  /// made as soon as it stands ([_createdAgain]; A816).
   @override
   void dispose() {
     if (_disposed) return;
@@ -3369,6 +3379,12 @@ class _WebSite implements SiteSurface {
     if (_view case final view?) {
       _quietly(() => view.disposeKeepAlive(_keepAlive));
     }
+  }
+
+  /// Its view stands once its site is closed, as a page's does
+  /// ([_WebSurface._stoodLate]).
+  void _stoodLate() {
+    if (_built == 0) _letGo();
   }
 
   /// Runs [call] on the view, which may have gone meanwhile.
