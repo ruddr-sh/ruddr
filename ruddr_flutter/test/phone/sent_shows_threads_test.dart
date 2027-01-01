@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/composer.dart' show Composer;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
-    show IssueReplyCard, IssueTalk, PostReplyButton, PostReplySheet;
+    show IssueReplyCard, IssueTalk, PostReplyButton;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 
 import '../shell/sent_shows_threads_test.dart'
@@ -56,9 +58,8 @@ Future<void> sendInFiles(WidgetTester tester, int long) =>
     sendOverKeyboard(tester, long, thread: anySheet, send: sendIn(anySheet));
 
 /// Writes your reply [long] paragraphs long over the keyboard, in the issue's
-/// box, open in its sheet, and taps Post reply there, which keeps it and
-/// brings up Post's sheet.
-Future<void> keepReply(WidgetTester tester, int long) async {
+/// box, open in its sheet, and taps Post reply there, which posts it.
+Future<void> tapPostReply(WidgetTester tester, int long) async {
   await openBox(tester);
   await tester.showKeyboard(boxIn(boxSheet));
   await raiseKeyboard(tester, keyboard);
@@ -70,16 +71,9 @@ Future<void> keepReply(WidgetTester tester, int long) async {
   await settle(tester);
 }
 
-/// The same, and sends it to GitHub by Post reply in Post's sheet.
+/// The same, and holds that GitHub has it.
 Future<void> postReply(WidgetTester tester, int long) async {
-  await keepReply(tester, long);
-  await tapSend(
-    tester,
-    find.descendant(
-      of: find.byType(PostReplySheet),
-      matching: find.text(PostReplyButton.label),
-    ),
-  );
+  await tapPostReply(tester, long);
   if (find.byType(IssueReplyCard, skipOffstage: false).evaluate().isNotEmpty) {
     throw StateError('Your reply still waits for Post.');
   }
@@ -354,13 +348,14 @@ void main() {
     );
 
     testWidgets(
-      "when you write twelve paragraphs over the keyboard, tap Post reply and go back from Post's sheet, "
-      "then they end at the view's foot, in sight.",
+      'when you write twelve paragraphs over the keyboard, tap Post reply, and GitHub is slow to answer, '
+      "then they wait on their card at the view's foot, in sight (A804).",
       (tester) async {
-        await open(tester);
+        final backend = backendOn();
+        await openLocalDatabaseOnPhone(tester, backend);
+        backend.issuePostsWait.add(Completer<void>().future);
 
-        await keepReply(tester, 12);
-        await goBack(tester);
+        await tapPostReply(tester, 12);
 
         expect(noteStands(tester, 12, view: issueTalkView), (
           endInSight: true,

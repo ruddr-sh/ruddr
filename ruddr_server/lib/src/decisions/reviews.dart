@@ -653,8 +653,9 @@ final class ReviewService {
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
   /// its one draft, for every device (S569), in place of the one that waits, or
   /// with [joins] under it (A620), and the draft of its box that it [takes]
-  /// goes (A784): nothing reaches GitHub.
-  Future<void> replyToIssue(
+  /// goes (A784): nothing reaches GitHub. It answers [words] as they were kept
+  /// (A804; [_IssueGlances.reply]).
+  Future<String> replyToIssue(
     int projectId,
     int number,
     String words, {

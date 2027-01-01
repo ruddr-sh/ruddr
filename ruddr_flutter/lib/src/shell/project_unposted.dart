@@ -515,8 +515,8 @@ typedef _Posting = ({PageId? page, int number, String repository, bool onPull});
 
 /// A project's PRs' or Issues' view, [builder], given what opens Post's own
 /// card for a row of what you haven't posted: Post review's
-/// ([PostReviewSheet]) or Post reply's ([PostReplySheet]), as the review's
-/// and the issue's own buttons open them, from the row's button, or as the
+/// ([PostReviewSheet]), as the review's own button opens it, or Post reply's
+/// ([PostReplySheet]), from the row's button, or as the
 /// phone's sheet. It holds the card itself, never inside the row, which goes as
 /// Post sends it, nor the list, which goes with the last.
 ///
@@ -528,7 +528,7 @@ typedef _Posting = ({PageId? page, int number, String repository, bool onPull});
 ///
 /// A review begun on GitHub alone has its page made first, as a click on
 /// its pull request makes it; a reply, or a comment on a pull request, still in
-/// its box is kept first, as the box's own Post reply keeps it. Where a review
+/// its box is kept first, as Enter there keeps it. Where a review
 /// and a comment wait on one pull request, the review goes first, and the
 /// comment's Post reply comes once it's gone ([Unposted.postsReview]). One the
 /// server refuses says why in the menu's toast.

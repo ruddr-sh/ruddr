@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -10,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show ReviewTalkItem, YourReviewCard;
 
 import 'descendant.dart';
+import 'keys.dart' show pressKey;
 import 'pages.dart' show letPageSettle;
 import 'pull_review_fixtures.dart';
 import 'pull_reviews.dart';
@@ -78,14 +80,11 @@ Future<void> clickInPullBox(WidgetTester tester, String button) async {
   await letPageSettle(tester);
 }
 
-/// Clicks Post reply on Post's card, which sends it.
-Future<void> sendReply(WidgetTester tester) async {
-  await tester.tap(
-    descendant(
-      of: find.byType(PostReplySheet),
-      matching: find.text(PostReplyButton.label),
-    ),
-  );
+/// Writes [words] in the box and presses Enter, which keeps them as your
+/// comment there, for Post.
+Future<void> keepInPullBox(WidgetTester tester, String words) async {
+  await writeInPullBox(tester, words);
+  await pressKey(tester, LogicalKeyboardKey.enter);
   await letPageSettle(tester);
 }
 

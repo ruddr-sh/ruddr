@@ -2944,8 +2944,12 @@ class FakeApi implements ServerApi {
   /// issue's Start or its Undo, when it refuses it (S569, S579).
   Object? issueRefusal;
 
+  /// What the server answers that it kept your reply as (A804); null as one from
+  /// before that does.
+  String? replyKeptAs;
+
   @override
-  Future<void> replyToIssue(
+  Future<String?> replyToIssue(
     int projectId,
     int number,
     String words, {
@@ -2964,6 +2968,7 @@ class FakeApi implements ServerApi {
       if (takes != null) 'takes $takes',
     ]);
     if (issueRefusal case final refusal?) throw asRefused(refusal);
+    return replyKeptAs;
   }
 
   @override

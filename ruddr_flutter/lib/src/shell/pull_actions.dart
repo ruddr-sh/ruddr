@@ -764,10 +764,7 @@ _Goes _useGoes(BuildContext context, VoidCallback close, String doing) {
       if (error is! Refused) reportError(error, stack, doing);
       if (!context.mounted) return;
       going.value = false;
-      why.value = switch (error) {
-        Refused(:final reason) => reason,
-        _ => whyOf(error) ?? "The server didn't answer",
-      };
+      why.value = whyNotPosted(error);
       return;
     }
     if (context.mounted) close();

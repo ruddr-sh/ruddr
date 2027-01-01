@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/composer.dart' show Composer;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
-    show IssueBox, IssueReplyCard, IssueTalk, PostReplyButton, PostReplySheet;
+    show IssueBox, IssueReplyCard, IssueTalk, PostReplyButton;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 
 import '../support/app.dart';
@@ -121,7 +121,7 @@ Future<void> sendInFiles(WidgetTester tester, int long) async {
 }
 
 /// Writes your reply [long] paragraphs long in the issue's box, and sends it
-/// to GitHub by Post reply, there and in Post's sheet.
+/// to GitHub by Post reply.
 Future<void> postReply(WidgetTester tester, int long) async {
   await writeMine(tester, long, box: boxField, view: issueTalkView);
   await tapSend(
@@ -129,13 +129,6 @@ Future<void> postReply(WidgetTester tester, int long) async {
     find.descendant(
       of: find.byType(IssueBox),
       matching: find.byType(PostReplyButton),
-    ),
-  );
-  await tapSend(
-    tester,
-    find.descendant(
-      of: find.byType(PostReplySheet),
-      matching: find.text(PostReplyButton.label),
     ),
   );
   if (find.byType(IssueReplyCard, skipOffstage: false).evaluate().isNotEmpty) {

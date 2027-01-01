@@ -53,6 +53,7 @@ import 'issue_glance.dart'
         issueBoxSideOf,
         issueBoxSideProvider,
         pullAnswersProvider,
+        replyPostProvider,
         useIssueReplyEdit;
 import 'issue_phone.dart' show IssueFoot, PullFoot;
 import 'message_fold.dart' show FoldsOf;
@@ -318,7 +319,10 @@ class ReviewConversation extends HookConsumerWidget {
       written,
       repository: pull?.repository,
     );
-    final reply = written?.reply;
+    // As you pressed it, while a Post of it is on its way.
+    final reply = pull == null
+        ? null
+        : ref.watch(replyPostProvider(pull.box)).shown(written?.reply);
     // Whether the box writes a note, whose thread opens over the talk: only a
     // comment takes the view down to it.
     final writesNote =
@@ -1431,10 +1435,11 @@ class WaitsCard extends StatelessWidget {
     this.onEdit,
     this.onDelete,
     this.deleteLabel = 'Delete',
+    this.held = true,
     this.editing = false,
     this.body,
     this.foot = const [],
-  }) : held = true;
+  });
 
   /// The draft in a thread, neither to edit nor to delete until it's [held],
   /// as while the server has no note it's in (A517).
@@ -1457,7 +1462,8 @@ class WaitsCard extends StatelessWidget {
   final Widget? whose;
   final VoidCallback? onEdit;
 
-  /// Whether its pencil and its trash take a press yet, faded until then.
+  /// Whether its pencil and its trash take a press, faded while they don't, as
+  /// while it's on its way to GitHub (A804).
   final bool held;
 
   /// Puts what waits away, its trash after the pencil; none for no trash.

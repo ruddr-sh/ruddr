@@ -601,8 +601,8 @@ void main() {
 
   testWidgets(
     "Given harbor's issue #6150 opened, Release notes' draft of your reply naming /home/you/code/a.log, "
-    'when Post reply is clicked on its card, '
-    'then its sheet says so.',
+    'when it opens, '
+    'then its card says so over Post reply (A804).',
     (tester) async {
       final backend = backendOn(chat: HarborAsk.releaseNotes.id)
         ..draftIssueReply(
@@ -611,19 +611,28 @@ void main() {
           'As /home/you/code/a.log says.',
           by: HarborAsk.releaseNotes.id,
         );
+
       await openLocalDatabase(tester, backend);
 
-      await tester.tap(
-        find.descendant(
-          of: inIssue(find.byType(IssueReplyCard)),
-          matching: find.text(PostReplyButton.label),
+      expect(
+        (
+          read: folderLinesRead(tester).join(),
+          over:
+              tester.getBottomLeft(folderLine).dy <=
+              tester
+                  .getTopLeft(
+                    find.descendant(
+                      of: inIssue(find.byType(IssueReplyCard)),
+                      matching: find.text(PostReplyButton.label),
+                    ),
+                  )
+                  .dy,
+        ),
+        (
+          read: 'This names a folder on your PC: /home/you/code/a.log',
+          over: true,
         ),
       );
-      await settle(tester);
-
-      expect(folderLinesRead(tester), [
-        'This names a folder on your PC: /home/you/code/a.log',
-      ]);
     },
   );
 

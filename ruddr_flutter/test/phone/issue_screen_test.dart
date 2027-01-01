@@ -49,7 +49,7 @@ import 'review_comment_images_test.dart' show insertSticker;
 // An issue on its own screen on the phone (A473; github.md, *Issues on the
 // phone*; design page 120): its app bar, which takes its title as you scroll
 // past it, its number, GitHub's door, its foot, Start or its chat beside
-// the box at rest, the box and Post's sheet, your notes in the pages'
+// the box at rest, the box and what it posts, your notes in the pages'
 // sheet, and its agent's draft.
 
 /// What the issue's app bar reads: its title, and what's under it.
@@ -371,56 +371,32 @@ void main() {
       );
     });
 
-    testWidgets(
-      'when you write a comment and press Ctrl+Enter, '
-      "then Post's sheet takes the box's place, nothing on GitHub yet (A701).",
-      (tester) async {
-        await openLocalDatabaseOnPhone(tester, backend);
-        await openBox(tester);
-        await tester.enterText(boxWords, 'A fix is on its way.');
-        await tester.pump();
+    testWidgets('when you write a comment and press Ctrl+Enter, '
+        'then the sheet goes, and GitHub gets your words, once (A804).', (
+      tester,
+    ) async {
+      await openLocalDatabaseOnPhone(tester, backend);
+      await openBox(tester);
+      await tester.enterText(boxWords, 'A fix is on its way.');
+      await tester.pump();
 
-        await ctrlEnter(tester);
-        await waitOutMotion(tester);
+      await ctrlEnter(tester);
+      await waitOutMotion(tester);
 
-        expect(
-          (
-            box: boxSheet.evaluate().length,
-            sheet: find.byType(PostReplySheet).evaluate().length,
-            posted: backend.issueRepliesPosted.length,
-          ),
-          (box: 0, sheet: 1, posted: 0),
-        );
-      },
-    );
-
-    testWidgets(
-      "when you write a comment, press Ctrl+Enter and go back from Post's sheet, "
-      'then it waits on its card, nothing on GitHub (A701).',
-      (tester) async {
-        await openLocalDatabaseOnPhone(tester, backend);
-        await openBox(tester);
-        await tester.enterText(boxWords, 'A fix is on its way.');
-        await tester.pump();
-        await ctrlEnter(tester);
-        await waitOutMotion(tester);
-
-        await goBack(tester);
-
-        expect(
-          (
-            sheet: find.byType(PostReplySheet).evaluate().length,
-            waits: repliesWaiting(tester).join('|'),
-            posted: backend.issueRepliesPosted.length,
-          ),
-          (sheet: 0, waits: 'A fix is on its way.', posted: 0),
-        );
-      },
-    );
+      expect(
+        (
+          box: boxSheet.evaluate().length,
+          posted: [
+            for (final (_, _, words) in backend.issueRepliesPosted) words,
+          ].join(' / '),
+        ),
+        (box: 0, posted: 'A fix is on its way.'),
+      );
+    });
 
     testWidgets(
       'when you write a comment and tap Post reply, '
-      "then Post's sheet takes the box's place on your words, nothing on GitHub yet.",
+      'then the sheet goes, GitHub gets your words, once, and the box stands empty (A804).',
       (tester) async {
         await openLocalDatabaseOnPhone(tester, backend);
         await openBox(tester);
@@ -428,51 +404,12 @@ void main() {
         await tester.pump();
 
         await tapInBox(tester, PostReplyButton.label);
-        await waitOutMotion(tester);
-
-        expect(
-          {
-            'box': boxSheet.evaluate().length,
-            'sheet': find
-                .descendant(
-                  of: find.byType(PostReplySheet),
-                  matching: find.text(
-                    'A fix is on its way.',
-                    findRichText: true,
-                  ),
-                )
-                .evaluate()
-                .length,
-            'posted': backend.issueRepliesPosted.length,
-          },
-          {'box': 0, 'sheet': 1, 'posted': 0},
-        );
-      },
-    );
-
-    testWidgets(
-      "when you write a comment, tap Post reply, and Post reply in Post's sheet, "
-      'then GitHub gets your words, once, and the box stands empty.',
-      (tester) async {
-        await openLocalDatabaseOnPhone(tester, backend);
-        await openBox(tester);
-        await tester.enterText(boxWords, 'A fix is on its way.');
-        await tester.pump();
-        await tapInBox(tester, PostReplyButton.label);
-        await waitOutMotion(tester);
-
-        await tester.tap(
-          find.descendant(
-            of: find.byType(PostReplySheet),
-            matching: find.text(PostReplyButton.label),
-          ),
-        );
         await waitOutMotion(tester);
 
         expect(
           {
             'posted': backend.issueRepliesPosted,
-            'sheet': find.byType(PostReplySheet).evaluate().length,
+            'sheet': boxSheet.evaluate().length,
             'reads': boxAtRestReads(tester),
           },
           {
@@ -989,20 +926,13 @@ void main() {
         },
       );
 
-      testWidgets("when you tap Post reply on its card, and in Post's sheet, "
-          'then GitHub gets its words, once.', (tester) async {
+      testWidgets('when you tap Post reply on its card, '
+          'then GitHub gets its words, once (A804).', (tester) async {
         await openLocalDatabaseOnPhone(tester, backend);
 
         await tester.tap(
           find.descendant(
             of: inIssue(find.byType(IssueReplyCard)),
-            matching: find.text(PostReplyButton.label),
-          ),
-        );
-        await waitOutMotion(tester);
-        await tester.tap(
-          find.descendant(
-            of: find.byType(PostReplySheet),
             matching: find.text(PostReplyButton.label),
           ),
         );
@@ -1260,7 +1190,7 @@ void main() {
   testWidgets(
     "Given harbor's #6150 on the phone, a comment written in its box, the server slow to keep it, "
     'when you tap Post reply and go back to the list before it answers, '
-    'then the list stands, with no sheet over it and nothing failing.',
+    'then the list stands, nothing failing, and GitHub gets your words, once (A804).',
     (tester) async {
       final backend = backendOn();
       final held = Completer<void>();
@@ -1280,10 +1210,16 @@ void main() {
       expect(
         {
           'stack': phoneStack(tester).last,
-          'sheets': find.byType(PostReplySheet).evaluate().length,
+          'posted': [
+            for (final (_, _, words) in backend.issueRepliesPosted) words,
+          ].join(' / '),
           'failed': tester.takeException(),
         },
-        {'stack': 'ProjectScreen', 'sheets': 0, 'failed': null},
+        {
+          'stack': 'ProjectScreen',
+          'posted': 'A fix is on its way.',
+          'failed': null,
+        },
       );
     },
   );
@@ -1326,7 +1262,7 @@ void main() {
       });
 
       testWidgets(
-        'when Second thought. is written in its box and Post reply tapped, '
+        'when Second thought. is written in its box and Add to reply tapped, '
         'then one reply waits, Second thought. under First answer., a blank line between.',
         (tester) async {
           await openLocalDatabaseOnPhone(tester, backend);
@@ -1334,7 +1270,7 @@ void main() {
 
           await tester.enterText(boxWords, 'Second thought.');
           await tester.pump();
-          await tapInBox(tester, PostReplyButton.label);
+          await tapInBox(tester, PostReplyButton.addLabel);
           await waitOutMotion(tester);
 
           expect(repliesWaiting(tester), ['First answer.\n\nSecond thought.']);

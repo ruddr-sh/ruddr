@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
-    show IssueBox, IssueGlanceOver, IssueReplyCard, PostReplySheet;
+    show IssueBox, IssueGlanceOver, IssueReplyCard;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, NewNoteCard;
 
@@ -24,8 +24,8 @@ import '../support/pull_requests.dart'
 // An issue's box keeps what you write in it, and says where it went (A701;
 // github.md, *An issue, opened*): Cancel folds it over your words, as a
 // review's does; a note sent at a glance, which has no margin, is told in a
-// line under the box, whose Open shows its thread; and Enter does what Post
-// reply does. The phone's: `test/phone/issue_screen_test.dart`.
+// line under the box, whose Open shows its thread; and Enter keeps your words
+// as your reply, posting nothing. The phone's: `test/phone/issue_screen_test.dart`.
 
 /// The button under the box's words in the issue opened that says [label].
 Finder _inFoot(String label) => find
@@ -145,25 +145,22 @@ void main() {
       );
 
       testWidgets(
-        "when A fix is on its way. is written in its box, Enter pressed, and Post's sheet closed with its ×, "
-        'then it waits on its card, nothing on GitHub (A701).',
+        'when A fix is on its way. is written in its box and Enter pressed, '
+        'then it waits on its card, nothing on GitHub (A701; A804).',
         (tester) async {
           await openLocalDatabase(tester, backend);
           await turnBoxTo(tester, BoxSwitch.commentLabel);
           await writeInBox(tester, 'A fix is on its way.');
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-          await settle(tester);
 
-          await tester.tap(buttonIn(find.byType(PostReplySheet), 'Close'));
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await settle(tester);
 
           expect(
             (
-              sheet: find.byType(PostReplySheet).evaluate().length,
               waits: repliesWaiting(tester).join('|'),
               posted: backend.issueRepliesPosted.length,
             ),
-            (sheet: 0, waits: 'A fix is on its way.', posted: 0),
+            (waits: 'A fix is on its way.', posted: 0),
           );
         },
       );

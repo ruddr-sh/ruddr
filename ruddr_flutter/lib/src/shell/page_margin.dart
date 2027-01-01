@@ -2147,6 +2147,7 @@ class NewNoteCard extends StatelessWidget {
     required this.focus,
     required this.ready,
     required this.onSend,
+    this.onCtrlEnter,
     this.onEnter,
     required this.onClose,
     this.boxed = true,
@@ -2278,6 +2279,10 @@ class NewNoteCard extends StatelessWidget {
     List<MessageChip> chips,
   )?
   onSend;
+
+  /// What Ctrl+Enter sends through where it does more than Enter
+  /// ([MessageBox.onCtrlEnter]).
+  final BoxSendVia? onCtrlEnter;
 
   /// What Send and its keys do with no [onSend] ([MessageBox.onEnter]), as
   /// your first note on an issue asks who answers it.
@@ -2411,6 +2416,7 @@ class NewNoteCard extends StatelessWidget {
                         },
                     ready: ready,
                     onSend: onSend,
+                    onCtrlEnter: onCtrlEnter,
                     onEnter: onEnter,
                     foot: foot,
                     footAtRest: footAtRest,

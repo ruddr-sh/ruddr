@@ -5932,7 +5932,7 @@ class _IssuesEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
-  _ida.Future<void> reply(
+  _ida.Future<String?> reply(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     int number,
@@ -5969,7 +5969,7 @@ class _IssuesEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<void>);
+                as _ida.Future<String?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

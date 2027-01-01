@@ -3188,7 +3188,10 @@ class EndpointIssues extends _isc.EndpointRef {
   /// staying; or the [box] that edits the reply where it waits (S748;
   /// `drafts.set`). From an app before A784, which names neither, both stay, for
   /// it to clear itself.
-  _ida.Future<void> reply(
+  /// It answers [words] as they were kept, as GitHub gets them, without what
+  /// they joined: [post] is asked by them (A804). Never null: an app reads so a
+  /// server from before, which answers nothing.
+  _ida.Future<String?> reply(
     int projectId,
     int number,
     String words, {
@@ -3196,7 +3199,7 @@ class EndpointIssues extends _isc.EndpointRef {
     bool? joins,
     _isp1h15t.DraftPlace? box,
     int? takes,
-  }) => caller.callServerEndpoint<void>(
+  }) => caller.callServerEndpoint<String?>(
     'issues',
     'reply',
     {

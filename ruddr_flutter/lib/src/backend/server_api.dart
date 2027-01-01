@@ -857,8 +857,8 @@ abstract interface class ServerApi {
   });
 
   /// `issues.reply(projectId, number, words, joins:, box:, takes:)` (S569; A620;
-  /// A784).
-  Future<void> replyToIssue(
+  /// A784): what it was kept as, null from a server from before A804.
+  Future<String?> replyToIssue(
     int projectId,
     int number,
     String words, {
@@ -3980,7 +3980,7 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<void> replyToIssue(
+  Future<String?> replyToIssue(
     int projectId,
     int number,
     String words, {

@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/backend/server_api.dart' show ClientApi;
+import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatDraft, ChatId;
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -8,6 +10,7 @@ import 'package:ruddr_flutter/src/model/pull_request.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
+import '../support/local_servers.dart';
 import 'server_backend_test.dart' show backendOver;
 
 // An issue's glance on the wire (S569; A397's glance over the server's
@@ -42,6 +45,37 @@ wire.IssueGlance _moorings({
   readAt: readAt,
   reached: reached,
 );
+
+/// What a call that gives nothing is answered with, as the server writes it.
+final class _Nothing {
+  const _Nothing();
+
+  Object? toJson() => null;
+}
+
+/// The app on a server that answers your reply's keep with [kept], over the
+/// loopback, and what it's asked for, in order.
+Future<({ClientApi api, List<String> asked})> _keepingReplies(
+  Object kept,
+) async {
+  final asked = <String>[];
+  final server = await fakeRuddr(
+    0,
+    calls: {
+      for (final (call, answer) in [
+        ('reply', kept),
+        ('post', const _Nothing()),
+      ])
+        '/issues/$call': (arguments) {
+          asked.add('$call: ${arguments['words']}');
+          return answer;
+        },
+    },
+  );
+  final api = ClientApi.at(Uri.parse('http://127.0.0.1:${server.port}/'));
+  addTearDown(api.close);
+  return (api: api, asked: asked);
+}
 
 /// [refused]'s reason, when it's the app's [Refused], else [refused].
 Object? reasonOf(Object? refused) => switch (refused) {
@@ -287,6 +321,68 @@ void main() {
         'Fixed by #11.',
         'takes 4',
       ]);
+    },
+  );
+
+  group(
+    'Given a server that answers a reply with what it kept it as, "Ask Docs pass first.",',
+    () {
+      late ClientApi api;
+      late List<String> asked;
+
+      setUp(() async {
+        reachLoopback();
+        (:api, :asked) = await _keepingReplies('Ask Docs pass first.');
+      });
+
+      test('when the app keeps your reply to #7, '
+          'then it has what it was kept as (A804).', () async {
+        final kept = await ServerBackend(api).replyToIssue(
+          const ProjectId(harbor),
+          7,
+          'Ask @Docs pass (chat 4) first.',
+        );
+
+        expect(kept, 'Ask Docs pass first.');
+      });
+
+      test(
+        'when an app from before A804, to which that call gives nothing, keeps your reply to #7 and posts it, '
+        'then the server is asked for both (A804).',
+        () async {
+          await api.client.callServerEndpoint<void>('issues', 'reply', {
+            'projectId': harbor,
+            'number': 7,
+            'words': 'Ask first.',
+          });
+          await api.client.callServerEndpoint<void>('issues', 'post', {
+            'projectId': harbor,
+            'number': 7,
+            'words': 'Ask first.',
+          });
+
+          expect(asked, ['reply: Ask first.', 'post: Ask first.']);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a server from before A804, which answers a reply with nothing, '
+    'when the app keeps your reply to #7, '
+    'then it goes, and the app knows no words it was kept as (A804).',
+    () async {
+      reachLoopback();
+      final (:api, :asked) = await _keepingReplies(const _Nothing());
+
+      final kept = await ServerBackend(
+        api,
+      ).replyToIssue(const ProjectId(harbor), 7, 'Ask first.');
+
+      expect(
+        (kept: kept, asked: asked.join(' / ')),
+        (kept: null, asked: 'reply: Ask first.'),
+      );
     },
   );
 

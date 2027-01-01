@@ -26,6 +26,7 @@ import 'decisions_state.dart' show agentNameProvider;
 import 'issue_glance.dart';
 import 'page_pane.dart' show PagePhoneBar;
 import 'pages_state.dart' show pageStandingProvider;
+import 'review_post.dart' show PostSheet;
 
 // An issue opened on the phone (A473; github.md, *Issues on the phone*;
 // design page 120, An issue, opened): what of it the phone lays out its own
@@ -238,8 +239,7 @@ class PullFoot extends StatelessWidget {
 /// An issue's box at rest on the phone, or a pull request's, [pull] (A784): one
 /// line, in the side's words it writes, or yours kept there. A tap opens the
 /// box in a sheet, the same box ([IssueBox]), which goes once its words go or
-/// Cancel empties it, and stays kept as you put it away. Post reply opens
-/// Post's sheet as the box's goes.
+/// Cancel empties it, and stays kept as you put it away.
 class BoxAtRest extends HookConsumerWidget {
   const BoxAtRest({
     super.key,
@@ -282,16 +282,7 @@ class BoxAtRest extends HookConsumerWidget {
     // The box's sheet, asked for by a tap.
     final typeIn = useState(KeysAsk());
     final boxAsks = useMemoized(PopoverAsks.new);
-    final postAsks = useMemoized(PopoverAsks.new);
-    final gone = useRef(false);
-    useEffect(
-      () => () {
-        gone.value = true;
-        boxAsks.dispose();
-        postAsks.dispose();
-      },
-      const [],
-    );
+    useEffect(() => boxAsks.dispose, const []);
     void openBox() {
       typeIn.value = KeysAsk();
       boxAsks.ask();
@@ -347,23 +338,6 @@ class BoxAtRest extends HookConsumerWidget {
             onFirstNote: onFirstNote,
             onNoted: onNoted,
             onDone: close,
-            // Kept once you left the issue, your words open no Post.
-            onPost: () {
-              if (gone.value) return;
-              postAsks.ask();
-            },
-          ),
-        ),
-        Popover(
-          asks: postAsks,
-          sheetWidth: PostReplySheet.width,
-          anchor: (context, toggle) => const SizedBox.shrink(),
-          panel: (context, close) => PostReplySheet(
-            project: project,
-            number: number,
-            repository: pull?.repository,
-            onPull: pull != null,
-            close: close,
           ),
         ),
       ],
@@ -413,7 +387,6 @@ class _BoxSheet extends ConsumerWidget {
     required this.onFirstNote,
     required this.onNoted,
     required this.onDone,
-    required this.onPost,
   });
 
   final ProjectId project;
@@ -424,14 +397,13 @@ class _BoxSheet extends ConsumerWidget {
   final ValueChanged<FirstNoteOn>? onFirstNote;
   final ValueChanged<String> onNoted;
   final VoidCallback onDone;
-  final VoidCallback onPost;
 
   /// The room at its sides (page 120's `.sh.bx`).
   static const _side = 12.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => BoxSheet(
-    width: PostReplySheet.width,
+    width: PostSheet.width,
     padding: const EdgeInsets.all(_side),
     phoneSides: _side,
     child: IssueBox(
@@ -447,7 +419,6 @@ class _BoxSheet extends ConsumerWidget {
       onFirstNote: onFirstNote,
       onNoted: onNoted,
       onDone: onDone,
-      onPost: onPost,
     ),
   );
 }

@@ -87,6 +87,12 @@ import 'changelog_versions.dart';
 ///   or an enum written by name and read by index, or the other way;
 /// - in an exception both versions have, any of these in its fields.
 ///
+/// A call one version answers with nothing and the other with a value is no
+/// type changed (A804; SPEC §12.1). Where its client takes nothing, it never
+/// reads the answer (`serverpod_client_shared.dart`, `returnVoid`), so whatever
+/// comes is growth, listed. Where its server gives nothing, the client reads
+/// null, and it's a break only for one that takes no null.
+///
 /// A call the new app makes that the last release's server lacks is growth:
 /// it passes, listed, failing only against that server. An argument or a
 /// field added as optional passes both ways, as a new enum value read as
@@ -439,6 +445,9 @@ final class _Type {
   final bool nullable;
 
   _Type get nonNull => _Type(name, arguments, nullable: false);
+
+  /// Whether a call that returns it gives nothing.
+  bool get nothing => name == 'void';
 
   @override
   String toString() {
@@ -974,14 +983,17 @@ final class _Check {
         }
       }
     }
-    _type(
-      way,
-      call.id,
-      served.returns,
-      call.returns,
-      writer: way.server,
-      reader: way.client,
-    );
+    final (answered, read) = (served.returns, call.returns);
+    if (!call.stream && answered.nothing != read.nothing) {
+      if (read.nothing) {
+        way.grows(
+          '${call.id}: answers $answered, and ${way.client.client} takes nothing',
+        );
+        return;
+      }
+      if (read.nullable) return;
+    }
+    _type(way, call.id, answered, read, writer: way.server, reader: way.client);
   }
 
   /// Why [at], which its [reader] requires, breaks when its writer lacks

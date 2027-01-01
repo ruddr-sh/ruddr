@@ -23,13 +23,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart'
 import 'package:ruddr_flutter/src/shell/image_marks.dart'
     show withoutImageMarks;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
-    show
-        IssueBox,
-        IssueGlanceOver,
-        IssueReplyCard,
-        IssueTalk,
-        PostReplyButton,
-        PostReplySheet;
+    show IssueBox, IssueGlanceOver, IssueReplyCard, IssueTalk, PostReplyButton;
 import 'package:ruddr_flutter/src/shell/issue_view.dart'
     show IssueBar, IssueChatButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
@@ -877,7 +871,7 @@ void main() {
 
     testWidgets(
       'when its box is turned to Comment, your reply written and Post reply clicked, '
-      "then Post's sheet stands open on it, the box empty and on Note again.",
+      'then GitHub has it, the box empty and on Note again (A804).',
       (tester) async {
         await openLocalDatabase(tester, backend);
         await turnBoxTo(tester, BoxSwitch.commentLabel);
@@ -893,10 +887,15 @@ void main() {
 
         expect(
           (
-            sheets: find.byType(PostReplySheet).evaluate().length,
+            posted: [
+              for (final (_, _, words) in backend.issueRepliesPosted) words,
+            ].join(' / '),
             box: boxShows(tester),
           ),
-          (sheets: 1, box: (on: ReviewBox.note, words: '')),
+          (
+            posted: 'A fix is on its way.',
+            box: (on: ReviewBox.note, words: ''),
+          ),
         );
       },
     );

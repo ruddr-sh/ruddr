@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
@@ -12,14 +11,15 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy;
 
+import '../support/app.dart' show FakeFrame;
 import '../support/handed_view.dart' show closeRuddr;
-import '../support/keys.dart' show pressKey;
 import '../support/long_lists.dart' show listExtentIn, positionIn;
 import '../support/motion.dart' show eachFrame, motionLimit;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_comment.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/reply_posts.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -34,12 +34,13 @@ import 'review_itself_test.dart' show noteButton;
 const _words = 'Yes, both do. It goes to 2.4 this week.';
 const _ask = 'Say which releases read it so.';
 
-/// Opens PR #212's review on [backend], its server as new as the app, given the
-/// window, on its Conversation.
+/// Opens PR #212's review on [backend] in a desktop's window, its server as new as
+/// the app, given the window, on its Conversation.
 Future<void> opens(WidgetTester tester, FakeBackend backend) async {
   await startWithReview(
     tester,
     backend,
+    frame: FakeFrame(),
     overrides: builds(backend, app: 1300, server: 1300),
   );
   await openReviewExpanded(tester);
@@ -91,36 +92,33 @@ void main() {
       );
 
       testWidgets(
-        'when Yes, both do. It goes to 2.4 this week. is written in the box and Post reply clicked, '
-        "then it waits on a card at the Conversation's end, the box empty, Post's card open on it, and nothing on GitHub.",
+        'when Yes, both do. It goes to 2.4 this week. is written in the box and Enter pressed, '
+        "then it waits on a card at the Conversation's end, the box empty, and nothing on GitHub (A804).",
         (tester) async {
           await opens(tester, backend);
-          await writeInPullBox(tester, _words);
 
-          await clickInPullBox(tester, PostReplyButton.label);
+          await keepInPullBox(tester, _words);
 
           expect(
             (
               waits: commentsWaiting(tester).join(' / '),
               box: pullBoxShows(tester).words,
-              cards: find.byType(PostReplySheet).evaluate().length,
               posted: backend.issueRepliesPosted.length,
             ),
-            (waits: _words, box: '', cards: 1, posted: 0),
+            (waits: _words, box: '', posted: 0),
           );
         },
       );
 
-      group("when it is kept there, and Post reply clicked on Post's card,", () {
+      group('when it is written there and Post reply clicked,', () {
         Future<void> posts(WidgetTester tester) async {
           await opens(tester, backend);
           await writeInPullBox(tester, _words);
           await clickInPullBox(tester, PostReplyButton.label);
-          await sendReply(tester);
         }
 
         testWidgets(
-          'then GitHub gets it as a comment on #212 of its own repository, and no review.',
+          'then GitHub gets it as a comment on #212 of its own repository, and no review (A804).',
           (tester) async {
             await posts(tester);
 
@@ -172,14 +170,11 @@ void main() {
       });
 
       testWidgets(
-        "when it is kept there, Post's card closed with Escape, and Post reply clicked on the card it waits on and on Post's, "
+        'when it is kept there with Enter, and Post reply clicked on the card it waits on, '
         'then the box closes to its line, its buttons gone (A784; design page 153).',
         (tester) async {
           await opens(tester, backend);
-          await writeInPullBox(tester, _words);
-          await clickInPullBox(tester, PostReplyButton.label);
-          await pressKey(tester, LogicalKeyboardKey.escape);
-          await letPageSettle(tester);
+          await keepInPullBox(tester, _words);
 
           await tester.tap(
             find.descendant(
@@ -188,9 +183,106 @@ void main() {
             ),
           );
           await letPageSettle(tester);
-          await sendReply(tester);
 
           expect(pullBoxOpen(tester), (keys: false, buttons: 0));
+        },
+      );
+
+      testWidgets(
+        'when it is written in the box, '
+        'then the box says that it goes as you-there, before Post reply (A804).',
+        (tester) async {
+          await opens(tester, backend);
+
+          await writeInPullBox(tester, _words);
+
+          expect(goesAsIn(tester, pullBox), (
+            says: 'As you-there',
+            cut: false,
+            before: true,
+            level: true,
+          ));
+        },
+      );
+
+      testWidgets(
+        'when it is written there, Post reply clicked and GitHub slow to answer, '
+        'then it holds still on its card, dimmed, none of its buttons taking a press (A804).',
+        (tester) async {
+          holdPost(backend);
+          await opens(tester, backend);
+          await writeInPullBox(tester, _words);
+
+          await clickInPullBox(tester, PostReplyButton.label);
+
+          expect(cardStands(tester, _words), (dimmed: true, presses: ''));
+        },
+      );
+
+      testWidgets(
+        'when it is written there, Post reply clicked and GitHub refuses it, '
+        "then it waits on its card with GitHub's words for why (A804).",
+        (tester) async {
+          backend.issuePostRefusal = 'Validation Failed: the PR is locked';
+          await opens(tester, backend);
+          await writeInPullBox(tester, _words);
+
+          await clickInPullBox(tester, PostReplyButton.label);
+
+          expect(
+            (
+              waits: commentsWaiting(tester).join(' / '),
+              why: find
+                  .descendant(
+                    of: replyCard,
+                    matching: find.text('Validation Failed: the PR is locked'),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (waits: _words, why: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it is written there, Post reply clicked and GitHub takes it, its answer lost on the way, '
+        'then the Conversation ends in it once the server finds it there, and GitHub got it once (A804).',
+        (tester) async {
+          backend.losesIssuePostAnswer = true;
+          await opens(tester, backend);
+          await writeInPullBox(tester, _words);
+
+          await clickInPullBox(tester, PostReplyButton.label);
+
+          expect(
+            (
+              posted: repliesPosted(backend).join(' / '),
+              said: lastSaid(tester),
+              waits: commentsWaiting(tester).length,
+            ),
+            (posted: _words, said: ('you-there', _words), waits: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Yes, both do. is kept there with Enter, It goes to 2.4 this week. written in the box, and Add to reply clicked, '
+        'then one comment waits with both, and nothing reaches GitHub (A804).',
+        (tester) async {
+          await opens(tester, backend);
+          await keepInPullBox(tester, 'Yes, both do.');
+          await writeInPullBox(tester, 'It goes to 2.4 this week.');
+
+          await clickInPullBox(tester, PostReplyButton.addLabel);
+
+          expect(
+            (
+              waits: commentsWaiting(tester).join(' / '),
+              posted: repliesPosted(backend).length,
+            ),
+            (waits: 'Yes, both do.\n\nIt goes to 2.4 this week.', posted: 0),
+          );
         },
       );
 
@@ -377,10 +469,7 @@ void main() {
     (tester) async {
       final backend = answering();
       await opens(tester, backend);
-      await writeInPullBox(tester, 'Yes, both do.');
-      await clickInPullBox(tester, PostReplyButton.label);
-      await pressKey(tester, LogicalKeyboardKey.escape);
-      await letPageSettle(tester);
+      await keepInPullBox(tester, 'Yes, both do.');
       Finder inCard(Finder finder) => find.descendant(
         of: inConversation(find.byType(IssueReplyCard)),
         matching: finder,
@@ -438,8 +527,8 @@ void main() {
 
   testWidgets(
     "Given PR #212's Conversation with forty comments, read at its top, "
-    'when a comment is written in the box at its foot and Post reply clicked, '
-    'then the view goes to it, over the box.',
+    'when a comment is written in the box at its foot and Enter pressed, '
+    'then the view goes to the card it waits on, over the box.',
     (tester) async {
       final backend = PullReview.backend(
         github: ReviewGitHub(
@@ -459,9 +548,8 @@ void main() {
       await opens(tester, backend);
       positionIn(tester, conversation).jumpTo(0);
       await letPageSettle(tester);
-      await writeInPullBox(tester, _words);
 
-      await clickInPullBox(tester, PostReplyButton.label);
+      await keepInPullBox(tester, _words);
       await letPageSettle(tester);
 
       final card = tester.getRect(inConversation(find.byType(IssueReplyCard)));
