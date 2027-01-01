@@ -108,6 +108,7 @@ class Tip extends SingleChildRenderObjectWidget {
     this.above = false,
     this.onPhone = false,
     this.onPhoneTap = false,
+    this.clears = false,
     this.widest,
     this.onTapped,
     required Widget super.child,
@@ -131,6 +132,7 @@ class Tip extends SingleChildRenderObjectWidget {
        also = null,
        onPhone = false,
        onPhoneTap = false,
+       clears = false,
        onTapped = null;
 
   /// Its words; null for a [rich] one.
@@ -160,6 +162,11 @@ class Tip extends SingleChildRenderObjectWidget {
   /// under it, as a window's pace mark's stands over its bar (design page
   /// 24's `.ptip`).
   final bool above;
+
+  /// Whether it stands clear of the whole of its control, under its foot, where that
+  /// can be taller than a button, as the squares of a job's runs (A814): from its
+  /// middle, it would stand over them.
+  final bool clears;
 
   /// The widest it goes, its words wrapping inside, as a path's tip does; as
   /// wide as its words when null.
@@ -234,6 +241,9 @@ const _dismissDelay = Duration(milliseconds: 100);
 /// How far under its control's middle a tip stands, or over it where it's
 /// [Tip.above] or there's no room under it, as Flutter's tooltip stood.
 const _tipOffset = 24.0;
+
+/// How far past its control one that [Tip.clears] it stands (design page 163's).
+const _tipGap = 5.0;
 
 /// The window's one place a tip shows, over everything in it (A336): it
 /// shows the tip its [Tip]s tell it of, one at a time, at once as the
@@ -481,6 +491,7 @@ class _TipLayerState extends ConsumerState<TipLayer>
     return ShownTip(
       target: target,
       above: tip.above,
+      clears: tip.clears,
       foot: MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0,
       child: IgnorePointer(
         // One with keys or styles of its own keeps while the pointer is on
@@ -762,29 +773,34 @@ class ShownTip extends SingleChildRenderObjectWidget {
     super.key,
     required this.target,
     required this.above,
+    this.clears = false,
     required this.foot,
     required super.child,
   });
 
   final RenderBox target;
   final bool above;
+
+  /// Whether it stands past the whole of [target], as [Tip.clears] has it.
+  final bool clears;
   final double foot;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderTipPlace(target, above, foot);
+      _RenderTipPlace(target, above, clears, foot);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
     (renderObject as _RenderTipPlace)
       ..target = target
       ..above = above
+      ..clears = clears
       ..foot = foot;
   }
 }
 
 class _RenderTipPlace extends RenderProxyBox {
-  _RenderTipPlace(this._target, this._above, this._foot);
+  _RenderTipPlace(this._target, this._above, this._clears, this._foot);
 
   /// Painted again on its own, at each frame that comes, so that what it
   /// stands over isn't.
@@ -823,6 +839,13 @@ class _RenderTipPlace extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  bool _clears;
+  set clears(bool value) {
+    if (value == _clears) return;
+    _clears = value;
+    markNeedsPaint();
+  }
+
   double _foot;
   set foot(double value) {
     if (value == _foot) return;
@@ -854,15 +877,15 @@ class _RenderTipPlace extends RenderProxyBox {
     if (child == null || !target.attached || !target.hasSize) return;
     final transform = target.getTransformTo(this);
     if (transform.determinant() == 0) return;
-    final middle = MatrixUtils.transformPoint(
+    final stands = MatrixUtils.transformRect(
       transform,
-      target.size.center(Offset.zero),
+      Offset.zero & target.size,
     );
     final at = positionDependentBox(
       size: _room,
       childSize: child.size,
-      target: middle,
-      verticalOffset: _tipOffset,
+      target: stands.center,
+      verticalOffset: _clears ? stands.height / 2 + _tipGap : _tipOffset,
       preferBelow: !_above,
     );
     _at = at;

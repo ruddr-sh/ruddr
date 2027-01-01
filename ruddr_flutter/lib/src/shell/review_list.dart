@@ -42,6 +42,7 @@ import '../widgets/whole_line.dart';
 import 'begun_notes.dart';
 import 'chat_avatar.dart';
 import 'check_log_state.dart' show checkLogProvider, checkLogsLackProvider;
+import 'checks_progress.dart';
 import 'code_path.dart' show FileMark;
 import 'find_field.dart' show FindField;
 import 'info_run.dart' show FileName;
@@ -474,6 +475,7 @@ class ReviewList extends HookConsumerWidget {
       ReviewChecksShows(:final check) => check,
       _ => null,
     };
+    if (!onChecks) checks.drops();
     if (onChecks && !flat) {
       // What failed first is read ahead, as you go to it next.
       if (review.checks case final read?) {
@@ -792,111 +794,133 @@ class ReviewList extends HookConsumerWidget {
               child: _OverPackages(
                 page: review.page,
                 footRoom: footRoom,
-                child: GlideScrollView.slivers(
-                  controller: scroll,
-                  slivers: [
-                    // What's left and the keys stay over the list as it scrolls,
-                    // on every key, and on a view too short for them the keys alone
-                    // (review.md, *The list's head stays too*).
-                    PinnedHead(
-                      room: heads,
-                      ground: palette.page,
-                      first: inset(
-                        top: 6,
-                        GlideColumn(
-                          children: [
-                            // The unit it's narrowed to, over its progress and its keys
-                            // (A297; page 72's `.scope`).
-                            if (review.scope case final scope?)
-                              if (review.unitOf(scope) case final unit?)
-                                ReviewScopeChip(
-                                  key: const ValueKey(ReviewScopeChip),
-                                  review: review,
-                                  unit: unit,
-                                  onUnscope: onUnscope,
+                // Its rows hold their places while the pointer is on them (A814).
+                child: MouseRegion(
+                  opaque: false,
+                  onEnter: (_) => checks.rests(true),
+                  onExit: (_) => checks.rests(false),
+                  child: GlideScrollView.slivers(
+                    controller: scroll,
+                    slivers: [
+                      // What's left and the keys stay over the list as it scrolls,
+                      // on every key, and on a view too short for them the keys alone
+                      // (review.md, *The list's head stays too*).
+                      PinnedHead(
+                        room: heads,
+                        ground: palette.page,
+                        first: inset(
+                          top: 6,
+                          GlideColumn(
+                            children: [
+                              // The unit it's narrowed to, over its progress and its keys
+                              // (A297; page 72's `.scope`).
+                              if (review.scope case final scope?)
+                                if (review.unitOf(scope) case final unit?)
+                                  ReviewScopeChip(
+                                    key: const ValueKey(ReviewScopeChip),
+                                    review: review,
+                                    unit: unit,
+                                    onUnscope: onUnscope,
+                                  ),
+                              // Its room kept while its files are on their way.
+                              if (progress.all > 0 || steps != null)
+                                ReviewProgress(
+                                  key: const ValueKey(ReviewProgress),
+                                  left: progress.left,
+                                  all: progress.all,
+                                  added: added,
+                                  removed: removed,
                                 ),
-                            // Its room kept while its files are on their way.
-                            if (progress.all > 0 || steps != null)
-                              ReviewProgress(
-                                key: const ValueKey(ReviewProgress),
-                                left: progress.left,
-                                all: progress.all,
-                                added: added,
-                                removed: removed,
+                            ],
+                          ),
+                        ),
+                        last: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _ReviewKeys(
+                              review: review,
+                              chosen: keyed,
+                              holds: _KeysHold(
+                                units: whole.units.length,
+                                files: steps == null ? fileCount : null,
+                                commits: steps == null
+                                    ? review.commits.length
+                                    : null,
+                                waiting: placed.waiting ?? 0,
+                                open: placed.open,
+                                checks: checksHeld.value,
                               ),
+                              checksCome: checksCome,
+                              onKey: onKey,
+                            ),
                           ],
                         ),
-                      ),
-                      last: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _ReviewKeys(
-                            review: review,
-                            chosen: keyed,
-                            holds: _KeysHold(
-                              units: whole.units.length,
-                              files: steps == null ? fileCount : null,
-                              commits: steps == null
-                                  ? review.commits.length
-                                  : null,
-                              waiting: placed.waiting ?? 0,
-                              open: placed.open,
-                              checks: checksHeld.value,
-                            ),
-                            checksCome: checksCome,
-                            onKey: onKey,
-                          ),
-                          // The phone's one Find stands over the list, whichever key
-                          // it's on.
-                          // It stays while it holds words, however few a new
-                          // commit's checks are yet.
-                          if (onChecks &&
-                              !phone &&
-                              !flat &&
-                              (checksFound(checksNow) ||
-                                  checks.typed.isNotEmpty))
+                        // How far its checks are, over their Find and their list.
+                        under: switch (checksNow) {
+                          final now? when onChecks && !flat && now.checks > 0 =>
                             FadeTransition(
                               opacity: came,
-                              child: _CheckFind(
-                                words: checks.typed,
-                                onChanged: checks.look,
+                              child: _ChecksHead(
+                                counts: now,
+                                checks: review.checks,
                               ),
                             ),
-                        ],
+                          _ => null,
+                        },
+                        // The phone's one Find stands over the list, whichever key
+                        // it's on.
+                        // It stays while it holds words, however few a new
+                        // commit's checks are yet.
+                        foot:
+                            onChecks &&
+                                !phone &&
+                                !flat &&
+                                (checksFound(checksNow) ||
+                                    checks.typed.isNotEmpty)
+                            ? FadeTransition(
+                                opacity: came,
+                                child: _CheckFind(
+                                  words: checks.typed,
+                                  onChanged: checks.look,
+                                ),
+                              )
+                            : null,
                       ),
-                    ),
-                    KeptHeads(
-                      room: heads,
-                      ground: palette.page,
-                      rows: stood.rows,
-                      heads: headsOver,
-                      builder: (context, head, toRow) =>
-                          inset(switch (rowOfKey[head]) {
-                            final _FolderInReview folder => Builder(
-                              builder: (context) => ReviewKeptFolder(
-                                folder: folder.rowIn(context),
-                                onTap: toRow,
+                      KeptHeads(
+                        room: heads,
+                        ground: palette.page,
+                        rows: stood.rows,
+                        heads: headsOver,
+                        builder: (context, head, toRow) =>
+                            inset(switch (rowOfKey[head]) {
+                              final _FolderInReview folder => Builder(
+                                builder: (context) => ReviewKeptFolder(
+                                  folder: folder.rowIn(context),
+                                  onTap: toRow,
+                                ),
                               ),
+                              final row? => row,
+                              null => const SizedBox.shrink(),
+                            }),
+                        list: SliverFadeTransition(
+                          opacity: came,
+                          sliver: SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              _listSide,
+                              0,
+                              _listSide,
+                              12 +
+                                  footRoom +
+                                  (packagesStand
+                                      ? ReviewPackagesLine.height
+                                      : 0),
                             ),
-                            final row? => row,
-                            null => const SizedBox.shrink(),
-                          }),
-                      list: SliverFadeTransition(
-                        opacity: came,
-                        sliver: SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            _listSide,
-                            0,
-                            _listSide,
-                            12 +
-                                footRoom +
-                                (packagesStand ? ReviewPackagesLine.height : 0),
+                            sliver: list,
                           ),
-                          sliver: list,
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -938,6 +962,23 @@ Animation<double> _useComes(BuildContext context, Object view) {
     return null;
   }, [view]);
   return came;
+}
+
+/// [ChecksProgress] over the list of its checks, in the room design page 163 gives
+/// it (`.jh`).
+class _ChecksHead extends StatelessWidget {
+  const _ChecksHead({required this.counts, required this.checks});
+
+  final CheckCounts counts;
+  final ReviewChecks? checks;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: FormFactor.of(context) == FormFactor.phone
+        ? const EdgeInsets.fromLTRB(17, 18, 17, 12)
+        : const EdgeInsets.fromLTRB(16, 14, 16, 12),
+    child: ChecksProgress(counts: counts, checks: checks),
+  );
 }
 
 /// Find a check, over the desktop's list of more than twenty ([checksFound]).
@@ -1011,6 +1052,8 @@ class ReviewListOpening extends HookWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (onChecks && checks.checks > 0)
+                    _ChecksHead(counts: checks, checks: null),
                   if (onChecks && !phone && checksFound(checks))
                     IgnorePointer(
                       child: _CheckFind(words: '', onChanged: (_) {}),

@@ -514,13 +514,14 @@ String tookLabel(Duration span) {
 /// How long a check that began at [since] has run at [now], as its row says
 /// it while it runs (design page 98's `.ck-t`): `22 s so far` within the
 /// minute, then its whole minutes, `4 min so far`.
-String soFarLabel(DateTime since, DateTime now) {
-  final span = now.difference(since);
-  final shown = span < const Duration(minutes: 1)
-      ? span
-      : Duration(minutes: span.inMinutes);
-  return '${tookLabel(shown)} so far';
-}
+String soFarLabel(DateTime since, DateTime now) =>
+    '${roundTookLabel(now.difference(since))} so far';
+
+/// [span] as [tookLabel] says it, to its whole minutes once it's one: `22 s`,
+/// `6 min`, `1 h 4 min` (design page 163's `.jr em`).
+String roundTookLabel(Duration span) => tookLabel(
+  span < const Duration(minutes: 1) ? span : Duration(minutes: span.inMinutes),
+);
 
 /// The same of one of its steps, to the second (design page 149's `.sp`):
 /// `4 min 20 s so far`. It changes as [elapsedLabel] does.

@@ -100,6 +100,7 @@ class ReviewChecksRow {
     this.endedAt,
     this.url,
     this.step,
+    this.waits,
   });
 
   /// Its key among its commit's checks: one that runs again comes under a
@@ -125,20 +126,54 @@ class ReviewChecksRow {
   /// none for any other.
   final String? step;
 
+  /// Whether one that runs waits its turn for a machine; null for one that ended,
+  /// for one GitHub says nothing more of, and from a server before S1038.
+  final bool? waits;
+
+  /// Whether it waits its turn, as its server says, or, where it doesn't, as a run
+  /// that never began: a commit's status goes until it ends.
+  bool get waiting =>
+      state == ReviewChecksState.running &&
+      (waits ?? (startedAt == null && number != null));
+
+  /// Whether it failed, or was cancelled.
+  bool get notSuccessful =>
+      state == ReviewChecksState.failed || state == ReviewChecksState.cancelled;
+
+  /// The number GitHub gave it as it was made, higher than those before it; null for
+  /// a commit's status, which has none.
+  int? get number => switch (id.split('/')) {
+    ['run', final number] => int.tryParse(number),
+    _ => null,
+  };
+
+  /// How long it took, once it ended; null for one GitHub keeps no times of, and
+  /// for a skipped one, which took none.
+  Duration? get took => switch ((startedAt, endedAt)) {
+    (final began?, final ended?)
+        when state != ReviewChecksState.running &&
+            state != ReviewChecksState.skipped &&
+            !ended.isBefore(began) =>
+      ended.difference(began),
+    _ => null,
+  };
+
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ReviewChecksRow &&
-      other.id == id &&
-      other.name == name &&
-      other.state == state &&
-      other.startedAt == startedAt &&
-      other.endedAt == endedAt &&
-      other.url == url &&
-      other.step == step;
+          other.id == id &&
+          other.name == name &&
+          other.state == state &&
+          other.startedAt == startedAt &&
+          other.endedAt == endedAt &&
+          other.url == url &&
+          other.step == step &&
+          other.waits == waits;
 
   @override
   int get hashCode =>
-      Object.hash(id, name, state, startedAt, endedAt, url, step);
+      Object.hash(id, name, state, startedAt, endedAt, url, step, waits);
 }
 
 /// The checks of a PR's last commit (S698), as the server last read them.
@@ -169,7 +204,8 @@ class ReviewChecks implements CheckCounts {
   @override
   final String? failingCheck;
 
-  /// Each of them, in no order of its own ([standing]).
+  /// Each of them, in no order of its own ([standing], and by job in
+  /// `check_jobs.dart`).
   final List<ReviewChecksRow> rows;
 
   /// Those that stand as [state], in the order the review lists them: what

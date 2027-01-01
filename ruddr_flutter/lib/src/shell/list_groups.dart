@@ -250,6 +250,7 @@ class ListButton extends StatelessWidget {
     this.selected,
     this.expanded,
     required this.onTap,
+    this.onLongPress,
     required Widget this.child,
   }) : builder = null;
 
@@ -265,6 +266,7 @@ class ListButton extends StatelessWidget {
     this.builder,
   }) : hovered = null,
        selected = null,
+       onLongPress = null,
        child = null;
 
   final ValueNotifier<bool>? hovered;
@@ -275,12 +277,16 @@ class ListButton extends StatelessWidget {
   final bool? selected;
   final bool? expanded;
   final VoidCallback onTap;
+
+  /// What a long press on it does on the phone, as opening its row's menu.
+  final VoidCallback? onLongPress;
   final Widget? child;
   final Widget Function(BuildContext context, ControlLook look)? builder;
 
   @override
   Widget build(BuildContext context) => Control(
     onTap: onTap,
+    onLongPress: onLongPress,
     onHover: switch (hovered) {
       final hovered? => (over) => hovered.value = over,
       null => null,

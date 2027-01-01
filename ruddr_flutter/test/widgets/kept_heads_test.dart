@@ -14,12 +14,14 @@ import '../support/motion.dart';
 
 /// A list of 60 black rows, each 40 tall and taking the keyboard, under a
 /// pinned head 60 tall, in the part Rows, whose heading, 30 tall, the list
-/// keeps, both on white.
+/// keeps, both on white. [howFar], the head says how far it is under its keys, and
+/// has a Find under that, 120 tall in all.
 class _Rows extends StatefulWidget {
-  const _Rows(this.nodes, this.controller);
+  const _Rows(this.nodes, this.controller, {this.howFar = false});
 
   final List<FocusNode> nodes;
   final ScrollController controller;
+  final bool howFar;
 
   @override
   State<_Rows> createState() => _RowsState();
@@ -41,6 +43,12 @@ class _RowsState extends State<_Rows> {
         ground: const Color(0xFFFFFFFF),
         first: const SizedBox(height: 30, child: Text('What is left')),
         last: const SizedBox(height: 30, child: Text('Keys')),
+        under: widget.howFar
+            ? const SizedBox(height: 30, child: Text('How far'))
+            : null,
+        foot: widget.howFar
+            ? const SizedBox(height: 30, child: Text('Find'))
+            : null,
       ),
       KeptHeads(
         room: _room,
@@ -77,13 +85,15 @@ class _RowsState extends State<_Rows> {
   );
 }
 
-/// The list of [nodes]' rows on [controller], 400 tall, its top [top] down
-/// the window.
+/// The list of [nodes]' rows on [controller], [tall] tall, its top [top] down
+/// the window, its head saying [howFar] it is.
 Future<void> _showRows(
   WidgetTester tester,
   List<FocusNode> nodes,
   ScrollController controller, {
   required double top,
+  double tall = 400,
+  bool howFar = false,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: AppTheme.light,
@@ -96,8 +106,8 @@ Future<void> _showRows(
           style: const TextStyle(fontSize: 12, color: Color(0xFF808080)),
           child: SizedBox(
             width: 300,
-            height: 400,
-            child: _Rows(nodes, controller),
+            height: tall,
+            child: _Rows(nodes, controller, howFar: howFar),
           ),
         ),
       ),
@@ -118,7 +128,96 @@ Future<void> _showRows(
   return (nodes, controller);
 }
 
+/// Which parts of the pinned head can be pressed, from the top down.
+List<String> _headShown(WidgetTester tester) =>
+    [
+      for (final part in const ['What is left', 'Keys', 'How far', 'Find'])
+        if (find.text(part).hitTestable().evaluate().isNotEmpty) part,
+    ]..sort(
+      (a, b) => tester
+          .getTopLeft(find.text(a))
+          .dy
+          .compareTo(tester.getTopLeft(find.text(b)).dy),
+    );
+
 void main() {
+  testWidgets(
+    'Given a list in a view tall enough for its head, which says how far it is over its Find, '
+    'when it scrolls, '
+    'then the whole head stays over it (A814).',
+    (tester) async {
+      final (nodes, controller) = _sixtyRows();
+      await _showRows(
+        tester,
+        nodes,
+        controller,
+        top: 0,
+        tall: 420,
+        howFar: true,
+      );
+
+      controller.jumpTo(700);
+      await settle(tester);
+
+      expect(_headShown(tester), ['What is left', 'Keys', 'How far', 'Find']);
+    },
+  );
+
+  testWidgets(
+    'Given a list in a view too short for its head with how far it is in it, and tall enough for the rest, '
+    'when it scrolls, '
+    'then how far it is alone scrolls away, and its Find stands under its keys, the heading kept under that (A814).',
+    (tester) async {
+      final (nodes, controller) = _sixtyRows();
+      await _showRows(
+        tester,
+        nodes,
+        controller,
+        top: 0,
+        tall: 300,
+        howFar: true,
+      );
+      final before = _headShown(tester);
+
+      controller.jumpTo(700);
+      await settle(tester);
+
+      expect(before, ['What is left', 'Keys', 'How far', 'Find']);
+      expect(_headShown(tester), ['What is left', 'Keys', 'Find']);
+      final looks = tester.getRect(find.text('Find'));
+      expect(looks.top, tester.getRect(find.text('Keys')).bottom);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('kept'))).dy,
+        looks.bottom,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a list in a view too short for its head even without how far it is, '
+    'when it scrolls, '
+    'then its keys and its Find alone stay over it, one under the other (A814).',
+    (tester) async {
+      final (nodes, controller) = _sixtyRows();
+      await _showRows(
+        tester,
+        nodes,
+        controller,
+        top: 0,
+        tall: 240,
+        howFar: true,
+      );
+
+      controller.jumpTo(700);
+      await settle(tester);
+
+      expect(_headShown(tester), ['Keys', 'Find']);
+      final keys = tester.getRect(find.text('Keys'));
+      expect(keys.top, 0);
+      expect(tester.getRect(find.text('Find')).top, keys.bottom);
+    },
+  );
+
   testWidgets(
     'Given a list under its head, scrolled so that row 20 stands just under its kept heading, with the keyboard on it, '
     'when Shift+Tab goes up a row, '

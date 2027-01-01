@@ -1280,6 +1280,7 @@ ReviewChecksRow _reviewChecksRowOf(wire.ReviewChecksRow row) => ReviewChecksRow(
   endedAt: row.endedAt,
   url: row.url,
   step: row.step,
+  waits: row.waits,
 );
 
 ReviewChecksState _reviewChecksStateOf(wire.ReviewChecksState state) =>

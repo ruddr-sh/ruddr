@@ -131,6 +131,10 @@ abstract final class Radii {
   /// A decision's flash over its words as a patch changes them.
   static const flashMark = 4.0;
 
+  /// The square of a check's run among its job's, and the phone's, larger (A814).
+  static const runSquare = 1.5;
+  static const runSquareOnPhone = 2.0;
+
   /// The bracket under Machine's big bar that spans the VM's share.
   static const bracketMark = 4.0;
 }

@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_checks.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart' show GlideList;
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'descendant.dart';
@@ -155,8 +156,10 @@ String checksKeyRead(WidgetTester tester) => [
     if (key.startsWith('Checks')) key.substring('Checks'.length).trim(),
 ].join();
 
-/// How a mark that turns, a ring, reads beside ✕, ✓ and –.
+/// How a mark that turns, a ring, reads beside ✕, ✓ and –; and one that doesn't, of
+/// a check that waits its turn.
 const _ring = '◌';
+const _still = '○';
 
 /// Presses Checks' key over the review's list, whose list is the checks then, and
 /// waits out what that moves.
@@ -189,7 +192,8 @@ Finder checkLine(String name) => inChecks(
 );
 
 /// Each line of the checks' list, from the top down, as it reads from its
-/// start: its marks, ◌ for the ring, and its words, its buttons left out.
+/// start: its marks, ◌ for the ring, ○ for one that waits, and its words, its
+/// buttons and its squares left out.
 List<String> checksRead(WidgetTester tester) {
   final words = <(Offset, String)>[
     for (final element in inChecks(find.byType(RichText)).evaluate())
@@ -197,7 +201,16 @@ List<String> checksRead(WidgetTester tester) {
           when !text.text.toPlainText().contains('\u{fffc}'))
         (_middleOf(element), text.text.toPlainText().trim()),
     for (final element in inChecks(find.byType(TurningRing)).evaluate())
-      (_middleOf(element), _ring),
+      (
+        _middleOf(element),
+        (element.widget as TurningRing).turning ? _ring : _still,
+      ),
+    for (final element in inChecks(
+      find.byWidgetPredicate(
+        (widget) => widget is Glyph && widget.data == Glyphs.check,
+      ),
+    ).evaluate())
+      (_middleOf(element), '✓'),
   ]..sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
   final lines = <List<(Offset, String)>>[];
   for (final word in words) {

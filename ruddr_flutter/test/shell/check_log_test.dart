@@ -1019,32 +1019,30 @@ void main() {
               ),
       );
 
-      testWidgets(
-        'when Checks is clicked, 1 passed is opened and Analyze is clicked, '
-        'then its log stands beside the list, its steps folded.',
-        (tester) async {
-          await openChecksOn(tester, backend);
-          await pressOn(tester, inChecks(find.text('1 passed')));
+      testWidgets('when Checks is clicked and Analyze is clicked, '
+          'then its log stands beside the list, its steps folded.', (
+        tester,
+      ) async {
+        await openChecksOn(tester, backend);
 
-          await pressOn(tester, checkLine('Analyze'));
+        await pressOn(tester, checkLine('Analyze'));
 
-          expect(
-            {
-              'starts': tester.getRect(checkLog).left,
-              'rows': logRows(tester),
-              'lines': logShown(tester),
-            },
-            {
-              'starts': moreOrLessEquals(
-                tester.getRect(reviewList).right,
-                epsilon: 1,
-              ),
-              'rows': ['Analyze the app'],
-              'lines': isEmpty,
-            },
-          );
-        },
-      );
+        expect(
+          {
+            'starts': tester.getRect(checkLog).left,
+            'rows': logRows(tester),
+            'lines': logShown(tester),
+          },
+          {
+            'starts': moreOrLessEquals(
+              tester.getRect(reviewList).right,
+              epsilon: 1,
+            ),
+            'rows': ['Analyze the app'],
+            'lines': isEmpty,
+          },
+        );
+      });
     },
   );
 
@@ -1111,7 +1109,7 @@ void main() {
 
     testWidgets(
       'when Checks is clicked and it fails with no log open, '
-      'then it goes to Failed there, and no log opens by itself (review-list/p1 A).',
+      'then it stands failed there, over the step it failed at, and no log opens by itself (review-list/p1 A).',
       (tester) async {
         await openChecksOn(tester, backend);
 
@@ -1126,12 +1124,13 @@ void main() {
 
         expect(
           {
-            'read': checksRead(tester).join(', '),
+            'read': checksRead(tester).skip(1).join(', '),
+            'mark': checksRead(tester).first.split(' | ').first,
             'log': checkLog.evaluate().length,
           },
           {
-            'read':
-                'Failed | 1, ✕ | ${CheckLogs.kind} | 5 min 20 s, station harbor, ubuntu-latest, 1 passed',
+            'read': '${CheckLogs.testStep}, ✓ | Analyze | 1 min',
+            'mark': '✕',
             'log': 0,
           },
         );
@@ -1206,112 +1205,61 @@ void main() {
     },
   );
 
-  group(
-    "Given PR #212's review, 14 of its 30 checks failed, twelve of one kind,",
-    () {
-      late FakeBackend backend;
-
-      setUp(() => backend = CheckLogs.backend(CheckLogs.many));
-
-      testWidgets('when Checks is clicked, '
-          'then each kind stands on one line, with how many of it failed.', (
+  testWidgets(
+    "Given PR #212's review, 14 of its 30 checks failed, twelve of a job's fifteen, "
+    'when Checks is clicked, '
+    'then each job with a failure comes first, with how many failed, the first few of its runs under it and how many more did.',
+    (tester) async {
+      await openChecksOn(
         tester,
-      ) async {
-        await openChecksOn(tester, backend);
-
-        expect(checksRead(tester), [
-          'Failed | 14',
-          'Integration tests | 12 of 15',
-          'Charts | 2 of 2',
-          '16 passed',
-        ]);
-      });
-
-      testWidgets(
-        'when Checks is clicked and the integration tests are opened, '
-        'then the first few of them stand under them.',
-        (tester) async {
-          await openChecksOn(tester, backend);
-
-          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-
-          expect(checksRead(tester).sublist(1, 8), [
-            'Integration tests | 12 of 15',
-            'station 1, ubuntu-latest',
-            'station 2, ubuntu-latest',
-            'station 3, ubuntu-latest',
-            'station 4, ubuntu-latest',
-            'station 5, ubuntu-latest',
-            '7 more',
-          ]);
-        },
+        CheckLogs.backend(CheckLogs.many),
+        window: const Size(1480, 1200),
       );
 
-      testWidgets(
-        'when Checks is clicked, the integration tests are opened and 7 more is clicked, '
-        'then all twelve stand under their kind.',
-        (tester) async {
-          await openChecksOn(tester, backend);
-          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-
-          await pressOn(tester, inChecks(find.text('7 more')));
-
-          expect(
-            inChecks(find.text('station 12, ubuntu-latest')),
-            findsOneWidget,
-          );
-        },
-      );
-
-      testWidgets('when Checks is clicked and 16 passed is opened, '
-          'then those that passed stand by kind too, the most first.', (
-        tester,
-      ) async {
-        await openChecksOn(tester, backend);
-
-        await pressOn(tester, inChecks(find.text('16 passed')));
-
-        final read = checksRead(tester);
-        expect(read.sublist(read.indexOf('16 passed')), [
-          '16 passed',
-          'Unit tests | 12',
-          'Integration tests | 3',
-          'Analyze',
-        ]);
-      });
-
-      testWidgets(
-        'when Checks is clicked and windows is typed in Find a check, '
-        'then it alone stands, under its kind.',
-        (tester) async {
-          await openChecksOn(tester, backend);
-
-          await tester.enterText(
-            inReviewList(find.byType(EditableText)),
-            'windows',
-          );
-          await letPageSettle(tester);
-
-          expect(checksRead(tester), [
-            'Failed | 1',
-            'Charts',
-            'windows-latest',
-          ]);
-        },
-      );
+      expect(checksRead(tester).where((row) => row != CheckLogs.testStep), [
+        'Charts | 2 failed of 2',
+        '✕ | ubuntu-latest | 2 min',
+        '✕ | windows-latest | 2 min',
+        'Integration tests | 12 failed of 15',
+        for (var station = 1; station <= 4; station++)
+          '✕ | station $station, ubuntu-latest | 2 min',
+        '8 more failed',
+        '✓ | Analyze | 1 min',
+        'Unit tests | 12',
+      ]);
     },
   );
 
   testWidgets(
-    "Given PR #212's review, one of a kind's two checks failed and the other running, "
+    "Given PR #212's review, 14 of its 30 checks failed, twelve of a job's fifteen, "
+    'when Checks is clicked and windows is typed in Find a check, '
+    'then the one that has it stands alone, under its job (A814).',
+    (tester) async {
+      await openChecksOn(tester, CheckLogs.backend(CheckLogs.many));
+
+      await tester.enterText(
+        inReviewList(find.byType(EditableText)),
+        'windows',
+      );
+      await letPageSettle(tester);
+
+      expect(checksRead(tester), [
+        'Charts',
+        '✕ | windows-latest | 2 min',
+        CheckLogs.testStep,
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review, one of a job's two checks failed and the other running, "
     'when the one that runs is clicked and it fails, '
-    'then its kind stands open under Failed on the two, its own row lit.',
+    'then its row stands with the other that failed, lit.',
     (tester) async {
       final backend = CheckLogs.backend(
         MadeChecks.of([CheckLogs.failed, CheckLogs.running]),
       )..setCheck(CheckLogs.runs);
       await openChecksOn(tester, backend);
-      await pressOn(tester, inChecks(find.text(CheckLogs.kind)).last);
       await pressOn(tester, checkLine(CheckLogs.running.name));
 
       backend
@@ -1323,46 +1271,9 @@ void main() {
         );
       await letPageSettle(tester);
 
-      expect(
-        {
-          'read': checksRead(tester).join(', '),
-          'lit': reviewRowsLit(tester).join(' / '),
-        },
-        {
-          'read':
-              'Failed | 2, ${CheckLogs.kind} | 2 of 2, station harbor, ubuntu-latest, ${CheckLogs.which}',
-          'lit': '${CheckLogs.running.name}, failed, 5 min 20 s',
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    "Given PR #212's review, one of a kind's three checks failed and two passed, "
-    'when the one that failed is clicked under its kind, '
-    'then that kind stands with how many of it failed, open on that one.',
-    (tester) async {
-      final backend = CheckLogs.backend(
-        MadeChecks.of([
-          CheckLogs.failed,
-          for (final station in const ['atlas', 'tide'])
-            CheckLogs.row(
-              'job/$station',
-              '${CheckLogs.kind} (station $station, ubuntu-latest)',
-              ReviewChecksState.passed,
-            ),
-        ]),
-      );
-
-      await openChecksOn(tester, backend);
-      await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
-
-      await pressOn(tester, checkLine(CheckLogs.failed.name));
-
-      expect(checksRead(tester).take(3), [
-        'Failed | 1',
-        '${CheckLogs.kind} | 1 of 3',
-        CheckLogs.which,
+      expect(checksRead(tester).first, '${CheckLogs.kind} | 2 failed of 2');
+      expect(reviewRowsLit(tester), [
+        '${CheckLogs.running.name}, failed at ${CheckLogs.testStep}, 5 min 20 s',
       ]);
     },
   );
@@ -1416,7 +1327,8 @@ void main() {
         },
         {
           'key': 'Checks',
-          'lit': '${CheckLogs.failed.name}, failed, 10 min 54 s',
+          'lit':
+              '${CheckLogs.failed.name}, failed at ${CheckLogs.testStep}, 10 min 54 s',
         },
       );
     },
