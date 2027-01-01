@@ -40,6 +40,7 @@ abstract class ReviewEvent
     this.checksMove,
     this.coming,
     this.closes,
+    this.closesElsewhere,
     this.standing,
   });
 
@@ -55,6 +56,7 @@ abstract class ReviewEvent
     _iwqjnxhr.ReviewChecksMove? checksMove,
     _ievfj597.ReviewComing? coming,
     List<_im3ldyap.PullRequestIssue>? closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
     _iu80udo2.PullRequestStanding? standing,
   }) = _ReviewEventImpl;
 
@@ -113,6 +115,11 @@ abstract class ReviewEvent
           : _i9eg9cwp.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
               jsonSerialization['closes'],
             ),
+      closesElsewhere: jsonSerialization['closesElsewhere'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
+              jsonSerialization['closesElsewhere'],
+            ),
       standing: jsonSerialization['standing'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iu80udo2.PullRequestStanding>(
@@ -154,13 +161,17 @@ abstract class ReviewEvent
   /// How far its code came: a `coming` event's (S875).
   _ievfj597.ReviewComing? coming;
 
-  /// The issues a PR closes (S980; Closes #N in its description), as its row
-  /// in Pull requests has them ([PullRequestRow.closes]), in the order it
-  /// names them: a snapshot's, as last known, and a `closes` event's, whole.
-  /// One not read yet isn't in it, and comes as it is. Null reads as none:
-  /// before its description is known, for a review of no PR, for a closed one,
-  /// and from a server before S980.
+  /// The issues a PR closes (S980), as GitHub lists them and as its row in
+  /// Pull requests has them ([PullRequestRow.closes]): a snapshot's, as last
+  /// known, and a `closes` event's, whole. One not read yet isn't in it, and
+  /// comes as it is. Null reads as none: before they're known, for a review of
+  /// no PR, for a closed one, and from a server before S980.
   List<_im3ldyap.PullRequestIssue>? closes;
+
+  /// Those of another repository that it closes (S1027), each with its
+  /// `repository`, as [closes] has its own: apart from them, as an app before
+  /// S1027 opens each of those in the review's project.
+  List<_im3ldyap.PullRequestIssue>? closesElsewhere;
 
   /// How its PR stands on GitHub (S1006): a snapshot's, as last known, a
   /// closed review's among them, and a `standing` event's, whole. Null before
@@ -184,6 +195,8 @@ abstract class ReviewEvent
     _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
     List<_im3ldyap.PullRequestIssue>? closes =
         const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
+        const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
     _iu80udo2.PullRequestStanding? standing =
         const _UndefinedReviewEvent$standing(),
   });
@@ -203,6 +216,10 @@ abstract class ReviewEvent
       if (coming != null) 'coming': coming?.toJson(),
       if (closes != null)
         'closes': closes?.toJson(valueToJson: (v) => v.toJson()),
+      if (closesElsewhere != null)
+        'closesElsewhere': closesElsewhere?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (standing != null) 'standing': standing?.toJson(),
     };
   }
@@ -223,6 +240,10 @@ abstract class ReviewEvent
       if (coming != null) 'coming': coming?.toJsonForProtocol(),
       if (closes != null)
         'closes': closes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (closesElsewhere != null)
+        'closesElsewhere': closesElsewhere?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (standing != null) 'standing': standing?.toJsonForProtocol(),
     };
   }
@@ -296,6 +317,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _iwqjnxhr.ReviewChecksMove? checksMove,
     _ievfj597.ReviewComing? coming,
     List<_im3ldyap.PullRequestIssue>? closes,
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere,
     _iu80udo2.PullRequestStanding? standing,
   }) : super._(
          kind: kind,
@@ -309,6 +331,7 @@ class _ReviewEventImpl extends ReviewEvent {
          checksMove: checksMove,
          coming: coming,
          closes: closes,
+         closesElsewhere: closesElsewhere,
          standing: standing,
        );
 
@@ -329,6 +352,8 @@ class _ReviewEventImpl extends ReviewEvent {
         const _UndefinedReviewEvent$checksMove(),
     _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
     List<_im3ldyap.PullRequestIssue>? closes =
+        const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    List<_im3ldyap.PullRequestIssue>? closesElsewhere =
         const _is.$UndefinedList<_im3ldyap.PullRequestIssue>(),
     _iu80udo2.PullRequestStanding? standing =
         const _UndefinedReviewEvent$standing(),
@@ -357,6 +382,9 @@ class _ReviewEventImpl extends ReviewEvent {
       closes: closes is _is.UndefinedSentinel
           ? this.closes?.map((e0) => e0.copyWith()).toList()
           : closes,
+      closesElsewhere: closesElsewhere is _is.UndefinedSentinel
+          ? this.closesElsewhere?.map((e0) => e0.copyWith()).toList()
+          : closesElsewhere,
       standing: standing is _is.UndefinedSentinel
           ? this.standing?.copyWith()
           : standing,

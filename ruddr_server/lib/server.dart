@@ -161,6 +161,7 @@ import 'src/team/team_service.dart';
 import 'src/team/worktrees.dart';
 import 'src/terminals/chat_terminals.dart';
 import 'src/threads/thread_service.dart';
+import 'src/transcripts/chat_addresses.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/handover_note.dart' show sizeWords;
 import 'src/transcripts/recorded_lines.dart';
@@ -1501,6 +1502,13 @@ Future<Serverpod> _start(
       keepAfter: TranscriptReadings.keptAfter,
       log: diskWrites.once((message) => stderr.writeln('goals: $message')),
     ),
+    // What each chat's words name of GitHub's, of those a device had in front,
+    // kept as its links are (S1027).
+    addresses: ChatAddressReader(
+      directory: '${pod.serverDirectory.path}/addresses',
+      keepAfter: TranscriptReadings.keptAfter,
+      log: diskWrites.once((message) => stderr.writeln('addresses: $message')),
+    ),
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
@@ -1528,7 +1536,13 @@ Future<Serverpod> _start(
   // the chat did (S1001).
   decisions
     ..chatWork = transcripts.work
-    ..chatBegan = transcripts.beganAt;
+    ..chatBegan = transcripts.beganAt
+    // What a chat is on takes the addresses its words name (S1027), those of a
+    // line that comes in at once.
+    ..chatAddresses = transcripts.addresses;
+  transcripts.newestItems.listen((told) {
+    if (told.event.items.any(mayName)) decisions.chatNamed(told.chatId);
+  });
   // `ruddr team report` reads each member's requests (S357).
   units.tokensOf = transcripts.tokens;
   // The skills a session holds, as its transcript tells (S289).

@@ -16,7 +16,12 @@ part of 'decision_service.dart';
 ///   device shows the chat of a card, or its project's Work: one question a
 ///   repository, a project's or not, every [DecisionService.pullEvery], and at
 ///   once as either comes in front ([cameInFront]). It holds each PR's counts,
-///   and the timeline of one that moved since whose move it is was read.
+///   and the timeline of one that moved since whose move it is was read. What
+///   else shows rides it (S1027): the issues that each PR closes, those of a
+///   review a device looks at too, which no other reader asks with their cards
+///   ([_KnownPull.isClosingDue]); and what else the chats in front are on
+///   ([_ChatOns]), their PRs that no review here is of, the issues that none of
+///   them closes, and what their agents' `gh` printed.
 ///
 /// Each open review's own minute says the rest, whatever a device shows: how
 /// its PR stands, its last commit, and when it last moved ([read]).
@@ -81,6 +86,21 @@ final class _KnownPulls {
             (row.pullClosedAt?.isAtSameMomentAs(over.at) ?? false)) {
       return _endedAs(over.how);
     }
+    return _openAs(known, draft: draft);
+  }
+
+  /// How the PR at [address] stands, whether it has a review here or not (S1027);
+  /// null before any read.
+  ReviewPull? standingOf(_PullAddress address) {
+    final known = _pulls[_PullActs._keyOf(address)];
+    return switch ((known?.over, known?.draft)) {
+      (final over?, _) => _endedAs(over.how),
+      (_, final draft?) => _openAs(known!, draft: draft),
+      _ => null,
+    };
+  }
+
+  static ReviewPull _openAs(_KnownPull known, {required bool draft}) {
     final checks = known.checks;
     final move = known.move;
     return ReviewPull(
@@ -124,6 +144,11 @@ final class _KnownPulls {
       head: pull.headSha,
       draft: pull.draft,
       over: (pull.closed,),
+      title: pull.title,
+      from: switch (pull.byYou) {
+        final isYours? => (headBranch: pull.headBranch, isYours: isYours),
+        null => null,
+      },
     );
   }
 
@@ -137,6 +162,8 @@ final class _KnownPulls {
     String? head,
     bool? draft,
     (_PullClose?,)? over,
+    String? title,
+    _Written? from,
   }) {
     if (_reviews._acts._actedSince(address, asked: asked, at: at) != null) {
       return;
@@ -147,6 +174,8 @@ final class _KnownPulls {
       head: head,
       draft: draft,
       over: over,
+      title: title,
+      from: from,
     );
   }
 
@@ -258,11 +287,15 @@ final class _KnownPulls {
   }
 
   /// [pull], an open PR of a list's, as GitHub was [asked] then for every part
-  /// of it: how it stands, and, where the list was given them, its [checks] and
-  /// whose [move] it is once it's no draft.
+  /// of it: how it stands, and, where the list was given them, the issues it's
+  /// [closing] ([closingOf]), its [checks] and whose [move] it is once it's no
+  /// draft. The list reads the cards of its own repository's issues alone: one of
+  /// another is asked with the cards' next question, where it shows.
   void listed(
     PullCopy pull, {
     required int asked,
+    required List<({String repository, int number, Map<String, Object?> card})>?
+    closing,
     required PullChecks? checks,
     required PullMove? move,
   }) {
@@ -273,7 +306,24 @@ final class _KnownPulls {
       at: pull.updatedAt,
       head: pull.head,
       draft: pull.draft,
+      title: pull.title,
+      from: _WorkRows.writtenAs(pull),
     );
+    if (closing != null) {
+      _at(address).takeClosing(
+        [
+          for (final (:repository, :number, card: _) in closing)
+            (repository: repository, number: number),
+        ],
+        asked: asked,
+        at: _decisions._now(),
+        moved: pull.updatedAt,
+        isWhole: closing.every(
+          (issue) => issue.repository.toLowerCase() == pull.repository,
+        ),
+        hasOpen: true,
+      );
+    }
     if (checks != null) checksRead(address, pull.head, checks, asked: asked);
     // As no one's, it says nothing of whose move it is to you.
     if (move != null && pull.readAs != null) {
@@ -333,6 +383,7 @@ final class _KnownPulls {
       _reviews._cardSays.tell(row.pageId);
     }
     _reviews._lanes.knownMoved(address);
+    _reviews._ons.moved();
   }
 
   /// The open reviews of the PR at [address].
@@ -354,6 +405,19 @@ final class _KnownPulls {
         checks == checksOf(held.rows);
   }
 
+  /// What's known of the PR at [address]; null for nothing.
+  _KnownPull? knownOf(_PullAddress address) =>
+      _pulls[_PullActs._keyOf(address)];
+
+  /// Whether GitHub is to be asked for the issues that the PR at [address] closes,
+  /// where that shows; and whether it ever was, answering or not, since the server
+  /// started.
+  bool isClosingDue(_PullAddress address) =>
+      knownOf(address)?.isClosingDue(_decisions._now()) ?? true;
+
+  bool wasClosingAsked(_PullAddress address) =>
+      knownOf(address)?.wasClosingAsked ?? false;
+
   /// Whether the cards' question just read the checks of [head], the PR at
   /// [address]'s: a list that opens needn't.
   bool justAsked(_PullAddress address, String head) {
@@ -365,9 +429,12 @@ final class _KnownPulls {
   }
 
   /// The PR at [address] left its project's list: nothing is held of it, unless
-  /// a review of it is open.
+  /// a review of it is open, or a chat in front is on it.
   void left(_PullAddress address) {
-    if (_reviewsOf(address).isEmpty) _pulls.remove(_PullActs._keyOf(address));
+    _reviews._ons.left(address);
+    if (_reviewsOf(address).isEmpty && !_reviews._ons.holds(address)) {
+      _pulls.remove(_PullActs._keyOf(address));
+    }
   }
 
   // ---- The cards' own question.
@@ -424,18 +491,25 @@ final class _KnownPulls {
   }
 
   /// The PRs whose reviews' cards, or rows in Work, a device has in front of it
-  /// now, by their repository, as `owner/name`, and their number, each with the
-  /// project of one of those reviews. A review no chat holds has neither card
-  /// nor row (S567).
-  Map<String, Map<int, int>> _inFront() {
+  /// now, those whose review it looks at, and those a chat in front is on (S1027),
+  /// by their repository, as `owner/name`, and their number, each with the project
+  /// of one of those reviews or chats, null for a chat of none; and a repository with
+  /// none, where something else that a chat is on is of it.
+  /// A review no chat holds has neither card nor row (S567).
+  Map<String, Map<int, int?>> _inFront() {
     final shown = {...?_decisions.chatsShown?.call()};
-    final found = <String, Map<int, int>>{};
+    final found = <String, Map<int, int?>>{};
     for (final row in _reviews._rows.values) {
-      if (row.source != ReviewSource.pr || row.closed != null) continue;
+      if (row.source != ReviewSource.pr) continue;
+      // One closed today with its PR has its row there still, and GitHub closes
+      // what it closes after it.
+      if (row.closed != null && !_reviews._ons._endedToday(row)) continue;
       final page = _reviews._pages._rows[row.pageId];
       if (page == null ||
           page.droppedAt != null ||
-          !shown.contains(page.holder) && !_reviews._work.shows(row.pageId)) {
+          !shown.contains(page.holder) &&
+              !_reviews._work.shows(row.pageId) &&
+              !_reviews._checks._looksAt(row.pageId)) {
         continue;
       }
       final (:owner, :repository, :number, url: _) = ReviewService._addressOf(
@@ -443,6 +517,10 @@ final class _KnownPulls {
       )!;
       (found['$owner/$repository'.toLowerCase()] ??= {})[number] =
           page.projectId;
+    }
+    _reviews._ons.addTo(found);
+    for (final repository in _reviews._ons.repositories) {
+      found[repository] ??= {};
     }
     return found;
   }
@@ -456,7 +534,9 @@ final class _KnownPulls {
   /// Asks GitHub of [repository]'s PRs in front of a device that no other
   /// reader reads, as of [at]: the counts of each one's checks, those read
   /// [since] left out; and whose move each is that moved since that was read.
-  /// Each is told once with both.
+  /// Each is told once with both. And in the same question (S1027), of what shows
+  /// besides: the issues that each PR closes, whoever reads it; and what the chats
+  /// in front are on by no PR.
   ///
   /// Throws [GitHubException] as GitHub's client does.
   Future<void> _askOf(
@@ -465,18 +545,74 @@ final class _KnownPulls {
     required DateTime at,
   }) async {
     final projectOf = _inFront()[repository] ?? const {};
-    final due = <int>[];
+    final cards = <int>{};
+    final closing = <int>{};
     for (final number in projectOf.keys) {
       final address = _PullLanes._addressOf(repository, number);
       _reviews._lanes.copiesOf(address).forEach(_held);
       tell(address);
-      if (_isRead(address)) continue;
       final known = _at(address);
+      if (known.isClosingDue(at)) closing.add(number);
+      if (_isRead(address)) continue;
+      // Nothing moves one that merged but what it closes.
+      if (known.over?.how == ReviewClose.merged && known.title != null) {
+        continue;
+      }
       if (known.isMoveDue || !(known.checkedAt?.isAfter(since) ?? false)) {
-        due.add(number);
+        cards.add(number);
       }
     }
-    if (due.isEmpty) return;
+    final issues = {..._reviews._closes.due(repository, at: at)};
+    final waiting = _reviews._ons.waitingIn(repository);
+    if (cards.isEmpty &&
+        closing.isEmpty &&
+        issues.isEmpty &&
+        !_reviews._ons.isWaitingDue(repository, at: at)) {
+      return;
+    }
+    // What a chat's `gh` printed goes with any question of its repository, whole, so
+    // that one it opened comes with how it stands.
+    cards.addAll(waiting.pulls);
+    closing.addAll(waiting.pulls);
+    issues
+      ..addAll(waiting.issues)
+      ..removeAll(cards)
+      ..removeAll(closing);
+    for (final number in closing) {
+      _at(_PullLanes._addressOf(repository, number)).asksClosing(at);
+    }
+    try {
+      await _askFor(
+        repository,
+        cards: cards,
+        closing: closing,
+        issues: issues,
+        printed: waiting.pulls,
+        projectOf: projectOf,
+        at: at,
+      );
+    } finally {
+      _reviews._closes.askedFor(repository, issues, at: at);
+      _reviews._ons.askedFor(
+        repository,
+        {...cards, ...closing, ...issues},
+        at: at,
+      );
+    }
+  }
+
+  /// [_askOf]'s question of [repository]: of its PRs [cards], each with a project of
+  /// [projectOf], those [printed] among them; of the issues that its PRs [closing]
+  /// close; and of its [issues].
+  Future<void> _askFor(
+    String repository, {
+    required Set<int> cards,
+    required Set<int> closing,
+    required Set<int> issues,
+    required Set<int> printed,
+    required Map<int, int?> projectOf,
+    required DateTime at,
+  }) async {
     final lanes = _reviews._lanes;
     final github = _PullReads(_decisions.github!, repository, GitHubCalls());
     final login = await github.login();
@@ -486,27 +622,69 @@ final class _KnownPulls {
     );
     var asked = 0;
     var timed = const <int>{};
+    var bare = const <int>{};
     await lanes._askEach(
       asker,
       github,
-      due,
+      // GitHub numbers a repository's PRs and issues together.
+      [
+        ...{...cards, ...closing, ...issues},
+      ],
       atOnce: pullChecksAtOnce,
       question: (some) {
         asked = _reviews._acts.asks();
+        final its = some.where(cards.contains);
         timed = {
-          ...some
+          ...its
               .where(
                 (number) =>
-                    _at(_PullLanes._addressOf(repository, number)).isMoveDue,
+                    switch (_at(_PullLanes._addressOf(repository, number))) {
+                      final known => known.over == null && known.isMoveDue,
+                    },
               )
               .take(_timelinesAtOnce),
         };
-        return pullCardsQuery(some, timed: timed);
+        bare = {
+          for (final number in its)
+            if (printed.contains(number) ||
+                _isBare(_PullLanes._addressOf(repository, number)))
+              number,
+        };
+        return pullCardsQuery(
+          its,
+          timed: timed,
+          bare: bare,
+          closing: {...some.where(closing.contains)},
+          issues: some.where(issues.contains),
+        );
       },
       take: (some, data) async {
+        for (final number in some.where(issues.contains)) {
+          final issue = foundIn(data, 'i$number');
+          _reviews._closes.issueRead(repository, number, issue, at: at);
+          _reviews._ons.answered(repository, number, issue);
+        }
+        for (final number in bare) {
+          final pull = foundIn(data, 'p$number');
+          _takeBare(
+            _PullLanes._addressOf(repository, number),
+            pull,
+            asked: asked,
+            at: at,
+          );
+          _reviews._ons.answered(repository, number, pull);
+        }
+        for (final number in some.where(closing.contains)) {
+          await _takeClosing(
+            _PullLanes._addressOf(repository, number),
+            foundIn(data, 'p$number'),
+            asked: asked,
+            at: at,
+          );
+        }
         // One closed since is its review's own minute's to say.
         final open = {
-          for (final number in some)
+          for (final number in some.where(cards.contains))
             if (foundIn(data, 'p$number') case final pull?
                 when isOpenPull(pull))
               number: pull,
@@ -540,7 +718,7 @@ final class _KnownPulls {
                 ? await _moveIn(
                     github,
                     pull,
-                    you: await lanes.youAs(projectOf[number]!, login),
+                    you: await lanes.youAs(projectOf[number], login),
                   )
                 : null,
           );
@@ -548,6 +726,78 @@ final class _KnownPulls {
         return true;
       },
     );
+  }
+
+  /// Whether the cards' question asks what the PR at [address] is called, and how
+  /// it ended: no open review here is of it, whose own minute says so, or none was
+  /// read since the server started.
+  bool _isBare(_PullAddress address) =>
+      _at(address).title == null || _reviewsOf(address).isEmpty;
+
+  /// Takes the issues that [pull], the PR at [address], closes, as GitHub was
+  /// [asked] for them then, as of [at], each with its card, which stands wherever it
+  /// shows. As they were for one GitHub gave none of.
+  Future<void> _takeClosing(
+    _PullAddress address,
+    Map<String, Object?>? pull, {
+    required int asked,
+    required DateTime at,
+  }) async {
+    final closing = pull == null ? null : closingOf(pull);
+    if (closing == null) return;
+    for (final (:repository, :number, :card) in closing) {
+      _reviews._closes.issueRead(repository, number, card, at: at);
+    }
+    _at(address).takeClosing(
+      [
+        for (final (:repository, :number, card: _) in closing)
+          (repository: repository, number: number),
+      ],
+      asked: asked,
+      at: at,
+      moved: pull!['updatedAt'] as String?,
+      isWhole: true,
+      hasOpen: closing.any((issue) => issue.card['state'] == 'OPEN'),
+    );
+    await _reviews._closes.again(address);
+  }
+
+  /// Takes what the cards' question gave of [pull] beside its checks, the PR at
+  /// [address], [asked] then, as of [at]: its title, and, once it ended, how and
+  /// when. Null for one GitHub doesn't find, which is asked
+  /// again a minute later, as any.
+  void _takeBare(
+    _PullAddress address,
+    Map<String, Object?>? pull, {
+    required int asked,
+    required DateTime at,
+  }) {
+    if (pull == null) {
+      _at(address).checkedAt = at;
+      return;
+    }
+    _sees(
+      address,
+      asked: asked,
+      at: pull['updatedAt'] as String?,
+      draft: pull['isDraft'] as bool?,
+      over: switch (closedAtIn(pull)) {
+        _ when isOpenPull(pull) => (null,),
+        final closedAt? => (
+          (
+            how: pull['state'] == 'MERGED'
+                ? ReviewClose.merged
+                : ReviewClose.closed,
+            at: closedAt,
+          ),
+        ),
+        null => null,
+      },
+      title: pull['title'] as String?,
+    );
+    final known = _at(address);
+    // Its checks move no more.
+    if (known.over != null) known.checkedAt = at;
   }
 
   /// Takes [pull], the PR at [address] as the cards' question was answered,
@@ -659,6 +909,26 @@ final class _KnownPull {
   /// Its last commit.
   String? head;
 
+  /// What it's called (S1027); null before a read said.
+  String? title;
+
+  /// The issues it closes, as GitHub lists them (S1027), null before a read said,
+  /// and which ask did.
+  List<_Address>? closing;
+  int _closingAsked = keptBefore;
+
+  /// When GitHub was last asked for them with their cards, answering or not, and how
+  /// the PR stood then: when it had last moved, null where that wasn't known, and
+  /// whether it had ended.
+  ({DateTime at, String? moved, bool ended})? _closingTried;
+
+  /// Whether they were read since it merged, none of them open: they stand so.
+  var _closingStands = false;
+
+  /// Who wrote it, by its branch (S1027; [_WorkRows.writersOf]); null before a
+  /// read said.
+  _Written? from;
+
   /// The checks of [head], null while they aren't known, and which ask said
   /// them; when they were last read, by this computer's clock; and whether the
   /// cards' question read them then.
@@ -692,6 +962,46 @@ final class _KnownPull {
     (final read, _) => read == null,
   };
 
+  bool get wasClosingAsked => _closingTried != null;
+
+  /// Whether the issues it closes are to be asked for as of [now], where they show:
+  /// nobody did, or did [_PullCloses._again] ago; or it moved since, as an edit of
+  /// its description moves it, or merged, which closes them.
+  bool isClosingDue(DateTime now) => switch (_closingTried) {
+    null => true,
+    _ when _closingStands => false,
+    (:final at, :final moved, :final ended) =>
+      moved != null && moved != updatedAt ||
+          ended != (over != null) ||
+          !at.isAfter(now.subtract(_PullCloses._again)),
+  };
+
+  /// GitHub is asked for the issues it closes, [at] a time of this computer's.
+  void asksClosing(DateTime at) =>
+      _closingTried = (at: at, moved: updatedAt, ended: over != null);
+
+  /// GitHub was [asked] for the issues it closes then, [at] a time of this
+  /// computer's, and gave [closing], as it had last [moved]. Each came with its card
+  /// where [isWhole]: else they're asked for again. [hasOpen] says whether one is
+  /// still open.
+  void takeClosing(
+    List<_Address> closing, {
+    required int asked,
+    required DateTime at,
+    required String? moved,
+    required bool isWhole,
+    required bool hasOpen,
+  }) {
+    if (!_isLater(asked, _closingAsked)) return;
+    _closingAsked = asked;
+    this.closing = closing;
+    // GitHub closes them a moment after the merge: those that it gave open as it
+    // told of one are asked for once more.
+    final ended = over != null && (!hasOpen || (_closingTried?.ended ?? false));
+    _closingTried = isWhole ? (at: at, moved: moved, ended: ended) : null;
+    _closingStands = over?.how == ReviewClose.merged && !hasOpen;
+  }
+
   /// Takes what [card], a review's of it kept before the server started, said:
   /// its checks, unless a new commit came since, and whose move it was.
   void beginAs(ChatReview? card) {
@@ -715,19 +1025,24 @@ final class _KnownPull {
   }
 
   /// GitHub was [asked] for it then, and gave it as it last moved [at]: its last
-  /// commit, whether it's a draft, and how it merged or closed, null in [over]
-  /// for one open; each left out where that read didn't say.
+  /// commit, whether it's a draft, how it merged or closed, null in [over] for one
+  /// open, its [title], and who it's [from]; each left out where that read didn't
+  /// say.
   void sees({
     required int asked,
     required String? at,
     String? head,
     bool? draft,
     (_PullClose?,)? over,
+    String? title,
+    _Written? from,
   }) {
     if (!_isLater(asked, _standsAsked)) return;
     _standsAsked = asked;
     updatedAt = at ?? updatedAt;
     this.draft = draft ?? this.draft;
+    this.title = title ?? this.title;
+    this.from = from ?? this.from;
     if (over != null) this.over = over.$1;
     if (head != null && head != this.head) {
       // A new commit's checks aren't the one before it's.

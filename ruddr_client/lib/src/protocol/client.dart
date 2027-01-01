@@ -58,6 +58,7 @@ import 'package:ruddr_client/src/protocol/chats/chat_found.dart' as _it7i1s75;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
+import 'package:ruddr_client/src/protocol/chats/chat_on.dart' as _igncpurw;
 import 'package:ruddr_client/src/protocol/chats/chats_found.dart' as _i785c5gr;
 import 'package:ruddr_client/src/protocol/chats/command_printed.dart'
     as _ixzf4sde;
@@ -1382,6 +1383,41 @@ class EndpointChat extends _isc.EndpointRef {
     {
       'chatId': chatId,
       'url': url,
+    },
+  );
+
+  /// What chat [chatId] is on, on GitHub (S1027; review.md, *What a chat is
+  /// on*): first as it stands, empty for nothing, then whole each time any of it
+  /// moves. For the chat in front alone: while an app listens, its pull requests
+  /// are read as those of its cards are, in the same question. `notFound` for a
+  /// chat the server doesn't have.
+  _ida.Stream<_igncpurw.ChatOn> watchOn(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_igncpurw.ChatOn>,
+        _igncpurw.ChatOn
+      >(
+        'chat',
+        'watchOn',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// × on pull request or issue [number] of [repository], as `owner/name`, that
+  /// you linked in chat [chatId] (S1027): the chat is on it no more, on every
+  /// device, until its address comes in a later message of yours. One it's on
+  /// some other way stays, and one it isn't on is no error. An agent's process
+  /// is refused (§20, Only the app speaks for you).
+  _ida.Future<void> unlink(
+    int chatId,
+    String repository,
+    int number,
+  ) => caller.callServerEndpoint<void>(
+    'chat',
+    'unlink',
+    {
+      'chatId': chatId,
+      'repository': repository,
+      'number': number,
     },
   );
 

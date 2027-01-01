@@ -57,8 +57,20 @@ final class PullCards {
     what: what,
   );
 
-  /// The questions the reviews' cards asked GitHub, in order.
-  List<List<int>> get questions => harbor.github.pullsAsked('PullCards');
+  /// The questions the reviews' cards asked GitHub, in order, each by the PRs it
+  /// asked how they stand: the issues that one closes, which ride them (S1027), are
+  /// no card's.
+  List<List<int>> get questions => [
+    for (final question in harbor.github.questions('PullCards'))
+      if ([
+            for (final match in RegExp(
+              r'pullRequest\(number: (\d+)\) \{ \.\.\.(?:card|timed)\b',
+            ).allMatches(question.body))
+              int.parse(match[1]!),
+          ]
+          case final pulls when pulls.isNotEmpty)
+        pulls,
+  ];
 
   /// Those of them that asked whose move a PR is.
   int get timelinesAsked => [

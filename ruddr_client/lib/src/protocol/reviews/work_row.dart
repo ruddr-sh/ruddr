@@ -12,11 +12,13 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../github/pull_request_issue.dart' as _im3ldyap;
 import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_group.dart' as _ida7mh3n;
 import '../reviews/review_pull.dart' as _i9hlgdri;
 import '../reviews/work_folder.dart' as _il8ungrm;
 import '../reviews/work_row_kind.dart' as _ir59cfv2;
+import '../reviews/work_unit.dart' as _i92dm6tg;
 import '../reviews/work_waits.dart' as _i1bp5t7n;
 
 /// A row of a project's work, as Code's Work lists it (S130; review.md,
@@ -43,6 +45,10 @@ abstract class WorkRow
     this.waits,
     this.closed,
     this.pull,
+    this.closes,
+    this.memberChatId,
+    this.unitRows,
+    this.moreUnits,
   });
 
   factory WorkRow({
@@ -64,6 +70,10 @@ abstract class WorkRow
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     _i9hlgdri.ReviewPull? pull,
+    List<_im3ldyap.PullRequestIssue>? closes,
+    int? memberChatId,
+    List<_i92dm6tg.WorkUnit>? unitRows,
+    int? moreUnits,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -110,6 +120,18 @@ abstract class WorkRow
           : _iiuo4gst.Protocol().deserialize<_i9hlgdri.ReviewPull>(
               jsonSerialization['pull'],
             ),
+      closes: jsonSerialization['closes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_im3ldyap.PullRequestIssue>>(
+              jsonSerialization['closes'],
+            ),
+      memberChatId: jsonSerialization['memberChatId'] as int?,
+      unitRows: jsonSerialization['unitRows'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i92dm6tg.WorkUnit>>(
+              jsonSerialization['unitRows'],
+            ),
+      moreUnits: jsonSerialization['moreUnits'] as int?,
     );
   }
 
@@ -177,6 +199,23 @@ abstract class WorkRow
   /// it; null for a row of none.
   _i9hlgdri.ReviewPull? pull;
 
+  /// The issues its pull request closes (S1027), as GitHub lists them, as
+  /// its row in Pull requests has them: empty for a row of none, and null from a
+  /// server before S1027 alone.
+  List<_im3ldyap.PullRequestIssue>? closes;
+
+  /// In a coordinator's chat, the member's whose pull request it is (S1027), by
+  /// one of its folders being on that branch; null for the chat's own, and for
+  /// any other row.
+  int? memberChatId;
+
+  /// A team's units with something to read (S1027), three at most, those that
+  /// wait on you first, then the one handed in last; and how many more there
+  /// are. Null for another row's.
+  List<_i92dm6tg.WorkUnit>? unitRows;
+
+  int? moreUnits;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -199,6 +238,12 @@ abstract class WorkRow
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
+    List<_im3ldyap.PullRequestIssue>? closes =
+        const _isc.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    int? memberChatId,
+    List<_i92dm6tg.WorkUnit>? unitRows =
+        const _isc.$UndefinedList<_i92dm6tg.WorkUnit>(),
+    int? moreUnits,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -222,6 +267,12 @@ abstract class WorkRow
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
       if (pull != null) 'pull': pull?.toJson(),
+      if (closes != null)
+        'closes': closes?.toJson(valueToJson: (v) => v.toJson()),
+      if (memberChatId != null) 'memberChatId': memberChatId,
+      if (unitRows != null)
+        'unitRows': unitRows?.toJson(valueToJson: (v) => v.toJson()),
+      if (moreUnits != null) 'moreUnits': moreUnits,
     };
   }
 
@@ -247,6 +298,12 @@ abstract class WorkRow
       if (waits != null) 'waits': waits?.toJson(),
       if (closed != null) 'closed': closed?.toJson(),
       if (pull != null) 'pull': pull?.toJsonForProtocol(),
+      if (closes != null)
+        'closes': closes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (memberChatId != null) 'memberChatId': memberChatId,
+      if (unitRows != null)
+        'unitRows': unitRows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (moreUnits != null) 'moreUnits': moreUnits,
     };
   }
 
@@ -283,6 +340,10 @@ class _WorkRowImpl extends WorkRow {
     _i1bp5t7n.WorkWaits? waits,
     _ih3kk91s.ReviewClose? closed,
     _i9hlgdri.ReviewPull? pull,
+    List<_im3ldyap.PullRequestIssue>? closes,
+    int? memberChatId,
+    List<_i92dm6tg.WorkUnit>? unitRows,
+    int? moreUnits,
   }) : super._(
          key: key,
          kind: kind,
@@ -302,6 +363,10 @@ class _WorkRowImpl extends WorkRow {
          waits: waits,
          closed: closed,
          pull: pull,
+         closes: closes,
+         memberChatId: memberChatId,
+         unitRows: unitRows,
+         moreUnits: moreUnits,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -327,6 +392,12 @@ class _WorkRowImpl extends WorkRow {
     Object? waits = _Undefined,
     Object? closed = _Undefined,
     _i9hlgdri.ReviewPull? pull = const _UndefinedWorkRow$pull(),
+    List<_im3ldyap.PullRequestIssue>? closes =
+        const _isc.$UndefinedList<_im3ldyap.PullRequestIssue>(),
+    Object? memberChatId = _Undefined,
+    List<_i92dm6tg.WorkUnit>? unitRows =
+        const _isc.$UndefinedList<_i92dm6tg.WorkUnit>(),
+    Object? moreUnits = _Undefined,
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -347,6 +418,14 @@ class _WorkRowImpl extends WorkRow {
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       closed: closed is _ih3kk91s.ReviewClose? ? closed : this.closed,
       pull: pull is _isc.UndefinedSentinel ? this.pull?.copyWith() : pull,
+      closes: closes is _isc.UndefinedSentinel
+          ? this.closes?.map((e0) => e0.copyWith()).toList()
+          : closes,
+      memberChatId: memberChatId is int? ? memberChatId : this.memberChatId,
+      unitRows: unitRows is _isc.UndefinedSentinel
+          ? this.unitRows?.map((e0) => e0.copyWith()).toList()
+          : unitRows,
+      moreUnits: moreUnits is int? ? moreUnits : this.moreUnits,
     );
   }
 }

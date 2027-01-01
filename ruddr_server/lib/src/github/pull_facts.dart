@@ -1,7 +1,6 @@
 /// What a project's PRs view reads of each pull request beside whose move
 /// it is (S556; github.md, *PR lanes and a project's PRs*): its lane, its
-/// CI, the issues it closes and its review load, each from what GitHub
-/// gives, with nothing read here.
+/// CI and its review load, each from what GitHub gives, with nothing read here.
 library;
 
 import '../generated/protocol.dart';
@@ -185,34 +184,6 @@ String? failedStepOf(Object? job) => switch (job) {
   ].firstOrNull,
   _ => null,
 };
-
-/// The words GitHub reads in a PR's body as closing an issue.
-final _closing = RegExp(
-  r'\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+'
-  r'(?:(?:https?://github\.com/)?([\w.-]+)/([\w.-]+)(?:#|/issues/))?#?(\d+)\b',
-  caseSensitive: false,
-);
-
-/// The issues [body], a PR's description, closes in [repository], as
-/// `owner/name`: each `Closes #N`, or a closing word with that
-/// repository's `owner/name#N` or issue's address, GitHub's closing words
-/// any of them, in the order it names them, each once.
-List<int> closedBy(String? body, String repository) {
-  if (body == null) return const [];
-  final named = <int>{};
-  for (final match in _closing.allMatches(body)) {
-    final owner = match[1];
-    if (owner != null &&
-        '$owner/${match[2]}'.toLowerCase() != repository.toLowerCase()) {
-      continue;
-    }
-    // `#` comes before the number unless an issue's address names it.
-    final whole = match[0]!;
-    if (owner == null && !whole.contains('#')) continue;
-    named.add(int.parse(match[3]!));
-  }
-  return named.toList();
-}
 
 /// A PR's file as its review load counts it: its path, its path before a
 /// rename, and its lines added and removed as GitHub counted them, with

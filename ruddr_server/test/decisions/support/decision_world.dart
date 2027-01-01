@@ -33,6 +33,7 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_addresses.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
@@ -463,6 +464,13 @@ final class DecisionWorld {
     // (S130).
     decisions.chatWork = chats.transcripts.work;
     if (_chatsBegin) decisions.chatBegan = chats.transcripts.beganAt;
+    // What a chat is on takes the addresses its words name, as `run` wires it
+    // (S1027).
+    decisions.chatAddresses = chats.transcripts.addresses;
+    final named = chats.transcripts.newestItems.listen((told) {
+      if (told.event.items.any(mayName)) decisions.chatNamed(told.chatId);
+    });
+    addTearDown(named.cancel);
     // Undo of New reviewer deletes the chat it started, as `run` wires it
     // (S567).
     decisions.deleteChat = ChatDeletes(

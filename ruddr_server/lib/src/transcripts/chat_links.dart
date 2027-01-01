@@ -65,14 +65,14 @@ bool tellsArtifact(ChatItem item) =>
 
 /// A link as it went by: its address, as [linkKey] has it, and the words
 /// its Markdown link gives it, when they aren't its address.
-typedef _Found = ({String url, String? words});
+typedef LinkFound = ({String url, String? words});
 
 /// The links [text], a message, holds where its bubble draws them as links
 /// (S103): read as the app's bubble reads it ([parseMessage]), none in code;
 /// and, in its words outside them, a local address the bubble leaves as its
 /// words, as one with no scheme, `localhost:5173`, read as http. Words that
 /// can hold no link aren't parsed.
-List<_Found> _linksInMessage(String text) {
+List<LinkFound> linksInMessage(String text) {
   if (!text.contains('://') &&
       !text.contains('www.') &&
       !_localIn.hasMatch(text)) {
@@ -84,7 +84,7 @@ List<_Found> _linksInMessage(String text) {
 /// The links plain [text] holds, as a call's line sums it up (S103): its
 /// web addresses, and bare local addresses with their port. Not Markdown:
 /// a command quotes an address, which Markdown's links leave out.
-List<_Found> _linksInPlain(String text) => [
+List<LinkFound> _linksInPlain(String text) => [
   for (final match in _plain.allMatches(text))
     if (_addressOf(match[0]!) case final url?) (url: url, words: null),
 ];
@@ -125,8 +125,8 @@ String? _addressOf(String written) {
 /// The links of a message's [nodes], in order: each Markdown link to a web
 /// page, with its words, and each local address in the words outside links
 /// and code.
-List<_Found> _linksIn(List<md.Node> nodes) {
-  final found = <_Found>[];
+List<LinkFound> _linksIn(List<md.Node> nodes) {
+  final found = <LinkFound>[];
   void visit(md.Node node) {
     switch (node) {
       case md.Text(:final text):
@@ -187,7 +187,7 @@ final class _LastWords {
 
   final DateTime at;
   final String? message;
-  final links = <_Found>[];
+  final links = <LinkFound>[];
 
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
@@ -404,7 +404,7 @@ final class _Told implements TranscriptReading {
     'before': [for (final words in _before) words?.toJson()],
   };
 
-  void went(_Found found, DateTime at) {
+  void went(LinkFound found, DateTime at) {
     _news = true;
     if (_artifact.hasMatch(found.url)) {
       published(found.url, at, title: found.words);
@@ -419,7 +419,7 @@ final class _Told implements TranscriptReading {
   }
 
   /// Takes [found], the links of words at [at], for their artifacts alone.
-  void _artifactsIn(List<_Found> found, DateTime at) {
+  void _artifactsIn(List<LinkFound> found, DateTime at) {
     for (final link in found) {
       if (_artifact.hasMatch(link.url)) went(link, at);
     }
@@ -452,7 +452,7 @@ final class _Told implements TranscriptReading {
   void take(ChatItem item) {
     switch (item.kind) {
       case ChatItemKind.assistantText:
-        final found = _linksInMessage(item.text ?? '');
+        final found = linksInMessage(item.text ?? '');
         _artifactsIn(found, item.at);
         // A message written in parts goes on; another takes its place.
         final last = _last;
@@ -469,21 +469,21 @@ final class _Told implements TranscriptReading {
       // Your next message ends the agent's words before it.
       case ChatItemKind.userText:
         turnEnded();
-        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+        _artifactsIn(linksInMessage(item.text ?? ''), item.at);
       // Claude's interrupt stops the turn short, which its words don't end.
       case ChatItemKind.notice when isInterrupt(item):
         turnAborted();
       case ChatItemKind.fromAgent:
-        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+        _artifactsIn(linksInMessage(item.text ?? ''), item.at);
       // A progress note is its words between its calls, never its reply
       // (L220): its artifacts, not its links, and the words before it end.
       case ChatItemKind.progressNote:
         _last = null;
-        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+        _artifactsIn(linksInMessage(item.text ?? ''), item.at);
       // A message to a member is a call of the agent's.
       case ChatItemKind.toAgent:
         _last = null;
-        _artifactsIn(_linksInMessage(item.text ?? ''), item.at);
+        _artifactsIn(linksInMessage(item.text ?? ''), item.at);
       case ChatItemKind.startedAgent ||
           ChatItemKind.madeWorktree ||
           ChatItemKind.freshAgent ||

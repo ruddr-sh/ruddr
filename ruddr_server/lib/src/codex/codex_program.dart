@@ -18,6 +18,7 @@ import '../machine/usage_reading.dart';
 import '../projects/agent_keeps.dart';
 import '../shell_word.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/goal_book.dart' show GoalFact, GoalStands;
@@ -204,6 +205,12 @@ final class CodexProgram extends AgentProgram {
 
   @override
   LineWork? workOf(String line) => codexWork(line);
+
+  @override
+  List<ShellSaid> shellSaidOn(String line) => codexShellSaid(line);
+
+  @override
+  DateTime? turnStartOn(String line) => codexTurnStart(line);
 
   @override
   LineTokens? tokensOf(String line) => codexTokens(line);

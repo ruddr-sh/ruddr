@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
 import '../decisions/support/decision_world.dart';
 import '../github/support/fake_github.dart';
 import '../github/support/harbor_pulls.dart';
@@ -11,10 +12,10 @@ import 'support/pull_on_github.dart';
 import 'support/sled_reviews.dart';
 
 /// The issues a PR closes, in its review (S980; github.md, *Pull requests,
-/// Collaborators*): those its description names, each as its row in Pull
+/// Collaborators*): those that GitHub says it does, each as its row in Pull
 /// requests has it, by what the server's copy of the repository says while a
-/// device keeps it fresh, and else by a question to GitHub as the review opens
-/// and every five minutes. On made-up PRs, harbor-dev/harbor's #61, whose project
+/// device keeps it fresh, and else by a question to GitHub, the cards' own
+/// (S1027), as the review opens and every five minutes. On made-up PRs, harbor-dev/harbor's #61, whose project
 /// is harbor, and acme/rocket-sled's #7, whose repository no project is on, on a
 /// fake GitHub.
 void main() {
@@ -94,6 +95,20 @@ void main() {
           ],
       ];
 
+      /// The PRs whose issues each of the cards' questions that [github] got asked,
+      /// by their numbers, those that asked none left out.
+      List<List<int>> closingAsked(FakeGitHub github) => [
+        for (final asked in github.questions('PullCards'))
+          if ([
+                for (final match in RegExp(
+                  r'pullRequest\(number: (\d+)\) \{[^}]*\.\.\.closing',
+                ).allMatches(asked.body))
+                  int.parse(match[1]!),
+              ]
+              case final pulls when pulls.isNotEmpty)
+            pulls,
+      ];
+
       /// Three more reads from [github] of the PR at [path], each of which its
       /// review looks at its issues after.
       Future<void> readThrice(FakeGitHub github, String path) async {
@@ -111,7 +126,7 @@ void main() {
           late HarborPulls harbor;
           late List<PullRequestIssue> row;
           late List<ReviewEvent> events;
-          late List<List<int>> before;
+          late List<List<List<int>>> before;
 
           setUpAll(() async {
             harbor = await harborPulls(
@@ -126,7 +141,10 @@ void main() {
               );
             await harbor.put([pull('Fixes #7, closes #8')], updated: updated);
             row = rowsHeld(await harbor.readOnce())[61]!.closes;
-            before = issuesAsked(harbor.github);
+            before = [
+              issuesAsked(harbor.github),
+              closingAsked(harbor.github),
+            ];
             events = await harbor.lookAt(61);
             await readThrice(harbor.github, '${HarborPulls.api}/pulls/61');
           });
@@ -149,7 +167,10 @@ void main() {
           });
 
           test('then GitHub is asked for neither again.', () {
-            expect(issuesAsked(harbor.github), before);
+            expect(
+              [issuesAsked(harbor.github), closingAsked(harbor.github)],
+              before,
+            );
           });
         },
       );
@@ -182,11 +203,11 @@ void main() {
 
           test('then it names #3, by one question.', () {
             expect(
-              [closesIn(events), issuesAsked(pull.github)],
+              [closesIn(events), closingAsked(pull.github)],
               [
                 ['#3 The brakes squeal, open'],
                 [
-                  [3],
+                  [7],
                 ],
               ],
             );
@@ -199,8 +220,8 @@ void main() {
               clock = clock.add(const Duration(minutes: 4));
               await readThrice(pull.github, '${PullOnGitHub.api}/pulls/7');
 
-              expect(issuesAsked(pull.github), [
-                [3],
+              expect(closingAsked(pull.github), [
+                [7],
               ]);
             },
           );
@@ -251,12 +272,12 @@ void main() {
             );
             pull.github.answerNext(
               503,
-              path: '/graphql#IssueCards',
+              path: '/graphql#PullCards',
               body: {'message': 'Temporarily unavailable'},
             );
             events = await pull.readByDevice();
             await until(
-              () => issuesAsked(pull.github).isNotEmpty,
+              () => closingAsked(pull.github).isNotEmpty,
               what: 'GitHub asked for the issue PR #7 closes',
             );
           });
@@ -268,8 +289,8 @@ void main() {
               clock = clock.add(const Duration(minutes: 4));
               await readThrice(pull.github, '${PullOnGitHub.api}/pulls/7');
 
-              expect(issuesAsked(pull.github), [
-                [3],
+              expect(closingAsked(pull.github), [
+                [7],
               ]);
             },
           );
@@ -285,12 +306,12 @@ void main() {
               );
 
               expect(
-                [closesIn(events), issuesAsked(pull.github)],
+                [closesIn(events), closingAsked(pull.github)],
                 [
                   ['#3 The brakes squeal, open'],
                   [
-                    [3],
-                    [3],
+                    [7],
+                    [7],
                   ],
                 ],
               );
@@ -385,12 +406,21 @@ void main() {
         () {
           late HarborPulls harbor;
           late DateTime clock;
+          late TimerGate minutes;
           late List<IssuesEvent> issues;
           late List<ReviewEvent> events;
 
           setUp(() async {
             clock = DateTime.utc(2026, 12, 11, 9);
-            harbor = await harborPulls(sessionBuilder, now: () => clock);
+            const every = Duration(minutes: 1);
+            minutes = TimerGate(every, periodic: true);
+            harbor = await minutes.run(
+              () => harborPulls(
+                sessionBuilder,
+                now: () => clock,
+                pullEvery: every,
+              ),
+            );
             harbor
               ..putRepoIssue(issue(5, 'Dredge the channel'))
               ..putRepoIssue(issue(8, 'Light the pier', state: 'closed'));
@@ -400,7 +430,7 @@ void main() {
             await harbor.put([
               pull('Closes #5 and closes #8'),
             ], updated: updated);
-            events = await harbor.lookAt(61);
+            events = await minutes.run(() => harbor.lookAt(61));
             await until(
               () => closesIn(events).length == 2,
               what: 'both issues PR #61 closes',
@@ -408,14 +438,14 @@ void main() {
           });
 
           test(
-            'then it names both, and GitHub is asked for #8 alone, which the copy lacks.',
+            'then it names both, by one question.',
             () {
               expect(
-                [closesIn(events), issuesAsked(harbor.github)],
+                [closesIn(events), closingAsked(harbor.github)],
                 [
                   ['#5 Dredge the channel, open', '#8 Light the pier, closed'],
                   [
-                    [8],
+                    [61],
                   ],
                 ],
               );
@@ -446,14 +476,14 @@ void main() {
                 'then it says at once that #5 is closed, GitHub asked for nothing more.',
                 () {
                   expect(
-                    [closesIn(events), issuesAsked(harbor.github)],
+                    [closesIn(events), closingAsked(harbor.github)],
                     [
                       [
                         '#5 Dredge the channel, closed',
                         '#8 Light the pier, closed',
                       ],
                       [
-                        [8],
+                        [61],
                       ],
                     ],
                   );
@@ -461,11 +491,11 @@ void main() {
               );
 
               test(
-                'and once more five minutes after, '
+                'and five minutes more go by, '
                 'then #5 has its new name.',
                 () async {
                   clock = clock.add(const Duration(minutes: 5));
-                  await harbor.readIssuesAgain(issues);
+                  minutes.fireEach();
                   await until(
                     () =>
                         closesIn(events).first !=
@@ -481,6 +511,37 @@ void main() {
               );
             },
           );
+        },
+      );
+
+      test(
+        'Given PR #61, "Fixes #7", into the branch "next", with #8 linked to it by hand on GitHub, '
+        'when a device looks at its review, '
+        'then it names #8 alone, as GitHub does.',
+        () async {
+          final harbor = await harborPulls(sessionBuilder);
+          harbor
+            ..putRepoIssue(issue(7, 'Moorings drift'))
+            ..putRepoIssue(issue(8, 'Light the pier'));
+          await harbor.put([
+            HarborPull(
+              61,
+              title: 'Tighten the moorings',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+              body: 'Fixes #7',
+              into: 'next',
+              linked: const ['harbor-dev/harbor#8'],
+            ),
+          ], updated: updated);
+          final events = await harbor.lookAt(61);
+          await until(
+            () => closesIn(events).isNotEmpty,
+            what: 'the issue PR #61 closes',
+          );
+
+          expect(closesIn(events), ['#8 Light the pier, open']);
         },
       );
 

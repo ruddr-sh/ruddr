@@ -38,6 +38,7 @@ import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
 import '../shell_word.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -227,6 +228,11 @@ final class GrokProgram extends AgentProgram {
   /// reader's lines name them ([grokWork]).
   @override
   LineWork? workOf(String line) => grokWork(line);
+
+  /// None: its store names no result of a call (grok/p2 B), so what one printed
+  /// is known to nobody.
+  @override
+  List<ShellSaid> shellSaidOn(String line) => const [];
 
   @override
   LineTokens? tokensOf(String line) => grokTokens(line);

@@ -474,6 +474,7 @@ final class Units implements OwedLines, TeamUnits {
       _landsMoving.clear();
       for (final chatId in moved) {
         state?.landsMoved(chatId);
+        if (!_landMoves.isClosed) _landMoves.add(chatId);
       }
     });
   }
@@ -1016,6 +1017,7 @@ final class Units implements OwedLines, TeamUnits {
     await _writes.idle;
     await _owed.close();
     await _unitChanges.close();
+    await _landMoves.close();
   }
 
   // A team's review's (S131).
@@ -1035,6 +1037,20 @@ final class Units implements OwedLines, TeamUnits {
 
   @override
   Stream<TeamUnit> get changes => _unitChanges.stream;
+
+  @override
+  ({int checks, int running})? checksOf(TeamUnit unit) =>
+      switch (_landOfUnit(unit.id!)?.pullRequest) {
+        LandPullRequest(:final jobs?, :final going?, :final here)
+            when going > 0 && !(here ?? false) =>
+          (checks: jobs, running: going),
+        _ => null,
+      };
+
+  @override
+  Stream<int> get landMoves => _landMoves.stream;
+
+  final _landMoves = StreamController<int>.broadcast();
 
   @override
   String patchOf(TeamUnit unit, int round) =>

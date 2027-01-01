@@ -908,9 +908,9 @@ void main() {
             );
 
             test(
-              'then GitHub\'s GraphQL was read once, at the first read, as the comments never changed after it.',
+              'then GitHub was asked once which threads are resolved, at the first read, as the comments never changed after it.',
               () {
-                expect(pull.github.requestsOf('/graphql'), hasLength(1));
+                expect(pull.github.questions('PullThreads'), hasLength(1));
               },
             );
 

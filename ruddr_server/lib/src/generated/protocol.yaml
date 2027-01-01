@@ -64,6 +64,8 @@ chat:
   - links:
   - artifactPicture:
   - removeLink:
+  - watchOn:
+  - unlink:
   - watch:
   - watchSubagents:
   - watchSubagent:

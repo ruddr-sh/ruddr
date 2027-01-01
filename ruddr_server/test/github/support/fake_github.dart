@@ -303,6 +303,19 @@ final class FakeGitHub {
     };
   }
 
+  /// [repository]'s PRs, by their numbers: as its list holds them, else as they're
+  /// put alone; and one put alone as closed as it is there, which says how and when
+  /// it ended, where the list only let it go (S1027).
+  Map<int, Map<String, Object?>> _pullsHeld(String repository) {
+    final alone = _pullsAlone(repository);
+    return {
+      ...alone,
+      ..._pullsOf(repository),
+      for (final MapEntry(key: number, value: pull) in alone.entries)
+        if (pull['state'] == 'closed') number: pull,
+    };
+  }
+
   /// Changes PR [number] of [repository] by [change], wherever it's put, and
   /// moves its `updated_at` to now, as what's done to one there does (S1006): to
   /// a second past the one it had where that's later, as GitHub tells a move by
@@ -1487,7 +1500,8 @@ final class FakeGitHub {
                 _pullsAlone(repository).isNotEmpty
             ? {
                 ...graphqlRepository(
-                  pulls: {..._pullsAlone(repository), ..._pullsOf(repository)},
+                  repository: repository,
+                  pulls: _pullsHeld(repository),
                   lets: lets,
                   threads: (number) => _threadsOf(repository, number),
                   issue: (number) =>
@@ -1497,6 +1511,10 @@ final class FakeGitHub {
                   runs: runs,
                   statuses: statuses,
                   branch: (name) => _branches[repository]?[name],
+                  you: login,
+                  issueOf: (repository, number) =>
+                      _repoIssues[repository]?[number]?.issue ??
+                      _issueAlone(repository, number),
                 ),
                 'assignableUsers': (Map<String, Object?> args) => connectionOf([
                   for (final MapEntry(key: login, value: name)
@@ -1612,10 +1630,7 @@ final class FakeGitHub {
           ?RegExp('^/repos/([^/]+/[^/]+)/pulls').firstMatch(path)?[1],
       };
       for (final repository in repositories) {
-        Map<String, Object?>? held() => {
-          ..._pullsAlone(repository),
-          ..._pullsOf(repository),
-        }[number];
+        Map<String, Object?>? held() => _pullsHeld(repository)[number];
         if (held() == null) continue;
         movePull(repository, number, change);
         return {
@@ -1623,6 +1638,7 @@ final class FakeGitHub {
           'pullRequest': graphqlPull(
             number,
             held()!,
+            repository: repository,
             list: (path) =>
                 _lists['/repos/$repository/$path']?.items ?? const [],
             runs: (_) => const [],
@@ -1732,7 +1748,7 @@ final class FakeGitHub {
         ],
       },
     );
-    return {..._pullsAlone(repository), ..._pullsOf(repository)}[number]!;
+    return _pullsHeld(repository)[number]!;
   }
 
   /// Answers GraphQL's read of a PR's `reviewThreads` from

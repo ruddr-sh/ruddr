@@ -15,6 +15,7 @@ import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
+import '../transcripts/chat_addresses.dart' show ShellSaid;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
@@ -184,6 +185,9 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   LineWork? workOf(String line) => claudeWork(line);
+
+  @override
+  List<ShellSaid> shellSaidOn(String line) => claudeShellSaid(line);
 
   @override
   LineTokens? tokensOf(String line) => claudeTokens(line);

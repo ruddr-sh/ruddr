@@ -603,7 +603,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
       // SendMessage's refusal, as the agents' CLI words one (S49).
       {'success': false, 'message': final String message} =>
         'not sent: ${oneLine(message)}',
-      _ => _resultText(block['content']),
+      _ => resultText(block['content']),
     };
     final text = toolText(output, limit: toolLimit);
     return ItemEntry(
@@ -810,7 +810,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     DateTime at,
     String? messageId,
   ) {
-    final output = _resultText(block['content']);
+    final output = resultText(block['content']);
     final text = toolText(output, limit: toolLimit);
     return ItemEntry(
       chatItem(
@@ -1342,7 +1342,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (block['type'] == 'text' && block['text'] is String) block['text'],
   ].join('\n');
 
-  static String _resultText(Object? content) => switch (content) {
+  /// What a call gave back, by its result's [content].
+  static String resultText(Object? content) => switch (content) {
     final String text => text,
     final List<Object?> blocks => [
       for (final block in blocks.whereType<Map>())

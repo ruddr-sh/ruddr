@@ -143,8 +143,8 @@ abstract class PullRequestRow
   /// Whether you opened it, which its row says as "you".
   bool byYou;
 
-  /// The issues its body closes (Closes #N), in the order it names them,
-  /// each a badge after its author (github-prs/p2 B).
+  /// The issues it closes, as GitHub lists them, those of its own repository
+  /// alone, each a badge after its author (github-prs/p2 B).
   List<_im3ldyap.PullRequestIssue> closes;
 
   _ifrmgeds.PullRequestLane lane;

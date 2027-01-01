@@ -67,6 +67,7 @@ import 'package:ruddr_server/src/generated/chats/chat_found.dart' as _i9eptmlk;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/chat_list_event.dart'
     as _ib6n52i5;
+import 'package:ruddr_server/src/generated/chats/chat_on.dart' as _ifl0yf05;
 import 'package:ruddr_server/src/generated/chats/chats_found.dart' as _i6j31xwh;
 import 'package:ruddr_server/src/generated/chats/command_printed.dart'
     as _inruuzzu;
@@ -2689,6 +2690,75 @@ class _ChatEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'url': url,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ifl0yf05.ChatOn> watchOn(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager = _ist.TestStreamManager<_ifl0yf05.ChatOn>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'chat',
+              method: 'watchOn',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'chat',
+              methodName: 'watchOn',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> unlink(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String repository,
+    int number,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'unlink',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'unlink',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'repository': repository,
+            'number': number,
           }),
           serializationManager: _serializationManager,
         );

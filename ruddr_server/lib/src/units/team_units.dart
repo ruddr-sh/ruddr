@@ -15,6 +15,15 @@ abstract interface class TeamUnits {
   /// Each unit as it's written: a step of it, or its place.
   Stream<TeamUnit> get changes;
 
+  /// How many checks GitHub runs for [unit]'s land, and how many of them haven't
+  /// ended (S1027); null while it runs none, and for a check on this computer,
+  /// which has no count.
+  ({int checks, int running})? checksOf(TeamUnit unit);
+
+  /// Each coordinator's chat whose units' lands moved, as their checks do
+  /// (S1027).
+  Stream<int> get landMoves;
+
   /// Where [unit]'s patch of [round] is, as the server copied it.
   String patchOf(TeamUnit unit, int round);
 

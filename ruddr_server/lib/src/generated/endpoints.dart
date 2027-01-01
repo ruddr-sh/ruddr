@@ -1711,6 +1711,36 @@ class Endpoints extends _is.EndpointDispatch {
                     params['url'],
                   ),
         ),
+        'unlink': _is.MethodConnector(
+          name: 'unlink',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).unlink(
+                session,
+                params['chatId'],
+                params['repository'],
+                params['number'],
+              ),
+        ),
         'subagentPage': _is.MethodConnector(
           name: 'subagentPage',
           params: {
@@ -1922,6 +1952,27 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['imageId'],
+              ),
+        ),
+        'watchOn': _is.MethodStreamConnector(
+          name: 'watchOn',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).watchOn(
+                session,
+                params['chatId'],
               ),
         ),
         'watch': _is.MethodStreamConnector(

@@ -641,6 +641,8 @@ void main() {
             branch: branch,
             into: into,
             body: 'Closes #5.',
+            // By hand too: GitHub reads that of one into the default branch alone.
+            linked: const ['harbor-dev/harbor#5'],
             at: december(2),
             writes: const {'lib/dredger.dart': 'dredge\n'},
           ),
