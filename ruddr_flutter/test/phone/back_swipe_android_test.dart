@@ -1,4 +1,5 @@
-import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, BorderRadius, Brightness, Radius;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -20,7 +21,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
-import '../support/system.dart' show setReducedMotion;
+import '../support/system.dart' show setReducedMotion, setSystemBrightness;
 import '../support/way_back.dart';
 import '../support/work_fixtures.dart' show CodeWork;
 import 'back_from_notification_test.dart'
@@ -267,6 +268,115 @@ void main() {
       );
     });
   });
+
+  group(
+    "Given Search open from Home on an Android phone whose own screen's corners are 60 round at its top and 44 at its foot,",
+    () {
+      const top = 60.0, foot = 44.0;
+
+      Future<void> start(WidgetTester tester) async {
+        setSystemBrightness(tester, Brightness.light);
+        setFinePhoneDrawing(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.chats),
+          corners: const BorderRadius.vertical(
+            top: Radius.circular(top),
+            bottom: Radius.circular(foot),
+          ),
+        );
+        await showChat(tester, ChatState.search.id);
+      }
+
+      final chat = find.byType(ChatScreen);
+
+      testWidgets('when no finger has it, '
+          'then its corners are square (small-r9/p1 A).', (tester) async {
+        await start(tester);
+
+        final drawn = await cornersDrawn(tester, chat);
+
+        expect(drawn, [0, 0, 0, 0]);
+      });
+
+      testWidgets(
+        'when a finger swipes from its edge half way across, '
+        "then its corners are as round as the phone's own, at the size it's drawn (small-r9/p1 A).",
+        (tester) async {
+          await start(tester);
+
+          await holdBack(tester, left: true, across: .5);
+
+          final drawn = await cornersDrawn(tester, chat);
+          final size = tester.getRect(chat).width / phoneDrawing.width;
+          expect(drawn, [
+            closeTo(top * size, 1.5),
+            closeTo(top * size, 1.5),
+            closeTo(foot * size, 1.5),
+            closeTo(foot * size, 1.5),
+          ]);
+          await letGoToStay(tester);
+          await settle(tester);
+        },
+      );
+
+      testWidgets(
+        'when a finger swipes from its edge a little way, then a little further, then half way across, '
+        'then each of its corners is rounder each time (small-r9/p1 A).',
+        (tester) async {
+          await start(tester);
+
+          await holdBack(tester, left: true, across: .03);
+          final little = await cornersDrawn(tester, chat);
+          await goOnBack(tester, left: true, from: .03, to: .07);
+          final further = await cornersDrawn(tester, chat);
+          await goOnBack(tester, left: true, from: .07, to: .5);
+          final half = await cornersDrawn(tester, chat);
+
+          for (var corner = 0; corner < 4; corner++) {
+            expect(little[corner], greaterThan(0));
+            expect(further[corner], greaterThan(little[corner]));
+            expect(half[corner], greaterThan(further[corner]));
+          }
+          await letGoToStay(tester);
+          await settle(tester);
+        },
+      );
+
+      testWidgets(
+        'when a finger swipes half way across, goes back to the edge and lets go there, '
+        'then its corners are square again (small-r9/p1 A).',
+        (tester) async {
+          await start(tester);
+          await holdBack(tester, left: true, across: .5);
+          final held = await cornersDrawn(tester, chat);
+
+          await goOnBack(tester, left: true, from: .5, to: 0);
+          await letGoToStay(tester);
+          await settle(tester);
+
+          final back = await cornersDrawn(tester, chat);
+          expect(held, everyElement(greaterThan(0)));
+          expect(back, [0, 0, 0, 0]);
+        },
+      );
+
+      testWidgets(
+        "when a finger swipes half way across with the phone's animations off, "
+        'then its corners stay square (small-r9/p1 A).',
+        (tester) async {
+          setReducedMotion(tester);
+          await start(tester);
+
+          await holdBack(tester, left: true, across: .5);
+
+          expect(await cornersDrawn(tester, chat), [0, 0, 0, 0]);
+          await letGoToStay(tester);
+          await settle(tester);
+        },
+      );
+    },
+  );
 
   testWidgets("Given a page open from Design pages' chat on an Android phone, "
       'when it is swiped from the edge, held, and let go, '
