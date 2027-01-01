@@ -1142,6 +1142,8 @@ Future<Serverpod> _start(
     // Each open's context and chat, as the rail's rows read them (S87),
     // set up below, before any call comes.
     rowOf: (chatId) => RuddrServices.chatList.rowOf(chatId),
+    // A chat's items' newest versions, together (S1040).
+    readAside: readsAside.run,
     // The agents' notes, the flags filed as notes before round 3 (S150),
     // which its start clears once (S367).
     notes: projects,
@@ -2759,9 +2761,24 @@ Future<Serverpod> _start(
   // is read with no message once hc gave its terminals, the start waiting
   // on none of it (S223).
   unawaited(machine.readUnread());
-  // Once the lands a stop left are taken up: a night's line wakes as theirs.
-  unawaited(units.follow().then((_) => nightlies.follow()));
-  unawaited(wakes.follow());
+  // The units that landed or were dropped, and what their lands left, are read
+  // once the chats' list is out (S1040), or at once where hc, which it waits
+  // for, is away; and so are the units handed on and the wakes sent, which
+  // write among them. Then the lands a stop left are taken up, and the nights,
+  // whose lines wake as theirs.
+  Future<void> listed() async {
+    try {
+      if (!await gateway.firstTry) return;
+      await agents.ready;
+      await chatList.ready;
+    } on Object {
+      // The server stops first.
+    }
+  }
+
+  final list = listed();
+  unawaited(units.follow(after: list).then((_) => nightlies.follow()));
+  unawaited(wakes.follow(after: list));
   tries.follow();
   unawaited(saves.follow());
   unawaited(routines.follow());

@@ -422,10 +422,12 @@ final class UnitWorld {
   /// state first, so a unit's item a stop left is whole before a line
   /// goes; the units' writes through [unitSessions] when given. The units
   /// follow the members once [beforeFollow] is done, as one that comes as
-  /// the server starts is.
+  /// the server starts is, and, with their wakes, once [beforeListed] is, as
+  /// the chats' list comes out, which has those over read (S1040).
   Future<void> _startUnits({
     WithSession? unitSessions,
     Future<void> Function()? beforeFollow,
+    Future<void> Function()? beforeListed,
   }) async {
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(_sessionBuilder.build());
@@ -552,8 +554,8 @@ final class UnitWorld {
     this.decisions = decisions;
     this.rows = rows;
     await beforeFollow?.call();
-    await units.follow();
-    await wakes.follow();
+    final list = beforeListed?.call();
+    await [units.follow(after: list), wakes.follow(after: list)].wait;
     tries.follow();
     if (_nightly) {
       final nightlies = this.nightlies = Nightlies(
@@ -608,11 +610,13 @@ final class UnitWorld {
   /// the same rows and data directory, as a restart of the server does,
   /// once [whileDown] is done, as what happens while the server is down
   /// (S164); the units follow the members once [beforeFollow] is done, as
-  /// what comes as the server starts does. Each query of the units' from
-  /// then on is given to [told].
+  /// what comes as the server starts does, and, with their wakes, once
+  /// [beforeListed] is, before which the chats' list isn't out (S1040). Each
+  /// query of the units' from then on is given to [told].
   Future<void> restart({
     Future<void> Function()? whileDown,
     Future<void> Function()? beforeFollow,
+    Future<void> Function()? beforeListed,
     void Function(String query)? told,
   }) async {
     if (_nightly) await nightlies.close();
@@ -628,6 +632,7 @@ final class UnitWorld {
           ? null
           : ToldSessions(_sessionBuilder, told).call,
       beforeFollow: beforeFollow,
+      beforeListed: beforeListed,
     );
   }
 
@@ -1353,6 +1358,16 @@ final class UnitWorld {
             t.coordinatorChatId.equals(coordinator.chatId) &
             t.name.equals(name),
       ))!;
+
+  /// Gives [coordinator]'s team [count] units more just as its unit [name]
+  /// stands, each by a name of its own, as months of them leave (mechanics only).
+  Future<void> manyAs(Teammate coordinator, String name, int count) async {
+    final unit = await unitOf(coordinator, name);
+    await TeamUnit.db.insert(_sessionBuilder.build(), [
+      for (var number = 1; number <= count; number++)
+        unit.copyWith(id: null, name: '$name.$number'),
+    ]);
+  }
 
   /// Rewrites the note of [coordinator]'s unit [name]'s last done, or of its
   /// last step of [kind], as [note], as a server from before S373 kept a done

@@ -1041,6 +1041,7 @@ final class _WorkRows {
   /// units were last handed in. With no review, its folder is followed, so
   /// a land moves it.
   Future<WorkRow> _teamRow(Chat chat, List<int> members) async {
+    await _decisions.teamUnits?.whole;
     final row = await _teamRowRead(chat, members);
     final (:inFlight, :landedToday) = _countsOf(
       _decisions.teamUnits?.unitsOf(chat.id!) ?? const <TeamUnit>[],

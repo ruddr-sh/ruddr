@@ -135,8 +135,10 @@ final class Wakes implements UnreadReviews {
   /// Follows the agents as they rest, for the rest asks, and owes what a
   /// stop left owed, once the server's state is whole
   /// ([AgentService.ready], S216): an agent's rest is its record's as hc
-  /// runs it.
-  Future<void> follow() async {
+  /// runs it. None of it before [after], when given, as the units' members
+  /// ([Units.follow]).
+  Future<void> follow({Future<void>? after}) async {
+    if (after != null) await after;
     if (_closed) return;
     void moved(int? chatId) {
       if (chatId != null) _restMoved(chatId);

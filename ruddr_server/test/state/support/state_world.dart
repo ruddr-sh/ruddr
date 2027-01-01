@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:test/test.dart';
 
@@ -31,7 +32,13 @@ import '../../transcripts/support/fixtures.dart' show writeLines;
 /// directory's `images/` (S192). Stopped after the test or group that
 /// started it.
 final class StateWorld {
-  StateWorld._(this.chats, this.projects, this.directory, this._sessionBuilder);
+  StateWorld._(
+    this.chats,
+    this.projects,
+    this.directory,
+    this._sessionBuilder,
+    this._readAside,
+  );
 
   /// Starts the services at [clock]'s time, local. The state writes its
   /// rows through [stateSessions] when given, as a test that stops the
@@ -40,7 +47,8 @@ final class StateWorld {
   /// read the time from [chatsNow] when given. The server's [home],
   /// when given, holds the folders of its chats in no project (S353), for
   /// its chats and its projects alike. What went into an agent with hc's
-  /// answer lost is looked for [settleAfter] later (S750).
+  /// answer lost is looked for [settleAfter] later (S750). A chat's items are
+  /// read together by [readAside] (S1040).
   static Future<StateWorld> start(
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
@@ -48,6 +56,7 @@ final class StateWorld {
     DateTime Function()? chatsNow,
     String? home,
     Duration settleAfter = const Duration(seconds: 10),
+    ReadAside readAside = readOnLoop,
   }) async {
     late final StateWorld world;
     final projects = ProjectService(
@@ -66,8 +75,13 @@ final class StateWorld {
     );
     final directory = await Directory.systemTemp.createTemp('data.');
     addTearDown(() => directory.delete(recursive: true));
-    world = StateWorld._(chats, projects, directory.path, sessionBuilder)
-      ..clock = clock;
+    world = StateWorld._(
+      chats,
+      projects,
+      directory.path,
+      sessionBuilder,
+      readAside,
+    )..clock = clock;
     world.images = ChatImages(
       directory: '${directory.path}/images',
       now: () => world.clock,
@@ -120,6 +134,7 @@ final class StateWorld {
   late DecisionService decisions;
 
   final TestSessionBuilder _sessionBuilder;
+  final ReadAside _readAside;
 
   /// The decisions on this world's chats and data directory, not started.
   DecisionService _decisionsOn() => DecisionService(
@@ -174,6 +189,7 @@ final class StateWorld {
       rowOf: (chatId) => _rail?.rowOf(chatId),
       notes: projects,
       images: images,
+      readAside: _readAside,
       now: () => clock,
       log: logLines.add,
     );

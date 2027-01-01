@@ -24,6 +24,7 @@ import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
 import '../raw_columns.dart';
+import '../reads_aside.dart' show ReadAside, ReadsOver, readOnLoop;
 import '../refusals.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
@@ -135,6 +136,7 @@ final class StateService implements OwedQuestions {
     this.rowOf,
     this.notes,
     this.images,
+    this.readAside = readOnLoop,
     Pool? files,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -172,6 +174,10 @@ final class StateService implements OwedQuestions {
   /// chat's (S192). Without it, a question that carries images is
   /// refused.
   final ChatImages? images;
+
+  /// What reads the versions a chat's blocks' views need together, off the
+  /// server's loop ([_readAhead]; S1040).
+  final ReadAside readAside;
 
   /// The server's bound on the files its chats' models read at once
   /// (S352; [filesAtOnce]), which its decisions share: a block's view is
@@ -2960,12 +2966,13 @@ final class StateService implements OwedQuestions {
   /// it leaves out holds what a block of `ruddr state set` does, the item's
   /// own words with a line of their own. The steps and step an item written
   /// before S77 kept go unread.
-  Future<_Version> _recordOf(String folder, int version) async {
-    final record =
-        jsonDecode(
-              await File('$directory/$folder/v$version.json').readAsString(),
-            )
-            as Map<String, Object?>;
+  Future<_Version> _recordOf(String folder, int version) async => _recordFrom(
+    version,
+    await File('$directory/$folder/v$version.json').readAsString(),
+  );
+
+  static _Version _recordFrom(int version, String text) {
+    final record = jsonDecode(text) as Map<String, Object?>;
     return (
       version: version,
       at: DateTime.parse(record['at']! as String).toUtc(),
@@ -3041,22 +3048,58 @@ final class StateService implements OwedQuestions {
   /// thousands.
   Future<StateBlockView> _viewOf(_Shown shown, {bool whole = false}) async {
     final row = shown.row;
-    final held = _heldOf(row);
-    final versions = await _versionsHeld(row);
-    final read = whole ? <int, Future<_LineIn>>{} : held.lines;
-    Future<_LineIn> lineOf(int version) => _once(
-      read,
-      version,
-      () => _lineIn(row, version, record: whole ? null : _recordHeld),
+    final read = whole ? <int, Future<_LineIn>>{} : _heldOf(row).lines;
+    final (:lines, :news) = await _readView(
+      shown,
+      (
+        versions: () => _versionsHeld(row),
+        record: (version) => _recordHeld(row, version),
+        line: (version) => _once(
+          read,
+          version,
+          () => _lineIn(row, version, record: whole ? null : _recordHeld),
+        ),
+      ),
+      since: _releasesSince,
+      whole: whole,
     );
-    final kind = row.block == headline ? StateItemKind.headline : row.kind;
+    return StateBlockView(
+      block: row.block,
+      title: row.title,
+      members: row.members,
+      lines: lines,
+      changedAt: row.changedAt,
+      droppedAt: row.droppedAt,
+      thread: whole ? shown.thread : const [],
+      kind: row.block == headline ? StateItemKind.headline : row.kind,
+      upNext: row.upNext,
+      waits: shown.wait,
+      version: row.latestVersion,
+      news: news,
+    );
+  }
+
+  DateTime get _releasesSince => _now().toUtc().subtract(releasesKept);
+
+  /// What [shown]'s view shows of its versions ([_viewOf]), by [reads]: its
+  /// lines, a fact titled `Released…` those [since] then, and its news.
+  static Future<({List<StateLine> lines, StateNews? news})> _readView(
+    _Shown shown,
+    _FolderReads reads, {
+    required DateTime since,
+    bool whole = false,
+  }) async {
+    final row = shown.row;
     final released =
-        kind == StateItemKind.fact &&
+        row.block != headline &&
+        row.kind == StateItemKind.fact &&
         (row.title?.startsWith('Released') ?? false);
-    final since = _now().toUtc().subtract(releasesKept);
-    final lines = <StateLine>[];
+    final named = whole || released ? null : await _newestNamed(row, reads);
+    final lines = <StateLine>[?named?.line];
+    // Its folder is listed for the rest alone.
+    final versions = named == null ? await reads.versions() : const <int>[];
     for (var at = versions.length - 1; at >= 0; at--) {
-      final (:line, :lineAt, newsAt: _) = await lineOf(versions[at]);
+      final (:line, :lineAt, newsAt: _) = await reads.line(versions[at]);
       if (line == null) {
         // One that shows no line names the newest before it that does
         // (S331): those between show none either.
@@ -3071,36 +3114,148 @@ final class StateService implements OwedQuestions {
       }
       lines.add(line);
     }
-    return StateBlockView(
-      block: row.block,
-      title: row.title,
-      members: row.members,
+    return (
       lines: lines,
-      changedAt: row.changedAt,
-      droppedAt: row.droppedAt,
-      thread: whole ? shown.thread : const [],
-      kind: kind,
-      upNext: row.upNext,
-      waits: shown.wait,
-      version: row.latestVersion,
       news: _carriesNews(row)
           ? await _newsOf(
               shown,
-              versions,
-              lineOf,
-              newsAt: versions.isEmpty
+              reads,
+              newsAt: named != null
+                  ? named.newsAt
+                  : versions.isEmpty
                   ? null
-                  : (await lineOf(versions.last)).newsAt ?? versions.last,
+                  : (await reads.line(versions.last)).newsAt ?? versions.last,
             )
           : null,
     );
   }
 
-  /// [shown]'s views, in its order, read at once within the server's
-  /// bound on the files its chats' models read ([_files]; S352).
-  Future<List<StateBlockView>> _viewsOf(List<_Shown> shown) => Future.wait([
-    for (final one in shown) _files.withResource(() => _viewOf(one)),
-  ]);
+  /// Reads what the views of [shown] need of its folders, of those whose newest
+  /// version no view read yet: all of them together, off the server's loop
+  /// (S1040), and held for the views that come next. On the loop, each folder
+  /// listed and each version read there came back to it a few times, behind all
+  /// that a start does, and a chat's state holds scores of items done, most of
+  /// them since you last looked. What can't be read so, its view reads itself,
+  /// but as the server stops, which ends it ([ReadsOver]).
+  Future<void> _readAhead(List<_Shown> shown) async {
+    final asks = <_Shown>[];
+    final holds = <_HeldVersions>[];
+    for (final one in shown) {
+      final held = _heldOf(one.row);
+      if (held.lines.containsKey(one.row.latestVersion)) continue;
+      asks.add((row: one.row, wait: null, mark: one.mark, thread: const []));
+      holds.add(held);
+    }
+    if (asks.isEmpty) return;
+    final List<_FolderRead?> read;
+    try {
+      read = await _foldersRead(
+        readAside,
+        directory,
+        asks,
+        since: _releasesSince,
+      );
+    } on ReadsOver {
+      rethrow;
+    } on Object {
+      return;
+    }
+    for (final (at, held) in holds.indexed) {
+      if (read[at] case (:final versions, :final records, :final lines)) {
+        if (versions?.lastOrNull == held.latest) held.versions ??= versions;
+        for (final MapEntry(key: version, value: record) in records.entries) {
+          held.records[version] ??= Future.value(record);
+        }
+        for (final MapEntry(key: version, value: line) in lines.entries) {
+          held.lines[version] ??= Future.value(line);
+        }
+      }
+    }
+  }
+
+  /// What each of [asks]' views reads of its folder ([_readView]), read by
+  /// [readAside]; null for one that can't be.
+  static Future<List<_FolderRead?>> _foldersRead(
+    ReadAside readAside,
+    String directory,
+    List<_Shown> asks, {
+    required DateTime since,
+  }) => readAside(() async {
+    Future<_FolderRead?> read(_Shown ask) async {
+      final path = '$directory/${ask.row.folder}';
+      List<int>? versions;
+      final records = <int, _Version>{};
+      final lines = <int, _LineIn>{};
+      _Version recordOf(int version) => records[version] ??= _recordFrom(
+        version,
+        File('$path/v$version.json').readAsStringSync(),
+      );
+      _LineIn lineOf(int version) {
+        final record = recordOf(version);
+        return lines[version] ??= _lineFrom(
+          record,
+          record.repeats ? '' : File('$path/v$version.md').readAsStringSync(),
+        );
+      }
+
+      try {
+        await _readView(
+          ask,
+          (
+            versions: () async => versions ??= [
+              for (final version in _numbersOf([
+                for (final entry in Directory(path).listSync()) _nameOf(entry),
+              ]))
+                if (version <= ask.row.latestVersion) version,
+            ],
+            record: (version) async => recordOf(version),
+            line: (version) async => lineOf(version),
+          ),
+          since: since,
+        );
+      } on Object {
+        return null;
+      }
+      return (versions: versions, records: records, lines: lines);
+    }
+
+    return [for (final ask in asks) await read(ask)];
+  });
+
+  /// The newest of [row]'s lines that shows, and the newest of its versions
+  /// that's news, read from the version the row names, with no look through its
+  /// folder (S1040): a write keeps the two in step, and a start catches up a row
+  /// that isn't ([_catchUp]). Null where the folder must be listed: that version
+  /// isn't in place yet, as a unit's is put there after its row, or it names no
+  /// line before it, as one written before S331.
+  static Future<({StateLine line, int newsAt})?> _newestNamed(
+    StateBlock row,
+    _FolderReads reads,
+  ) async {
+    try {
+      final newest = row.latestVersion;
+      final last = await reads.line(newest);
+      var (at, :line, :lineAt) = (newest, line: last.line, lineAt: last.lineAt);
+      while (line == null) {
+        if (lineAt == null || lineAt >= at) return null;
+        at = lineAt;
+        (:line, :lineAt, newsAt: _) = await reads.line(at);
+      }
+      return (line: line, newsAt: last.newsAt ?? newest);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [shown]'s views, in its order: what they read of their folders first, all
+  /// at once off the server's loop ([_readAhead]), then the rest within the
+  /// server's bound on the files its chats' models read ([_files]; S352).
+  Future<List<StateBlockView>> _viewsOf(List<_Shown> shown) async {
+    await _readAhead(shown);
+    return Future.wait([
+      for (final one in shown) _files.withResource(() => _viewOf(one)),
+    ]);
+  }
 
   /// What a view of [row] a write tells shows besides its versions, as the
   /// state holds it now: the decision it waits on, as the decisions read
@@ -3156,23 +3311,21 @@ final class StateService implements OwedQuestions {
           (row.kind == StateItemKind.flag && row.droppedAt == null));
 
   /// What changed on [shown]'s row since you read it, as [shown]'s mark
-  /// has it, its [versions] the oldest first, each version's line given by
-  /// [lineOf]: the version you read, and whether it finished since; null
-  /// for nothing. With none of its lines since (S352): the app draws only
+  /// has it, by [reads]: the version you read, and whether it finished since;
+  /// null for nothing. With none of its lines since (S352): the app draws only
   /// that it changed, and its history, read whole as it opens ([blockOf]),
   /// holds them, so a view reads no more of its versions for more of them.
   /// Versions since that are no news are nothing (S331): the newest that
   /// is, [newsAt], a line or a move of where the item stands, done, back
   /// in progress, back in the panel or started, read already. A version
   /// that repeats its source's line and moves nothing is none.
-  Future<StateNews?> _newsOf(
+  static Future<StateNews?> _newsOf(
     _Shown shown,
-    List<int> versions,
-    Future<_LineIn> Function(int version) lineOf, {
+    _FolderReads reads, {
     required int? newsAt,
   }) async {
     final row = shown.row;
-    final read = await _readIn(shown, () async => versions, lineOf);
+    final read = await _readIn(shown, reads);
     if (read >= row.latestVersion) return null;
     if (newsAt != null && newsAt <= read) return null;
     return StateNews(
@@ -3184,14 +3337,13 @@ final class StateService implements OwedQuestions {
 
   /// The newest of [shown]'s row's versions you read: the one `state.read`
   /// kept, or the newest up to [shown]'s mark, whichever is later.
-  Future<int> _readOf(_Shown shown) => _readIn(
-    shown,
-    () => _versionsOf(shown.row),
-    (version) => _lineIn(shown.row, version),
-  );
+  Future<int> _readOf(_Shown shown) => _readIn(shown, (
+    versions: () => _versionsOf(shown.row),
+    record: (version) => _recordHeld(shown.row, version),
+    line: (version) => _lineIn(shown.row, version),
+  ));
 
-  /// [_readOf], with [shown]'s row's [versions] the oldest first, listed
-  /// only when the mark needs them, each version's line given by [lineOf].
+  /// [_readOf], by [reads], its versions listed only when the mark needs them.
   /// Of those after the one `state.read` kept, a few are read whatever
   /// their number (S352): the versions are written in turn, each at its
   /// time, so those up to the mark come first, and halving them finds the
@@ -3199,21 +3351,17 @@ final class StateService implements OwedQuestions {
   /// kept; then the newest of it and those before it with a line, or
   /// news since S331, one that shows none naming it (`newsAt`): a move of
   /// where the item stands is read as a line is.
-  Future<int> _readIn(
-    _Shown shown,
-    Future<List<int>> Function() versions,
-    Future<_LineIn> Function(int version) lineOf,
-  ) async {
+  static Future<int> _readIn(_Shown shown, _FolderReads reads) async {
     final row = shown.row;
     final mark = shown.mark;
     if (mark == null) return row.readVersion;
     if (!row.changedAt.isAfter(mark)) return row.latestVersion;
     final after = [
-      for (final version in await versions())
+      for (final version in await reads.versions())
         if (version > row.readVersion) version,
     ];
     Future<bool> byMark(int at) async =>
-        !(await _recordHeld(row, after[at])).at.isAfter(mark);
+        !(await reads.record(after[at])).at.isAfter(mark);
     // None up to the mark when the first after the one kept is past it.
     if (after.isEmpty || !await byMark(0)) return row.readVersion;
     var low = 0;
@@ -3227,7 +3375,7 @@ final class StateService implements OwedQuestions {
       }
     }
     for (var at = low; at >= 0; at--) {
-      final (:line, lineAt: _, :newsAt) = await lineOf(after[at]);
+      final (:line, lineAt: _, :newsAt) = await reads.line(after[at]);
       if (line != null) return after[at];
       if (newsAt != null && newsAt <= after[at]) {
         return newsAt > row.readVersion ? newsAt : row.readVersion;
@@ -3321,23 +3469,24 @@ final class StateService implements OwedQuestions {
   }) async {
     final kept =
         await (record?.call(row, version) ?? _recordOf(row.folder, version));
-    final quiet = (
-      line: null,
-      lineAt: kept.lineAt,
-      newsAt: kept.newsAt,
-    );
-    if (kept.repeats) return quiet;
-    final text = _lineOf(await _markdownOf(row, version));
-    if (text.isEmpty) return quiet;
+    return _lineFrom(kept, kept.repeats ? '' : await _markdownOf(row, version));
+  }
+
+  /// The line of the version [kept], whose Markdown is [markdown] ([_lineIn]).
+  static _LineIn _lineFrom(_Version kept, String markdown) {
+    final text = kept.repeats ? '' : _lineOf(markdown);
+    if (text.isEmpty) {
+      return (line: null, lineAt: kept.lineAt, newsAt: kept.newsAt);
+    }
     return (
       line: StateLine(
-        version: version,
+        version: kept.version,
         text: text,
         at: kept.at,
         unit: kept.unit,
       ),
       lineAt: null,
-      newsAt: version,
+      newsAt: kept.version,
     );
   }
 
@@ -3664,6 +3813,24 @@ typedef _Version = ({
 /// it whose line shows, [lineAt], and the newest that's news, itself or
 /// one before it, [newsAt]; one with a line is its own news.
 typedef _LineIn = ({StateLine? line, int? lineAt, int? newsAt});
+
+/// What reads a block's folder for a view of it ([StateService._readView]): its
+/// versions' numbers, the oldest first, up to the one its row points at, and one
+/// version's record, and its line.
+typedef _FolderReads = ({
+  Future<List<int>> Function() versions,
+  Future<_Version> Function(int version) record,
+  Future<_LineIn> Function(int version) line,
+});
+
+/// What a view needed of a block's folder ([StateService._foldersRead]): its
+/// versions' numbers, null when it listed none, and the records and lines it
+/// read, by their versions.
+typedef _FolderRead = ({
+  List<int>? versions,
+  Map<int, _Version> records,
+  Map<int, _LineIn> lines,
+});
 
 /// What a block's views read of its [folder] while its newest version is
 /// [latest] ([StateService._heldOf]; S820): its versions' numbers, and of

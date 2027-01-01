@@ -132,7 +132,7 @@ final class OutsideSessions {
        _log = log ?? ((_) {}) {
     for (final MapEntry(key: kind, value: home) in homes.entries) {
       if (programOf(kind)?.sessionsIn(home, processes) case final store?) {
-        _stores[kind] = store;
+        _stores[kind] = store..readAside = readAside;
       }
     }
   }
@@ -178,7 +178,8 @@ final class OutsideSessions {
   /// in the transcripts.
   final SessionTitles? titles;
 
-  /// What reads the start of each session for [all], off the server's loop
+  /// What reads the start of each session for [all], and looks through its
+  /// agent's folders for one ([SessionFolders]), off the server's loop
   /// (S1004): Codex packs those it hasn't written in a week, 3,133 of them on
   /// one PC, and each is unpacked to be read.
   final ReadAside readAside;
@@ -956,6 +957,10 @@ abstract base class SessionStore {
 
   /// The system's processes, to read who runs a session.
   final SystemReader processes;
+
+  /// What looks through its folders for a session, off the server's loop
+  /// ([SessionFolders]; S1040); on it, unless set before the first is sought.
+  ReadAside readAside = readOnLoop;
 
   /// The transcripts that may be [folder]'s, by name only.
   Future<List<StoredTranscript>> transcriptsOf(String folder);
