@@ -16,6 +16,21 @@ Future<List<ChatOn>> followingOn(DecisionWorld world, int chatId) async {
   return told;
 }
 
+/// Has the words of every chat in [world] stay unread, as those of a record of
+/// gigabytes do a while (S1050), until what it gives completes, or the test is over.
+Completer<void> longToRead(DecisionWorld world) {
+  final isRead = Completer<void>();
+  final read = world.decisions.chatAddresses!;
+  world.decisions.chatAddresses = (chatId) async {
+    await isRead.future;
+    return read(chatId);
+  };
+  addTearDown(() {
+    if (!isRead.isCompleted) isRead.complete();
+  });
+  return isRead;
+}
+
 /// Waits until the last of [told] is as [asked] says; one that never is fails with
 /// what the chat was last told.
 Future<void> untilTold(

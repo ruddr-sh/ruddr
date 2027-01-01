@@ -213,6 +213,9 @@ final class CodexProgram extends AgentProgram {
   DateTime? turnStartOn(String line) => codexTurnStart(line);
 
   @override
+  String get turnStartMark => codexTurnStarts;
+
+  @override
   LineTokens? tokensOf(String line) => codexTokens(line);
 
   @override

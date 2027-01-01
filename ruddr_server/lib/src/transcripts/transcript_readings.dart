@@ -6,7 +6,8 @@ import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../serial.dart';
 import 'file_tail.dart';
-import 'launch_reads.dart' show inlineBytes, readApart;
+import 'launch_reads.dart'
+    show LineFinder, inlineBytes, lineIn, readApart, readLines, takeLines;
 import 'packed_transcript.dart';
 
 /// What a reading of one transcript holds (S103, S130): what its lines
@@ -37,14 +38,16 @@ typedef LineTaker = void Function(String line);
 /// each chat's transcripts told is kept in [directory], `<chat>.json`, so
 /// a server started again reads on from there too: a restart is
 /// everyday, and a first read of a long record reads it whole (10 s for
-/// 1.4 GB). A chat's reads run one at a time, and a chat forgotten
-/// ([forget]) leaves nothing kept.
+/// 1.4 GB), a [part] at a time (S1050). A chat's reads run one at a time, and a
+/// chat forgotten ([forget]) leaves nothing kept.
 final class TranscriptReadings<T extends TranscriptReading> {
   TranscriptReadings({
     required this.what,
     required this.fresh,
     required this.fromJson,
     required this.takerOf,
+    this.finderOf,
+    this.part = aPart,
     this.directory,
     this.keeps,
     this.keepAfter,
@@ -82,6 +85,21 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// into its reading. A long read runs apart ([readApart]), where it goes
   /// as a copy: a static or top-level function, which holds nothing else.
   final LineTaker Function(T reading, AgentKind kind) takerOf;
+
+  /// What finds, among the lines of a long read, those that [takerOf]'s may take
+  /// anything from, by their bytes (S1050): no other is made text. Null has it
+  /// given each. It goes apart too.
+  final LineFinder Function(T reading, AgentKind kind)? finderOf;
+
+  /// How much of a transcript a read apart reads before it gives its place to
+  /// those that wait, what it read kept (S1050): a stop loses no more than that,
+  /// and no other read waits for all of a record of gigabytes. A packed one is read
+  /// whole, as each part of it would unpack those before.
+  final int part;
+
+  /// How long the server's own part is: well under a second of a read that looks at
+  /// its bytes alone ([finderOf]).
+  static const aPart = 256 * 1024 * 1024;
 
   /// Where each chat's readings are kept; none, and they're kept in memory
   /// alone.
@@ -135,7 +153,9 @@ final class TranscriptReadings<T extends TranscriptReading> {
     (_pathsOf[chatId] ??= {}).addAll(each);
     var read = false;
     for (final path in each) {
-      if (await _readNew(chatId, path, agents[path] ?? kind)) read = true;
+      if (await _readNew(chatId, path, agents[path] ?? kind, of: each)) {
+        read = true;
+      }
     }
     final keeps = this.keeps;
     // Each reading is asked, none skipped once one is kept: what it says
@@ -234,11 +254,11 @@ final class TranscriptReadings<T extends TranscriptReading> {
     }
   }
 
-  /// What the transcripts at [paths] told, as a chat's file keeps it.
+  /// What the transcripts at [paths] told, as a chat's file keeps it: of one that
+  /// a read under way didn't come to yet, as it was kept.
   String _textOf(Set<String> paths) => jsonEncode({
     'transcripts': {
-      for (final path in paths)
-        if (_readings[path] case final reading?) path: reading.toJson(),
+      for (final path in paths) path: ?_readings[path]?.toJson() ?? _kept[path],
     },
   });
 
@@ -267,9 +287,15 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// ([TranscriptReading.outdated]): the log says so, and why ([_whyAnew];
   /// L588). One that went keeps what it told, an outdated one too. A
   /// stretch longer than [inlineBytes] is read apart, as a record read back
-  /// whole is (S91, S113), so the server's loop answers meanwhile. Whether
-  /// it read any line.
-  Future<bool> _readNew(int chatId, String path, AgentKind kind) async {
+  /// whole is (S91, S113), so the server's loop answers meanwhile, a [part] at a
+  /// time: after each but the last, what the transcripts of the chat, [of], told is
+  /// kept. Whether it read any line.
+  Future<bool> _readNew(
+    int chatId,
+    String path,
+    AgentKind kind, {
+    required Set<String> of,
+  }) async {
     _keptAs(path, kind);
     final lines = await FileTail.linesOf(path);
     if (lines == null) return false;
@@ -281,16 +307,32 @@ final class TranscriptReadings<T extends TranscriptReading> {
       );
       reading = _readings[path] = fresh(kind);
     }
+    _writings[path] = lines.writing;
     final end = lines.to;
     final read = end > reading.readTo;
-    if (read) {
-      _readings[path] = end - reading.readTo > inlineBytes
-          ? await _readApart(path, kind, reading, end, takerOf)
+    while (reading.readTo < end) {
+      final from = reading.readTo;
+      reading = end - from > inlineBytes
+          ? await _readApart(
+              path,
+              kind,
+              reading,
+              end,
+              takerOf,
+              finderOf,
+              await _isPacked(path) ? null : part,
+            )
           : await _readOn(path, kind, reading, end, takerOf);
+      // It's shorter than it was: the next read finds it written anew.
+      if (reading.readTo == from) reading.readTo = end;
+      _readings[path] = reading;
+      if (reading.readTo < end) await _put(chatId, _textOf(of));
     }
-    _writings[path] = lines.writing;
     return read;
   }
+
+  static Future<bool> _isPacked(String path) async =>
+      (await fileHolding(path)).path != path;
 
   /// Takes the kept reading of the transcript at [path], when one waits, as
   /// a [kind] agent's, unless [fromJson] doesn't take it, as one read by
@@ -320,21 +362,35 @@ final class TranscriptReadings<T extends TranscriptReading> {
         : 'its bytes before where it was read are others';
   }
 
-  /// [reading] once it has read on through [path] up to [end], apart: a
-  /// copy goes there, and comes back.
+  /// [reading] once it has read on through [path] up to [end], or for a [part], in
+  /// one turn apart: a copy goes there, and comes back.
   static Future<T> _readApart<T extends TranscriptReading>(
     String path,
     AgentKind kind,
     T reading,
     int end,
     LineTaker Function(T reading, AgentKind kind) takerOf,
-  ) => readApart(
-    () => _readOn(path, kind, reading, end, takerOf),
-    of: path,
-  );
+    LineFinder Function(T reading, AgentKind kind)? finderOf,
+    int? part,
+  ) => readApart(() {
+    final take = takerOf(reading, kind);
+    final find = finderOf?.call(reading, kind) ?? (_, from, _) => from;
+    return reading
+      ..readTo = readLines(
+        path,
+        reading.readTo,
+        end,
+        (bytes, to) => takeLines(bytes, to, find, (start, end) {
+          final line = lineIn(bytes, start, end);
+          if (line.length <= maxLine) take(line);
+        }),
+        part: part,
+      );
+  }, of: path);
 
   /// [reading] once it has read on through [path], of a [kind] agent, from
-  /// where it was up to [end], each line taken by what [takerOf] gives.
+  /// where it was up to [end], each line taken by what [takerOf] gives, on the
+  /// server's loop.
   static Future<T> _readOn<T extends TranscriptReading>(
     String path,
     AgentKind kind,

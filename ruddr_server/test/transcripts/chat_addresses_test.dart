@@ -9,6 +9,7 @@ import '../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, codexPrompt;
 import '../chats/support/link_lines.dart';
 import 'support/fixtures.dart' show appendLines, writeLines;
+import 'support/look_alikes.dart';
 
 /// The pull requests and issues a chat's words name (S1027): those whose address
 /// you wrote, and those that its agent's calls which open some printed. Made-up
@@ -371,6 +372,222 @@ void main() {
       expect(await namedIn(path, by: next), [
         'a call of the 4th printed harbor-dev/harbor#8',
       ]);
+    },
+  );
+
+  group(
+    'Given a long Claude record in which, each among many lines that look alike, you wrote issue #7\'s address on December 4, the agent opened #13 with gh pr create on the 5th, and wrote #9\'s address in its own words,',
+    () {
+      late String path;
+      late List<String> upToTheCall;
+      late List<String> fromItsAnswer;
+
+      setUp(() {
+        path = '${folder.path}/record.jsonl';
+        upToTheCall = [
+          ...claudeLookAlikes('before', december(3)),
+          claudePrompt(
+            'links',
+            'See https://github.com/harbor-dev/harbor/issues/7.',
+            december(4),
+          ),
+          ...claudeLookAlikes('amid', december(4)),
+          claudeToolUse('pull', 'Bash', {
+            'command': 'gh pr create --fill',
+          }, december(5)),
+        ];
+        fromItsAnswer = [
+          claudeOutput(
+            'pull-made',
+            'pull',
+            'https://github.com/harbor-dev/harbor/pull/13',
+            december(5),
+          ),
+          claudeReply(
+            'answers',
+            'Next is https://github.com/harbor-dev/harbor/issues/9.',
+            december(5),
+            tokens: 20000,
+          ),
+          ...claudeLookAlikes('after', december(6)),
+        ];
+      });
+
+      test(
+        'when it is read whole, '
+        'then you linked #7, and its call printed #13.',
+        () async {
+          await writeLines(path, [...upToTheCall, ...fromItsAnswer]);
+
+          expect(await namedIn(path), [
+            'you linked harbor-dev/harbor#7, 4 to 4',
+            'a call of the 5th printed harbor-dev/harbor#13',
+          ]);
+        },
+      );
+
+      test(
+        'when it is read up to that call, and then on from there, '
+        'then you linked #7, and its call printed #13.',
+        () async {
+          await writeLines(path, upToTheCall);
+          await namedIn(path);
+          await appendLines(path, fromItsAnswer);
+
+          expect(await namedIn(path), [
+            'you linked harbor-dev/harbor#7, 4 to 4',
+            'a call of the 5th printed harbor-dev/harbor#13',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a long Codex record in which, each among many lines that look alike, a command that opened issue #8 with gh began on December 5 in a turn of the 4th, ran on as a session, and ended in a turn of the 6th, and another of that turn opened #13 with gh pr create,',
+    () {
+      late String path;
+      late List<String> upToItsSession;
+      late List<String> fromTheNextTurn;
+
+      setUp(() {
+        path = '${folder.path}/record.jsonl';
+        upToItsSession = [
+          codexTurn(december(4)),
+          ...codexLookAlikes('before', december(4)),
+          codexCall(
+            'opens',
+            'gh issue create --title Oil --body ""',
+            december(5),
+          ),
+          codexRunsOn('opens', '40101', december(5)),
+        ];
+        fromTheNextTurn = [
+          ...codexLookAlikes('amid', december(5)),
+          codexTurn(december(6)),
+          ...codexLookAlikes('after', december(7)),
+          codexCommand(
+            'ended',
+            'gh issue create --title Oil --body ""',
+            'https://github.com/harbor-dev/harbor/issues/8\n',
+            december(7),
+            session: '40101',
+          ),
+          codexCommand(
+            'pull',
+            'gh pr create --fill',
+            'https://github.com/harbor-dev/harbor/pull/13\n',
+            december(7),
+          ),
+        ];
+      });
+
+      test(
+        'when it is read whole, '
+        'then the call of #8 is of the 5th, and that of #13 of its turn\'s start, the 6th.',
+        () async {
+          await writeLines(path, [...upToItsSession, ...fromTheNextTurn]);
+
+          expect(await namedIn(path, kind: AgentKind.codex), [
+            'a call of the 5th printed harbor-dev/harbor#8',
+            'a call of the 6th printed harbor-dev/harbor#13',
+          ]);
+        },
+      );
+
+      test(
+        'when it is read up to that session, and then on from there, '
+        'then the call of #8 is of the 5th, and that of #13 of its turn\'s start, the 6th.',
+        () async {
+          await writeLines(path, upToItsSession);
+          await namedIn(path, kind: AgentKind.codex);
+          await appendLines(path, fromTheNextTurn);
+
+          expect(await namedIn(path, kind: AgentKind.codex), [
+            'a call of the 5th printed harbor-dev/harbor#8',
+            'a call of the 6th printed harbor-dev/harbor#13',
+          ]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a long Claude record whose agent opened a pull request with gh, pr and create apart by a tab and a line\'s end, '
+    'when it is read, '
+    'then its call printed it.',
+    () async {
+      final path = '${folder.path}/record.jsonl';
+      await writeLines(path, [
+        ...claudeLookAlikes('before', december(3)),
+        claudeToolUse('pull', 'Bash', {
+          'command': 'gh\tpr\ncreate --fill',
+        }, december(5)),
+        claudeOutput(
+          'pull-made',
+          'pull',
+          'https://github.com/harbor-dev/harbor/pull/13',
+          december(5),
+        ),
+      ]);
+
+      expect(await namedIn(path), [
+        'a call of the 5th printed harbor-dev/harbor#13',
+      ]);
+    },
+  );
+
+  test(
+    'Given a long Codex record whose agent opened an issue on December 5 with gh, issue and create on a line each, a turn of the 6th begun before it ended, '
+    'when it is read, '
+    'then its call is of the 5th.',
+    () async {
+      final path = '${folder.path}/record.jsonl';
+      await writeLines(path, [
+        ...codexLookAlikes('before', december(3)),
+        codexCall('opens', 'gh\nissue\ncreate --title Oil', december(5)),
+        codexRunsOn('opens', '40101', december(5)),
+        codexTurn(december(6)),
+        codexCommand(
+          'ended',
+          'gh\nissue\ncreate --title Oil',
+          'https://github.com/harbor-dev/harbor/issues/8\n',
+          december(6),
+          session: '40101',
+        ),
+      ]);
+
+      expect(await namedIn(path, kind: AgentKind.codex), [
+        'a call of the 5th printed harbor-dev/harbor#8',
+      ]);
+    },
+  );
+
+  test(
+    'Given a Claude record whose agent wrote the addresses of 60,000 repositories in one message, a line each, '
+    'when it is read, '
+    'then it names none, read in a moment.',
+    () async {
+      final path = '${folder.path}/record.jsonl';
+      await writeLines(path, [
+        claudeReply(
+          'lists',
+          [
+            for (var n = 0; n < 60000; n++) 'https://github.com/harbor-dev/r$n',
+          ].join('\n'),
+          december(4),
+          tokens: 20000,
+        ),
+      ]);
+      final clock = Stopwatch()..start();
+
+      final named = await namedIn(path);
+
+      final took = clock.elapsed;
+      // Far more than it takes on a busy computer, and far less than a look from
+      // each address to the line's end does.
+      const aMoment = Duration(seconds: 5);
+      expect((named.join('\n'), took < aMoment), ('', true));
     },
   );
 }
