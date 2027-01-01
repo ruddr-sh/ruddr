@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 
 import '../support/app.dart' show drawingClock;
 import '../support/captures.dart';
+import '../support/draft_first.dart' show talkHead;
+import '../support/motion.dart' show settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
@@ -17,7 +19,8 @@ import 'review_two_cards_test.dart' show answeredByMira, talkOnTheirs;
 // to its states, light and dark: GitHub's thread with mira-k's answer over your
 // talk with the agent (`a`); the same with the reply its agent drafted waiting
 // (`draft`); GitHub's card alone, nothing said to its agent yet (`gh`); and your
-// note alone, nothing on GitHub yet (`notes`). The phone's is in
+// note alone, nothing on GitHub yet (`notes`); and your talk as its agent began
+// it, open and folded (L770). The phone's is in
 // test/phone/review_two_cards_captures_test.dart.
 
 /// PR #212's review with tvaldez's thread on GitHub, mira-k's answer in it, and
@@ -41,6 +44,27 @@ final _draft = PageEntry(
       'It returns so that a second pick of the same model keeps nothing, as '
       'the settings file is written on each keep.',
 );
+
+/// Your talk there as its agent began it, and your word after it (L770).
+final agentFirst = [
+  PageEntry(
+    kind: PageEntryKind.agentNote,
+    at: DateTime(2026, 11, 23, 11),
+    id: 'n4',
+    note: 'n4',
+    words: 'It returns so that a second pick of the same model keeps nothing.',
+    path: '${ReviewPage.picker}:42-43',
+    byChat: ReviewPage.chat.id,
+    github: 501,
+  ),
+  PageEntry(
+    kind: PageEntryKind.write,
+    at: DateTime(2026, 11, 23, 11, 2),
+    id: 'n5',
+    note: 'n4',
+    words: 'Leave it, then.',
+  ),
+];
 
 /// Shows [backend]'s review given the window on the picker, in [theme].
 Future<void> _show(
@@ -174,6 +198,64 @@ void main() {
       await _show(tester, _noteAlone, Brightness.dark);
 
       final size = await captureWindow(tester, 'a786/notes.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given GitHub's thread with an answer over your talk, which its agent began, given the window, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing (L770).',
+    (tester) async {
+      await _show(tester, answeredThread(agentFirst), Brightness.light);
+
+      final size = await captureWindow(tester, 'l770/open.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given GitHub's thread with an answer over your talk, which its agent began, given the window, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing (L770).',
+    (tester) async {
+      await _show(tester, answeredThread(agentFirst), Brightness.dark);
+
+      final size = await captureWindow(tester, 'l770/open.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given GitHub's thread with an answer over your talk, which its agent began, given the window, in the light theme, "
+    'when your talk is folded and the window is captured, '
+    'then the capture is the size of a desktop drawing (L770).',
+    (tester) async {
+      await _show(tester, answeredThread(agentFirst), Brightness.light);
+      await tester.tap(find.text(talkHead));
+      await letPageSettle(tester);
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'l770/folded.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given GitHub's thread with an answer over your talk, which its agent began, given the window, in the dark theme, "
+    'when your talk is folded and the window is captured, '
+    'then the capture is the size of a desktop drawing (L770).',
+    (tester) async {
+      await _show(tester, answeredThread(agentFirst), Brightness.dark);
+      await tester.tap(find.text(talkHead));
+      await letPageSettle(tester);
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'l770/folded.dark');
 
       expect(size, desktopDrawing);
     },

@@ -1074,8 +1074,8 @@ class NoteCard extends HookConsumerWidget {
   /// `.oc.talk`): what you two [said], in a note's pink, with a box of its own at
   /// its foot, [field] its key, whose Draft comment stands while the review
   /// [drafts], faded with every line [outside] GitHub's diff (A723), Draft again
-  /// once a [draft] stands. [under] GitHub's card, its head says whose talk it is
-  /// and that it's here only, and a click on it, [onHead], folds the card to it
+  /// once a [draft] stands. [under] GitHub's card, its head says it's your talk
+  /// and here only, and a click on it, [onHead], folds the card to it
   /// alone, [folded], or opens it again; alone, its head is a note's, and Comment
   /// on it opens GitHub's over it, [onComment].
   const NoteCard.talk({
@@ -1231,7 +1231,7 @@ class NoteCard extends HookConsumerWidget {
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     return MarginThreadCard(
       label: talk.under || note == null
-          ? talkWith(agent)
+          ? talkHeard(agent)
           : threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
       edge: kindColourOf(ReviewBox.note, Palette.of(context)),
       look: look,

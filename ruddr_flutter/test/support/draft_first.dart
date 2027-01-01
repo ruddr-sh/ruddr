@@ -12,10 +12,15 @@ import 'review_fixtures.dart';
 /// is, then your talk's.
 const draftHead = 'drafted by Design pages · ';
 const draftWords = 'Return before keeping it, so a second pick keeps nothing.';
-const talkHead = 'You and Design pages';
+const talkHead = 'Your talk';
 const hereOnly = 'Here only';
 const agentWords = 'Every pick writes the settings file.';
 const boxHint = 'Write a note for Design pages';
+
+/// What your talk's card is called folded to its line, and what a screen reader
+/// hears it named, open or folded (L770).
+const talkFolded = 'You and Design pages';
+const talkHeard = 'Your talk with Design pages, here only';
 
 /// Design pages' own note on the picker's lines 42 to 43 of PR #212, and
 /// with [drafted] the comment it drafted there for GitHub.

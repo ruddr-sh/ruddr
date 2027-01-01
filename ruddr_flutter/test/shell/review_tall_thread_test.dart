@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 
 import '../support/code_read.dart';
 import '../support/decision_read.dart' show allAt, paragraphs, topsOf;
+import '../support/draft_first.dart' show talkHead;
 import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/phone.dart' show setWindowSize;
@@ -561,7 +562,7 @@ void main() {
         (tester) async {
           await openHalfwayInTalk(tester);
 
-          await tester.tap(inTalkCard(find.text('You and Design pages').first));
+          await tester.tap(inTalkCard(find.text(talkHead)));
           await letPageSettle(tester);
           await settle(tester);
 
