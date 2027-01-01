@@ -160,7 +160,7 @@ abstract final class Keys {
     shift: true,
   );
 
-  /// The theme's next: Auto, Light, Dark, and Auto again, the window's foot
+  /// The theme's next: Auto, Light, Dark, and Auto again, the app's toast
   /// saying which (navigation.md, *Ctrl+Shift+L turns the theme*), on the
   /// desktop alone.
   static SingleActivator get theme =>

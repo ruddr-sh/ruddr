@@ -258,8 +258,7 @@ class FootButton extends HookWidget {
 
 /// What the status bar's start says (page 26's `.reach`; design page 41's
 /// foot): the warning's offline icon, or [glyph] in the muted ink where
-/// nothing is wrong, as the theme Ctrl+Shift+L turned to says itself
-/// (navigation.md), [words] in the ink, then [detail] muted; or, while
+/// nothing is wrong, [words] in the ink, then [detail] muted; or, while
 /// something is [going], Ruddr's face moving beside [words], muted
 /// (`.reach.go`); on [ground], as a pointer over it tints it. One that
 /// [wraps], in the narrow frame's foot, takes as many lines as its words

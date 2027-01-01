@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -11,14 +10,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../theme/form_factor.dart';
 import '../widgets/glyph.dart';
 import 'mac_send_key.dart';
+import 'menu_toast.dart' show menuToastProvider;
 import 'window_place.dart';
 
 // The app's theme on the desktop (navigation.md, *Ctrl+Shift+L turns the
 // theme*): Auto, which follows the system, then Light, then Dark, and Auto
-// again, Ctrl+Shift+L stepping on from anywhere in the window; the
-// window's foot says which for a moment, since Auto can look like the one
-// before. The choice is the device's, and pages and sites take it too. The
-// phone keeps following the system.
+// again, Ctrl+Shift+L stepping on from anywhere in the window; the app's
+// toast says which, since Auto can look like the one before. The choice is
+// the device's, and pages and sites take it too. The phone keeps following
+// the system.
 
 /// A theme the device can keep, in the order Ctrl+Shift+L steps through
 /// them.
@@ -32,7 +32,7 @@ enum ThemeChoice {
   /// What the app's theme follows under it.
   final ThemeMode mode;
 
-  /// What the window's foot says as it's turned to.
+  /// What the app's toast says as it's turned to.
   final String words;
 
   /// The one Ctrl+Shift+L turns to from it: Auto after Dark.
@@ -135,11 +135,10 @@ class ThemeChoices extends Notifier<ThemeChoice> {
   }
 
   /// Turns the theme to the next ([ThemeChoice.next]), kept for the next
-  /// window, the window's foot saying it ([themeSaidProvider]).
+  /// window.
   void turn() {
     final choice = state = state.next;
     _toWindow(choice);
-    ref.read(themeSaidProvider.notifier).say(choice);
     final file = ref.read(themeChoiceFileProvider);
     if (file == null) return;
     _kept = _kept.then((_) => file.write(choice)).catchError((Object _) {});
@@ -175,36 +174,17 @@ class MacAppearance {
 /// itself, nor in tests, unless one gives it.
 final macAppearanceProvider = Provider<MacAppearance?>((ref) => null);
 
-/// The theme the window's foot says it turned to, for [ThemeSaid.shownFor]
-/// after the turn; null once that passed, or before any.
-final themeSaidProvider = NotifierProvider<ThemeSaid, ThemeChoice?>(
-  ThemeSaid.new,
-);
-
-class ThemeSaid extends Notifier<ThemeChoice?> {
-  /// How long the foot says it.
-  static const shownFor = Duration(seconds: 3);
-
-  Timer? _going;
-
-  @override
-  ThemeChoice? build() {
-    ref.onDispose(() => _going?.cancel());
-    return null;
-  }
-
-  /// Says [choice] for [shownFor], in place of the one said before, if one
-  /// still was.
-  void say(ThemeChoice choice) {
-    _going?.cancel();
-    state = choice;
-    _going = Timer(shownFor, () => state = null);
-  }
-}
-
 /// Does what Ctrl+Shift+L does in the window ([Keys.theme]): turns the
-/// theme to the next. Nothing on the phone, which follows the system.
+/// theme to the next, which the app's toast says, its sun or moon before it,
+/// in either frame (L766). Nothing on the phone, which follows the system.
 void turnTheme(WidgetRef ref) {
   if (ref.read(onPhoneProvider)) return;
   ref.read(themeChoiceProvider.notifier).turn();
+  final choice = ref.read(themeChoiceProvider);
+  ref
+      .read(menuToastProvider.notifier)
+      .show(
+        choice.words,
+        glyph: choice.glyph(MediaQuery.platformBrightnessOf(ref.context)),
+      );
 }

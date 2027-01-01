@@ -87,9 +87,7 @@ import 'window_frame.dart';
 /// Providers, over the bar's left end, stays where it opened. On Windows, with WSL off, its start offers
 /// Start the WSL instead, and says each step on the way back; and with no
 /// core answering the server, it says so, and starts it on a click
-/// (startup.md; [startLineProvider]). For a moment after Ctrl+Shift+L, its start
-/// says the theme it turned to (navigation.md, *Ctrl+Shift+L turns the
-/// theme*).
+/// (startup.md; [startLineProvider]).
 ///
 /// A window too narrow for its right end alone cuts that off at its end.
 ///

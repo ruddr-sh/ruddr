@@ -6,13 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart' show Home;
-import 'package:ruddr_flutter/src/shell/menu_toast.dart' show MenuToastLayer;
-import 'package:ruddr_flutter/src/shell/out_of_reach.dart' show FootWords;
 import 'package:ruddr_flutter/src/shell/theme_choice.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart' show FakeFrame, deliver, pumpApp;
 import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/chat_menu.dart' show inMenuToast, menuToast;
 import '../support/files_fixtures.dart';
 import '../support/keys.dart';
 import '../support/machine.dart';
@@ -30,9 +29,9 @@ import 'window_keys_test.dart' show clickComposer, narrowTo500;
 
 // Ctrl+Shift+L turns the theme (navigation.md, *Ctrl+Shift+L turns the
 // theme*; A371): Auto, which follows the system, then Light, then Dark,
-// and Auto again; the window's foot says which for a moment, by the kit's
-// sun or moon; the choice is the device's, and pages and sites take it
-// too. The phone keeps following the system.
+// and Auto again; the app's toast says which, by the kit's sun or moon, in
+// either frame (L766); the choice is the device's, and pages and sites take
+// it too. The phone keeps following the system.
 
 /// Starts the desktop's window, its machine read, the device keeping
 /// [kept] as its theme, as the window before left it.
@@ -65,21 +64,10 @@ Future<void> turnSystem(WidgetTester tester, Brightness brightness) async {
 Brightness drawnTheme(WidgetTester tester) =>
     Theme.of(tester.element(statusBar)).brightness;
 
-/// What the status bar's start says, its words and its icon.
-({String words, GlyphData? glyph}) footSays(WidgetTester tester) {
-  final said = tester.widget<FootWords>(onBar(find.byType(FootWords)));
-  return (words: said.words, glyph: said.glyph);
-}
-
-/// The app's toast, over either frame.
-final toast = find.byType(MenuToastLayer);
-
 /// What the app's toast says, its head and the icon before it.
 ({String head, GlyphData? glyph}) toastSays(WidgetTester tester) {
-  final head = tester.widget<Text>(
-    find.descendant(of: toast, matching: find.byType(Text)),
-  );
-  final glyph = find.descendant(of: toast, matching: find.byType(Glyph));
+  final head = tester.widget<Text>(inMenuToast(find.byType(Text)));
+  final glyph = inMenuToast(find.byType(Glyph));
   return (
     head: head.data!,
     glyph: glyph.evaluate().isEmpty ? null : tester.widget<Glyph>(glyph).data,
@@ -127,65 +115,64 @@ void main() {
     );
 
     testWidgets('when Ctrl+Shift+L is pressed, '
-        'then the foot says "Light theme", by the sun.', (tester) async {
+        'then the toast says "Light theme", by the sun.', (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startDesktopKeeping(tester, kept: ThemeChoice.auto);
 
       await pressThemeKey(tester, times: 1);
 
-      expect(footSays(tester), (words: 'Light theme', glyph: Glyphs.sun));
+      expect(toastSays(tester), (head: 'Light theme', glyph: Glyphs.sun));
     });
 
     testWidgets('when Ctrl+Shift+L is pressed twice, '
-        'then the foot says "Dark theme" alone, by the moon.', (tester) async {
+        'then the toast says "Dark theme" alone, by the moon.', (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await startDesktopKeeping(tester, kept: ThemeChoice.auto);
 
       await pressThemeKey(tester, times: 2);
 
-      expect(footSays(tester), (words: 'Dark theme', glyph: Glyphs.moon));
+      expect(toastSays(tester), (head: 'Dark theme', glyph: Glyphs.moon));
     });
 
     testWidgets(
       'when Ctrl+Shift+L is pressed three times, '
-      'then the foot says "Theme follows the system", by the moon of the dark theme it draws.',
+      'then the toast says "Theme follows the system", by the moon of the dark theme it draws.',
       (tester) async {
         setSystemBrightness(tester, Brightness.dark);
         await startDesktopKeeping(tester, kept: ThemeChoice.auto);
 
         await pressThemeKey(tester, times: 3);
 
-        expect(footSays(tester), (
-          words: 'Theme follows the system',
+        expect(toastSays(tester), (
+          head: 'Theme follows the system',
           glyph: Glyphs.moon,
         ));
       },
     );
 
-    testWidgets(
-      'when Ctrl+Shift+L is pressed, '
-      'then no toast says the theme, its foot saying it alone (the coordinator on A371, B).',
-      (tester) async {
-        setSystemBrightness(tester, Brightness.dark);
-        await startDesktopKeeping(tester, kept: ThemeChoice.auto);
-
-        await pressThemeKey(tester, times: 1);
-
-        expect(
-          find.descendant(of: toast, matching: find.text('Light theme')),
-          findsNothing,
-        );
-      },
-    );
-
-    testWidgets("when Ctrl+Shift+L is pressed and its word's time passes, "
-        'then the foot no longer says the theme.', (tester) async {
+    testWidgets('when Ctrl+Shift+L is pressed, '
+        'then the toast stands at the bottom right, over the status bar.', (
+      tester,
+    ) async {
       setSystemBrightness(tester, Brightness.dark);
       await startDesktopKeeping(tester, kept: ThemeChoice.auto);
 
       await pressThemeKey(tester, times: 1);
-      await tester.pump(ThemeSaid.shownFor);
-      await tester.pump(motionLimit);
+
+      final said = tester.getRect(menuToast);
+      final bar = tester.getRect(statusBar);
+      expect(said.left, greaterThan(bar.center.dx));
+      expect(said.right, lessThan(bar.right));
+      expect(said.bottom, lessThan(bar.top));
+      expect(said.top, greaterThan(bar.top / 2));
+    });
+
+    testWidgets('when Ctrl+Shift+L is pressed, '
+        'then the foot says no theme.', (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startDesktopKeeping(tester, kept: ThemeChoice.auto);
+
+      await pressThemeKey(tester, times: 1);
 
       expect(onBar(find.text('Light theme')), findsNothing);
     });
@@ -221,6 +208,24 @@ void main() {
   );
 
   testWidgets(
+    'Given the desktop with the server out of reach, under a dark system, its theme Auto, '
+    'when Ctrl+Shift+L is pressed, '
+    'then the toast says "Light theme", and the foot still says "Can\'t reach the server".',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = FakeBackend(machine: MachinePage.drawn);
+      await showDesktop(tester, backend, window: const Size(1800, 900));
+      backend.loseServer(after: const Duration(seconds: 10));
+      await deliver(tester);
+
+      await pressThemeKey(tester, times: 1);
+
+      expect(toastSays(tester).head, 'Light theme');
+      expect(onBar(find.text("Can't reach the server")), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     "Given the desktop's window narrowed to the phone's frame on Home, under a dark system, its theme Auto, "
     'when Ctrl+Shift+L is pressed, '
     'then the toast says "Light theme", by the sun (the coordinator on A371, B).',
@@ -232,6 +237,20 @@ void main() {
       await pressThemeKey(tester, times: 1);
 
       expect(toastSays(tester), (head: 'Light theme', glyph: Glyphs.sun));
+    },
+  );
+
+  testWidgets(
+    "Given the desktop's window narrowed to the phone's frame on Home, the device keeping the light theme, "
+    'when Ctrl+Shift+L is pressed, '
+    'then the toast says "Dark theme", by the moon.',
+    (tester) async {
+      await startDesktopKeeping(tester, kept: ThemeChoice.light);
+      await narrowTo500(tester);
+
+      await pressThemeKey(tester, times: 1);
+
+      expect(toastSays(tester), (head: 'Dark theme', glyph: Glyphs.moon));
     },
   );
 
