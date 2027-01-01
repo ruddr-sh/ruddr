@@ -259,26 +259,40 @@ const _settings = {
 };
 
 /// Has the guard of the run [name] in [folder] read [mb] free, one after
-/// another, a read each, and the last for every read from then on.
+/// another, a read each, and the last for every read from then on. They
+/// come whole, under a number of their own, and only the guard's `awk`
+/// ([_path]) counts those it gave: one asked as they come gives what was
+/// there before, or the first of these, and passes none over (L763).
 Future<void> _free(String folder, String name, List<int> mb) async {
   final draft = File('$folder/$name.free.new');
-  await draft.writeAsString(mb.map((each) => '$each\n').join());
+  await draft.writeAsString('${_given++} ${mb.join(' ')}\n');
   await draft.rename('$folder/$name.free');
 }
 
+/// How many times a test said what a guard reads ([_free]).
+var _given = 0;
+
 /// A PATH for the guard of the run [name] in [folder], with an `awk` first
-/// that reads the machine's memory as [_free] says it, and leaves every
-/// other file to this machine's own (mechanics only).
+/// that reads the machine's memory as [_free] says it, and makes the file
+/// `<name>.last` once the last of it is all it has left to give; and that
+/// leaves every other file to this machine's own (mechanics only).
 String _path(String folder, String name) {
   final own = '${Process.runSync('sh', ['-c', 'command -v awk']).stdout}'
       .trim();
-  final free = '$folder/$name.free';
+  final run = '$folder/$name';
   writeExecutable(
     '$folder/$name-tools/awk',
     '#!/bin/bash\n'
         'if [ "\${@: -1}" = /proc/meminfo ]; then\n'
-        "  mb=\$(head -n 1 '$free')\n"
-        "  if [ \"\$(wc -l < '$free')\" -gt 1 ]; then sed -i 1d '$free'; fi\n"
+        "  read -r given free < '$run.free'\n"
+        '  free=(\$free)\n'
+        '  last=\$((\${#free[@]} - 1))\n'
+        "  { read -r of gave < '$run.gave'; } 2> /dev/null\n"
+        '  [ "\$of" = "\$given" ] || gave=0\n'
+        '  mb=\${free[gave]}\n'
+        '  if [ "\$gave" -lt "\$last" ]; then gave=\$((gave + 1)); fi\n'
+        "  echo \"\$given \$gave\" > '$run.gave'\n"
+        "  if [ \"\$gave\" = \"\$last\" ]; then : > '$run.last'; fi\n"
         '  echo "MemAvailable: \$((mb * 1024)) kB" | $own "\${@:1:\$#-1}"\n'
         '  exit\n'
         'fi\n'
@@ -352,7 +366,7 @@ const _tillStopped = ['tail', '-f', '/dev/null'];
 const _tillLastRead = [
   'sh',
   '-c',
-  'until [ "\$(wc -l < run.free)" = 1 ]; do sleep 0.1; done; sleep 2',
+  'until [ -e run.last ]; do sleep 0.1; done; sleep 2',
 ];
 
 /// Puts another run in the ledger of the guards in [folder], going for the
