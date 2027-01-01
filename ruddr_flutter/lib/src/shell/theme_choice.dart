@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../material.dart' show ThemeMode;
 import '../theme/form_factor.dart';
 import '../widgets/glyph.dart';
 import 'mac_send_key.dart';

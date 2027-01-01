@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart' show TextField;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/bar_panel.dart';

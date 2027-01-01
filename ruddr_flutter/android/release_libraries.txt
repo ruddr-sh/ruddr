@@ -6,14 +6,14 @@ from androidx.browser:browser 1.8.0
 from androidx.camera:camera-lifecycle 1.6.1
 from androidx.swiperefreshlayout:swiperefreshlayout 1.1.0
 from androidx.webkit:webkit 1.12.0
-from com.android.application 9.0.1
+from com.android.application 9.3.3
 from com.android.tools.build:gradle 8.0.1
 from com.android.tools:desugar_jdk_libs 2.1.4
 from dev.flutter.flutter-plugin-loader 1.0.0
 from firebase_app_installations 0.5.1
 from firebase_core 5.1.0
 from firebase_messaging 17.0.1
-from Flutter 3.44.4
+from Flutter 3.50.4
 from flutter_inappwebview_android 1.1.3
 from flutter_local_notifications 22.3.3
 from flutter_secure_storage 11.2.0
@@ -21,7 +21,7 @@ from iroh_flutter 1.6.0
 from jni 1.2.1
 from jni_flutter 1.1.0
 from mobile_scanner 7.5.1
-from org.jetbrains.kotlin.android 2.3.20
+from org.jetbrains.kotlin.android 2.4.20
 from pasteboard 0.6.0
 from url_launcher_android 6.3.33
 androidx.activity:activity 1.9.0
@@ -145,7 +145,7 @@ jakarta.inject:jakarta.inject-api 2.0.1
 javax.inject:javax.inject 1
 org.jetbrains.kotlin:kotlin-android-extensions-runtime 1.9.22
 org.jetbrains.kotlin:kotlin-parcelize-runtime 1.9.22
-org.jetbrains.kotlin:kotlin-stdlib 2.3.20
+org.jetbrains.kotlin:kotlin-stdlib 2.4.20
 org.jetbrains.kotlin:kotlin-stdlib-jdk7 2.1.21
 org.jetbrains.kotlin:kotlin-stdlib-jdk8 2.1.21
 org.jetbrains.kotlinx:atomicfu 0.28.0

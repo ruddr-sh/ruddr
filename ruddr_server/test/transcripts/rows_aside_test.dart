@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/reads_aside.dart';
@@ -17,8 +18,9 @@ import 'support/agent_moves.dart';
 void main() {
   withServerpod('What a start reads of every chat', (builder, _) {
     /// A chat of Claude's whose one turn, your message "Count the boats.",
-    /// runs still: 30 calls that ended, and one that runs, "wc -l boats.txt";
-    /// its pages' lines read by [pages], its row's and its tail's by [rows].
+    /// runs still: 30 calls that ended, and one that runs, "wc -l boats.txt",
+    /// its file written last as that one began; its pages' lines read by
+    /// [pages], its row's and its tail's by [rows].
     Future<AgentMoves> chatAtWork({
       ReadAside pages = readOnLoop,
       ReadAside? rows,
@@ -41,6 +43,7 @@ void main() {
         ],
         claudeToolUse('last', 'Bash', {'command': 'wc -l boats.txt'}, _at(90)),
       ]);
+      await File(moves.pathOf('s-1')).setLastModified(_at(90));
       await moves.labels(
         AgentKind.claude,
         's-1',

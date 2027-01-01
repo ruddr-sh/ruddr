@@ -1,10 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:mermaid_core/mermaid_core.dart' as mermaid;
 import 'package:mermaid_flutter/mermaid_flutter.dart'
     show FlutterTextMeasurer, ScenePainter;
 
+import '../material.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/cross_fade.dart';

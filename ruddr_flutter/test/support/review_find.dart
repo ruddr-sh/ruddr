@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/review_find.dart';
 import 'package:ruddr_flutter/src/shell/review_go_to.dart'
     show GoToLine, GoToRow;

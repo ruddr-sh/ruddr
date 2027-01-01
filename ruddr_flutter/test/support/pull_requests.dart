@@ -1,11 +1,11 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart' show TextField;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';

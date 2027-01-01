@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:ui' show BoxWidthStyle;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';

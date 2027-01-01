@@ -89,35 +89,31 @@ void main() {
     expect(paths, ['../ruddr_client/lib/page_kit.dart']);
   }, skip: namedAppCss.isEmpty ? false : 'this run names an app.css');
 
-  group(
-    'Given a run that names an app.css with APP_CSS,',
-    () {
-      test('when the tool lists the files it covers, '
-          "then they are that app.css and the repository's page_kit.dart.", () {
-        final paths = [for (final file in KitFile.covered) file.path];
+  group('Given a run that names an app.css with APP_CSS,', () {
+    test('when the tool lists the files it covers, '
+        "then they are that app.css and the repository's page_kit.dart.", () {
+      final paths = [for (final file in KitFile.covered) file.path];
 
-        expect(paths, [namedAppCss, '../ruddr_client/lib/page_kit.dart']);
-      }, tags: 'here');
+      expect(paths, [namedAppCss, '../ruddr_client/lib/page_kit.dart']);
+    }, tags: 'here');
 
-      test(
-        "when that app.css is compared with palette.dart's light and dark colours, "
-        'then no token differs.',
-        () {
-          final source = File(namedAppCss).readAsStringSync();
+    test(
+      "when that app.css is compared with palette.dart's light and dark colours, "
+      'then no token differs.',
+      () {
+        final source = File(namedAppCss).readAsStringSync();
 
-          final differences = differencesIn(
-            {KitFile.appCss: source},
-            light: Palette.light,
-            dark: Palette.dark,
-          );
+        final differences = differencesIn(
+          {KitFile.appCss: source},
+          light: Palette.light,
+          dark: Palette.dark,
+        );
 
-          expect(differences, isEmpty);
-        },
-        tags: 'here',
-      );
-    },
-    skip: namedAppCss.isEmpty ? 'this run names no app.css' : false,
-  );
+        expect(differences, isEmpty);
+      },
+      tags: 'here',
+    );
+  }, skip: namedAppCss.isEmpty ? 'this run names no app.css' : false);
 
   group("Given the repository's page_kit.dart, "
       "and an app.css the tool wrote from palette.dart's colours,", () {

@@ -147,6 +147,128 @@ void main() {
       },
     );
   });
+
+  group('Given a checkout that pins Flutter 9.9.9, which fvm has,', () {
+    late String root;
+
+    setUp(() async {
+      root = await _checkout('linux-release-pin', release: '1.0.0');
+      await writeFiles(
+        root,
+        {
+          'checkout/.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+          'home/fvm/versions/9.9.9/bin/flutter':
+              '#!/bin/sh\n'
+              'touch "$root/pinned-ran"\n'
+              'exec "$root/tools/flutter" "\$@"\n',
+        },
+        runnable: {'home/fvm/versions/9.9.9/bin/flutter'},
+      );
+    });
+
+    test(
+      'when 1.0.0 is released, '
+      "then fvm's 9.9.9 builds it, over PATH's own Flutter.",
+      () async {
+        final released = await _release(root, version: '1.0.0');
+
+        expect(
+          (released.exitCode, File('$root/pinned-ran').existsSync()),
+          (0, true),
+        );
+      },
+    );
+  });
+
+  group(
+    "Given a checkout that pins Flutter 9.9.9, which fvm hasn't, and 3.0.0 on PATH,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout('linux-release-other', release: '1.0.0');
+        await writeFiles(
+          root,
+          {
+            'checkout/.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+            'tools/flutter': flutterOf('3.0.0', root: root),
+          },
+          runnable: {'tools/flutter'},
+        );
+      });
+
+      test(
+        'when 1.0.0 is released, '
+        'then it is refused, naming both versions, with nothing built.',
+        () async {
+          final released = await _release(root, version: '1.0.0');
+
+          expect(
+            (
+              released.exitCode,
+              released.stderr,
+              File('$root/flutter-ran').existsSync(),
+            ),
+            (
+              1,
+              "release.sh: it builds with Flutter 9.9.9 alone, which fvm hasn't, "
+                  "and PATH's is 3.0.0: run fvm install 9.9.9; no archive was made.\n",
+              false,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a checkout that pins Flutter 9.9.9, the one on PATH, where an older Dart stands before its own,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout('linux-release-path', release: '1.0.0');
+        final flutter = flutterOf(
+          '9.9.9',
+          root: root,
+          builds: textAt('$root/tools/flutter')!,
+        );
+        await writeFiles(
+          root,
+          {
+            'checkout/.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+            'tools/flutter': flutter,
+            'sdk/bin/flutter': flutter,
+          },
+          runnable: {'tools/flutter', 'sdk/bin/flutter'},
+        );
+        // Its own Dart, then the older one in its place on PATH.
+        await Link('$root/tools/dart').rename('$root/sdk/bin/dart');
+        await writeFiles(
+          root,
+          {'tools/dart': '#!/bin/sh\ntouch "$root/older-dart-ran"\nexit 1\n'},
+          runnable: {'tools/dart'},
+        );
+      });
+
+      test(
+        'when 1.0.0 is released, '
+        'then that Flutter builds it, and its own Dart writes its changes, never the older one.',
+        () async {
+          final released = await _release(root, version: '1.0.0');
+
+          expect(
+            (
+              released.exitCode,
+              File('$root/flutter-ran').existsSync(),
+              File('$root/older-dart-ran').existsSync(),
+            ),
+            (0, true, false),
+          );
+        },
+      );
+    },
+  );
 }
 
 const _archive = 'Ruddr-linux-x64.tar.gz';

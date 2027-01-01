@@ -265,7 +265,7 @@ void main() {
           await file.setLastModified(
             DateTime.now().subtract(const Duration(minutes: 11)),
           );
-          writtenAt = (await file.lastModified()).toUtc();
+          writtenAt = toTheSecond((await file.lastModified()).toUtc());
         });
 
         group(

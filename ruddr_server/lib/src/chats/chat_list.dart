@@ -2717,7 +2717,7 @@ final class ChatList {
         _title[chatId] = title;
         _update(chatId, row.copyWith(name: _nameOf(chatId)));
       case TailWrote(:final at):
-        _update(chatId, row.copyWith(latestLineAt: at));
+        _update(chatId, row.copyWith(latestLineAt: _toTheSecond(at)));
         _readBackground(chatId);
       // Its words for what it does now, for an agent whose progress notes
       // give them (S255).
@@ -3434,7 +3434,10 @@ final class ChatList {
           when stands(SummaryPart.words)) {
         _words[chat.id!] = words;
       }
-      final lineAt = summary.latestLineAt;
+      final lineAt = switch (summary.latestLineAt) {
+        final at? => _toTheSecond(at),
+        null => null,
+      };
       final context = _context[chat.id!] ??= _Context();
       if (summary.contextRead && stands(SummaryPart.context)) {
         context.take(
@@ -3715,6 +3718,11 @@ final class ChatList {
       row.copyWith(step: _stepOf(row, row.status, _tails[chatId]?.step)),
     );
   }
+
+  /// [at], when a chat's transcript was last written, as its row tells it: to
+  /// the second, so what its agent writes within one sends the row once for it.
+  static DateTime _toTheSecond(DateTime at) =>
+      at.copyWith(millisecond: 0, microsecond: 0);
 
   void _update(int chatId, ChatListRow next, {bool announce = true}) {
     final row = _rows[chatId];

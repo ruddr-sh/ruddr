@@ -5,13 +5,13 @@ import 'dart:ui' as ui;
 import 'package:dbus/dbus.dart' show DBusMethodResponseException;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute, defaultTargetPlatform;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:ruddr_client/pictures.dart';
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/phone_platform.dart';
 import '../model/picture.dart';
 import '../model/thread.dart';

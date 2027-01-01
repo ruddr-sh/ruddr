@@ -62,7 +62,7 @@ void main() {
           () {
             expect(jsonDecode(_said(run, 'settings')!), {
               'enable-web': true,
-              'build-dir': contains('$memory/guarded-test-'),
+              'build-dir': startsWith('build/guarded-test-run.'),
             });
           },
         );
@@ -87,6 +87,10 @@ void main() {
 
         test('then the tree has that kernel once it ended.', () {
           expect(_kernels(folder), {'app': 'for test/tide_test.dart'});
+        });
+
+        test('then the tree\'s build folder holds no link of its own.', () {
+          expect(_linksIn('$folder/atlas/build'), isEmpty);
         });
 
         test('then nothing of it is left in memory.', () {
@@ -266,6 +270,114 @@ void main() {
     },
   );
 
+  group(
+    'Given a clean checkout of the app atlas, and a Flutter that writes the tests\' assets where they read them, in the project\'s build folder, as 3.44 does,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await newScratch('guard-kernel');
+        await _atlasIn(folder, assetsIn: 'build');
+        await writeFiles(folder, {'atlas/assets/chart': 'the harbor\'s'});
+      });
+
+      test('when its `flutter test` is guarded with its files in memory, '
+          'then the test reads the app\'s chart.', () async {
+        final run = await _guarded(folder, await scratchFolder('memory'), [
+          'flutter',
+          'test',
+          'test/tide_test.dart',
+        ]);
+        await run.ended;
+
+        expect(_said(run, 'chart'), 'the harbor\'s');
+      });
+
+      test('when its `flutter test` is guarded with its files on disk, '
+          'then the test reads the app\'s chart.', () async {
+        final run = await _guarded(
+          folder,
+          await scratchFolder('memory'),
+          ['flutter', 'test', 'test/tide_test.dart'],
+          temporary: await newScratch(
+            'guard-kernel',
+            parent: Directory('/var/tmp'),
+          ),
+        );
+        await run.ended;
+
+        expect(_said(run, 'chart'), 'the harbor\'s');
+      });
+    },
+  );
+
+  group(
+    'Given a clean checkout of the app atlas, and a Flutter that writes the tests\' assets in the build folder of its settings, though they read them in the project\'s, as 3.50 does,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await newScratch('guard-kernel');
+        await _atlasIn(folder, assetsIn: r'$build');
+        await writeFiles(folder, {'atlas/assets/chart': 'the harbor\'s'});
+      });
+
+      test('when its `flutter test` is guarded with its files in memory, '
+          'then the test reads the app\'s chart.', () async {
+        final run = await _guarded(folder, await scratchFolder('memory'), [
+          'flutter',
+          'test',
+          'test/tide_test.dart',
+        ]);
+        await run.ended;
+
+        expect(_said(run, 'chart'), 'the harbor\'s');
+      });
+
+      test('when its `flutter test` is guarded with its files on disk, '
+          'then the test reads the app\'s chart.', () async {
+        final run = await _guarded(
+          folder,
+          await scratchFolder('memory'),
+          ['flutter', 'test', 'test/tide_test.dart'],
+          temporary: await newScratch(
+            'guard-kernel',
+            parent: Directory('/var/tmp'),
+          ),
+        );
+        await run.ended;
+
+        expect(_said(run, 'chart'), 'the harbor\'s');
+      });
+    },
+  );
+
+  test(
+    'Given the app atlas, whose build folder holds the links of a run whose guard was killed outright, '
+    'when its `flutter test` is guarded, '
+    'then they are gone.',
+    () async {
+      final folder = await newScratch('guard-kernel');
+      final memory = await scratchFolder('memory');
+      await _atlasIn(folder);
+      final ended = await Process.run('true', []);
+      final gone = 'guarded-test-run.${ended.pid}.aBc123';
+      await Link('$folder/atlas/build/$gone').create('.', recursive: true);
+      await Link(
+        '$folder/atlas/build/test_cache/build/$gone',
+      ).create('$memory/$gone/build', recursive: true);
+
+      final run = await _guarded(folder, memory, [
+        'flutter',
+        'test',
+        'test/tide_test.dart',
+      ]);
+      await run.ended;
+
+      expect(_linksIn('$folder/atlas/build'), isEmpty);
+    },
+  );
+
   group('Given the app atlas, never tested yet,', () {
     late String folder;
     late String memory;
@@ -371,12 +483,16 @@ void main() {
 }
 
 /// Makes [folder]'s app, `atlas`, a home, `home`, with no settings, and the
-/// stand-in for Flutter, on a PATH of its own, `bin`.
-Future<void> _atlasIn(String folder) async {
+/// stand-in for Flutter, on a PATH of its own, `bin`, which writes a test's
+/// assets in [assetsIn], a folder of the project's as its script names it.
+Future<void> _atlasIn(String folder, {String assetsIn = 'build'}) async {
   for (final made in ['atlas', 'home/.config', 'bin']) {
     await Directory('$folder/$made').create(recursive: true);
   }
-  writeExecutable('$folder/bin/flutter', _flutter);
+  writeExecutable(
+    '$folder/bin/flutter',
+    _flutter.replaceAll('ASSETS_IN', assetsIn),
+  );
 }
 
 /// Guards [command], at once, in [folder]'s app, with [folder]'s home, no
@@ -427,6 +543,14 @@ Map<String, String> _kernels(String folder) {
   };
 }
 
+/// The links in [folder], in every folder of it.
+List<String> _linksIn(String folder) => [
+  for (final entry in Directory(
+    folder,
+  ).listSync(recursive: true, followLinks: false))
+    if (entry is Link) entry.path,
+];
+
 /// Flutter as far as its build folder goes, by its 3.44 tool and its
 /// compiler: it takes its settings from XDG_CONFIG_HOME, else from
 /// ~/.config/flutter, and its build folder from their `build-dir`, relative
@@ -436,7 +560,9 @@ Map<String, String> _kernels(String folder) {
 /// is ten times as big. The compiler loads the kernel by its path made
 /// short, but compares the sources only where it finds it by the path as it
 /// is, else it runs the kernel's own; Flutter makes that path's folders as
-/// it writes a kernel, never before. A build makes `app.apk` in the build
+/// it writes a kernel, never before. It writes the test's assets anew, in
+/// [_atlasIn]'s folder, and the test reads its chart in `build` whatever the
+/// settings say, as each Flutter's test does. A build makes `app.apk` in the build
 /// folder. It says what it read and wrote, the tide its test ran on, and
 /// what git would read. A test named failing fails, and one named endless
 /// goes on till it's stopped.
@@ -473,6 +599,10 @@ size=1000
 case $test in *whole_app*) size=10000 ;; esac
 printf 'for %s\n%s\n%*s\n' "$test" "$tide" "$size" '' > "$kernel"
 echo "kernel: $(realpath "$kernel")"
+rm -rf "$PWD/ASSETS_IN/unit_test_assets"
+mkdir -p "$PWD/ASSETS_IN/unit_test_assets"
+cp assets/* "$PWD/ASSETS_IN/unit_test_assets/" 2>/dev/null
+echo "chart: $(cat build/unit_test_assets/chart 2>/dev/null)"
 case $test in
   *failing*) exit 1 ;;
   *endless*) exec tail -f /dev/null ;;

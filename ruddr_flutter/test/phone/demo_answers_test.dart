@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/demo/demo_script.dart';
 import 'package:ruddr_flutter/src/demo/demo_world.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/found.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';

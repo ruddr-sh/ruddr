@@ -65,7 +65,7 @@ void main() {
               (event) => sent.addAll([...?event.rows, ?event.row]),
             );
             addTearDown(watching.cancel);
-            final wroteAt = File(path).lastModifiedSync().toUtc();
+            final wroteAt = toTheSecond(File(path).lastModifiedSync().toUtc());
             await until(
               () => sent.any(
                 (row) =>
@@ -127,7 +127,7 @@ void main() {
                 (
                   'Done with the parser.',
                   52000,
-                  File(path).lastModifiedSync().toUtc(),
+                  toTheSecond(File(path).lastModifiedSync().toUtc()),
                 ),
               ]);
             },
@@ -152,7 +152,7 @@ void main() {
                 (
                   'And its tests.',
                   53000,
-                  File(path).lastModifiedSync().toUtc(),
+                  toTheSecond(File(path).lastModifiedSync().toUtc()),
                 ),
               ]);
             },
@@ -267,7 +267,7 @@ void main() {
                 (
                   'Done with the parser.',
                   52000,
-                  File(path).lastModifiedSync().toUtc(),
+                  toTheSecond(File(path).lastModifiedSync().toUtc()),
                 ),
               );
             },

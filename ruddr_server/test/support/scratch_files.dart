@@ -7,10 +7,10 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:test/test.dart';
 
-/// A new scratch folder, named for [prefix], gone after the test or group
-/// that made it.
-Future<String> newScratch(String prefix) async {
-  final folder = await Directory.systemTemp.createTemp('$prefix.');
+/// A new scratch folder, named for [prefix], in [parent], the system's temp
+/// folder unless given, gone after the test or group that made it.
+Future<String> newScratch(String prefix, {Directory? parent}) async {
+  final folder = await (parent ?? Directory.systemTemp).createTemp('$prefix.');
   addTearDown(() => folder.delete(recursive: true));
   return folder.path;
 }

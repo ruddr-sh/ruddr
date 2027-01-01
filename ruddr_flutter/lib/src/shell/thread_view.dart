@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, mapEquals, setEquals;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
         ClipRectLayer,
@@ -18,6 +17,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/background_run.dart' show BackgroundRuns;
 import '../model/chat.dart';

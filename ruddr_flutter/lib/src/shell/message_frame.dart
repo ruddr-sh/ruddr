@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart' show kTouchSlop;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../material.dart';
 import '../theme/form_factor.dart';
 import '../widgets/thread_keyboard.dart';
 import '../theme/motion.dart';

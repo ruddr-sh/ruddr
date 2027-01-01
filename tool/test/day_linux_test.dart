@@ -863,7 +863,8 @@ final class _Scene {
   }) async {
     final app = 'work/$name/app/ruddr';
     for (final MapEntry(key: path, value: text) in {
-      'work/$name/ruddr/bundle/bin/main': '#!/bin/sh\n# $number\n',
+      'work/$name/ruddr/bundle/bin/main': '#!/bin/sh\n',
+      'work/$name/ruddr/bundle/lib/libdartaotmain.so': 'the code of $number\n',
       'work/$name/ruddr/config/changes.json':
           '{"build": "$build", "buildNumber": $number, "changes": []}\n',
       '$app/install.sh': '#!/bin/sh\n',

@@ -18636,7 +18636,7 @@ org.jetbrains.kotlin:kotlin-stdlib
 org.jetbrains.kotlin:kotlin-stdlib-jdk7
 org.jetbrains.kotlin:kotlin-stdlib-jdk8
 
-Of org.jetbrains.kotlin:kotlin-android-extensions-runtime 1.9.22; org.jetbrains.kotlin:kotlin-parcelize-runtime 1.9.22; org.jetbrains.kotlin:kotlin-stdlib 2.3.20; org.jetbrains.kotlin:kotlin-stdlib-jdk7 2.1.21; org.jetbrains.kotlin:kotlin-stdlib-jdk8 2.1.21:
+Of org.jetbrains.kotlin:kotlin-android-extensions-runtime 1.9.22; org.jetbrains.kotlin:kotlin-parcelize-runtime 1.9.22; org.jetbrains.kotlin:kotlin-stdlib 2.4.20; org.jetbrains.kotlin:kotlin-stdlib-jdk7 2.1.21; org.jetbrains.kotlin:kotlin-stdlib-jdk8 2.1.21:
 
 By Kotlin Team.
 

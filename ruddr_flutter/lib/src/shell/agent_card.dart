@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart' show Subscription;

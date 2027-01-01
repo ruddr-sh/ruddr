@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../phone/thread_on_file_test.dart' show openDesignPagesThreadsOnPhone;
 import '../shell/thread_on_file_test.dart' show openDesignPagesThreads;

@@ -251,12 +251,13 @@ Future<bool> probe(LiveAgent next, String out) async {
     // agent's trust is its settle's.
     final launched = nextTerminal;
     await until(() async {
-      final screen = await nextCore!.screenText(launched);
+      final core = nextCore!;
+      final screen = await core.screenText(launched);
       if (screen.contains('Trust and continue')) {
-        await nextCore.keys(launched, ['enter']);
+        await core.keys(launched, ['enter']);
         return true;
       }
-      final state = await nextCore.stateOf(launched);
+      final state = await core.stateOf(launched);
       return state == 'idle' || state == 'done' ? true : null;
     }, 'its trust or its rest');
     await nextCore.settle(nextTerminal);

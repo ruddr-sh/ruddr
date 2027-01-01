@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-
+import '../material.dart';
 import 'still.dart';
 
 /// Every duration the app moves for, and its one curve

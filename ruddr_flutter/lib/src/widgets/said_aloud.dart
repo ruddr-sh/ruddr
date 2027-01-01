@@ -9,7 +9,7 @@ import '../model/phone_platform.dart' show isPhone;
 import 'leaving.dart';
 
 // What a screen reader says aloud as it changes, wherever it is itself (A775). A live
-// region says it on a phone alone: Flutter 3.44.4's engine tells Windows and a Mac
+// region says it on a phone alone: Flutter 3.50.4's engine tells Windows and a Mac
 // nothing of one. `embedder_semantics_update.cc:51` hands on that a node is live, and
 // the bridge both systems share, `common/accessibility_bridge.cc`, reads it nowhere;
 // what it leaves unset, `kLiveStatus`, is all that `ax_event_generator.cc:636` goes by.

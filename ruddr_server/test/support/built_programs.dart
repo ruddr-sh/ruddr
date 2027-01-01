@@ -68,22 +68,29 @@ Future<void> ownPubCache(String cache) async {
   }
 }
 
+/// Where `dart run` and `dart test` keep the programs they built for the
+/// package they run in, a folder of each one's package, by its name, whose
+/// `bin/` holds `<program>.dart.snapshot` and what it was built of (Dart 3.14;
+/// `.dart_tool/pub/bin` before it).
+const builtPrograms = '.dart_tool/dartdev/bin';
+
 /// The folder of package [name]'s program as `dart run` or `dart test`
 /// built it for this server, null for none: a package's first run builds
 /// it, and every one after starts from that, while it's newer than the
 /// packages it was built of. A scratch package on this server's version of
 /// [name] ([lockedVersion]) starts from a copy of it, put in its own
-/// `.dart_tool/pub/bin/` once its packages are fetched, where each built
-/// the same one again (L548).
+/// [builtPrograms] once its packages are fetched, where each built the same
+/// one again (L548).
 String? builtProgram(String name) {
+  // [builtPrograms] in full: a land's check reads a test's paths as strings.
   final folder = Directory(
-    '${Directory.current.path}/.dart_tool/pub/bin/$name',
+    '${Directory.current.path}/.dart_tool/dartdev/bin/$name',
   );
   if (!folder.existsSync()) return null;
   final packages = File(
     '.dart_tool/package_config.json',
   ).lastModifiedSync();
-  final built = folder.listSync().whereType<File>();
+  final built = folder.listSync(recursive: true).whereType<File>();
   return built.isNotEmpty &&
           built.every((file) => file.lastModifiedSync().isAfter(packages))
       ? folder.path

@@ -1,5 +1,5 @@
 // The scroll view's selection below, `_ScrollableSelectionContainerDelegate`,
-// is copied from Flutter 3.44.4's
+// is copied from Flutter 3.50.4's
 // packages/flutter/lib/src/widgets/scrollable.dart, each change marked
 // "Ruddr (A226)", so that an upgrade can diff it; its calls of
 // `_getDeltaToScrollOrigin` read the public
@@ -43,17 +43,17 @@ import 'package:flutter/widgets.dart';
 /// scrolls it there, under a zoom too (`Zoom`, A226): a chat's thread, and
 /// a wide table in it, sideways.
 ///
-/// Flutter 3.44's scroll view keeps a drag's edges as though its content
-/// were scrolled back to its start: it adds how far it's scrolled in its
-/// own points, then takes that off again on the screen, in the screen's
-/// points. Under a zoom the two differ, so each edge it handed on stood
-/// 10% of the scroll off the pointer, 7% on the phone: its text took it a
-/// turn or two away in a long thread scrolled up, and its edge scrolling
-/// took a press under the thread's top for one above it, and scrolled the
-/// thread up under a still pointer; a table scrolled sideways took a drag
-/// a few words off. Its selection is private, and 3.47
-/// keeps the same sums, so this is its copy, which keeps the edges in its
-/// own points, and the scroll view's own goes ([SelectionContainer.disabled]).
+/// Flutter's scroll view keeps a drag's edges as though its content were
+/// scrolled back to its start: it adds how far it's scrolled in its own
+/// points, then takes that off again on the screen, in the screen's points.
+/// Under a zoom the two differ, so each edge it handed on stood 10% of the
+/// scroll off the pointer, 7% on the phone: its text took it a turn or two
+/// away in a long thread scrolled up, and its edge scrolling took a press
+/// under the thread's top for one above it, and scrolled the thread up under
+/// a still pointer; a table scrolled sideways took a drag a few words off.
+/// Its selection is private, so this is its copy, which keeps the edges in
+/// its own points, and the scroll view's own goes
+/// ([SelectionContainer.disabled]).
 ///
 /// It goes straight over the scroll view, and [ScrolledContent] inside it,
 /// over all it holds.
@@ -290,6 +290,12 @@ class _ScrollableSelectionContainerDelegate
       return result;
     }
     if (_selectionStartsInScrollable) {
+      // Paged scrollables (like PageView) disallow this; edge scrolling there
+      // flips to an adjacent page instead of revealing more content.
+      if (!(state.resolvedPhysics?.allowSelectionEdgeScrolling ?? true)) {
+        _autoScroller.stopAutoScroll();
+        return result;
+      }
       _autoScroller.startAutoScrollIfNecessary(_dragTargetFromEvent(event));
       if (_autoScroller.scrolling) {
         return SelectionResult.pending;
@@ -330,11 +336,11 @@ class _ScrollableSelectionContainerDelegate
   }
 
   // Ruddr (A226): where an edge kept from the scroll's origin, [relatedToOrigin]
-  // in the scroll view's own points, stands now on the screen. Flutter 3.44
-  // keeps it on the screen and takes the scroll off there, in the screen's
-  // points, which a zoom over the scroll view makes more than its own: an
-  // edge landed 10% of the scroll off, and its edge scrolling took a press
-  // under the thread's top for one above it.
+  // in the scroll view's own points, stands now on the screen. Flutter keeps
+  // it on the screen and takes the scroll off there, in the screen's points,
+  // which a zoom over the scroll view makes more than its own: an edge landed
+  // 10% of the scroll off, and its edge scrolling took a press under the
+  // thread's top for one above it.
   Offset _whereNow(Offset relatedToOrigin) {
     if (!relatedToOrigin.isFinite) {
       return relatedToOrigin;

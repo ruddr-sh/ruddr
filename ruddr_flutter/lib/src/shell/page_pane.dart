@@ -19,7 +19,6 @@ import 'package:flutter/gestures.dart'
         kPrimaryButton,
         kLongPressTimeout,
         kTouchSlop;
-import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart'
     show BoxHitTestResult, RenderParagraph, RenderProxyBox, ScrollDirection;
 import 'package:flutter/services.dart';
@@ -35,6 +34,7 @@ import 'package:ruddr_client/message_words.dart'
 import 'package:ruddr_client/waits_for_post.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../material.dart' show Theme;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show AgentKind, Chat, ChatId;

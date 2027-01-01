@@ -1867,6 +1867,63 @@ exec /usr/bin/mv "$@"
     });
   });
 
+  group(
+    "Given a checkout that pins Flutter 9.9.9, which fvm hasn't, and none on PATH,",
+    () {
+      late _Scripts scripts;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'pinned');
+        await writeFiles(scripts.checkout, {
+          '.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+        });
+      });
+
+      test(
+        'when its bundle is built with no Dart named, '
+        'then it is refused, naming 9.9.9, with no bundle made.',
+        () async {
+          final built = await scripts.runAt(
+            '${scripts.source}/tool/build_bundle.sh',
+            arguments: ['${scripts.root}/bundle'],
+            environment: {'DART': ''},
+          );
+
+          expect(
+            (
+              built.exitCode,
+              built.stderr,
+              Directory('${scripts.root}/bundle').existsSync(),
+            ),
+            (
+              1,
+              'build_bundle.sh: it builds with Flutter 9.9.9 alone, which fvm '
+                  "hasn't, and PATH's is none: run fvm install 9.9.9; "
+                  'no bundle was made.\n',
+              false,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its bundle is built with a Dart named, '
+        'then that one builds it.',
+        () async {
+          final built = await scripts.buildBundle('${scripts.root}/bundle');
+
+          expect(
+            (
+              built.exitCode,
+              Directory('${scripts.root}/bundle').existsSync(),
+            ),
+            (0, true),
+          );
+        },
+      );
+    },
+  );
+
   group('Given a checkout with no ruddr_client beside ruddr_server,', () {
     late _Scripts scripts;
 
@@ -3595,9 +3652,9 @@ exec /usr/bin/mv "$@"
       setUpAll(() async {
         scripts = await _Scripts.create(root, 'restore by the built server');
         await scripts.installWithNote('your note');
-        final server = '${scripts.serviceDir}/bundle/bin/main';
-        await File(server).delete();
-        await Link(server).create(await _realServer);
+        final bundle = '${scripts.serviceDir}/bundle';
+        await Directory(bundle).delete(recursive: true);
+        await Link(bundle).create(File(await _realServer).parent.parent.path);
         final source = '${scripts.root}/backed up/images/picture.png';
         await writeRandom(source, 1);
         picture = await File(source).readAsBytes();

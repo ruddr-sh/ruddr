@@ -131,6 +131,7 @@ if [ -z "$runtime" ]; then
   runtime=$(dirname "$(cygpath -u "$found")")
 fi
 
+pinned_flutter "$repo"
 commit=$(git -C "$repo" rev-parse HEAD) || fail "this checkout has no commit"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$commit" |
   tr -d '\r') || fail "numbering the build failed"

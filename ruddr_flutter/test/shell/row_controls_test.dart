@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart' show rowGround;
@@ -19,6 +18,7 @@ import '../support/app.dart';
 import '../support/buttons.dart' show paletteOf;
 import '../support/chat_menu.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';

@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart' show MaterialApp;
 import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_row.dart';

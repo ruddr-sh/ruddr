@@ -69,7 +69,7 @@ dependencies:
   serverpod_database: 4.2.0
   # Opens a database migrated before the rename, before Serverpod does
   # (lib/src/former_migrations.dart): the version Serverpod runs on.
-  sqlite3: ^3.9.0
+  sqlite3: ^3.9.4
   # Tells which test files run on GitHub's machines, by their @TestOn, as
   # dart test does: as a member's try is dealt (S733; test_file_tags.dart),
   # and for tool/test_batches.dart (L449). test's own, its range.

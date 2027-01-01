@@ -13,7 +13,8 @@ import 'package:serverpod/serverpod.dart'
 /// forwarding and the phone through `tailscale serve` (SPEC §14).
 ///
 /// Sockets bound to a specific address keep it. Everything else in `dart:io`
-/// answers as it does outside, the async file-type checks too (S127).
+/// answers as it does outside, the async file-type checks too (S127), which
+/// Dart before 3.14 answered with `notFound` under any override.
 ///
 /// With [secure], the first server socket [body] binds serves TLS with it
 /// (S448): the Wi-Fi listener's, which is Serverpod's plain server, as
@@ -58,19 +59,6 @@ final class _LoopbackOnly extends IOOverrides {
 
   /// What each connection is to its server; as it comes without it.
   final Socket Function(Socket connection)? _over;
-
-  /// The type of what's at [path], as [FileSystemEntity.typeSync] tells it:
-  /// what `FileSystemEntity.type`, `isDirectory`, `isFile`, `isLink` and
-  /// `Link.exists` answer in the server.
-  ///
-  /// Under any override, as of Dart 3.12.2, the base answers `notFound`
-  /// for every path, a folder and a file too: it hands the path's bytes to
-  /// the IO service without the NUL they end in outside an override.
-  @override
-  Future<FileSystemEntityType> fseGetType(
-    String path,
-    bool followLinks,
-  ) async => super.fseGetTypeSync(path, followLinks);
 
   @override
   Future<ServerSocket> serverSocketBind(

@@ -531,6 +531,51 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given a checkout that pins Flutter 9.9.9, which fvm hasn't, and 3.0.0 on PATH,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout(
+          'release-other-flutter',
+          project: '\t\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n',
+          flutter: _builtApp,
+        );
+        await writeFiles(
+          root,
+          {
+            '.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+            'tools/flutter': flutterOf('3.0.0', root: root),
+          },
+          runnable: {'tools/flutter'},
+        );
+      });
+
+      test(
+        'when the release runs, '
+        'then it fails at its name step, naming both versions, with nothing built.',
+        () async {
+          final released = await _release(root);
+
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              File('$root/flutter-ran').existsSync(),
+            ),
+            (
+              1,
+              "name: it builds with Flutter 9.9.9 alone, which fvm hasn't, "
+                  "and PATH's is 3.0.0: run fvm install 9.9.9\n",
+              false,
+            ),
+          );
+        },
+      );
+    },
+  );
 }
 
 /// A scratch checkout, named for [prefix], as release.sh reaches it: the

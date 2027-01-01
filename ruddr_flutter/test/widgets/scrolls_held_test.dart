@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/material.dart' show Material, TextField;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart' show Material, TextField;
 import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhoneShell;
 import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';

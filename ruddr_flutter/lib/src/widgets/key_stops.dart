@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
 
+import '../material.dart' show TextField;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';

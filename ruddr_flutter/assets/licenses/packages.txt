@@ -411,9 +411,9 @@ Under the Mozilla Public License, version 2.0. Its source, at the version carrie
 --------------------------------------------------------------------------------
 fallback_root_certificates
 
-Of fallback_root_certificates in Dart 3.12.2:
+Of fallback_root_certificates in Dart 3.14.4:
 
-Under the Mozilla Public License, version 2.0. Its source, at the version carried here, is at https://github.com/dart-lang/sdk/tree/3.12.2/third_party/fallback_root_certificates.
+Under the Mozilla Public License, version 2.0. Its source, at the version carried here, is at https://github.com/dart-lang/sdk/tree/3.14.4/third_party/fallback_root_certificates.
 --------------------------------------------------------------------------------
 image
 

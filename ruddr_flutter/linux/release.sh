@@ -70,6 +70,7 @@ elif ! ls -d "$app_root/webkit/carried"/webkit-* > /dev/null 2>&1; then
   failed "no WebKit is staged in $app_root/webkit: run ruddr_flutter/linux/webkit/stage.sh first"
 fi
 
+pinned_flutter "$repo"
 build=$(git -C "$repo" rev-parse --verify HEAD) || failed "naming the commit failed"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$build") ||
   failed "counting the commits of $build failed"

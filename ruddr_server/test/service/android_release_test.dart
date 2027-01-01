@@ -390,6 +390,51 @@ void main() {
     },
     skip: _noSdk,
   );
+
+  group(
+    "Given a checkout that pins Flutter 9.9.9, which fvm hasn't, and 3.0.0 on PATH,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout(
+          'android-release-other-flutter',
+          flutter: 'exit 0\n',
+        );
+        await _madeUpKeys(root);
+        await writeFiles(
+          root,
+          {
+            'checkout/.fvmrc': '{\n  "flutter": "9.9.9"\n}\n',
+            'tools/flutter': flutterOf('3.0.0', root: root),
+          },
+          runnable: {'tools/flutter'},
+        );
+      });
+
+      test(
+        'when 1.0.0 is released, '
+        'then it fails at its changes step, naming both versions, with nothing built.',
+        () async {
+          final released = await _release(root, version: '1.0.0');
+
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              File('$root/flutter-ran').existsSync(),
+            ),
+            (
+              1,
+              "changes: it builds with Flutter 9.9.9 alone, which fvm hasn't, "
+                  "and PATH's is 3.0.0: run fvm install 9.9.9\n",
+              false,
+            ),
+          );
+        },
+      );
+    },
+  );
 }
 
 /// The Android SDK of this machine; null where there's none.

@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' show Brightness;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart' show Brightness;
 
 import '../support/captures.dart';
 import '../support/page_fixtures.dart';

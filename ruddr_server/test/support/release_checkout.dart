@@ -39,6 +39,17 @@ Future<void> cutRelease(
   await _commit(checkout);
 }
 
+/// A stand-in flutter of [version], as `flutter --version --machine` says its
+/// own, standing in [root]'s `sdk`; for anything else it runs [builds], a
+/// script, or says that it ran, in [root]'s `flutter-ran`.
+String flutterOf(String version, {required String root, String? builds}) =>
+    '#!/bin/sh\n'
+    'if [ "\$1" = --version ]; then\n'
+    '  printf \'{\\n  "frameworkVersion": "$version",\\n  "flutterRoot": "$root/sdk"\\n}\\n\'\n'
+    '  exit 0\n'
+    'fi\n'
+    '${builds ?? 'echo "\$*" > "$root/flutter-ran"\n'}';
+
 /// The commit [checkout] is at.
 String headOf(String checkout) => Process.runSync('git', [
   'rev-parse',

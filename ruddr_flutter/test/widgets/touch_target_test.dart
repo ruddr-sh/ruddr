@@ -19,10 +19,10 @@ import 'package:ruddr_flutter/src/widgets/jump_button.dart';
 import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 
 import '../shell/agent_card_test.dart' show agentValue, openAgents;

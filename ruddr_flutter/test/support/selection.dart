@@ -3,15 +3,15 @@ import 'dart:ui' show Color, Paint, Rect;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart'
     show RenderBox, RenderParagraph, TextPosition, TextSelection;
-import 'package:flutter/material.dart'
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart'
     show
         AdaptiveTextSelectionToolbar,
         Container,
         EditableTextState,
         RichText,
         Text;
-import 'package:flutter/services.dart' show SystemChannels;
-import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show SelectionBar, SelectionMenu;
 import 'package:ruddr_flutter/src/widgets/own_menu.dart' show HeldMenu;

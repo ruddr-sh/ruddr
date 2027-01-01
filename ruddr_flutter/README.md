@@ -8,9 +8,8 @@ same machine. A phone pairs with that desktop.
 ## Build it from source
 
 Set up [the server](../ruddr_server/README.md) first: without one, the app has
-nothing to show. Then, with Flutter at
-[the version our checks run](../.github/actions/setup/action.yml), from this
-folder:
+nothing to show. Then, with Flutter at [the version `.fvmrc` names](../.fvmrc),
+from this folder:
 
 | For | On | With | Run |
 |---|---|---|---|
@@ -336,10 +335,8 @@ on GitHub's Mac.
 
 With no server named, it talks to the server on the same Mac; with one, to
 that one, plain HTTP to a `*.ts.net` host included, as dart:io's sockets
-aren't held to App Transport Security. Flutter 3.44.4 under Xcode 27 can't
-build the universal app: its check of the framework's architectures runs
-`lipo -verify_arch` with two, which Xcode 27's lipo refuses, so
-`FLUTTER_XCODE_ARCHS=arm64` builds it for Apple silicon alone.
+aren't held to App Transport Security. `FLUTTER_XCODE_ARCHS=arm64` builds it
+for Apple silicon alone.
 
 A Release build runs outside the App Sandbox, with the hardened runtime, as
 a Developer ID app may (S413): macOS registers a sandboxed app's login item

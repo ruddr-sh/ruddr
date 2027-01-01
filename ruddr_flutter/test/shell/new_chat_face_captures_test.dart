@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart';
 
 import '../phone/new_chat_face_test.dart' show openNewChatDrawing;
 import '../support/captures.dart';

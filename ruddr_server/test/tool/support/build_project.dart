@@ -328,8 +328,17 @@ if package.exists():
 named = ''
 if executable.name == 'servers':
     named = " + '|' + __file__.rsplit('/', 1)[-1]"
-executable.write_text(
-    '#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + named + ')\n')
+# As Dart builds one since 3.14: a program of Dart's own, which runs what stands
+# in lib/ by the program's name (A379).
+code = output / 'bundle' / 'lib' / ('libdartaot' + executable.name + '.so')
+code.parent.mkdir()
+code.write_text('print(' + repr(source + '|' + sdk) + named + ')\n')
+executable.write_text("""#!/usr/bin/python3
+import pathlib
+program = pathlib.Path(__file__)
+code = program.parent.parent / 'lib' / ('libdartaot' + program.name + '.so')
+exec(code.read_text())
+""")
 executable.chmod(0o755)
 ''';
 

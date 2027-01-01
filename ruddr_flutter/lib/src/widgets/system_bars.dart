@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../material.dart';
 import '../model/phone_platform.dart';
 import '../theme/palette.dart';
 

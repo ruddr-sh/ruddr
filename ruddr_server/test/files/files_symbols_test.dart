@@ -145,7 +145,7 @@ void main() {
 
         test(
           'when the app asks for the places of speed at its declaration on line 5, '
-          'then they are its four places in lib/sled.dart, in order, none told read or written, as Dart\'s server tells neither.',
+          'then they are its four places in lib/sled.dart, in order, the last told read, on the right of its assignment, and the others written.',
           () async {
             final places = await endpoints.files.places(
               asOwner(sessionBuilder),
@@ -162,10 +162,10 @@ void main() {
                   (place.line, place.start, place.length, place.use),
               ],
               [
-                (3, 12, 5, ReviewSymbolUse.text),
-                (5, 9, 5, ReviewSymbolUse.text),
-                (9, 4, 5, ReviewSymbolUse.text),
-                (9, 12, 5, ReviewSymbolUse.text),
+                (3, 12, 5, ReviewSymbolUse.write),
+                (5, 9, 5, ReviewSymbolUse.write),
+                (9, 4, 5, ReviewSymbolUse.write),
+                (9, 12, 5, ReviewSymbolUse.read),
               ],
             );
           },

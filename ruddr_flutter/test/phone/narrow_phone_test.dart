@@ -347,85 +347,82 @@ void main() {
     );
   });
 
-  group(
-    'Given an Android phone 320 wide that holds no token, on Pair with your PC,',
-    () {
-      testWidgets(
-        'when its text is at 100 %, '
-        'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
-        (tester) async {
-          await openNarrowPairing(tester, scale: 1);
+  group('Given an Android phone 320 wide that holds no token, on Pair with your PC,', () {
+    testWidgets(
+      'when its text is at 100 %, '
+      'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
+      (tester) async {
+        await openNarrowPairing(tester, scale: 1);
 
-          final pairing = standing(tester, pairingButtons);
-          expect(pairing.overflow, isNull);
-          expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
-        },
-      );
+        final pairing = standing(tester, pairingButtons);
+        expect(pairing.overflow, isNull);
+        expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
+      },
+    );
 
-      testWidgets(
-        "when its text is at Android's Largest before 14, 130 %, "
-        'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
-        (tester) async {
-          await openNarrowPairing(tester, scale: largestBefore14);
+    testWidgets(
+      "when its text is at Android's Largest before 14, 130 %, "
+      'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
+      (tester) async {
+        await openNarrowPairing(tester, scale: largestBefore14);
 
-          final pairing = standing(tester, pairingButtons);
-          expect(pairing.overflow, isNull);
-          expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
-        },
-      );
+        final pairing = standing(tester, pairingButtons);
+        expect(pairing.overflow, isNull);
+        expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
+      },
+    );
 
-      testWidgets(
-        "when its text is at the phone's largest, 200 %, "
-        'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
-        (tester) async {
-          await openNarrowPairing(tester, scale: largestText);
+    testWidgets(
+      "when its text is at the phone's largest, 200 %, "
+      'then nothing on it runs over, Scan the code and Type it instead each at least 48 px tall to touch.',
+      (tester) async {
+        await openNarrowPairing(tester, scale: largestText);
 
-          final pairing = standing(tester, pairingButtons);
-          expect(pairing.overflow, isNull);
-          expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
-        },
-      );
+        final pairing = standing(tester, pairingButtons);
+        expect(pairing.overflow, isNull);
+        expect(pairing.touch, everyElement(greaterThanOrEqualTo(minTouch)));
+      },
+    );
 
-      testWidgets(
-        "when its text is at the phone's largest, 200 %, "
-        'then the words of Scan the code and Type it instead are drawn whole, neither cut.',
-        (tester) async {
-          await openNarrowPairing(tester, scale: largestText);
+    testWidgets(
+      "when its text is at the phone's largest, 200 %, "
+      'then the words of Scan the code and Type it instead are drawn whole, neither cut.',
+      (tester) async {
+        await openNarrowPairing(tester, scale: largestText);
 
-          expect(
-            [for (final label in pairingButtons) cutOff(tester, label)],
-            [false, false],
-          );
-        },
-      );
+        expect(
+          [for (final label in pairingButtons) cutOff(tester, label)],
+          [false, false],
+        );
+      },
+    );
 
-      testWidgets(
-        "when its text is at the phone's largest, 200 %, "
-        'then what to do, Scan the code, Type it instead, Try a demo and Privacy stand one under the other, none over another, within its width (L556).',
-        (tester) async {
-          await openNarrowPairing(tester, scale: largestText);
+    testWidgets(
+      "when its text is at the phone's largest, 200 %, "
+      'then what to do, Scan the code, Type it instead, Try a demo and Privacy stand one under the other, none over another, within its width (L556).',
+      (tester) async {
+        await openNarrowPairing(tester, scale: largestText);
 
-          final stood = [
-            for (final each in [
-              find.textContaining('Get Ruddr for your PC at ruddr.sh.'),
-              buttonNamed('Scan the code'),
-              buttonNamed('Type it instead'),
-              tryDemo,
-              find.text(privacyLabel),
-            ])
-              tester.getRect(each),
-          ];
-          expect([
-            for (final (index, rect) in stood.indexed)
-              (
-                under: index == 0 || rect.top >= stood[index - 1].bottom,
-                within: rect.left >= 0 && rect.right <= narrowPhone.width,
-              ),
-          ], List.filled(stood.length, (under: true, within: true)));
-        },
-      );
-    },
-  );
+        final stood = [
+          for (final each in [
+            find.textContaining('Get Ruddr for your PC at ruddr.sh.'),
+            buttonNamed('Scan the code'),
+            buttonNamed('Type it instead'),
+            tryDemo,
+            find.text(privacyLabel),
+          ])
+            tester.getRect(each),
+        ];
+        expect([
+          for (final (index, rect) in stood.indexed)
+            (
+              under: index == 0 || rect.top >= stood[index - 1].bottom,
+              within: rect.left >= 0 && rect.right <= narrowPhone.width,
+            ),
+        ], List.filled(stood.length, (under: true, within: true)));
+      },
+    );
+  });
 
   testWidgets(
     'Given a paired desktop window 400 × 800, as narrow as the phone\'s layout, on Home in Chats, '

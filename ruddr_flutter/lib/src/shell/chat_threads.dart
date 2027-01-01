@@ -5,8 +5,6 @@ import 'dart:ui' show BoxWidthStyle;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
-import 'package:flutter/material.dart'
-    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -16,6 +14,8 @@ import 'package:ruddr_client/call_words.dart' show sideThreadNamed;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../material.dart'
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart' show ModelPart;

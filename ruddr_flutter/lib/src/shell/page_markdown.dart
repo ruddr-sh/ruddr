@@ -281,10 +281,13 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
                             // moves (L390); Shift with them selects.
                             child: Actions(
                               actions: {
-                                // Under the type the field looks its override
-                                // up by, its one action for ↑, ↓ and the page
-                                // keys.
-                                DirectionalCaretMovementIntent: _byRow,
+                                // Under the intent ↑ and ↓ send, which the
+                                // field looks its override up by (Flutter
+                                // 3.47's #180883; A379): the page keys send
+                                // one of their own, which the field moves by
+                                // its lines.
+                                ExtendSelectionVerticallyToAdjacentLineIntent:
+                                    _byRow,
                               },
                               child: EditableText(
                                 controller: _field,
@@ -337,9 +340,8 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
 
 /// ↑ or ↓ in the field, Shift with them or not: the code's cursor moves a
 /// row drawn ([CodeCursor.byRow]), and the field's selection follows it.
-/// The page keys, which the field moves by too, move by its lines, as the
-/// field's own move does, as does ↑ or ↓ while the cursor stands nowhere
-/// yet.
+/// While the cursor stands nowhere yet, ↑ or ↓ moves by the field's lines,
+/// as the field's own move does.
 class _ByRowAction extends ContextAction<DirectionalCaretMovementIntent> {
   _ByRowAction(this.cursor, this.layout);
 
@@ -351,10 +353,7 @@ class _ByRowAction extends ContextAction<DirectionalCaretMovementIntent> {
     DirectionalCaretMovementIntent intent, [
     BuildContext? context,
   ]) {
-    if (intent is! ExtendSelectionVerticallyToAdjacentLineIntent ||
-        cursor.at == null) {
-      return callingAction?.invoke(intent);
-    }
+    if (cursor.at == null) return callingAction?.invoke(intent);
     cursor.byRow(
       intent.forward ? 1 : -1,
       layout,

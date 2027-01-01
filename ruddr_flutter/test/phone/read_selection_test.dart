@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/material.dart'
+    show AdaptiveTextSelectionToolbar;
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
@@ -10,10 +12,14 @@ import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart';
+import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/pause_all.dart' show holdButton;
 import '../support/phone.dart';
 import '../support/selection.dart' show inMenu, longPressAt;
+import '../support/standing_sheets.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 
@@ -51,9 +57,42 @@ Future<void> longPressFirstWord(WidgetTester tester, Finder words) async {
 }
 
 void main() {
+  testWidgets("Given Machine's sheet on the phone, "
+      'when Pause all is held as long as a word is and let go, '
+      'then no word of the sheet is selected.', (tester) async {
+    await showPhone(tester, pairedWithStudio(MachineDrawn.pc));
+    await openMachineSheet(tester);
+
+    final hold = await longPressAt(
+      tester,
+      tester.getCenter(inMachinePanel(holdButton('Pause all'))),
+    );
+    await hold.up();
+    await settle(tester);
+
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+  });
+
   group(
     "Given the phone starting after the update that brought 5ecfe92, What's new's sheet over Home,",
     () {
+      testWidgets(
+        "when the ground over its first change's words is long-pressed, "
+        'then no word is selected.',
+        (tester) async {
+          await startAfterUpdate(tester);
+
+          final hold = await longPressAt(
+            tester,
+            tester.getRect(firstChange).topLeft - const Offset(0, 6),
+          );
+          await hold.up();
+          await settle(tester);
+
+          expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        },
+      );
+
       testWidgets(
         'when its first change\'s first word is long-pressed and Copy tapped, '
         'then the clipboard holds the word.',

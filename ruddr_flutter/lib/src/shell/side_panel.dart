@@ -3572,7 +3572,14 @@ class _ThreadsShows extends StatelessWidget {
     return switch (shown.threadsOf) {
       final chat? => PlaceHere(
         place: (PlaceKind.threads, chat),
-        child: ChatThreads(key: threads, chat: chat),
+        // What a screen reader hears of it goes with it to its lane and back,
+        // none of it said by the panel or the lane it stands in: Flutter 3.50
+        // takes no node's place that another held (flutter/flutter#193677).
+        child: Semantics(
+          key: threads,
+          container: true,
+          child: ChatThreads(chat: chat),
+        ),
       ),
       null => const SizedBox.shrink(),
     };

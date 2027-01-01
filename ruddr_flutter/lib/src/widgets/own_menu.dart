@@ -1,9 +1,9 @@
-import 'package:flutter/cupertino.dart'
-    show CupertinoTextSelectionToolbar, CupertinoTextSelectionToolbarButton;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../cupertino.dart'
+    show CupertinoTextSelectionToolbar, CupertinoTextSelectionToolbarButton;
+import '../material.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart' show Radii;
@@ -65,10 +65,44 @@ List<ContextMenuButtonItem> withPaste(
   );
 }
 
+/// [child], the menu of the words selected at [place], with the themes that
+/// words there have: Flutter draws it over all there is, in the window's own
+/// overlay, and since 3.50 with that one's themes alone. `OnTop` goes by them,
+/// so that no menu stands over what opens over its words (L678).
+class MenuFrom extends StatefulWidget {
+  const MenuFrom({super.key, required this.place, required this.child});
+
+  final BuildContext place;
+  final Widget child;
+
+  @override
+  State<MenuFrom> createState() => _MenuFromState();
+}
+
+class _MenuFromState extends State<MenuFrom> {
+  /// As they were when it opened: its place may go before it does.
+  late final CapturedThemes _themes;
+
+  @override
+  void initState() {
+    super.initState();
+    _themes = InheritedTheme.capture(
+      from: widget.place,
+      to: Navigator.maybeOf(widget.place)?.context,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => _themes.wrap(widget.child);
+}
+
 /// The menu of the words selected in a [field], for its
 /// `contextMenuBuilder`: on the phone, its items of Flutter's own alone
 /// ([ownMenuItems]); on the desktop, the menu Flutter gives a field.
-Widget fieldMenu(BuildContext context, EditableTextState field) {
+Widget fieldMenu(BuildContext context, EditableTextState field) =>
+    MenuFrom(place: field.context, child: _fieldMenu(context, field));
+
+Widget _fieldMenu(BuildContext context, EditableTextState field) {
   if (ProviderScope.containerOf(context, listen: false).read(onPhoneProvider)) {
     return phoneFieldToolbar(
       context,

@@ -33,7 +33,7 @@ case ${1:-} in
     else
       git "${reads[@]}" clone --quiet "file://$checkout" "$HOME/ruddr"
       cd "$HOME/ruddr"
-      version=$(sed -n 's/^ *flutter-version: *//p' .github/actions/setup/action.yml | sort -u)
+      version=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
       git clone --quiet --depth 1 --branch "$version" \
         https://github.com/flutter/flutter.git "$HOME/flutter"
       curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |

@@ -147,13 +147,21 @@
 #     drives (S764): WSL's disk ends short of what C: can hold, so Linux can fill up with C: far from it. A run already
 #     going goes on till MIN_DISK_MB. Where a line of GUARD_DRIVE names a folder on that same disk, its floor counts in
 #     place of the 25 GB. A Mac and GitHub's runners, told by GITHUB_ACTIONS, have no such floor.
+# A run takes the Flutter its repository pins (A379): the nearest .fvmrc from its working directory up names a
+#   version, and the run has that Flutter's bin, its Dart with it, first on its PATH, from fvm's versions folder,
+#   $FVM_CACHE_PATH/versions, else fvm/versions in the home of whoever runs it, whatever HOME says, as a reviewer's run
+#   has a scratch one (review-test.sh). So a land's check, a nightly and a member's run test what the
+#   repository builds with, whatever Flutter the machine's own PATH holds. One that isn't installed there refuses the
+#   run with exit 2 before it waits, saying how to install it. With no .fvmrc, the run takes its PATH as it is.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
 # build/test_cache/build and never deletes one; each run rewrites the one of its own defines, but for a run that keeps
 # it in memory, below. A deleted one costs the next run with those defines one full compile.
 # That file, the kernel, stays in memory in a run of `flutter test` whose temporary files do (S760): 150 MB of the app's,
 #   which each run wrote to the disk anew. Flutter takes its build folder from its settings file alone, so the run gets a
 #   settings folder of its own in its TMPDIR's folder, by XDG_CONFIG_HOME: a link to each entry of the one it stands in
-#   for, so git and the rest read what they would, and a copy of Flutter's own settings with that one line more. The
+#   for, so git and the rest read what they would, and a copy of Flutter's own settings with that one line more. All
+#   else Flutter builds for its tests, their assets first, stays in the tree's build/ (A379), where two links of the
+#   run's name stand till it ends. The
 #   run first copies there the kernel the tree's last run with its defines used, and once it ended by itself, the guard
 #   puts its own in the tree where the tree has none of its defines, or one it is more than a tenth bigger than: so a
 #   tree writes each a few times at most, as its runs reach more of the app, till GUARD_CACHE_DAYS clears it. A kernel
@@ -381,6 +389,25 @@ read_drives() {
 if [[ -r $drive_config ]] && ! read_drives; then
   echo "GUARD: ${drive_config} needs a line for each disk, <min free bytes> <path>" >&2
   exit 2
+fi
+# The Flutter the run's repository pins in its nearest .fvmrc, first on its PATH (see above).
+pin_dir=$PWD
+while [[ ! -f $pin_dir/.fvmrc && $pin_dir != / ]]; do pin_dir=$(dirname "$pin_dir"); done
+if [[ -f $pin_dir/.fvmrc ]]; then
+  pin=$pin_dir/.fvmrc
+  pinned=$(sed -n 's/.*"flutter"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$pin" | head -n 1)
+  if [[ -z $pinned ]]; then
+    echo "GUARD: ${pin} names no Flutter; it needs \"flutter\": \"<version>\"" >&2
+    exit 2
+  fi
+  # A name's own home, ~<name>, is the system's word on it; ~ alone is HOME's.
+  pinned_sdk=${FVM_CACHE_PATH:-$(eval "echo ~$(id -un)")/fvm}/versions/$pinned
+  if [[ ! -x $pinned_sdk/bin/flutter ]]; then
+    echo "GUARD: ${pin} pins Flutter ${pinned}, which isn't in ${pinned_sdk%/*}; install it beside the others with \`fvm install ${pinned}\`" >&2
+    exit 2
+  fi
+  PATH=$pinned_sdk/bin:$PATH
+  export PATH
 fi
 
 mkdir -p "$state/disk" "$going"
@@ -921,23 +948,25 @@ defines_of() {
   printf '%s' "$defines" | cksum | cut -d' ' -f1
 }
 
-# Gives the run a settings folder of its own, $run_tmp/settings, that has Flutter build in memory, in $run_tmp/build, and
-# finds the kernel the tree's last run with its defines used, by $kernels_used (S760). It prints, a line each, the folder
-# Flutter reads its settings in otherwise, the run's own and its build folder, the number of its defines, and that
-# kernel's name, empty for none. Flutter takes a build folder relative to the project's alone, and adds it to itself for
-# the kernel, <build>/test_cache/<build>/<name>: a step up for each folder of both paths leads to the root from either.
-# test_cache is there before Flutter starts, as the compiler loads the kernel by that path made short, but compares its
-# sources only where it finds it by the path as it is: without the folder, it would run the kernel's old code whatever
-# changed since.
+# Gives the run a settings folder of its own, $run_tmp/settings, that has Flutter keep its kernel in memory, in
+# $run_tmp/build, and finds the kernel the tree's last run with its defines used, by $kernels_used (S760). It prints, a
+# line each, the folder Flutter reads its settings in otherwise, the run's own and its kernel's, the number of its
+# defines, and that kernel's name, empty for none.
+# Only the kernel moves, whatever Flutter runs (A379): 3.50 writes the tests' assets in the build folder of its settings
+# and has the tests read them in the project's build/, where 3.44 does both. So the folder the run's settings name is
+# build/ itself, by a link in it of the run's own name. Flutter adds that folder to itself for the kernel alone,
+# <build>/test_cache/<build>/<name>, and there the same name links to the folder in memory. Both are there before Flutter
+# starts, as the compiler compares a kernel's sources only where it finds it, and would else run its old code.
 kernel_to_memory() {
-  local own=${XDG_CONFIG_HOME:-$HOME/.config} flutter=${XDG_CONFIG_HOME:-$HOME/.config/flutter} folder up defines kernel
-  folder=$(cd "$run_tmp" && pwd -P) && mkdir -p -- "$folder/settings" "$folder/build/test_cache" || return
+  local own=${XDG_CONFIG_HOME:-$HOME/.config} flutter=${XDG_CONFIG_HOME:-$HOME/.config/flutter} folder defines kernel
+  folder=$(cd "$run_tmp" && pwd -P) && mkdir -p -- "$folder/settings" "$folder/build" "$kernels" || return
+  prune_links
+  ln -s -- . "$PWD/build/${run_tmp##*/}" && ln -s -- "$folder/build" "$kernels/${run_tmp##*/}" || return
   [[ -d $own ]] && find "$own" -mindepth 1 -maxdepth 1 ! -name settings ! -name tool_state \
     -exec ln -s -t "$folder/settings" -- {} +
   [[ -f $flutter/tool_state ]] && cp -- "$flutter/tool_state" "$folder/settings/"
-  up=$(printf '%s' "$(pwd -P)$folder/build" | tr -dc / | sed 's|/|../|g')
   # Flutter's own settings, a JSON object, with the build folder last, so it holds whatever they say.
-  { cat -- "$flutter/settings" 2>/dev/null || echo '{}'; } | awk -v line="\"build-dir\": \"$up${folder#/}/build\"" '
+  { cat -- "$flutter/settings" 2>/dev/null || echo '{}'; } | awk -v line="\"build-dir\": \"build/${run_tmp##*/}\"" '
     { all = all $0 "\n" }
     END {
       sub(/[[:space:]]*[}][[:space:]]*$/, "", all)
@@ -948,6 +977,18 @@ kernel_to_memory() {
   kernel=$(awk -v defines="$defines" '$1 == defines {print $2}' "$kernels_used" 2>/dev/null)
   [[ -n $kernel && -f $kernels/$kernel ]] || kernel=""
   printf '%s\n' "$flutter" "$folder/settings" "$folder/build" "$defines" "$kernel"
+}
+
+# Takes the links of the run named $1 out of the working directory's build folder ([kernel_to_memory]).
+unlink_run() { rm -f -- "$PWD/build/$1" "$kernels/$1"; }
+
+# Takes out those a guard killed outright left there.
+prune_links() {
+  local link
+  for link in "$PWD"/build/guarded-test-run.* "$kernels"/guarded-test-run.*; do
+    [[ -L $link ]] && run_over "${link##*/}" && unlink_run "${link##*/}"
+  done
+  return 0
 }
 
 # Puts the kernel the run made in the tree, where the tree has none of its name or one it is more than a tenth bigger
@@ -1462,6 +1503,7 @@ cleanup() {
     end_browsers "${run_tmp%/*}" "${run_tmp##*/}"
     # A run killed or cut short may have left its kernel half written.
     (( killed || cut || status > 128 )) || kernel_to_tree
+    unlink_run "${run_tmp##*/}"
     rm -rf -- "$run_tmp"
   else
     echo "GUARD: could not stop ${scope}; keeping ${run_tmp}" | tee -a "$log" >&2

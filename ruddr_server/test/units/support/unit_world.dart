@@ -212,10 +212,11 @@ final class UnitWorld {
     final runs = '${directory.path}/land-runs';
     UnitWorld? started;
     addTearDown(() async {
+      final world = started;
       final noted = File(runs);
-      if (started == null || !await noted.exists()) return;
+      if (world == null || !await noted.exists()) return;
       for (final lock in {...await noted.readAsLines()}) {
-        await started.units.landing.stop((
+        await world.units.landing.stop((
           lock: lock,
           status: '',
           output: '',

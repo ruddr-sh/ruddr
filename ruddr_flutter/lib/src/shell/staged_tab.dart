@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show picturesLine;
 
 import '../backend/acts.dart' show actLateProvider;
+import '../material.dart';
 import '../model/chat.dart';
 import '../model/thread.dart' show YourImage;
 import '../theme/form_factor.dart';

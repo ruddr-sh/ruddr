@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../material.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../widgets/popover.dart' show PopoversWithin;

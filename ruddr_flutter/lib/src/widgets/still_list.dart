@@ -239,8 +239,9 @@ class _StillListState extends State<StillList>
     return true;
   }
 
+  /// None once it's gone: a finger that was on it then still lifts there.
   _RenderStillList? get _list =>
-      context.findRenderObject() as _RenderStillList?;
+      mounted ? context.findRenderObject() as _RenderStillList? : null;
 
   @override
   void _letsGo() => _list?.letGo();

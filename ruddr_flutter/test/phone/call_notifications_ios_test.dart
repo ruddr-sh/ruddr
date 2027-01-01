@@ -244,11 +244,10 @@ void main() {
         title: 'Search · Reply',
         body: 'Search: empty state',
       ), posted: CallsPage.searchReply.at);
-      await notifications.post(
-        pushedAs(47, CallsPage.searchSecondReply.item),
-        (title: 'Search · Reply', body: 'Search: empty state'),
-        posted: CallsPage.searchSecondReply.at,
-      );
+      await notifications.post(pushedAs(47, CallsPage.searchSecondReply.item), (
+        title: 'Search · Reply',
+        body: 'Search: empty state',
+      ), posted: CallsPage.searchSecondReply.at);
 
       expect(iOS.shown.keys, ['46', '47']);
     },

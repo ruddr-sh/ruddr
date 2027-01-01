@@ -73,208 +73,205 @@ Future<void> writes(
 }
 
 void main() {
-  group(
-    'Given Design pages, its Claude at rest, its thread holding its last reply,',
-    () {
-      late FakeBackend backend;
+  group('Given Design pages, its Claude at rest, its thread holding its last reply,', () {
+    late FakeBackend backend;
 
-      setUp(() {
-        backend = FakeBackend(
-          chats: chats,
-          threads: {
-            ChatState.designPages.id: [
-              AgentMessage(id: 'ready', at: at(14, 0), text: 'Ready.'),
-            ],
-          },
+    setUp(() {
+      backend = FakeBackend(
+        chats: chats,
+        threads: {
+          ChatState.designPages.id: [
+            AgentMessage(id: 'ready', at: at(14, 0), text: 'Ready.'),
+          ],
+        },
+      );
+    });
+
+    testWidgets(
+      "when its chat is open, Claude's own words of Main's usage limit come, and the server's line of it follows in their place, "
+      "then its thread says Claude's usage limit ran out on Main, its week, resetting Mon 09:00, and Claude's words are gone.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await writes(tester, backend, [
+          AgentMessage(
+            id: 'limit',
+            at: at(14, 30),
+            text: "You've hit your limit",
+          ),
+        ]);
+
+        await writes(tester, backend, [
+          SubscriptionChange(
+            id: 'limit',
+            at: at(14, 30),
+            ranOut: true,
+            subscription: 'Main',
+            window: UsageWindowKind.week,
+            resetsAt: DateTime(2026, 11, 9, 9),
+          ),
+        ]);
+
+        expect(
+          [
+            inThread("Claude's usage limit ran out on Main"),
+            inThread('· its week · resets Mon 09:00'),
+            inThread("You've hit your limit"),
+          ].map((finder) => finder.evaluate().length),
+          [1, 1, 0],
         );
-      });
+      },
+    );
 
-      testWidgets(
-        "when its chat is open, Claude's own words of Main's usage limit come, and the server's line of it follows in their place, "
-        "then its thread says Claude's usage limit ran out on Main, its week, resetting Mon 09:00, and Claude's words are gone.",
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          await showChat(tester, ChatState.designPages.id);
-          await writes(tester, backend, [
-            AgentMessage(
-              id: 'limit',
-              at: at(14, 30),
-              text: "You've hit your limit",
+    testWidgets(
+      "when its chat is open and the server's line of Second's 5 hours comes, "
+      "then the line leads with Claude's mark as the status bar draws it, in the muted ink of the run's lines (L368).",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+
+        await writes(tester, backend, [
+          SubscriptionChange(
+            id: 'limit',
+            at: at(14, 30),
+            ranOut: true,
+            subscription: 'Second',
+            window: UsageWindowKind.fiveHours,
+            resetsAt: at(16, 0),
+          ),
+        ]);
+
+        final glyph = tester.widget<Glyph>(
+          find.descendant(
+            of: find.ancestor(
+              of: inThread("Claude's usage limit ran out on Second"),
+              matching: find.byType(InfoLineRow),
             ),
-          ]);
+            matching: find.byType(Glyph),
+          ),
+        );
+        expect(
+          drawingOf(glyph.data),
+          drawingOf(agentMarkOf(FakeAgents.claude)),
+        );
+        expect(
+          glyph.color,
+          Palette.of(tester.element(find.byType(ThreadView))).ink4,
+        );
+      },
+    );
 
-          await writes(tester, backend, [
-            SubscriptionChange(
-              id: 'limit',
-              at: at(14, 30),
-              ranOut: true,
-              subscription: 'Main',
-              window: UsageWindowKind.week,
-              resetsAt: DateTime(2026, 11, 9, 9),
-            ),
-          ]);
+    testWidgets(
+      'when its chat is open and a usage limit comes with no window known and no reset, '
+      "then its thread says Claude's usage limit ran out on Second.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
 
-          expect(
-            [
-              inThread("Claude's usage limit ran out on Main"),
-              inThread('· its week · resets Mon 09:00'),
-              inThread("You've hit your limit"),
-            ].map((finder) => finder.evaluate().length),
-            [1, 1, 0],
-          );
-        },
-      );
+        await writes(tester, backend, [
+          SubscriptionChange(
+            id: 'limit',
+            at: at(14, 30),
+            ranOut: true,
+            subscription: 'Second',
+          ),
+        ]);
 
-      testWidgets(
-        "when its chat is open and the server's line of Second's 5 hours comes, "
-        "then the line leads with Claude's mark as the status bar draws it, in the muted ink of the run's lines (L368).",
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          await showChat(tester, ChatState.designPages.id);
+        expect(
+          inThread("Claude's usage limit ran out on Second"),
+          findsOneWidget,
+        );
+      },
+    );
 
-          await writes(tester, backend, [
-            SubscriptionChange(
-              id: 'limit',
-              at: at(14, 30),
-              ranOut: true,
-              subscription: 'Second',
-              window: UsageWindowKind.fiveHours,
-              resetsAt: at(16, 0),
-            ),
-          ]);
+    testWidgets(
+      'when its chat is open and its process comes back on Second, on Opus at high effort, '
+      'then its thread says Switched session to Second subscription · Opus, high, Second drawn as code.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
 
-          final glyph = tester.widget<Glyph>(
-            find.descendant(
-              of: find.ancestor(
-                of: inThread("Claude's usage limit ran out on Second"),
-                matching: find.byType(InfoLineRow),
-              ),
-              matching: find.byType(Glyph),
-            ),
-          );
-          expect(
-            drawingOf(glyph.data),
-            drawingOf(agentMarkOf(FakeAgents.claude)),
-          );
-          expect(
-            glyph.color,
-            Palette.of(tester.element(find.byType(ThreadView))).ink4,
-          );
-        },
-      );
+        await writes(tester, backend, [
+          SubscriptionChange(
+            id: 'switch:1',
+            at: at(14, 31),
+            ranOut: false,
+            subscription: 'Second',
+            runsOn: const RunsOn('Opus', 'high'),
+          ),
+        ]);
 
-      testWidgets(
-        'when its chat is open and a usage limit comes with no window known and no reset, '
-        "then its thread says Claude's usage limit ran out on Second.",
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          await showChat(tester, ChatState.designPages.id);
+        expect(
+          [
+            inThread(
+              'Switched session to Second subscription',
+            ).evaluate().length,
+            inThread('· Opus, high').evaluate().length,
+            styleOf(tester, 'Second').fontFamily,
+            styleOf(tester, 'Switched session to ').fontFamily == Fonts.code,
+          ],
+          [1, 1, Fonts.code, false],
+        );
+      },
+    );
 
-          await writes(tester, backend, [
-            SubscriptionChange(
-              id: 'limit',
-              at: at(14, 30),
-              ranOut: true,
-              subscription: 'Second',
-            ),
-          ]);
+    testWidgets(
+      'when its turn stops on its usage limit, Ruddr switches it to Second, and its chat opens, '
+      'then its working line says Switching session to Second subscription….',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        backend.endsShort(ChatState.designPages.id, switchingToSecond());
+        await deliver(tester);
 
-          expect(
-            inThread("Claude's usage limit ran out on Second"),
-            findsOneWidget,
-          );
-        },
-      );
+        await showChat(tester, ChatState.designPages.id);
 
-      testWidgets(
-        'when its chat is open and its process comes back on Second, on Opus at high effort, '
-        'then its thread says Switched session to Second subscription · Opus, high, Second drawn as code.',
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          await showChat(tester, ChatState.designPages.id);
+        expect(
+          onLine('Switching session to Second subscription…'),
+          findsOneWidget,
+        );
+      },
+    );
 
-          await writes(tester, backend, [
-            SubscriptionChange(
-              id: 'switch:1',
-              at: at(14, 31),
-              ranOut: false,
-              subscription: 'Second',
-              runsOn: const RunsOn('Opus', 'high'),
-            ),
-          ]);
+    testWidgets(
+      'when Ruddr switches it to Second, its restart ending its process as a pause does, and its chat opens, '
+      'then its working line says Switching session to Second subscription…, never Pausing.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        backend.endsShort(ChatState.designPages.id, switchingToSecond());
+        backend.chats = [
+          for (final chat in backend.chats)
+            chat.id == ChatState.designPages.id
+                ? chat.copyWith(pausing: true)
+                : chat,
+        ];
+        await deliver(tester);
 
-          expect(
-            [
-              inThread(
-                'Switched session to Second subscription',
-              ).evaluate().length,
-              inThread('· Opus, high').evaluate().length,
-              styleOf(tester, 'Second').fontFamily,
-              styleOf(tester, 'Switched session to ').fontFamily == Fonts.code,
-            ],
-            [1, 1, Fonts.code, false],
-          );
-        },
-      );
+        await showChat(tester, ChatState.designPages.id);
 
-      testWidgets(
-        'when its turn stops on its usage limit, Ruddr switches it to Second, and its chat opens, '
-        'then its working line says Switching session to Second subscription….',
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          backend.endsShort(ChatState.designPages.id, switchingToSecond());
-          await deliver(tester);
-
-          await showChat(tester, ChatState.designPages.id);
-
-          expect(
+        expect(
+          [
             onLine('Switching session to Second subscription…'),
-            findsOneWidget,
-          );
-        },
-      );
+            onLineSaying('Pausing'),
+          ].map((finder) => finder.evaluate().length),
+          [1, 0],
+        );
+      },
+    );
 
-      testWidgets(
-        'when Ruddr switches it to Second, its restart ending its process as a pause does, and its chat opens, '
-        'then its working line says Switching session to Second subscription…, never Pausing.',
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-          backend.endsShort(ChatState.designPages.id, switchingToSecond());
-          backend.chats = [
-            for (final chat in backend.chats)
-              chat.id == ChatState.designPages.id
-                  ? chat.copyWith(pausing: true)
-                  : chat,
-          ];
-          await deliver(tester);
+    testWidgets(
+      'when its turn stops on its usage limit and Ruddr switches it to Second, '
+      'then its row says Switching session to Second subscription….',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
 
-          await showChat(tester, ChatState.designPages.id);
+        backend.endsShort(ChatState.designPages.id, switchingToSecond());
+        await deliver(tester);
 
-          expect(
-            [
-              onLine('Switching session to Second subscription…'),
-              onLineSaying('Pausing'),
-            ].map((finder) => finder.evaluate().length),
-            [1, 0],
-          );
-        },
-      );
-
-      testWidgets(
-        'when its turn stops on its usage limit and Ruddr switches it to Second, '
-        'then its row says Switching session to Second subscription….',
-        (tester) async {
-          await pumpApp(tester, backend: backend);
-
-          backend.endsShort(ChatState.designPages.id, switchingToSecond());
-          await deliver(tester);
-
-          expect(
-            rowLine('Switching session to Second subscription…'),
-            findsOneWidget,
-          );
-        },
-      );
-    },
-  );
+        expect(
+          rowLine('Switching session to Second subscription…'),
+          findsOneWidget,
+        );
+      },
+    );
+  });
 }

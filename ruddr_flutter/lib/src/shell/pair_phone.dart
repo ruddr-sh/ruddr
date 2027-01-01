@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:qr/qr.dart';
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/phone_pairing.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';

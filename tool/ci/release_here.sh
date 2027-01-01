@@ -161,8 +161,8 @@ step flutter
 image=$(sed -n 's/^ *container: //p' "$source/.github/workflows/release.yml" | sort -u)
 [[ $image =~ ^ubuntu:22\.04@sha256:[0-9a-f]{64}$ ]] ||
   failed "release.yml names no one container"
-flutter=$(sed -n 's/^ *flutter-version: //p' "$source/.github/actions/setup/action.yml" | sort -u)
-[[ $flutter =~ ^[0-9.]+$ ]] || failed "the checks' setup names no one Flutter"
+flutter=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' "$source/.fvmrc" 2> /dev/null | sort -u)
+[[ $flutter =~ ^[0-9.]+$ ]] || failed ".fvmrc names no one Flutter"
 flutters=https://storage.googleapis.com/flutter_infra_release/releases
 curl -fsSL --retry 5 -o "$work/flutters.json" "$flutters/releases_linux.json" ||
   failed "Flutter's list of its versions didn't come"

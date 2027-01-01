@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/material.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageSheet;
 import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:ruddr_flutter/src/widgets/whole_or_none.dart';

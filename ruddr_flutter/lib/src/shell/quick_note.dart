@@ -1,6 +1,5 @@
 import 'dart:ui' show BoxWidthStyle;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -8,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 
 import '../backend/backend.dart';
+import '../material.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
