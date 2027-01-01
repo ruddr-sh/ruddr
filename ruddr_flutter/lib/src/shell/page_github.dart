@@ -394,6 +394,7 @@ class GitHubThreadFold extends ConsumerWidget {
                     first.body,
                     palette: palette,
                     fontSize: FontSizes.s,
+                    onGitHub: true,
                   ),
                 ],
               ),
@@ -1510,30 +1511,57 @@ class PostedComment extends HookConsumerWidget {
     final url = this.url;
     return PendingDim(
       on: going,
-      child: ThreadNote(
-        chat: chat,
-        bubble: Bubble([
-          AgentMessage(id: 'posted:${posted.sent}', at: posted.at, text: words),
-        ]),
-        face: null,
-        avatar: switch (login) {
-          final login? => GitHubFace(login: login, url: face, size: 16),
-          null => const SizedBox.shrink(),
-        },
-        name: 'You',
-        mark: going || !among && !gone
-            ? null
-            : OnGitHubMark(url: url, gone: gone),
-        now: now,
-        actions: [
-          _asksAbout(() => onAskAbout(login ?? 'you', words)),
-          if (!going && !gone && !among && url != null)
-            _opensOnGitHub(ref, url),
-        ],
+      child: _asOnGitHub(
+        ref,
+        page,
+        _foldsAsOnGitHub(
+          page,
+          posted.github,
+          ThreadNote(
+            chat: chat,
+            bubble: Bubble([
+              AgentMessage(
+                id: 'posted:${posted.sent}',
+                at: posted.at,
+                text: words,
+              ),
+            ]),
+            face: null,
+            avatar: switch (login) {
+              final login? => GitHubFace(login: login, url: face, size: 16),
+              null => const SizedBox.shrink(),
+            },
+            name: 'You',
+            mark: going || !among && !gone
+                ? null
+                : OnGitHubMark(url: url, gone: gone),
+            now: now,
+            actions: [
+              _asksAbout(() => onAskAbout(login ?? 'you', words)),
+              if (!going && !gone && !among && url != null)
+                _opensOnGitHub(ref, url),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
+
+/// [child], words of review [page]'s written here for GitHub, drawn as they will
+/// stand there ([SaidOnGitHub]; L772).
+Widget _asOnGitHub(WidgetRef ref, PageId page, Widget child) => SaidOnGitHub(
+  repository: ref.watch(
+    reviewShownProvider(page).select((review) => review.value?.repository),
+  ),
+  child: child,
+);
+
+/// [child], a comment's words, whose folds stand as you left them in GitHub's own
+/// once it's known there, by its [id].
+Widget _foldsAsOnGitHub(PageId page, int? id, Widget child) => id == null
+    ? child
+    : FoldsOf(comment: FoldsOf.onLines(page, id), child: child);
 
 /// Your comments that Post review sent from [note]'s thread, by what each is
 /// on GitHub ([PageEntry.github]).
@@ -1654,9 +1682,14 @@ List<CardEntry> _gitHubCommentsOf(
         final sent? => _postedKeyOf(sent),
         null => ValueKey(('github', id)),
       },
-      child: SaidOnGitHub(repository: repository, child: note),
+      child: note,
     ),
     note: note,
+    // As a line too, folded or open.
+    around: (drawn) => SaidOnGitHub(
+      repository: repository,
+      child: FoldsOf(comment: FoldsOf.onLines(page, id), child: drawn),
+    ),
     // Yours there asks too, and anyone's after it answers.
     asks: yours,
     // New to you, it never stands as a line (A763); each hears of itself
@@ -1938,9 +1971,13 @@ class ThreadDraft extends ConsumerWidget {
         editing: editing,
         onEdit: () => _editDraft(ref, box, draft),
         onDelete: () => _deleteDraft(ref, page, note, draft),
-        body: editing
-            ? PageDraftInPlace(page: page, note: note, draft: draft)
-            : MessageText(draft.words ?? '', onPage: true),
+        body: _asOnGitHub(
+          ref,
+          page,
+          editing
+              ? PageDraftInPlace(page: page, note: note, draft: draft)
+              : MessageText(draft.words ?? '', onPage: true),
+        ),
       ),
     );
   }
@@ -2047,24 +2084,28 @@ class PendingReply extends HookConsumerWidget {
     final editing = ref.watch(draftEditedIn(box)) != null;
     return PendingDim(
       on: noteOnItsWay(draft),
-      child: PendingReplyNote(
-        id: 'draft:${draft.id}',
-        at: draft.at,
-        words: draft.words ?? '',
-        chat: chat,
-        avatar: !draft.byYou
-            ? null
-            : switch (login) {
-                final login? => GitHubFace(login: login, size: 16),
-                null => const SizedBox.shrink(),
-              },
-        name: whoseOf(draft, agent),
-        now: now,
-        box: editing
-            ? PageDraftInPlace(page: page, note: note, draft: draft)
-            : null,
-        onEdit: !held ? null : () => _editDraft(ref, box, draft),
-        onDelete: !held ? null : () => _deleteDraft(ref, page, note, draft),
+      child: _asOnGitHub(
+        ref,
+        page,
+        PendingReplyNote(
+          id: 'draft:${draft.id}',
+          at: draft.at,
+          words: draft.words ?? '',
+          chat: chat,
+          avatar: !draft.byYou
+              ? null
+              : switch (login) {
+                  final login? => GitHubFace(login: login, size: 16),
+                  null => const SizedBox.shrink(),
+                },
+          name: whoseOf(draft, agent),
+          now: now,
+          box: editing
+              ? PageDraftInPlace(page: page, note: note, draft: draft)
+              : null,
+          onEdit: !held ? null : () => _editDraft(ref, box, draft),
+          onDelete: !held ? null : () => _deleteDraft(ref, page, note, draft),
+        ),
       ),
     );
   }
@@ -2292,7 +2333,8 @@ class PreviewToggle extends ConsumerWidget {
 /// *Round 6*'s *A note's card*): the thread's own text ([MessageText]), a
 /// suggestion as the change it makes to the lines its card tells
 /// ([SuggestedLines]), and words for GitHub as it gets them
-/// ([WordsForGitHub]); what it says with none written.
+/// ([WordsForGitHub]) and as it will draw them ([SaidOnGitHub]; L772), where a
+/// note for your agent keeps its tags; what it says with none written.
 class BoxPreview extends ConsumerWidget {
   const BoxPreview({super.key, required this.box});
 
@@ -2308,10 +2350,17 @@ class BoxPreview extends ConsumerWidget {
     if (words.isEmpty) {
       return Text(nothing, style: TextStyle(color: palette.ink4));
     }
-    return switch (WordsForGitHub.drawn(context, ref, words)) {
-      final drawn? => MessageText(drawn),
-      null => const SizedBox.shrink(),
-    };
+    final drawn = WordsForGitHub.drawn(context, ref, words);
+    if (drawn == null) return const SizedBox.shrink();
+    final project = WordsForGitHub.of(context);
+    if (project == null) return MessageText(drawn);
+    return SaidOnGitHub(
+      repository:
+          WordsForGitHub.repositoryOf(context) ??
+          SaidOnGitHub.of(context) ??
+          ref.watch(projectGitHubProvider(project)),
+      child: MessageText(drawn),
+    );
   }
 }
 

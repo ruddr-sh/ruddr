@@ -1153,12 +1153,13 @@ QuotedWords? _wordsOfNote(PageEntry? note) => switch (note?.quoted) {
 /// What of an issue's Markdown draws nothing of itself, as [DecisionText]
 /// draws it: a fenced block's fences, around its `code`; a code span's
 /// marks, around what it `held`; the stroke of a mark `escaped`; an image;
-/// a link's brackets and its address, and the line that gives one; and the
-/// marks of emphasis.
+/// a link's brackets and its address, and the line that gives one; the marks of
+/// emphasis; and a comment, or a `tag` of GitHub's (L772), where it is one
+/// ([isGitHubTag]).
 ///
-/// An image's and a link's opening, `image` and `open`, are matched as they
-/// start, whatever follows them: [_startsIn] sees whether what closes them
-/// does, once for all those before it. Each other part starts at a character
+/// An image's, a link's and a comment's opening, `image`, `open` and `comment`,
+/// are matched as they start, whatever follows them: [_startsIn] sees whether what
+/// closes them does, once for all those before it. Each other part starts at a character
 /// of its own, and takes a run of its marks whole, so that a long run of
 /// letters or of one mark is read once, never once from each of its
 /// characters.
@@ -1167,6 +1168,8 @@ final _undrawn = RegExp(
   r'(?:^ {0,3}\k<fence>[`~]*[ \t]*$|(?![\s\S]))'
   r'|(?<!`)(?<marks>`+)(?!`)(?<held>[\s\S]*?[^`])\k<marks>(?!`)'
   r'|\\(?<escaped>[!-/:-@[-`{-~])'
+  '|(?<tag>$tagPattern)'
+  '|(?<comment><!--)'
   r'|(?<image>!\[)'
   r'|^ {0,3}\[[^\]\n]+\]:[^\n]*$'
   r'|\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)'
@@ -1177,12 +1180,27 @@ final _undrawn = RegExp(
   multiLine: true,
 );
 
+/// A line with no words, from the end of the one before it; and the tag a block of
+/// them starts with.
+final _blankLine = RegExp(r'\n[ \t]*(?=\n)');
+final _opensBlock = RegExp(r'(?:[ \t]*\n)* {0,3}</?([A-Za-z][A-Za-z0-9]*)');
+
+/// Whether what stands [at] in [markdown] starts its line, but for the room a
+/// block may have before it.
+bool _startsLine(String markdown, int at) {
+  var from = at;
+  while (from > 0 && at - from < 4 && markdown.codeUnitAt(from - 1) == 0x20) {
+    from--;
+  }
+  return at - from < 4 && (from == 0 || markdown.codeUnitAt(from - 1) == 0x0A);
+}
+
 /// Where each time of [words] starts in [markdown], an issue's post's or
 /// comment's, in their order, read as it's drawn, without what draws
-/// nothing of itself ([withoutHtmlBlocks], [_undrawn]): the same times, one
+/// nothing of itself ([withAlertsNamed], [_undrawn]): the same times, one
 /// for one, as in the words drawn from it, whose own places differ.
 List<int> _startsIn(String markdown, String words) {
-  markdown = withoutHtmlBlocks(markdown);
+  markdown = withAlertsNamed(markdown);
   final drawn = StringBuffer();
   final at = <int>[];
   void draw(int from, int to) {
@@ -1194,7 +1212,7 @@ List<int> _startsIn(String markdown, String words) {
 
   // The next [mark] from [at] on, looked for once for all that come before
   // it: what asks for one goes on through the words, never back.
-  int Function(int at) nextOf(String mark) {
+  int Function(int at) nextOf(Pattern mark) {
     var next = -1;
     return (at) {
       if (next < at) {
@@ -1222,6 +1240,29 @@ List<int> _startsIn(String markdown, String words) {
     return end < markdown.length ? end + 1 : null;
   }
 
+  final closed = nextOf('-->');
+  final blank = nextOf(_blankLine);
+  // Where the paragraph or the block of tags around what's looked at starts.
+  var block = 0;
+  // Where the comment opened at [at] ends, null where nothing closes it and its
+  // words are drawn, as the parser reads one: among a paragraph's words it closes
+  // in that paragraph; in a block of tags it runs to the block's end at the most;
+  // and one that starts a line is a block of its own, through any blank line.
+  int? commentTo(int at) {
+    while (blank(block) < at) {
+      block = markdown.indexOf('\n', blank(block) + 1) + 1;
+    }
+    final inTags = switch (_opensBlock.matchAsPrefix(markdown, block)) {
+      final tag? => breaksWords(tag[1]!),
+      null => false,
+    };
+    final alone = !inTags && _startsLine(markdown, at);
+    final ends = alone ? markdown.length : blank(at);
+    final end = closed(at + 4);
+    if (end < ends) return end + 3;
+    return alone || inTags ? ends : null;
+  }
+
   RegExpMatch? markFrom(int at) =>
       _undrawn.allMatches(markdown, at).firstOrNull;
   var from = 0;
@@ -1234,6 +1275,30 @@ List<int> _startsIn(String markdown, String words) {
       } else {
         look = mark.start + 1;
       }
+      continue;
+    }
+    if (mark.namedGroup('comment') != null) {
+      if (commentTo(mark.start) case final end?) {
+        draw(from, mark.start);
+        from = look = end;
+      } else {
+        look = mark.end;
+      }
+      continue;
+    }
+    if (mark.namedGroup('tag') case final written?) {
+      final name = tagNameIn(written);
+      if (!isGitHubTag(name)) {
+        look = mark.start + 1;
+        continue;
+      }
+      draw(from, mark.start);
+      // One that ends a line parts the words on either side of it.
+      if (breaksWords(name)) {
+        drawn.write(' ');
+        at.add(mark.start);
+      }
+      from = look = mark.end;
       continue;
     }
     draw(from, mark.start);

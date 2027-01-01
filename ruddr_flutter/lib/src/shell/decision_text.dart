@@ -226,6 +226,10 @@ String decisionWordsOf(String text, {List<DecisionCode> code = const []}) => [
 /// the panel's own style, and its code references, with the lines [code]
 /// has of them. Words [said] in a chat link the files they name
 /// ([MessageText.said]).
+///
+/// GitHub's words ([SaidOnGitHub]), an issue's or a pull request's, name no code
+/// of a chat's, and are one message, whose tags reach across its parts (L772):
+/// their tables alone are drawn in the panel's style.
 class DecisionText extends StatelessWidget {
   const DecisionText(this.text, {super.key, this.code = const [], this.said});
 
@@ -246,21 +250,24 @@ class DecisionText extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: gap,
     children: [
-      for (final part in decisionPartsOf(text))
-        switch (part) {
-          MarkdownPart(:final text) => MessageText(
-            text,
-            onPage: true,
-            said: said,
-          ),
-          final TablePart table => DecisionTable(table),
-          final CodeReferencePart reference => CodeReference(
-            reference,
-            code: code
-                .where((lines) => lines.reference == reference.reference)
-                .firstOrNull,
-          ),
-        },
+      if (SaidOnGitHub.around(context))
+        MessageText(text, onPage: true, table: DecisionTable.drawn)
+      else
+        for (final part in decisionPartsOf(text))
+          switch (part) {
+            MarkdownPart(:final text) => MessageText(
+              text,
+              onPage: true,
+              said: said,
+            ),
+            final TablePart table => DecisionTable(table),
+            final CodeReferencePart reference => CodeReference(
+              reference,
+              code: code
+                  .where((lines) => lines.reference == reference.reference)
+                  .firstOrNull,
+            ),
+          },
     ],
   );
 }
@@ -272,15 +279,38 @@ class DecisionText extends StatelessWidget {
 /// as its bubble reads them (A69). It scrolls sideways only past its longest
 /// words ([WideBlock]).
 class DecisionTable extends StatelessWidget {
-  const DecisionTable(this.table, {super.key});
+  const DecisionTable(TablePart this.table, {super.key})
+    : head = const [],
+      rows = const [];
 
-  final TablePart table;
+  /// One of [head] and [rows], its cells drawn as GitHub's words are
+  /// ([MessageText.table]).
+  const DecisionTable.drawn(this.head, this.rows, {super.key}) : table = null;
+
+  /// The table its cells are read from; null for one given them.
+  final TablePart? table;
+
+  /// Its heading's cells; none where it has no heading.
+  final List<DrawnCell> head;
+  final List<List<DrawnCell>> rows;
+
+  static List<DrawnCell> _said(List<String> cells) => [
+    for (final words in cells)
+      (style) => MessageLine(words, inline: true, style: style),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     const figures = [FontFeature.tabularFigures()];
-    final head = TextStyle(
+    final (head, rows) = switch (table) {
+      final table? => (
+        _said(table.head),
+        [for (final row in table.rows) _said(row)],
+      ),
+      null => (this.head, this.rows),
+    };
+    final names = TextStyle(
       fontSize: FontSizes.xs,
       fontWeight: FontWeight.w500,
       height: 1.3,
@@ -307,16 +337,17 @@ class DecisionTable extends StatelessWidget {
           ratio: MediaQuery.devicePixelRatioOf(context),
         ),
         children: [
-          TableRow(
-            children: [
-              for (final words in table.head)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                  child: MessageLine(words, inline: true, style: head),
-                ),
-            ],
-          ),
-          for (final row in table.rows)
+          if (head.isNotEmpty)
+            TableRow(
+              children: [
+                for (final cell in head)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                    child: cell(names),
+                  ),
+              ],
+            ),
+          for (final row in rows)
             TableRow(
               children: [
                 for (var column = 0; column < row.length; column++)
@@ -329,11 +360,7 @@ class DecisionTable extends StatelessWidget {
                       vertical: 5,
                     ),
                     alignment: AlignmentDirectional.centerStart,
-                    child: MessageLine(
-                      row[column],
-                      inline: true,
-                      style: column == 0 ? first : cell,
-                    ),
+                    child: row[column](column == 0 ? first : cell),
                   ),
               ],
             ),

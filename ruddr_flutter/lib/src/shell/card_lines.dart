@@ -28,7 +28,7 @@ import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'margin.dart' show NoteFace, OwnClick, ThreadCardBody, noteWords;
 import 'mentions.dart' show chatNamesProvider;
 import 'message_frame.dart';
-import 'message_text.dart' show MessageLine, messageLineSpans;
+import 'message_text.dart' show MessageLine, SaidOnGitHub, messageLineSpans;
 import 'thread_view.dart' show MessageWords, ThreadNote;
 import 'time.dart';
 
@@ -394,21 +394,24 @@ class EarlierLine extends HookConsumerWidget {
             null => NoteFace(chat: note.face),
           };
     final when = stampLabel(bubble.blocks.last.at, note.now, Hours.of(context));
+    final onGitHub = SaidOnGitHub.around(context);
     final spans = useMemoized(
       () => messageLineSpans(
         line,
         palette: palette,
         fontSize: noteWords.fontSize!,
         chats: chats,
+        onGitHub: onGitHub,
       ),
-      [line, palette, chats],
+      [line, palette, chats, onGitHub],
     );
     // Whether its first line is all it says.
     final short = useMemoized(
       () =>
           !note.pictured &&
-          messageWordsOf(line).trim() == firstLineOf(line).trim(),
-      [line, note.pictured],
+          messageWordsOf(line, onGitHub: onGitHub).trim() ==
+              firstLineOf(line, onGitHub: onGitHub).trim(),
+      [line, note.pictured, onGitHub],
     );
     return WidthBuilder(
       builder: (context, width) {

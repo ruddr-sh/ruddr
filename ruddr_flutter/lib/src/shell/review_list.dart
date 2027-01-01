@@ -2228,6 +2228,7 @@ class _ThreadRow extends ConsumerWidget {
         final comment? => '${comment.who}: ${comment.body}',
         null => note?.lineText ?? '',
       },
+      onGitHub: github != null,
       latest: note?.thread
           .where((entry) => entry.kind == PageEntryKind.reply)
           .lastOrNull

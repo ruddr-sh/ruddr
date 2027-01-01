@@ -486,7 +486,12 @@ class _Under extends StatelessWidget {
           final stands? => [TextSpan(text: stands)],
           null => [
             const TextSpan(text: '“'),
-            ...messageLineSpans(row.words, palette: palette, fontSize: size),
+            ...messageLineSpans(
+              row.words,
+              palette: palette,
+              fontSize: size,
+              onGitHub: true,
+            ),
             const TextSpan(text: '”'),
           ],
         },

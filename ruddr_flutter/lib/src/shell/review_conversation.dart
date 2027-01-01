@@ -55,7 +55,9 @@ import 'issue_glance.dart'
         pullAnswersProvider,
         useIssueReplyEdit;
 import 'issue_phone.dart' show IssueFoot, PullFoot;
-import 'message_text.dart' show SaidOnGitHub, SuggestedLines, suggestionFence;
+import 'message_fold.dart' show FoldsOf;
+import 'message_text.dart'
+    show SaidOnGitHub, SuggestedLines, messageWordsOf, suggestionFence;
 import 'page_pane.dart'
     show
         GitHubThreadTick,
@@ -343,15 +345,18 @@ class ReviewConversation extends HookConsumerWidget {
             ValueKey(keys[at]),
             SaidOnGitHub(
               repository: review.repository,
-              child: ReviewTalkItem(
-                item: item,
-                review: review,
-                onThread: onThread,
-                onAnswer: (id) => unawaited(goToAnswer(id)),
-                answerOf: answerOf,
-                ringed: ringed.value,
-                // Its part of the one line its items stand on.
-                line: OnTalkLine.lineAt(at, talk.length),
+              child: FoldsOf(
+                comment: (review.page, keys[at]),
+                child: ReviewTalkItem(
+                  item: item,
+                  review: review,
+                  onThread: onThread,
+                  onAnswer: (id) => unawaited(goToAnswer(id)),
+                  answerOf: answerOf,
+                  ringed: ringed.value,
+                  // Its part of the one line its items stand on.
+                  line: OnTalkLine.lineAt(at, talk.length),
+                ),
               ),
             ),
           ),
@@ -835,7 +840,10 @@ class _ThreadsSaid extends StatelessWidget {
     return SuggestedLines(
       text: lines?.text,
       grammar: lines?.grammar,
-      child: _TalkWords(DecisionText(comment.body.trim())),
+      child: FoldsOf(
+        comment: FoldsOf.onLines(review.page, comment.id),
+        child: _TalkWords(DecisionText(comment.body.trim())),
+      ),
     );
   }
 
@@ -977,8 +985,12 @@ class _YourAnswer extends StatelessWidget {
   );
 }
 
-/// [words] on one line, whatever lines and room they hold.
-String _inOneLine(String words) => words.replaceAll(RegExp(r'\s+'), ' ').trim();
+/// [words], said on GitHub, on one line as they're read there, with none of
+/// their marks or tags (L772), whatever lines and room they hold.
+String _inOneLine(String words) => messageWordsOf(
+  words,
+  onGitHub: true,
+).replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// Who said something in a Conversation, and what they did and when, [did],
 /// on one line over their words (round 4's `.ev-h`).

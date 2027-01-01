@@ -54,6 +54,7 @@ import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show MentionsFor;
+import 'message_fold.dart' show FoldsOf;
 import 'message_text.dart' show SaidOnGitHub, gitHubTitleSpans, openOutside;
 import 'notes_state.dart' show noteToastProvider;
 import 'on_its_way.dart';
@@ -1300,6 +1301,7 @@ class IssueTalk extends ConsumerWidget {
     final said = issue.said;
     final shown = this.shown;
     final wordsOf = this.wordsOf;
+    final repository = ref.watch(projectGitHubProvider(project));
     Widget seen(IssueComment comment, Widget child) => shown == null
         ? child
         : _SeenInView(onSeen: () => shown(comment), child: child);
@@ -1321,13 +1323,21 @@ class IssueTalk extends ConsumerWidget {
               final tag? => tag[0].toUpperCase() + tag.substring(1),
               null => null,
             },
-            body: switch (wordsOf) {
-              final wordsOf? => wordsOf(
-                comment,
-                DecisionText(comment.body.trim()),
+            body: FoldsOf(
+              comment: (
+                project,
+                repository,
+                issue.number,
+                issueSaidKeyOf(issue, comment),
               ),
-              null => DecisionText(comment.body.trim()),
-            },
+              child: switch (wordsOf) {
+                final wordsOf? => wordsOf(
+                  comment,
+                  DecisionText(comment.body.trim()),
+                ),
+                null => DecisionText(comment.body.trim()),
+              },
+            ),
             blank: comment.body.trim().isEmpty,
           ),
         ),
@@ -1353,7 +1363,6 @@ class IssueTalk extends ConsumerWidget {
     ];
     // Laid out as they scroll into view, as every long list is: an issue
     // can hold many comments.
-    final repository = ref.watch(projectGitHubProvider(project));
     final talk = FollowsFoot.slivers(
       // What says since when it stands is none of what came in it.
       entries: entries.length - (since == null ? 0 : 1),
@@ -2100,7 +2109,11 @@ class IssueBox extends HookConsumerWidget {
     // with it. One that opens elsewhere is asked for ([onPost]).
     Widget posting(Widget card) => Stack(
       children: [
-        WordsForGitHub(project: noting ? null : project, child: card),
+        WordsForGitHub(
+          project: noting ? null : project,
+          repository: pull?.repository,
+          child: card,
+        ),
         PositionedDirectional(
           end: _postEnd,
           bottom: _postFoot,

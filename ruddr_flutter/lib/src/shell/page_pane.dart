@@ -28,6 +28,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/call_words.dart' show pageNoteNamed;
 import 'package:ruddr_client/github_lines.dart' show nearAChange;
+import 'package:ruddr_client/github_tags.dart'
+    show breaksWords, isGitHubTag, tagNameIn, tagPattern;
 import 'package:ruddr_client/message_words.dart'
     show ChipKind, LineRun, imageTokens, picturesLine;
 import 'package:ruddr_client/waits_for_post.dart';
@@ -145,6 +147,7 @@ import 'margin.dart';
 import 'mentions.dart';
 import 'menu_toast.dart' show menuToastProvider;
 import 'message_images.dart' show PageImages;
+import 'message_fold.dart' show FoldsOf;
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';

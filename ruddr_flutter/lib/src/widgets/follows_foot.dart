@@ -238,7 +238,8 @@ class _FollowsFootState extends State<FollowsFoot> {
   late final _physics = FootPhysics(
     () => _cameIn,
     stood: () => switch (_controller.positions.lastOrNull) {
-      final WheelGlidePosition position => position.stoodAtFoot,
+      final WheelGlidePosition position =>
+        position.opensYours ? false : position.stoodAtFoot,
       _ => null,
     },
   );

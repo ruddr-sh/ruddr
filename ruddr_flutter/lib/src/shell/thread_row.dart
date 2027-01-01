@@ -107,6 +107,7 @@ class ThreadRow extends HookWidget {
     required this.onTap,
     this.lead = '',
     this.latest,
+    this.onGitHub = false,
     this.place,
     this.since,
     this.end,
@@ -123,6 +124,10 @@ class ThreadRow extends HookWidget {
   final String text;
   final String lead;
   final String? latest;
+
+  /// Whether [text] was said on GitHub, whose tags it never shows (L772), as a
+  /// review's row has it.
+  final bool onGitHub;
 
   /// What it's on, in words, and as a review's row draws it, with its
   /// file's mark.
@@ -233,6 +238,9 @@ class ThreadRow extends HookWidget {
                               words,
                               palette: palette,
                               fontSize: FontSizes.xs,
+                              // The first alone: the latest is yours or your
+                              // agent's.
+                              onGitHub: onGitHub && at == 0,
                             ),
                           ],
                         ],

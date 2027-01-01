@@ -1264,6 +1264,9 @@ class _RenderGlideList extends RenderProxySliver
     final still = row.stillRow;
     final from = math.max(rows?.over ?? 0, constraints.overlap);
     if (row.id == _held || still == null || at >= from) return null;
+    // What you press in it stays: its own block, or, in none, its top.
+    if (still.opened case final id?) return (row: still, id: id);
+    if (still.opensOver) return null;
     final down = at + (laidOutIn(row, still) ?? 0);
     final stays = _reading.stays(
       [
