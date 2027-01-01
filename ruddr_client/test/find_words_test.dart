@@ -91,4 +91,33 @@ void main() {
       expect(marked('a.b(c)', 'axb(c) and a.b(c)'), ['a.b(c)']);
     },
   );
+
+  test(
+    'Given a text of plain letters, one with accents, and one that writes a letter and its accent apart, '
+    'when each is folded to be looked in, '
+    'then it reads as a Find folds it word by word.',
+    () {
+      const texts = ['The Dredger', 'Já É AÇÃO', 'Um CAFE\u0301 curto'];
+
+      expect(
+        [for (final text in texts) foldedText(text)],
+        [for (final text in texts) foldWords(text).text],
+      );
+    },
+  );
+
+  test(
+    'Given a text folded already, '
+    'when it is asked for each word of a Find, one of them in quotes, '
+    'then it holds those it has, spaces in quotes as many as they are.',
+    () {
+      final words = FindWords.of('window "Context  Window" tide');
+      final folded = foldedText('A context   window');
+
+      expect(
+        [for (final pattern in words.patterns) folded.contains(pattern)],
+        [true, true, false],
+      );
+    },
+  );
 }

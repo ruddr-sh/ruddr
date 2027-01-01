@@ -24,8 +24,10 @@ part of 'decision_service.dart';
 ///
 /// **The rows** ([IssueRow]): who spoke last, its group by the PRs' own
 /// Collaborators list ([laneOf]), whether it's in Yours (opened by you or
-/// assigned to you), the chat it was started in, and the open PRs that
-/// close it, as the PRs' lanes read their bodies. An issue's place in the
+/// assigned to you), the chat it was started in, the open PRs that
+/// close it, as the PRs' lanes read their bodies, and the chats on it
+/// ([_agentsOn]; S1020): that one, and those that wrote one of these PRs or hold
+/// its review, for as long as they stand. An issue's place in the
 /// list, and what's new in it, move by what somebody other than you
 /// wrote alone ([IssueRow.othersAt]): a label, an edit or your own words
 /// move neither.
@@ -40,7 +42,9 @@ part of 'decision_service.dart';
 /// coordinator named after it, with your ask, as a review's Ask an agent
 /// gives one ([_ReviewGives]), and keeps the link ([IssueChat]), which its
 /// row and the chat's head show, and which ends with Undo or with the
-/// chat. Nothing is written to GitHub.
+/// chat. An archived chat lets go of it as it's started anew ([_letGo]; S1020):
+/// Start is refused only while the row shows the chat it was started in.
+/// Nothing is written to GitHub.
 final class _IssueLists {
   _IssueLists(this._reviews);
 
@@ -91,12 +95,16 @@ final class _IssueLists {
   /// What each project's watches are told.
   final _feed = ProjectFeed<IssuesEvent>();
 
-  /// Each watched project's rows as every one of its watches holds them, by
-  /// their numbers, in JSON, and the repository they're of: a read of the
-  /// lanes tells only those it moved ([_retell]). A new watch's snapshot
+  /// Each watched project's rows as every one of its watches holds them: a read
+  /// of the lanes tells only those it moved ([_retell]), and one PR, or who's on
+  /// it, only the issues it closes ([pullMoved]). A new watch's snapshot
   /// tells the others first what moved since, so none is left with a row
   /// only the new one was given.
-  final _shown = <int, ({String repository, Map<int, String> rows})>{};
+  final _shown = <int, _ShownIssues>{};
+
+  /// The chats that are archived or deleted, as each last moved ([chatMoved]),
+  /// from when they were read ([chatsLoaded]).
+  final _ended = <int>{};
 
   var _closed = false;
 
@@ -128,8 +136,7 @@ final class _IssueLists {
       before: () async {
         while (true) {
           final name = (await _repositoryOf(projectId)).toLowerCase();
-          await _reviews._lanes._ready(projectId);
-          await _linksOf(projectId);
+          await _held(projectId);
           copy = await _copyOf(name);
           await _youOf();
           first = copy.read.readAt == null;
@@ -187,13 +194,12 @@ final class _IssueLists {
   /// by the copy's own where the project has moved to another meanwhile,
   /// whose name never goes over these rows (A493).
   IssuesEvent _snapshotOf(int projectId, _RepoCopy copy) {
+    final closers = _closersIn(projectId, copy.repository);
     final rows = [
-      for (final issue in copy.issues.values) _rowOf(projectId, issue),
+      for (final issue in copy.issues.values)
+        _rowOf(projectId, issue, closers: closers),
     ];
-    _shown[projectId] = (
-      repository: copy.repository,
-      rows: {for (final row in rows) row.number: jsonEncode(row)},
-    );
+    _shown[projectId] = _ShownIssues(copy.repository, rows);
     return IssuesEvent(
       kind: IssuesEventKind.snapshot,
       repository: switch (_names[projectId]) {
@@ -265,11 +271,9 @@ final class _IssueLists {
     });
   }
 
-  /// Find in [tab] of project [projectId]'s Issues view: each issue of the
-  /// copy in that tab whose number, title, author, a label, its opening
-  /// post or a comment holds [words], whatever their case, with where it
-  /// matched first, in that order, the latest first, as the list orders
-  /// them. None for blank words.
+  /// Find in [tab] of project [projectId]'s Issues view, as [findAll], for an
+  /// app built before S1020 ([IssuesEndpoint.find]): the issues of that tab,
+  /// each with where it matched as one of the places that app knows.
   ///
   /// Throws [AgentException] `invalid` for a project with no repository on
   /// GitHub.
@@ -277,23 +281,116 @@ final class _IssueLists {
     int projectId,
     IssueTab tab,
     String words,
+  ) async => [
+    for (final (:row, :at, shown: _, named: _) in await _matches(
+      projectId,
+      words,
+    ))
+      if (_inTab(row, tab))
+        switch (at.where) {
+          IssueFoundIn.answered => IssueFound(
+            number: at.number,
+            where: IssueFoundIn.comment,
+            comment: at.comment,
+          ),
+          // Its row says nothing of it.
+          IssueFoundIn.assignee ||
+          IssueFoundIn.pull ||
+          IssueFoundIn.chat => IssueFound(
+            number: at.number,
+            where: IssueFoundIn.title,
+          ),
+          _ => at,
+        },
+  ];
+
+  /// Find in [tab] of project [projectId]'s Issues view (S1020): each issue of
+  /// the copy in that tab that holds every one of [words] ([FindWords]), each
+  /// by itself, with where those are that its row doesn't show ([_matches]), the
+  /// latest first, as the list orders them; and the numbers of those that
+  /// match in the other tabs alone. None for blank words.
+  ///
+  /// Throws [AgentException] `invalid` for a project with no repository on
+  /// GitHub.
+  Future<IssuesFound> findAll(
+    int projectId,
+    IssueTab tab,
+    String words,
   ) async {
-    final wanted = words.trim().toLowerCase();
-    final copy = await _copyOf((await _repositoryOf(projectId)).toLowerCase());
-    await _linksOf(projectId);
-    if (wanted.isEmpty) return const [];
-    final number = int.tryParse(
-      wanted.startsWith('#') ? wanted.substring(1) : wanted,
+    final matches = await _matches(projectId, words);
+    return IssuesFound(
+      found: [
+        for (final (:row, :at, :shown, :named) in matches)
+          if (_inTab(row, tab))
+            shown
+                ? IssueFound(
+                    number: row.number,
+                    where: IssueFoundIn.shown,
+                    chatId: named,
+                  )
+                : at,
+      ],
+      elsewhere: [
+        for (final (:row, at: _, shown: _, named: _) in matches)
+          if (!_inTab(row, tab)) row.number,
+      ],
     );
-    final found = <({DateTime at, IssueFound found})>[];
-    for (final issue in copy.issues.values) {
-      final row = _rowOf(projectId, issue);
-      if (!_inTab(row, tab)) continue;
-      final match = _matchIn(issue, wanted, number);
-      if (match != null) found.add((at: row.at, found: match));
+  }
+
+  /// The copy that Find looks through in project [projectId] (S1020): the one
+  /// whose rows its watches hold, as the list it's typed over does, so each word
+  /// typed reads memory alone, never the project's folder; with none watching,
+  /// the one of the repository the project reads now.
+  Future<_RepoCopy> _lookedThrough(int projectId) async {
+    if (_copies[_shown[projectId]?.repository] case final watched?) {
+      return watched;
     }
-    found.sort((a, b) => b.at.compareTo(a.at));
-    return [for (final each in found) each.found];
+    final copy = await _copyOf((await _repositoryOf(projectId)).toLowerCase());
+    await _held(projectId);
+    return copy;
+  }
+
+  /// Each issue of project [projectId]'s copy that holds every one of [words],
+  /// in any tab, the latest first: its row, and where those are that the row
+  /// doesn't show: together ([_saidTogether]), or else the first of them; or, with
+  /// each [shown], where the first is.
+  Future<List<_IssueMatch>> _matches(int projectId, String words) async {
+    final copy = await _lookedThrough(projectId);
+    final looked = FindWords.of(words);
+    if (looked.isEmpty) return const [];
+    final asked = [
+      for (final (at, part) in looked.parts.indexed)
+        (
+          words: looked.patterns[at],
+          number: int.tryParse(part.startsWith('#') ? part.substring(1) : part),
+        ),
+    ];
+    final closers = _closersIn(projectId, copy.repository);
+    final matches = <_IssueMatch>[];
+    for (final issue in copy.issues.values) {
+      final row = _rowOf(projectId, issue, closers: closers);
+      final places = <_IssuePlace>[];
+      for (final word in asked) {
+        final place = _placeOf(issue, row, word);
+        if (place == null) break;
+        places.add(place);
+      }
+      if (places.length < asked.length) continue;
+      final unseen = [
+        for (final (at, place) in places.indexed)
+          if (!place.shown) asked[at],
+      ];
+      final (:at, :shown) =
+          (unseen.length > 1 ? _saidTogether(issue, unseen) : null) ??
+          places.where((place) => !place.shown).firstOrNull ??
+          places.first;
+      final named = [
+        for (final place in places)
+          if (place.shown) ?place.at.chatId,
+      ].firstOrNull;
+      matches.add((row: row, at: at, shown: shown, named: named));
+    }
+    return matches..sort((a, b) => b.row.at.compareTo(a.row.at));
   }
 
   /// Start: gives project [projectId]'s issue [number] to chat [chatId],
@@ -314,8 +411,8 @@ final class _IssueLists {
   ///
   /// Throws [AgentException]: `notFound` for no such chat, or an issue the
   /// copy doesn't hold open; `invalid` for a chat of another project,
-  /// archived or deleted, an issue another chat was started on, and a
-  /// message its chat refuses.
+  /// archived or deleted, an issue another chat was started on, which stands
+  /// ([_onIt]), and a message its chat refuses.
   Future<void> giveTo(
     int projectId,
     int number,
@@ -375,13 +472,14 @@ final class _IssueLists {
     _reviews._gives._checkChat(projectId, chatId, 'an issue');
     final links = await _linksOf(projectId);
     final key = (issue.row.repository, number);
-    if (_live(links[key]) case final held? when held.chatId != chatId) {
+    if (_onIt(links[key]) case final held? when held.chatId != chatId) {
       throw refusal(
         AgentErrorKind.invalid,
         '#$number was started in chat ${held.chatId}: Undo it there first',
         says: 'An agent works on this in another chat. Undo it there first.',
       );
     }
+    await _letGo(projectId, key);
     final kept = links[key]?.chatId == chatId
         ? links[key]!
         : await _link(
@@ -462,8 +560,8 @@ final class _IssueLists {
   /// Returns the agent it started.
   ///
   /// Throws [AgentException]: `notFound` for an issue the copy doesn't hold
-  /// open; `invalid` for an issue another chat was started on, a server
-  /// that starts no agents, a project with no folder, and as
+  /// open; `invalid` for an issue another chat was started on, which stands
+  /// ([_onIt]), a server that starts no agents, a project with no folder, and as
   /// `agents.launch` and [PageService.note].
   Future<AgentView> startCoordinator(
     int projectId,
@@ -510,7 +608,7 @@ final class _IssueLists {
     }
     final links = await _linksOf(projectId);
     final key = ((await _repositoryOf(projectId)).toLowerCase(), number);
-    final held = _live(links[key]);
+    final held = _onIt(links[key]);
     if (held != null &&
         sendId != null &&
         agents.chat(held.chatId)?.sendId == sendId) {
@@ -533,6 +631,7 @@ final class _IssueLists {
         says: 'This project has no folder, so no coordinator can start in it.',
       );
     }
+    await _letGo(projectId, key);
     final pages = _reviews._issuePages;
     final page = note == null ? null : await pages._opened(projectId, number);
     final noted = page == null
@@ -622,6 +721,24 @@ final class _IssueLists {
     return link;
   }
 
+  /// Project [projectId]'s issue [key] is started anew: the chat it was started
+  /// in lets go of it where it isn't on it any more, archived or deleted ([_onIt];
+  /// S1020), its link and its page taken back as by Undo there, so that, brought
+  /// back, it has no issue. The note it was started with stays, as you undid
+  /// nothing yourself. Nothing for one that stands. Runs in the project's Start
+  /// and Undo turn, once nothing refuses the start.
+  Future<void> _letGo(int projectId, (String, int) key) async {
+    final link = (await _linksOf(projectId))[key];
+    if (link == null || _onIt(link) != null) return;
+    await _unlink(projectId, key);
+    await _reviews._issuePages._takenBack(
+      link,
+      // A chat deleted takes its notes with it ([forgetChats]).
+      undone: _live(link) != null,
+      keepsFirst: true,
+    );
+  }
+
   /// The chats [chatIds] were deleted: each issue linked to one of them is
   /// linked to none, its row told, and its page is held by no chat.
   Future<void> forgetChats(List<int> chatIds) async {
@@ -707,6 +824,75 @@ final class _IssueLists {
   /// PRs that close it moved is told again.
   void lanesMoved(int projectId) => _retell(projectId);
 
+  /// PR [number] of project [projectId] moved, came or went, or who wrote it or
+  /// holds its review did (S1020): the rows of the issues it closes, or closed as
+  /// last told, are told where that moved them, and no other is read.
+  void pullMoved(int projectId, int number) {
+    final shown = _shown[projectId];
+    final copy = _copies[shown?.repository];
+    if (_closed || shown == null || copy == null) return;
+    final pull = _reviews._lanes._projects[projectId]?.pulls[number];
+    for (final closed in {
+      ...shown.closedBy(number),
+      for (final each in pull?.closes ?? const <PullRequestIssue>[])
+        each.number,
+    }) {
+      if (copy.issues[closed] case final issue?) {
+        _tellMoved(projectId, shown, _rowOf(projectId, issue));
+      }
+    }
+  }
+
+  /// Review [pageId]'s page moved, its holder, its drop or its close among that
+  /// (S1020): the issues its PR closes are told who's on them ([pullMoved]).
+  void reviewMoved(int pageId) {
+    final page = _reviews._pages._rows[pageId];
+    final shown = _shown[page?.projectId];
+    if (page == null || shown == null) return;
+    final number = _reviews._lanes._numberIn(pageId, shown.repository);
+    if (number != null) pullMoved(page.projectId, number);
+  }
+
+  /// Folders of project [projectId]'s chats came to [branches], or left them, as
+  /// Code's Work read them (S1020): the issues that a PR from one closes are told
+  /// who wrote it ([pullMoved]).
+  void branchesMoved(int projectId, Set<String> branches) {
+    if (!_shown.containsKey(projectId)) return;
+    final pulls = _reviews._lanes._projects[projectId]?.pulls.values;
+    for (final pull in [...?pulls]) {
+      if (branches.contains(pull.headBranch)) pullMoved(projectId, pull.number);
+    }
+  }
+
+  /// The chats were read (S1020), as the server starts, which each watch waits
+  /// for ([_held]): those archived are known from then on, so that one brought
+  /// back is told ([chatMoved]).
+  void chatsLoaded() => _ended.addAll([
+    for (final chatId in _decisions.agents?.chats.keys ?? const <int>[])
+      if (!_reviews._stands(chatId)) chatId,
+  ]);
+
+  /// [chat] moved (S1020): once it's archived, brought back or deleted, the
+  /// rows of its project's issues it's on, or was on, are told, and the glances of
+  /// those it was started in.
+  void chatMoved(Chat chat) {
+    final chatId = chat.id!;
+    final moved = _reviews._stands(chatId)
+        ? _ended.remove(chatId)
+        : _ended.add(chatId);
+    final projectId = chat.projectId;
+    if (!moved || projectId == null) return;
+    _retell(projectId);
+    for (final link in [...?_links[projectId]?.values]) {
+      if (link.chatId != chatId) continue;
+      _reviews._glances._tell((
+        projectId: projectId,
+        repository: link.repository,
+        number: link.number,
+      ));
+    }
+  }
+
   /// Project [projectId]'s rows that moved since its watches were last
   /// told them, each told once ([_shown]).
   void _retell(int projectId) {
@@ -714,17 +900,22 @@ final class _IssueLists {
     if (_closed || shown == null) return;
     final copy = _copies[shown.repository];
     if (copy == null) return;
+    final closers = _closersIn(projectId, copy.repository);
     for (final issue in copy.issues.values) {
-      final row = _rowOf(projectId, issue);
-      if (shown.rows[row.number] == jsonEncode(row)) continue;
-      _tellRow(projectId, row);
+      _tellMoved(projectId, shown, _rowOf(projectId, issue, closers: closers));
     }
+  }
+
+  /// Tells project [projectId]'s watches [row] where it isn't as [shown], what
+  /// they hold, has it.
+  void _tellMoved(int projectId, _ShownIssues shown, IssueRow row) {
+    if (!shown.holds(row)) _tellRow(projectId, row);
   }
 
   /// Tells project [projectId]'s watches [row] as it changed, one of the
   /// repository they hold rows of, kept as they hold it ([_shown]).
   void _tellRow(int projectId, IssueRow row) {
-    _shown[projectId]?.rows[row.number] = jsonEncode(row);
+    _shown[projectId]?.take(row);
     _feed.tell(projectId, IssuesEvent(kind: IssuesEventKind.changed, row: row));
   }
 
@@ -1115,7 +1306,7 @@ final class _IssueLists {
     );
     for (final number in gone) {
       for (final projectId in _watchedOn(copy)) {
-        _shown[projectId]?.rows.remove(number);
+        _shown[projectId]?.drop(number);
       }
       _tellAll(
         copy,
@@ -1434,8 +1625,85 @@ final class _IssueLists {
 
   // ---- The rows.
 
-  /// [issue]'s row in project [projectId]'s Issues view.
-  IssueRow _rowOf(int projectId, _CopiedIssue issue) {
+  /// Once the chats are read, as the server starts: which of them stand, and so
+  /// are on an issue, is known from then on (S1020).
+  Future<void> untilChats() async {
+    if (_decisions.agents case final agents? when !agents.isLoaded) {
+      await agents.loaded;
+    }
+  }
+
+  /// Reads what project [projectId]'s rows rest on beside the copy, each once,
+  /// from what the server keeps: its PRs and its Collaborators list, its links,
+  /// and Code's Work's rows, as they were last read (S1020). The chats are read
+  /// first, as the server starts, so that the first rows told say who's on them.
+  Future<void> _held(int projectId) async {
+    await untilChats();
+    await _reviews._lanes._ready(projectId);
+    await _linksOf(projectId);
+    await _reviews._work._loaded(projectId);
+  }
+
+  /// The open PRs that close each issue of [repository], in lower case, the
+  /// lowest first, by the issue's number, as project [projectId] holds them.
+  /// None while those are still of the repository it left.
+  Map<int, List<PullCopy>> _closersIn(int projectId, String repository) {
+    final project = _reviews._lanes._projects[projectId];
+    if (project == null || project.repository.toLowerCase() != repository) {
+      return const {};
+    }
+    final closers = <int, List<PullCopy>>{};
+    for (final number in project.pulls.keys.toList()..sort()) {
+      final pull = project.pulls[number]!;
+      for (final issue in {for (final each in pull.closes) each.number}) {
+        (closers[issue] ??= []).add(pull);
+      }
+    }
+    return closers;
+  }
+
+  /// The chats on issue [number] of [repository], in lower case, in project
+  /// [projectId] (S1020; issue-agents/p1 A), each while it stands
+  /// ([ReviewService._stands]), the one made last first: that it was started in;
+  /// and, of [closers], the open PRs that close it, those that wrote one, as
+  /// Code's Work knows them ([_WorkRows.writersOf]), and that hold its review
+  /// ([ReviewService._reviewerOf]). Each once, by the first that holds.
+  List<IssueAgent> _agentsOn(
+    int projectId,
+    String repository,
+    int number,
+    List<PullCopy> closers,
+  ) {
+    final on = <int, IssueAgent>{};
+    void add(int? chatId, IssueAgentHow how, int? pull) {
+      if (chatId == null || !_reviews._stands(chatId)) return;
+      on[chatId] = IssueAgent(chatId: chatId, how: how, pull: pull);
+    }
+
+    // The latest PR's in the place of one before it, and the first way in the
+    // place of the others.
+    for (final pull in closers) {
+      final holder = _reviews._reviewerOf(projectId, repository, pull.number);
+      add(holder, IssueAgentHow.reviews, pull.number);
+    }
+    for (final pull in closers) {
+      for (final chatId in _reviews._work.writersOf(projectId, pull)) {
+        add(chatId, IssueAgentHow.wrote, pull.number);
+      }
+    }
+    if (_onIt(_links[projectId]?[(repository, number)]) case final link?) {
+      add(link.chatId, IssueAgentHow.started, on[link.chatId]?.pull);
+    }
+    return on.values.toList()..sort((a, b) => b.chatId.compareTo(a.chatId));
+  }
+
+  /// [issue]'s row in project [projectId]'s Issues view, by the PRs that close
+  /// each issue there, [closers], read now where none are given.
+  IssueRow _rowOf(
+    int projectId,
+    _CopiedIssue issue, {
+    Map<int, List<PullCopy>>? closers,
+  }) {
     final row = issue.row;
     final you =
         _reviews._lanes._projects[projectId]?.you ??
@@ -1445,6 +1713,9 @@ final class _IssueLists {
     final byYou = me != null && row.author.toLowerCase() == me;
     final last = issue.inOrder.lastOrNull;
     final othersAt = issue.othersAt(you);
+    final closing =
+        (closers ?? _closersIn(projectId, row.repository))[row.number] ??
+        const <PullCopy>[];
     final project = _reviews._lanes._projects[projectId];
     final standings = project?.standings ?? const {};
     final lane = laneOf(
@@ -1486,14 +1757,8 @@ final class _IssueLists {
       at: othersAt ?? row.openedAt,
       othersAt: othersAt,
       chatId: chatOf(projectId, row.repository, row.number),
-      pulls: [
-        // The PRs held may still be those of the repository it left.
-        if (project != null &&
-            project.repository.toLowerCase() == row.repository)
-          for (final pull in project.pulls.values)
-            if (pull.closes.any((each) => each.number == row.number))
-              pull.number,
-      ]..sort(),
+      pulls: [for (final pull in closing) pull.number],
+      agents: _agentsOn(projectId, row.repository, row.number, closing),
     );
   }
 
@@ -1505,25 +1770,110 @@ final class _IssueLists {
     IssueTab.unknown => false,
   };
 
-  /// Where [issue] holds [wanted], in lower case, first: its [number],
-  /// its title, its author, a label, its post, then a comment, oldest
-  /// first; null for nowhere.
-  static IssueFound? _matchIn(_CopiedIssue issue, String wanted, int? number) {
-    final row = issue.row;
-    IssueFound at(IssueFoundIn where, {int? comment}) =>
-        IssueFound(number: row.number, where: where, comment: comment);
-    if (number != null && number == row.number) return at(IssueFoundIn.number);
+  /// Where [issue] holds [word], as Find looks for it: what its [row] shows
+  /// first, its number, its title, its author, who spoke last, the newest PR
+  /// that closes it and the newest chat on it, for which the row has nothing to
+  /// say; then a label, who answered, who it's assigned to, another PR, another
+  /// chat, its post, and a comment, oldest first. Null for nowhere.
+  _IssuePlace? _placeOf(_CopiedIssue issue, IssueRow row, _FindWord word) {
+    _IssuePlace at(
+      IssueFoundIn where, {
+      int? comment,
+      String? login,
+      int? pull,
+      int? chatId,
+      bool shown = false,
+    }) => (
+      at: IssueFound(
+        number: row.number,
+        where: where,
+        comment: comment,
+        login: login,
+        pull: pull,
+        chatId: chatId,
+      ),
+      shown: shown,
+    );
+    bool holds(String folded) => folded.contains(word.words);
+    bool names(IssueAgent agent) =>
+        holds(foldedText(_decisions.agents!.nameTold(agent.chatId)));
     final text = issue.text;
-    if (text.title.any((words) => words.contains(wanted))) {
-      return at(IssueFoundIn.title);
+    final last = issue.inOrder.lastOrNull;
+    final agents = row.agents!;
+    if (word.number == row.number) return at(IssueFoundIn.number, shown: true);
+    if (text.title.any(holds)) return at(IssueFoundIn.title, shown: true);
+    if (holds(text.author)) return at(IssueFoundIn.author, shown: true);
+    if (last != null && holds(foldedText(last.author))) {
+      return at(
+        IssueFoundIn.answered,
+        comment: last.commentId,
+        login: last.author,
+        shown: true,
+      );
     }
-    if (text.author.contains(wanted)) return at(IssueFoundIn.author);
-    if (text.labels.any((label) => label.contains(wanted))) {
-      return at(IssueFoundIn.label);
+    if (row.pulls.lastOrNull case final newest? when newest == word.number) {
+      return at(IssueFoundIn.pull, pull: newest, shown: true);
     }
-    if (text.body.contains(wanted)) return at(IssueFoundIn.post);
+    if (agents.firstOrNull case final newest? when names(newest)) {
+      return at(IssueFoundIn.chat, chatId: newest.chatId, shown: true);
+    }
+    if (text.labels.any(holds)) return at(IssueFoundIn.label);
+    for (final MapEntry(key: login, value: comment) in text.answered.entries) {
+      if (holds(login)) {
+        return at(
+          IssueFoundIn.answered,
+          comment: comment.commentId,
+          login: comment.author,
+        );
+      }
+    }
+    for (final login in issue.row.assignees) {
+      if (holds(foldedText(login))) {
+        return at(IssueFoundIn.assignee, login: login);
+      }
+    }
+    for (final pull in row.pulls) {
+      if (pull == word.number) return at(IssueFoundIn.pull, pull: pull);
+    }
+    for (final agent in agents.skip(1)) {
+      if (names(agent)) return at(IssueFoundIn.chat, chatId: agent.chatId);
+    }
+    if (holds(text.body)) return at(IssueFoundIn.post);
     for (final (id, body) in text.comments) {
-      if (body.contains(wanted)) return at(IssueFoundIn.comment, comment: id);
+      if (holds(body)) {
+        return at(
+          IssueFoundIn.comment,
+          comment: id,
+          login: issue.comments[id]!.author,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// The one text of [issue] that holds all of [words], as of a sentence you
+  /// remember: its post, or a comment, oldest first. Null for none.
+  static _IssuePlace? _saidTogether(_CopiedIssue issue, List<_FindWord> words) {
+    bool holds(String folded) =>
+        words.every((word) => folded.contains(word.words));
+    final number = issue.row.number;
+    if (holds(issue.text.body)) {
+      return (
+        at: IssueFound(number: number, where: IssueFoundIn.post),
+        shown: false,
+      );
+    }
+    for (final (id, body) in issue.text.comments) {
+      if (!holds(body)) continue;
+      return (
+        at: IssueFound(
+          number: number,
+          where: IssueFoundIn.comment,
+          comment: id,
+          login: issue.comments[id]!.author,
+        ),
+        shown: false,
+      );
     }
     return null;
   }
@@ -1578,7 +1928,7 @@ final class _IssueLists {
   }
 
   /// The chat project [projectId]'s issue [number] of [repository], in
-  /// lower case, was started in; null for none.
+  /// lower case, was started in, archived or not; null for none.
   int? chatOf(int projectId, String repository, int number) =>
       _live(_links[projectId]?[(repository, number)])?.chatId;
 
@@ -1589,6 +1939,17 @@ final class _IssueLists {
     final chat = _decisions.agents?.chat(link.chatId);
     return chat == null || chat.deletedAt != null ? null : link;
   }
+
+  /// [link] while its chat is on its issue: it stands, neither archived nor
+  /// deleted ([ReviewService._stands]; S1020). Its issue's row and Start both go
+  /// by it.
+  IssueChat? _onIt(IssueChat? link) =>
+      link != null && _reviews._stands(link.chatId) ? link : null;
+
+  /// The chat project [projectId]'s issue [number] of [repository], in lower case,
+  /// was started in and is on ([_onIt]), as its glance tells it; null for none.
+  int? onItFrom(int projectId, String repository, int number) =>
+      _onIt(_links[projectId]?[(repository, number)])?.chatId;
 
   /// Links project [projectId]'s issue [key], its repository, in lower
   /// case, and its number, to chat [chatId], in place of a link that
@@ -2027,6 +2388,68 @@ typedef _ClosedIn = ({
   DateTime issuesAt,
 });
 
+/// A watched project's issues' rows as each of its watches holds them (S579),
+/// of [repository], in lower case: each in JSON, by which one that moved is
+/// told from one that didn't ([holds]), and which of them each PR closes
+/// ([closedBy]; S1020).
+final class _ShownIssues {
+  _ShownIssues(this.repository, List<IssueRow> rows) {
+    rows.forEach(take);
+  }
+
+  final String repository;
+  final _rows = <int, ({String json, List<int> pulls})>{};
+  final _closedBy = <int, Set<int>>{};
+
+  /// Whether the watches hold [row] as it is.
+  bool holds(IssueRow row) => _rows[row.number]?.json == jsonEncode(row);
+
+  /// The numbers of the issues PR [pull] closes, as they hold them.
+  Set<int> closedBy(int pull) => _closedBy[pull] ?? const {};
+
+  /// They were told [row].
+  void take(IssueRow row) {
+    drop(row.number);
+    _rows[row.number] = (json: jsonEncode(row), pulls: row.pulls);
+    for (final pull in row.pulls) {
+      (_closedBy[pull] ??= {}).add(row.number);
+    }
+  }
+
+  /// They were told that issue [number] left.
+  void drop(int number) {
+    for (final pull in _rows.remove(number)?.pulls ?? const <int>[]) {
+      _closedBy[pull]?.remove(number);
+    }
+  }
+}
+
+/// What Find reads of an issue (S579, S1020), each folded ([foldedText]): its
+/// title as it's drawn and as it was typed ([titleTextsOf]), its author's login,
+/// its labels, its post, who [answered], each with the last of their comments,
+/// and its comments by GitHub's id, oldest first.
+typedef _IssueText = ({
+  List<String> title,
+  String author,
+  List<String> labels,
+  String body,
+  Map<String, IssueCopyComment> answered,
+  List<(int, String)> comments,
+});
+
+/// One of the words you typed, as Find looks for it in an issue (S1020): what
+/// finds it in a text folded already, and the [number] it is, with `#` or not;
+/// null for none.
+typedef _FindWord = ({Pattern words, int? number});
+
+/// Where an issue holds a word ([_IssueLists._placeOf]), and whether its row
+/// shows that already.
+typedef _IssuePlace = ({IssueFound at, bool shown});
+
+/// An issue Find matched ([_IssueLists._matches]), with the newest chat on it
+/// where one of the words is in its name, and in nothing its row shows before.
+typedef _IssueMatch = ({IssueRow row, IssueFound at, bool shown, int? named});
+
 /// What a read of a repository's issues gave (S579): [open] issues, as
 /// REST gives one, by number, every open one for a [whole] read; the
 /// [closed] ones' numbers; comments by issue, as REST gives one; and
@@ -2102,7 +2525,7 @@ final class _RepoCopy {
 }
 
 /// An issue of a copy (S579): its row and its comments by GitHub's id,
-/// with what Find reads of them, in lower case, worked out once a move.
+/// with what Find reads of them, folded, worked out once a move.
 final class _CopiedIssue {
   _CopiedIssue(this.row);
 
@@ -2110,14 +2533,7 @@ final class _CopiedIssue {
   final comments = <int, IssueCopyComment>{};
 
   List<IssueCopyComment>? _inOrder;
-  ({
-    List<String> title,
-    String author,
-    List<String> labels,
-    String body,
-    List<(int, String)> comments,
-  })?
-  _text;
+  _IssueText? _text;
 
   /// Its comments, oldest first.
   List<IssueCopyComment> get inOrder => _inOrder ??= [...comments.values]
@@ -2128,23 +2544,18 @@ final class _CopiedIssue {
       ),
     );
 
-  /// What Find reads, in lower case: its title as it's drawn and as it was
-  /// typed ([titleTextsOf]).
-  ({
-    List<String> title,
-    String author,
-    List<String> labels,
-    String body,
-    List<(int, String)> comments,
-  })
-  get text => _text ??= (
-    title: [for (final words in titleTextsOf(row.title)) words.toLowerCase()],
-    author: row.author.toLowerCase(),
-    labels: [for (final label in row.labels) label.toLowerCase()],
-    body: row.body.toLowerCase(),
+  /// What Find reads of it.
+  _IssueText get text => _text ??= (
+    title: [for (final words in titleTextsOf(row.title)) foldedText(words)],
+    author: foldedText(row.author),
+    labels: [for (final label in row.labels) foldedText(label)],
+    body: foldedText(row.body),
+    answered: {
+      for (final comment in inOrder) foldedText(comment.author): comment,
+    },
     comments: [
       for (final comment in inOrder)
-        (comment.commentId, comment.body.toLowerCase()),
+        (comment.commentId, foldedText(comment.body)),
     ],
   );
 

@@ -718,6 +718,14 @@ final class ReviewService {
     String words,
   ) => _issueLists.find(projectId, tab, words);
 
+  /// Find in [tab] of project [projectId]'s Issues view, over the copy, with
+  /// what matches in the others (S1020).
+  Future<IssuesFound> findAllIssues(
+    int projectId,
+    IssueTab tab,
+    String words,
+  ) => _issueLists.findAll(projectId, tab, words);
+
   /// Start: project [projectId]'s issue [number] given to chat [chatId]
   /// with [ask] (S579) and its [chips] (S757), once for the app's [sendId]
   /// (S591).
@@ -1028,8 +1036,15 @@ final class ReviewService {
       _turns = agents.followWhole(agents.turnsEnded, _turned);
       // The decisions start before the agents read their chats, as the
       // server starts: each review's page is summed again once they are.
-      if (!agents.isLoaded) {
-        unawaited(agents.loaded.then((_) => _waitsLoaded(), onError: (_) {}));
+      if (agents.isLoaded) {
+        _issueLists.chatsLoaded();
+      } else {
+        unawaited(
+          agents.loaded.then((_) {
+            _waitsLoaded();
+            _issueLists.chatsLoaded();
+          }, onError: (_) {}),
+        );
       }
     }
     _waitsLoaded();
@@ -2271,7 +2286,7 @@ final class ReviewService {
       row.copyWith(closed: null, pullClosedAt: pullClosedAt),
       (t) => [t.closed, t.pullClosedAt],
     );
-    _unposted.pageMoved(pageId);
+    _pageMoved(pageId);
   }
 
   /// Review [pageId], open again ([_openRow]), its code read live again
@@ -2426,6 +2441,7 @@ final class ReviewService {
                 ),
                 (t) => [t.closed, t.pullClosedAt],
               );
+              _issueLists.reviewMoved(pageId);
             },
           )
           case final waiting?) {
@@ -8637,6 +8653,44 @@ final class ReviewService {
     return null;
   }
 
+  /// Whether chat [chatId] stands: it's neither archived nor deleted. Code's
+  /// Work lists what one that does holds, one whose agent exited too, and it's
+  /// on the issues that brings (S1020).
+  bool _stands(int chatId) {
+    final agents = _decisions.agents;
+    final chat = agents?.chat(chatId);
+    return agents != null &&
+        chat != null &&
+        chat.deletedAt == null &&
+        agents.rowOf(chatId)?.archivedAt == null;
+  }
+
+  /// The chat that holds project [projectId]'s open review of PR [number] of
+  /// [repository], as `owner/name` (S1020); null for none, as a PR has one
+  /// review in a project, by its topic, and a review one chat.
+  int? _reviewerOf(int projectId, String repository, int number) {
+    final address = _addressOf('https://github.com/$repository/pull/$number');
+    if (address == null) return null;
+    final page = _pages._pageOf(projectId, _pullTopicOf(address));
+    final row = _rows[page?.id];
+    if (page == null ||
+        row == null ||
+        page.droppedAt != null ||
+        row.closed != null ||
+        !_samePull(row.url, address)) {
+      return null;
+    }
+    return page.holder;
+  }
+
+  /// Review [pageId]'s page moved, its holder, its drop or its review's close
+  /// among that: what you haven't posted on its PR is read again (S709), and the
+  /// issues that PR closes are told who's on them (S1020).
+  void _pageMoved(int pageId) {
+    _unposted.pageMoved(pageId);
+    _issueLists.reviewMoved(pageId);
+  }
+
   /// Whether [chat] rests: paused, ended or archived, as its record has
   /// it (S169), or deleted.
   bool _rests(Chat chat) {
@@ -8656,6 +8710,7 @@ final class ReviewService {
     final chat = change.chat;
     final chatId = chat.id!;
     _waitsRecounted(chat);
+    _issueLists.chatMoved(chat);
     // A deleted chat's servers go as a paused one's do (S161).
     final rests = change.gone || _rests(chat);
     final rested = _resting[chatId] ?? false;

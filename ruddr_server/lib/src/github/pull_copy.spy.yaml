@@ -74,6 +74,12 @@ fields:
   ### The rules its parts were read by, counted: one read by others than
   ### the server's now is read again.
   rules: int
+  ### Its head's branch with the repository it's in (S1020), a fork's or this one,
+  ### as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
+  ### `writersOf`); null for one named as the branch it goes into, or as its
+  ### repository's default one, which tells no work apart, for one whose fork went,
+  ### and for one last read before S1020. Last, as a migration adds its column.
+  headBranch: String?
 indexes:
   pull_copy_idx:
     fields: repository, number

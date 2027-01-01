@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/units/team_units.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart' show scratchGit;
@@ -27,7 +28,8 @@ import 'pull_shapes.dart';
 /// commit writes [writes], each file's text by its path, over main, or, for
 /// one stacked on another, over the head of PR [over], and it goes into main,
 /// or [into] another branch, there once it's named; its branch is in [fork], as
-/// `tove/harbor`, or in harbor itself with none; GitHub
+/// `tove/harbor`, or in harbor itself with none, named [branch] there, or
+/// `pr-<number>`, as the project's folder has it; GitHub
 /// lists its files as [listed], else each written file with its lines
 /// added; and its [timeline], its head's check [runs] and commit
 /// [statuses], and its [reviews], each in GitHub's shape.
@@ -38,6 +40,7 @@ final class HarborPull {
     required this.author,
     required this.association,
     this.fork,
+    this.branch,
     this.draft = false,
     this.requested = const [],
     this.teams = const [],
@@ -58,6 +61,7 @@ final class HarborPull {
   final String author;
   final String association;
   final String? fork;
+  final String? branch;
   final bool draft;
   final List<String> requested;
   final List<String> teams;
@@ -177,7 +181,7 @@ final class HarborPulls {
         teams: pull.teams,
         body: pull.body,
         head: head,
-        headRef: 'pr-${pull.number}',
+        headRef: pull.branch ?? 'pr-${pull.number}',
         base: pull.into == 'main' ? main : onto,
         baseRef: pull.into,
         cloneUrl: bare,
@@ -860,7 +864,7 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// on the clock [gitHubNow], the machine's unless given (S724); and its
 /// decisions, with no models, on [now] and with their rows written through
 /// [decisionSessions], as [DecisionWorld.start] takes them, running [git] when
-/// given.
+/// given, their teams' units told by [teamUnits], when given.
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -873,6 +877,7 @@ Future<HarborPulls> harborPulls(
   DateTime Function()? now,
   HeldGit? git,
   WithSession? decisionSessions,
+  TeamUnits? teamUnits,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -945,6 +950,7 @@ Future<HarborPulls> harborPulls(
         pager: pager,
         now: now,
         decisionSessions: decisionSessions,
+        teamUnits: teamUnits,
       );
   // Before the world's stop, which waits for the git under way.
   if (git != null) addTearDown(git.release);

@@ -1,0 +1,14 @@
+### A chat of a project's that's on an open issue of its, as the issue's row
+### shows it (S1020; github.md, *Issues*, *The list*; issue-agents/p1 A; design
+### page 157, *With your agents*). It's off it once the pull request it's on it
+### for merged or closed, or the chat was archived or deleted.
+class: IssueAgent
+fields:
+  chatId: int
+  ### How it's on it, the first that holds for one that's on it in more ways
+  ### than one.
+  how: IssueAgentHow
+  ### The open pull request that closes the issue and that the chat wrote, else
+  ### the one it holds the review of, the latest of more than one; null for
+  ### neither.
+  pull: int?

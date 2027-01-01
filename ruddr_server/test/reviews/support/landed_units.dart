@@ -4,10 +4,15 @@ import 'package:ruddr_server/src/units/team_units.dart';
 
 /// A team's units as a review that has no team of its own reads them
 /// (S374): the units a land made of each commit, by its sha, as [landed]
-/// holds them, and nothing else. It stands in for Units where a review's
+/// holds them, and where each team in [teamFolders] is placed (S1020), and
+/// nothing else. It stands in for Units where a review's
 /// commits come from GitHub alone, as a force push's replaced ones do.
 final class LandedUnits implements TeamUnits {
   LandedUnits(this.landed);
+
+  /// The folder its project's `teams:` place each team in (S571), by its
+  /// coordinator's chat.
+  final teamFolders = <int, String>{};
 
   /// The units that landed each commit, by its sha.
   final Map<String, List<TeamUnit>> landed;
@@ -64,7 +69,7 @@ final class LandedUnits implements TeamUnits {
   Future<String?> folderOf(int chatId) async => null;
 
   @override
-  Future<String?> teamFolderOf(int chatId) async => null;
+  Future<String?> teamFolderOf(int chatId) async => teamFolders[chatId];
 }
 
 /// Unit [name], [title], built by [member], landed in round [round] by the

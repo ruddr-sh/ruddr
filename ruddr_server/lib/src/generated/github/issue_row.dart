@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../github/issue_agent.dart' as _is4ikbpf;
 import '../github/issue_group.dart' as _i1e0dqxw;
 import '../github/issue_word.dart' as _iizagf33;
 
@@ -35,6 +36,7 @@ abstract class IssueRow
     this.othersAt,
     this.chatId,
     required this.pulls,
+    this.agents,
   });
 
   factory IssueRow({
@@ -52,6 +54,7 @@ abstract class IssueRow
     DateTime? othersAt,
     int? chatId,
     required List<int> pulls,
+    List<_is4ikbpf.IssueAgent>? agents,
   }) = _IssueRowImpl;
 
   factory IssueRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -84,6 +87,11 @@ abstract class IssueRow
       pulls: _i9eg9cwp.Protocol().deserialize<List<int>>(
         jsonSerialization['pulls'],
       ),
+      agents: jsonSerialization['agents'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_is4ikbpf.IssueAgent>>(
+              jsonSerialization['agents'],
+            ),
     );
   }
 
@@ -131,12 +139,18 @@ abstract class IssueRow
   DateTime? othersAt;
 
   /// The chat it was started in, its link kept here (Start); null for
-  /// none. It ends with the chat.
+  /// none. It ends with the chat. An archived one is still named here, for an
+  /// app built before S1020, though it's on the issue no more ([agents]).
   int? chatId;
 
   /// The open PRs that close it (Closes #N in their bodies), lowest first,
   /// each a badge in its Work.
   List<int> pulls;
+
+  /// The chats on it (S1020), the one made last first, each once: the one it was
+  /// started in, and those that wrote a pull request of [pulls], or hold its
+  /// review. Null from a server before S1020, whose row has [chatId] alone.
+  List<_is4ikbpf.IssueAgent>? agents;
 
   /// Returns a shallow copy of this [IssueRow]
   /// with some or all fields replaced by the given arguments.
@@ -156,6 +170,8 @@ abstract class IssueRow
     DateTime? othersAt = const _is.$UndefinedDateTime(),
     int? chatId,
     List<int>? pulls,
+    List<_is4ikbpf.IssueAgent>? agents =
+        const _is.$UndefinedList<_is4ikbpf.IssueAgent>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -175,6 +191,8 @@ abstract class IssueRow
       if (othersAt != null) 'othersAt': othersAt?.toJson(),
       if (chatId != null) 'chatId': chatId,
       'pulls': pulls.toJson(),
+      if (agents != null)
+        'agents': agents?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -196,6 +214,8 @@ abstract class IssueRow
       if (othersAt != null) 'othersAt': othersAt?.toJson(),
       if (chatId != null) 'chatId': chatId,
       'pulls': pulls.toJson(),
+      if (agents != null)
+        'agents': agents?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -228,6 +248,7 @@ class _IssueRowImpl extends IssueRow {
     DateTime? othersAt,
     int? chatId,
     required List<int> pulls,
+    List<_is4ikbpf.IssueAgent>? agents,
   }) : super._(
          number: number,
          title: title,
@@ -243,6 +264,7 @@ class _IssueRowImpl extends IssueRow {
          othersAt: othersAt,
          chatId: chatId,
          pulls: pulls,
+         agents: agents,
        );
 
   /// Returns a shallow copy of this [IssueRow]
@@ -264,6 +286,8 @@ class _IssueRowImpl extends IssueRow {
     DateTime? othersAt = const _is.$UndefinedDateTime(),
     Object? chatId = _Undefined,
     List<int>? pulls,
+    List<_is4ikbpf.IssueAgent>? agents =
+        const _is.$UndefinedList<_is4ikbpf.IssueAgent>(),
   }) {
     return IssueRow(
       number: number ?? this.number,
@@ -282,6 +306,9 @@ class _IssueRowImpl extends IssueRow {
       othersAt: othersAt is _is.UndefinedSentinel ? this.othersAt : othersAt,
       chatId: chatId is int? ? chatId : this.chatId,
       pulls: pulls ?? this.pulls.map((e0) => e0).toList(),
+      agents: agents is _is.UndefinedSentinel
+          ? this.agents?.map((e0) => e0.copyWith()).toList()
+          : agents,
     );
   }
 }

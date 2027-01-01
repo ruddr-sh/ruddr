@@ -3,5 +3,16 @@ class: IssueFound
 fields:
   number: int
   where: IssueFoundIn
-  ### The comment it matched in, by GitHub's id; null outside a comment.
+  ### The comment it matched in, by GitHub's id; the last of who [answered], by
+  ### their login; null elsewhere.
   comment: int?
+  ### Whose it is, as GitHub writes their login (S1020): the comment's author,
+  ### who answered, or who it's assigned to. Null elsewhere, and from a server
+  ### before S1020.
+  login: String?
+  ### The open pull request whose number matched (S1020); null elsewhere, and
+  ### from a server before S1020.
+  pull: int?
+  ### The chat whose name matched (S1020); beside [shown], the newest on it, whose
+  ### name a narrow row leaves out. Null elsewhere, and from a server before S1020.
+  chatId: int?

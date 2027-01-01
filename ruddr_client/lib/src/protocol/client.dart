@@ -124,6 +124,8 @@ import 'package:ruddr_client/src/protocol/github/issue_post_sheet.dart'
 import 'package:ruddr_client/src/protocol/github/issue_tab.dart' as _ilailpt1;
 import 'package:ruddr_client/src/protocol/github/issues_event.dart'
     as _ige1axim;
+import 'package:ruddr_client/src/protocol/github/issues_found.dart'
+    as _itclc23i;
 import 'package:ruddr_client/src/protocol/github/pull_request_act.dart'
     as _ixju5tl7;
 import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
@@ -3285,10 +3287,12 @@ class EndpointIssues extends _isc.EndpointRef {
     },
   );
 
-  /// Find, in [tab] of project [projectId]'s Issues view: the issues of the
-  /// copy whose number, title, author, label, or the text of their post or
-  /// a comment holds [words], whatever their case, each with where it
-  /// matched, the latest first.
+  /// Find, in [tab] of project [projectId]'s Issues view, as [findAll] looks
+  /// for [words], for an app built before S1020: the tab's issues alone, the
+  /// latest first, each with where it matched as that app can draw it, since it
+  /// leaves out one matched somewhere it doesn't know. Who answered goes as
+  /// their comment; who it's assigned to, a pull request and a chat go as its
+  /// title, for which its row says nothing.
   _ida.Future<List<_i5nt18m8.IssueFound>> find(
     int projectId,
     _ilailpt1.IssueTab tab,
@@ -3296,6 +3300,28 @@ class EndpointIssues extends _isc.EndpointRef {
   ) => caller.callServerEndpoint<List<_i5nt18m8.IssueFound>>(
     'issues',
     'find',
+    {
+      'projectId': projectId,
+      'tab': tab,
+      'words': words,
+    },
+  );
+
+  /// Find, in [tab] of project [projectId]'s Issues view (S1020): the issues of
+  /// the copy that hold each of [words] by itself, whatever its case or its
+  /// accents, those in quotes as they stand: in their number, title, author,
+  /// labels, text and comments, who answered, who they're assigned to, the
+  /// numbers of the open pull requests that close them, and the names of the
+  /// chats on them. Each says where it matched that its row doesn't show: in the
+  /// one text that holds all of those words, or else where the first of them is;
+  /// beside them, those that match in the other tabs.
+  _ida.Future<_itclc23i.IssuesFound> findAll(
+    int projectId,
+    _ilailpt1.IssueTab tab,
+    String words,
+  ) => caller.callServerEndpoint<_itclc23i.IssuesFound>(
+    'issues',
+    'findAll',
     {
       'projectId': projectId,
       'tab': tab,

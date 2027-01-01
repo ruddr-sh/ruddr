@@ -147,10 +147,20 @@ Map<String, Object?> graphqlPull(
     'authorAssociation': pull['author_association'],
     'author': _actor(pull['user'], 'User'),
     'headRefOid': head,
+    'headRefName': (pull['head']! as Map)['ref'],
+    'headRepository': switch ((pull['head']! as Map)['repo']) {
+      {'full_name': final String name} => {
+        '__typename': 'Repository',
+        'nameWithOwner': name,
+      },
+      _ => null,
+    },
     'baseRefName': base['ref'],
     'baseRepository': {
       '__typename': 'Repository',
+      'nameWithOwner': (base['repo']! as Map)['full_name'],
       'url': (base['repo']! as Map)['clone_url'],
+      'defaultBranchRef': {'__typename': 'Ref', 'name': 'main'},
     },
     'reviewRequests': (Map<String, Object?> args) =>
         connectionOf(requests, args),

@@ -1,0 +1,13 @@
+### How a chat is on an issue (S1020; [IssueAgent]).
+enum: IssueAgentHow
+serialized: byName
+default: unknown
+values:
+  ### Start gave it the issue.
+  - started
+  ### It wrote an open pull request of yours that closes it: one of its folders,
+  ### as Code's Work keeps them, is on that pull request's branch.
+  - wrote
+  ### It holds the open review of an open pull request that closes it.
+  - reviews
+  - unknown

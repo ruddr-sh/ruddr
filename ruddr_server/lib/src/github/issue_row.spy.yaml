@@ -35,8 +35,13 @@ fields:
   ### ([IssueLooks]).
   othersAt: DateTime?
   ### The chat it was started in, its link kept here (Start); null for
-  ### none. It ends with the chat.
+  ### none. It ends with the chat. An archived one is still named here, for an
+  ### app built before S1020, though it's on the issue no more ([agents]).
   chatId: int?
   ### The open PRs that close it (Closes #N in their bodies), lowest first,
   ### each a badge in its Work.
   pulls: List<int>
+  ### The chats on it (S1020), the one made last first, each once: the one it was
+  ### started in, and those that wrote a pull request of [pulls], or hold its
+  ### review. Null from a server before S1020, whose row has [chatId] alone.
+  agents: List<IssueAgent>?

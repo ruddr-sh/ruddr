@@ -78,7 +78,8 @@ ${_each(numbers, 'p', 'pullRequest', 'parts')}
 }
 fragment parts on PullRequest {
   number state title body isDraft createdAt updatedAt authorAssociation
-  headRefOid baseRefName baseRepository { url }
+  headRefOid headRefName headRepository { nameWithOwner } baseRefName
+  baseRepository { nameWithOwner url defaultBranchRef { name } }
   author { __typename login avatarUrl }
   $standingParts
   pending: reviews(states: PENDING, first: 1) {
@@ -346,11 +347,28 @@ Map<String, Object?> listedPullOf(Map<String, Object?> pull) {
     'updated_at': pull['updatedAt'],
     'author_association': pull['authorAssociation'],
     'user': _userOf(pull['author']),
-    'head': {'sha': pull['headRefOid']},
+    'head': {
+      'sha': pull['headRefOid'],
+      'ref': pull['headRefName'],
+      'repo': switch (pull['headRepository']) {
+        {'nameWithOwner': final String name} => {'full_name': name},
+        // The fork it came from is gone.
+        _ => null,
+      },
+    },
     'base': {
       'ref': pull['baseRefName'],
       'repo': switch (pull['baseRepository']) {
-        {'url': final String url} => {'clone_url': url},
+        final Map<String, Object?> repository
+            when repository['url'] is String =>
+          {
+            'full_name': repository['nameWithOwner'],
+            'clone_url': repository['url'],
+            'default_branch': switch (repository['defaultBranchRef']) {
+              {'name': final String name} => name,
+              _ => null,
+            },
+          },
         _ => null,
       },
     },

@@ -1854,7 +1854,38 @@ final class _PullLanes {
       whole: whole,
       readAs: you.login,
       rules: _rules,
+      headBranch: _headBranchOf(repository, item),
     );
+  }
+
+  /// The branch that PR [item] of [repository] comes from, in its own repository
+  /// or a fork ([_OnGitHub.branchOn]), by which the chat that wrote it is known
+  /// (S1020; [_WorkRows.writersOf]). Null for one named as the branch it goes
+  /// into, or as its repository's default one, as a PR from a fork's own `main`
+  /// is: every chat that works on `main` would have written it; and for one whose
+  /// fork is gone.
+  static String? _headBranchOf(String repository, Map<String, Object?> item) {
+    final (from, branch) = switch (item['head']) {
+      {'ref': final String ref, 'repo': {'full_name': final String name}} => (
+        name,
+        ref,
+      ),
+      _ => (null, null),
+    };
+    final (of, into, main) = switch (item['base']) {
+      {
+        'ref': final into,
+        'repo': {'full_name': final of, 'default_branch': final main},
+      } =>
+        (of, into, main),
+      _ => (null, null, null),
+    };
+    if (from == null || branch == null || branch == into || branch == main) {
+      return null;
+    }
+    // Its own by the name the project's remotes have, which GitHub may have
+    // renamed since.
+    return _OnGitHub.branchOn(from == of ? repository : from, branch);
   }
 
   /// [pull]'s tag, load and CI, as last read, in the shapes their rules
@@ -2352,11 +2383,13 @@ final class _PullLanes {
 
   /// Tells project [projectId]'s watches [event] of [project]'s PRs, but
   /// once its repository moved, when they hold another's rows ([_movedTo]).
-  /// What you haven't posted on the PR it's of is read again (S709).
+  /// What you haven't posted on the PR it's of is read again (S709), and the
+  /// issues it closes take it at once (S1020).
   void _tell(int projectId, _ProjectPulls project, PullRequestEvent event) {
     if (!_holds(projectId, project)) return;
     if (event.row?.number ?? event.number case final number?) {
       _unpostedMoved(projectId, project, number);
+      _reviews._issueLists.pullMoved(projectId, number);
     }
     _feed.tell(projectId, event);
   }

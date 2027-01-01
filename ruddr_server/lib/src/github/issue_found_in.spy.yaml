@@ -1,5 +1,9 @@
 ### Where Find matched an issue: its number, its title, its author, a
-### label, its opening post or one of its comments.
+### label, its opening post or one of its comments; and since S1020, which
+### `issues.findAll` alone answers with, who answered it, who it's assigned to,
+### a pull request that closes it, or a chat on it. An app built before S1020
+### leaves out a row matched somewhere it doesn't know, so `issues.find` answers
+### it with one of the first six ([IssuesEndpoint.find]).
 enum: IssueFoundIn
 serialized: byName
 default: unknown
@@ -10,4 +14,12 @@ values:
   - label
   - post
   - comment
+  - answered
+  - assignee
+  - pull
+  - chat
+  ### Every word is in what its row shows, so the row says nothing more: its
+  ### number, its title, its author, who spoke last, its newest pull request or
+  ### its newest agent.
+  - shown
   - unknown

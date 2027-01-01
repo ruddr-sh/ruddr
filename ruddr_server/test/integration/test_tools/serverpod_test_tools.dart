@@ -139,6 +139,8 @@ import 'package:ruddr_server/src/generated/github/issue_post_sheet.dart'
 import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
 import 'package:ruddr_server/src/generated/github/issues_event.dart'
     as _i5d0hnlu;
+import 'package:ruddr_server/src/generated/github/issues_found.dart'
+    as _i459caje;
 import 'package:ruddr_server/src/generated/github/pull_request_act.dart'
     as _idg5z4wg;
 import 'package:ruddr_server/src/generated/github/pull_request_event.dart'
@@ -6155,6 +6157,43 @@ class _IssuesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_it08che0.IssueFound>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i459caje.IssuesFound> findAll(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    _isciew2a.IssueTab tab,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'findAll',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'findAll',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'tab': tab,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i459caje.IssuesFound>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

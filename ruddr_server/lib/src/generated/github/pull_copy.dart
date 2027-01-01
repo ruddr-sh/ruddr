@@ -60,6 +60,7 @@ abstract class PullCopy
     required this.whole,
     this.readAs,
     required this.rules,
+    this.headBranch,
   });
 
   factory PullCopy({
@@ -97,6 +98,7 @@ abstract class PullCopy
     required bool whole,
     String? readAs,
     required int rules,
+    String? headBranch,
   }) = _PullCopyImpl;
 
   factory PullCopy.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -158,6 +160,7 @@ abstract class PullCopy
       whole: _is.BoolJsonExtension.fromJson(jsonSerialization['whole']),
       readAs: jsonSerialization['readAs'] as String?,
       rules: jsonSerialization['rules'] as int,
+      headBranch: jsonSerialization['headBranch'] as String?,
     );
   }
 
@@ -266,6 +269,13 @@ abstract class PullCopy
   /// the server's now is read again.
   int rules;
 
+  /// Its head's branch with the repository it's in (S1020), a fork's or this one,
+  /// as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
+  /// `writersOf`); null for one named as the branch it goes into, or as its
+  /// repository's default one, which tells no work apart, for one whose fork went,
+  /// and for one last read before S1020. Last, as a migration adds its column.
+  String? headBranch;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -309,6 +319,7 @@ abstract class PullCopy
     bool? whole,
     String? readAs,
     int? rules,
+    String? headBranch,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -349,6 +360,7 @@ abstract class PullCopy
       'whole': whole,
       if (readAs != null) 'readAs': readAs,
       'rules': rules,
+      if (headBranch != null) 'headBranch': headBranch,
     };
   }
 
@@ -428,6 +440,7 @@ class _PullCopyImpl extends PullCopy {
     required bool whole,
     String? readAs,
     required int rules,
+    String? headBranch,
   }) : super._(
          id: id,
          repository: repository,
@@ -463,6 +476,7 @@ class _PullCopyImpl extends PullCopy {
          whole: whole,
          readAs: readAs,
          rules: rules,
+         headBranch: headBranch,
        );
 
   /// Returns a shallow copy of this [PullCopy]
@@ -506,6 +520,7 @@ class _PullCopyImpl extends PullCopy {
     bool? whole,
     Object? readAs = _Undefined,
     int? rules,
+    Object? headBranch = _Undefined,
   }) {
     return PullCopy(
       id: id is int? ? id : this.id,
@@ -558,6 +573,7 @@ class _PullCopyImpl extends PullCopy {
       whole: whole ?? this.whole,
       readAs: readAs is String? ? readAs : this.readAs,
       rules: rules ?? this.rules,
+      headBranch: headBranch is String? ? headBranch : this.headBranch,
     );
   }
 }
@@ -740,6 +756,11 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
     table.rules,
     value,
   );
+
+  _is.ColumnValue<String, String> headBranch(String? value) => _is.ColumnValue(
+    table.headBranch,
+    value,
+  );
 }
 
 class PullCopyTable extends _is.Table<int?> {
@@ -877,6 +898,10 @@ class PullCopyTable extends _is.Table<int?> {
       'rules',
       this,
     );
+    headBranch = _is.ColumnString(
+      'headBranch',
+      this,
+    );
   }
 
   late final PullCopyUpdateTable updateTable;
@@ -979,6 +1004,13 @@ class PullCopyTable extends _is.Table<int?> {
   /// the server's now is read again.
   late final _is.ColumnInt rules;
 
+  /// Its head's branch with the repository it's in (S1020), a fork's or this one,
+  /// as `owner/name:branch`, by which the chat that wrote it is known (work.dart,
+  /// `writersOf`); null for one named as the branch it goes into, or as its
+  /// repository's default one, which tells no work apart, for one whose fork went,
+  /// and for one last read before S1020. Last, as a migration adds its column.
+  late final _is.ColumnString headBranch;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1015,6 +1047,7 @@ class PullCopyTable extends _is.Table<int?> {
     whole,
     readAs,
     rules,
+    headBranch,
   ];
 }
 

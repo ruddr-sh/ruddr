@@ -162,6 +162,7 @@ issues:
   - watchOpen:
   - lookedAt:
   - find:
+  - findAll:
   - giveTo:
   - startCoordinator:
   - takeBack:

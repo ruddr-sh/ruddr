@@ -191,10 +191,12 @@ class IssuesEndpoint extends Endpoint {
     await RuddrServices.reviews.lookedAtIssues(projectId, tab, upTo);
   });
 
-  /// Find, in [tab] of project [projectId]'s Issues view: the issues of the
-  /// copy whose number, title, author, label, or the text of their post or
-  /// a comment holds [words], whatever their case, each with where it
-  /// matched, the latest first.
+  /// Find, in [tab] of project [projectId]'s Issues view, as [findAll] looks
+  /// for [words], for an app built before S1020: the tab's issues alone, the
+  /// latest first, each with where it matched as that app can draw it, since it
+  /// leaves out one matched somewhere it doesn't know. Who answered goes as
+  /// their comment; who it's assigned to, a pull request and a chat go as its
+  /// title, for which its row says nothing.
   Future<List<IssueFound>> find(
     Session session,
     int projectId,
@@ -203,6 +205,24 @@ class IssuesEndpoint extends Endpoint {
   ) => RuddrServices.ownerVoice.checked(
     session,
     () => RuddrServices.reviews.findIssues(projectId, tab, words),
+  );
+
+  /// Find, in [tab] of project [projectId]'s Issues view (S1020): the issues of
+  /// the copy that hold each of [words] by itself, whatever its case or its
+  /// accents, those in quotes as they stand: in their number, title, author,
+  /// labels, text and comments, who answered, who they're assigned to, the
+  /// numbers of the open pull requests that close them, and the names of the
+  /// chats on them. Each says where it matched that its row doesn't show: in the
+  /// one text that holds all of those words, or else where the first of them is;
+  /// beside them, those that match in the other tabs.
+  Future<IssuesFound> findAll(
+    Session session,
+    int projectId,
+    IssueTab tab,
+    String words,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.findAllIssues(projectId, tab, words),
   );
 
   /// Start, given to one of the project's chats: chat [chatId] gets one

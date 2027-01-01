@@ -176,8 +176,9 @@ final class _IssuePages {
   /// never a second. Returns the note's entry.
   ///
   /// Throws [AgentException] as [open], [PageService.note] and
-  /// [_IssueLists.giveTo] do, and `invalid` for a page a chat holds: a note
-  /// on it goes through [PageService.note].
+  /// [_IssueLists.giveTo] do, and `invalid` for a page a chat holds, one that's
+  /// archived apart, which lets go of the issue ([_IssueLists._letGo]; S1020): a
+  /// note on it goes through [PageService.note].
   Future<PageEntry> noteTo(
     int projectId,
     int number,
@@ -214,17 +215,20 @@ final class _IssuePages {
         sendId,
       );
       if (sent != null) return PageService._entryOf(sent);
-      throw refusal(
-        AgentErrorKind.invalid,
-        'chat $holder answers on #$number: your note goes to it as any note '
-        'on its page does',
-        says:
-            'Another chat answers on #$number already. Your note goes to it, as any note on its page does.',
-      );
+      if (_reviews._stands(holder)) {
+        throw refusal(
+          AgentErrorKind.invalid,
+          'chat $holder answers on #$number: your note goes to it as any note '
+          'on its page does',
+          says:
+              'Another chat answers on #$number already. Your note goes to it, as any note on its page does.',
+        );
+      }
     }
     _reviews._gives._checkChat(projectId, chatId, 'an issue');
     // One closed since goes to no chat, so nothing is kept for one.
     await _lists._issueOf(projectId, number);
+    await _lists._letGo(projectId, (page.repository!, number));
     final noted = await _firstNote(page, note, sendId: sendId, box: box);
     await _lists._give(projectId, number, chatId, '');
     await _boxSent(page, noted.box);
@@ -530,19 +534,22 @@ final class _IssuePages {
   /// [link]'s issue's page is yours again, held by no chat, as [_given] is
   /// taken back. [undone], by Undo or a message that didn't go, its notes
   /// that went with the issue are owed again to the next chat, but the
-  /// first note its Start made, which goes. Else, its chat deleted, each
-  /// stays given.
-  Future<void> _takenBack(IssueChat link, {required bool undone}) =>
-      _decisions._write(() async {
-        final page = _pageOf(_linkedBy(link));
-        if (page == null || page.holder != link.chatId) return;
-        final row = await _pages._moveTo(page, null, line: false);
-        if (!undone) return;
-        await _pages._owedAgain(row, link.givenBefore);
-        if (link.firstNote case final note?) {
-          await _pages._deleteFrom(row, note, of: note);
-        }
-      });
+  /// first note its Start made, which goes, unless it [keepsFirst], as one you
+  /// didn't undo yourself (S1020). Else, its chat deleted, each stays given.
+  Future<void> _takenBack(
+    IssueChat link, {
+    required bool undone,
+    bool keepsFirst = false,
+  }) => _decisions._write(() async {
+    final page = _pageOf(_linkedBy(link));
+    if (page == null || page.holder != link.chatId) return;
+    final row = await _pages._moveTo(page, null, line: false);
+    if (!undone) return;
+    await _pages._owedAgain(row, link.givenBefore);
+    if (link.firstNote case final note? when !keepsFirst) {
+      await _pages._deleteFrom(row, note, of: note);
+    }
+  });
 
   // ---- Its words, as GitHub edits them.
 

@@ -4643,6 +4643,37 @@ class Endpoints extends _is.EndpointDispatch {
                 params['words'],
               ),
         ),
+        'findAll': _is.MethodConnector(
+          name: 'findAll',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'tab': _is.ParameterDescription(
+              name: 'tab',
+              type: _is.getType<_isciew2a.IssueTab>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).findAll(
+                    session,
+                    params['projectId'],
+                    params['tab'],
+                    params['words'],
+                  ),
+        ),
         'giveTo': _is.MethodConnector(
           name: 'giveTo',
           params: {
